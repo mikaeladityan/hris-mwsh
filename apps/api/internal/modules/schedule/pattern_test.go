@@ -220,7 +220,7 @@ func TestCreatePatternNameAndScope(t *testing.T) {
 		CompanyId: e.other, IdempotencyKey: key(), Name: "X", PatternType: contract.SchedulePatternTypeSHIFT,
 		Shifts: &[]contract.ScheduleShiftInput{shift("P", "07:00", "15:00")}, ValidFrom: date("2027-04-01"),
 	})
-	wantErr(t, err, 404, "")
+	wantErr(t, err, 404, "NOT_FOUND")
 }
 
 // AC3: a body that breaks a type rule answers 422 and writes nothing.
@@ -322,7 +322,7 @@ func TestUpdateVersionMoveStart(t *testing.T) {
 	v2, rv := e.versionAt(id, "2027-04-01")
 
 	wantErr(t, e.svc.UpdateVersion(e.ctx, id, v2, e.updateInput(rv, "2027-03-10", shift("P", "07:00", "15:00"))), 422, "START_BEGUN")
-	wantErr(t, e.svc.UpdateVersion(e.ctx, id, v2, e.updateInput(rv, "2027-01-01", shift("P", "07:00", "15:00"))), 422, "VALIDATION_ERROR")
+	wantErr(t, e.svc.UpdateVersion(e.ctx, id, v2, e.updateInput(rv, "2027-01-01", shift("P", "07:00", "15:00"))), 422, "START_BEGUN")
 	wantErr(t, e.svc.UpdateVersion(e.ctx, id, v2, e.updateInput(rv+5, "2027-03-20", shift("P", "07:00", "15:00"))), 409, "STALE_VERSION")
 
 	before := e.count(`SELECT count(*) FROM logging_activities`)

@@ -223,7 +223,7 @@ func TestUpdateBegunVersionOverHTTP(t *testing.T) {
 	versionID, rv := e.versionAt(id, "2027-03-10")
 	tok := e.token("schedule:read", "schedule:manage", "company:access:all")
 	body := map[string]any{
-		"row_version": rv, "valid_from": "2027-03-20", "days": nil, "substitute_start": nil, "substitute_end": nil,
+		"row_version": rv, "valid_from": "2027-03-20", "substitute_start": nil, "substitute_end": nil,
 		"shifts": []map[string]any{{"code": "P", "name": "Shift P", "start_time": "08:00", "end_time": "16:00", "ends_next_day": false, "break_minutes": 60, "break_paid": false}},
 	}
 	rec := e.do("PATCH", apiPatterns+"/"+id+"/versions/"+versionID, tok, body)
@@ -238,7 +238,7 @@ func TestCreateListAndLookup(t *testing.T) {
 	tok := e.token("schedule:read", "schedule:manage", "company:access:all")
 	rec := e.do("POST", apiPatterns, tok, map[string]any{
 		"company_id": e.company, "idempotency_key": key(), "name": "Pagi", "pattern_type": "SHIFT", "valid_from": "2027-04-01",
-		"days": nil, "substitute_start": nil, "substitute_end": nil,
+		"substitute_start": nil, "substitute_end": nil,
 		"shifts": []map[string]any{{"code": "P", "name": "Shift P", "start_time": "07:00", "end_time": "15:00", "ends_next_day": false, "break_minutes": 60, "break_paid": false}},
 	})
 	created := decode[contract.ResponseSchedulePattern](t, rec, 201)
