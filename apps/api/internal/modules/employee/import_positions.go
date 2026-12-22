@@ -97,7 +97,7 @@ func (s *Service) createImportPositions(ctx context.Context, tx pgx.Tx, uploader
 						return createdByImport{}, rowFailureOfCreation(int(r.RowNumber), err)
 					}
 					made.positions++
-					if err := s.logCreated(ctx, tx, uploader, fmt.Sprintf("Posisi baru %s dibuat oleh impor batch %s", name, batchID)); err != nil {
+					if err := s.logCreated(ctx, tx, uploader, fmt.Sprintf("Posisi baru %s dibuat oleh impor batch %s", id, batchID)); err != nil {
 						return createdByImport{}, err
 					}
 				}

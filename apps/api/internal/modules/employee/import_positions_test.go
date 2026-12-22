@@ -61,6 +61,10 @@ func TestAC96_TheWorkerCreatesThePositionAtTheLastRankAndTheJabatanWithNoKey(t *
 		switch {
 		case strings.Contains(l, "Posisi baru"):
 			position++
+			// BR41: the line names the object by its id; the position text is a cell value of the file.
+			if strings.Contains(l, "Admin Gudang") {
+				t.Fatalf("position line %q holds the cell value", l)
+			}
 		case strings.Contains(l, "Jabatan baru"):
 			jabatan++
 		case strings.Contains(l, "diterbitkan"):

@@ -136,8 +136,9 @@ type credentialEntry struct {
 	number, fullName, username, password, activeFrom string
 }
 
-// credentialCSV writes the credential file. A password never starts with a formula character (BR53), so the
-// file escapes nothing besides what the CSV format needs.
+// credentialCSV writes the credential file. A password never starts with a formula character (BR53), and the preview
+// rejects a number, a name, or a cell that starts with one, also after the edge spaces (BR41), so the file escapes
+// nothing besides what the CSV format needs.
 func credentialCSV(entries []credentialEntry) ([]byte, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)

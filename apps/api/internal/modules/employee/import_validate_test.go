@@ -219,6 +219,21 @@ func TestAC55_ACellThatStartsLikeAFormulaIsAnError(t *testing.T) {
 	}
 }
 
+// AB16 (BR41 review): the tidy step trims the cell, so an edge space must not hide a formula start. The staged
+// value and the credential file would hold it.
+func TestAB16_AFormulaStartAfterEdgeSpaceIsAnError(t *testing.T) {
+	for _, value := range []string{` =HYPERLINK("x")`, "  =1+1", " @SUM(A1)", " -5", "\u00a0=1+1"} {
+		issues := validate(rowWith(change{contract.EmployeeImportColumnFullName: value}))
+		if got, want := issueKeys(issues), []string{"full_name:FORMULA_CHARACTER"}; !slices.Equal(got, want) {
+			t.Errorf("full_name = %q: issues = %v, want %v", value, got, want)
+		}
+	}
+	// A phone with an edge space and a plus is still a phone.
+	if issues := validate(rowWith(change{contract.EmployeeImportColumnPhone: " +628123456789 "})); len(issues) != 0 {
+		t.Fatalf("phone with edge spaces: %v, want none", issueKeys(issues))
+	}
+}
+
 func TestAC55_ACharacterInsideTheCellIsNotAFormula(t *testing.T) {
 	row := rowWith(change{
 		contract.EmployeeImportColumnFullName: "Siti Nur-Aini", contract.EmployeeImportColumnPreferredName: "Nur=Aini @rumah",

@@ -74,10 +74,11 @@ func ValidateImportRow(row ImportRow, r ImportRules) []ImportIssue {
 // cellIssue returns the code and severity of the first problem of one cell, or "".
 func cellIssue(row ImportRow, key contract.EmployeeImportColumn, raw string, required bool, r ImportRules) (contract.EmployeeImportIssueCode, contract.EmployeeImportIssueSeverity) {
 	const fail = contract.EmployeeImportIssueSeverityERROR
-	if startsFormula(raw) && !(key == contract.EmployeeImportColumnPhone && strings.HasPrefix(raw, "+")) {
+	// The staged value is the trimmed cell (and the tidy name), so an edge space must not hide a formula start.
+	value := strings.TrimSpace(raw)
+	if (startsFormula(raw) || startsFormula(value)) && !(key == contract.EmployeeImportColumnPhone && strings.HasPrefix(value, "+")) {
 		return contract.EmployeeImportIssueCodeFORMULACHARACTER, fail
 	}
-	value := strings.TrimSpace(raw)
 	if value == "" {
 		if required {
 			return contract.EmployeeImportIssueCodeREQUIRED, fail
