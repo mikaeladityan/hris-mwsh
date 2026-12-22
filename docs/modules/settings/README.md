@@ -37,6 +37,7 @@ types), the approval workflows, and the message templates.
   - Location groups, geofences, contracts, and the Employee record are other PRD rows (Q6).
   - MFA. Step-up is a password entry until the MFA row is built (Q7).
   - Feature flags.
+  - A category view of the parameters (for example Kehadiran & Jam Kerja, Cuti, Lembur, Penggajian). It is built with the first feature module that registers real parameters (PRD row "Settings category view"; Clarifications U1).
 - Affected modules and data: new module `settings`; `rbac` (new permission keys, the account
   company access list, the replaced key `system:settings:manage`); `me` notifications (first
   producer); `apps/web` route `/system-settings` and its sidebar entry. Future readers: attendance,
@@ -348,6 +349,10 @@ QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
 - D6: Earliest start date → A: the day after the latest local date over the active locations, as BR9 says; "today" is refused (user). This corrects the wording "today or later" of Q8.
 - D7: Writes during act-as → A: the user rejected the block of every write. Act-as BR7 still refuses a write that starts or decides an approval; other writes run as the target, and the history names the real actor (BR37). The agent kept BR7 because it is an approved rule of `docs/modules/act-as/README.md`.
 - D10: Reader cache → A: the reader has a cache (user rejected the no-cache proposal). Each read checks one revision row, so BR34 still holds (ADR 0036 decision 4).
+
+### Screenshot review 2026-12-22
+
+- U1: Parameter presentation → A: keep one Settings engine (versions, scopes, approval, history, audit). Show parameters per category with readable names. Keep the flat list as "Semua Parameter" (user). The problem: the parameter list shows every parameter of every module in one flat table, and its first column is the technical key. Each feature module declares the category of its parameters in the code registry, so no category is hard-coded in Settings. Records with their own list and life cycle (work schedules, leave types) stay in their feature modules. A parameter holds one value per scope. Timing: built with the first feature module that registers real parameters, because no real parameter exists yet.
 
 ## Ready
 
