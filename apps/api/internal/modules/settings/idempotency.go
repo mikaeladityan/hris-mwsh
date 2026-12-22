@@ -22,6 +22,7 @@ const (
 	resultLocation      = "location"
 	resultReferenceItem = "reference_item"
 	resultVersion       = "version"
+	resultChange        = "change"
 )
 
 // request is one write that carries an `idempotency_key` (S11, AB7). The key is lower case in the

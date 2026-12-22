@@ -95,6 +95,19 @@ func TestLoadBusinessTimeZone(t *testing.T) {
 	}
 }
 
+// AB9: the approval limiter has defaults, and a value below 1 stops the load.
+func TestLoadSettingsApproveLimiter(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil || cfg.SettingsApproveRateMax != 10 || cfg.SettingsApproveRateWindowSec != 300 {
+		t.Fatalf("defaults: %d per %d s, err=%v", cfg.SettingsApproveRateMax, cfg.SettingsApproveRateWindowSec, err)
+	}
+	t.Setenv("SETTINGS_APPROVE_RATE_MAX", "0")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "SETTINGS_APPROVE_RATE_MAX") {
+		t.Fatalf("err = %v, want a SETTINGS_APPROVE_RATE_MAX error", err)
+	}
+}
+
 func TestLoadFailsOnMissingRequiredValue(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)

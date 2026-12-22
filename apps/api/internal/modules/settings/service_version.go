@@ -66,10 +66,11 @@ func (s *Service) loadParameter(ctx context.Context, q *store.Queries, key strin
 	return row, nil
 }
 
-// errSensitiveNotReady answers a write that needs a pending change. The pending change, its workflow,
-// and its approval come with the approval task; until then no sensitive value is saved.
-func errSensitiveNotReady() *httpx.AppError {
-	return conflict("Parameter sensitif memerlukan persetujuan, dan alur persetujuan belum tersedia")
+// versionOutcome is the result of a version write: the version when the entry is not sensitive (201 or
+// 200), or the pending change when it is (202, BR14).
+type versionOutcome struct {
+	Version *contract.ResponseSettingsVersion
+	Change  *contract.ResponseSettingsChange
 }
 
 // blockActAsSensitive refuses a write that starts an approval during act-as (BR37, AC49).
@@ -277,8 +278,10 @@ func toVersion(r store.ListVersionsRow) contract.ResponseSettingsVersion {
 		Status:    contract.SettingsVersionStatus(r.Status),
 		CreatedAt: jsontime.Time(r.CreatedAt.Time), UpdatedAt: jsontime.Time(r.UpdatedAt.Time),
 		Scope: contract.SettingsScope{Level: contract.SettingsScopeLevel(r.ScopeLevel), Name: r.ScopeName},
-		// The pending change of a version comes with the approval task.
-		PendingChangeId: nil,
+	}
+	if r.PendingChangeID != "" {
+		id := r.PendingChangeID
+		out.PendingChangeId = &id
 	}
 	if r.ScopeID != "" {
 		id := r.ScopeID
@@ -313,11 +316,24 @@ func (s *Service) loadVersion(ctx context.Context, q *store.Queries, scope compa
 	return rows[0], nil
 }
 
-// replayVersion returns the first result of a replayed request, or nil when the key is new.
-func (s *Service) replayVersion(ctx context.Context, q *store.Queries, scope companyScope, req request, key string) (*contract.ResponseSettingsVersion, error) {
+// replayOutcome returns the first result of a replayed request, or nil when the key is new. A sensitive
+// write stored a change; any other write stored a version.
+func (s *Service) replayOutcome(ctx context.Context, q *store.Queries, scope companyScope, user auth.User, req request, key string) (*versionOutcome, error) {
 	replay, err := req.peek(ctx, q)
 	if err != nil || replay == nil {
 		return nil, err
+	}
+	return s.outcomeOf(ctx, q, scope, user, replay, key)
+}
+
+// outcomeOf loads the stored result of a request as a response.
+func (s *Service) outcomeOf(ctx context.Context, q *store.Queries, scope companyScope, user auth.User, replay *replayed, key string) (*versionOutcome, error) {
+	if replay.resultType == resultChange {
+		change, err := s.loadChangeResponse(ctx, q, scope, user, replay.resultID)
+		if err != nil {
+			return nil, err
+		}
+		return &versionOutcome{Change: &change}, nil
 	}
 	row, err := s.loadVersion(ctx, q, scope, key, replay.resultID)
 	if isNoRows(err) {
@@ -327,23 +343,57 @@ func (s *Service) replayVersion(ctx context.Context, q *store.Queries, scope com
 		return nil, err
 	}
 	out := toVersion(row)
-	return &out, nil
+	return &versionOutcome{Version: &out}, nil
 }
 
-// writeHistory appends the change history row of a version write (BR19, BR37). During act-as the
-// maker is the target and `actor_email` names the real actor.
-func writeHistory(ctx context.Context, q *store.Queries, user auth.User, key string, action store.SettingsChangeAction,
-	versionID string, level store.SettingsScopeLevel, scopeKey, label string, oldValue, newValue []byte,
-	from, to pgtype.Date, reason string) error {
-	var actor pgtype.Text
+// historyWho names the accounts of a history row. A direct write has a maker only. An approval names the
+// maker of the change and the checker (BR19). During act-as the maker is the target and `actor` is the
+// real actor (BR37).
+type historyWho struct {
+	makerID, makerEmail     string
+	checkerID, checkerEmail string
+	actorEmail              string
+	changeID                string
+}
+
+func directWho(user auth.User) historyWho {
+	who := historyWho{makerID: user.ID, makerEmail: user.Email}
 	if user.Act != nil {
-		actor = text(user.Act.Email)
+		who.actorEmail = user.Act.Email
 	}
+	return who
+}
+
+// historyEntry is one row of the change history.
+type historyEntry struct {
+	targetType         store.SettingsTargetType
+	key                string
+	action             store.SettingsChangeAction
+	versionID          string
+	level              store.SettingsScopeLevel
+	scopeKey, label    string
+	oldValue, newValue []byte
+	from, to           pgtype.Date
+	reason             string
+	who                historyWho
+}
+
+func optionalText(s string) pgtype.Text {
+	if s == "" {
+		return pgtype.Text{}
+	}
+	return text(s)
+}
+
+// writeHistory appends the change history row of a write (BR19, BR37).
+func writeHistory(ctx context.Context, q *store.Queries, h historyEntry) error {
 	err := q.InsertSettingsHistory(ctx, store.InsertSettingsHistoryParams{
-		TargetType: store.SettingsTargetTypeParameter, TargetKey: key, VersionID: text(versionID),
-		Action: action, ScopeLevel: level, ScopeKey: scopeKey, ScopeLabel: label,
-		OldValue: oldValue, NewValue: newValue, EffectiveFrom: from, EffectiveTo: to, Reason: reason,
-		MakerID: user.ID, MakerEmail: user.Email, ActorEmail: actor,
+		ChangeID: optionalText(h.who.changeID), TargetType: h.targetType, TargetKey: h.key, VersionID: optionalText(h.versionID),
+		Action: h.action, ScopeLevel: h.level, ScopeKey: h.scopeKey, ScopeLabel: h.label,
+		OldValue: h.oldValue, NewValue: h.newValue, EffectiveFrom: h.from, EffectiveTo: h.to, Reason: h.reason,
+		MakerID: h.who.makerID, MakerEmail: h.who.makerEmail,
+		CheckerID: optionalText(h.who.checkerID), CheckerEmail: optionalText(h.who.checkerEmail),
+		ActorEmail: optionalText(h.who.actorEmail),
 	})
 	if err != nil {
 		return fmt.Errorf("insert settings history: %w", err)
@@ -351,103 +401,231 @@ func writeHistory(ctx context.Context, q *store.Queries, user auth.User, key str
 	return nil
 }
 
+// allScope is the scope of a writer that the caller already checked: the apply step of an approval.
+var allScope = companyScope{all: true, ids: []string{}}
+
+// lockScope takes the first lock of every writer of a version at one scope (D14, flow.md → Lock order).
+func lockScope(ctx context.Context, q *store.Queries, namespace int32, lockKey string) error {
+	if err := q.LockParameterScope(ctx, store.LockParameterScopeParams{Namespace: namespace, LockKey: lockKey}); err != nil {
+		return fmt.Errorf("lock parameter scope: %w", err)
+	}
+	return nil
+}
+
+// insertVersion adds a version at the scope and ends the open-ended one (BR10). The caller holds the
+// scope lock. It returns the id of the new version.
+func (s *Service) insertVersion(ctx context.Context, q *store.Queries, key string, target scopeTarget, value []byte,
+	from time.Time, reason string, who historyWho) (string, error) {
+	today, err := s.businessToday(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if !from.After(today) {
+		return "", errDateBegun(today)
+	}
+	if _, err := q.CloseOpenVersion(ctx, store.CloseOpenVersionParams{
+		ParameterKey: key, ScopeKey: text(target.key()), EffectiveFrom: dateArg(from),
+	}); err != nil && !isNoRows(err) {
+		return "", mapVersionWrite(fmt.Errorf("close open version: %w", err))
+	}
+	company, location, division, position, employeeType := target.params()
+	id, err := q.InsertParameterVersion(ctx, store.InsertParameterVersionParams{
+		ParameterKey: key, ScopeLevel: target.level, CompanyID: company, LocationID: location, DivisionID: division,
+		PositionID: position, EmployeeTypeID: employeeType, Value: value, EffectiveFrom: dateArg(from),
+	})
+	if err != nil {
+		return "", mapVersionWrite(fmt.Errorf("insert version: %w", err))
+	}
+	row, err := s.loadVersion(ctx, q, allScope, key, id)
+	if err != nil {
+		return "", fmt.Errorf("load version: %w", err)
+	}
+	err = writeHistory(ctx, q, historyEntry{
+		targetType: store.SettingsTargetTypeParameter, key: key, action: store.SettingsChangeActionCreate, versionID: id,
+		level: target.level, scopeKey: target.key(), label: row.ScopeName, newValue: value,
+		from: dateArg(from), reason: reason, who: who,
+	})
+	return id, err
+}
+
+// correctVersion changes the value or the start date of a future version (BR12). The caller holds the
+// scope lock. The earlier version shrinks or grows with it so the two never overlap.
+func (s *Service) correctVersion(ctx context.Context, q *store.Queries, key, versionID string, value []byte,
+	from time.Time, reason string, who historyWho) error {
+	current, err := s.versionHead(ctx, q, allScope, key, versionID)
+	if err != nil {
+		return err
+	}
+	today, err := s.businessToday(ctx, q)
+	if err != nil {
+		return err
+	}
+	if err := requireFutureVersion(current, today); err != nil {
+		return err
+	}
+	if !from.After(today) {
+		return errDateBegun(today)
+	}
+	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
+		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
+	})
+	hasPrevious := err == nil
+	if err != nil && !isNoRows(err) {
+		return fmt.Errorf("find previous version: %w", err)
+	}
+	oldFrom := dayOf(current.EffectiveFrom.Time)
+	body := store.UpdateVersionBodyParams{ID: versionID, Value: value, EffectiveFrom: dateArg(from)}
+	switch {
+	case hasPrevious && from.Before(oldFrom):
+		if !from.After(dayOf(previous.EffectiveFrom.Time)) {
+			return errDateBegun(dayOf(previous.EffectiveFrom.Time))
+		}
+		// The earlier version shrinks first, so the two never overlap.
+		if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: dateArg(from)}); err != nil {
+			return mapVersionWrite(fmt.Errorf("set version end: %w", err))
+		}
+		if err := q.UpdateVersionBody(ctx, body); err != nil {
+			return mapVersionWrite(fmt.Errorf("update version: %w", err))
+		}
+	case hasPrevious && from.After(oldFrom):
+		if err := q.UpdateVersionBody(ctx, body); err != nil {
+			return mapVersionWrite(fmt.Errorf("update version: %w", err))
+		}
+		if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: dateArg(from)}); err != nil {
+			return mapVersionWrite(fmt.Errorf("set version end: %w", err))
+		}
+	default:
+		if err := q.UpdateVersionBody(ctx, body); err != nil {
+			return mapVersionWrite(fmt.Errorf("update version: %w", err))
+		}
+	}
+	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
+	if err != nil {
+		return fmt.Errorf("load version: %w", err)
+	}
+	return writeHistory(ctx, q, historyEntry{
+		targetType: store.SettingsTargetTypeParameter, key: key, action: store.SettingsChangeActionCorrect, versionID: versionID,
+		level: current.ScopeLevel, scopeKey: current.ScopeKey.String, label: row.ScopeName,
+		oldValue: current.Value, newValue: value, from: dateArg(from), to: current.EffectiveTo, reason: reason, who: who,
+	})
+}
+
+// cancelVersion cancels a future version and gives the earlier version its end back (BR12, AC18). The
+// caller holds the scope lock.
+func (s *Service) cancelVersion(ctx context.Context, q *store.Queries, key, versionID, reason string, who historyWho) error {
+	current, err := s.versionHead(ctx, q, allScope, key, versionID)
+	if err != nil {
+		return err
+	}
+	today, err := s.businessToday(ctx, q)
+	if err != nil {
+		return err
+	}
+	if err := requireFutureVersion(current, today); err != nil {
+		return err
+	}
+	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
+		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
+	})
+	hasPrevious := err == nil
+	if err != nil && !isNoRows(err) {
+		return fmt.Errorf("find previous version: %w", err)
+	}
+	if err := q.CancelVersion(ctx, versionID); err != nil {
+		return fmt.Errorf("cancel version: %w", err)
+	}
+	if hasPrevious {
+		if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: current.EffectiveTo}); err != nil {
+			return mapVersionWrite(fmt.Errorf("set version end: %w", err))
+		}
+	}
+	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
+	if err != nil {
+		return fmt.Errorf("load version: %w", err)
+	}
+	return writeHistory(ctx, q, historyEntry{
+		targetType: store.SettingsTargetTypeParameter, key: key, action: store.SettingsChangeActionCancel, versionID: versionID,
+		level: current.ScopeLevel, scopeKey: current.ScopeKey.String, label: row.ScopeName,
+		oldValue: current.Value, from: current.EffectiveFrom, to: current.EffectiveTo, reason: reason, who: who,
+	})
+}
+
 // CreateVersion adds a version at one scope (BR8 to BR10, BR13, BR19). A sensitive entry needs a pending change.
-func (s *Service) CreateVersion(ctx context.Context, key string, in versionInput) (contract.ResponseSettingsVersion, error) {
+func (s *Service) CreateVersion(ctx context.Context, key string, in versionInput) (versionOutcome, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	q := store.New(s.pool)
 	param, err := s.loadParameter(ctx, q, key)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := blockActAsSensitive(user, param); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	scope, err := s.scopeOf(ctx, user)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	req, err := newRequest(user.ID, in.IdempotencyKey, "version.create:"+key, in)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
-	if replay, err := s.replayVersion(ctx, q, scope, req, key); err != nil || replay != nil {
+	if replay, err := s.replayOutcome(ctx, q, scope, user, req, key); err != nil || replay != nil {
 		if replay != nil {
 			return *replay, nil
 		}
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 
 	level, err := checkLevel(param, in.ScopeLevel, in.ScopeID)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := requireWriteScope(user, level); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	target, err := s.resolveTarget(ctx, q, scope, level, in.ScopeID)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	reason, err := cleanReason(in.Reason)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := validateValue(key, param.ValueSchema, in.Value); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	from, err := parseDate(in.From, "effective_from")
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
-	}
-	if param.Sensitive {
-		return contract.ResponseSettingsVersion{}, errSensitiveNotReady()
+		return versionOutcome{}, err
 	}
 	value, err := json.Marshal(in.Value)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, fmt.Errorf("marshal value: %w", err)
+		return versionOutcome{}, fmt.Errorf("marshal value: %w", err)
+	}
+	if param.Sensitive {
+		return s.submitParameterChange(ctx, user, scope, param, req, paramChange{
+			key: key, action: store.SettingsChangeActionCreate, target: target, value: value, from: from, reason: reason,
+		})
 	}
 
-	var out contract.ResponseSettingsVersion
+	var out *versionOutcome
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if replay, err := req.begin(ctx, q); err != nil || replay != nil {
 			if err != nil {
 				return err
 			}
-			row, err := s.loadVersion(ctx, q, scope, key, replay.resultID)
-			if isNoRows(err) {
-				return errReplayGone()
-			}
-			if err != nil {
-				return err
-			}
-			out = toVersion(row)
-			return nil
-		}
-		if err := q.LockParameterScope(ctx, store.LockParameterScopeParams{Namespace: scopeLockNamespace, LockKey: key + "|" + target.key()}); err != nil {
-			return fmt.Errorf("lock parameter scope: %w", err)
-		}
-		today, err := s.businessToday(ctx, q)
-		if err != nil {
+			out, err = s.outcomeOf(ctx, q, scope, user, replay, key)
 			return err
 		}
-		if !from.After(today) {
-			return errDateBegun(today)
+		if err := lockScope(ctx, q, scopeLockNamespace, key+"|"+target.key()); err != nil {
+			return err
 		}
-		if _, err := q.CloseOpenVersion(ctx, store.CloseOpenVersionParams{
-			ParameterKey: key, ScopeKey: text(target.key()), EffectiveFrom: dateArg(from),
-		}); err != nil && !isNoRows(err) {
-			return mapVersionWrite(fmt.Errorf("close open version: %w", err))
-		}
-		company, location, division, position, employeeType := target.params()
-		id, err := q.InsertParameterVersion(ctx, store.InsertParameterVersionParams{
-			ParameterKey: key, ScopeLevel: level, CompanyID: company, LocationID: location, DivisionID: division,
-			PositionID: position, EmployeeTypeID: employeeType, Value: value, EffectiveFrom: dateArg(from),
-		})
+		id, err := s.insertVersion(ctx, q, key, target, value, from, reason, directWho(user))
 		if err != nil {
-			return mapVersionWrite(fmt.Errorf("insert version: %w", err))
+			return err
 		}
 		if err := req.finish(ctx, q, resultVersion, id); err != nil {
 			return err
@@ -456,14 +634,14 @@ func (s *Service) CreateVersion(ctx context.Context, key string, in versionInput
 		if err != nil {
 			return fmt.Errorf("load version: %w", err)
 		}
-		if err := writeHistory(ctx, q, user, key, store.SettingsChangeActionCreate, id, level, target.key(), row.ScopeName,
-			nil, value, dateArg(from), pgtype.Date{}, reason); err != nil {
-			return err
-		}
-		out = toVersion(row)
+		version := toVersion(row)
+		out = &versionOutcome{Version: &version}
 		return s.logActivity(ctx, tx, activity.Create, `Versi parameter "`+key+`" dibuat untuk cakupan `+row.ScopeName)
 	})
-	return out, err
+	if err != nil {
+		return versionOutcome{}, err
+	}
+	return *out, nil
 }
 
 // versionHead reads the facts of a version and applies the company scope to it (404, BR26).
@@ -490,129 +668,80 @@ func requireFutureVersion(head store.GetVersionHeadRow, today time.Time) error {
 }
 
 // CorrectVersion changes the value or the start date of a future version (BR12). The scope cannot change.
-func (s *Service) CorrectVersion(ctx context.Context, key, versionID string, in versionInput) (contract.ResponseSettingsVersion, error) {
+func (s *Service) CorrectVersion(ctx context.Context, key, versionID string, in versionInput) (versionOutcome, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	q := store.New(s.pool)
 	param, err := s.loadParameter(ctx, q, key)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := blockActAsSensitive(user, param); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	scope, err := s.scopeOf(ctx, user)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	req, err := newRequest(user.ID, in.IdempotencyKey, "version.correct:"+key+":"+versionID, in)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
-	if replay, err := s.replayVersion(ctx, q, scope, req, key); err != nil || replay != nil {
+	if replay, err := s.replayOutcome(ctx, q, scope, user, req, key); err != nil || replay != nil {
 		if replay != nil {
 			return *replay, nil
 		}
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 
 	head, err := s.versionHead(ctx, q, scope, key, versionID)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if in.ScopeLevel != string(head.ScopeLevel) || deref(in.ScopeID) != head.ScopeID {
-		return contract.ResponseSettingsVersion{}, invalid("invalid_value", "Cakupan versi tidak dapat diubah", "scope_level")
+		return versionOutcome{}, invalid("invalid_value", "Cakupan versi tidak dapat diubah", "scope_level")
 	}
 	if err := requireWriteScope(user, head.ScopeLevel); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	reason, err := cleanReason(in.Reason)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := validateValue(key, param.ValueSchema, in.Value); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	from, err := parseDate(in.From, "effective_from")
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
-	}
-	if param.Sensitive {
-		return contract.ResponseSettingsVersion{}, errSensitiveNotReady()
+		return versionOutcome{}, err
 	}
 	value, err := json.Marshal(in.Value)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, fmt.Errorf("marshal value: %w", err)
+		return versionOutcome{}, fmt.Errorf("marshal value: %w", err)
+	}
+	if param.Sensitive {
+		return s.submitParameterChange(ctx, user, scope, param, req, paramChange{
+			key: key, action: store.SettingsChangeActionCorrect, target: scopeTarget{level: head.ScopeLevel, id: head.ScopeID},
+			versionID: versionID, value: value, from: from, reason: reason,
+		})
 	}
 
-	var out contract.ResponseSettingsVersion
+	var out *versionOutcome
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if replay, err := req.begin(ctx, q); err != nil || replay != nil {
 			if err != nil {
 				return err
 			}
-			row, err := s.loadVersion(ctx, q, scope, key, replay.resultID)
-			if isNoRows(err) {
-				return errReplayGone()
-			}
-			if err != nil {
-				return err
-			}
-			out = toVersion(row)
-			return nil
-		}
-		if err := q.LockParameterScope(ctx, store.LockParameterScopeParams{Namespace: scopeLockNamespace, LockKey: key + "|" + head.ScopeKey.String}); err != nil {
-			return fmt.Errorf("lock parameter scope: %w", err)
-		}
-		current, err := s.versionHead(ctx, q, scope, key, versionID)
-		if err != nil {
+			out, err = s.outcomeOf(ctx, q, scope, user, replay, key)
 			return err
 		}
-		today, err := s.businessToday(ctx, q)
-		if err != nil {
+		if err := lockScope(ctx, q, scopeLockNamespace, key+"|"+head.ScopeKey.String); err != nil {
 			return err
 		}
-		if err := requireFutureVersion(current, today); err != nil {
+		if err := s.correctVersion(ctx, q, key, versionID, value, from, reason, directWho(user)); err != nil {
 			return err
-		}
-		if !from.After(today) {
-			return errDateBegun(today)
-		}
-
-		previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
-			ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
-		})
-		hasPrevious := err == nil
-		if err != nil && !isNoRows(err) {
-			return fmt.Errorf("find previous version: %w", err)
-		}
-		oldFrom := dayOf(current.EffectiveFrom.Time)
-		body := store.UpdateVersionBodyParams{ID: versionID, Value: value, EffectiveFrom: dateArg(from)}
-		switch {
-		case hasPrevious && from.Before(oldFrom):
-			if !from.After(dayOf(previous.EffectiveFrom.Time)) {
-				return errDateBegun(dayOf(previous.EffectiveFrom.Time))
-			}
-			// The earlier version shrinks first, so the two never overlap.
-			if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: dateArg(from)}); err != nil {
-				return mapVersionWrite(fmt.Errorf("set version end: %w", err))
-			}
-			if err := q.UpdateVersionBody(ctx, body); err != nil {
-				return mapVersionWrite(fmt.Errorf("update version: %w", err))
-			}
-		case hasPrevious && from.After(oldFrom):
-			if err := q.UpdateVersionBody(ctx, body); err != nil {
-				return mapVersionWrite(fmt.Errorf("update version: %w", err))
-			}
-			if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: dateArg(from)}); err != nil {
-				return mapVersionWrite(fmt.Errorf("set version end: %w", err))
-			}
-		default:
-			if err := q.UpdateVersionBody(ctx, body); err != nil {
-				return mapVersionWrite(fmt.Errorf("update version: %w", err))
-			}
 		}
 		if err := req.finish(ctx, q, resultVersion, versionID); err != nil {
 			return err
@@ -621,106 +750,79 @@ func (s *Service) CorrectVersion(ctx context.Context, key, versionID string, in 
 		if err != nil {
 			return fmt.Errorf("load version: %w", err)
 		}
-		if err := writeHistory(ctx, q, user, key, store.SettingsChangeActionCorrect, versionID, current.ScopeLevel, current.ScopeKey.String,
-			row.ScopeName, current.Value, value, dateArg(from), current.EffectiveTo, reason); err != nil {
-			return err
-		}
-		out = toVersion(row)
+		version := toVersion(row)
+		out = &versionOutcome{Version: &version}
 		return s.logActivity(ctx, tx, activity.Update, `Versi parameter "`+key+`" diubah untuk cakupan `+row.ScopeName)
 	})
-	return out, err
+	if err != nil {
+		return versionOutcome{}, err
+	}
+	return *out, nil
 }
 
 // CancelVersion cancels a future version and gives the earlier version its end back (BR12, AC18). The
 // earlier version is the live one that ends where the cancelled one starts; it takes the end date of
 // the cancelled version, so an open-ended earlier version is open-ended again.
-func (s *Service) CancelVersion(ctx context.Context, key, versionID string, in cancelInput) (contract.ResponseSettingsVersion, error) {
+func (s *Service) CancelVersion(ctx context.Context, key, versionID string, in cancelInput) (versionOutcome, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	q := store.New(s.pool)
 	param, err := s.loadParameter(ctx, q, key)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := blockActAsSensitive(user, param); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	scope, err := s.scopeOf(ctx, user)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	req, err := newRequest(user.ID, in.IdempotencyKey, "version.cancel:"+key+":"+versionID, in)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
-	if replay, err := s.replayVersion(ctx, q, scope, req, key); err != nil || replay != nil {
+	if replay, err := s.replayOutcome(ctx, q, scope, user, req, key); err != nil || replay != nil {
 		if replay != nil {
 			return *replay, nil
 		}
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 
 	head, err := s.versionHead(ctx, q, scope, key, versionID)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if err := requireWriteScope(user, head.ScopeLevel); err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	reason, err := cleanReason(in.Reason)
 	if err != nil {
-		return contract.ResponseSettingsVersion{}, err
+		return versionOutcome{}, err
 	}
 	if param.Sensitive {
-		return contract.ResponseSettingsVersion{}, errSensitiveNotReady()
+		return s.submitParameterChange(ctx, user, scope, param, req, paramChange{
+			key: key, action: store.SettingsChangeActionCancel, target: scopeTarget{level: head.ScopeLevel, id: head.ScopeID},
+			versionID: versionID, from: dayOf(head.EffectiveFrom.Time), reason: reason,
+		})
 	}
 
-	var out contract.ResponseSettingsVersion
+	var out *versionOutcome
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if replay, err := req.begin(ctx, q); err != nil || replay != nil {
 			if err != nil {
 				return err
 			}
-			row, err := s.loadVersion(ctx, q, scope, key, replay.resultID)
-			if isNoRows(err) {
-				return errReplayGone()
-			}
-			if err != nil {
-				return err
-			}
-			out = toVersion(row)
-			return nil
-		}
-		if err := q.LockParameterScope(ctx, store.LockParameterScopeParams{Namespace: scopeLockNamespace, LockKey: key + "|" + head.ScopeKey.String}); err != nil {
-			return fmt.Errorf("lock parameter scope: %w", err)
-		}
-		current, err := s.versionHead(ctx, q, scope, key, versionID)
-		if err != nil {
+			out, err = s.outcomeOf(ctx, q, scope, user, replay, key)
 			return err
 		}
-		today, err := s.businessToday(ctx, q)
-		if err != nil {
+		if err := lockScope(ctx, q, scopeLockNamespace, key+"|"+head.ScopeKey.String); err != nil {
 			return err
 		}
-		if err := requireFutureVersion(current, today); err != nil {
+		if err := s.cancelVersion(ctx, q, key, versionID, reason, directWho(user)); err != nil {
 			return err
-		}
-		previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
-			ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
-		})
-		hasPrevious := err == nil
-		if err != nil && !isNoRows(err) {
-			return fmt.Errorf("find previous version: %w", err)
-		}
-		if err := q.CancelVersion(ctx, versionID); err != nil {
-			return fmt.Errorf("cancel version: %w", err)
-		}
-		if hasPrevious {
-			if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: current.EffectiveTo}); err != nil {
-				return mapVersionWrite(fmt.Errorf("set version end: %w", err))
-			}
 		}
 		if err := req.finish(ctx, q, resultVersion, versionID); err != nil {
 			return err
@@ -729,14 +831,14 @@ func (s *Service) CancelVersion(ctx context.Context, key, versionID string, in c
 		if err != nil {
 			return fmt.Errorf("load version: %w", err)
 		}
-		if err := writeHistory(ctx, q, user, key, store.SettingsChangeActionCancel, versionID, current.ScopeLevel, current.ScopeKey.String,
-			row.ScopeName, current.Value, nil, current.EffectiveFrom, current.EffectiveTo, reason); err != nil {
-			return err
-		}
-		out = toVersion(row)
+		version := toVersion(row)
+		out = &versionOutcome{Version: &version}
 		return s.logActivity(ctx, tx, activity.Update, `Versi parameter "`+key+`" dibatalkan untuk cakupan `+row.ScopeName)
 	})
-	return out, err
+	if err != nil {
+		return versionOutcome{}, err
+	}
+	return *out, nil
 }
 
 func deref(s *string) string {

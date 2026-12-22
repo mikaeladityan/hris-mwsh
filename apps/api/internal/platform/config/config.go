@@ -32,6 +32,11 @@ type Config struct {
 	// (docs/modules/settings/flow.md). Load fails on an unknown zone.
 	BusinessTimeZone string `env:"BUSINESS_TIME_ZONE" envDefault:"Asia/Jakarta"`
 
+	// SettingsApproveRateMax and SettingsApproveRateWindowSec set the limiter of the approval password
+	// check: at most Max calls per account in each window (AB9, docs/modules/settings/api.md).
+	SettingsApproveRateMax       int `env:"SETTINGS_APPROVE_RATE_MAX" envDefault:"10"`
+	SettingsApproveRateWindowSec int `env:"SETTINGS_APPROVE_RATE_WINDOW_SEC" envDefault:"300"`
+
 	RedisHost     string `env:"REDIS_HOST" envDefault:"127.0.0.1"`
 	RedisPort     int    `env:"REDIS_PORT" envDefault:"6379"`
 	RedisPassword string `env:"REDIS_PASSWORD"`
@@ -106,6 +111,9 @@ func (c Config) validate() error {
 	// "Local" loads without error but depends on the host, so it is not a business zone.
 	if _, err := time.LoadLocation(c.BusinessTimeZone); err != nil || c.BusinessTimeZone == "Local" {
 		return fmt.Errorf("BUSINESS_TIME_ZONE must be an IANA zone name such as Asia/Jakarta, got %q", c.BusinessTimeZone)
+	}
+	if c.SettingsApproveRateMax < 1 || c.SettingsApproveRateWindowSec < 1 {
+		return fmt.Errorf("SETTINGS_APPROVE_RATE_MAX and SETTINGS_APPROVE_RATE_WINDOW_SEC must be 1 or more, got %d and %d", c.SettingsApproveRateMax, c.SettingsApproveRateWindowSec)
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("PORT must be between 1 and 65535, got %d", c.Port)

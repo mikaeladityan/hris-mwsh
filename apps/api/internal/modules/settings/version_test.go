@@ -981,14 +981,12 @@ func TestEveryParameterRouteRunsForTheHolderOfItsKey(t *testing.T) {
 	}
 }
 
-func TestASensitiveWriteStaysClosedUntilTheApprovalTask(t *testing.T) {
-	// T14 adds the pending change. Until then a sensitive write must not save a version.
+func TestASensitiveWriteWithoutAWorkflowSavesNoVersion(t *testing.T) {
+	// No workflow version exists in this test, so the write cannot start an approval and saves nothing.
 	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
 	key := e.rate()
 	rec := e.create(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Sensitive"))
-	if rec.Code == http.StatusCreated {
-		t.Fatalf("a sensitive write saved a version: %s", rec.Body.String())
-	}
+	wantError(t, rec, http.StatusConflict, "CONFLICT")
 	if n := e.versionCount(key); n != 0 {
 		t.Fatalf("%d versions, want 0", n)
 	}

@@ -5,6 +5,7 @@ package settings
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -13,6 +14,29 @@ import (
 )
 
 const basePath = "/api/app/settings"
+
+// Fallback numbers of the approval limiter, used when the process environment gives none (tests build
+// the module with an empty config). They match the defaults of platform/config.
+const (
+	defaultApproveRateMax    = 10
+	defaultApproveRateWindow = 300
+)
+
+// approveLimiter sets the limiter of the approval password check: per account, from the environment (AB9).
+func approveLimiter(d deps.Deps) middleware.RateLimitOptions {
+	max, window := d.Config.SettingsApproveRateMax, d.Config.SettingsApproveRateWindowSec
+	if max < 1 {
+		max = defaultApproveRateMax
+	}
+	if window < 1 {
+		window = defaultApproveRateWindow
+	}
+	return middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: "settings-approve",
+		MaxRequests: max, Window: time.Duration(window) * time.Second, BlockDuration: time.Duration(window) * time.Second,
+		Enabled: d.Config.Env != "test", EnableBlocking: false, EnableLogging: d.Config.IsProduction(),
+	}
+}
 
 // Register mounts the module routes on the mux. Each route is registered with its method (a pattern
 // without a method would answer 405 for a wrong method) and chains, in this order: authenticate,
@@ -41,6 +65,24 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/parameters/{key}/versions/{versionId}/cancel", h.cancelVersion, manage)
 	route("GET "+basePath+"/history", h.listHistory, read)
 	route("GET "+basePath+"/scope-targets", h.listScopeTargets, read)
+
+	// Pending changes (BR14 to BR18). The worklist and the detail need `settings:read`; the filters that
+	// name the actor check `settings:approve` or `settings:manage` in the service. A decision needs
+	// `settings:approve`, refuses act-as (BR37), and the approval has its own limiter (AB9). The limiter
+	// runs after the permission check, so a call that 403 never counts against the account.
+	approve := middleware.RequirePerm(rbac.SettingsApprove)
+	approveLimit := middleware.RateLimit(approveLimiter(d))
+	route("GET "+basePath+"/changes", h.listChanges, read)
+	route("GET "+basePath+"/changes/{changeId}", h.getChange, read)
+	route("POST "+basePath+"/changes/{changeId}/approve", h.approveChange, approve, middleware.ForbidActAs, approveLimit)
+	route("POST "+basePath+"/changes/{changeId}/reject", h.rejectChange, approve, middleware.ForbidActAs)
+
+	// Workflows (BR21, BR22). A version is always a pending change and refuses act-as.
+	route("GET "+basePath+"/workflows", h.listWorkflows, read)
+	route("GET "+basePath+"/workflows/{key}", h.getWorkflow, read)
+	route("GET "+basePath+"/workflows/{key}/versions", h.listWorkflowVersions, read)
+	route("GET "+basePath+"/workflows/{key}/versions/{versionId}", h.getWorkflowVersion, read)
+	route("POST "+basePath+"/workflows/{key}/versions", h.createWorkflowVersion, manage, middleware.ForbidActAs)
 
 	// Master data. Company-bound rows follow the company scope of the actor in the service (ADR 0035).
 	// Creating or deleting a company also needs `company:access:all`, which the service checks (BR27).

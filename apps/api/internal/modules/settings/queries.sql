@@ -316,7 +316,11 @@ WITH v AS (
                 ELSE 'effective'
             END)::text AS status,
            COALESCE(h.maker_id, '')::text AS maker_id,
-           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name,
+           -- The open change that targets this version (a correct or a cancel); the unique index allows one per scope.
+           COALESCE((SELECT sc.id FROM settings_changes sc
+                     WHERE sc.status = 'pending' AND sc.target_type = 'parameter' AND sc.target_version_id = ver.id
+                     LIMIT 1), '')::text AS pending_change_id
     FROM settings_parameter_versions ver
     LEFT JOIN companies c ON c.id = ver.company_id
     LEFT JOIN locations l ON l.id = ver.location_id
@@ -337,7 +341,7 @@ WITH v AS (
       AND (sqlc.narg(scope_level)::settings_scope_level IS NULL OR ver.scope_level = sqlc.narg(scope_level)::settings_scope_level)
 )
 SELECT id, parameter_key, scope_level, value, effective_from, effective_to, created_at, updated_at,
-       scope_id, scope_name, company_name, status, maker_id, maker_name
+       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
@@ -577,3 +581,285 @@ WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = s
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
   AND (sqlc.arg(scope_all)::boolean OR h.scope_level NOT IN ('company', 'location')
        OR COALESCE(c.id, l.company_id) = ANY(sqlc.arg(company_ids)::text[]));
+
+-- Workflows (BR21, BR22) ---------------------------------------------------------------------------------
+
+-- name: GetWorkflowProcess :one
+SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = @key;
+
+-- name: GetEffectiveWorkflowVersion :one
+-- BR22: the version of the change's company that is effective on the date, else the all-companies version.
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = @process_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+  AND (company_id IS NULL OR company_id = sqlc.narg(company_id)::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1;
+
+-- name: ListWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+FROM workflow_steps
+WHERE version_id = @version_id
+ORDER BY step_order ASC;
+
+-- name: ListWorkflowProcesses :many
+-- `current_*` is the all-companies version that is effective on `today`.
+SELECT wp.key, wp.name,
+       COALESCE(cv.id, '')::text AS current_version_id,
+       cv.effective_from AS current_from,
+       COALESCE(cv.step_count, 0)::int AS current_step_count,
+       EXISTS (SELECT 1 FROM settings_changes sc
+               WHERE sc.target_type = 'workflow' AND sc.target_key = wp.key AND sc.status = 'pending') AS has_pending_change
+FROM workflow_processes wp
+LEFT JOIN LATERAL (
+    SELECT v.id, v.effective_from, (SELECT count(*) FROM workflow_steps s WHERE s.version_id = v.id) AS step_count
+    FROM workflow_versions v
+    WHERE v.process_key = wp.key AND v.company_id IS NULL AND v.cancelled_at IS NULL
+      AND v.effective_from <= sqlc.arg(today)::date AND (v.effective_to IS NULL OR v.effective_to > sqlc.arg(today)::date)
+    ORDER BY v.effective_from DESC
+    LIMIT 1
+) cv ON true
+WHERE (sqlc.narg(search)::text IS NULL
+       OR strpos(lower(wp.name), lower(sqlc.narg(search)::text)) > 0
+       OR strpos(lower(wp.key), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(process_key)::text IS NULL OR wp.key = sqlc.narg(process_key)::text)
+ORDER BY wp.key ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountWorkflowProcesses :one
+SELECT count(*)::int AS total
+FROM workflow_processes wp
+WHERE (sqlc.narg(search)::text IS NULL
+       OR strpos(lower(wp.name), lower(sqlc.narg(search)::text)) > 0
+       OR strpos(lower(wp.key), lower(sqlc.narg(search)::text)) > 0);
+
+-- name: ListWorkflowVersions :many
+-- One query for the list and for one version by id. A version of a company outside the scope of the actor
+-- leaves the list (BR26); an all-companies version stays.
+WITH v AS (
+    SELECT ver.id, ver.process_key, COALESCE(ver.company_id, '')::text AS company_id,
+           COALESCE(c.code, '')::text AS company_code, COALESCE(c.legal_name, '')::text AS company_name,
+           ver.effective_from, ver.effective_to,
+           (CASE
+                WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+                WHEN ver.effective_from > sqlc.arg(today)::date THEN 'scheduled'
+                WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= sqlc.arg(today)::date THEN 'ended'
+                ELSE 'effective'
+            END)::text AS status,
+           COALESCE(h.maker_id, '')::text AS maker_id,
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+    FROM workflow_versions ver
+    LEFT JOIN companies c ON c.id = ver.company_id
+    LEFT JOIN LATERAL (
+        SELECT sh.maker_id, sh.maker_email
+        FROM settings_history sh
+        WHERE sh.version_id = ver.id AND sh.target_type = 'workflow' AND sh.action = 'create'
+        ORDER BY sh.created_at ASC, sh.id ASC
+        LIMIT 1
+    ) h ON true
+    LEFT JOIN users mu ON mu.account_id = h.maker_id
+    WHERE ver.process_key = @process_key
+      AND (sqlc.narg(version_id)::text IS NULL OR ver.id = sqlc.narg(version_id)::text)
+      AND (sqlc.narg(company_id)::text IS NULL OR ver.company_id = sqlc.narg(company_id)::text)
+      AND (sqlc.arg(scope_all)::boolean OR ver.company_id IS NULL OR ver.company_id = ANY(sqlc.arg(company_ids)::text[]))
+)
+SELECT id, process_key, company_id, company_code, company_name, effective_from, effective_to, status, maker_id, maker_name
+FROM v
+ORDER BY effective_from DESC, id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountWorkflowVersions :one
+SELECT count(*)::int AS total
+FROM workflow_versions ver
+WHERE ver.process_key = @process_key
+  AND (sqlc.narg(company_id)::text IS NULL OR ver.company_id = sqlc.narg(company_id)::text)
+  AND (sqlc.arg(scope_all)::boolean OR ver.company_id IS NULL OR ver.company_id = ANY(sqlc.arg(company_ids)::text[]));
+
+-- name: InsertWorkflowVersion :one
+INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
+VALUES (@process_key, sqlc.narg(company_id)::text, @effective_from, now())
+RETURNING id;
+
+-- name: InsertWorkflowStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES (@version_id, @step_order, @approver_permission, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours);
+
+-- name: CloseOpenWorkflowVersion :exec
+-- The open-ended live version of the same company key ends on the new start date (as BR10 does for a value).
+UPDATE workflow_versions
+SET effective_to = @effective_from, updated_at = now()
+WHERE process_key = @process_key AND company_key = @company_key
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < @effective_from;
+
+-- name: GetEffectiveWorkflowSteps :many
+-- The steps of the live version of one company key that is effective on `on_date` (the "before" of a workflow change).
+SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+FROM workflow_versions v
+JOIN workflow_steps s ON s.version_id = v.id
+WHERE v.process_key = @process_key AND v.company_key = @company_key AND v.cancelled_at IS NULL
+  AND v.effective_from <= @on_date::date AND (v.effective_to IS NULL OR v.effective_to > @on_date::date)
+ORDER BY s.step_order ASC;
+
+-- Pending changes (BR14 to BR18, BR25) -------------------------------------------------------------------
+
+-- name: InsertChange :one
+INSERT INTO settings_changes (
+    target_type, target_key, target_version_id, action, scope_level,
+    company_id, location_id, division_id, position_id, employee_type_id,
+    effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
+VALUES (
+    @target_type, @target_key, sqlc.narg(target_version_id)::text, @action, @scope_level,
+    sqlc.narg(company_id)::text, sqlc.narg(location_id)::text, sqlc.narg(division_id)::text,
+    sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text,
+    @effective_from, @workflow_version_id, @current_step, @payload, @impact, @reason, @maker_id, now())
+RETURNING id;
+
+-- name: InsertChangeStep :exec
+INSERT INTO settings_change_steps (
+    change_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours,
+    status, maker_id, due_at, updated_at)
+VALUES (
+    @change_id, @step_order, @approver_permission, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours,
+    @status, @maker_id, sqlc.narg(due_at)::timestamptz, now());
+
+-- name: ListChanges :many
+-- One query for the worklist and for one change by id. A change at the company or location scope of a
+-- company outside the scope of the actor leaves the list (BR26, AC46). `status_group` is `pending` or
+-- `decided`. `assigned_to_me` keeps the changes whose current step the actor may decide.
+WITH ch AS (
+    SELECT c.id, c.target_type, c.target_key, c.target_version_id, c.action, c.status, c.scope_level,
+           c.effective_from, c.workflow_version_id, c.current_step, c.payload, c.impact, c.reason,
+           c.maker_id, ma.email AS maker_email, c.submitted_at, c.decided_at,
+           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(CASE c.scope_level
+                WHEN 'company' THEN c.company_id
+                WHEN 'location' THEN c.location_id
+                WHEN 'division' THEN c.division_id
+                WHEN 'position' THEN c.position_id
+                WHEN 'employee_type' THEN c.employee_type_id
+            END, '')::text AS scope_id,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, lc.legal_name, '')::text AS company_name,
+           COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
+           (SELECT count(*)::int FROM settings_change_steps s WHERE s.change_id = c.id AND s.status <> 'skipped') AS step_count,
+           cs.due_at AS step_due_at,
+           (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> sqlc.arg(user_id)::text
+            AND (sqlc.arg(is_system)::boolean
+                 OR cs.approver_permission = ANY(sqlc.arg(perms)::text[])
+                 OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY(sqlc.arg(perms)::text[])))
+            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
+    FROM settings_changes c
+    JOIN accounts ma ON ma.id = c.maker_id
+    LEFT JOIN users mu ON mu.account_id = c.maker_id
+    LEFT JOIN companies co ON co.id = c.company_id
+    LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN companies lc ON lc.id = l.company_id
+    LEFT JOIN divisions d ON d.id = c.division_id
+    LEFT JOIN positions p ON p.id = c.position_id
+    LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
+    LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
+    LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
+    LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
+    WHERE (sqlc.narg(change_id)::text IS NULL OR c.id = sqlc.narg(change_id)::text)
+)
+SELECT id, target_type, target_key, target_version_id, action, status, scope_level, effective_from,
+       workflow_version_id, current_step, payload, impact, reason, maker_id, maker_email, submitted_at, decided_at,
+       row_company_id, scope_id, scope_name, company_name, target_name, maker_name, step_count, step_due_at, assigned
+FROM ch
+WHERE (sqlc.narg(status_group)::text IS NULL
+       OR (sqlc.narg(status_group)::text = 'pending' AND status = 'pending')
+       OR (sqlc.narg(status_group)::text = 'decided' AND status <> 'pending'))
+  AND (sqlc.narg(made_by_me)::boolean IS NOT TRUE OR maker_id = sqlc.arg(user_id)::text)
+  AND (sqlc.narg(assigned_to_me)::boolean IS NOT TRUE OR assigned)
+  AND (sqlc.arg(scope_all)::boolean OR row_company_id = '' OR row_company_id = ANY(sqlc.arg(company_ids)::text[]))
+ORDER BY submitted_at DESC, id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountChanges :one
+WITH ch AS (
+    SELECT c.id, c.status, c.maker_id,
+           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> sqlc.arg(user_id)::text
+            AND (sqlc.arg(is_system)::boolean
+                 OR cs.approver_permission = ANY(sqlc.arg(perms)::text[])
+                 OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY(sqlc.arg(perms)::text[])))
+            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
+    FROM settings_changes c
+    LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
+)
+SELECT count(*)::int AS total
+FROM ch
+WHERE (sqlc.narg(status_group)::text IS NULL
+       OR (sqlc.narg(status_group)::text = 'pending' AND status = 'pending')
+       OR (sqlc.narg(status_group)::text = 'decided' AND status <> 'pending'))
+  AND (sqlc.narg(made_by_me)::boolean IS NOT TRUE OR maker_id = sqlc.arg(user_id)::text)
+  AND (sqlc.narg(assigned_to_me)::boolean IS NOT TRUE OR assigned)
+  AND (sqlc.arg(scope_all)::boolean OR row_company_id = '' OR row_company_id = ANY(sqlc.arg(company_ids)::text[]));
+
+-- name: ListChangeSteps :many
+SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours, s.status,
+       s.decided_by, s.decided_at, s.note, s.due_at, s.escalated_at,
+       COALESCE(NULLIF(btrim(du.first_name || ' ' || COALESCE(du.last_name, '')), ''), da.email, '')::text AS decided_by_name
+FROM settings_change_steps s
+LEFT JOIN accounts da ON da.id = s.decided_by
+LEFT JOIN users du ON du.account_id = s.decided_by
+WHERE s.change_id = @change_id
+ORDER BY s.step_order ASC;
+
+-- name: DecideChangeStep :execrows
+-- BR17, D12: one conditional UPDATE decides a step once. 0 rows means another decision won.
+UPDATE settings_change_steps
+SET status = @status, decided_by = @decided_by, decided_at = now(), note = sqlc.narg(note)::text, updated_at = now()
+WHERE change_id = @change_id AND step_order = @step_order AND status = 'waiting';
+
+-- name: FinishChange :execrows
+UPDATE settings_changes
+SET status = @status, decided_at = now(), updated_at = now()
+WHERE id = @id AND status = 'pending';
+
+-- name: AdvanceChange :execrows
+UPDATE settings_changes
+SET current_step = @current_step, updated_at = now()
+WHERE id = @id AND status = 'pending';
+
+-- name: StartChangeStep :one
+-- The time limit of the step starts now (`now` is the service clock).
+UPDATE settings_change_steps
+SET due_at = sqlc.arg(now)::timestamptz + time_limit_hours * interval '1 hour', updated_at = now()
+WHERE change_id = @change_id AND step_order = @step_order AND status = 'waiting'
+RETURNING due_at;
+
+-- name: ListStepHolders :many
+-- The active accounts that may decide a step: they hold the key and have the company in scope. With no
+-- company the change is at a scope not bound to one company, so they also need `company:access:all`.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE' AND a.id <> sqlc.arg(exclude_id)::text
+  AND (p.is_system OR sqlc.arg(permission)::text = ANY(r.permissions))
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY(r.permissions)
+       OR (sqlc.narg(company_id)::text IS NOT NULL
+           AND EXISTS (SELECT 1 FROM account_companies ac
+                       WHERE ac.account_id = a.id AND ac.company_id = sqlc.narg(company_id)::text)))
+ORDER BY a.id ASC;
+
+-- name: GetAccountPassword :one
+SELECT password FROM accounts WHERE id = @id;
+
+-- name: GetAccountName :one
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = @id;
+
+-- name: GetEffectiveTemplateVersion :one
+SELECT title, body
+FROM template_versions
+WHERE template_key = @template_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+LIMIT 1;

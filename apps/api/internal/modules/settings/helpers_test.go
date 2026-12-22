@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -56,6 +57,12 @@ func newEnv(t *testing.T) *env { return newEnvAt(t, time.Now) }
 // newEnvAt is newEnv with a fixed clock for the service (AC14, AC15, AC17).
 func newEnvAt(t *testing.T, now func() time.Time) *env {
 	t.Helper()
+	return newEnvConfig(t, now, config.Config{})
+}
+
+// newEnvConfig is newEnvAt with a Config for the module (the approval limiter numbers, AB9).
+func newEnvConfig(t *testing.T, now func() time.Time, cfg config.Config) *env {
+	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
 	// The package shares one database clone. The versions, locations, companies, and items of earlier
@@ -64,6 +71,10 @@ func newEnvAt(t *testing.T, now func() time.Time) *env {
 	for _, sql := range []string{
 		`TRUNCATE settings_history`,
 		`DELETE FROM settings_parameter_versions`,
+		// The access reset above already emptied settings_changes (it references accounts), so the
+		// workflow and template versions of earlier tests can go. Each test seeds its own.
+		`DELETE FROM workflow_versions`,
+		`DELETE FROM template_versions`,
 		`DELETE FROM locations`,
 		`DELETE FROM companies`,
 		`DELETE FROM reference_list_items`,
@@ -85,11 +96,12 @@ func newEnvAt(t *testing.T, now func() time.Time) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actAs := platformrbac.NewActAsStore(dbtest.Redis(t, redisSlot))
+	redis := dbtest.Redis(t, redisSlot)
+	actAs := platformrbac.NewActAsStore(redis)
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
 	settings.Register(mux, deps.Deps{
-		Pool: pool, Tokens: tk, Guard: guard, Validate: validate,
+		Pool: pool, Redis: redis, Config: cfg, Tokens: tk, Guard: guard, Validate: validate,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, seq: new(atomic.Int64)}

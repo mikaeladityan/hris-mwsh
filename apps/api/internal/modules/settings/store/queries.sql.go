@@ -30,6 +30,25 @@ func (q *Queries) ActiveReferenceItemExists(ctx context.Context, arg ActiveRefer
 	return found, err
 }
 
+const advanceChange = `-- name: AdvanceChange :execrows
+UPDATE settings_changes
+SET current_step = $1, updated_at = now()
+WHERE id = $2 AND status = 'pending'
+`
+
+type AdvanceChangeParams struct {
+	CurrentStep int32
+	ID          string
+}
+
+func (q *Queries) AdvanceChange(ctx context.Context, arg AdvanceChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceChange, arg.CurrentStep, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelVersion = `-- name: CancelVersion :exec
 UPDATE settings_parameter_versions
 SET cancelled_at = now(), updated_at = now()
@@ -64,6 +83,25 @@ func (q *Queries) CloseOpenVersion(ctx context.Context, arg CloseOpenVersionPara
 	return id, err
 }
 
+const closeOpenWorkflowVersion = `-- name: CloseOpenWorkflowVersion :exec
+UPDATE workflow_versions
+SET effective_to = $1, updated_at = now()
+WHERE process_key = $2 AND company_key = $3
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < $1
+`
+
+type CloseOpenWorkflowVersionParams struct {
+	EffectiveFrom pgtype.Date
+	ProcessKey    string
+	CompanyKey    pgtype.Text
+}
+
+// The open-ended live version of the same company key ends on the new start date (as BR10 does for a value).
+func (q *Queries) CloseOpenWorkflowVersion(ctx context.Context, arg CloseOpenWorkflowVersionParams) error {
+	_, err := q.db.Exec(ctx, closeOpenWorkflowVersion, arg.EffectiveFrom, arg.ProcessKey, arg.CompanyKey)
+	return err
+}
+
 const countAccountsInDivision = `-- name: CountAccountsInDivision :one
 
 WITH RECURSIVE tree AS (
@@ -95,6 +133,56 @@ WHERE r.position_id = $1
 
 func (q *Queries) CountAccountsWithPosition(ctx context.Context, positionID string) (int32, error) {
 	row := q.db.QueryRow(ctx, countAccountsWithPosition, positionID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countChanges = `-- name: CountChanges :one
+WITH ch AS (
+    SELECT c.id, c.status, c.maker_id,
+           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> $3::text
+            AND ($7::boolean
+                 OR cs.approver_permission = ANY($8::text[])
+                 OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY($8::text[])))
+            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
+    FROM settings_changes c
+    LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
+)
+SELECT count(*)::int AS total
+FROM ch
+WHERE ($1::text IS NULL
+       OR ($1::text = 'pending' AND status = 'pending')
+       OR ($1::text = 'decided' AND status <> 'pending'))
+  AND ($2::boolean IS NOT TRUE OR maker_id = $3::text)
+  AND ($4::boolean IS NOT TRUE OR assigned)
+  AND ($5::boolean OR row_company_id = '' OR row_company_id = ANY($6::text[]))
+`
+
+type CountChangesParams struct {
+	StatusGroup  pgtype.Text
+	MadeByMe     pgtype.Bool
+	UserID       string
+	AssignedToMe pgtype.Bool
+	ScopeAll     bool
+	CompanyIds   []string
+	IsSystem     bool
+	Perms        []string
+}
+
+func (q *Queries) CountChanges(ctx context.Context, arg CountChangesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countChanges,
+		arg.StatusGroup,
+		arg.MadeByMe,
+		arg.UserID,
+		arg.AssignedToMe,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.IsSystem,
+		arg.Perms,
+	)
 	var total int32
 	err := row.Scan(&total)
 	return total, err
@@ -413,6 +501,77 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 	return total, err
 }
 
+const countWorkflowProcesses = `-- name: CountWorkflowProcesses :one
+SELECT count(*)::int AS total
+FROM workflow_processes wp
+WHERE ($1::text IS NULL
+       OR strpos(lower(wp.name), lower($1::text)) > 0
+       OR strpos(lower(wp.key), lower($1::text)) > 0)
+`
+
+func (q *Queries) CountWorkflowProcesses(ctx context.Context, search pgtype.Text) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkflowProcesses, search)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countWorkflowVersions = `-- name: CountWorkflowVersions :one
+SELECT count(*)::int AS total
+FROM workflow_versions ver
+WHERE ver.process_key = $1
+  AND ($2::text IS NULL OR ver.company_id = $2::text)
+  AND ($3::boolean OR ver.company_id IS NULL OR ver.company_id = ANY($4::text[]))
+`
+
+type CountWorkflowVersionsParams struct {
+	ProcessKey string
+	CompanyID  pgtype.Text
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+func (q *Queries) CountWorkflowVersions(ctx context.Context, arg CountWorkflowVersionsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countWorkflowVersions,
+		arg.ProcessKey,
+		arg.CompanyID,
+		arg.ScopeAll,
+		arg.CompanyIds,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const decideChangeStep = `-- name: DecideChangeStep :execrows
+UPDATE settings_change_steps
+SET status = $1, decided_by = $2, decided_at = now(), note = $3::text, updated_at = now()
+WHERE change_id = $4 AND step_order = $5 AND status = 'waiting'
+`
+
+type DecideChangeStepParams struct {
+	Status    SettingsStepStatus
+	DecidedBy pgtype.Text
+	Note      pgtype.Text
+	ChangeID  string
+	StepOrder int32
+}
+
+// BR17, D12: one conditional UPDATE decides a step once. 0 rows means another decision won.
+func (q *Queries) DecideChangeStep(ctx context.Context, arg DecideChangeStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideChangeStep,
+		arg.Status,
+		arg.DecidedBy,
+		arg.Note,
+		arg.ChangeID,
+		arg.StepOrder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteCompany = `-- name: DeleteCompany :execrows
 DELETE FROM companies WHERE id = $1
 `
@@ -499,6 +658,50 @@ func (q *Queries) FindPreviousVersion(ctx context.Context, arg FindPreviousVersi
 	return i, err
 }
 
+const finishChange = `-- name: FinishChange :execrows
+UPDATE settings_changes
+SET status = $1, decided_at = now(), updated_at = now()
+WHERE id = $2 AND status = 'pending'
+`
+
+type FinishChangeParams struct {
+	Status SettingsChangeStatus
+	ID     string
+}
+
+func (q *Queries) FinishChange(ctx context.Context, arg FinishChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishChange, arg.Status, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAccountName = `-- name: GetAccountName :one
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = $1
+`
+
+func (q *Queries) GetAccountName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const getAccountPassword = `-- name: GetAccountPassword :one
+SELECT password FROM accounts WHERE id = $1
+`
+
+func (q *Queries) GetAccountPassword(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountPassword, id)
+	var password string
+	err := row.Scan(&password)
+	return password, err
+}
+
 const getCompany = `-- name: GetCompany :one
 SELECT id, code, legal_name, active, created_at, updated_at, updated_by
 FROM companies
@@ -543,6 +746,110 @@ func (q *Queries) GetDivisionTarget(ctx context.Context, id string) (GetDivision
 	row := q.db.QueryRow(ctx, getDivisionTarget, id)
 	var i GetDivisionTargetRow
 	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
+const getEffectiveTemplateVersion = `-- name: GetEffectiveTemplateVersion :one
+SELECT title, body
+FROM template_versions
+WHERE template_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+LIMIT 1
+`
+
+type GetEffectiveTemplateVersionParams struct {
+	TemplateKey string
+	OnDate      pgtype.Date
+}
+
+type GetEffectiveTemplateVersionRow struct {
+	Title string
+	Body  string
+}
+
+func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffectiveTemplateVersionParams) (GetEffectiveTemplateVersionRow, error) {
+	row := q.db.QueryRow(ctx, getEffectiveTemplateVersion, arg.TemplateKey, arg.OnDate)
+	var i GetEffectiveTemplateVersionRow
+	err := row.Scan(&i.Title, &i.Body)
+	return i, err
+}
+
+const getEffectiveWorkflowSteps = `-- name: GetEffectiveWorkflowSteps :many
+SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+FROM workflow_versions v
+JOIN workflow_steps s ON s.version_id = v.id
+WHERE v.process_key = $1 AND v.company_key = $2 AND v.cancelled_at IS NULL
+  AND v.effective_from <= $3::date AND (v.effective_to IS NULL OR v.effective_to > $3::date)
+ORDER BY s.step_order ASC
+`
+
+type GetEffectiveWorkflowStepsParams struct {
+	ProcessKey string
+	CompanyKey pgtype.Text
+	OnDate     pgtype.Date
+}
+
+type GetEffectiveWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+}
+
+// The steps of the live version of one company key that is effective on `on_date` (the "before" of a workflow change).
+func (q *Queries) GetEffectiveWorkflowSteps(ctx context.Context, arg GetEffectiveWorkflowStepsParams) ([]GetEffectiveWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, getEffectiveWorkflowSteps, arg.ProcessKey, arg.CompanyKey, arg.OnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GetEffectiveWorkflowStepsRow{}
+	for rows.Next() {
+		var i GetEffectiveWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.Condition,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getEffectiveWorkflowVersion = `-- name: GetEffectiveWorkflowVersion :one
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+  AND (company_id IS NULL OR company_id = $3::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1
+`
+
+type GetEffectiveWorkflowVersionParams struct {
+	ProcessKey string
+	OnDate     pgtype.Date
+	CompanyID  pgtype.Text
+}
+
+type GetEffectiveWorkflowVersionRow struct {
+	ID        string
+	CompanyID pgtype.Text
+}
+
+// BR22: the version of the change's company that is effective on the date, else the all-companies version.
+func (q *Queries) GetEffectiveWorkflowVersion(ctx context.Context, arg GetEffectiveWorkflowVersionParams) (GetEffectiveWorkflowVersionRow, error) {
+	row := q.db.QueryRow(ctx, getEffectiveWorkflowVersion, arg.ProcessKey, arg.OnDate, arg.CompanyID)
+	var i GetEffectiveWorkflowVersionRow
+	err := row.Scan(&i.ID, &i.CompanyID)
 	return i, err
 }
 
@@ -759,6 +1066,127 @@ func (q *Queries) GetVersionHead(ctx context.Context, arg GetVersionHeadParams) 
 	return i, err
 }
 
+const getWorkflowProcess = `-- name: GetWorkflowProcess :one
+
+SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = $1
+`
+
+type GetWorkflowProcessRow struct {
+	Key                 string
+	Name                string
+	ApproverPermissions []string
+	Conditions          []string
+}
+
+// Workflows (BR21, BR22) ---------------------------------------------------------------------------------
+func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkflowProcessRow, error) {
+	row := q.db.QueryRow(ctx, getWorkflowProcess, key)
+	var i GetWorkflowProcessRow
+	err := row.Scan(
+		&i.Key,
+		&i.Name,
+		&i.ApproverPermissions,
+		&i.Conditions,
+	)
+	return i, err
+}
+
+const insertChange = `-- name: InsertChange :one
+
+INSERT INTO settings_changes (
+    target_type, target_key, target_version_id, action, scope_level,
+    company_id, location_id, division_id, position_id, employee_type_id,
+    effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
+VALUES (
+    $1, $2, $3::text, $4, $5,
+    $6::text, $7::text, $8::text,
+    $9::text, $10::text,
+    $11, $12, $13, $14, $15, $16, $17, now())
+RETURNING id
+`
+
+type InsertChangeParams struct {
+	TargetType        SettingsTargetType
+	TargetKey         string
+	TargetVersionID   pgtype.Text
+	Action            SettingsChangeAction
+	ScopeLevel        SettingsScopeLevel
+	CompanyID         pgtype.Text
+	LocationID        pgtype.Text
+	DivisionID        pgtype.Text
+	PositionID        pgtype.Text
+	EmployeeTypeID    pgtype.Text
+	EffectiveFrom     pgtype.Date
+	WorkflowVersionID string
+	CurrentStep       int32
+	Payload           []byte
+	Impact            []byte
+	Reason            string
+	MakerID           string
+}
+
+// Pending changes (BR14 to BR18, BR25) -------------------------------------------------------------------
+func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertChange,
+		arg.TargetType,
+		arg.TargetKey,
+		arg.TargetVersionID,
+		arg.Action,
+		arg.ScopeLevel,
+		arg.CompanyID,
+		arg.LocationID,
+		arg.DivisionID,
+		arg.PositionID,
+		arg.EmployeeTypeID,
+		arg.EffectiveFrom,
+		arg.WorkflowVersionID,
+		arg.CurrentStep,
+		arg.Payload,
+		arg.Impact,
+		arg.Reason,
+		arg.MakerID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertChangeStep = `-- name: InsertChangeStep :exec
+INSERT INTO settings_change_steps (
+    change_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours,
+    status, maker_id, due_at, updated_at)
+VALUES (
+    $1, $2, $3, $4, $5::text, $6,
+    $7, $8, $9::timestamptz, now())
+`
+
+type InsertChangeStepParams struct {
+	ChangeID             string
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+	Status               SettingsStepStatus
+	MakerID              string
+	DueAt                pgtype.Timestamptz
+}
+
+func (q *Queries) InsertChangeStep(ctx context.Context, arg InsertChangeStepParams) error {
+	_, err := q.db.Exec(ctx, insertChangeStep,
+		arg.ChangeID,
+		arg.StepOrder,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.Condition,
+		arg.TimeLimitHours,
+		arg.Status,
+		arg.MakerID,
+		arg.DueAt,
+	)
+	return err
+}
+
 const insertCompany = `-- name: InsertCompany :one
 INSERT INTO companies (code, legal_name, updated_at, updated_by)
 VALUES ($1, $2, now(), $3)
@@ -957,6 +1385,268 @@ func (q *Queries) InsertSettingsRequest(ctx context.Context, arg InsertSettingsR
 		arg.ResultID,
 	)
 	return err
+}
+
+const insertWorkflowStep = `-- name: InsertWorkflowStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES ($1, $2, $3, $4, $5::text, $6)
+`
+
+type InsertWorkflowStepParams struct {
+	VersionID            string
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+}
+
+func (q *Queries) InsertWorkflowStep(ctx context.Context, arg InsertWorkflowStepParams) error {
+	_, err := q.db.Exec(ctx, insertWorkflowStep,
+		arg.VersionID,
+		arg.StepOrder,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.Condition,
+		arg.TimeLimitHours,
+	)
+	return err
+}
+
+const insertWorkflowVersion = `-- name: InsertWorkflowVersion :one
+INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
+VALUES ($1, $2::text, $3, now())
+RETURNING id
+`
+
+type InsertWorkflowVersionParams struct {
+	ProcessKey    string
+	CompanyID     pgtype.Text
+	EffectiveFrom pgtype.Date
+}
+
+func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertWorkflowVersion, arg.ProcessKey, arg.CompanyID, arg.EffectiveFrom)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listChangeSteps = `-- name: ListChangeSteps :many
+SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours, s.status,
+       s.decided_by, s.decided_at, s.note, s.due_at, s.escalated_at,
+       COALESCE(NULLIF(btrim(du.first_name || ' ' || COALESCE(du.last_name, '')), ''), da.email, '')::text AS decided_by_name
+FROM settings_change_steps s
+LEFT JOIN accounts da ON da.id = s.decided_by
+LEFT JOIN users du ON du.account_id = s.decided_by
+WHERE s.change_id = $1
+ORDER BY s.step_order ASC
+`
+
+type ListChangeStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+	Status               SettingsStepStatus
+	DecidedBy            pgtype.Text
+	DecidedAt            pgtype.Timestamptz
+	Note                 pgtype.Text
+	DueAt                pgtype.Timestamptz
+	EscalatedAt          pgtype.Timestamptz
+	DecidedByName        string
+}
+
+func (q *Queries) ListChangeSteps(ctx context.Context, changeID string) ([]ListChangeStepsRow, error) {
+	rows, err := q.db.Query(ctx, listChangeSteps, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeStepsRow{}
+	for rows.Next() {
+		var i ListChangeStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.Condition,
+			&i.TimeLimitHours,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.EscalatedAt,
+			&i.DecidedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChanges = `-- name: ListChanges :many
+WITH ch AS (
+    SELECT c.id, c.target_type, c.target_key, c.target_version_id, c.action, c.status, c.scope_level,
+           c.effective_from, c.workflow_version_id, c.current_step, c.payload, c.impact, c.reason,
+           c.maker_id, ma.email AS maker_email, c.submitted_at, c.decided_at,
+           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(CASE c.scope_level
+                WHEN 'company' THEN c.company_id
+                WHEN 'location' THEN c.location_id
+                WHEN 'division' THEN c.division_id
+                WHEN 'position' THEN c.position_id
+                WHEN 'employee_type' THEN c.employee_type_id
+            END, '')::text AS scope_id,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, lc.legal_name, '')::text AS company_name,
+           COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
+           (SELECT count(*)::int FROM settings_change_steps s WHERE s.change_id = c.id AND s.status <> 'skipped') AS step_count,
+           cs.due_at AS step_due_at,
+           (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> $3::text
+            AND ($9::boolean
+                 OR cs.approver_permission = ANY($10::text[])
+                 OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY($10::text[])))
+            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
+    FROM settings_changes c
+    JOIN accounts ma ON ma.id = c.maker_id
+    LEFT JOIN users mu ON mu.account_id = c.maker_id
+    LEFT JOIN companies co ON co.id = c.company_id
+    LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN companies lc ON lc.id = l.company_id
+    LEFT JOIN divisions d ON d.id = c.division_id
+    LEFT JOIN positions p ON p.id = c.position_id
+    LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
+    LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
+    LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
+    LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
+    WHERE ($11::text IS NULL OR c.id = $11::text)
+)
+SELECT id, target_type, target_key, target_version_id, action, status, scope_level, effective_from,
+       workflow_version_id, current_step, payload, impact, reason, maker_id, maker_email, submitted_at, decided_at,
+       row_company_id, scope_id, scope_name, company_name, target_name, maker_name, step_count, step_due_at, assigned
+FROM ch
+WHERE ($1::text IS NULL
+       OR ($1::text = 'pending' AND status = 'pending')
+       OR ($1::text = 'decided' AND status <> 'pending'))
+  AND ($2::boolean IS NOT TRUE OR maker_id = $3::text)
+  AND ($4::boolean IS NOT TRUE OR assigned)
+  AND ($5::boolean OR row_company_id = '' OR row_company_id = ANY($6::text[]))
+ORDER BY submitted_at DESC, id ASC
+LIMIT $8::int OFFSET $7::int
+`
+
+type ListChangesParams struct {
+	StatusGroup  pgtype.Text
+	MadeByMe     pgtype.Bool
+	UserID       string
+	AssignedToMe pgtype.Bool
+	ScopeAll     bool
+	CompanyIds   []string
+	RowOffset    int32
+	RowLimit     int32
+	IsSystem     bool
+	Perms        []string
+	ChangeID     pgtype.Text
+}
+
+type ListChangesRow struct {
+	ID                string
+	TargetType        SettingsTargetType
+	TargetKey         string
+	TargetVersionID   pgtype.Text
+	Action            SettingsChangeAction
+	Status            SettingsChangeStatus
+	ScopeLevel        SettingsScopeLevel
+	EffectiveFrom     pgtype.Date
+	WorkflowVersionID string
+	CurrentStep       int32
+	Payload           []byte
+	Impact            []byte
+	Reason            string
+	MakerID           string
+	MakerEmail        string
+	SubmittedAt       pgtype.Timestamptz
+	DecidedAt         pgtype.Timestamptz
+	RowCompanyID      string
+	ScopeID           string
+	ScopeName         string
+	CompanyName       string
+	TargetName        string
+	MakerName         string
+	StepCount         int32
+	StepDueAt         pgtype.Timestamptz
+	Assigned          bool
+}
+
+// One query for the worklist and for one change by id. A change at the company or location scope of a
+// company outside the scope of the actor leaves the list (BR26, AC46). `status_group` is `pending` or
+// `decided`. `assigned_to_me` keeps the changes whose current step the actor may decide.
+func (q *Queries) ListChanges(ctx context.Context, arg ListChangesParams) ([]ListChangesRow, error) {
+	rows, err := q.db.Query(ctx, listChanges,
+		arg.StatusGroup,
+		arg.MadeByMe,
+		arg.UserID,
+		arg.AssignedToMe,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.RowOffset,
+		arg.RowLimit,
+		arg.IsSystem,
+		arg.Perms,
+		arg.ChangeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangesRow{}
+	for rows.Next() {
+		var i ListChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetType,
+			&i.TargetKey,
+			&i.TargetVersionID,
+			&i.Action,
+			&i.Status,
+			&i.ScopeLevel,
+			&i.EffectiveFrom,
+			&i.WorkflowVersionID,
+			&i.CurrentStep,
+			&i.Payload,
+			&i.Impact,
+			&i.Reason,
+			&i.MakerID,
+			&i.MakerEmail,
+			&i.SubmittedAt,
+			&i.DecidedAt,
+			&i.RowCompanyID,
+			&i.ScopeID,
+			&i.ScopeName,
+			&i.CompanyName,
+			&i.TargetName,
+			&i.MakerName,
+			&i.StepCount,
+			&i.StepDueAt,
+			&i.Assigned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCompanies = `-- name: ListCompanies :many
@@ -1466,6 +2156,54 @@ func (q *Queries) ListScopeTargets(ctx context.Context, arg ListScopeTargetsPara
 	return items, nil
 }
 
+const listStepHolders = `-- name: ListStepHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE' AND a.id <> $1::text
+  AND (p.is_system OR $2::text = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR ($4::text IS NOT NULL
+           AND EXISTS (SELECT 1 FROM account_companies ac
+                       WHERE ac.account_id = a.id AND ac.company_id = $4::text)))
+ORDER BY a.id ASC
+`
+
+type ListStepHoldersParams struct {
+	ExcludeID  string
+	Permission string
+	AllKey     string
+	CompanyID  pgtype.Text
+}
+
+// The active accounts that may decide a step: they hold the key and have the company in scope. With no
+// company the change is at a scope not bound to one company, so they also need `company:access:all`.
+func (q *Queries) ListStepHolders(ctx context.Context, arg ListStepHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStepHolders,
+		arg.ExcludeID,
+		arg.Permission,
+		arg.AllKey,
+		arg.CompanyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVersions = `-- name: ListVersions :many
 WITH v AS (
     SELECT ver.id, ver.parameter_key, ver.scope_level, ver.value, ver.effective_from, ver.effective_to,
@@ -1487,7 +2225,11 @@ WITH v AS (
                 ELSE 'effective'
             END)::text AS status,
            COALESCE(h.maker_id, '')::text AS maker_id,
-           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name,
+           -- The open change that targets this version (a correct or a cancel); the unique index allows one per scope.
+           COALESCE((SELECT sc.id FROM settings_changes sc
+                     WHERE sc.status = 'pending' AND sc.target_type = 'parameter' AND sc.target_version_id = ver.id
+                     LIMIT 1), '')::text AS pending_change_id
     FROM settings_parameter_versions ver
     LEFT JOIN companies c ON c.id = ver.company_id
     LEFT JOIN locations l ON l.id = ver.location_id
@@ -1508,7 +2250,7 @@ WITH v AS (
       AND ($10::settings_scope_level IS NULL OR ver.scope_level = $10::settings_scope_level)
 )
 SELECT id, parameter_key, scope_level, value, effective_from, effective_to, created_at, updated_at,
-       scope_id, scope_name, company_name, status, maker_id, maker_name
+       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
@@ -1532,20 +2274,21 @@ type ListVersionsParams struct {
 }
 
 type ListVersionsRow struct {
-	ID            string
-	ParameterKey  string
-	ScopeLevel    SettingsScopeLevel
-	Value         []byte
-	EffectiveFrom pgtype.Date
-	EffectiveTo   pgtype.Date
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	ScopeID       string
-	ScopeName     string
-	CompanyName   string
-	Status        string
-	MakerID       string
-	MakerName     string
+	ID              string
+	ParameterKey    string
+	ScopeLevel      SettingsScopeLevel
+	Value           []byte
+	EffectiveFrom   pgtype.Date
+	EffectiveTo     pgtype.Date
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	ScopeID         string
+	ScopeName       string
+	CompanyName     string
+	Status          string
+	MakerID         string
+	MakerName       string
+	PendingChangeID string
 }
 
 // One query for the version list and for one version by id (`version_id`). `status` is derived from
@@ -1583,6 +2326,223 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 			&i.ScopeID,
 			&i.ScopeName,
 			&i.CompanyName,
+			&i.Status,
+			&i.MakerID,
+			&i.MakerName,
+			&i.PendingChangeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkflowProcesses = `-- name: ListWorkflowProcesses :many
+SELECT wp.key, wp.name,
+       COALESCE(cv.id, '')::text AS current_version_id,
+       cv.effective_from AS current_from,
+       COALESCE(cv.step_count, 0)::int AS current_step_count,
+       EXISTS (SELECT 1 FROM settings_changes sc
+               WHERE sc.target_type = 'workflow' AND sc.target_key = wp.key AND sc.status = 'pending') AS has_pending_change
+FROM workflow_processes wp
+LEFT JOIN LATERAL (
+    SELECT v.id, v.effective_from, (SELECT count(*) FROM workflow_steps s WHERE s.version_id = v.id) AS step_count
+    FROM workflow_versions v
+    WHERE v.process_key = wp.key AND v.company_id IS NULL AND v.cancelled_at IS NULL
+      AND v.effective_from <= $1::date AND (v.effective_to IS NULL OR v.effective_to > $1::date)
+    ORDER BY v.effective_from DESC
+    LIMIT 1
+) cv ON true
+WHERE ($2::text IS NULL
+       OR strpos(lower(wp.name), lower($2::text)) > 0
+       OR strpos(lower(wp.key), lower($2::text)) > 0)
+  AND ($3::text IS NULL OR wp.key = $3::text)
+ORDER BY wp.key ASC
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListWorkflowProcessesParams struct {
+	Today      pgtype.Date
+	Search     pgtype.Text
+	ProcessKey pgtype.Text
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type ListWorkflowProcessesRow struct {
+	Key              string
+	Name             string
+	CurrentVersionID string
+	CurrentFrom      pgtype.Date
+	CurrentStepCount int32
+	HasPendingChange bool
+}
+
+// `current_*` is the all-companies version that is effective on `today`.
+func (q *Queries) ListWorkflowProcesses(ctx context.Context, arg ListWorkflowProcessesParams) ([]ListWorkflowProcessesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflowProcesses,
+		arg.Today,
+		arg.Search,
+		arg.ProcessKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkflowProcessesRow{}
+	for rows.Next() {
+		var i ListWorkflowProcessesRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.CurrentVersionID,
+			&i.CurrentFrom,
+			&i.CurrentStepCount,
+			&i.HasPendingChange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkflowSteps = `-- name: ListWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1
+ORDER BY step_order ASC
+`
+
+type ListWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListWorkflowSteps(ctx context.Context, versionID string) ([]ListWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.Condition,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkflowVersions = `-- name: ListWorkflowVersions :many
+WITH v AS (
+    SELECT ver.id, ver.process_key, COALESCE(ver.company_id, '')::text AS company_id,
+           COALESCE(c.code, '')::text AS company_code, COALESCE(c.legal_name, '')::text AS company_name,
+           ver.effective_from, ver.effective_to,
+           (CASE
+                WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+                WHEN ver.effective_from > $3::date THEN 'scheduled'
+                WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= $3::date THEN 'ended'
+                ELSE 'effective'
+            END)::text AS status,
+           COALESCE(h.maker_id, '')::text AS maker_id,
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+    FROM workflow_versions ver
+    LEFT JOIN companies c ON c.id = ver.company_id
+    LEFT JOIN LATERAL (
+        SELECT sh.maker_id, sh.maker_email
+        FROM settings_history sh
+        WHERE sh.version_id = ver.id AND sh.target_type = 'workflow' AND sh.action = 'create'
+        ORDER BY sh.created_at ASC, sh.id ASC
+        LIMIT 1
+    ) h ON true
+    LEFT JOIN users mu ON mu.account_id = h.maker_id
+    WHERE ver.process_key = $4
+      AND ($5::text IS NULL OR ver.id = $5::text)
+      AND ($6::text IS NULL OR ver.company_id = $6::text)
+      AND ($7::boolean OR ver.company_id IS NULL OR ver.company_id = ANY($8::text[]))
+)
+SELECT id, process_key, company_id, company_code, company_name, effective_from, effective_to, status, maker_id, maker_name
+FROM v
+ORDER BY effective_from DESC, id ASC
+LIMIT $2::int OFFSET $1::int
+`
+
+type ListWorkflowVersionsParams struct {
+	RowOffset  int32
+	RowLimit   int32
+	Today      pgtype.Date
+	ProcessKey string
+	VersionID  pgtype.Text
+	CompanyID  pgtype.Text
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+type ListWorkflowVersionsRow struct {
+	ID            string
+	ProcessKey    string
+	CompanyID     string
+	CompanyCode   string
+	CompanyName   string
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Status        string
+	MakerID       string
+	MakerName     string
+}
+
+// One query for the list and for one version by id. A version of a company outside the scope of the actor
+// leaves the list (BR26); an all-companies version stays.
+func (q *Queries) ListWorkflowVersions(ctx context.Context, arg ListWorkflowVersionsParams) ([]ListWorkflowVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflowVersions,
+		arg.RowOffset,
+		arg.RowLimit,
+		arg.Today,
+		arg.ProcessKey,
+		arg.VersionID,
+		arg.CompanyID,
+		arg.ScopeAll,
+		arg.CompanyIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkflowVersionsRow{}
+	for rows.Next() {
+		var i ListWorkflowVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcessKey,
+			&i.CompanyID,
+			&i.CompanyCode,
+			&i.CompanyName,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
 			&i.Status,
 			&i.MakerID,
 			&i.MakerName,
@@ -1836,6 +2796,27 @@ type SetVersionEndParams struct {
 func (q *Queries) SetVersionEnd(ctx context.Context, arg SetVersionEndParams) error {
 	_, err := q.db.Exec(ctx, setVersionEnd, arg.EffectiveTo, arg.ID)
 	return err
+}
+
+const startChangeStep = `-- name: StartChangeStep :one
+UPDATE settings_change_steps
+SET due_at = $1::timestamptz + time_limit_hours * interval '1 hour', updated_at = now()
+WHERE change_id = $2 AND step_order = $3 AND status = 'waiting'
+RETURNING due_at
+`
+
+type StartChangeStepParams struct {
+	Now       pgtype.Timestamptz
+	ChangeID  string
+	StepOrder int32
+}
+
+// The time limit of the step starts now (`now` is the service clock).
+func (q *Queries) StartChangeStep(ctx context.Context, arg StartChangeStepParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startChangeStep, arg.Now, arg.ChangeID, arg.StepOrder)
+	var due_at pgtype.Timestamptz
+	err := row.Scan(&due_at)
+	return due_at, err
 }
 
 const takeRequestLock = `-- name: TakeRequestLock :exec

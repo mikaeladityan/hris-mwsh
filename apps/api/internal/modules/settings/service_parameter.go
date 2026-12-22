@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -318,7 +319,13 @@ func (s *Service) Impact(ctx context.Context, key string, in impactInput) (contr
 	if err != nil {
 		return contract.ResponseSettingsImpact{}, err
 	}
+	return s.impactOf(ctx, q, scope, key, level, target, from, in.VersionID)
+}
 
+// impactOf computes the impact preview of a change at one scope. A pending change stores it as a
+// snapshot at submit, so the checker sees what the maker saw (BR33).
+func (s *Service) impactOf(ctx context.Context, q *store.Queries, scope companyScope, key string,
+	level store.SettingsScopeLevel, target scopeTarget, from time.Time, versionID *string) (contract.ResponseSettingsImpact, error) {
 	out := contract.ResponseSettingsImpact{AffectedVersions: []impactVersion{}}
 	switch level {
 	case store.SettingsScopeLevelDivision:
@@ -337,8 +344,8 @@ func (s *Service) Impact(ctx context.Context, key string, in impactInput) (contr
 		out.AccountCount = &count
 	}
 
-	if in.VersionID != nil {
-		head, err := s.versionHead(ctx, q, scope, key, *in.VersionID)
+	if versionID != nil {
+		head, err := s.versionHead(ctx, q, scope, key, *versionID)
 		if err != nil {
 			return contract.ResponseSettingsImpact{}, err
 		}

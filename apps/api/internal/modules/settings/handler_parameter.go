@@ -114,8 +114,18 @@ func (h handler) createVersion(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.WriteSuccess(w, http.StatusCreated, out)
+	writeOutcome(w, out, http.StatusCreated)
 	return nil
+}
+
+// writeOutcome answers a version write: 202 with the pending change for a sensitive entry, else the
+// version with the given status (api.md → Writes and idempotency).
+func writeOutcome(w http.ResponseWriter, out versionOutcome, versionStatus int) {
+	if out.Change != nil {
+		httpx.WriteSuccess(w, http.StatusAccepted, *out.Change)
+		return
+	}
+	httpx.WriteSuccess(w, versionStatus, *out.Version)
 }
 
 func (h handler) correctVersion(w http.ResponseWriter, r *http.Request) error {
@@ -127,7 +137,7 @@ func (h handler) correctVersion(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.WriteSuccess(w, http.StatusOK, out)
+	writeOutcome(w, out, http.StatusOK)
 	return nil
 }
 
@@ -141,7 +151,7 @@ func (h handler) cancelVersion(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	httpx.WriteSuccess(w, http.StatusOK, out)
+	writeOutcome(w, out, http.StatusOK)
 	return nil
 }
 
