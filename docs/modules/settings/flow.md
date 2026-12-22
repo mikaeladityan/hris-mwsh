@@ -22,9 +22,8 @@ Every item is `planned (plan pending)`. Platform placement: ADR 0036. Company sc
 | `employee` (later) | yes (the employee's company) | same | same |
 | `global`, `division`, `position`, `employee_type` | no: one version applies to every company | `settings:read` | `settings:manage` + `company:access:all` |
 
-The last row extends BR27 from `global` to every scope that is not bound to one company. A division can
-serve several companies (Q9), so a division value changes every company that uses the division. See the
-open question in `README.md` → Clarifications (design session).
+BR27 covers every scope that is not bound to one company (D5). A division can serve several companies
+(Q9), so a division value changes every company that uses the division.
 
 ## Version lifecycle
 

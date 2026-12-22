@@ -120,7 +120,7 @@ version. The client reads the status code, not a flag, to choose the next screen
 | Status | `code` | When |
 |---|---|---|
 | 401 | `UNAUTHORIZED` | Approve with a wrong password (BR16, AC22); the session stays |
-| 403 | `FORBIDDEN` | Missing key; a global, division, position, or employee type write without `company:access:all` (BR27, AC33; see `flow.md` → Scope write rule); maker decides own change (BR15, AC21); create or delete a company without `company:access:all` |
+| 403 | `FORBIDDEN` | Missing key; a global, division, position, or employee type write without `company:access:all` (BR27, AC33, AC44; `flow.md` → Scope write rule); maker decides own change (BR15, AC21); create or delete a company without `company:access:all` |
 | 403 | `ACT_AS_BLOCKED` | Any Settings write during act-as |
 | 404 | `NOT_FOUND` | Unknown key or id; a company-bound row or scope target outside the actor's scope (BR26, AC32) |
 | 409 | `CONFLICT` | Change to a version whose start date began (BR11, AC17); a second decision (BR17, AC24); a pending change already open for the same target and scope; a delete of an item in use (BR31, AC37); a duplicate code (BR30, AC36) |

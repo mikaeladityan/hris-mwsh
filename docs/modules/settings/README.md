@@ -188,7 +188,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR24 | A template version uses only the placeholders that its kind allows. The server refuses an unknown placeholder. | Q14 | service | planned |
 | BR25 | A new pending change notifies the checkers of its current step. A decision notifies its maker. The text comes from the effective notification template. | Q14 | service | planned |
 | BR26 | An actor reads and changes values, master data, and pending changes only for scopes inside its company access list. | Q5; Q9; Q24 | service | planned |
-| BR27 | Only an actor with the all-companies key changes a global value or creates a company. | Q10; Q21 | service | planned |
+| BR27 | Only an actor with the all-companies key changes a value at a scope that is not bound to one company (global, division, position, employee type) or creates a company. | Q10; Q21; D5 | service | planned |
 | BR28 | The all-companies key covers every company, also a company created after the grant. | Q10 | service | planned |
 | BR29 | Each location belongs to one company and has a location type and an IANA time zone. | Q6; Q12 | DB constraint | planned |
 | BR30 | A reference list item has a code that is unique in its list kind, a name, an active flag, and an order. | Q17 | DB constraint | planned |
@@ -246,8 +246,9 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC41 | BR34 | Given a cached value, when a new version from tomorrow commits, then a read for tomorrow returns the new value. | - | reader test |
 | AC42 | BR35 | Given a module reads key `test.unknown` that the catalog seed lacks, when the archtest runs, then it fails and names the key. | - | archtest |
 | AC43 | BR36 | Given the catalog seed, when QA reads it, then no entry controls an invariant of BR36. | - | QA white box |
+| AC44 | BR27 | Given actor A without the all-companies key, when A submits a value for a division scope, then the reply is 403 and no version or pending change exists. | `/system-settings/parameters/$key/versions/new` | service test |
 
-QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
+QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
 
 ## Abuse cases
 
@@ -260,7 +261,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 | AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone | The workflow change is a pending change; self-approval 403 | BR14, BR15 | service test | planned |
 | AB6 | Tampered value | The client sends a value outside the limits or of another type | 422 | BR3 | AC3, AC4 | planned |
 | AB7 | Double submit | The same change sent twice or in parallel | One version or one pending change; the second gets 409 or the same record | S11 | service test | planned |
-| AB8 | Global change by a company admin | An actor without the all-companies key submits a global value | 403 | BR27 | AC33 | planned |
+| AB8 | Cross-company change by a company admin | An actor without the all-companies key submits a global or division value | 403 | BR27 | AC33, AC44 | planned |
 | AB9 | Password guessing at approval | A checker session tries many passwords | 401 each; a rate limit on the approval password check (design picks it) | BR16 | route test | planned |
 | AB10 | Template injection | A template holds HTML or a script | The text is stored and shown as plain text; unknown placeholders 422 | BR24 | service test | planned |
 | AB11 | Catalog write | An actor tries to create a parameter through the API | 404 or 405 | BR2 | AC2 | planned |
@@ -273,7 +274,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 | C1 | Problem and outcome | Clear | User "no hardcode" (2026-12-22); issue #11 |
 | C2 | Actors, permissions, scope | Clear | Q5, Q9, Q10, Q11, Q21, Q24, Q27, Q29; S09 goes to an ADR before design |
 | C3 | Scope and non-goals | Clear | Q1, Q6, Q16, Q17, Q23, Q24 |
-| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC43 |
+| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC44 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR8, BR11, BR20, BR31; Q8 |
 | C6 | States and transitions | Clear | Version: scheduled → effective → ended; future: corrected or cancelled. Pending change: pending → approved, rejected, or expired (BR12–BR18) |
 | C7 | UX flow and list mode | Clear | Q18 (infinite), D3, D4; `ui.md` → Screen flow, Elements, States |
@@ -282,7 +283,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 | C10 | Non-functional, privacy, compliance | Partial | Audit (BR19, BR20); cache freshness (BR34). Volume limits come in design |
 | C11 | Impact on modules and the contract | Clear | Problem and impact → affected modules |
 | C12 | Terminology | Clear | Vocabulary table; product-context gets it after the plan approval (L549) |
-| C13 | Completion signal | Clear | AC1–AC43; QA scope line |
+| C13 | Completion signal | Clear | AC1–AC44; QA scope line |
 
 ## Clarifications
 
@@ -335,14 +336,15 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 
 ### Design session 2026-12-22
 
-- D5 (open, asked 2026-12-22): Write rule for scopes not bound to one company → proposed: a value at the `division`, `position`, or `employee_type` scope needs `company:access:all`, like `global` (BR27). The reason: a division can serve several companies (Q9), so one division value changes every company in it. `flow.md` → Scope write rule and `ui.md` use the proposal until the user answers.
-- D6 (open, asked 2026-12-22): Earliest start date → Q8 says "today or later"; BR9 and AC14 refuse a date that has begun at any active location, so today is always refused. The design follows BR9: the earliest start is the day after the latest local date (`flow.md` → Business dates). The user confirms BR9 or reopens it.
+- D5: Write rule for scopes not bound to one company → A: a value at the `global`, `division`, `position`, or `employee_type` scope needs `settings:manage` and `company:access:all`. A company administrator sets only `company` and `location` values (user). The reason: a division can serve several companies (Q9). BR27 and AC44 carry it.
+- D6: Earliest start date → A: the day after the latest local date over the active locations, as BR9 says; "today" is refused (user). This corrects the wording "today or later" of Q8.
 - ASSUMPTION: Every Settings write answers 403 `ACT_AS_BLOCKED` during act-as, because a write can start an approval flow (act-as BR7) → `api.md`; the start bundle shows it.
 - ASSUMPTION: The reader has no cache in this job; BR34 holds because each read queries Postgres (ADR 0036 decision 4) → the scope line "A cache with invalidation" is met by the revisit trigger of ADR 0036; the start bundle shows it.
 
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). The user kept one job for all of issue #11 (Q1).
+Ready kept: 2026-12-22, user — D5 widens BR27 and adds AC44; D6 confirms BR9. Both are user answers in the design session.
 
 SA hand-off (2026-12-22, solo mode, one holder for all positions):
 - Self-review SA (`feature-design` step 6 part A): pass. D1–D4 are in the docs. Every screen has a Screen flow entry and an `Elements` table. No permission matrix cell is empty. The Screen design decisions table comes before `Elements`. Every AC with a screen names it. New assumptions are `ASSUMPTION` rows.
@@ -352,4 +354,4 @@ SA hand-off (2026-12-22, solo mode, one holder for all positions):
 
 ## Open questions
 
-- D5 and D6 of the design session wait for the user.
+- None.

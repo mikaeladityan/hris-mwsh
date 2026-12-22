@@ -195,7 +195,7 @@ Batal @muted | Simpan or Ajukan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Level (select) | the entry's `scope_levels`; "Global", "Divisi", "Posisi", and "Tipe Karyawan" only with `company:access:all` (`flow.md` → Scope write rule); "Karyawan" hidden until the Employee record module exists | – | `settings:manage` | AC5, AC33 |
+| Level (select) | the entry's `scope_levels`; "Global", "Divisi", "Posisi", and "Tipe Karyawan" only with `company:access:all` (`flow.md` → Scope write rule); "Karyawan" hidden until the Employee record module exists | – | `settings:manage` | AC5, AC33, AC44 |
 | Target (combobox, server search) | `id`, `name`, `company_name` of the scope targets in the actor's access list | `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
 | Nilai (fields from the JSON Schema of the entry) | `value_schema`, `unit`; one control per type: number input, text input, switch, select for `enum`, a field group for an object | – | `settings:manage` | AC3, AC4 |
 | Berlaku Mulai (date picker) | earliest allowed date `earliest_effective_from` (the latest local "today" over the active locations) | – | `settings:manage` | AC14, AC15 |
