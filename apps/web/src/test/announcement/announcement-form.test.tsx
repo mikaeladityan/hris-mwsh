@@ -36,7 +36,8 @@ vi.mock("@/features/announcement/use.announcement", () => ({
   useAnnouncementVersion: () => ({ data: mocks.version, isError: false, refetch: vi.fn() }),
   useAudienceCount: (query: unknown) => {
     mocks.useAudienceCount(query);
-    return { data: { matching_count: 340, fixed: false } };
+    // An idle read (`null`) has no data, like the real hook with `skipToken`.
+    return { data: query ? { matching_count: 340, fixed: false } : undefined };
   },
   useEmployeeLookup: () => ({ data: { items: [] }, isFetching: false }),
 }));
@@ -62,7 +63,7 @@ import { AUDIENCE_OUT_OF_SCOPE_MESSAGE } from "@/features/announcement/announcem
 const AUDIENCE: ResponseAnnouncementDTO["audience"] = {
   audience_mode: "filters",
   all_companies: false,
-  companies: [{ id: "co-1", code: "MJ", name: "PT Maju" }],
+  companies: [{ id: "22222222-2222-4222-8222-222222222222", code: "MJ", name: "PT Maju" }],
   employee_types: [],
   divisions: [],
   positions: [],
@@ -180,6 +181,22 @@ describe("AnnouncementCreate", () => {
     expect(await screen.findByText("Judul sudah dipakai")).toBeTruthy();
     expect(await screen.findByText("Isi memakai format yang tidak didukung")).toBeTruthy();
     expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("ties the body error to the textarea through aria-describedby (q01-F1)", async () => {
+    mocks.create.mockRejectedValue(
+      new ApiClientError(422, "Validasi gagal", { details: [{ path: "body", message: "Isi memakai format yang tidak didukung" }] }),
+    );
+    renderWithUser(<AnnouncementCreate />, ALL_COMPANIES);
+    fillValidCreate();
+    const textarea = screen.getByLabelText(/Isi Pengumuman/);
+    expect(textarea.getAttribute("aria-describedby")).toBe("announcement-body-help");
+
+    fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
+
+    const message = await screen.findByText("Isi memakai format yang tidak didukung");
+    expect(message.id).not.toBe("");
+    expect(textarea.getAttribute("aria-describedby")?.split(" ")).toContain(message.id);
   });
 
   it("shows a 404 as a note on the audience (AC12)", async () => {

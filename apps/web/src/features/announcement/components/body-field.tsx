@@ -118,7 +118,7 @@ function BodyEditor({ value, onChange, onBlur, fieldRef, textareaRef, pendingSel
             disabled={disabled}
             maxLength={ANNOUNCEMENT_BODY_MAX}
             aria-invalid={Boolean(error)}
-            aria-describedby="announcement-body-help"
+            aria-describedby={error?.message ? "announcement-body-help announcement-body-error" : "announcement-body-help"}
             className={cn("min-h-48 font-mono text-sm", error && "border-destructive/25")}
           />
         </TabsContent>
@@ -133,7 +133,7 @@ function BodyEditor({ value, onChange, onBlur, fieldRef, textareaRef, pendingSel
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{`${value.length.toLocaleString("id-ID")} / ${ANNOUNCEMENT_BODY_MAX.toLocaleString("id-ID")}`}</span>
       </div>
       {error?.message && (
-        <p role="alert" className="mt-1 text-xs text-destructive">
+        <p id="announcement-body-error" role="alert" className="mt-1 text-xs text-destructive">
           {error.message}
         </p>
       )}
