@@ -194,3 +194,57 @@ FROM template_versions
 WHERE template_key = @template_key AND cancelled_at IS NULL
   AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
 LIMIT 1;
+
+-- Decide (T25) --------------------------------------------------------------------------------------------
+
+-- name: ListStepsOfRound :many
+SELECT step_order, approver_permission, COALESCE(escalation_permission, '')::text AS escalation_permission,
+       COALESCE(time_limit_hours, 0)::int AS time_limit_hours, status, due_at
+FROM privacy_notice_steps
+WHERE version_id = @version_id AND round = @round
+ORDER BY step_order ASC;
+
+-- name: DecideStep :execrows
+-- The conditional update of a decision (D12, BR4): the step must be WAITING, no earlier step may wait, and the
+-- version must be IN_REVIEW in this round. Two parallel decisions on one step have one winner: the loser matches
+-- no row. The check `decided_by <> author_account_id` is a database check as well.
+UPDATE privacy_notice_steps st
+SET status = @status::privacy_notice_step_status, decided_by = @actor_account_id, decided_at = now(), updated_at = now()
+WHERE st.version_id = @version_id AND st.round = @round AND st.step_order = @step_order AND st.status = 'WAITING'
+  AND NOT EXISTS (
+      SELECT 1 FROM privacy_notice_steps e
+      WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_versions v
+      WHERE v.id = st.version_id AND v.status = 'IN_REVIEW' AND v.submit_round = st.round);
+
+-- name: SkipLaterSteps :exec
+-- A reject ends the round: every later WAITING step is skipped (BR4).
+UPDATE privacy_notice_steps
+SET status = 'SKIPPED', updated_at = now()
+WHERE version_id = @version_id AND round = @round AND step_order > @step_order AND status = 'WAITING';
+
+-- name: StartStep :one
+-- The step becomes current: its time limit starts now. A step with no limit has no due time.
+UPDATE privacy_notice_steps
+SET due_at = CASE WHEN time_limit_hours > 0 THEN now() + make_interval(hours => time_limit_hours) END, updated_at = now()
+WHERE version_id = @version_id AND round = @round AND step_order = @step_order AND status = 'WAITING'
+RETURNING due_at;
+
+-- name: InsertDecision :exec
+-- BR22: one append-only row per decided step. The unique key (version, round, step) allows one decision.
+INSERT INTO privacy_notice_decisions (version_id, round, step_order, actor_account_id, decision, reason)
+VALUES (@version_id, @round, @step_order, @actor_account_id, @decision::privacy_notice_decision_kind, sqlc.narg(reason)::text);
+
+-- name: PublishVersion :one
+-- BR7: the final approval. It matches only an IN_REVIEW version, so a second publish matches no row.
+UPDATE privacy_notice_versions
+SET status = 'PUBLISHED', published_at = now(), updated_at = now()
+WHERE id = @id AND status = 'IN_REVIEW'
+RETURNING published_at;
+
+-- name: ReturnVersionToDraft :execrows
+-- BR4: a reject returns the version to DRAFT. The number and the hash stay; the next submit sets them again.
+UPDATE privacy_notice_versions
+SET status = 'DRAFT', updated_at = now()
+WHERE id = @id AND status = 'IN_REVIEW';

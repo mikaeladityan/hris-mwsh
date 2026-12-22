@@ -61,6 +61,43 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 	return count, err
 }
 
+const decideStep = `-- name: DecideStep :execrows
+UPDATE privacy_notice_steps st
+SET status = $1::privacy_notice_step_status, decided_by = $2, decided_at = now(), updated_at = now()
+WHERE st.version_id = $3 AND st.round = $4 AND st.step_order = $5 AND st.status = 'WAITING'
+  AND NOT EXISTS (
+      SELECT 1 FROM privacy_notice_steps e
+      WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_versions v
+      WHERE v.id = st.version_id AND v.status = 'IN_REVIEW' AND v.submit_round = st.round)
+`
+
+type DecideStepParams struct {
+	Status         PrivacyNoticeStepStatus
+	ActorAccountID pgtype.Text
+	VersionID      string
+	Round          int32
+	StepOrder      int16
+}
+
+// The conditional update of a decision (D12, BR4): the step must be WAITING, no earlier step may wait, and the
+// version must be IN_REVIEW in this round. Two parallel decisions on one step have one winner: the loser matches
+// no row. The check `decided_by <> author_account_id` is a database check as well.
+func (q *Queries) DecideStep(ctx context.Context, arg DecideStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideStep,
+		arg.Status,
+		arg.ActorAccountID,
+		arg.VersionID,
+		arg.Round,
+		arg.StepOrder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteVersion = `-- name: DeleteVersion :execrows
 DELETE FROM privacy_notice_versions WHERE id = $1 AND status = 'DRAFT' AND version_no IS NULL
 `
@@ -235,6 +272,33 @@ func (q *Queries) HasPublishedVersionForCompanies(ctx context.Context, arg HasPu
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const insertDecision = `-- name: InsertDecision :exec
+INSERT INTO privacy_notice_decisions (version_id, round, step_order, actor_account_id, decision, reason)
+VALUES ($1, $2, $3, $4, $5::privacy_notice_decision_kind, $6::text)
+`
+
+type InsertDecisionParams struct {
+	VersionID      string
+	Round          int32
+	StepOrder      int16
+	ActorAccountID string
+	Decision       PrivacyNoticeDecisionKind
+	Reason         pgtype.Text
+}
+
+// BR22: one append-only row per decided step. The unique key (version, round, step) allows one decision.
+func (q *Queries) InsertDecision(ctx context.Context, arg InsertDecisionParams) error {
+	_, err := q.db.Exec(ctx, insertDecision,
+		arg.VersionID,
+		arg.Round,
+		arg.StepOrder,
+		arg.ActorAccountID,
+		arg.Decision,
+		arg.Reason,
+	)
+	return err
 }
 
 const insertRequest = `-- name: InsertRequest :exec
@@ -471,6 +535,57 @@ func (q *Queries) ListCompaniesByIDs(ctx context.Context, ids []string) ([]ListC
 	return items, nil
 }
 
+const listStepsOfRound = `-- name: ListStepsOfRound :many
+
+SELECT step_order, approver_permission, COALESCE(escalation_permission, '')::text AS escalation_permission,
+       COALESCE(time_limit_hours, 0)::int AS time_limit_hours, status, due_at
+FROM privacy_notice_steps
+WHERE version_id = $1 AND round = $2
+ORDER BY step_order ASC
+`
+
+type ListStepsOfRoundParams struct {
+	VersionID string
+	Round     int32
+}
+
+type ListStepsOfRoundRow struct {
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+	Status               PrivacyNoticeStepStatus
+	DueAt                pgtype.Timestamptz
+}
+
+// Decide (T25) --------------------------------------------------------------------------------------------
+func (q *Queries) ListStepsOfRound(ctx context.Context, arg ListStepsOfRoundParams) ([]ListStepsOfRoundRow, error) {
+	rows, err := q.db.Query(ctx, listStepsOfRound, arg.VersionID, arg.Round)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStepsOfRoundRow{}
+	for rows.Next() {
+		var i ListStepsOfRoundRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+			&i.Status,
+			&i.DueAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVersionCategoryRows = `-- name: ListVersionCategoryRows :many
 SELECT c.version_id, c.category_id, i.code AS category_code, i.name AS category_name
 FROM privacy_notice_version_categories c
@@ -621,6 +736,75 @@ func (q *Queries) NextVersionNumber(ctx context.Context) (int32, error) {
 	var last_no int32
 	err := row.Scan(&last_no)
 	return last_no, err
+}
+
+const publishVersion = `-- name: PublishVersion :one
+UPDATE privacy_notice_versions
+SET status = 'PUBLISHED', published_at = now(), updated_at = now()
+WHERE id = $1 AND status = 'IN_REVIEW'
+RETURNING published_at
+`
+
+// BR7: the final approval. It matches only an IN_REVIEW version, so a second publish matches no row.
+func (q *Queries) PublishVersion(ctx context.Context, id string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, publishVersion, id)
+	var published_at pgtype.Timestamptz
+	err := row.Scan(&published_at)
+	return published_at, err
+}
+
+const returnVersionToDraft = `-- name: ReturnVersionToDraft :execrows
+UPDATE privacy_notice_versions
+SET status = 'DRAFT', updated_at = now()
+WHERE id = $1 AND status = 'IN_REVIEW'
+`
+
+// BR4: a reject returns the version to DRAFT. The number and the hash stay; the next submit sets them again.
+func (q *Queries) ReturnVersionToDraft(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, returnVersionToDraft, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const skipLaterSteps = `-- name: SkipLaterSteps :exec
+UPDATE privacy_notice_steps
+SET status = 'SKIPPED', updated_at = now()
+WHERE version_id = $1 AND round = $2 AND step_order > $3 AND status = 'WAITING'
+`
+
+type SkipLaterStepsParams struct {
+	VersionID string
+	Round     int32
+	StepOrder int16
+}
+
+// A reject ends the round: every later WAITING step is skipped (BR4).
+func (q *Queries) SkipLaterSteps(ctx context.Context, arg SkipLaterStepsParams) error {
+	_, err := q.db.Exec(ctx, skipLaterSteps, arg.VersionID, arg.Round, arg.StepOrder)
+	return err
+}
+
+const startStep = `-- name: StartStep :one
+UPDATE privacy_notice_steps
+SET due_at = CASE WHEN time_limit_hours > 0 THEN now() + make_interval(hours => time_limit_hours) END, updated_at = now()
+WHERE version_id = $1 AND round = $2 AND step_order = $3 AND status = 'WAITING'
+RETURNING due_at
+`
+
+type StartStepParams struct {
+	VersionID string
+	Round     int32
+	StepOrder int16
+}
+
+// The step becomes current: its time limit starts now. A step with no limit has no due time.
+func (q *Queries) StartStep(ctx context.Context, arg StartStepParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startStep, arg.VersionID, arg.Round, arg.StepOrder)
+	var due_at pgtype.Timestamptz
+	err := row.Scan(&due_at)
+	return due_at, err
 }
 
 const submitDraftVersion = `-- name: SubmitDraftVersion :one
