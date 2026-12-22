@@ -1,6 +1,6 @@
 # Schedule
 
-Status: discovery (no design yet)
+Status: discovery complete, waiting for the Ready stop (no design yet)
 Owner modules: backend `apps/api/internal/modules/schedule/`, contract `packages/contract/openapi/paths/schedule.yaml`, form schemas `packages/shared/src/schedule/`, frontend `apps/web/src/features/schedule/`
 Base path: `/api/app/schedule`
 Plans: none yet
@@ -53,7 +53,7 @@ Exists:
 - Maker–checker and "begun date is immutable" patterns: Settings BR9–BR12, BR15; Organization BR8–BR10.
 - Calendar design (branch `feature/calendar-privacy`, not on staging yet): entries with effect OFF, WORK, or HALF and a day type; HALF holds a work-from and/or work-until local time; the reader returns entry ids; weekly patterns, shifts, breaks, and deductions belong to `schedule` which intersects the HALF bounds with the shift (`docs/modules/calendar/README.md` BR2, BR13, BR15, BR28, AC44).
 
-Reuse: `platform/settings` reader and catalog, `platform/placement` effective read, company scope helper, `EXCLUDE USING gist` + `daterange`, Settings workflow definitions, `platform/notify`, River, `activity.Writer`.
+Reuse: `platform/settings` reader and catalog, `platform/placement` effective read, company scope helper, `EXCLUDE USING gist` + `daterange`, `platform/notify`, River, `activity.Writer`.
 
 Affected: `settings` (new parameters, new reference lists, new workflow process; no code change in the Settings module), `organization` and `employee` (read only), `calendar` (read only), sidebar config.
 
@@ -95,12 +95,12 @@ Key names are a proposal; `feature-design` confirms them (L243). Levels follow `
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| HR schedule maker | Define patterns and shifts, assign a pattern to a scope | `schedule:manage` (manage; depends on `schedule:read`) | Companies in the access list; others 404 | proposed (Q6) |
-| Schedule viewer | Read patterns, assignments, rosters, planned work | `schedule:read` (view) | Same | proposed (Q6) |
-| Store Head | Draft, edit, and submit a roster; copy last week | `schedule:roster:manage` (manage; depends on `schedule:read`) | Locations of the actor placement (Q6 option 1) | proposed (Q6) |
-| Roster approver | Approve a submitted roster | `schedule:roster:approve` (full; depends on `schedule:read`); the submitter may approve (user, Q5) | Same company scope | proposed (Q6) |
-| HR locker | Lock, revise, correct a locked roster | `schedule:roster:lock` (full; depends on `schedule:read`) | Same company scope | proposed (Q6, Q7) |
-| Employee | Read own planned work | none (self-service) | Own rows only | proposed (Q8) |
+| HR schedule maker | Define patterns and shifts, assign a pattern to a scope | `schedule:manage` (manage; depends on `schedule:read`) | Companies in the access list; others 404 | planned (user Q6) |
+| Schedule viewer | Read patterns, assignments, rosters, planned work | `schedule:read` (view) | Same | planned (user Q6) |
+| Store Head | Draft, edit, and submit a roster; copy last week | `schedule:roster:manage` (manage; depends on `schedule:read`) | Company access list, and only the location of the effective placement (today) of the employee that owns the actor account; another location 404 | planned (user Q6) |
+| Roster approver | Approve a submitted roster | `schedule:roster:approve` (full; depends on `schedule:read`); the submitter may approve (user, Q5) | Company access list | planned (user Q6) |
+| HR locker | Lock a roster; start a revision; correct one entry of a started date | `schedule:roster:lock` (full; depends on `schedule:read`) | Company access list | planned (user Q6, Q7) |
+| Employee | Read own planned work ("Jadwal Saya") | none (self-service) | Own rows only (S01, S05) | planned (user Q8) |
 | Feature module (code) | Read the planned work of an employee on a date | none (in-process reader) | n/a | planned |
 | Settings maker, checker | Change the parameters of this module | `settings:manage`, `settings:approve` (existing) | As Settings | planned |
 | Master data administrator | Manage the lists of this module | `master-data:manage` (existing) | As Settings | planned |
@@ -115,18 +115,21 @@ In scope:
 - Store rosters per location per week with the states DRAFT, SUBMITTED, APPROVED, LOCKED, revisions, and conflict rules (BR11–BR18).
 - The reader of planned work per employee per date, with calendar intersection (BR5–BR10, BR19).
 - Settings parameters, reference lists, and seeds of this module (BR20).
+- Correction of one entry of a LOCKED roster on a started date (BR18).
+- Read-only self-service screen "Jadwal Saya" and in-app notifications to the employee (BR22, BR23).
+- Screens and list modes (user Q9): lists of patterns, assignments, and rosters are paged; the roster board is a week × employee grid; "Jadwal Saya" is a 14-day list without paging. `ui.md` records this per screen.
 
 Out of scope (see Non-goals): attendance, holidays, overtime, leave, geofences, payroll hours, rotation generator (Q4), a staged Settings approval workflow (Q5), cross-store lending of an employee (ASSUMPTION A1).
 
 ## Business rules
 
-Source "R1" means the round 1 answers of 2026-12-23 (Clarifications). A row marked "pending Qn" waits for a user answer; its text is the recommended default.
+Source "R1" means the round 1 answers of 2026-12-23, and "Qn" the round 2 answers (Clarifications). Status `planned` and `proposed` both mean "not built yet"; `proposed` rows are the agent's refinement of a user answer and the Ready stop confirms them. No row waits for an answer.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | A work pattern has a name, a type FIXED, FLEXIBLE, or SHIFT, and a company. FIXED: per weekday a start time, an end time, a break (minutes and paid flag), or a day off. FLEXIBLE: per weekday a start range (earliest, latest), core hours, and a minimum work duration. SHIFT: a set of shift definitions (code, name, start, end, break minutes, paid flag, "ends next day" flag); a SHIFT pattern holds no per-weekday hours and gets its days from rosters. Times are local times, not UTC. | Issue #21 (pattern types); analysis lines 41–43; user R1 | service + DB CHECK | proposed |
-| BR2 | A pattern version that has begun at any location that uses it is never edited or deleted. A change adds a version that starts on a date that has not begun. | Settings BR9–BR11; Oracle date effectivity | service | pending Q10 |
-| BR3 | A pattern assignment links one pattern to one target (company, location, division, position, employee type, or employee) for a period `[from, to)`. One target has at most one live assignment on a date. The target belongs to the company of the pattern. | Issue #21; PostgreSQL range types; user R1 (Q2) | DB exclusion + service | proposed |
+| BR2 | A pattern version that has begun at any location that uses it is never edited or deleted. A change adds a version that starts on a date that has not begun. "Begun" means the local date has been reached at any active location of the company, by the time zone of each location. | Settings BR9–BR11; Oracle date effectivity; user Q10 | service | planned |
+| BR3 | A pattern assignment links one pattern to one target (company, location, division, position, employee type, or employee) for a period `[from, to)`. One target has at most one live assignment on a date. The target belongs to the company of the pattern. The start date must not have begun (BR2 meaning); there is no backdate. A change adds a new row and closes the previous row at the new start date. | Issue #21; PostgreSQL range types; user R1 (Q2), Q10 | DB exclusion + service | proposed |
 | BR4 | For an employee and a date, the reader takes the effective placement of that date (`platform/placement`) and resolves the assignment by the order employee, employee type, position, division, location, company. It stops at the first level with a live assignment that covers the date. A division without its own assignment uses its nearest ancestor division. | Settings BR5, BR6; Oracle schedule resolution; user R1 (Q2) | reader | proposed |
 | BR5 | A roster entry of the employee on the date, in a roster that is APPROVED or LOCKED, beats the pattern of BR4. A DRAFT or SUBMITTED roster never changes the answer. | User R1 (Q2) | reader | proposed |
 | BR6 | The reader answers one status: PLANNED (with the planned window), DAY_OFF, NO_SCHEDULE_MATCH (no assignment and no roster entry), SCHEDULE_AMBIGUOUS (more than one live match at the winning level), or SUBSTITUTE_UNDEFINED (BR9). It never picks one match silently and never returns a value from code. | Issue #21 AC; user R1 (Q2, Q3) | reader | proposed |
@@ -141,11 +144,14 @@ Source "R1" means the round 1 answers of 2026-12-23 (Clarifications). A row mark
 | BR15 | A BLOCK finding refuses submit with 422 and the list of findings. A WARN finding lets submit pass only with a reason text for each rule that fired; the reason is stored. The server computes the findings; the client never sends them. | User R1 (Q5) | service | proposed |
 | BR16 | A LOCKED roster is never edited. A change creates a new revision (a DRAFT copy with revision number +1) that follows the same flow; the old revision stays and the new one applies from its APPROVED state. | Issue #32 BR; user R1 (Q5) | service | proposed |
 | BR17 | The approver holds the approve key. The submitter may approve. Each step writes the activity log with the actor. | User R1 (Q5) | service + activity | proposed |
-| BR18 | The correction of one entry in a LOCKED roster for a date that has begun is a separate path with a reason and a limit of N days. | Settings BR9–BR12; Organization BR9–BR10 | service | pending Q7 |
+| BR18 | For a date that has not begun, a change to a LOCKED roster is a full revision (BR16). For a date that has begun, a holder of `schedule:roster:lock` corrects one entry of the LOCKED roster with a required reason, at most N days back from today in the zone of the roster location. N is a Settings parameter (seed 7). An older date answers 422. The correction creates a new revision marked `correction` with the changed entry and the reason; the old revision stays. The correction revision is LOCKED at once by that actor (ASSUMPTION A5). | User Q7; Settings BR9–BR12; Organization BR9–BR10; Oracle date-effective correction | service | planned |
 | BR19 | The reader returns, for each answer: status, local start and end, zone, break minutes and paid flag, the assignment id, the pattern version id, the roster entry id and revision, and the calendar entry ids. A consumer that stores these ids keeps the answer that it used. It also answers a date range. | Issue #21 ("each transaction stores the version it used"); calendar BR13 | reader | proposed |
 | BR20 | The code holds no business value. Settings holds: roster period length and start weekday, attendance time window before and after the planned start, flexible start and end limits, rest limits (BR14), the break limit (BR10), and the rule switches and severities. The lists (shift definitions are pattern data, not a list). The only fixed values are invariants: the enums, the state machine, begun-date immutability, and no overlap. | Issues #21, #32 AC; user decision "no hardcode"; Settings BR35 | catalog seed + archtest | proposed |
-| BR21 | An actor reads and writes patterns, assignments, and rosters only for companies in its company access list; others get 404. | ADR 0035; Settings BR26 | service | proposed |
-| BR22 | An employee reads only its own planned work and only APPROVED or LOCKED rosters. | S05; analysis line 93 | service | pending Q8 |
+| BR21 | An actor reads and writes patterns, assignments, and rosters only for companies in its company access list; others get 404. | ADR 0035; Settings BR26 | service | planned |
+| BR22 | An employee reads only its own planned work ("Jadwal Saya") with no permission key: the next 14 days from today, each with the answer of the reader (BR19) and the calendar day entries. Only APPROVED or LOCKED rosters count. An account without an employee gets an empty answer, not an error. | User Q8; S05; analysis line 93 | service | planned |
+| BR23 | The system sends an in-app notification (`platform/notify`) to an employee when a roster with an entry of that employee becomes LOCKED, and when a LOCKED revision changes the shift or day off of that employee against the previous revision. It sends one notification per employee, roster, and revision. A re-run sends no second one. | User Q8 | service + `platform/notify` | planned |
+| BR24 | A holder of `schedule:roster:manage` writes the roster of a location only when that location is the location of the effective placement (today) of the employee that owns the actor account. An actor without an employee has no location and gets 404. A holder of `schedule:roster:lock` or `schedule:manage` is limited by the company access list only. | User Q6 | service | planned |
+| BR25 | The key set is `schedule:read`, `schedule:manage`, `schedule:roster:manage`, `schedule:roster:approve`, `schedule:roster:lock` with the levels and dependencies of the actors table. | User Q6; rbac BR1 | `permissions.yaml` | planned |
 
 ## Acceptance criteria
 
@@ -184,8 +190,23 @@ Week of the examples: Monday 2027-03-08 to Sunday 2027-03-14. Location L is stor
 | AC29 | BR20 | Given an empty catalog seed, when the code is searched for shift times, break values, and rule severities, then none are found; they come from the seed. | - | archtest + test |
 | AC30 | BR21 | Given an actor whose access list lacks company B, when it requests a roster of a location of B, then 404 and the list leaves it out. | - | service test |
 | AC31 | BR11 | Given a roster period parameter of 7 days starting Monday, when HR changes it to 14 days from 2027-04-05, then rosters of earlier dates keep 7 days. | - | service test |
+| AC32 | BR2 | Given pattern P has version V1 in effect since 2027-01-01 at store L (today 2027-03-10), when HR adds version V2 that starts 2027-03-10, then 422; V2 that starts 2027-03-11 is accepted and V1 ends on 2027-03-11. The answer for 2027-03-10 is unchanged. | `/schedule/patterns/$id` | service test (fixed clock) |
+| AC33 | BR2 | Given V1 is in effect, when a client sends an edit or delete of V1 in place, then the API has no such route (404 or 405) and V1 is unchanged. | - | contract test |
+| AC34 | BR3 | Given today is 2027-03-10, when HR assigns a pattern to location L from 2027-03-10 or from 2027-03-01, then 422; from 2027-03-11 is accepted. | `/schedule/assignments` | service test (fixed clock) |
+| AC35 | BR18 | Given a LOCKED roster, today 2027-03-10, and N = 7, when an `schedule:roster:lock` holder corrects the entry of 2027-03-03 with a reason, then a new revision marked `correction` is LOCKED, holds the changed entry and the reason, and the old revision is unchanged. | `/schedule/rosters/$id` | service test (fixed clock) |
+| AC36 | BR18 | Given the same state, when the holder corrects the entry of 2027-03-02 (8 days back), or sends no reason, then 422. | `/schedule/rosters/$id` | service test |
+| AC37 | BR18 | Given a LOCKED roster and a date 2027-03-12 that has not begun, when the holder corrects one entry through the correction path, then 422; the revision path (BR16) applies. | `/schedule/rosters/$id` | service test |
+| AC38 | BR18, BR25 | Given an actor with `schedule:roster:manage` but not `schedule:roster:lock`, when it corrects an entry of a LOCKED roster, then 403. | - | service test |
+| AC39 | BR22 | Given employee E has an APPROVED roster entry for 2027-03-11 and a SUBMITTED entry for 2027-03-12, when E opens "Jadwal Saya" on 2027-03-10, then 2027-03-11 shows the shift and 2027-03-12 shows the pattern answer, not the SUBMITTED entry. The list has 14 days (2027-03-10 to 2027-03-23). | `/schedule/me` | service test |
+| AC40 | BR22 | Given account A owns employee E, when A asks "Jadwal Saya" for the id of another employee, then the API has no such parameter; the answer is always for the own employee. An account without an employee gets an empty list and 200. | `/schedule/me` | service test |
+| AC41 | BR23 | Given a roster with entries of E1 and E2, when HR locks it, then E1 and E2 each get one notification. A second lock request (409) sends none. | - | service test |
+| AC42 | BR23 | Given revision 1 is LOCKED with shift "I" for E1 and shift "III" for E2 on 2027-03-15, and revision 2 changes only E1 to shift "II", when revision 2 is LOCKED, then E1 gets a notification and E2 gets none. | - | service test |
+| AC43 | BR24 | Given Store Head H is placed at location L1 today, when H edits the roster of L2 (same company), then 404; the roster of L1 is accepted. | `/schedule/rosters/$id` | service test |
+| AC44 | BR24 | Given an account that owns no employee and holds `schedule:roster:manage`, when it lists or writes a roster, then 404 for each roster. | - | service test |
+| AC45 | BR25 | Given the permission catalog, then the five keys exist with the levels view, manage, manage, full, full and the dependencies on `schedule:read`; a shared test checks each key once. | - | contract test |
+| AC46 | BR12 | Given employee E of company B, when a Store Head of company A adds E to a roster of a location of A, then 422. E of company A whose placement is another location of A is accepted; the roster shows the finding PLACEMENT_MISMATCH (WARN). | `/schedule/rosters/$id` | service test |
 
-QA scope: black box AC1–AC31 (AC rows for Q6–Q10 are added after the answers), white box BR1–BR22. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC46, white box BR1–BR25. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -195,9 +216,12 @@ QA scope: black box AC1–AC31 (AC rows for Q6–Q10 are added after the answers
 | AB2 | Double submit | The same submit or lock request twice, or in parallel | One effect; the second gets 409 | S11, BR13 | parallel test | planned |
 | AB3 | Approval race | Two approvers decide one roster at once | One 200, one 409 | D12–D14 | parallel test | planned |
 | AB4 | Cross-scope read | An actor outside the company access list asks for a pattern, assignment, or roster id | 404; not in lists | S09, BR21 | service test | planned |
-| AB5 | Cross-store write | A Store Head writes the roster of another store | 404 (Q6 option 1) | S05 | service test | pending Q6 |
+| AB5 | Cross-store write | A Store Head writes the roster of another store | 404 (BR24, AC43) | S05 | service test | planned |
 | AB6 | Edit of a locked roster | PATCH or DELETE of an entry of a LOCKED roster | No route; 404 or 405 | BR16 | contract test | planned |
-| AB7 | Begun-date rewrite | A new pattern version or assignment that starts on a begun date | 422; the reader answer for that date is unchanged | BR2 | service test | pending Q10 |
+| AB7 | Begun-date rewrite | A new pattern version or assignment that starts on a begun date | 422; the reader answer for that date is unchanged | BR2, BR3 | service test (AC32, AC34) | planned |
+| AB9 | Late correction abuse | A holder corrects an entry older than N days, or without a reason, or sends a correction for a date that has not begun | 422 (AC36, AC37) | BR18 | service test | planned |
+| AB10 | Self-service IDOR | An account asks "Jadwal Saya" for another employee id | No parameter; own employee only (AC40) | S05 | service test | planned |
+| AB11 | Notification spam | Repeated lock or revision requests | One notification per employee, roster, and revision (AC41) | BR23 | service test | planned |
 | AB8 | Reason bypass | Submit with a WARN finding and an empty or blank reason | 422 | BR15 | service test | planned |
 
 ## SOP decisions
@@ -212,18 +236,18 @@ QA scope: black box AC1–AC31 (AC rows for Q6–Q10 are added after the answers
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | Problem and impact; issues #21, #32 |
-| C2 | Actors, permissions, scope | Partial | Q6 (round 2) |
+| C2 | Actors, permissions, scope | Clear | Actors table; BR21, BR24, BR25; user Q6 |
 | C3 | Scope and non-goals | Clear | Scope; R1 answers |
-| C4 | Rules and examples | Clear | BR1–BR22, AC1–AC31 |
-| C5 | Data, lifecycle, delete strategy | Partial | Q10 (begun-date rule), D11 |
+| C4 | Rules and examples | Clear | BR1–BR25, AC1–AC45 |
+| C5 | Data, lifecycle, delete strategy | Clear | BR2, BR3, BR16, BR18; user Q10; D11 |
 | C6 | States and transitions | Clear | BR13, BR16; user Q5 |
-| C7 | UX flow and list mode | Partial | Q9 (list mode), Q8 (employee screen) |
-| C8 | Edge, failure, and abuse cases | Partial | Abuse cases; Q7 (same-day correction) |
+| C7 | UX flow and list mode | Clear | Scope (list modes, user Q9); BR22; `ui.md` follows in design |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB11; BR18 (user Q7) |
 | C9 | Integrations and background work | Clear | No background job needed in v1 except notifications (Q8); calendar read is in-process |
-| C10 | Non-functional, privacy, compliance | Partial | Q8 (visibility); schedule holds no sensitive data class beyond employee ids |
+| C10 | Non-functional, privacy, compliance | Clear | BR22, BR23 (user Q8); schedule holds no sensitive data class beyond employee ids |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; findings |
-| C12 | Terminology | Partial | New terms: Work pattern, Shift, Roster, Planned work, Substitute day; add to `docs/product-context.md` in design |
-| C13 | Completion signal | Clear | AC1–AC31 |
+| C12 | Terminology | Clear | New terms (Work pattern, Shift, Roster, Planned work, Substitute day) appear in the user answers; the user confirms them at the Ready stop; `feature-design` adds them to `docs/product-context.md` |
+| C13 | Completion signal | Clear | AC1–AC45 |
 
 ## Clarifications
 
@@ -236,26 +260,25 @@ QA scope: black box AC1–AC31 (AC rows for Q6–Q10 are added after the answers
 - Q5 (flow) → A: follow RBAC. DRAFT → SUBMITTED → APPROVED by a holder of the approve key (the submitter may approve) → LOCKED. No staged Settings workflow. A change after LOCKED is a new revision. Conflict rules have a switch and a severity in Settings as proposed: BLOCK stops submit; WARN lets submit continue with a reason (user).
   - Risk recorded: the same person may submit and approve, so no separation of duties (NIST SP 800-53 AC-5). The user accepted it; the activity log keeps who did each step.
 
+### Session 2026-12-23 (round 2, all option 1)
+
+- Q6 (permissions) → A: keys `schedule:read`, `schedule:manage`, `schedule:roster:manage`, `schedule:roster:approve`, `schedule:roster:lock`; company scope from the access list; `roster:manage` limited to the location of the effective placement of the account holder; out of scope = 404 (user, option 1). Applied: actors table, BR21, BR24, BR25, AC43–AC45, AB5.
+- Q7 (locked correction) → A: dates not begun: full roster revision (new DRAFT, same flow). Dates begun: a `schedule:roster:lock` holder corrects one entry with a required reason, at most N days back (Settings, seed 7); older = 422. The correction is a revision marked `correction`; the old version stays (user, option 1). Applied: BR18, AC35–AC38, AB9.
+- Q8 (employee view) → A: read-only "Jadwal Saya", no permission key, own rows only (S01, S05); 14 days of plan plus calendar day entries; only APPROVED or LOCKED rosters; in-app notification on LOCKED and on a revision that changes the shift (`platform/notify`) (user, option 1). Applied: BR22, BR23, AC39–AC42, AB10, AB11.
+- Q9 (list mode) → A: lists of patterns, assignments, and rosters are paged; the roster board is a week × employee grid; "Jadwal Saya" is a 14-day list without paging (user, option 1). Applied: Scope; `ui.md` records it per screen.
+- Q10 (versions) → A: a pattern version in effect is never edited, a change is a new version on a date that has not begun; assignments have a period `[from, until)`, no overlap per target (DB exclusion), start on a date that has not begun; the reader returns the assignment id, the pattern version id, and the calendar entry ids; the attendance window and the flexible limit are Settings parameters (user, option 1). Applied: BR2, BR3, BR19, BR20, AC32–AC34, AB7.
+
 ## Ready
 
-(not yet)
+Not yet confirmed. The user confirms at the Ready stop. Summary for that stop: work schedules (fixed, flexible, shift) and store rosters in one module `schedule`; 25 rules, 45 examples, 5 ASSUMPTION rows (A1–A5); screens exist, so `Next: SA` after Ready.
+The weak points of the request are answered by rounds 1 and 2. The Definition of Ready holds.
 
 ## Open questions
 
-Round 1 was sent through `ask` on 2026-12-23. The coordinator stopped without an answer, so the
-discovery stops at a checkpoint. Recommended options (none is decided; each needs the user):
-
-- Q1 (data): own tables for patterns, scope assignments, and rosters; Settings holds only policy numbers, rule switches, the approval workflow, and lists. Owner: user. Blocks: data model.
-- Q2 (resolution): scopes company, location, division, position, employee type, employee; most specific wins; an APPROVED or LOCKED roster entry beats the pattern; SCHEDULE_AMBIGUOUS only for more than one match at the winning level; NO_SCHEDULE_MATCH for none. Owner: user. Blocks: reader contract.
-- Q3 (calendar): OFF means no plan (a store roster may still work it and is flagged holiday work); WORK on a weekly day off uses an optional "substitute day hours" field of the pattern, else SUBSTITUTE_UNDEFINED; HALF means the intersection of shift and calendar bounds. Owner: user. Blocks: reader contract.
-- Q4 (roster): per store (location) per week, the period length is a Settings parameter; manual entry from a shift list with "copy last week"; no rotation generator in v1. Owner: user. Blocks: roster data and UI.
-- Q5 (flow and conflicts): DRAFT → SUBMITTED → APPROVED (Settings workflow `schedule.roster_approval`) → LOCKED (HR); a change after LOCKED is a revision. Conflict rules with a switch and severity in Settings: empty shift, double or overlapping shift, inactive contract or employee state (BLOCK); no weekly day off in 7 days, minimum rest between shifts, time zone mismatch (WARN). Owner: user. Blocks: state machine and rule catalog.
-- Round 2 (Q6–Q10) was sent on 2026-12-23. The coordinator stopped without an answer again. Recommended options (not decided):
-- Q6 (permissions): keys `schedule:read`, `schedule:manage`, `schedule:roster:manage`, `schedule:roster:approve`, `schedule:roster:lock`; `roster:manage` limited to the locations of the actor placement; others 404. Blocks: BR21, actors table, AB5.
-- Q7 (locked correction): revision for dates not begun; HR correction of one entry with a reason up to N days back (Settings, seed 7 [Guessing]) for begun dates. Blocks: BR18.
-- Q8 (employee view): read-only "Jadwal Saya", own rows, only APPROVED or LOCKED rosters, in-app notification on LOCK and on a revision that changes the shift. Blocks: BR22, screens.
-- Q9 (list mode): paged for pattern, assignment, and roster lists; week grid for the roster board; unpaged 14-day list for "Jadwal Saya". Blocks: `ui.md`.
-- Q10 (versions): begun pattern versions and assignments are never edited; a change starts on an unbegun date; no backdate. Blocks: BR2, AB7.
+No question is open. Rounds 1 and 2 are answered (Clarifications). Items for `feature-design` (ARC), not for the user:
+- The shared place of the notification and the roster state code (A08); `platform/notify` is the existing path.
+- The shape of the calendar reader, read from `feature/calendar-privacy` when it is merged (A4).
+- The Settings category view (PRD row "Settings category view") groups the new parameters of this module.
 
 ASSUMPTION rows (the start bundle shows them):
 - A1: a store may roster an employee whose placement is another location; the rule PLACEMENT_MISMATCH is a WARN (BR12, BR14) [Guessing].
@@ -263,4 +286,4 @@ ASSUMPTION rows (the start bundle shows them):
 - A3: the substitute-day field name and the seeds of the conflict severities are [Guessing].
 - A4: the calendar reader contract comes from `feature/calendar-privacy` (not on staging); BR8–BR10 need it. A calendar change after the Ready stop changes these rows.
 
-After the user answers Q6–Q10: apply each answer, add the AC rows for BR18, BR22 and the Q6 and Q10 abuse cases, set the coverage to Clear, then ask the Ready stop.
+- A5: the correction revision of BR18 is LOCKED at once by the actor that holds `schedule:roster:lock`; it does not pass SUBMITTED and APPROVED again [Guessing].
