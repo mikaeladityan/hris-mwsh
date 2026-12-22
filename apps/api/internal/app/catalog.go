@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	settingsmod "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
@@ -36,6 +37,9 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	}
 	if err := hrsettings.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: hr-core parameters: %w", err)
+	}
+	if err := announcement.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: announcement module: %w", err)
 	}
 	return reg, nil
 }
