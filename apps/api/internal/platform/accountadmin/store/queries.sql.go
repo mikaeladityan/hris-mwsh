@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearPasswordPeriod = `-- name: ClearPasswordPeriod :execrows
+UPDATE accounts SET default_password_since = NULL WHERE id = $1::text AND default_password_since IS NOT NULL
+`
+
+// The password change clears the period before it clears the flag (the CHECK needs the flag while a period runs).
+func (q *Queries) ClearPasswordPeriod(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, clearPasswordPeriod, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteAccountInStatus = `-- name: DeleteAccountInStatus :execrows
 DELETE FROM accounts WHERE id = $1::text AND status::text = ANY($2::text[])
 `
@@ -73,6 +86,19 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 	return i, err
 }
 
+const getActiveUsername = `-- name: GetActiveUsername :one
+SELECT identifier FROM login_identifiers
+WHERE account_id = $1::text AND kind = 'USERNAME' AND retired_at IS NULL
+`
+
+// The active username of an account (BR59). No row: the account has none (left out by the backfill, BR58 item 8).
+func (q *Queries) GetActiveUsername(ctx context.Context, accountID string) (string, error) {
+	row := q.db.QueryRow(ctx, getActiveUsername, accountID)
+	var identifier string
+	err := row.Scan(&identifier)
+	return identifier, err
+}
+
 const getRoleForAssignment = `-- name: GetRoleForAssignment :one
 SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
 FROM roles r
@@ -102,11 +128,24 @@ func (q *Queries) GetRoleForAssignment(ctx context.Context, id string) (GetRoleF
 	return i, err
 }
 
+const getUsernameChangedAt = `-- name: GetUsernameChangedAt :one
+SELECT username_changed_at FROM accounts WHERE id = $1::text
+`
+
+func (q *Queries) GetUsernameChangedAt(ctx context.Context, id string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getUsernameChangedAt, id)
+	var username_changed_at pgtype.Timestamptz
+	err := row.Scan(&username_changed_at)
+	return username_changed_at, err
+}
+
 const insertAccount = `-- name: InsertAccount :one
 
-INSERT INTO accounts (id, email, password, status, role_id, must_change_password, created_at, updated_at)
+INSERT INTO accounts (id, email, password, status, role_id, must_change_password, default_password_since, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3::"STATUS", $4,
-        $5::boolean, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
+        $5::boolean,
+        CASE WHEN $3::"STATUS" = 'ACTIVE' AND $5::boolean THEN now() END,
+        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
 RETURNING id
 `
 
@@ -119,6 +158,8 @@ type InsertAccountParams struct {
 }
 
 // ── writes ────────────────────────────────────────────────────────────────────
+// The password period (BR37) starts when the account is created ACTIVE with the flag; a PENDING or SUSPENDED
+// account gets none (the CHECK of 00013 needs the flag and ACTIVE).
 func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertAccount,
 		arg.Email,
@@ -210,6 +251,31 @@ func (q *Queries) ListAccountsForUsernameBackfill(ctx context.Context) ([]ListAc
 	return items, nil
 }
 
+const listCompanyCodes = `-- name: ListCompanyCodes :many
+SELECT code FROM companies
+`
+
+// Every company code, active or not: a username must not have the shape of a generated employee number (BR59 item 3).
+func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCompanyCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTakenIdentifiers = `-- name: ListTakenIdentifiers :many
 SELECT identifier FROM login_identifiers
 WHERE identifier LIKE $1::text || '%' AND identifier ~ $2::text
@@ -240,6 +306,27 @@ func (q *Queries) ListTakenIdentifiers(ctx context.Context, arg ListTakenIdentif
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAccountForDeadline = `-- name: LockAccountForDeadline :execrows
+UPDATE accounts SET status = 'SUSPENDED', locked_for_default_password_at = now(), default_password_since = NULL,
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text AND status = 'ACTIVE' AND must_change_password AND default_password_since <= $2::timestamptz
+`
+
+type LockAccountForDeadlineParams struct {
+	ID     string
+	Cutoff pgtype.Timestamptz
+}
+
+// BR37 (D12): the account is locked only while it is still ACTIVE, still flagged, and its period is past the cutoff.
+// 0 rows means skip: a parallel password change, state change, or re-enable won.
+func (q *Queries) LockAccountForDeadline(ctx context.Context, arg LockAccountForDeadlineParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lockAccountForDeadline, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lockAccountRow = `-- name: LockAccountRow :one
@@ -278,6 +365,21 @@ func (q *Queries) LockRbacGrant(ctx context.Context) error {
 	return err
 }
 
+const reactivateLockedAccount = `-- name: ReactivateLockedAccount :execrows
+UPDATE accounts SET status = 'ACTIVE', locked_for_default_password_at = NULL, default_password_since = now(),
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text AND status = 'SUSPENDED' AND locked_for_default_password_at IS NOT NULL
+`
+
+// BR39 (D12): only an account locked by BR37 comes back; it keeps the flag and the password and starts a new period.
+func (q *Queries) ReactivateLockedAccount(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, reactivateLockedAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const readActorAccess = `-- name: ReadActorAccess :one
 SELECT a.status, r.permissions, p.is_system AS position_is_system
 FROM accounts a
@@ -300,12 +402,43 @@ func (q *Queries) ReadActorAccess(ctx context.Context, id string) (ReadActorAcce
 	return i, err
 }
 
+const retireUsernameIdentifier = `-- name: RetireUsernameIdentifier :execrows
+UPDATE login_identifiers SET retired_at = now()
+WHERE account_id = $1::text AND kind = 'USERNAME' AND retired_at IS NULL
+`
+
+// BR59: the old row stays to reserve the name; it never logs in again.
+func (q *Queries) RetireUsernameIdentifier(ctx context.Context, accountID string) (int64, error) {
+	result, err := q.db.Exec(ctx, retireUsernameIdentifier, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
 UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
 `
 
 func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
 	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
+	return err
+}
+
+const revokeRefreshTokensExceptFamily = `-- name: RevokeRefreshTokensExceptFamily :exec
+UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = $1::text AND revoked_at IS NULL AND family_id <> $2::text
+`
+
+type RevokeRefreshTokensExceptFamilyParams struct {
+	AccountID    string
+	KeepFamilyID string
+}
+
+// A self change keeps the session that made it and ends every other one (BR59 item 4). A token whose family has
+// no live row fails the next call (ReadAuthState).
+func (q *Queries) RevokeRefreshTokensExceptFamily(ctx context.Context, arg RevokeRefreshTokensExceptFamilyParams) error {
+	_, err := q.db.Exec(ctx, revokeRefreshTokensExceptFamily, arg.AccountID, arg.KeepFamilyID)
 	return err
 }
 
@@ -342,8 +475,39 @@ func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64,
 	return result.RowsAffected(), nil
 }
 
+const stampUsernameSelfChange = `-- name: StampUsernameSelfChange :execrows
+UPDATE accounts SET username_changed_at = now(), updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text
+  AND (username_changed_at IS NULL
+       OR $2::int = 0
+       OR username_changed_at + make_interval(days => $2::int) <= now())
+`
+
+type StampUsernameSelfChangeParams struct {
+	ID           string
+	IntervalDays int32
+}
+
+// BR59 (D12): one conditional update is the limit. The change is free when the column is null or the interval is 0;
+// else the interval must have passed. 0 rows means too soon (or an unknown account).
+func (q *Queries) StampUsernameSelfChange(ctx context.Context, arg StampUsernameSelfChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stampUsernameSelfChange, arg.ID, arg.IntervalDays)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateAccountStatus = `-- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = $1::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
+UPDATE accounts SET
+  status = CASE WHEN $1::"STATUS" = 'ACTIVE' AND locked_for_default_password_at IS NOT NULL THEN status ELSE $1::"STATUS" END,
+  locked_for_default_password_at = CASE WHEN $1::"STATUS" = 'SUSPENDED' OR $1::"STATUS" = 'ACTIVE' THEN locked_for_default_password_at ELSE NULL END,
+  default_password_since = CASE
+    WHEN $1::"STATUS" = 'ACTIVE' AND must_change_password AND locked_for_default_password_at IS NULL
+      THEN COALESCE(default_password_since, now())
+    ELSE NULL END,
+  updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $2::text
 `
 
 type UpdateAccountStatusParams struct {
@@ -351,6 +515,10 @@ type UpdateAccountStatusParams struct {
 	ID     string
 }
 
+// The one status writer, so it keeps the period columns valid (the CHECKs of 00013, BR37 to BR39):
+// a marked account (locked for the default password) stays SUSPENDED when the new status is ACTIVE, and the mark
+// stays only while the account is SUSPENDED; the period runs only while the account is ACTIVE with the flag, and
+// an existing period is kept (it never restarts on a repeated ACTIVE).
 func (q *Queries) UpdateAccountStatus(ctx context.Context, arg UpdateAccountStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAccountStatus, arg.Status, arg.ID)
 	if err != nil {

@@ -62,6 +62,7 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST /api/app/me/photo", h.uploadPhoto, forbid, photoBody)
 	route("DELETE /api/app/me/photo", h.deletePhoto, forbid)
 	route("PATCH /api/app/me/password", h.changePassword, forbid)
+	route("PUT /api/app/me/username", h.setUsername, forbid)
 
 	route("GET /api/app/me/act-as", h.actAsStatus)
 	route("GET /api/app/me/act-as/targets", h.actAsTargets, capability)

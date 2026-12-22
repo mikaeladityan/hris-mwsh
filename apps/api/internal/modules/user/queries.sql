@@ -11,7 +11,9 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
@@ -53,7 +55,9 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
@@ -61,6 +65,10 @@ JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id = sqlc.arg(id)::text;
+
+-- name: GetAccountEmployeeCompany :one
+-- The company of the employee that owns an account (BR59 company scope). No row: the account has no employee.
+SELECT e.company_id FROM employees e WHERE e.account_id = sqlc.arg(account_id)::text;
 
 -- name: ListRoleOptions :many
 -- Roles in a hidden Division are left out (spec §8).

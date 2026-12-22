@@ -17,6 +17,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
@@ -200,9 +201,15 @@ func (s *service) logActivity(ctx context.Context, email, kind, description stri
 	}
 }
 
-// Login checks the credentials and opens a session: one refresh token row in a new family.
-func (s *service) Login(ctx context.Context, email, password string, dev Device) (contract.AuthSession, error) {
-	attemptKey := loginAttemptKey(email, dev.IP)
+// verifyPassword is the one password check of a login. A test replaces it to count the checks (AC89).
+var verifyPassword = platformauth.VerifyPassword
+
+// Login checks the credentials and opens a session: one refresh token row in a new family. The identifier is an
+// email, an employee number, or a username in any case (employee BR43, BR58). Its canonical form is the key of the
+// rate limit and of the lookup, so every spelling shares one counter and one account.
+func (s *service) Login(ctx context.Context, identifier, password string, dev Device) (contract.AuthSession, error) {
+	identifier = accountadmin.LoginIdentifier(accountadmin.KindEmail, identifier)
+	attemptKey := loginAttemptKey(identifier, dev.IP)
 	if err := s.assertLoginRateLimit(ctx, attemptKey, loginAttemptMax); err != nil {
 		return contract.AuthSession{}, err
 	}
@@ -210,7 +217,7 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		return contract.AuthSession{}, err
 	}
 
-	cred, err := store.New(s.pool).FindCredentialByEmail(ctx, email)
+	cred, err := store.New(s.pool).FindCredentialByIdentifier(ctx, identifier)
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return contract.AuthSession{}, fmt.Errorf("auth: find account: %w", err)
@@ -220,13 +227,16 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		hash = cred.Password
 	}
 	// A hash that cannot be read is a failed sign-in, never a pass (BR9).
-	valid, _ := platformauth.VerifyPassword(hash, password)
+	valid, _ := verifyPassword(hash, password)
 	if !found || !isActive(cred.Status) || !valid {
 		return contract.AuthSession{}, invalidCredentials()
 	}
 
 	jti, familyID, expiresAt := platformauth.NewJTI(), platformauth.NewFamilyID(), s.refreshExpiry()
-	var session contract.AuthSession
+	var (
+		session contract.AuthSession
+		actor   string
+	)
 	// D14: the password check above is slow and runs outside the lock. The token is created under the account lock
 	// that suspend, password reset, role change, and refresh take, after the account is read again. A change that
 	// committed in between is seen here, and no token is created for it. The Role is read and the issue time is
@@ -243,6 +253,7 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		if err != nil {
 			return err
 		}
+		actor = row.Email
 		issuedAt, err := s.tokenIssuedAt(ctx, q, row.ID)
 		if err != nil {
 			return err
@@ -261,11 +272,7 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 	if err := s.rdb.Del(ctx, attemptKey).Err(); err != nil {
 		s.log.WarnContext(ctx, "could not reset the login counter", "error", err.Error())
 	}
-	// The login email is the actor name. A nil email (a placeholder account, T37) logs an empty actor until T41.
-	actor := ""
-	if session.User.Email != nil {
-		actor = *session.User.Email
-	}
+	// The account email is the actor name, also for a login by number or username (the placeholder is unique).
 	s.logActivity(ctx, actor, activity.Login, activityLogin)
 	return session, nil
 }

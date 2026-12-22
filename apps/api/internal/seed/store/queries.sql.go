@@ -118,6 +118,24 @@ func (q *Queries) InsertSeedDivision(ctx context.Context, arg InsertSeedDivision
 	return id, err
 }
 
+const insertSeedEmailIdentifier = `-- name: InsertSeedEmailIdentifier :exec
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES ($1::text, 'EMAIL', $2::text)
+ON CONFLICT (identifier) DO NOTHING
+`
+
+type InsertSeedEmailIdentifierParams struct {
+	Identifier string
+	AccountID  string
+}
+
+// The login reads login_identifiers (employee BR43): the seeded email is an identifier of the account. A rerun
+// keeps the row.
+func (q *Queries) InsertSeedEmailIdentifier(ctx context.Context, arg InsertSeedEmailIdentifierParams) error {
+	_, err := q.db.Exec(ctx, insertSeedEmailIdentifier, arg.Identifier, arg.AccountID)
+	return err
+}
+
 const insertSeedLevelPosition = `-- name: InsertSeedLevelPosition :exec
 INSERT INTO positions (id, name, slug, is_cross_division, rank, updated_at)
 VALUES (

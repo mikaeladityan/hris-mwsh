@@ -35,7 +35,13 @@ func emailOrEmpty(email *string) string {
 func toUserDTO(row accountRow) contract.ResponseUser {
 	var out contract.ResponseUser
 	out.Id = row.ID
-	out.Email = &row.Email
+	// BR43: an account with no real email shows no email; its stored value is the placeholder.
+	if !accountadmin.IsPlaceholderEmail(row.Email) {
+		out.Email = &row.Email
+	}
+	if row.Username != "" {
+		out.Username = &row.Username
+	}
 	out.Status = contract.Status(row.Status)
 	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID
@@ -58,7 +64,7 @@ func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contr
 	return contract.ResponseUserListItem{
 		CanActAs: canActAs, CreatedAt: user.CreatedAt, Email: user.Email, HasActAsGrant: hasGrant, Id: user.Id,
 		IsRestricted: user.IsRestricted, Profile: user.Profile, Role: user.Role, Status: user.Status, UpdatedAt: user.UpdatedAt,
-		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber,
+		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber, Username: user.Username,
 	}
 }
 
