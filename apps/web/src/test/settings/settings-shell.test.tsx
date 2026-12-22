@@ -53,27 +53,18 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("Pengaturan shell: tab bar by permission (ui.md Shell)", () => {
-    it("shows the title and all five tabs to a holder of both read keys", () => {
+    it("shows the title and the four tabs, without Data Master, to a holder of both keys (AC58)", () => {
         renderShell([PERMISSIONS.settings.read, PERMISSIONS.masterData.manage]);
 
         expect(screen.getByRole("heading", { name: "Pengaturan" })).toBeTruthy();
-        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template", "Data Master"]);
+        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template"]);
         expect(screen.getByTestId("outlet")).toBeTruthy();
     });
 
-    it("hides Data Master without master-data:manage", () => {
-        renderShell([PERMISSIONS.settings.read]);
-
-        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template"]);
-        expect(screen.queryByRole("tab", { name: "Data Master" })).toBeNull();
-    });
-
     it("hides Parameter, Persetujuan, Workflow, and Template without settings:read", () => {
-        hooks.pathname = "/system-settings/master-data/companies";
         renderShell([PERMISSIONS.masterData.manage]);
 
-        expect(tabNames()).toEqual(["Data Master"]);
-        expect(screen.queryByRole("tab", { name: "Persetujuan" })).toBeNull();
+        expect(screen.queryAllByRole("tab")).toEqual([]);
     });
 
     it("marks the tab of the current path as selected", () => {

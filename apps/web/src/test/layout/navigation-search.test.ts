@@ -61,6 +61,15 @@ describe("local navigation matching", () => {
         for (const query of ["zzzz", "https://evil.example", "<script>alert(1)</script>"]) expect(searchNavigation(entries, query)).toEqual([]);
     });
 
+    it.each([
+        ["mode kerja", "/master-data/assignment-types"],
+        ["tipe lokasi", "/master-data/companies"],
+        ["jenis kontrak", "/master-data/contract-types"],
+        ["alasan perubahan", "/master-data/contract-types"],
+    ])("finds the submenu of Data Master through the list name %s (BR39)", (query, url) => {
+        expect(searchNavigation(catalog(), query).map(entry => entry.item.url)).toEqual([url]);
+    });
+
     it("finds Pengaturan System through its keyword", () => {
         expect(searchNavigation(catalog(), "system").map(entry => entry.item.url)).toEqual(["/system-settings"]);
     });
