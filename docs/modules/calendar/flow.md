@@ -28,12 +28,16 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  A["Approve"] --> B{"Conditional UPDATE of the current step"}
-  B -->|"0 rows"| X["409 STEP_NOT_CURRENT or NOT_PENDING"]
-  B -->|"1 row"| C{"Last step?"}
-  C -->|"no"| D["Open the next step, set due_at, notify holders"]
-  C -->|"yes"| E["Take the calendar lock"]
-  E --> F{"Final UPDATE of the request WHERE status = PENDING: 1 row?"}
+  A["Approve"] --> C{"Current step is the last step?"}
+  C -->|"no"| B1{"Lock request row, conditional UPDATE of the step: 1 row?"}
+  B1 -->|"0 rows"| X["409 STEP_NOT_CURRENT or NOT_PENDING"]
+  B1 -->|"1 row"| D["Open the next step, set due_at, notify holders"]
+  C -->|"yes"| E["1 calendar lock, 2 request row, 3 step rows"]
+  E --> B2{"Conditional UPDATE of the step: 1 row?"}
+  B2 -->|"0 rows"| X
+  B2 -->|"1 row"| T{"Any date an item touches has begun?"}
+  T -->|"yes"| W["Set request EXPIRED and open steps EXPIRED, commit, 409 CHANGE_EXPIRED"]
+  T -->|"no"| F{"Final UPDATE of the request WHERE status = PENDING: 1 row?"}
   F -->|"0 rows"| Y["Roll back, 409 CHANGE_EXPIRED, CHANGE_SUPERSEDED, or NOT_PENDING"]
   F -->|"1 row"| G["Apply items: create, cancel, replace entries and scope rows"]
   G --> H{"BR8 and BR10 still hold?"}
@@ -71,8 +75,8 @@ The escalation key may decide the step after `due_at`. The same conditional upda
 
 Expiry rule (BR39):
 
-1. The job selects the candidate ids, then runs for each id one transaction with `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'`.
-2. The final approval runs `UPDATE ... SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING'`. Both statements lock the same row, so one wins and the other finds 0 rows. The approval then rolls back with 409 `CHANGE_EXPIRED`.
+1. The job selects the candidate ids. For each id it runs one transaction: it takes the calendar lock, then the request row, then the step rows, and runs `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'` after it checks the dates again.
+2. The final approval takes the same locks in the same order (calendar lock, request row, step rows). Under them it checks the dates, as in rule 3, with the business date of each active location of the company in its own time zone (BR8). If a date has begun, the approval sets the request and the open steps EXPIRED, commits, and answers 409 `CHANGE_EXPIRED`. If not, it runs `UPDATE ... SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING'`. Because the order is the same, one transaction runs first, and the other one sees the final status and finds 0 rows. The race has one result: APPROVED or EXPIRED, never both.
 3. A date "touched" by an item is the date of an ADD, the date of the entry of a CHANGE or a REMOVE, and both the old date and the new date of a MOVE. A date has begun when it is not after the most advanced local date of an active location of the company (BR8).
 4. If one touched date has begun, the whole request expires. Reason: the approvers decided on the whole set, and a partial apply would change the meaning of the request. The expiry applies no item.
 5. The open steps become `EXPIRED` with `decided_by` null. The step check of `data.md` allows this.

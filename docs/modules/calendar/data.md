@@ -229,7 +229,7 @@ Names only. The ARC assigns the namespace numbers in the registry of `.agents/sk
 | calendar entries | one calendar | change approval at the last step; calendar deactivation; `FOR SHARE` on the calendar row by an assignment insert | BR8, BR10, BR19 |
 | calendar request | one account and one key | change submit | S11, D13 |
 
-Order: decide the step with a conditional `UPDATE`, then take the calendar lock, then apply the items. Reject, cancel, and expiry take no calendar lock, so no cycle exists.
+Order for the final approval and for the expiry (BR39): the calendar lock, then the request row, then the step rows. The reconcile of a sync run (BR34) takes the calendar lock, then the request rows of that calendar. Approval at an earlier step, reject, and cancel take the request row and the step rows only and never take the calendar lock afterwards, so no cycle exists. Every path that takes the calendar lock takes it first.
 
 ## Settings objects (planned delta, owned by Settings)
 
