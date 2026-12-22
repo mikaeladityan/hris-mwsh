@@ -106,11 +106,6 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Payroll | PPh 21 income tax and BPJS social security. Input: issue #60 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Employee payslip. Input: issue #61 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Payment export and payroll reports. Input: issue #62 (closed draft). | `payroll` | idea | SA | — |
-| Service desk | IT ticket core: submission, approval, and workflow. Input: issue #44 (closed draft). | `ticket` | idea | SA | — |
-| Service desk | Ticket priority and first-response SLA. Input: issue #45 (closed draft). | `ticket` | idea | SA | — |
-| Service desk | Ticket ETA, milestones, and internal workload dashboard. Input: issue #46 (closed draft). | `ticket` | idea | SA | — |
-| Service desk | Ticket comments and attachments. Input: issue #47 (closed draft). | `ticket` | idea | SA | — |
-| Service desk | Anonymous ticket queue dashboard. Input: issue #48 (closed draft). | `ticket` | idea | SA | — |
 | Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft). | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Light asset register. Input: issue #50 (closed draft). | `asset` | idea | SA | — |
