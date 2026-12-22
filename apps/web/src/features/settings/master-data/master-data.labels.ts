@@ -5,7 +5,7 @@ import type { MasterDataList } from "../settings-access";
 export type ReferenceKind = "location_type" | "employee_type" | "work_arrangement" | "assignment_type" | "status_change_reason";
 
 interface ListConfig {
-    /** Text of the "Daftar" select. */
+    /** Text of the tab. */
     label: string;
     /** The object name that messages and titles use ("<Objek>" in `ui.md`). */
     object: string;
@@ -13,7 +13,7 @@ interface ListConfig {
     kind?: ReferenceKind;
 }
 
-/** One entry per `$list` of `/system-settings/master-data/$list` (`ui.md` → List). Order is the order of the select. */
+/** One entry per `$list` of `/master-data/$list` (`ui.md` → List). The tab order is in `master-data.groups.ts`. */
 export const MASTER_DATA_CONFIG: Record<MasterDataList, ListConfig> = {
     companies: { label: "Perusahaan", object: "Perusahaan" },
     locations: { label: "Lokasi", object: "Lokasi" },
