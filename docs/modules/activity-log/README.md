@@ -161,6 +161,7 @@ Setup names: companies A and B; `hr-a` scope {A} with `activity_log:read`; `grou
 | BR-L5 | A row written in an act-as session keeps the real actor email (BR12 of act-as). It carries the tags of the action, not of the actor. | S02; act-as BR12 | writer | planned |
 | BR-L6 | The clean (`POST /activity-logs/clean`) and its status route need `company:access:all` on top of `activity_log:clean`. The clean deletes rows of every company, so it stays global. The daily job stays system-level. BR5 of the base rules stays. | ASSUMPTION A2 | service | planned |
 | BR-L7 | The release adds no backfill and no migration of old rows. A reader without the all-companies scope sees only rows that the new code writes after the release. | ASSUMPTION A1 | release step | planned |
+| BR-L9 | The list shows a column "Perusahaan" with the code of the company of the row, and "-" for an untagged row. There is no company filter. Screen: `/activity-log` (header "Perusahaan"; a UI test asserts it). | Design Q2 (user, 2026-12-22) | service + web | planned |
 | BR-L8 | A mutating handler of `employee`, `organization`, `settings`, `rbac`, and `user` passes its companies to the writer in the same transaction as the write (`LogTx`). A review check lists each caller of the writer and names its tag or its reason for none. | S02; BR-L1; blast radius | handlers | planned |
 
 ### Acceptance criteria (company access scope)
@@ -173,7 +174,8 @@ Setup names: companies A and B; `hr-a` scope {A} with `activity_log:read`; `grou
 | AC-L4 | BR-L2 | Given a login by `hr-a`, when `hr-a` lists, then the login row is absent; `group` sees it | `/activity-log` | service test |
 | AC-L5 | BR-L4 | Given 30 rows of company B whose description holds the text `needle-b` and no row of company A holds it, when `hr-a` lists with `search` = `needle-b`, then `items` is empty, `total` is 0, and `total_capped` is false | `/activity-log` | service test |
 | AC-L6 | BR-L4 | Given 10,001 rows of company A and 50,000 of company B, when `hr-a` lists with no text filter, then `total` is 10,000 and `total_capped` is true; the count statement reads at most 10,001 visible rows | `/activity-log` | service test + benchmark rerun |
-| AC-L7 | BR-L3 | Given `hr-a` in an act-as session as a target with scope {B}, when it lists, then `r-b` appears; `r-a` and `r-none` do not | - | service test |
+| AC-L7 | BR-L3 | Given `group` in an act-as session as `u-b` (list {B}) with `activity_log:read` in its Jabatan (design fix 2026-12-22: `hr-a` cannot act as an account of company B, `user` BR5), when it lists, then `r-b` appears; `r-a` and `r-none` do not | - | service test |
+| AC-L14 | BR-L9 | Given `r-a` and `r-none`, when `group` lists, then the column "Perusahaan" reads the code of company A for `r-a` and "-" for `r-none`; the header is "Perusahaan" | `/activity-log` | service test + UI test (header) |
 | AC-L8 | BR-L5 | Given `group` acts as `u-a` and changes `u-a` profile, when the change commits, then the row names `group` email, starts with `[act-as <u-a email>]`, and carries company A | - | service test |
 | AC-L9 | BR-L6 | Given a holder of `activity_log:clean` without the all-companies key, when it sends the clean or reads its status, then 403; with the key and `days: 365`, then 202 | `/activity-log` clean dialog | route test |
 | AC-L10 | BR-L6 | Given the daily job runs, when old rows of every company exist, then it deletes rows of every company older than 365 days as before | - | processor test (exists; keep) |
@@ -181,7 +183,7 @@ Setup names: companies A and B; `hr-a` scope {A} with `activity_log:read`; `grou
 | AC-L12 | BR-L8 | Given each mutating handler in the list of callers, when it commits, then its row carries the companies named in the plan or the reason for none | - | route test per module + review check |
 | AC-L13 | BR-L3 | Given no token, the list answers 401; given a token without `activity_log:read`, 403 | - | route test (exists; keep) |
 
-QA scope: black box AC-L2–AC-L9 (two companies, two readers, a group reader, an act-as session); white box BR-L1–BR-L8.
+QA scope: black box AC-L2–AC-L9 and AC-L14 (two companies, two readers, a group reader, an act-as session); white box BR-L1–BR-L9.
 `feature-plan` copies this line into `Execution Context`.
 
 ### Abuse cases (company access scope)
@@ -195,11 +197,23 @@ QA scope: black box AC-L2–AC-L9 (two companies, two readers, a group reader, a
 | AB-L5 | Untagged leak | A new handler forgets the tag and a company row becomes untagged | The row is visible to the all-companies scope only (fail closed); the review check of BR-L8 finds the caller | BR-L2, BR-L8 | AC-L12 | planned |
 | AB-L6 | Count flood in scope | Many parallel list requests of a non-all reader on a large table | The count stays bounded to 10,001 visible rows | BR-L4 | AC-L6 | planned |
 
-### Open design items (for `feature-design`, not user questions)
+### Design (2026-12-22)
 
-- The storage is decided (Q4): one nullable `company_id` column. Open: the exact index shape that keeps AC-L6 under the
-  benchmark plan of BR8 (for example a partial index for the all-companies reader), and the text of the extra rows of BR-L1. An index is a migration; the plan check of `data.md` → List read rules applies (D02).
-- The exact `total_capped` meaning for a scoped count.
+Files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md) (each has a "Delta: company access scope" section).
+Decided in design: one nullable `company_id` column without a foreign key, an index built `CONCURRENTLY` in its own goose
+file, a separate scoped query for a reader without the all-companies scope, new writer methods that write one row per
+company, and the column "Perusahaan" (user, design Q2). `total_capped` for a scoped count means the same as in BR9, over
+visible rows (BR-L4). Open for the plan: the plan check of `data.md` (D02) at 5,000,000 rows.
+
+### SOP decisions (company access scope)
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D02 | A separate scoped list query; the all-companies reader keeps its plan | `data.md` |
+| D11 | No delete change; the new column has no foreign key | `data.md` → Data rules |
+| H06 | Additive `company_code`; the clean routes get a second guard | `api.md` |
+| S02 | New writer methods; a caller without a company writes an untagged row (fail closed) | `flow.md` |
+| DS-G03 | Column "Perusahaan" is text, left-aligned | `ui.md` |
 
 ### Clarifications and Ready
 

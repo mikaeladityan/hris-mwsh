@@ -158,6 +158,8 @@ Ready: 2026-12-21, user (division name uniqueness)
 Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–Q5, ASSUMPTION A1–A4):
 [`user`](../user/README.md). This section holds the rules and examples of `rbac`. ADR:
 [0035](../../architecture/0035-company-access-scope.md). Prefix `BR-R` and `AC-R` so the three modules do not collide.
+Design (2026-12-22): [api.md](api.md) and [ui.md](ui.md) (each has a "Delta: company access scope" section). No new table, so
+`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: planned.
 Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:all`; accounts `u-a`, `u-b`, `u-none`, `dev`.
 
 ### Business rules (company access scope)
@@ -165,7 +167,7 @@ Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR-R1 | The company access list of an account stays managed by `PUT /rbac/accounts/{id}/companies` with `system:account:assign`. A non-all actor changes only links inside its scope. The S2-F2 rule, the protected-target rule, and the idempotency key stay. This job adds no new manager. | ADR 0035 point 2; `service_account_companies.go:99-210` | service (exists) | implemented |
-| BR-R2 | `GET /rbac/accounts` applies the account rule of `user` BR1: a non-all actor sees only accounts whose list touches its scope, never an account with an empty list, the all-companies key, a system or developer position. `total` counts visible rows. A hidden id answers 404 on the company routes. | Q1; `user` BR1, BR2 | query + service | planned |
+| BR-R2 | `GET /rbac/accounts` applies the account rule of `user` BR1: a non-all actor sees only accounts whose list touches its scope, never an account with an empty list, the all-companies key, a system or developer position. `total` counts visible rows. A hidden id answers 404 on the company routes. `company_count` counts only companies inside the scope of the actor (design D-1). | Q1; `user` BR1, BR2; ADR 0035 point 5 | query + service | planned |
 | BR-R3 | Division, position, and role lists and details stay global. The `account_count` of a role, the account counts of the division tree, and the count in a delete message show only accounts inside the scope of a non-all actor. | Q3; ADR 0035 point 6 | query | planned |
 | BR-R4 | A create, change, visibility change, order change, or delete of a division, position, or role, and a change of the permission keys of a role, needs `company:access:all` on top of the `system:*:manage` key. A holder of the manage key without the all-companies key answers 403. `PATCH /rbac/accounts/{id}/role` keeps `system:account:assign` and the account scope of BR-R2, because it changes one account. | Q3; Settings BR27 (global value needs the all-companies key) | service | planned |
 | BR-R5 | A guard that blocks a delete because accounts use a Jabatan counts every account, not only the visible ones. BR-R4 means the deleting actor holds the all-companies scope, so the count and the guard agree. | D13 | service | planned |
@@ -200,3 +202,13 @@ QA scope: black box AC-R1–AC-R9; white box BR-R1–BR-R6. `feature-plan` copie
 
 Q3 → A: see [`user` → Clarifications](../user/README.md#clarifications) (user, 2026-12-22).
 Ready: 2026-12-22, user (see [`user` → Ready](../user/README.md#ready)).
+
+### SOP decisions (company access scope)
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S05 | A Jabatan is global data: reads stay open to the RBAC read keys, counts narrow to the scope, writes need `company:access:all` too | Q3; ADR 0035 point 6 |
+| S01 | The second guard reuses `middleware.RequirePerm` after the manage key; no new middleware | `api.md` |
+| H06 | No schema change; a behavior change for a manage-key holder without the all-key | `api.md` → Contract changes |
+| DS-O03 | The write controls are hidden from an actor that can never use them | `ui.md` |
+| D13 | The in-use check of a Jabatan counts every account (BR-R5) | BR-R5 |

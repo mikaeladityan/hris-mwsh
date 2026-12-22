@@ -1,8 +1,9 @@
 # User
 
-Status: discovery (branch `feature/company-access-scope`, tier Full, job `feature`, design scope `product`)
+Status: planned (discovery Ready 2026-12-22, design written 2026-12-22; branch `feature/company-access-scope`, tier Full, job `feature`, design scope `product`)
 Owner modules: backend `apps/api/internal/modules/user/`, contract `packages/contract/openapi/paths/`, frontend `apps/web/src/features/user/`
 Base path: `/api/app/users`
+Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); deltas in [`rbac`](../rbac/README.md) and [`activity-log`](../activity-log/README.md)
 Design session: `product` with [`rbac`](../rbac/README.md) and [`activity-log`](../activity-log/README.md). This file holds the shared
 discovery of the three modules (problem, findings, weak points, shared rules). The delta sections in the other two
 files hold their own rules and examples. ADR: [0035](../../architecture/0035-company-access-scope.md).
@@ -130,6 +131,8 @@ In scope:
 - The account filter of the user list, the user detail, and the mutations (BR1, BR2, BR8).
 - The company list on account create (BR3) and the release rule for old accounts (BR7).
 - The act-as eligibility by scope (BR5).
+- The Perusahaan column and the filter Tanpa perusahaan on `/user` (BR10, BR11); the create dialog becomes a side panel
+  because the file is touched (DS-F04 Known Deviation).
 - The rules of `rbac` and `activity-log` in their delta sections.
 
 Out of scope:
@@ -151,6 +154,8 @@ Rules of the module `user`. Other modules use their own prefix: `BR-R` (rbac), `
 | BR6 | Each route of the three modules reads the scope with `rbac.CompanyScope` on the request, never from the token. In an act-as session the scope is the one of the target. A change of the list applies on the next request. | ADR 0035 point 4; ASVS 5.0 8.3.2 | platform/rbac | planned |
 | BR7 | The release gives no company to an existing account (fail closed). A holder of the all-companies scope sees the accounts with an empty list ("Belum ada perusahaan") and assigns their lists before the administrators of other companies work. The release checklist names this step. | ASSUMPTION A1 | release step, no migration | planned |
 | BR8 | A change of an account that BR1 allows keeps every rule that exists today: S2-F2, the protected-target rule, the self-change rule, the employee-owned account rule, and the `RBAC_GRANT` lock. The scope adds a check; it removes none. | user module code; employee BR13 of organization | service | planned |
+| BR10 | The user list shows a column "Perusahaan" with `company_all` and `company_count`. The count holds only companies inside the scope of the actor, so a non-all actor never learns how many other companies an account has. Screen: `/user` (header "Perusahaan"; a UI test asserts it). | Design Q1 (user, 2026-12-22); ADR 0035 point 5 | service + web | planned |
+| BR11 | A holder of `company:access:all` can filter the user list with "Tanpa perusahaan": accounts with an empty list, no all-companies key, and no system position. A non-all actor gets an empty page for the same query. Screen: `/user`. | Design Q1 (user, 2026-12-22); BR7 | query + web | planned |
 | BR9 | Every mutation of an account writes the activity log line in the same transaction, with the company of the account (one row per company of the account, `activity-log` BR-L1). | S02; BR-L1 | service | planned |
 
 ## Acceptance criteria
@@ -167,23 +172,27 @@ all-companies key; accounts `u-a` (list {A}), `u-b` (list {B}), `u-ab` (list {A,
 | AC4 | BR2 | Given `hr-a`, when it sends GET, PATCH profile, PATCH role, PATCH status, reset-password, and DELETE hard for `u-b`, then each answers 404 `NOT_FOUND` with the body of an unknown id, and no row changes | - | route test (one case per route) |
 | AC5 | BR2 | Given `hr-a`, when it reads `u-b` and then a random unknown id, then both answers have the same status, code, and text | - | route test |
 | AC6 | BR2 | Given `hr-a` with `search` equal to the email of `u-b`, when it lists, then `items` is empty and `total` is 0 | `/user` | service test |
-| AC7 | BR3 | Given `hr-a`, when it creates a user with company list {A}, then the account exists with list {A}; with list {B}, then 404 and no account; with an empty list, then 422 on `company_ids` | `/user/new` | route test |
-| AC8 | BR3 | Given `group`, when it creates a user with an empty list, then the account exists with an empty list and `hr-a` cannot see it | `/user/new` | service test |
+| AC7 | BR3 | Given `hr-a`, when it creates a user with company list {A}, then the account exists with list {A}; with list {B}, then 404 and no account; with an empty list, then 422 on `company_ids` | `/user` create panel | route test |
+| AC8 | BR3 | Given `group`, when it creates a user with an empty list, then the account exists with an empty list and `hr-a` cannot see it | `/user` create panel | service test |
 | AC9 | BR3 | Given a create that fails after the account insert (a forced error on the list insert), when the request ends, then no account and no list row exists | - | service test |
-| AC10 | BR4 | Given `hr-a`, when it loads `role-options`, then the same Jabatan list as `group` loads, except the Jabatan that S2-F2 refuses | `/user/new` | route test |
+| AC10 | BR4 | Given `hr-a`, when it loads `role-options`, then the same Jabatan list as `group` loads, except the Jabatan that S2-F2 refuses | `/user` create panel | route test |
 | AC11 | BR5 | Given `hr-a` holds a grant for the division of `u-a`, `u-b`, and `u-all` and rank allows all three, when it starts act-as for `u-a`, then it succeeds; for `u-b` and `u-all`, then 404 and no session | `/user` | route test + QA black box |
 | AC12 | BR5 | Given `hr-ab`, when it starts act-as for `u-ab`, then it succeeds; the session scope is {A, B} | - | service test |
 | AC13 | BR5 | Given the user list of `hr-a`, when the rows load, then `can_act_as` is true for `u-a` only | `/user` | service test |
 | AC14 | BR6 | Given `hr-a` with a token issued before `PUT /rbac/accounts/{hr-a}/companies` removed company A, when it lists users on the next request, then the list is empty | - | route test |
-| AC15 | BR6 | Given `hr-a` in an act-as session as `u-ab`, when it lists users, then the scope is {A, B} and `u-b` appears | - | service test |
+| AC15 | BR6 | Given `group` (all-companies scope) in an act-as session as `u-a` (design fix 2026-12-22: `hr-a` cannot act as `u-ab`, BR5), when it lists users, then the scope is {A}: `u-ab` appears; `u-b`, `u-none`, `u-all` do not; `u-a` is the request user and is left out | - | service test |
 | AC16 | BR7 | Given an old account `old` with an empty list and a Jabatan with `user:read`, when `old` lists users after the release, then `items` is empty and `total` is 0; after `group` sets its list to {A}, then `u-a` appears | `/user` | service test + QA black box |
 | AC17 | BR8 | Given `hr-a` without the keys of the Jabatan of `u-a`, when it changes the Jabatan of `u-a`, then 403 (S2-F2) as before; given `hr-a` and its own account, then the self-change rule answers as before | - | route test |
 | AC18 | BR8 | Given `u-a` owns an employee, when `hr-a` changes the profile of `u-a` through the User menu, then the employee-owned rule answers as before | - | route test |
 | AC19 | BR9 | Given `hr-a` changes the status of `u-a` (list {A}), when the change commits, then one log line exists and carries company A; for `u-ab` it writes two lines, one for A and one for B | - | service test |
 | AC20 | BR1, BR2 | Given no token, every user route answers 401; given a token without the key, 403; the scope check runs after the key check | - | route test |
 
-QA scope: black box AC1–AC20 (two companies, two administrators, a group administrator, a system and a developer account,
-an act-as grant); white box BR1–BR9. `feature-plan` copies this line into `Execution Context`.
+| AC21 | BR10 | Given `u-a` {A}, `u-ab` {A, B}, `u-none`, `u-all`, when `hr-a` lists, then the Perusahaan column reads "1 perusahaan" for `u-a` and "1 perusahaan" for `u-ab` (only company A counts); when `group` lists, then `u-ab` reads "2 perusahaan", `u-none` reads "Belum ada perusahaan", `u-all` reads "Semua perusahaan" | `/user` | service test + UI test (header and texts) |
+| AC22 | BR11 | Given the same accounts, when `group` lists with `without_company=true`, then only `u-none` appears and `total` is 1; when `hr-a` sends the same query, then `items` is empty and `total` is 0; the filter control is absent for `hr-a` and present for `group` | `/user` | service test + UI test |
+| AC23 | BR3 | Given `hr-a` has company A only, when it opens the create panel, then the field Perusahaan shows A, preselected; given an actor with an empty list, then the panel shows "Anda belum punya perusahaan. Hubungi administrator grup." and "Simpan" is disabled | `/user` create panel | UI test + QA black box |
+
+QA scope: black box AC1–AC23 (two companies, two administrators, a group administrator, a system and a developer account,
+an act-as grant); white box BR1–BR11. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -205,6 +214,14 @@ an act-as grant); white box BR1–BR9. `feature-plan` copies this line into `Exe
 | S05 | Row scope on every list and detail of the three modules | `docs/product-context.md` |
 | S02 | Every mutation writes the activity log line in its transaction | BR9 |
 | D02 | Filter in the query with `ScopeAll` and `CompanyIds`, never per row in Go (no N+1) | employee precedent `list.go:46` |
+| D10 | Lists keep their loading mode (paged); no list screen is added | `AGENTS.md` → Open decisions; design 2026-12-22 |
+| D11 | No new table or column on the account side; the old accounts keep an empty list, no backfill | BR7, `data.md` |
+| H06 | Additive contract change only (`without_company`, `company_all`, `company_count`, `company_ids`); a non-all actor gets 404 or fewer rows where it got 200 | `api.md` → Contract changes |
+| S01 | Chain Authenticate → RequireActive → RequirePerm → Validate is unchanged; the scope check runs in the service after the key check | `apps/api/internal/modules/user/routes.go:22-42` |
+| DS-F04 | The create dialog becomes a side panel (6 fields, one group) because its file is touched | `docs/DESIGN.md` → Known Deviations; `ui.md` |
+| DS-O03 | The filter Tanpa perusahaan and the write controls of Jabatan are hidden from an actor that can never use them | `ui.md`; `rbac` ui delta |
+| A02 | The shared checks ("company ids assignable", list insert) move to `platform/`; a module never imports a module | `data.md` |
+| J01 | No River job; the cleanup jobs stay global | `activity-log` flow delta |
 
 ## Coverage
 
@@ -216,7 +233,7 @@ an act-as grant); white box BR1–BR9. `feature-plan` copies this line into `Exe
 | C4 | Rules and examples | Clear | BR1–BR9 with AC1–AC20; `rbac` and `activity-log` deltas |
 | C5 | Data, lifecycle, delete strategy | Clear | Q4; the log column is a design item; accounts keep hard delete as today |
 | C6 | States and transitions | N/A | No new status; the list and act-as session states stay |
-| C7 | UX flow and list mode | Clear (ASSUMPTION A6) | Same screens, one new field on create (BR3); list mode stays as in `/user`; `feature-design` writes `ui.md` for the field and the empty state "Belum ada perusahaan" |
+| C7 | UX flow and list mode | Clear | `ui.md`; design Q1 (column and filter); list mode stays paged (A6) |
 | C8 | Edge, failure, and abuse cases | Clear | Abuse cases AB1–AB7; deltas |
 | C9 | Integrations and background work | Clear | No job changes; the retention job stays global (`activity-log` BR-L6) |
 | C10 | Non-functional, privacy, compliance | Clear | S02, S09; log is sensitive data (OWASP); count bounded (`activity-log` BR-L4) |
@@ -239,9 +256,21 @@ Round 1 (user answered option 1 of each question, relayed by the coordinator):
 - ASSUMPTION A2: the log clean stays global and needs `company:access:all` (`activity-log` BR-L6). The user did not correct it.
 - ASSUMPTION A3: developer and system accounts and their log rows are visible to the all-companies scope only (BR1, `activity-log` BR-L2). The user did not correct it.
 - ASSUMPTION A5: Q4 gives one company per row. An action that touches several companies writes one row per company in the same transaction (`activity-log` BR-L1). The SA derived this from Q4; the user sees it at the Ready stop.
-- ASSUMPTION A6: no list screen changes its list mode (`/user`, the Akun section, `/activity-log`). The create form gets one company field (BR3). `feature-design` writes the field, the empty state "Belum ada perusahaan", and the 403 states of BR-R4 in `ui.md`.
+- ASSUMPTION A6: no list screen changes its list mode (`/user`, the Akun section, `/activity-log`). The create form gets one company field (BR3). `ui.md` of `user` and `rbac` hold the field, the empty state, and the hidden controls of BR-R4.
 - ASSUMPTION A4: the SA did not read the development data (no `psql` in a worker session). The release step of BR7 stays open until the count of accounts with an empty list is known.
+
+### Design session 2026-12-22
+
+- Design Q1 (C7): How does `/user` show the company of each account? → A: option 1: a column "Perusahaan" and a filter "Tanpa perusahaan" (user). Applied in BR10, BR11, `ui.md`, `api.md`.
+- Design Q2 (C7): How does `/activity-log` show the company of each row? → A: option 1: a column "Perusahaan" only, no filter (user). Applied in `activity-log` BR-L9, `ui.md`, `api.md`.
+- Design refinement D-1 (no user question; follows ADR 0035 point 5): `company_count` (user list and Akun section) and `account_count` (Jabatan, division) count only what is inside the scope of the actor.
+- Design fix D-2: AC15 (user) and AC-L7 (activity-log) contradicted BR5 (`hr-a` cannot act as `u-ab` or as an account of company B). Both rewritten with a group administrator. No BR changed.
+- Design fix D-3: AC7, AC8, AC10 named a route `/user/new` that does not exist; they now name the create panel of `/user`.
+- Design choice D-4 (ARC): one nullable `company_id` column, no foreign key, a new index built with `CONCURRENTLY` in its own goose file, a separate scoped query for a reader without the all-companies scope (`activity-log` data).
+- Design choice D-5: the create dialog of `/user` becomes a side panel (Known Deviation DS-F04, adopted because the file is touched).
 
 ## Ready
 
 Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
+Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`, `flow.md` here; deltas in `rbac` and
+`activity-log`. DESIGN review pending (the orchestrator runs it).

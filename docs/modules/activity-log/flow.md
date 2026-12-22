@@ -67,3 +67,64 @@ lock loss, and every delete repeats the cutoff guard, so a lost lock never delet
 
 The processor refuses an unknown job name, `wipe` included (AC7). A stale delayed `wipe` job
 therefore fails and deletes nothing.
+
+## Delta: company access scope (planned, design 2026-12-22)
+
+Rules: [README → Delta](README.md#delta-company-access-scope-discovery-2026-12-22-branch-featurecompany-access-scope-tier-full).
+No River job is added or changed. The cleanup jobs above stay global (BR-L6). The advisory lock `activity-log:clean:lock`
+and its ownership rules above are unchanged. No new advisory lock namespace is added.
+
+### Writer API (BR-L1, BR-L8)
+
+`platform/activity` keeps every existing method; each writes an untagged row. New methods write one row per company:
+
+| Method (new) | Same as | Use |
+|---|---|---|
+| `LogCompanies(ctx, activity, description, companyIDs)` | `Log` (fail-safe, the request user) | a write that is not in a transaction |
+| `LogTxCompanies(ctx, tx, activity, description, companyIDs)` | `LogTx` | a mutation: the row commits or rolls back with the write |
+| `LogAsTxCompanies(ctx, tx, actorEmail, actAsTarget, activity, description, companyIDs)` | `LogAsTx` | a job that carries the identity it was queued with |
+
+The new methods dedupe the ids, skip an empty id, and write one untagged row when the list is empty. The description of the
+extra rows is the same text, so a group reader sees twin rows that differ only by `company_code`.
+
+### The company of each existing writer (BR-L8)
+
+The plan turns this table into one task per module and one test per row (AC-L12). Source of the list:
+`rg "\.(Log|LogTx|LogFor|LogAs|LogAsTx)\(" apps/api/internal` on 2026-12-22.
+
+| Module and file | Action | Company passed |
+|---|---|---|
+| `employee` (`create.go`, `edit.go`, `start.go`, `status.go`) | employee create, edit, start, state change | the company of the employee |
+| `organization` (`assignment.go`, `contract.go`, `jabatan_job.go`) | assignment, contract, Jabatan job | the company of the employee |
+| `organization` (`contract_type.go`) | contract type (global master data) | none (untagged) |
+| `settings` (`service.go`, `jobs.go`) | a version at scope company or location, a company or location row, a company access change | the company of the scope target; for a location, the company of the location |
+| `settings` (`service.go`) | a global, division, position, or employee type value; a template; a workflow of all companies | none (untagged) |
+| `rbac` (`service.go`, `service_account_companies.go`) | account Jabatan change; company list replace | the companies of the account; for the list replace, the companies before and after the change (union) |
+| `rbac` (`service.go`) | division, position, Jabatan, permission change | none (untagged, global) |
+| `user` (`handler.go`, 8 sites) | account create, profile, role, status, password, delete, act-as grant | the companies of the account at write time |
+| `me` (`actas.go`) | act-as start and end | the companies of the target |
+| `me` (`push.go`, `service.go`) | own profile, password, push device | none (untagged, self-service) |
+| `auth` (`service.go`) | login, logout, refresh | none (untagged) |
+| `activitylog` (`controller.go`, `jobs.go`) | clean, retention | none (untagged) |
+| `platform/httpx/middleware` (`guard.go`) | end of an act-as session on the expiry path | none (untagged; `LogFor` holds an email only) |
+
+A hard delete of an account writes its row before the delete, in the same transaction, with the companies the account held.
+A row of a company-bound action that a handler forgot to tag stays untagged and is visible to the all-companies reader only
+(fail closed, AB-L5). The review check of BR-L8 finds such a caller.
+
+### Read by scope
+
+```mermaid
+sequenceDiagram
+    participant W as apps/web (BFF)
+    participant A as apps/api
+    participant D as Postgres
+    W->>A: GET /api/app/activity-logs
+    A->>D: rbac.CompanyScope(reader)
+    alt scope all
+        A->>D: ListActivityLogs and the bounded count (unchanged plans)
+    else scope list
+        A->>D: ListActivityLogsScoped and CountActivityLogsCappedScoped with company_ids
+    end
+    A-->>W: 200 rows, total, total_capped, company_code
+```
