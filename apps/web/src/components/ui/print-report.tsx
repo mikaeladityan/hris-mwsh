@@ -15,7 +15,7 @@ export interface PrintReportProps {
  */
 export function PrintReport({
     title,
-    subtitle = "Laporan Master / Inventory Data",
+    subtitle = "Laporan Data",
     columns,
     rows,
 }: PrintReportProps) {

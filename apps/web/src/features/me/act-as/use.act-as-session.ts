@@ -127,7 +127,7 @@ export function useActAsLifecycle(): void {
         if (!ended) return;
         store.set(actAsEndedAtom, null);
         void qc.resetQueries();
-        // The own user comes back with a false RM Issuance flag; /me with the own token brings the real one (BR5, N6).
+        // The own user comes back with stale feature flags; /me with the own token brings the real ones (BR5, N6).
         void refreshMeFeatures(store, qc).catch(() => undefined);
         setNotif({ title: "Act-as", message: "Sesi act-as berakhir" });
         void navigate({ to: "/user" });

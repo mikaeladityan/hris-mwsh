@@ -50,10 +50,10 @@ describe("F005: no wire schema copy in the web; wire types come from @hris/contr
 
     test("rejects schema re-exports from a service consumer", () => {
         const violations = check(
-            "/repo/src/features/forecast/forecast.service.ts",
+            "/repo/src/features/user/user.service.ts",
             `
-                import { RequestForecastSchema } from "@hris/shared/forecast/forecast.schema";
-                export { RequestForecastSchema };
+                import { RequestUserSchema } from "@hris/shared/user/user.schema";
+                export { RequestUserSchema };
             `,
         );
 
@@ -64,10 +64,10 @@ describe("F005: no wire schema copy in the web; wire types come from @hris/contr
 
     test("rejects named derivative request types exported by a service", () => {
         const violations = check(
-            "/repo/src/features/forecast/forecast.service.ts",
+            "/repo/src/features/user/user.service.ts",
             `
-                import type { RequestForecastDTO } from "@hris/shared/forecast/forecast.schema";
-                export type RunForecastBody = Pick<RequestForecastDTO, "horizon">;
+                import type { RequestUserDTO } from "@hris/shared/user/user.schema";
+                export type CreateUserBody = Pick<RequestUserDTO, "email">;
             `,
         );
 

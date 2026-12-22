@@ -12,8 +12,8 @@ function Page({ title }: { title: string }) {
 
 describe("page title format (AC22)", () => {
     test("AC22: a page title sets the browser title to Brand — page title", () => {
-        render(<PageTitleProvider><Page title="PO Tracking" /></PageTitleProvider>);
-        expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — PO Tracking`);
+        render(<PageTitleProvider><Page title="Daftar Pengguna" /></PageTitleProvider>);
+        expect(document.title).toBe(`${appEnv.titlePrefix}${brand.name} — Daftar Pengguna`);
     });
 
     test("AC22: the Dashboard keeps its browser title Brand — Dashboard", () => {

@@ -37,7 +37,7 @@ describe("select default placeholder (UI text is Indonesian)", () => {
     });
 
     test("an own placeholder still wins", () => {
-        render(<FormHarness placeholder="Pilih supplier" />);
-        expect(screen.getByRole("combobox", { name: "Mata Uang" }).textContent).toContain("Pilih supplier");
+        render(<FormHarness placeholder="Pilih mata uang" />);
+        expect(screen.getByRole("combobox", { name: "Mata Uang" }).textContent).toContain("Pilih mata uang");
     });
 });

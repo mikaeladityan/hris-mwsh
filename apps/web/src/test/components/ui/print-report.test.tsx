@@ -12,14 +12,14 @@ describe("PrintReport Component (Canonical Print Design)", () => {
         { key: "name", label: "NAMA" },
     ];
     const mockRows = [
-        { code: "SUP-001", name: "PT Flamboyan Abadi" },
+        { code: "EMP-001", name: "Budi Santoso" },
         { code: "SUP-002", name: "CV Aroma Jaya" },
     ];
 
     test("renders header, auto-generated stamp, and table with canonical classes", () => {
         const { container } = render(
             <PrintReport
-                title="Daftar Supplier"
+                title="Daftar Karyawan"
                 subtitle="Laporan Master Data"
                 columns={mockColumns}
                 rows={mockRows}
@@ -27,10 +27,10 @@ describe("PrintReport Component (Canonical Print Design)", () => {
         );
 
         expect(container.querySelector(".print-only")).not.toBeNull();
-        expect(screen.getByText(`Daftar Supplier - ${brand.name}`)).not.toBeNull();
+        expect(screen.getByText(`Daftar Karyawan - ${brand.name}`)).not.toBeNull();
         expect(screen.getByText("Laporan Master Data")).not.toBeNull();
         expect(screen.getByText(`${brand.name} - AUTO GENERATED`)).not.toBeNull();
-        expect(screen.getByText("PT Flamboyan Abadi")).not.toBeNull();
+        expect(screen.getByText("Budi Santoso")).not.toBeNull();
         expect(screen.getByText("Dibuat Oleh:")).not.toBeNull();
         expect(screen.getByText("( PPIC )")).not.toBeNull();
         expect(screen.getByText("Disetujui Oleh:")).not.toBeNull();

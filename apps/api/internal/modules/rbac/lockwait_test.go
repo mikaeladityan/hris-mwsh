@@ -46,7 +46,7 @@ func TestLockWaitHideDivisionWaitsOnDivisionTree(t *testing.T) {
 
 func TestLockWaitCreateRoleWaitsOnDivisionTree(t *testing.T) {
 	e := newEnv(t)
-	division := e.division("Gudang", "gudang", "", false)
+	division := e.division("Keuangan", "keuangan", "", false)
 	rank := 30_001
 	position := e.position("Kepala", "kepala", &rank, false)
 	release := e.holdLock(lockDivisionTree)
@@ -55,14 +55,14 @@ func TestLockWaitCreateRoleWaitsOnDivisionTree(t *testing.T) {
 	release()
 	rec := await(t, pending)
 	wantStatus(t, rec, 201)
-	if got := str(data(t, rec), "slug"); got != "gudang-kepala" {
+	if got := str(data(t, rec), "slug"); got != "keuangan-kepala" {
 		t.Fatalf("slug = %q", got)
 	}
 }
 
 func TestLockWaitCreateRoleWaitsOnPositionOrder(t *testing.T) {
 	e := newEnv(t)
-	division := e.division("Gudang", "gudang", "", false)
+	division := e.division("Keuangan", "keuangan", "", false)
 	rank := 30_002
 	position := e.position("Staf", "staf", &rank, false)
 	release := e.holdLock(lockPositionOrder)

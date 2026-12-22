@@ -8,22 +8,10 @@ export type PermissionGroup = {
     items: ResponsePermissionItemDTO[];
 };
 
-const INVENTORY_SUB = [
-    ["inventory:issuance-channel:", "Inventory — Issuance Channel"],
-] as const;
-
-function moduleLabel(perm: ResponsePermissionItemDTO): string {
-    if (perm.module !== "inventory") return perm.module;
-    for (const [prefix, label] of INVENTORY_SUB) {
-        if (perm.key.startsWith(prefix)) return label;
-    }
-    return perm.module;
-}
-
 export function groupPermissions(items: ResponsePermissionItemDTO[]): PermissionGroup[] {
     const map = new Map<string, ResponsePermissionItemDTO[]>();
     for (const permission of items) {
-        const label = permission.group ?? moduleLabel(permission);
+        const label = permission.group ?? permission.module;
         const group = map.get(label) ?? [];
         group.push(permission);
         map.set(label, group);

@@ -148,7 +148,7 @@ describe("Parameter detail", () => {
     it("hides the row menu of a division scope without company:access:all (AC33)", () => {
         hooks.versions = {
             ...hooks.versions,
-            data: pageOf([version({ scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Gudang", company_name: null } })]),
+            data: pageOf([version({ scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Keuangan", company_name: null } })]),
         };
         renderDetail(MAKER);
         expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
@@ -157,7 +157,7 @@ describe("Parameter detail", () => {
     it("keeps the row menu of a division scope with company:access:all", () => {
         hooks.versions = {
             ...hooks.versions,
-            data: pageOf([version({ scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Gudang", company_name: null } })]),
+            data: pageOf([version({ scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Keuangan", company_name: null } })]),
         };
         renderDetail(GROUP_MAKER);
         expect(screen.getByRole("button", { name: "Aksi" })).toBeTruthy();

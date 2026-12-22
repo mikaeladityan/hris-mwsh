@@ -35,7 +35,7 @@ function escapeHtml(s: string | number | null | undefined): string {
  */
 export function renderCanonicalPrintHtml({
     title,
-    subtitle = "Laporan Master / Inventory Data",
+    subtitle = "Laporan Data",
     columns,
     rows,
     preparedBy,
@@ -290,7 +290,7 @@ export interface PrintDocumentColumn {
 export interface PrintDocumentSignature {
     /** Heading above the signature space, for example "Disetujui". */
     title: string;
-    /** Position below the line, for example "Kepala QC". */
+    /** Position below the line, for example "Kepala HR". */
     role: string;
     /** Printed name from server data; null leaves the name line empty. */
     name: string | null;

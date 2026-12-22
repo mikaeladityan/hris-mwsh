@@ -74,8 +74,8 @@ func TestAssertTargetRefusesWithoutConfirmationAndNamesTheTarget(t *testing.T) {
 }
 
 func TestAssertTargetRefusesAnotherDatabase(t *testing.T) {
-	_, err := seed.AssertTarget(testURL, "mandalika")
-	want := `Seed refused: SEED_TARGET_DB is "mandalika" but DATABASE_URL points at "hris_test".`
+	_, err := seed.AssertTarget(testURL, "hris_dev")
+	want := `Seed refused: SEED_TARGET_DB is "hris_dev" but DATABASE_URL points at "hris_test".`
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v; want %q", err, want)
 	}

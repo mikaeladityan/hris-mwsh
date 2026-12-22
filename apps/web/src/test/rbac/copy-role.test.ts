@@ -36,7 +36,7 @@ describe("collectActiveDivisionIds", () => {
                         children: [
                             {
                                 id: "div-grandchild-1",
-                                name: "QC",
+                                name: "HR",
                                 slug: "qc",
                                 parent_id: "div-child-1",
                                 roles: [],

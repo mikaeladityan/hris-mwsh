@@ -4,14 +4,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { beforeEach, describe, expect, test } from "vitest";
 import { DataTable } from "@/components/ui/table/data";
 
-type Row = { code: string; net_stock: number; in_qc: number };
+type Row = { code: string; leave_balance: number; in_review: number };
 
 const columns: ColumnDef<Row>[] = [
     { accessorKey: "code", header: "Kode" },
-    { id: "net_stock", accessorKey: "net_stock", header: () => <span>Net Stock</span>, meta: { label: "Net Stock" } },
-    { id: "in_qc", accessorKey: "in_qc", header: () => <span>In QC</span> },
+    { id: "leave_balance", accessorKey: "leave_balance", header: () => <span>Saldo Cuti</span>, meta: { label: "Saldo Cuti" } },
+    { id: "in_review", accessorKey: "in_review", header: () => <span>In Review</span> },
 ];
-const data: Row[] = [{ code: "RM001", net_stock: 3, in_qc: 1 }];
+const data: Row[] = [{ code: "EMP001", leave_balance: 3, in_review: 1 }];
 
 const renderTable = () => render(
     <DataTable tableId="column-settings" columns={columns} data={data} page={1} pageSize={25} total={1}
@@ -35,8 +35,8 @@ describe("ColumnSettings labels", () => {
 
     test("a renderer header shows its meta.label, not the column id", async () => {
         await openSettings();
-        expect(screen.getByRole("checkbox", { name: "Net Stock" })).toBeTruthy();
-        expect(screen.queryByRole("checkbox", { name: "net_stock" })).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Saldo Cuti" })).toBeTruthy();
+        expect(screen.queryByRole("checkbox", { name: "leave_balance" })).toBeNull();
     });
 
     test("a string header stays the label", async () => {
@@ -46,6 +46,6 @@ describe("ColumnSettings labels", () => {
 
     test("a renderer header without meta.label falls back to the column id", async () => {
         await openSettings();
-        expect(screen.getByRole("checkbox", { name: "in_qc" })).toBeTruthy();
+        expect(screen.getByRole("checkbox", { name: "in_review" })).toBeTruthy();
     });
 });

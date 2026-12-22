@@ -189,12 +189,12 @@ describe("DataTable grid borders", () => {
     });
 
     test("resets malformed persisted column state instead of crashing", () => {
-        window.localStorage.setItem("forecast-table-order", JSON.stringify({ code: true }));
-        window.localStorage.setItem("forecast-table-visibility", JSON.stringify(["code"]));
+        window.localStorage.setItem("user-table-order", JSON.stringify({ code: true }));
+        window.localStorage.setItem("user-table-visibility", JSON.stringify(["code"]));
 
         render(
             <DataTable
-                tableId="forecast-table"
+                tableId="user-table"
                 columns={columns}
                 data={[{ code: "FG001", name: "Parfum A" }]}
                 page={1}
@@ -207,9 +207,9 @@ describe("DataTable grid borders", () => {
 
         expect(screen.getByRole("table")).toBeTruthy();
         // Only user reorders are saved; the derived default order is never written back.
-        expect(JSON.parse(window.localStorage.getItem("forecast-table-order") ?? "null")).toEqual([]);
+        expect(JSON.parse(window.localStorage.getItem("user-table-order") ?? "null")).toEqual([]);
         expect(screen.getAllByRole("columnheader").map((cell) => cell.dataset.columnId)).toEqual(["code", "name"]);
-        expect(JSON.parse(window.localStorage.getItem("forecast-table-visibility") ?? "null")).toEqual({});
+        expect(JSON.parse(window.localStorage.getItem("user-table-visibility") ?? "null")).toEqual({});
     });
 });
 

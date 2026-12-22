@@ -45,7 +45,7 @@ export type CommandSlotAction<TPayload, TIdentity, TTarget> =
 
 /**
  * Every transition is a compare-and-set on the attempt key: it applies only while the slot still holds that key, and it
- * returns the same state object when it does not. A late answer of an old session, another PO or an unmounted sheet
+ * returns the same state object when it does not. A late answer of an old session, another record or an unmounted sheet
  * therefore never changes or clears another attempt.
  */
 export function commandSlotReducer<TPayload, TIdentity, TTarget>(

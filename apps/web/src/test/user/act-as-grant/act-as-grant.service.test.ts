@@ -17,7 +17,7 @@ const DIVISION_ID = "1c1f6d6a-9d62-4d09-8f43-2a8f5f0f3d22";
 const GRANT = {
     account_id: ACCOUNT_ID,
     division_ids: [DIVISION_ID],
-    divisions: [{ id: DIVISION_ID, name: "Gudang" }],
+    divisions: [{ id: DIVISION_ID, name: "Keuangan" }],
     granted_by: "admin@example.test",
     created_at: "2026-11-17T09:00:00.000Z",
 };

@@ -62,8 +62,8 @@ const within = <T>(promise: Promise<T>, ms: number): Promise<T | "timeout"> => n
 
 /**
  * Prints a full HTML document in a noopener host tab (L057): a new tab, and the print dialog opens there
- * without pausing the ERP tab. It has no popup fallback; a browser without the host APIs gets an error
- * (wo-single-approval AC47). Call it in the click task, before any await.
+ * without pausing the app tab. It has no popup fallback; a browser without the host APIs gets an error
+ * (print host rule). Call it in the click task, before any await.
  */
 export async function printHtmlInHost(load: () => Promise<string>): Promise<void> {
     if (!canUsePrintHost()) throw new ApiClientError(0, UNSUPPORTED_MESSAGE);

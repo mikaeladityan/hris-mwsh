@@ -29,7 +29,7 @@ import { useCancelVersionSlot } from "@/features/settings/parameter/use.paramete
 const VERSION: ResponseSettingsVersionDTO = {
     id: "0e8f1c3a-7b2d-4c5e-9f10-2a3b4c5d6e7f",
     parameter_key: "test.max_items",
-    scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Gudang", company_name: null },
+    scope: { level: "division", id: "9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d", name: "Keuangan", company_name: null },
     value: 8,
     effective_from: "2027-04-01",
     effective_to: null,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { reportSelectionFingerprint, selectedReportIds } from "@/lib/table-report-selection";
 describe("report selection context", () => {
  it("includes validated date filters", () => {
-  const context = {actor:"a",dataset:"forecast",query:{start:new Date("2026-01-01")}};
+  const context = {actor:"a",dataset:"users",query:{start:new Date("2026-01-01")}};
   expect(reportSelectionFingerprint(context)).not.toBe(reportSelectionFingerprint({...context,query:{start:new Date("2026-02-01")}}));
  });
  it("counts only true IDs", () => expect(selectedReportIds({"1":true,"2":false,"9":true})).toEqual(["1","9"]));

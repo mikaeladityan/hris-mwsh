@@ -3,7 +3,7 @@ import { Project } from "ts-morph";
 import { f008 } from "../../../scripts/conventions/f008-column-label.js";
 import { rules } from "../../../scripts/conventions/index.js";
 
-const columns = (code: string, path = "src/features/forecast/rm/components/columns.tsx"): Project => {
+const columns = (code: string, path = "src/features/user/components/columns.tsx"): Project => {
     const p = new Project({ useInMemoryFileSystem: true, compilerOptions: { jsx: 4 } });
     p.createSourceFile(path, code);
     return p;
@@ -28,7 +28,7 @@ test("F008: flags a function expression header and a meta without label", () => 
 
 test("F008: passes a renderer header with a literal or a dynamic meta.label", () => {
     const v = f008.check(columns(
-        `const name = "Gudang A";
+        `const name = "Keuangan A";
          export const c = [
             { id: "net_stock", header: () => <span>Net Stock</span>, meta: { label: "Net Stock" } },
             { id: \`loc-\${name}\`, header: () => <span>{name}</span>, meta: { label: name } },
@@ -39,7 +39,7 @@ test("F008: passes a renderer header with a literal or a dynamic meta.label", ()
 
 test("F008: passes string, template, and identifier headers", () => {
     const v = f008.check(columns(
-        `const name = "Gudang A";
+        `const name = "Keuangan A";
          export const c = [
             { id: "moq", header: "MOQ" },
             { id: "a", header: \`Lokasi \${name}\` },

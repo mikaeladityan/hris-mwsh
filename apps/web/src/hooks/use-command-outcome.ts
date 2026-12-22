@@ -15,7 +15,7 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
   readIdentity: () => TIdentity
   /** The attempt slot of the page. Every change of the attempt is a compare-and-set on its key. */
   slot: CommandAttemptSlot<TPayload, TIdentity, TTarget>
-  /** What a new attempt of this hook is for (a shipment, a PO line, ...). The slot stores it with the attempt. */
+  /** What a new attempt of this hook is for (a settings change, a role, ...). The slot stores it with the attempt. */
   target: TTarget
   /** Whether the attempt in the slot belongs to this hook. Defaults to every attempt. */
   ownsAttempt?: (attempt: CommandSlotAttempt<TPayload, TIdentity, TTarget>) => boolean

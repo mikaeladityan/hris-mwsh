@@ -5,27 +5,27 @@ import { groupPermissions } from "@/features/rbac/permission/use.permission";
 const permission = (key: string, group?: string): ResponsePermissionItemDTO => ({
     key,
     description: key,
-    module: "purchase",
+    module: "leave",
     ...(group ? { group } : {}),
 });
 
 describe("permission catalog grouping", () => {
-    it("uses catalog groups to keep all three PO categories independent", () => {
+    it("uses catalog groups to keep all three leave categories independent", () => {
         const grouped = groupPermissions([
-            permission("purchase:po:fragrance:read", "Purchase Order — Fragrance"),
-            permission("purchase:po:import:read", "Purchase Order — Import"),
-            permission("purchase:po:local:read", "Purchase Order — Local"),
+            permission("leave:annual:read", "Cuti — Tahunan"),
+            permission("leave:sick:read", "Cuti — Sakit"),
+            permission("leave:special:read", "Cuti — Khusus"),
         ]);
 
         expect(grouped.map((group) => group.module)).toEqual([
-            "Purchase Order — Fragrance",
-            "Purchase Order — Import",
-            "Purchase Order — Local",
+            "Cuti — Tahunan",
+            "Cuti — Sakit",
+            "Cuti — Khusus",
         ]);
         expect(grouped.every((group) => group.items.length === 1)).toBe(true);
     });
 
     it("falls back to the existing module presentation label", () => {
-        expect(groupPermissions([permission("purchase:other:read")])[0]?.module).toBe("purchase");
+        expect(groupPermissions([permission("leave:other:read")])[0]?.module).toBe("leave");
     });
 });

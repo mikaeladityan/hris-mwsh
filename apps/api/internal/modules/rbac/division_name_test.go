@@ -111,7 +111,7 @@ func TestSiblingNameClashWithAnUncommittedSiblingOnCreateIs409(t *testing.T) {
 func TestSiblingNameClashWithAnUncommittedSiblingOnUpdateIs409(t *testing.T) {
 	e := newEnv(t)
 	manager := e.staff(rbac.SystemDivisionManage)
-	target := e.division("Gudang", "gudang", "", false)
+	target := e.division("Keuangan", "keuangan", "", false)
 	commit := insertUncommittedRoot(t, e, "Produksi", "produksi")
 
 	rec := raceSibling(t, commit, e, "UPDATE divisions", func() <-chan *httptest.ResponseRecorder {
@@ -120,7 +120,7 @@ func TestSiblingNameClashWithAnUncommittedSiblingOnUpdateIs409(t *testing.T) {
 
 	body := wantError(t, rec, 409, "ConflictError", "CONFLICT")
 	wantMessageContains(t, body, siblingNameMessage)
-	if got := queryString(t, e.pool, `SELECT name FROM divisions WHERE id = $1`, target); got != "Gudang" {
+	if got := queryString(t, e.pool, `SELECT name FROM divisions WHERE id = $1`, target); got != "Keuangan" {
 		t.Fatalf("name after the failed update = %q", got)
 	}
 }

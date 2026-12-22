@@ -20,7 +20,7 @@ interface CanProps {
  * always pass (see `usePermissions`).
  *
  *   <Can perm="system:division:manage"><CreateButton /></Can>
- *   <Can anyOf={["inventory:create", "inventory:update"]}>…</Can>
+ *   <Can anyOf={["user:create", "user:update"]}>…</Can>
  */
 export function Can({ perm, anyOf, allOf, fallback = null, children }: CanProps) {
     const { has, hasAny, hasAll } = usePermissions();

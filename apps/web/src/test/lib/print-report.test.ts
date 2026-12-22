@@ -18,15 +18,15 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
 
     test("generates full HTML with 2-column header, auto-generated stamp, and border-b-2", () => {
         const html = renderCanonicalPrintHtml({
-            title: "Daftar Raw Material",
-            subtitle: "Laporan Master / Inventory Data",
+            title: "Daftar Karyawan",
+            subtitle: "Laporan Data",
             columns: mockColumns,
             rows: mockRows,
         });
 
         expect(html).toContain("<!doctype html>");
-        expect(html).toContain(`Daftar Raw Material - ${escapedBrand}`);
-        expect(html).toContain("Laporan Master / Inventory Data");
+        expect(html).toContain(`Daftar Karyawan - ${escapedBrand}`);
+        expect(html).toContain("Laporan Data");
         expect(html).toContain(`${escapedBrand} - AUTO GENERATED`);
         expect(html).toContain("Tanggal Cetak:");
         expect(html).toContain("border-b-2 border-slate-900");
@@ -95,36 +95,36 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
 
 describe("renderDocumentPrintHtml (document print: metadata, items, watermark, signatures)", () => {
     const base = {
-        title: "Dokumen QC",
-        documentNumber: "QCH-2026-0001",
+        title: "Dokumen Cuti",
+        documentNumber: "CUTI-2026-0001",
         revision: 2,
-        status: "Menunggu Kepala QC",
+        status: "Menunggu Kepala HR",
         fields: [
-            { label: "Supplier", value: "PT Pemasok" },
+            { label: "Karyawan", value: "Budi Santoso" },
             { label: "Catatan", value: null },
         ],
         columns: [
-            { key: "rm", label: "Material" },
+            { key: "item", label: "Uraian" },
             { key: "qty", label: "Jumlah", align: "right" as const },
         ],
-        rows: [{ rm: "Alkohol", qty: 80 }],
+        rows: [{ item: "Cuti tahunan", qty: 80 }],
         signatures: [
-            { title: "Dibuat oleh", role: "Petugas QC", name: "Ani", detail: "ani@example.com" },
-            { title: "Disetujui", role: "Kepala QC", name: null, detail: null },
-            { title: "Disetujui", role: "Kepala Gudang RM", name: null, detail: null },
+            { title: "Dibuat oleh", role: "Staf HR", name: "Ani", detail: "ani@example.com" },
+            { title: "Disetujui", role: "Kepala HR", name: null, detail: null },
+            { title: "Disetujui", role: "Kepala Divisi", name: null, detail: null },
             { title: "Diserahkan oleh", role: "Petugas penyerah", name: null, detail: null },
-            { title: "Diterima oleh", role: "Petugas gudang RM", name: null, detail: null },
+            { title: "Diterima oleh", role: "Staf Divisi", name: null, detail: null },
         ],
         generatedAt: new Date("2026-10-19T03:00:00.000Z"),
     };
 
     test("prints the number, revision, status, metadata, and item rows", () => {
         const html = renderDocumentPrintHtml(base);
-        expect(html).toContain("QCH-2026-0001");
+        expect(html).toContain("CUTI-2026-0001");
         expect(html).toContain("Revisi 2");
-        expect(html).toContain("Menunggu Kepala QC");
-        expect(html).toContain("PT Pemasok");
-        expect(html).toContain("<th>Material</th>");
+        expect(html).toContain("Menunggu Kepala HR");
+        expect(html).toContain("Budi Santoso");
+        expect(html).toContain("<th>Uraian</th>");
         expect(html).toContain('<td class="num">80</td>');
         // A blank metadata value prints a dash, not "null".
         expect(html).not.toContain(">null<");
@@ -157,7 +157,7 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
             status: evil,
             watermark: evil,
             fields: [{ label: evil, value: evil }],
-            rows: [{ rm: evil, qty: 1 }],
+            rows: [{ item: evil, qty: 1 }],
             signatures: [{ title: evil, role: evil, name: evil, detail: evil }],
             footnote: evil,
         });

@@ -22,7 +22,7 @@ type User struct {
 	IsSystem bool
 	// Fid is the refresh token family of the login. Empty in an act-as session.
 	Fid string
-	// IssuedAt is the `iat` of the access token. Act-as issuance reuses it (L168).
+	// IssuedAt is the `iat` of the access token. An act-as token reuses it (L168).
 	IssuedAt *time.Time
 	Act      *Actor
 }

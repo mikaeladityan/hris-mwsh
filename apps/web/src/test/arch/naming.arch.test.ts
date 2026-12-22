@@ -8,7 +8,7 @@ import { join } from "node:path";
 // `features/item/fg/` — the exact anti-pattern frontend-dev-flow
 // names). This deliberately does NOT require the leaf to equal its
 // immediate parent directory name: legitimate exceptions exist —
-// `features/suppliers/supplier.schema.ts` (plural folder, singular file,
+// `features/roles/role.schema.ts` (plural folder, singular file,
 // matching the backend module name per frontend-dev-flow's plural/singular
 // rule) and auxiliary widget-specific files, such as a picker's own
 // queries file (not a sub-module at all).

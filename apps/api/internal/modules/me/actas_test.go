@@ -26,7 +26,7 @@ import (
 
 const actAsPath = "/api/app/me/act-as"
 
-// Data of docs/modules/act-as/README.md → Acceptance criteria. Divisions: ops with sub-Division gudang, and
+// Data of docs/modules/act-as/README.md → Acceptance criteria. Divisions: ops with sub-Division keuangan, and
 // purch. Ranks: manager 2, head 3, staff 4.
 var actAsAccounts = map[string]string{
 	"budi": "00000000-0000-4000-8000-000000000001",
@@ -46,7 +46,7 @@ func aemail(key string) string { return aid(key) + "@example.test" }
 func actAsFixture(e *env) {
 	e.t.Helper()
 	dbtest.SeedDivision(e.t, e.pool, "ops", "")
-	dbtest.SeedDivision(e.t, e.pool, "gudang", "ops")
+	dbtest.SeedDivision(e.t, e.pool, "keuangan", "ops")
 	dbtest.SeedDivision(e.t, e.pool, "purch", "")
 	for _, p := range []struct {
 		id     string
@@ -66,8 +66,8 @@ func actAsFixture(e *env) {
 		return id
 	}
 	roles := map[string]string{
-		"ops-manager": role("ops", "manager"), "ops-head": role("ops", "head"), "gudang-staff2": role("gudang", "staff2"),
-		"gudang-manager": role("gudang", "manager"), "purch-staff2": role("purch", "staff2"), "ops-sys": role("ops", "sys"),
+		"ops-manager": role("ops", "manager"), "ops-head": role("ops", "head"), "keuangan-staff2": role("keuangan", "staff2"),
+		"keuangan-manager": role("keuangan", "manager"), "purch-staff2": role("purch", "staff2"), "ops-sys": role("ops", "sys"),
 		"purch-sys": role("purch", "sys"),
 	}
 	account := func(key, roleKey, first, status string) {
@@ -76,10 +76,10 @@ func actAsFixture(e *env) {
 	}
 	account("budi", "ops-manager", "Budi", "ACTIVE")
 	account("andi", "ops-head", "Andi", "ACTIVE")
-	account("sari", "gudang-staff2", "Sari", "ACTIVE")
-	account("rina", "gudang-manager", "Rina", "ACTIVE")
+	account("sari", "keuangan-staff2", "Sari", "ACTIVE")
+	account("rina", "keuangan-manager", "Rina", "ACTIVE")
 	account("tono", "purch-staff2", "Tono", "ACTIVE")
-	account("off", "gudang-staff2", "Off", "SUSPENDED")
+	account("off", "keuangan-staff2", "Off", "SUSPENDED")
 	account("dev", "ops-sys", "Dev", "ACTIVE")
 	account("dev2", "purch-sys", "Dev2", "ACTIVE")
 	dbtest.SeedActAsGrant(e.t, e.pool, aid("budi"), "ops")
@@ -713,7 +713,7 @@ func TestGranteeListsItsEligibleTargetsOnly(t *testing.T) {
 	}
 	for _, item := range data["items"].([]any) {
 		row := item.(map[string]any)
-		if row["id"] == aid("sari") && (row["name"] != "Sari Test" || row["division_name"] != "gudang" || row["role_name"] != "gudang · staff2") {
+		if row["id"] == aid("sari") && (row["name"] != "Sari Test" || row["division_name"] != "keuangan" || row["role_name"] != "keuangan · staff2") {
 			t.Fatalf("sari row = %v", row)
 		}
 	}
