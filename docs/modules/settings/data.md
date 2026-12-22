@@ -10,6 +10,10 @@ Ids are `TEXT` from `gen_random_uuid()::text`, as in the existing tables
 (`apps/api/internal/modules/rbac/queries.sql:67-68`). Times are `TIMESTAMPTZ(3)`. Effective dates are `DATE`.
 The migration adds `CREATE EXTENSION IF NOT EXISTS btree_gist` for the exclusion constraints.
 
+Columns every table gets (`backend-database` step 2–5): `created_at` with a default; `updated_at` that
+every update sets; `updated_by` (the actor's email, S10) on the master data tables `companies`,
+`locations`, and `reference_list_items`. Every FK column has an index (D02).
+
 ## Model
 
 ```mermaid
@@ -136,7 +140,12 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 
 ## Data rules
 
-- No two active versions of one key at one scope overlap (BR8): the `EXCLUDE` constraint.
+- No two versions of one key at one scope overlap (BR8): the `EXCLUDE` constraint. It skips cancelled
+  rows, because a cancelled version never applies; the reader ignores them too (`cancelled_at IS NULL`).
+- Every writer of `settings_parameter_versions` (create, correct, cancel, approval) takes
+  `LockParameterScope` first in its transaction (D14). A violation of the `EXCLUDE` constraint that still
+  happens maps to 409 `CONFLICT`. The same holds for the workflow and template version tables, with a
+  lock on the process key or the template key.
 - A version names the scope column of its level only; a global version names none: `CHECK`.
 - A step decision is never made by the maker (BR15): `CHECK` on `settings_change_steps`.
 - One step gets one decision (BR17): the conditional `UPDATE` of `DecideChangeStep`.
