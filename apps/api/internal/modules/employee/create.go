@@ -23,12 +23,12 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// Reference list kinds and system items that the create reads. START_DATE is the technical status change reason
-// that the seed migration creates (data.md → Reference list kinds); the first history row (DRAFT to the first
-// state) names it because the table needs a reason and the form has none.
+// Reference list kinds and system items that the create reads. EMPLOYEE_CREATED is the status change reason that
+// migration 00010 seeds: the first history row (DRAFT to the first state) names it because the table needs a
+// reason and the form has none.
 const (
 	kindStatusChangeReason = "status_change_reason"
-	reasonStartDate        = "START_DATE"
+	reasonEmployeeCreated  = "EMPLOYEE_CREATED"
 	kindAssignmentType     = "assignment_type"
 )
 
@@ -174,9 +174,9 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 		return "", fmt.Errorf("employee: insert employee: %w", err)
 	}
 
-	reason, err := q.GetReferenceItemByCode(ctx, store.GetReferenceItemByCodeParams{Kind: kindStatusChangeReason, Code: reasonStartDate})
+	reason, err := q.GetReferenceItemByCode(ctx, store.GetReferenceItemByCodeParams{Kind: kindStatusChangeReason, Code: reasonEmployeeCreated})
 	if err != nil {
-		return "", fmt.Errorf("employee: read the start reason: %w", err)
+		return "", fmt.Errorf("employee: read the create reason: %w", err)
 	}
 	if err := q.InsertStatusHistory(ctx, store.InsertStatusHistoryParams{
 		EmployeeID: employeeID, FromStatus: store.EmployeeStatusDRAFT, ToStatus: employeeStatus, ReasonID: reason.ID,

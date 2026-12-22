@@ -54,6 +54,11 @@ func TestE_AC11_E_AC26_ACreateMakesTheEmployeeTheProfileTheAccountTheAccessRowAn
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_status_history WHERE employee_id = $1 AND from_status = 'DRAFT' AND to_status = 'ACTIVE' AND actor_account_id = 'acc'`, out.Id); n != 1 {
 		t.Fatalf("%d first history rows, want 1", n)
 	}
+	// The reason of the first row is the item of the create, not the item of the daily start job.
+	if code := queryString(t, e.pool, `SELECT i.code FROM employee_status_history h
+		JOIN reference_list_items i ON i.kind = h.reason_kind AND i.id = h.reason_id WHERE h.employee_id = $1`, out.Id); code != "EMPLOYEE_CREATED" {
+		t.Fatalf("first history reason = %q, want EMPLOYEE_CREATED", code)
+	}
 	// The key row is the last record of the same transaction.
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_create_requests WHERE employee_id = $1 AND actor_account_id = 'acc'`, out.Id); n != 1 {
 		t.Fatalf("%d key rows, want 1", n)
