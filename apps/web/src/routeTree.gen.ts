@@ -34,6 +34,7 @@ import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
+import { Route as applicationScheduleAssignmentsIndexRouteImport } from './app/(application)/schedule/assignments/index'
 import { Route as applicationSchedulePatternsIndexRouteImport } from './app/(application)/schedule/patterns/index'
 import { Route as applicationSchedulePatternsNewRouteImport } from './app/(application)/schedule/patterns/new'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
@@ -187,6 +188,12 @@ const applicationOrganizationContractsExpiringRoute =
     path: '/organization/contracts/expiring',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationScheduleAssignmentsIndexRoute =
+  applicationScheduleAssignmentsIndexRouteImport.update({
+    id: '/schedule/assignments/',
+    path: '/schedule/assignments/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSchedulePatternsIndexRoute =
   applicationSchedulePatternsIndexRouteImport.update({
     id: '/schedule/patterns/',
@@ -318,6 +325,7 @@ export interface FileRoutesByFullPath {
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
@@ -359,6 +367,7 @@ export interface FileRoutesByTo {
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
+  '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/patterns': typeof applicationSchedulePatternsIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
@@ -404,6 +413,7 @@ export interface FileRoutesById {
   '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/(application)/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
@@ -448,6 +458,7 @@ export interface FileRouteTypes {
     | '/schedule/patterns/new'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id/'
+    | '/schedule/assignments/'
     | '/schedule/patterns/'
     | '/system-settings/approvals/'
     | '/system-settings/parameters/'
@@ -489,6 +500,7 @@ export interface FileRouteTypes {
     | '/schedule/patterns/new'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id'
+    | '/schedule/assignments'
     | '/schedule/patterns'
     | '/system-settings/approvals'
     | '/system-settings/parameters'
@@ -533,6 +545,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/patterns/new'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/employee/$id/'
+    | '/(application)/schedule/assignments/'
     | '/(application)/schedule/patterns/'
     | '/(application)/system-settings/approvals/'
     | '/(application)/system-settings/parameters/'
@@ -735,6 +748,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationOrganizationContractsExpiringRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/schedule/assignments/': {
+      id: '/(application)/schedule/assignments/'
+      path: '/schedule/assignments'
+      fullPath: '/schedule/assignments/'
+      preLoaderRoute: typeof applicationScheduleAssignmentsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/schedule/patterns/': {
       id: '/(application)/schedule/patterns/'
       path: '/schedule/patterns'
@@ -920,6 +940,7 @@ interface applicationRouteRouteChildren {
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
   applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
+  applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
   applicationSchedulePatternsIndexRoute: typeof applicationSchedulePatternsIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
   applicationSchedulePatternsIdIndexRoute: typeof applicationSchedulePatternsIdIndexRoute
@@ -946,6 +967,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationOrganizationContractsExpiringRoute,
   applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
+  applicationScheduleAssignmentsIndexRoute:
+    applicationScheduleAssignmentsIndexRoute,
   applicationSchedulePatternsIndexRoute: applicationSchedulePatternsIndexRoute,
   applicationEmployeeIdAssignmentsNewRoute:
     applicationEmployeeIdAssignmentsNewRoute,

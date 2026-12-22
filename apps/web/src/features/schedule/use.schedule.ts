@@ -16,11 +16,14 @@ import type {
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { scheduleQueries, SCHEDULE_LIST_TAKE } from "./schedule.queries";
+import { toScheduleAssignmentQuery, type QueryScheduleAssignment } from "./schedule.schema";
 import { toSchedulePatternQuery, type QuerySchedulePatternDTO } from "@hris/shared/schedule/pattern-query.schema";
 
 // `useSearch` resolves `from` against the route ID (group included); `useNavigate` against the fullPath (group stripped).
 const PATTERN_ROUTE_ID = "/(application)/schedule/patterns/";
 const PATTERN_ROUTE_PATH = "/schedule/patterns/";
+const ASSIGNMENT_ROUTE_ID = "/(application)/schedule/assignments/";
+const ASSIGNMENT_ROUTE_PATH = "/schedule/assignments/";
 
 // Every read waits for its permission key (L073). The API `RequirePerm` stays the authority.
 // "Jadwal Saya" is self-service: it has no permission key and waits only for the signed-in account (S01 exception).
@@ -147,5 +150,64 @@ export function useSchedulePatternTableState() {
         setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
         setActive: (active?: boolean) => patch({ active, page: 1 }),
         setSort: (sortBy?: QuerySchedulePatternDTO["sortBy"], sortOrder?: QuerySchedulePatternDTO["sortOrder"]) => patch({ sortBy, sortOrder, page: 1 }),
+    };
+}
+
+/** The assignment list page with derived totals for the list component. */
+export function useScheduleAssignmentQuery(params: QueryScheduleAssignment) {
+    const q = useScheduleAssignments(toScheduleAssignmentQuery(params));
+    return {
+        items: q.data?.items ?? [],
+        total: q.data?.total ?? 0,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+// ── TableState of the assignments — URL state via TanStack Router (FD04) ─────
+export function useScheduleAssignmentTableState() {
+    const navigate = useNavigate({ from: ASSIGNMENT_ROUTE_PATH });
+    const search = useSearch({ from: ASSIGNMENT_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryScheduleAssignment>) =>
+            navigate({
+                from: ASSIGNMENT_ROUTE_PATH,
+                search: (prev: QueryScheduleAssignment) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QueryScheduleAssignment>(
+        () => ({
+            take: search.take ?? SCHEDULE_LIST_TAKE,
+            page: search.page ?? 1,
+            search: search.search,
+            pattern_id: search.pattern_id,
+            target_level: search.target_level,
+            status: search.status,
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        page: queryParams.page ?? 1,
+        take: queryParams.take ?? SCHEDULE_LIST_TAKE,
+        setPage: (page: number) => patch({ page }),
+        setPattern: (pattern_id?: string) => patch({ pattern_id, page: 1 }),
+        setLevel: (target_level?: QueryScheduleAssignment["target_level"]) => patch({ target_level, page: 1 }),
+        setStatus: (status?: QueryScheduleAssignment["status"]) => patch({ status, page: 1 }),
     };
 }

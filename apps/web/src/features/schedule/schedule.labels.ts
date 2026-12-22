@@ -1,4 +1,20 @@
-import type { ScheduleCalendarEffectDTO, SchedulePatternTypeDTO, SchedulePlanStatusDTO, ScheduleValidityStatusDTO } from "@/lib/contract-types";
+import type {
+    ScheduleCalendarEffectDTO,
+    SchedulePatternTypeDTO,
+    SchedulePlanStatusDTO,
+    ScheduleTargetLevelDTO,
+    ScheduleValidityStatusDTO,
+} from "@/lib/contract-types";
+
+/** The level of an assignment target (BR3). */
+export const TARGET_LEVEL_LABELS: Record<ScheduleTargetLevelDTO, string> = {
+    COMPANY: "Perusahaan",
+    LOCATION: "Lokasi",
+    DIVISION: "Divisi",
+    POSITION: "Posisi",
+    EMPLOYEE_TYPE: "Tipe Karyawan",
+    EMPLOYEE: "Karyawan",
+};
 
 /** The type of a work pattern (BR1). */
 export const PATTERN_TYPE_LABELS: Record<SchedulePatternTypeDTO, string> = {
@@ -7,7 +23,7 @@ export const PATTERN_TYPE_LABELS: Record<SchedulePatternTypeDTO, string> = {
     SHIFT: "Shift",
 };
 
-/** The state of a version on today's date (the server computes it). */
+/** The state of a version or an assignment on today's date (the server computes it). */
 export const VERSION_STATUS_LABELS: Record<ScheduleValidityStatusDTO, string> = {
     UPCOMING: "Akan Berlaku",
     ACTIVE: "Berlaku",

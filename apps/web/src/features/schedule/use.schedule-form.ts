@@ -4,9 +4,11 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
 import type { ApiClientError } from "@/lib/api-error";
 import type {
+    RequestScheduleAssignmentCreateDTO,
     RequestSchedulePatternCreateDTO,
     RequestScheduleVersionCreateDTO,
     RequestScheduleVersionUpdateDTO,
+    ResponseScheduleAssignmentDTO,
     ResponseSchedulePatternDTO,
 } from "@/lib/contract-types";
 import { hasFieldIssues } from "@/lib/utils/error";
@@ -71,6 +73,29 @@ export function useFormScheduleVersionCreate(slot: ScheduleVersionCreateSlot, id
     });
 }
 
+/** The assignment create request without its key (FS10, FS12). */
+export type ScheduleAssignmentCreateCommand = Omit<RequestScheduleAssignmentCreateDTO, "idempotency_key">;
+/** One create attempt per list screen: the panel never edits a second record. */
+type ScheduleAssignmentCreateTarget = { kind: "schedule-assignment-create" };
+export type ScheduleAssignmentCreateSlot = SessionCommandSlot<ScheduleAssignmentCreateCommand, ScheduleAssignmentCreateTarget>;
+
+/** The slot of the assignment panel. Call it in the component that stays mounted while the sheet closes (FS12). */
+export const useScheduleAssignmentCreateSlot = (): ScheduleAssignmentCreateSlot =>
+    useCommandAttemptSlot<ScheduleAssignmentCreateCommand, SessionCommandIdentity, ScheduleAssignmentCreateTarget>();
+
+/** Assign a pattern to one target; the API closes the live row of the same target at `valid_from` (AC4, AC5, BR3). */
+export function useFormScheduleAssignmentCreate(slot: ScheduleAssignmentCreateSlot) {
+    return useSessionCommand<ScheduleAssignmentCreateCommand, ResponseScheduleAssignmentDTO, ScheduleAssignmentCreateTarget>({
+        slot,
+        target: { kind: "schedule-assignment-create" },
+        execute: (command, idempotency_key) => scheduleService.createAssignment({ ...command, idempotency_key }),
+        postReplayCodes: SCHEDULE_POST_REPLAY_CODES,
+        releaseCodes: SCHEDULE_RELEASE_CODES,
+        dependents: [SCHEDULE_KEY],
+        successToast: () => ({ title: "Tambah Penetapan", message: "Penetapan pola dibuat." }),
+    });
+}
+
 /** Edit an unbegun version. `row_version` guards the write (D12), so the request carries no idempotency key. */
 export function useFormScheduleVersionUpdate(id: string, versionId: string) {
     const setErr = useSetAtom(errorAtom);
@@ -114,6 +139,46 @@ export function useActionScheduleVersion(id: string) {
     });
 
     return { cancel };
+}
+
+interface ScheduleAssignmentEndRequest {
+    id: string;
+    valid_until: string;
+}
+
+interface ScheduleAssignmentCancelRequest {
+    id: string;
+    reason: string;
+}
+
+/**
+ * End or cancel one assignment (AC56). The end date or the reason is the whole request, so neither call carries an
+ * idempotency key. A refused call shows its message as a toast and the dialog stays open.
+ */
+export function useActionScheduleAssignment() {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const onError = (err: ApiClientError) => setErr({ message: err.message });
+
+    const end = useMutation<ResponseScheduleAssignmentDTO, ApiClientError, ScheduleAssignmentEndRequest>({
+        mutationFn: ({ id, valid_until }) => scheduleService.endAssignment(id, { valid_until }),
+        onSuccess: () => {
+            setNotif({ title: "Akhiri Penetapan", message: "Penetapan pola diakhiri." });
+            qc.invalidateQueries({ queryKey: SCHEDULE_KEY, type: "all" });
+        },
+        onError,
+    });
+    const cancel = useMutation<ResponseScheduleAssignmentDTO, ApiClientError, ScheduleAssignmentCancelRequest>({
+        mutationFn: ({ id, reason }) => scheduleService.cancelAssignment(id, { reason }),
+        onSuccess: () => {
+            setNotif({ title: "Batalkan Penetapan", message: "Penetapan pola dibatalkan." });
+            qc.invalidateQueries({ queryKey: SCHEDULE_KEY, type: "all" });
+        },
+        onError,
+    });
+
+    return { end, cancel };
 }
 
 interface SchedulePatternActiveRequest {
