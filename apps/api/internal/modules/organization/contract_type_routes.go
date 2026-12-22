@@ -17,9 +17,10 @@ func registerContractTypeRoutes(mux *http.ServeMux, d deps.Deps, h handler) {
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error) {
 		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
 	}
-	route("POST "+basePath+"/contract-types", h.createContractType)
-	route("PATCH "+basePath+"/contract-types/{id}", h.updateContractType)
-	route("DELETE "+basePath+"/contract-types/{id}", h.deleteContractType)
+	// Full literals: the route table test of internal/parity reads the constants of one file only.
+	route("POST /api/app/organization/contract-types", h.createContractType)
+	route("PATCH /api/app/organization/contract-types/{id}", h.updateContractType)
+	route("DELETE /api/app/organization/contract-types/{id}", h.deleteContractType)
 
 	mux.Handle("GET /api/app/organization/lookups/contract-types", httpx.Chain(httpx.Handler(h.lookupContractTypes),
 		d.Guard.Authenticate, d.Guard.RequireActive, d.Validate))
