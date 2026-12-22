@@ -458,7 +458,7 @@ func timeArg(clock string) pgtype.Time {
 func stepParams(changeID, makerID string, step approval.Step, first bool, now time.Time) store.InsertChangeStepParams {
 	p := store.InsertChangeStepParams{
 		ChangeID: changeID, StepOrder: int16(step.Order), ApproverPermission: step.ApproverPermission,
-		MakerAccountID: pgtype.Text{String: makerID, Valid: true},
+		MakerAccountID: pgtype.Text{String: makerID, Valid: makerID != ""}, // a SYNC request has no maker (BR36)
 	}
 	if step.EscalationPermission != "" {
 		p.EscalationPermission = pgtype.Text{String: step.EscalationPermission, Valid: true}

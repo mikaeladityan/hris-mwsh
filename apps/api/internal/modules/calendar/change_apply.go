@@ -138,7 +138,8 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, changeID, c
 
 // planEntries turns the items into the new entries (BR35, BR38). It is pure: no I/O.
 //
-//   - ADD: a new entry of the origin MANUAL with no source value.
+//   - ADD: a new entry of the origin MANUAL with no source value. A SYNC request writes the origin SOURCE with the
+//     source date, the item name, and the source kind of the day type.
 //   - MOVE: a new entry on the new date that keeps every attribute, the scopes, and the source values of the old
 //     entry. It links to the old entry and has the origin MANUAL.
 //   - CHANGE: a new entry on the same date with the changed attributes. It links to the old entry. A MANUAL request
@@ -158,6 +159,11 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 			p.Effect = it.Effect.CalendarEffect
 			p.WorkFrom, p.WorkUntil = it.WorkFrom, it.WorkUntil
 			p.DayTypeID, p.Name = it.DayTypeID.String, it.Name.String
+			if origin == store.CalendarChangeOriginSYNC {
+				// The source drives the entry: it is a SOURCE entry with the source values (BR35, C-AC38).
+				p.Origin = store.CalendarEntryOriginSOURCE
+				p.SourceDate, p.SourceName, p.SourceDayKind = it.EntryDate, it.Name, sourceKindOfDayType(it.DayTypeCode.String)
+			}
 			scopes = scopeOf(it.EmployeeTypeIds)
 		case store.CalendarChangeActionMOVE:
 			p.EntryDate = it.EntryDate
@@ -186,6 +192,9 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 				if it.Name.Valid {
 					p.SourceName = it.Name
 				}
+				if kind := sourceKindOfDayType(it.DayTypeCode.String); kind.Valid {
+					p.SourceDayKind = kind
+				}
 			}
 			p.ReplacesEntryID = it.EntryID
 			scopes = liveScopes[it.EntryID.String]
@@ -198,6 +207,17 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 		out = append(out, plannedEntry{seq: int(it.Seq), params: p, scopes: scopes})
 	}
 	return out
+}
+
+// sourceKindOfDayType is the source kind that a day type code stands for (BR23). Another code has no source kind.
+func sourceKindOfDayType(code string) store.NullCalendarSourceDayKind {
+	switch code {
+	case dayTypeNational:
+		return store.NullCalendarSourceDayKind{CalendarSourceDayKind: store.CalendarSourceDayKindNATIONALHOLIDAY, Valid: true}
+	case dayTypeCollective:
+		return store.NullCalendarSourceDayKind{CalendarSourceDayKind: store.CalendarSourceDayKindCOLLECTIVELEAVE, Valid: true}
+	}
+	return store.NullCalendarSourceDayKind{}
 }
 
 // copyAttributes sets the effect, times, day type, and name of the old entry on the new entry.

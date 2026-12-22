@@ -265,6 +265,38 @@ func (q *Queries) EscalateChangeStep(ctx context.Context, arg EscalateChangeStep
 	return result.RowsAffected(), nil
 }
 
+const finishSourceRun = `-- name: FinishSourceRun :execrows
+UPDATE calendar_source_runs
+SET status = 'SUCCEEDED', finished_at = $1, rows_fetched = $2, requests_created = $3,
+    skipped_overrides = $4, skipped_past = $5, updated_at = now()
+WHERE id = $6 AND status = 'RUNNING'
+`
+
+type FinishSourceRunParams struct {
+	FinishedAt       pgtype.Timestamptz
+	RowsFetched      int32
+	RequestsCreated  int32
+	SkippedOverrides int32
+	SkippedPast      int32
+	ID               string
+}
+
+// The conditional end of a run (D12): 0 rows means the run is not RUNNING.
+func (q *Queries) FinishSourceRun(ctx context.Context, arg FinishSourceRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishSourceRun,
+		arg.FinishedAt,
+		arg.RowsFetched,
+		arg.RequestsCreated,
+		arg.SkippedOverrides,
+		arg.SkippedPast,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccountDisplayName = `-- name: GetAccountDisplayName :one
 SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
 FROM accounts a
@@ -843,6 +875,101 @@ func (q *Queries) InsertEntryScopes(ctx context.Context, arg InsertEntryScopesPa
 	return err
 }
 
+const insertRunningSourceRun = `-- name: InsertRunningSourceRun :one
+INSERT INTO calendar_source_runs (trigger, kind, status, started_by, started_at, updated_at)
+VALUES ($1::calendar_source_trigger, $2::calendar_source_kind, 'RUNNING', $3::text, $4, now())
+RETURNING id
+`
+
+type InsertRunningSourceRunParams struct {
+	Trigger   CalendarSourceTrigger
+	Kind      CalendarSourceKind
+	StartedBy pgtype.Text
+	StartedAt pgtype.Timestamptz
+}
+
+// A CSV upload creates its run inside the promotion transaction. The partial unique index allows one active run (BR33).
+func (q *Queries) InsertRunningSourceRun(ctx context.Context, arg InsertRunningSourceRunParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRunningSourceRun,
+		arg.Trigger,
+		arg.Kind,
+		arg.StartedBy,
+		arg.StartedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSourceDays = `-- name: InsertSourceDays :exec
+INSERT INTO calendar_source_days (run_id, source_date, day_kind, name, fetched_at)
+SELECT $1::text, ($2::date[])[i], ($3::text[])[i]::calendar_source_day_kind, ($4::text[])[i], $5::timestamptz
+FROM generate_subscripts($2::date[], 1) AS i
+`
+
+type InsertSourceDaysParams struct {
+	RunID     string
+	Dates     []pgtype.Date
+	Kinds     []string
+	Names     []string
+	FetchedAt pgtype.Timestamptz
+}
+
+// The snapshot rows of a run in one statement (D09).
+func (q *Queries) InsertSourceDays(ctx context.Context, arg InsertSourceDaysParams) error {
+	_, err := q.db.Exec(ctx, insertSourceDays,
+		arg.RunID,
+		arg.Dates,
+		arg.Kinds,
+		arg.Names,
+		arg.FetchedAt,
+	)
+	return err
+}
+
+const insertSourceRunYears = `-- name: InsertSourceRunYears :exec
+INSERT INTO calendar_source_run_years (run_id, year)
+SELECT $1::text, y::smallint FROM unnest($2::int[]) AS y
+`
+
+type InsertSourceRunYearsParams struct {
+	RunID string
+	Years []int32
+}
+
+func (q *Queries) InsertSourceRunYears(ctx context.Context, arg InsertSourceRunYearsParams) error {
+	_, err := q.db.Exec(ctx, insertSourceRunYears, arg.RunID, arg.Years)
+	return err
+}
+
+const insertSyncChange = `-- name: InsertSyncChange :one
+INSERT INTO calendar_changes (calendar_id, status, origin, source_run_id, maker_account_id, reason, workflow_version_id, submitted_at, updated_at)
+VALUES ($1, 'PENDING', 'SYNC', $2, NULL, $3, $4, $5, now())
+RETURNING id
+`
+
+type InsertSyncChangeParams struct {
+	CalendarID        string
+	SourceRunID       pgtype.Text
+	Reason            string
+	WorkflowVersionID string
+	SubmittedAt       pgtype.Timestamptz
+}
+
+// A SYNC request has no maker and names its run (BR36).
+func (q *Queries) InsertSyncChange(ctx context.Context, arg InsertSyncChangeParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSyncChange,
+		arg.CalendarID,
+		arg.SourceRunID,
+		arg.Reason,
+		arg.WorkflowVersionID,
+		arg.SubmittedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listActiveListItemIDs = `-- name: ListActiveListItemIDs :many
 SELECT id FROM reference_list_items WHERE kind = $1 AND active AND id = ANY($2::text[]) ORDER BY id ASC
 `
@@ -1123,9 +1250,11 @@ const listChangeItemsForApply = `-- name: ListChangeItemsForApply :many
 SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.day_type_id, i.name, i.employee_type_ids,
        e.entry_date AS old_date, e.effect AS old_effect, e.work_from AS old_work_from, e.work_until AS old_work_until,
        e.day_type_id AS old_day_type_id, e.name AS old_name, e.status AS old_status, e.source_date AS old_source_date,
-       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id
+       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id,
+       dt.code AS day_type_code
 FROM calendar_change_items i
 LEFT JOIN calendar_entries e ON e.id = i.entry_id
+LEFT JOIN reference_list_items dt ON dt.kind = i.day_type_kind AND dt.id = i.day_type_id
 WHERE i.change_id = $1
 ORDER BY i.seq ASC
 `
@@ -1152,6 +1281,7 @@ type ListChangeItemsForApplyRow struct {
 	OldSourceName    pgtype.Text
 	OldSourceDayKind NullCalendarSourceDayKind
 	OldCalendarID    pgtype.Text
+	DayTypeCode      pgtype.Text
 }
 
 // Every item with the entry that it names (the old entry of a MOVE, REMOVE, or CHANGE). The entry columns are null
@@ -1187,6 +1317,7 @@ func (q *Queries) ListChangeItemsForApply(ctx context.Context, changeID string) 
 			&i.OldSourceName,
 			&i.OldSourceDayKind,
 			&i.OldCalendarID,
+			&i.DayTypeCode,
 		); err != nil {
 			return nil, err
 		}
@@ -1391,6 +1522,38 @@ func (q *Queries) ListChangeWorklist(ctx context.Context, arg ListChangeWorklist
 	return items, nil
 }
 
+const listDayTypeIDsByCode = `-- name: ListDayTypeIDsByCode :many
+
+SELECT code, id FROM reference_list_items WHERE kind = 'day_type' AND active AND code = ANY($1::text[]) ORDER BY code ASC
+`
+
+type ListDayTypeIDsByCodeRow struct {
+	Code string
+	ID   string
+}
+
+// Source snapshot and reconcile (BR24, BR25, BR34, BR35, BR37) ----------------------------------------------------
+// The active day types that the sync maps its kinds to (BR23).
+func (q *Queries) ListDayTypeIDsByCode(ctx context.Context, codes []string) ([]ListDayTypeIDsByCodeRow, error) {
+	rows, err := q.db.Query(ctx, listDayTypeIDsByCode, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDayTypeIDsByCodeRow{}
+	for rows.Next() {
+		var i ListDayTypeIDsByCodeRow
+		if err := rows.Scan(&i.Code, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntriesOfCalendar = `-- name: ListEntriesOfCalendar :many
 
 SELECT e.id, e.entry_date, e.effect, e.work_from, e.work_until,
@@ -1520,6 +1683,37 @@ func (q *Queries) ListExpiryCandidates(ctx context.Context, arg ListExpiryCandid
 	return items, nil
 }
 
+const listFollowingCalendars = `-- name: ListFollowingCalendars :many
+SELECT id, company_id, name FROM calendars WHERE follows_source AND active ORDER BY id ASC
+`
+
+type ListFollowingCalendarsRow struct {
+	ID        string
+	CompanyID string
+	Name      string
+}
+
+// The calendars that receive the requests of a run (BR32), in id order: the order of the calendar locks.
+func (q *Queries) ListFollowingCalendars(ctx context.Context) ([]ListFollowingCalendarsRow, error) {
+	rows, err := q.db.Query(ctx, listFollowingCalendars)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFollowingCalendarsRow{}
+	for rows.Next() {
+		var i ListFollowingCalendarsRow
+		if err := rows.Scan(&i.ID, &i.CompanyID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveEntryScopes = `-- name: ListLiveEntryScopes :many
 SELECT e.id AS entry_id, e.entry_date, s.scope_key
 FROM calendar_entries e
@@ -1556,6 +1750,99 @@ func (q *Queries) ListLiveEntryScopes(ctx context.Context, arg ListLiveEntryScop
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveSourceEntries = `-- name: ListLiveSourceEntries :many
+SELECT id, entry_date, name, source_day_kind
+FROM calendar_entries
+WHERE calendar_id = $1 AND status = 'LIVE' AND origin = 'SOURCE'
+  AND entry_date >= $2::date AND entry_date <= $3::date
+ORDER BY entry_date ASC, id ASC
+`
+
+type ListLiveSourceEntriesParams struct {
+	CalendarID string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+type ListLiveSourceEntriesRow struct {
+	ID            string
+	EntryDate     pgtype.Date
+	Name          string
+	SourceDayKind NullCalendarSourceDayKind
+}
+
+// The live entries of the origin SOURCE of a calendar inside a date range: what the diff compares with the snapshot.
+func (q *Queries) ListLiveSourceEntries(ctx context.Context, arg ListLiveSourceEntriesParams) ([]ListLiveSourceEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listLiveSourceEntries, arg.CalendarID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveSourceEntriesRow{}
+	for rows.Next() {
+		var i ListLiveSourceEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EntryDate,
+			&i.Name,
+			&i.SourceDayKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProtectedSourceDates = `-- name: ListProtectedSourceDates :many
+SELECT p.protected_date::date AS protected_date FROM (
+    SELECT e.entry_date AS protected_date FROM calendar_entries e
+    WHERE e.calendar_id = $1 AND e.origin = 'MANUAL' AND e.status = 'LIVE'
+      AND e.entry_date >= $2::date AND e.entry_date <= $3::date
+    UNION
+    SELECT e.source_date FROM calendar_entries e
+    WHERE e.calendar_id = $1 AND e.origin = 'MANUAL' AND e.source_date IS NOT NULL
+      AND e.source_date >= $2::date AND e.source_date <= $3::date
+    UNION
+    SELECT e.entry_date FROM calendar_entries e
+    JOIN calendar_changes c ON c.id = e.cancelled_by_change_id
+    WHERE e.calendar_id = $1 AND e.origin = 'SOURCE' AND e.status = 'CANCELLED' AND c.origin = 'MANUAL'
+      AND e.entry_date >= $2::date AND e.entry_date <= $3::date
+) p
+ORDER BY p.protected_date ASC
+`
+
+type ListProtectedSourceDatesParams struct {
+	CalendarID string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+// The protected dates of BR35 inside a range: a live MANUAL entry on the date, a MANUAL entry whose source date it is
+// (live or cancelled), or a SOURCE entry on it that a MANUAL request cancelled.
+func (q *Queries) ListProtectedSourceDates(ctx context.Context, arg ListProtectedSourceDatesParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listProtectedSourceDates, arg.CalendarID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var protected_date pgtype.Date
+		if err := rows.Scan(&protected_date); err != nil {
+			return nil, err
+		}
+		items = append(items, protected_date)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1710,6 +1997,18 @@ func (q *Queries) LockChangeSteps(ctx context.Context, changeID string) ([]LockC
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockPendingSyncChange = `-- name: LockPendingSyncChange :one
+SELECT id FROM calendar_changes WHERE calendar_id = $1 AND origin = 'SYNC' AND status = 'PENDING' FOR UPDATE
+`
+
+// The pending SYNC request of a calendar, locked after the calendar lock (BR39 order). At most one exists (BR34).
+func (q *Queries) LockPendingSyncChange(ctx context.Context, calendarID string) (string, error) {
+	row := q.db.QueryRow(ctx, lockPendingSyncChange, calendarID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const openChangeStep = `-- name: OpenChangeStep :exec

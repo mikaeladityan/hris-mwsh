@@ -37,6 +37,8 @@ const (
 	OutcomeExpired    = "EXPIRED"
 	OutcomeCancelled  = "CANCELLED"
 	OutcomeEscalated  = "ESCALATED"
+	// OutcomeSuperseded is a SYNC request that a newer run replaced (BR34).
+	OutcomeSuperseded = "SUPERSEDED"
 )
 
 // DecisionNotifier queues the notification of a decision (BR17) with the transaction of the decision, so the

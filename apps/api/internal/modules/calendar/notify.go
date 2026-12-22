@@ -24,10 +24,11 @@ const systemMakerName = "Sistem (sinkronisasi)"
 
 // Decision words of the template calendar.change_decided.
 const (
-	decisionApproved  = "disetujui"
-	decisionRejected  = "ditolak"
-	decisionExpired   = "kedaluwarsa"
-	decisionCancelled = "dibatalkan"
+	decisionApproved   = "disetujui"
+	decisionRejected   = "ditolak"
+	decisionExpired    = "kedaluwarsa"
+	decisionCancelled  = "dibatalkan"
+	decisionSuperseded = "digantikan oleh sinkronisasi terbaru"
 )
 
 // changeLink is the screen of a request.
@@ -143,6 +144,8 @@ func (n *notifier) advance(ctx context.Context, tx pgx.Tx, e ChangeAdvancedEvent
 		return n.tellDecision(ctx, tx, e, decisionRejected)
 	case OutcomeExpired:
 		return n.tellDecision(ctx, tx, e, decisionExpired)
+	case OutcomeSuperseded:
+		return n.tellDecision(ctx, tx, e, decisionSuperseded)
 	case OutcomeCancelled:
 		if err := n.tellDecision(ctx, tx, e, decisionCancelled); err != nil {
 			return err

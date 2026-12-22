@@ -237,9 +237,11 @@ WHERE id = @id AND status = 'PENDING';
 SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.day_type_id, i.name, i.employee_type_ids,
        e.entry_date AS old_date, e.effect AS old_effect, e.work_from AS old_work_from, e.work_until AS old_work_until,
        e.day_type_id AS old_day_type_id, e.name AS old_name, e.status AS old_status, e.source_date AS old_source_date,
-       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id
+       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id,
+       dt.code AS day_type_code
 FROM calendar_change_items i
 LEFT JOIN calendar_entries e ON e.id = i.entry_id
+LEFT JOIN reference_list_items dt ON dt.kind = i.day_type_kind AND dt.id = i.day_type_id
 WHERE i.change_id = @change_id
 ORDER BY i.seq ASC;
 
@@ -309,6 +311,76 @@ WHERE c.status = 'PENDING' AND c.id > @after_id::text
       WHERE i.change_id = c.id AND (i.entry_date <= @horizon::date OR e.entry_date <= @horizon::date))
 ORDER BY c.id ASC
 LIMIT @batch_size;
+
+-- Source snapshot and reconcile (BR24, BR25, BR34, BR35, BR37) ----------------------------------------------------
+
+-- name: ListDayTypeIDsByCode :many
+-- The active day types that the sync maps its kinds to (BR23).
+SELECT code, id FROM reference_list_items WHERE kind = 'day_type' AND active AND code = ANY(@codes::text[]) ORDER BY code ASC;
+
+-- name: ListFollowingCalendars :many
+-- The calendars that receive the requests of a run (BR32), in id order: the order of the calendar locks.
+SELECT id, company_id, name FROM calendars WHERE follows_source AND active ORDER BY id ASC;
+
+-- name: InsertRunningSourceRun :one
+-- A CSV upload creates its run inside the promotion transaction. The partial unique index allows one active run (BR33).
+INSERT INTO calendar_source_runs (trigger, kind, status, started_by, started_at, updated_at)
+VALUES (@trigger::calendar_source_trigger, @kind::calendar_source_kind, 'RUNNING', sqlc.narg(started_by)::text, @started_at, now())
+RETURNING id;
+
+-- name: FinishSourceRun :execrows
+-- The conditional end of a run (D12): 0 rows means the run is not RUNNING.
+UPDATE calendar_source_runs
+SET status = 'SUCCEEDED', finished_at = @finished_at, rows_fetched = @rows_fetched, requests_created = @requests_created,
+    skipped_overrides = @skipped_overrides, skipped_past = @skipped_past, updated_at = now()
+WHERE id = @id AND status = 'RUNNING';
+
+-- name: InsertSourceDays :exec
+-- The snapshot rows of a run in one statement (D09).
+INSERT INTO calendar_source_days (run_id, source_date, day_kind, name, fetched_at)
+SELECT @run_id::text, (@dates::date[])[i], (@kinds::text[])[i]::calendar_source_day_kind, (@names::text[])[i], @fetched_at::timestamptz
+FROM generate_subscripts(@dates::date[], 1) AS i;
+
+-- name: InsertSourceRunYears :exec
+INSERT INTO calendar_source_run_years (run_id, year)
+SELECT @run_id::text, y::smallint FROM unnest(@years::int[]) AS y;
+
+-- name: ListLiveSourceEntries :many
+-- The live entries of the origin SOURCE of a calendar inside a date range: what the diff compares with the snapshot.
+SELECT id, entry_date, name, source_day_kind
+FROM calendar_entries
+WHERE calendar_id = @calendar_id AND status = 'LIVE' AND origin = 'SOURCE'
+  AND entry_date >= @from_date::date AND entry_date <= @to_date::date
+ORDER BY entry_date ASC, id ASC;
+
+-- name: ListProtectedSourceDates :many
+-- The protected dates of BR35 inside a range: a live MANUAL entry on the date, a MANUAL entry whose source date it is
+-- (live or cancelled), or a SOURCE entry on it that a MANUAL request cancelled.
+SELECT p.protected_date::date AS protected_date FROM (
+    SELECT e.entry_date AS protected_date FROM calendar_entries e
+    WHERE e.calendar_id = @calendar_id AND e.origin = 'MANUAL' AND e.status = 'LIVE'
+      AND e.entry_date >= @from_date::date AND e.entry_date <= @to_date::date
+    UNION
+    SELECT e.source_date FROM calendar_entries e
+    WHERE e.calendar_id = @calendar_id AND e.origin = 'MANUAL' AND e.source_date IS NOT NULL
+      AND e.source_date >= @from_date::date AND e.source_date <= @to_date::date
+    UNION
+    SELECT e.entry_date FROM calendar_entries e
+    JOIN calendar_changes c ON c.id = e.cancelled_by_change_id
+    WHERE e.calendar_id = @calendar_id AND e.origin = 'SOURCE' AND e.status = 'CANCELLED' AND c.origin = 'MANUAL'
+      AND e.entry_date >= @from_date::date AND e.entry_date <= @to_date::date
+) p
+ORDER BY p.protected_date ASC;
+
+-- name: LockPendingSyncChange :one
+-- The pending SYNC request of a calendar, locked after the calendar lock (BR39 order). At most one exists (BR34).
+SELECT id FROM calendar_changes WHERE calendar_id = @calendar_id AND origin = 'SYNC' AND status = 'PENDING' FOR UPDATE;
+
+-- name: InsertSyncChange :one
+-- A SYNC request has no maker and names its run (BR36).
+INSERT INTO calendar_changes (calendar_id, status, origin, source_run_id, maker_account_id, reason, workflow_version_id, submitted_at, updated_at)
+VALUES (@calendar_id, 'PENDING', 'SYNC', @source_run_id, NULL, @reason, @workflow_version_id, @submitted_at, now())
+RETURNING id;
 
 -- Worklist and detail (api.md endpoints 8 and 10) -----------------------------------------------------------
 
