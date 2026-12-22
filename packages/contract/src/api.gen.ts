@@ -441,7 +441,7 @@ export interface paths {
         get?: never;
         /**
          * Register or refresh the Web Push subscription of this browser
-         * @description Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 10 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
+         * @description Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
          */
         put: operations["meRegisterPushSubscription"];
         post?: never;
