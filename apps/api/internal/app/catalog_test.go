@@ -407,11 +407,12 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
-		// The eleven schedule keys of platform/plannedwork (plan N5).
+		// The fourteen schedule keys of platform/plannedwork (plan N5, T57).
 		"schedule.attendance.window", "schedule.break.min_continuous_minutes", "schedule.conflict.rules",
-		"schedule.flexible.limits", "schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
+		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
 		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
-		"schedule.roster.period_days", "schedule.roster.start_weekday",
+		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
@@ -433,9 +434,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL), six hr-core values (plan N8), and eleven schedule values (plan N5).
-	if got.SeededParameterVersions != 19 {
-		t.Fatalf("seeded parameter versions = %d, want 19 (types, TTL, six hr-core keys, eleven schedule keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), and fourteen schedule values (plan N5, T57).
+	if got.SeededParameterVersions != 22 {
+		t.Fatalf("seeded parameter versions = %d, want 22 (types, TTL, six hr-core keys, fourteen schedule keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
