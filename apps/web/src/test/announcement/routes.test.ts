@@ -170,11 +170,9 @@ describe("each announcement key has a permission scope (N4)", () => {
   );
 });
 
-const sources = import.meta.glob<string>("/src/app/(application)/announcement/**/*.tsx", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+// The glob has no `(application)` in it: the parentheses are glob syntax and match nothing. The path filter keeps the module.
+const allSources = import.meta.glob<string>("/src/app/**/*.tsx", { query: "?raw", import: "default", eager: true });
+const sources = Object.fromEntries(Object.entries(allSources).filter(([path]) => path.includes("/(application)/announcement/")));
 
 describe("the route files stay thin (FA01, FD07)", () => {
   it("finds the four route files", () => {
