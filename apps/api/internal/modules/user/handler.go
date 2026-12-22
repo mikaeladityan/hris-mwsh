@@ -353,18 +353,10 @@ func (h *handler) setGrant(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	change, err := setGrant(r.Context(), h.pool, r.PathValue("id"), body.DivisionIds, grantActorOf(user))
+	change, err := setGrant(r.Context(), h.pool, h.activity, r.PathValue("id"), body.DivisionIds, grantActorOf(user))
 	if err != nil {
 		return err
 	}
-	// S14: the Division set before and after, in the activity log.
-	after := make([]string, len(change.grant.Divisions))
-	for i, division := range change.grant.Divisions {
-		after[i] = division.Name
-	}
-	const heading = "Act-as grant diatur:"
-	lines := append(grantLogLines(heading, change.targetEmail, "sebelum", change.before), grantLogLines(heading, change.targetEmail, "sesudah", after)...)
-	logGrantLines(r.Context(), h.pool, h.activity, r.PathValue("id"), lines)
 	httpx.WriteSuccess(w, http.StatusOK, change.grant)
 	return nil
 }
@@ -374,11 +366,9 @@ func (h *handler) revokeGrant(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	change, err := revokeGrant(r.Context(), h.pool, r.PathValue("id"), grantActorOf(user))
-	if err != nil {
+	if _, err := revokeGrant(r.Context(), h.pool, h.activity, r.PathValue("id"), grantActorOf(user)); err != nil {
 		return err
 	}
-	logGrantLines(r.Context(), h.pool, h.activity, r.PathValue("id"), grantLogLines("Act-as grant dicabut:", change.targetEmail, "sebelum", change.before))
 	httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "Act-as grant dicabut"})
 	return nil
 }

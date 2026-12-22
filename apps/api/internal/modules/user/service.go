@@ -347,16 +347,14 @@ func logAccountTx(ctx context.Context, tx store.DBTX, w *activity.Writer, accoun
 	return w.LogTxCompanies(ctx, tx, companies, kind, description)
 }
 
-// logGrantLines writes the act-as grant log lines after the grant commit, one row per company of the target account.
-// Gap: it is not in the grant transaction (grant.go is outside T13); the log stays fail-safe as before.
-func logGrantLines(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, targetID string, lines []string) {
-	companies, err := store.New(pool).ListAccountCompanyIds(ctx, targetID)
-	if err != nil {
-		companies = nil
-	}
+// logAccountLinesTx writes several lines for one account in the caller's transaction, each line one row per company.
+func logAccountLinesTx(ctx context.Context, tx store.DBTX, w *activity.Writer, accountID string, lines []string) error {
 	for _, line := range lines {
-		w.LogCompanies(ctx, companies, activity.Update, line)
+		if err := logAccountTx(ctx, tx, w, accountID, activity.Update, line); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 type createInput struct {
