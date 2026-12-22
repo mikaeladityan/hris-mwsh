@@ -154,7 +154,7 @@ type ListCoveringAssignmentsRow struct {
 	Depth       int32
 }
 
-// ── assignment by level (BR4, BR6) ────────────────────────────────────────────
+// ── assignment by level, single date (BR4, BR6) ───────────────────────────────
 // Every live assignment of the company that covers the date and targets the employee, its employee type, its
 // position, its division or an ancestor division, its location, or its company. depth is 0 for the own division
 // and grows for each ancestor (the nearest ancestor wins, BR4). The caller ranks the levels. A parent cycle is cut
@@ -181,6 +181,99 @@ func (q *Queries) ListCoveringAssignments(ctx context.Context, arg ListCoveringA
 			&i.PatternID,
 			&i.TargetLevel,
 			&i.Depth,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCoveringAssignmentsRange = `-- name: ListCoveringAssignmentsRange :many
+
+WITH RECURSIVE division_chain AS (
+    SELECT d.id, d.parent_id, 0 AS depth
+    FROM divisions d
+    WHERE d.id = $8::text
+    UNION ALL
+    SELECT p.id, p.parent_id, c.depth + 1
+    FROM divisions p
+    JOIN division_chain c ON p.id = c.parent_id
+    WHERE c.depth < 50
+)
+SELECT a.id,
+       a.pattern_id,
+       a.target_level::text AS target_level,
+       COALESCE(dc.depth, 0)::int AS depth,
+       COALESCE(lower(a.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(a.period), '9999-12-31'::date)::date AS valid_until
+FROM schedule_assignments a
+LEFT JOIN division_chain dc ON a.target_level = 'DIVISION' AND a.division_id = dc.id
+WHERE a.company_id = $1::text
+  AND a.cancelled_at IS NULL
+  AND a.period && daterange($2::date, $3::date + 1)
+  AND (
+      (a.target_level = 'EMPLOYEE' AND a.employee_id = $4::text)
+      OR (a.target_level = 'EMPLOYEE_TYPE' AND a.employee_type_id = $5::text)
+      OR (a.target_level = 'POSITION' AND a.position_id = $6::text)
+      OR (a.target_level = 'DIVISION' AND dc.id IS NOT NULL)
+      OR (a.target_level = 'LOCATION' AND a.location_id = $7::text)
+      OR a.target_level = 'COMPANY'
+  )
+ORDER BY a.id
+`
+
+type ListCoveringAssignmentsRangeParams struct {
+	CompanyID      string
+	FromDate       pgtype.Date
+	ToDate         pgtype.Date
+	EmployeeID     string
+	EmployeeTypeID string
+	PositionID     string
+	LocationID     string
+	DivisionID     string
+}
+
+type ListCoveringAssignmentsRangeRow struct {
+	ID          string
+	PatternID   string
+	TargetLevel string
+	Depth       int32
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+}
+
+// ── assignment by level (BR4, BR6) ────────────────────────────────────────────
+// The live assignments of the company that overlap a range of dates and target the employee at any level, with their
+// validity, so that the caller picks the winner for each date (NextPlannedStart; one read, no query per day).
+func (q *Queries) ListCoveringAssignmentsRange(ctx context.Context, arg ListCoveringAssignmentsRangeParams) ([]ListCoveringAssignmentsRangeRow, error) {
+	rows, err := q.db.Query(ctx, listCoveringAssignmentsRange,
+		arg.CompanyID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.EmployeeID,
+		arg.EmployeeTypeID,
+		arg.PositionID,
+		arg.LocationID,
+		arg.DivisionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCoveringAssignmentsRangeRow{}
+	for rows.Next() {
+		var i ListCoveringAssignmentsRangeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PatternID,
+			&i.TargetLevel,
+			&i.Depth,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -304,6 +397,71 @@ func (q *Queries) ListEffectiveRosterEntries(ctx context.Context, arg ListEffect
 	return items, nil
 }
 
+const listEffectiveRosterEntriesRange = `-- name: ListEffectiveRosterEntriesRange :many
+SELECT e.work_date,
+       e.period_no::int AS period_no,
+       e.is_day_off,
+       (e.shift_id IS NOT NULL)::boolean AS has_shift,
+       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+WHERE e.employee_id = $1::text
+  AND e.work_date BETWEEN $2::date AND $3::date
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+ORDER BY e.work_date, e.period_no
+`
+
+type ListEffectiveRosterEntriesRangeParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+type ListEffectiveRosterEntriesRangeRow struct {
+	WorkDate   pgtype.Date
+	PeriodNo   int32
+	IsDayOff   bool
+	HasShift   bool
+	LocalStart string
+}
+
+// The usable entries of one employee over a range of dates, for NextPlannedStart (same visibility rule as above).
+func (q *Queries) ListEffectiveRosterEntriesRange(ctx context.Context, arg ListEffectiveRosterEntriesRangeParams) ([]ListEffectiveRosterEntriesRangeRow, error) {
+	rows, err := q.db.Query(ctx, listEffectiveRosterEntriesRange, arg.EmployeeID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEffectiveRosterEntriesRangeRow{}
+	for rows.Next() {
+		var i ListEffectiveRosterEntriesRangeRow
+		if err := rows.Scan(
+			&i.WorkDate,
+			&i.PeriodNo,
+			&i.IsDayOff,
+			&i.HasShift,
+			&i.LocalStart,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPatternDay = `-- name: ListPatternDay :many
 SELECT d.period_no::int AS period_no,
        d.is_day_off,
@@ -369,6 +527,111 @@ func (q *Queries) ListPatternDay(ctx context.Context, arg ListPatternDayParams) 
 			&i.FixedMinutes,
 			&i.BreakMinutes,
 			&i.BreakPaid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPatternDaysOfVersions = `-- name: ListPatternDaysOfVersions :many
+SELECT d.version_id,
+       d.week_no::int AS week_no,
+       d.weekday::int AS weekday,
+       d.period_no::int AS period_no,
+       COALESCE(to_char(COALESCE(d.start_time, d.core_start), 'HH24:MI'), '')::text AS local_start
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY($1::text[]) AND NOT d.is_day_off
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no
+`
+
+type ListPatternDaysOfVersionsRow struct {
+	VersionID  string
+	WeekNo     int32
+	Weekday    int32
+	PeriodNo   int32
+	LocalStart string
+}
+
+// The working period rows of the versions (a day off is absent), with the first time of each period.
+func (q *Queries) ListPatternDaysOfVersions(ctx context.Context, versionIds []string) ([]ListPatternDaysOfVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listPatternDaysOfVersions, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPatternDaysOfVersionsRow{}
+	for rows.Next() {
+		var i ListPatternDaysOfVersionsRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.WeekNo,
+			&i.Weekday,
+			&i.PeriodNo,
+			&i.LocalStart,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPatternVersionsRange = `-- name: ListPatternVersionsRange :many
+SELECT v.id,
+       v.pattern_id,
+       v.pattern_type::text AS pattern_type,
+       v.cycle_weeks::int AS cycle_weeks,
+       v.cycle_anchor,
+       COALESCE(lower(v.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(v.period), '9999-12-31'::date)::date AS valid_until
+FROM schedule_pattern_versions v
+WHERE v.pattern_id = ANY($1::text[])
+  AND v.cancelled_at IS NULL
+  AND v.period && daterange($2::date, $3::date + 1)
+`
+
+type ListPatternVersionsRangeParams struct {
+	PatternIds []string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+type ListPatternVersionsRangeRow struct {
+	ID          string
+	PatternID   string
+	PatternType string
+	CycleWeeks  int32
+	CycleAnchor pgtype.Date
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+}
+
+// The live versions of the patterns that overlap a range of dates, with the cycle and the validity.
+func (q *Queries) ListPatternVersionsRange(ctx context.Context, arg ListPatternVersionsRangeParams) ([]ListPatternVersionsRangeRow, error) {
+	rows, err := q.db.Query(ctx, listPatternVersionsRange, arg.PatternIds, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPatternVersionsRangeRow{}
+	for rows.Next() {
+		var i ListPatternVersionsRangeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PatternID,
+			&i.PatternType,
+			&i.CycleWeeks,
+			&i.CycleAnchor,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}

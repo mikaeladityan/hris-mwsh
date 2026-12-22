@@ -79,6 +79,7 @@ func patternAnswer(a Answer, d store.ListPatternDayRow) Answer {
 		a.LocalStart, a.LocalEnd = d.CoreStartLocal, d.CoreEndLocal
 		a.EarliestStart, a.LatestStart = d.EarliestStartLocal, d.LatestStartLocal
 		a.PlannedMinutes = ptr(int(d.MinWorkMinutes))
+		a.RequiredMinutes = ptr(int(d.MinWorkMinutes))
 		return a
 	}
 	a.LocalStart, a.LocalEnd = d.StartLocal, d.EndLocal

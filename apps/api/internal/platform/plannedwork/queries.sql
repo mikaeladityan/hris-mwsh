@@ -46,7 +46,92 @@ WHERE e.employee_id = sqlc.arg(employee_id)::text
   )
 ORDER BY e.period_no, r.period_start, r.revision_no, e.id;
 
+-- name: ListEffectiveRosterEntriesRange :many
+-- The usable entries of one employee over a range of dates, for NextPlannedStart (same visibility rule as above).
+SELECT e.work_date,
+       e.period_no::int AS period_no,
+       e.is_day_off,
+       (e.shift_id IS NOT NULL)::boolean AS has_shift,
+       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+WHERE e.employee_id = sqlc.arg(employee_id)::text
+  AND e.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+ORDER BY e.work_date, e.period_no;
+
 -- ── assignment by level (BR4, BR6) ────────────────────────────────────────────
+
+-- name: ListCoveringAssignmentsRange :many
+-- The live assignments of the company that overlap a range of dates and target the employee at any level, with their
+-- validity, so that the caller picks the winner for each date (NextPlannedStart; one read, no query per day).
+WITH RECURSIVE division_chain AS (
+    SELECT d.id, d.parent_id, 0 AS depth
+    FROM divisions d
+    WHERE d.id = sqlc.arg(division_id)::text
+    UNION ALL
+    SELECT p.id, p.parent_id, c.depth + 1
+    FROM divisions p
+    JOIN division_chain c ON p.id = c.parent_id
+    WHERE c.depth < 50
+)
+SELECT a.id,
+       a.pattern_id,
+       a.target_level::text AS target_level,
+       COALESCE(dc.depth, 0)::int AS depth,
+       COALESCE(lower(a.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(a.period), '9999-12-31'::date)::date AS valid_until
+FROM schedule_assignments a
+LEFT JOIN division_chain dc ON a.target_level = 'DIVISION' AND a.division_id = dc.id
+WHERE a.company_id = sqlc.arg(company_id)::text
+  AND a.cancelled_at IS NULL
+  AND a.period && daterange(sqlc.arg(from_date)::date, sqlc.arg(to_date)::date + 1)
+  AND (
+      (a.target_level = 'EMPLOYEE' AND a.employee_id = sqlc.arg(employee_id)::text)
+      OR (a.target_level = 'EMPLOYEE_TYPE' AND a.employee_type_id = sqlc.arg(employee_type_id)::text)
+      OR (a.target_level = 'POSITION' AND a.position_id = sqlc.arg(position_id)::text)
+      OR (a.target_level = 'DIVISION' AND dc.id IS NOT NULL)
+      OR (a.target_level = 'LOCATION' AND a.location_id = sqlc.arg(location_id)::text)
+      OR a.target_level = 'COMPANY'
+  )
+ORDER BY a.id;
+
+-- name: ListPatternVersionsRange :many
+-- The live versions of the patterns that overlap a range of dates, with the cycle and the validity.
+SELECT v.id,
+       v.pattern_id,
+       v.pattern_type::text AS pattern_type,
+       v.cycle_weeks::int AS cycle_weeks,
+       v.cycle_anchor,
+       COALESCE(lower(v.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(v.period), '9999-12-31'::date)::date AS valid_until
+FROM schedule_pattern_versions v
+WHERE v.pattern_id = ANY(sqlc.arg(pattern_ids)::text[])
+  AND v.cancelled_at IS NULL
+  AND v.period && daterange(sqlc.arg(from_date)::date, sqlc.arg(to_date)::date + 1);
+
+-- name: ListPatternDaysOfVersions :many
+-- The working period rows of the versions (a day off is absent), with the first time of each period.
+SELECT d.version_id,
+       d.week_no::int AS week_no,
+       d.weekday::int AS weekday,
+       d.period_no::int AS period_no,
+       COALESCE(to_char(COALESCE(d.start_time, d.core_start), 'HH24:MI'), '')::text AS local_start
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY(sqlc.arg(version_ids)::text[]) AND NOT d.is_day_off
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no;
+
+-- ── assignment by level, single date (BR4, BR6) ───────────────────────────────
 
 -- name: ListCoveringAssignments :many
 -- Every live assignment of the company that covers the date and targets the employee, its employee type, its

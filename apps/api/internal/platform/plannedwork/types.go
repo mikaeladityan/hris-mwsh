@@ -90,9 +90,13 @@ type Answer struct {
 	// flow.md → Reader resolution). They are empty for DAY_OFF and for a status with no window.
 	LocalStart string
 	LocalEnd   string
-	// EarliestStart and LatestStart are the start range of a FLEXIBLE working day. They are empty otherwise.
+	// EarliestStart and LatestStart are the start range of a FLEXIBLE working day (the contract fields
+	// start_window_earliest and start_window_latest, S4). They are empty otherwise.
 	EarliestStart string
 	LatestStart   string
+	// RequiredMinutes is the minimum work duration of a FLEXIBLE working day (S4). Nil otherwise. Kind is the
+	// pattern_type of the answer.
+	RequiredMinutes *int
 	// ShiftCode is the code of the shift of a roster entry.
 	ShiftCode string
 
