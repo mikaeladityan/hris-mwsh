@@ -38,6 +38,15 @@ WHERE NOT EXISTS (
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = $4::text))
   AND ($5::text IS NULL OR v.title ILIKE '%' || $5::text || '%')
+  AND (NOT $6::boolean OR EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING' AND v.status = 'IN_REVIEW'
+          AND v.author_account_id <> $7::text
+          AND (st.approver_permission = ANY($8::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY($8::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')))
 `
 
 type CountVersionsParams struct {
@@ -46,6 +55,9 @@ type CountVersionsParams struct {
 	Status          NullPrivacyNoticeStatus
 	CompanyID       pgtype.Text
 	Search          pgtype.Text
+	WaitingOnly     bool
+	AccountID       string
+	HeldKeys        []string
 }
 
 func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (int64, error) {
@@ -55,6 +67,48 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 		arg.Status,
 		arg.CompanyID,
 		arg.Search,
+		arg.WaitingOnly,
+		arg.AccountID,
+		arg.HeldKeys,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countWaitingForAccount = `-- name: CountWaitingForAccount :one
+SELECT count(*)
+FROM privacy_notice_versions v
+WHERE v.status = 'IN_REVIEW'
+  AND v.author_account_id <> $1::text
+  AND NOT EXISTS (
+        SELECT 1 FROM privacy_notice_version_companies c
+        WHERE c.version_id = v.id AND NOT ($2::boolean OR c.company_id = ANY($3::text[])))
+  AND EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING'
+          AND (st.approver_permission = ANY($4::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY($4::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING'))
+`
+
+type CountWaitingForAccountParams struct {
+	AccountID       string
+	ScopeAll        bool
+	ScopeCompanyIds []string
+	HeldKeys        []string
+}
+
+// The `counts.waiting_me` of the list: the versions of the scope whose current step the account may decide (a step
+// key it holds, or the escalation key after the due time). The author never counts (BR4).
+func (q *Queries) CountWaitingForAccount(ctx context.Context, arg CountWaitingForAccountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countWaitingForAccount,
+		arg.AccountID,
+		arg.ScopeAll,
+		arg.ScopeCompanyIds,
+		arg.HeldKeys,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -431,6 +485,38 @@ func (q *Queries) InsertVersionEmployeeTypes(ctx context.Context, arg InsertVers
 	return err
 }
 
+const listAckCounts = `-- name: ListAckCounts :many
+SELECT version_id, count(*)::int AS ack_count
+FROM privacy_notice_acknowledgements
+WHERE version_id = ANY($1::text[])
+GROUP BY version_id
+`
+
+type ListAckCountsRow struct {
+	VersionID string
+	AckCount  int32
+}
+
+func (q *Queries) ListAckCounts(ctx context.Context, versionIds []string) ([]ListAckCountsRow, error) {
+	rows, err := q.db.Query(ctx, listAckCounts, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAckCountsRow{}
+	for rows.Next() {
+		var i ListAckCountsRow
+		if err := rows.Scan(&i.VersionID, &i.AckCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAudienceCompanies = `-- name: ListAudienceCompanies :many
 SELECT c.version_id, c.company_id, co.legal_name AS company_name
 FROM privacy_notice_version_companies c
@@ -500,6 +586,64 @@ func (q *Queries) ListAudienceEmployeeTypes(ctx context.Context, versionIds []st
 	return items, nil
 }
 
+const listAudienceSummaries = `-- name: ListAudienceSummaries :many
+WITH aud AS (
+    SELECT v.id AS version_id, e.id AS employee_id
+    FROM privacy_notice_versions v
+    JOIN privacy_notice_version_companies c ON c.version_id = v.id
+    JOIN employees e ON e.company_id = c.company_id AND e.status = 'ACTIVE'
+    WHERE v.id = ANY($1::text[]) AND v.status = 'PUBLISHED'
+      AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+           OR EXISTS (
+               SELECT 1 FROM privacy_notice_version_employee_types t
+               WHERE t.version_id = v.id AND t.employee_type_id = (
+                   SELECT a.employee_type_id FROM employee_assignments a
+                   WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> $2::date
+                   ORDER BY a.priority DESC, lower(a.period) DESC
+                   LIMIT 1)))
+)
+SELECT aud.version_id, count(*)::int AS audience_count,
+       (count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM privacy_notice_acknowledgements k
+            WHERE k.version_id = aud.version_id AND k.employee_id = aud.employee_id)))::int AS acknowledged_count
+FROM aud
+GROUP BY aud.version_id
+`
+
+type ListAudienceSummariesParams struct {
+	VersionIds   []string
+	BusinessDate pgtype.Date
+}
+
+type ListAudienceSummariesRow struct {
+	VersionID         string
+	AudienceCount     int32
+	AcknowledgedCount int32
+}
+
+// The audience of a PUBLISHED version (README A1): the ACTIVE employees of its companies and, when it lists employee
+// types, those whose effective assignment on the date has one of them (the rule of the reader, BR9). One statement
+// for the whole page. `acknowledged_count` counts the audience members that acknowledged this version.
+func (q *Queries) ListAudienceSummaries(ctx context.Context, arg ListAudienceSummariesParams) ([]ListAudienceSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listAudienceSummaries, arg.VersionIds, arg.BusinessDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAudienceSummariesRow{}
+	for rows.Next() {
+		var i ListAudienceSummariesRow
+		if err := rows.Scan(&i.VersionID, &i.AudienceCount, &i.AcknowledgedCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCompaniesByIDs = `-- name: ListCompaniesByIDs :many
 
 
@@ -525,6 +669,150 @@ func (q *Queries) ListCompaniesByIDs(ctx context.Context, ids []string) ([]ListC
 	for rows.Next() {
 		var i ListCompaniesByIDsRow
 		if err := rows.Scan(&i.ID, &i.LegalName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCurrentStepNumbers = `-- name: ListCurrentStepNumbers :many
+SELECT st.version_id, min(st.step_order)::int AS step_order
+FROM privacy_notice_steps st
+JOIN privacy_notice_versions v ON v.id = st.version_id AND v.submit_round = st.round AND v.status = 'IN_REVIEW'
+WHERE st.version_id = ANY($1::text[]) AND st.status = 'WAITING'
+GROUP BY st.version_id
+`
+
+type ListCurrentStepNumbersRow struct {
+	VersionID string
+	StepOrder int32
+}
+
+// The current step of each IN_REVIEW version of the page: the first WAITING step of the current round.
+func (q *Queries) ListCurrentStepNumbers(ctx context.Context, versionIds []string) ([]ListCurrentStepNumbersRow, error) {
+	rows, err := q.db.Query(ctx, listCurrentStepNumbers, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCurrentStepNumbersRow{}
+	for rows.Next() {
+		var i ListCurrentStepNumbersRow
+		if err := rows.Scan(&i.VersionID, &i.StepOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDecisionHistory = `-- name: ListDecisionHistory :many
+SELECT d.round, d.step_order, d.decision, d.reason, d.decided_at, a.id AS actor_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS actor_name
+FROM privacy_notice_decisions d
+LEFT JOIN accounts a ON a.id = d.actor_account_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE d.version_id = $1
+ORDER BY d.round ASC, d.step_order ASC
+`
+
+type ListDecisionHistoryRow struct {
+	Round     int32
+	StepOrder int16
+	Decision  PrivacyNoticeDecisionKind
+	Reason    pgtype.Text
+	DecidedAt pgtype.Timestamptz
+	ActorID   pgtype.Text
+	ActorName string
+}
+
+// BR22: every decision of every round, oldest first.
+func (q *Queries) ListDecisionHistory(ctx context.Context, versionID string) ([]ListDecisionHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listDecisionHistory, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDecisionHistoryRow{}
+	for rows.Next() {
+		var i ListDecisionHistoryRow
+		if err := rows.Scan(
+			&i.Round,
+			&i.StepOrder,
+			&i.Decision,
+			&i.Reason,
+			&i.DecidedAt,
+			&i.ActorID,
+			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStepsForDetail = `-- name: ListStepsForDetail :many
+
+SELECT st.round, st.step_order, st.approver_permission, COALESCE(st.escalation_permission, '')::text AS escalation_permission,
+       st.status, st.due_at, st.decided_at, a.id AS decided_by_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS decided_by_name
+FROM privacy_notice_steps st
+LEFT JOIN accounts a ON a.id = st.decided_by
+LEFT JOIN users u ON u.account_id = a.id
+WHERE st.version_id = $1 AND st.round = $2
+ORDER BY st.step_order ASC
+`
+
+type ListStepsForDetailParams struct {
+	VersionID string
+	Round     int32
+}
+
+type ListStepsForDetailRow struct {
+	Round                int32
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission string
+	Status               PrivacyNoticeStepStatus
+	DueAt                pgtype.Timestamptz
+	DecidedAt            pgtype.Timestamptz
+	DecidedByID          pgtype.Text
+	DecidedByName        string
+}
+
+// Detail and list figures (T26) ---------------------------------------------------------------------------
+// The steps of one round with the name of the account that decided. The name is empty when the account is gone.
+func (q *Queries) ListStepsForDetail(ctx context.Context, arg ListStepsForDetailParams) ([]ListStepsForDetailRow, error) {
+	rows, err := q.db.Query(ctx, listStepsForDetail, arg.VersionID, arg.Round)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStepsForDetailRow{}
+	for rows.Next() {
+		var i ListStepsForDetailRow
+		if err := rows.Scan(
+			&i.Round,
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.Status,
+			&i.DueAt,
+			&i.DecidedAt,
+			&i.DecidedByID,
+			&i.DecidedByName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -636,8 +924,17 @@ WHERE NOT EXISTS (
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = $4::text))
   AND ($5::text IS NULL OR v.title ILIKE '%' || $5::text || '%')
+  AND (NOT $6::boolean OR EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING' AND v.status = 'IN_REVIEW'
+          AND v.author_account_id <> $7::text
+          AND (st.approver_permission = ANY($8::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY($8::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')))
 ORDER BY v.created_at DESC, v.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $10 OFFSET $9
 `
 
 type ListVersionsParams struct {
@@ -646,6 +943,9 @@ type ListVersionsParams struct {
 	Status          NullPrivacyNoticeStatus
 	CompanyID       pgtype.Text
 	Search          pgtype.Text
+	WaitingOnly     bool
+	AccountID       string
+	HeldKeys        []string
 	PageOffset      int32
 	PageSize        int32
 }
@@ -668,6 +968,9 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 		arg.Status,
 		arg.CompanyID,
 		arg.Search,
+		arg.WaitingOnly,
+		arg.AccountID,
+		arg.HeldKeys,
 		arg.PageOffset,
 		arg.PageSize,
 	)

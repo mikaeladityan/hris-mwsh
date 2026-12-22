@@ -139,16 +139,20 @@ type Version struct {
 	Categories      []Ref
 }
 
-// VersionSummary is one row of the list (api.md endpoint 1, without the counts that a later task adds).
+// VersionSummary is one row of the list (api.md endpoint 1). CurrentStep is the step that waits now (IN_REVIEW only).
+// AckCount counts the acknowledgements of the version. AudienceCount is set for a published version only.
 type VersionSummary struct {
-	ID          string
-	VersionNo   *int
-	Title       string
-	Status      string
-	Material    *bool
-	PublishedAt *time.Time
-	CreatedAt   time.Time
-	Companies   []Ref
+	ID            string
+	VersionNo     *int
+	Title         string
+	Status        string
+	Material      *bool
+	PublishedAt   *time.Time
+	CreatedAt     time.Time
+	Companies     []Ref
+	CurrentStep   *int
+	AckCount      int
+	AudienceCount *int
 }
 
 // CreateVersionInput is the body of a create (api.md endpoint 2). EmployeeTypeIDs may be empty: the version then
@@ -172,21 +176,25 @@ type UpdateVersionInput struct {
 	CategoryIDs     []string
 }
 
-// ListVersionsInput is the query of a list (api.md endpoint 1). Page and Take default to 1 and 25.
+// ListVersionsInput is the query of a list (api.md endpoint 1). Page and Take default to 1 and 25. WaitingMe is the
+// `waiting_me` tab: only the versions whose current step the account may decide.
 type ListVersionsInput struct {
 	Search    string
 	Status    *string
 	CompanyID *string
+	WaitingMe bool
 	Page      int
 	Take      int
 }
 
-// VersionList is one page of versions.
+// VersionList is one page of versions. WaitingMe is `counts.waiting_me`: the versions of the scope that wait for the
+// account, whatever the filters.
 type VersionList struct {
-	Items []VersionSummary
-	Total int
-	Page  int
-	Take  int
+	Items     []VersionSummary
+	Total     int
+	Page      int
+	Take      int
+	WaitingMe int
 }
 
 // CreateVersion adds a DRAFT with its audience and categories (BR1, BR2, BR8). Every company of the audience must be
@@ -450,15 +458,24 @@ func (s *Service) ListVersions(ctx context.Context, in ListVersionsInput) (Versi
 	}
 	search := db.SubstringSearchText(strings.TrimSpace(in.Search))
 	q := store.New(s.pool)
+	held := heldReviewKeys(user)
 
 	total, err := q.CountVersions(ctx, store.CountVersionsParams{
 		ScopeAll: scope.All, ScopeCompanyIds: scopeIDs, Status: status, CompanyID: db.TextFromPtr(in.CompanyID), Search: search,
+		WaitingOnly: in.WaitingMe, AccountID: user.ID, HeldKeys: held,
+	})
+	if err != nil {
+		return VersionList{}, err
+	}
+	waiting, err := q.CountWaitingForAccount(ctx, store.CountWaitingForAccountParams{
+		AccountID: user.ID, ScopeAll: scope.All, ScopeCompanyIds: scopeIDs, HeldKeys: held,
 	})
 	if err != nil {
 		return VersionList{}, err
 	}
 	rows, err := q.ListVersions(ctx, store.ListVersionsParams{
 		ScopeAll: scope.All, ScopeCompanyIds: scopeIDs, Status: status, CompanyID: db.TextFromPtr(in.CompanyID), Search: search,
+		WaitingOnly: in.WaitingMe, AccountID: user.ID, HeldKeys: held,
 		PageOffset: int32((page - 1) * take), PageSize: int32(take),
 	})
 	if err != nil {
@@ -486,7 +503,10 @@ func (s *Service) ListVersions(ctx context.Context, in ListVersionsInput) (Versi
 			items[i].Companies = []Ref{}
 		}
 	}
-	return VersionList{Items: items, Total: int(total), Page: page, Take: take}, nil
+	if err := s.addListFigures(ctx, q, items); err != nil {
+		return VersionList{}, err
+	}
+	return VersionList{Items: items, Total: int(total), Page: page, Take: take, WaitingMe: int(waiting)}, nil
 }
 
 // notDraftOrMissing answers a conditional update that matched no row: 404 when the version does not exist, 409

@@ -54,6 +54,15 @@ WHERE NOT EXISTS (
   AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = sqlc.narg(company_id)::text))
   AND (sqlc.narg(search)::text IS NULL OR v.title ILIKE '%' || sqlc.narg(search)::text || '%')
+  AND (NOT @waiting_only::boolean OR EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING' AND v.status = 'IN_REVIEW'
+          AND v.author_account_id <> @account_id::text
+          AND (st.approver_permission = ANY(@held_keys::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY(@held_keys::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')))
 ORDER BY v.created_at DESC, v.id DESC
 LIMIT @page_size OFFSET @page_offset;
 
@@ -66,7 +75,35 @@ WHERE NOT EXISTS (
   AND (sqlc.narg(status)::privacy_notice_status IS NULL OR v.status = sqlc.narg(status)::privacy_notice_status)
   AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = sqlc.narg(company_id)::text))
-  AND (sqlc.narg(search)::text IS NULL OR v.title ILIKE '%' || sqlc.narg(search)::text || '%');
+  AND (sqlc.narg(search)::text IS NULL OR v.title ILIKE '%' || sqlc.narg(search)::text || '%')
+  AND (NOT @waiting_only::boolean OR EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING' AND v.status = 'IN_REVIEW'
+          AND v.author_account_id <> @account_id::text
+          AND (st.approver_permission = ANY(@held_keys::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY(@held_keys::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')));
+
+-- name: CountWaitingForAccount :one
+-- The `counts.waiting_me` of the list: the versions of the scope whose current step the account may decide (a step
+-- key it holds, or the escalation key after the due time). The author never counts (BR4).
+SELECT count(*)
+FROM privacy_notice_versions v
+WHERE v.status = 'IN_REVIEW'
+  AND v.author_account_id <> @account_id::text
+  AND NOT EXISTS (
+        SELECT 1 FROM privacy_notice_version_companies c
+        WHERE c.version_id = v.id AND NOT (@scope_all::boolean OR c.company_id = ANY(@scope_company_ids::text[])))
+  AND EXISTS (
+        SELECT 1 FROM privacy_notice_steps st
+        WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING'
+          AND (st.approver_permission = ANY(@held_keys::text[])
+               OR (st.due_at <= now() AND st.escalation_permission = ANY(@held_keys::text[])))
+          AND NOT EXISTS (
+              SELECT 1 FROM privacy_notice_steps e
+              WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING'));
 
 -- Audience and categories ---------------------------------------------------------------------------------
 -- The service writes these rows only while the version is a DRAFT: it holds the row lock of UpdateDraftVersion
@@ -248,3 +285,66 @@ RETURNING published_at;
 UPDATE privacy_notice_versions
 SET status = 'DRAFT', updated_at = now()
 WHERE id = @id AND status = 'IN_REVIEW';
+
+-- Detail and list figures (T26) ---------------------------------------------------------------------------
+
+-- name: ListStepsForDetail :many
+-- The steps of one round with the name of the account that decided. The name is empty when the account is gone.
+SELECT st.round, st.step_order, st.approver_permission, COALESCE(st.escalation_permission, '')::text AS escalation_permission,
+       st.status, st.due_at, st.decided_at, a.id AS decided_by_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS decided_by_name
+FROM privacy_notice_steps st
+LEFT JOIN accounts a ON a.id = st.decided_by
+LEFT JOIN users u ON u.account_id = a.id
+WHERE st.version_id = @version_id AND st.round = @round
+ORDER BY st.step_order ASC;
+
+-- name: ListDecisionHistory :many
+-- BR22: every decision of every round, oldest first.
+SELECT d.round, d.step_order, d.decision, d.reason, d.decided_at, a.id AS actor_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS actor_name
+FROM privacy_notice_decisions d
+LEFT JOIN accounts a ON a.id = d.actor_account_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE d.version_id = @version_id
+ORDER BY d.round ASC, d.step_order ASC;
+
+-- name: ListCurrentStepNumbers :many
+-- The current step of each IN_REVIEW version of the page: the first WAITING step of the current round.
+SELECT st.version_id, min(st.step_order)::int AS step_order
+FROM privacy_notice_steps st
+JOIN privacy_notice_versions v ON v.id = st.version_id AND v.submit_round = st.round AND v.status = 'IN_REVIEW'
+WHERE st.version_id = ANY(@version_ids::text[]) AND st.status = 'WAITING'
+GROUP BY st.version_id;
+
+-- name: ListAckCounts :many
+SELECT version_id, count(*)::int AS ack_count
+FROM privacy_notice_acknowledgements
+WHERE version_id = ANY(@version_ids::text[])
+GROUP BY version_id;
+
+-- name: ListAudienceSummaries :many
+-- The audience of a PUBLISHED version (README A1): the ACTIVE employees of its companies and, when it lists employee
+-- types, those whose effective assignment on the date has one of them (the rule of the reader, BR9). One statement
+-- for the whole page. `acknowledged_count` counts the audience members that acknowledged this version.
+WITH aud AS (
+    SELECT v.id AS version_id, e.id AS employee_id
+    FROM privacy_notice_versions v
+    JOIN privacy_notice_version_companies c ON c.version_id = v.id
+    JOIN employees e ON e.company_id = c.company_id AND e.status = 'ACTIVE'
+    WHERE v.id = ANY(@version_ids::text[]) AND v.status = 'PUBLISHED'
+      AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+           OR EXISTS (
+               SELECT 1 FROM privacy_notice_version_employee_types t
+               WHERE t.version_id = v.id AND t.employee_type_id = (
+                   SELECT a.employee_type_id FROM employee_assignments a
+                   WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> @business_date::date
+                   ORDER BY a.priority DESC, lower(a.period) DESC
+                   LIMIT 1)))
+)
+SELECT aud.version_id, count(*)::int AS audience_count,
+       (count(*) FILTER (WHERE EXISTS (
+            SELECT 1 FROM privacy_notice_acknowledgements k
+            WHERE k.version_id = aud.version_id AND k.employee_id = aud.employee_id)))::int AS acknowledged_count
+FROM aud
+GROUP BY aud.version_id;

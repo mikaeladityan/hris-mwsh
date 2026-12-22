@@ -22,6 +22,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
@@ -104,6 +105,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	// The same reader serves the push sender and the organization policy, so both share one Settings cache.
 	organization.Register(router, d, hrsettings.NewPolicy(settingsReader))
 	calendar.Register(router, d)
+	privacynotice.Register(router, d)
 	employee.Register(router, d)
 	activitylog.Register(router, d)
 

@@ -57,7 +57,7 @@ Body: `idempotency_key` (uuid). In one transaction the service:
 2. Checks the draft: at least 1 category, at least 1 company, and the length limits.
 3. Resolves the workflow version of `privacy_notice.publication` and checks every step for an active holder in the audience scope (BR5). A missing holder answers 422 `WORKFLOW_STEP_NO_APPROVER` with `step_order`.
 4. At the first submit, takes the lock of the version counter and assigns `version_no` (BR1).
-5. Computes `material` (BR6) and `content_hash` (SHA-256 of the title and the body).
+5. Computes `material` (BR6) and `content_hash` (the lower-case hex SHA-256 of the title, one NUL byte, and the body).
 6. Sets `IN_REVIEW`, increments `submit_round`, copies the steps for the round, and writes the activity log.
 7. Inserts the notification job with `InsertTx` (J02).
 
@@ -85,10 +85,24 @@ Body: `version_id`, `content_hash`. The body has no employee id; an unknown fiel
 | 403 | `ACT_AS_BLOCKED` | An act-as session acknowledges. |
 | 409 | `NOT_DRAFT` | The version is not a draft. |
 | 409 | `ALREADY_SUBMITTED` | A submitted version cannot be deleted. |
-| 409 | `STEP_NOT_CURRENT` | The step is not the current step, or the version is not in review. |
+| 409 | `STEP_NOT_CURRENT` | The step is not the current step, or the version is not in review. A holder of the key of a step that already closed also gets it (the loser of a parallel decision). |
 | 409 | `VERSION_NOT_CURRENT` | The version or hash differs from the current required version. |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |
 | 422 | `WORKFLOW_STEP_NO_APPROVER` | A step has no active holder (BR5). |
+| 422 | `NO_APPROVAL_FLOW` | No workflow version of `privacy_notice.publication` applies today, or it has no step. The code holds no default flow (D01). |
+
+## Build decisions
+
+These rules came up while the services were built. The README and the plan did not fix them.
+
+- The author never counts as a holder of a step. The submit check, the notification, and the `waiting_me` count leave the author out.
+- Every submit round sets `workflow_version_id` again, so a round follows the workflow version of its own submit.
+- A rejected draft keeps its number and its hash. The next submit sets the hash again and starts a new round at step 1.
+- `GET /versions` rows: `current_step` is the first waiting step of the current round (in review only). `ack_count` counts the acknowledgements of the version. `audience_count` is set for a published version only.
+- The audience of a published version is the ACTIVE employees of its companies. When it lists employee types, an employee counts only when the effective assignment of today has one of them (the rule of BR9). `not_acknowledged_count` is the audience members with no acknowledgement of this version.
+- `counts.waiting_me` counts the versions of the access scope whose current step the account may decide, whatever the other filters. A step key, or the escalation key after `due_at`, qualifies. The author never qualifies.
+- `can_decide` is true only for a version in review, for a non-author account that holds the key of the current step (or its escalation key after `due_at`).
+- The job args and the job kinds (`privacy_notice_publish_notify`, `privacy_notice_step_escalation`) sit in `modules/privacynotice`. T28 adds the workers.
 
 ## Reader for other modules
 
