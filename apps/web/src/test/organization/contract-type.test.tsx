@@ -18,13 +18,15 @@ const mocks = vi.hoisted(() => ({
     createContractType: vi.fn(),
     updateContractType: vi.fn(),
     deleteContractType: vi.fn(),
+    usePageTitle: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    // The rest props carry the role and handlers that a Radix `asChild` parent injects.
+    Link: ({ to, children, ...rest }: { to: string; children: ReactNode }) => createElement("a", { ...rest, href: to }, children),
 }));
-vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: mocks.usePageTitle }));
 vi.mock("@/features/organization/organization.service", () => ({
     contractTypes: mocks.contractTypes,
     createContractType: mocks.createContractType,
@@ -89,12 +91,23 @@ afterEach(() => {
 });
 
 describe("list (AC22)", () => {
-    it("has one h1, one primary action, and the rows with name first (DS-F02, DS-G02)", async () => {
+    it("has the group title as the one h1, one primary action, and the rows with name first (DS-F02, DS-G02)", async () => {
         renderList();
         expect(await screen.findByText("PKWT 12 bulan")).toBeTruthy();
-        expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Jenis Kontrak"]);
+        expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Kontrak & Status"]);
+        expect(mocks.usePageTitle).toHaveBeenLastCalledWith("Kontrak & Status");
         expect(screen.getByRole("button", { name: /Tambah Jenis Kontrak/ }).className).toContain("bg-primary");
         expect(screen.getAllByRole("columnheader")[0]!.textContent).toMatch(/Nama/);
+    });
+
+    it("is the first tab of Kontrak & Status, and has no link to Pengaturan (AC55)", async () => {
+        renderList();
+        await screen.findByText("PKWT 12 bulan");
+        expect(screen.getAllByRole("tab").map((tab) => [tab.textContent, tab.getAttribute("href"), tab.getAttribute("aria-selected")])).toEqual([
+            ["Jenis Kontrak", "/master-data/contract-types", "true"],
+            ["Alasan Perubahan Status", "/master-data/status-change-reasons", "false"],
+        ]);
+        expect(screen.queryByRole("link", { name: /Pengaturan/ })).toBeNull();
     });
 
     it("shows category, default months, and status; an inactive type stays in the list", async () => {

@@ -1,8 +1,13 @@
 import {
+  CalendarClock,
+  CalendarDays,
+  CalendarSync,
   Contact,
+  Database,
   FileClock,
   Home,
   History,
+  ScrollText,
   Users,
   ShieldCheck,
   SlidersHorizontal,
@@ -10,6 +15,7 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
+import { MASTER_DATA_GROUPS } from "@/features/settings/master-data/master-data.groups";
 
 /** Opens /settings (Struktur Organisasi). Same keys as BE READ_ANY (spec §8). */
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [...RBAC_READ_PERMISSIONS];
@@ -27,6 +33,8 @@ export type SidebarItemConfig = {
   badgeSearch?: Record<string, string>;
   /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
   match?: string[];
+  /** Path prefixes that belong to a sibling item: the leaf is not active on them, even when `url` is their prefix. */
+  exclude?: string[];
   /**
    * Required when `url` redirects to another path (L060): the item is also active on
    * `path` when `search` accepts the URL search. `sidebar.redirect-active.test.ts` checks it.
@@ -65,6 +73,26 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
     ],
   },
+  // Three items, one guard each (calendar/ui.md → Decisions → Menu). All read the same key as their route.
+  {
+    label: "Kalender",
+    items: [
+      {
+        title: "Kalender",
+        url: "/calendar",
+        icon: CalendarDays,
+        perm: PERMISSIONS.calendar.read,
+        // `/calendar` is a path prefix of the two sibling items below.
+        exclude: ["/calendar/changes", "/calendar/source"],
+      },
+      { title: "Perubahan Kalender", url: "/calendar/changes", icon: CalendarClock, perm: PERMISSIONS.calendar.read },
+      { title: "Sumber Hari Libur", url: "/calendar/source", icon: CalendarSync, perm: PERMISSIONS.calendar.read },
+    ],
+  },
+  {
+    label: "Privasi",
+    items: [{ title: "Pemberitahuan Privasi", url: "/privacy-notice", icon: ScrollText, perm: PERMISSIONS.privacyNotice.read }],
+  },
   {
     label: "Administrasi",
     items: [
@@ -82,11 +110,23 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: SYSTEM_ADMIN_PERMS,
       },
       {
+        title: "Data Master",
+        icon: Database,
+        perm: PERMISSIONS.masterData.manage,
+        // One submenu per group (BR39). It opens the first tab; the other tabs keep it active.
+        items: MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
+          title,
+          url: first.to,
+          match: rest.map((tab) => tab.to),
+          keywords: [first, ...rest].map((tab) => tab.label),
+        })),
+      },
+      {
         title: "Pengaturan",
         url: "/system-settings",
         keywords: ["pengaturan", "system"],
         icon: SlidersHorizontal,
-        perm: [PERMISSIONS.settings.read, PERMISSIONS.masterData.manage],
+        perm: PERMISSIONS.settings.read,
       },
       {
         title: "Log Aktivitas",
@@ -112,6 +152,7 @@ export function isActiveOnTarget(item: SidebarItemConfig, pathname: string, sear
 export function isSidebarLeafActive(item: SidebarItemConfig, pathname: string, search: unknown): boolean {
   if (!item.url) return false;
   if (isActiveOnTarget(item, pathname, search)) return true;
+  if (item.exclude?.some((e) => isPathActive(pathname, e))) return false;
   return isPathActive(pathname, item.url) || (item.match?.some((m) => isPathActive(pathname, m)) ?? false);
 }
 

@@ -7,6 +7,7 @@ import { MenuSearch } from "@/components/layout/menu-search";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { PERMISSIONS } from "@/shared/permissions";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 Element.prototype.scrollIntoView ??= () => {};
@@ -233,6 +234,24 @@ describe("menu search dialog", () => {
         expect(mocks.navigate).not.toHaveBeenCalled();
         fireEvent.keyDown(input, { key: "Enter", keyCode: 13 });
         expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/settings", search: undefined });
+    });
+
+    it("finds Penempatan through the list name \"mode kerja\" (AC59)", async () => {
+        state.permissions = [PERMISSIONS.masterData.manage];
+        render(<SearchFixture />);
+        const { input } = await openSearch();
+        search(input, "mode kerja");
+        await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
+        fireEvent.click(screen.getByRole("option", { name: "Penempatan Administrasi › Data Master" }));
+        expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith({ to: "/master-data/assignment-types", search: undefined });
+    });
+
+    it("does not find a Data Master list without master-data:manage (BR38)", async () => {
+        state.permissions = [PERMISSIONS.settings.read];
+        render(<SearchFixture />);
+        const { input } = await openSearch();
+        search(input, "mode kerja");
+        await waitFor(() => expect(screen.queryAllByRole("option")).toHaveLength(0));
     });
 
     it("does not navigate for unmatched text and clears the query on reopening", async () => {

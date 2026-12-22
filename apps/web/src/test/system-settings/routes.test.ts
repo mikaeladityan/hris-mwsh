@@ -15,7 +15,7 @@ import { Route as WorkflowDetailRoute } from "@/app/(application)/system-setting
 import { Route as WorkflowVersionNewRoute } from "@/app/(application)/system-settings/workflows/$key/versions/new";
 import { Route as TemplatesRoute } from "@/app/(application)/system-settings/templates/index";
 import { Route as TemplateDetailRoute } from "@/app/(application)/system-settings/templates/$key/index";
-import { Route as MasterDataRoute } from "@/app/(application)/system-settings/master-data/$list";
+import { Route as MasterDataRoute } from "@/app/(application)/master-data/$list";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { firstApprovalTab, firstAllowedSettingsTab } from "@/features/settings/settings-access";
@@ -67,16 +67,14 @@ const manageRoutes: [string, Guarded][] = [
 ];
 
 describe("Pengaturan shell guard (FS01)", () => {
-    it.each([
-        ["settings:read", [READ]],
-        ["master-data:manage", [MASTER]],
-    ])("lets %s in", (_, permissions) => {
-        expect(redirectOf(ShellRoute, context(user(permissions)))).toBeUndefined();
+    it("lets settings:read in", () => {
+        expect(redirectOf(ShellRoute, context(user([READ])))).toBeUndefined();
     });
 
     it.each([
         ["a user reader", [PERMISSIONS.user.read]],
         ["a manager without read", [MANAGE]],
+        ["a master data manager without settings:read (BR38)", [MASTER]],
         ["a user without keys", []],
     ])("redirects %s away", (_, permissions) => {
         expect(redirectOf(ShellRoute, context(user(permissions)))).toBe("/");
@@ -103,8 +101,8 @@ describe("child route guards (FS01)", () => {
         expect(redirectOf(route, context(user([READ])))).toBe("/");
     });
 
-    it("master data needs master-data:manage and a known list", () => {
-        for (const list of ["companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons"]) {
+    it("master data needs master-data:manage and a known list (AC53, AC57)", () => {
+        for (const list of ["companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons", "day-types", "privacy-change-categories"]) {
             expect(redirectOf(MasterDataRoute, context(user([MASTER]), { list }))).toBeUndefined();
         }
         expect(redirectOf(MasterDataRoute, context(user([READ]), { list: "companies" }))).toBe("/");
@@ -120,15 +118,18 @@ describe("child route guards (FS01)", () => {
 describe("index redirect", () => {
     it.each([
         ["settings:read", [READ], "/system-settings/parameters"],
-        ["master-data:manage only", [MASTER], "/system-settings/master-data/companies"],
         ["both keys", [READ, MASTER], "/system-settings/parameters"],
     ])("sends %s to the first allowed tab", (_, permissions, target) => {
         expect(redirectOf(IndexRoute, context(user(permissions)))).toBe(target);
         expect(firstAllowedSettingsTab(storeOf(user(permissions)))).toBe(target);
     });
 
-    it("sends an account without a key to the dashboard", () => {
-        expect(redirectOf(IndexRoute, context(user([])))).toBe("/");
+    it.each([
+        ["an account without a key", []],
+        ["master-data:manage only", [MASTER]],
+    ])("sends %s to the dashboard", (_, permissions) => {
+        expect(redirectOf(IndexRoute, context(user(permissions)))).toBe("/");
+        expect(firstAllowedSettingsTab(storeOf(user(permissions)))).toBeNull();
     });
 
     it("does not redirect before the user is loaded", () => {

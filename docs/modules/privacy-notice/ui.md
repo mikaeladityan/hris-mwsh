@@ -8,7 +8,7 @@ The HR and reviewer screens are in the backoffice shell. The employee page `Pemb
 
 | Screen | Task (who, what, how often) | Floorplan | Create or edit | Primary action | Rule |
 |---|---|---|---|---|---|
-| Aviso Privasi `/privacy-notice` | HR and reviewers find a version and its status; weekly | List report, paged, page size 20 (user, design round 1) with tabs Semua and Menunggu Saya | – | + Buat Versi | DS-F02 |
+| Pemberitahuan Privasi `/privacy-notice` | HR and reviewers find a version and its status; weekly | List report, paged, page size 20 (user, design round 1) with tabs Semua and Menunggu Saya | – | + Buat Versi | DS-F02 |
 | Versi baru `/privacy-notice/new` | HR writes a new draft; a few times a year | Object page, create mode | Page: title, long body, audience; too large for a panel | Simpan (footer) | DS-F03, DS-F04 |
 | Detail versi `/privacy-notice/$id` | HR edits a draft and submits it; a reviewer reads and decides; anyone reads the history and the acknowledgement count | Object page. Draft: edit mode. Other statuses: display with a decision footer | Page | Ajukan (draft); Setujui (reviewer) | DS-F03, DS-B03 |
 | Pemberitahuan Privasi `/me/privacy-notice` (employee shell, mobile only) | An employee reads the required version on a phone and acknowledges it; once per material version | Single-column page, display, one action; the primary button sits in a sticky bottom bar; no table, no side panel | – | Saya Sudah Membaca dan Memahami | DS-F03 (mobile) |
@@ -24,12 +24,14 @@ Recommendations and reasons:
 | Acknowledge | One button after the full text, with a confirm-free action | A single clear action; the server records the version and the hash (BR13) |
 | Publishing | The last approval publishes; no separate publish button | BR7: one atomic step |
 | Review decision | A pair Setujui and Tolak in the footer; Tolak opens a dialog with a required reason | DS-B03 and BR4 |
+| Name of the module in the UI (2026-12-23, orchestrator decision) | "Pemberitahuan Privasi" for the sidebar item, the list title, the permission group, and all UI text. The word "Aviso" is not used | "Aviso" is not Indonesian; the UI uses plain business words (DS-W). The sidebar item sits in the group "Privasi" |
+| Tab "Menunggu Saya" | Shown only to a holder of `privacy-notice:review:security`, `privacy-notice:review:legal`, or `privacy-notice:approve`. A `scope=waiting_me` URL without such a key shows "Semua" and requests `all` | Elements row "Tab Menunggu Saya"; the tab is the worklist of a reviewer |
 
 ## Screen flow
 
 ```mermaid
 flowchart LR
-  side(["Sidebar: Aviso Privasi"]) --> list["/privacy-notice"]
+  side(["Sidebar: Pemberitahuan Privasi"]) --> list["/privacy-notice"]
   list -->|"+ Buat Versi"| form["/privacy-notice/new"]
   list -->|"row"| detail["/privacy-notice/$id"]
   form -->|"Simpan"| detail
@@ -41,7 +43,7 @@ flowchart LR
   me -->|"Acknowledge"| done["Success state"]
 ```
 
-Entry points. HR: the sidebar item "Aviso Privasi". A reviewer: the notification of a version in review opens `/privacy-notice/$id`. An employee: the publish notification or the banner of the employee shell opens `/me/privacy-notice`. Navigation entry: the item "Pemberitahuan Privasi" in the bottom navigation or the menu of the employee shell (the shell pipeline owns the navigation; the employee pages are Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya).
+Entry points. HR: the sidebar item "Pemberitahuan Privasi" (group "Privasi"). A reviewer: the notification of a version in review opens `/privacy-notice/$id`. An employee: the publish notification or the banner of the employee shell opens `/me/privacy-notice`. Navigation entry: the item "Pemberitahuan Privasi" in the bottom navigation or the menu of the employee shell (the shell pipeline owns the navigation; the employee pages are Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya).
 
 ## Screens
 
@@ -59,7 +61,7 @@ Entry points. HR: the sidebar item "Aviso Privasi". A reviewer: the notification
 Floorplan: list report, paged. Tabs: "Semua" and "Menunggu Saya" (with a count).
 
 ```wireframe
-Sidebar @sidebar | Aviso Privasi | + Buat Versi @primary
+Sidebar @sidebar | Pemberitahuan Privasi | + Buat Versi @primary
 Tab: Semua | Menunggu Saya (1)
 Cari judul | Status | Perusahaan
 Table: Versi | Judul | Status | Material | Perusahaan | Langkah | Dipublikasikan | Pengakuan @table
@@ -99,7 +101,7 @@ The body field shows a character counter. A guard asks "Buang perubahan?" before
 Floorplan: object page, display. Header: the title, the version number, and the status badge. Key facts (5): Perusahaan, Material, Penulis, Diajukan, Dipublikasikan. Sections: Isi, Alur Peninjauan, Riwayat, Pengakuan.
 
 ```wireframe
-Sidebar @sidebar | Versi 4 — Aviso Privasi | Dalam Peninjauan | Lainnya ▾
+Sidebar @sidebar | Versi 4 — Kebijakan Privasi 2027 | Dalam Peninjauan | Lainnya ▾
 Perusahaan | Material | Penulis | Diajukan | Dipublikasikan
 Isi (teks biasa)
 Langkah: # | Peninjau | Status | Batas Waktu | Keputusan @table
@@ -117,7 +119,7 @@ Tolak | Setujui @primary
 | Button Setujui (primary, success) | – | → Approve dialog | the key of the current step; hidden for the author | AC2, AC4, AC10 |
 | Button Tolak | – | → Reject dialog | same | AC3 |
 | Header menu "Ubah" | – | → draft edit | `privacy-notice:manage`; status DRAFT | AC1 |
-| Header menu "Hapus Draf" | – | `DELETE /api/app/privacy-notice/versions/{id}`; confirm dialog; 409 when it was submitted | `privacy-notice:manage`; never submitted | AC1 |
+| Header menu "Hapus Draf" | – | `DELETE /api/app/privacy-notice/versions/{id}`; confirm dialog; 409 `ALREADY_SUBMITTED` when it was submitted shows an `Alert` inside the dialog, which stays open (same channel as the decision dialogs) | `privacy-notice:manage`; never submitted | AC1 |
 | Alert "Menunggu keputusan <langkah>" | – | while IN_REVIEW | – | – |
 
 ### Dialogs
@@ -144,13 +146,13 @@ Bottom navigation @muted
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Content | `applicable`, `required`, `compliant`, `required_version_id`, `version` (`id`, `version_no`, `title`, `body`, `published_at`, `content_hash`; the latest published version), `acknowledged_at` | `GET /api/app/me/privacy-notice` | active account; own employee | AC12, AC13, AC21 |
-| Button "Saya Sudah Membaca dan Memahami" (primary), shown only when `required` is true and `compliant` is false | `version_id`, `content_hash` | `POST /api/app/me/privacy-notice/acknowledgements`; 201 first, 200 repeat; 409 `VERSION_NOT_CURRENT` reloads the page with an `Alert` "Aviso diperbarui. Baca versi terbaru."; 403 in act-as; 404 without an employee | active account; own employee | AC18 to AC23 |
+| Button "Saya Sudah Membaca dan Memahami" (primary), shown only when `required` is true and `compliant` is false | `version_id`, `content_hash` | `POST /api/app/me/privacy-notice/acknowledgements`; 201 first, 200 repeat; 409 `VERSION_NOT_CURRENT` reloads the page with an `Alert` "Pemberitahuan diperbarui. Baca versi terbaru."; 403 in act-as; 404 without an employee | active account; own employee | AC18 to AC23 |
 
-States: an account with no employee (`applicable` false) sees "Akun ini tidak terhubung ke karyawan." and no button. An employee with nothing required sees "Tidak ada aviso baru yang perlu Anda baca." and, when a version is published, its text in read-only form. An employee who acknowledged the current version (`acknowledged_at` is set) sees the page title, "Aviso versi <nomor> sudah Anda akui pada <tanggal>.", the read-only text, and no button. The grace period (BR11): while the business date is inside [published date, published date + D), the reader answers `required` true and `compliant` true, because the older acknowledgement still counts. The employee shell banner and the button follow `compliant`, so during grace the banner and the button are hidden (they show only when `compliant` is false). The page shows a softer reminder instead: the read-only text and an `Alert` (not the banner) "Aviso versi <nomor> mulai wajib diakui pada <tanggal>." The date is the published date plus D days, the first date with `compliant` false. When that date comes, `compliant` turns false, the banner shows on every employee page, and the button shows on this page. With D = 0 the grace is empty, so no reminder state exists. After success the page shows "Terima kasih. Pengakuan Anda tercatat pada <tanggal>." with no button.
+States: an account with no employee (`applicable` false) sees "Akun ini tidak terhubung ke karyawan." and no button. An employee with nothing required sees "Tidak ada pemberitahuan baru yang perlu Anda baca." and, when a version is published, its text in read-only form. An employee who acknowledged the current version (`acknowledged_at` is set) sees the page title, "Pemberitahuan versi <nomor> sudah Anda akui pada <tanggal>.", the read-only text, and no button. The grace period (BR11): while the business date is inside [published date, published date + D), the reader answers `required` true and `compliant` true, because the older acknowledgement still counts. The employee shell banner and the button follow `compliant`, so during grace the banner and the button are hidden (they show only when `compliant` is false). The page shows a softer reminder instead: the read-only text and an `Alert` (not the banner) "Pemberitahuan versi <nomor> mulai wajib diakui pada <tanggal>." The date is the published date plus D days, the first date with `compliant` false. When that date comes, `compliant` turns false, the banner shows on every employee page, and the button shows on this page. With D = 0 the grace is empty, so no reminder state exists. After success the page shows "Terima kasih. Pengakuan Anda tercatat pada <tanggal>." with no button.
 
 ### Employee shell banner
 
-The acknowledgement is a banner in the employee shell, not a blocking screen. Reason: the emergency attendance path must stay reachable (README Problem and impact), and the module only reports the status; attendance enforces it (BR15). An `Alert` at the top of the content of every employee page shows "Ada aviso privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. A dismiss action does not exist: the banner stays until the employee acknowledges. The banner is the one-line form; its link opens the full page. A backoffice user who is also an employee sees the page in the employee shell through the link or the shell switch that the shell pipeline defines.
+The acknowledgement is a banner in the employee shell, not a blocking screen. Reason: the emergency attendance path must stay reachable (README Problem and impact), and the module only reports the status; attendance enforces it (BR15). An `Alert` at the top of the content of every employee page shows "Ada pemberitahuan privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. A dismiss action does not exist: the banner stays until the employee acknowledges. The banner is the one-line form; its link opens the full page. A backoffice user who is also an employee sees the page in the employee shell through the link or the shell switch that the shell pipeline defines.
 
 ## Permission matrix
 
@@ -192,6 +194,6 @@ Every reviewer key depends on `privacy-notice:read`. The author of a version nev
 
 | Screen | Loading | Empty | Error |
 |---|---|---|---|
-| `/privacy-notice` | skeleton rows | "Belum ada versi aviso." and "+ Buat Versi" for an author | inline retry |
+| `/privacy-notice` | skeleton rows | "Belum ada versi pemberitahuan privasi." and "+ Buat Versi" for an author | inline retry |
 | `/privacy-notice/$id` | skeleton page | – | "Versi tidak ditemukan." (404 for an out-of-scope id) |
 | `/me/privacy-notice` | skeleton page | see the states above | inline retry |

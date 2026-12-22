@@ -6,9 +6,9 @@ import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 type Store = typeof jotaiStore;
 
 /** Opens the Settings shell: any tab read key (`ui.md` → Screens). UX only; the API `RequirePerm` decides. */
-export const SETTINGS_ENTRY_PERMS: PermissionKey[] = [PERMISSIONS.settings.read, PERMISSIONS.masterData.manage];
+export const SETTINGS_ENTRY_PERMS: PermissionKey[] = [PERMISSIONS.settings.read];
 
-export type SettingsTabKey = "parameters" | "approvals" | "workflows" | "templates" | "master-data";
+export type SettingsTabKey = "parameters" | "approvals" | "workflows" | "templates";
 
 export interface SettingsTab {
     key: SettingsTabKey;
@@ -24,10 +24,9 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
     { key: "approvals", title: "Persetujuan", to: "/system-settings/approvals", perm: PERMISSIONS.settings.read },
     { key: "workflows", title: "Workflow", to: "/system-settings/workflows", perm: PERMISSIONS.settings.read },
     { key: "templates", title: "Template", to: "/system-settings/templates", perm: PERMISSIONS.settings.read },
-    { key: "master-data", title: "Data Master", to: "/system-settings/master-data/companies", perm: PERMISSIONS.masterData.manage },
 ];
 
-/** The `$list` values of `/system-settings/master-data/$list`. */
+/** The `$list` values of `/master-data/$list`. */
 export const MASTER_DATA_LISTS = [
     "companies",
     "locations",
@@ -36,6 +35,8 @@ export const MASTER_DATA_LISTS = [
     "work-arrangements",
     "assignment-types",
     "status-change-reasons",
+    "day-types",
+    "privacy-change-categories",
 ] as const;
 export type MasterDataList = (typeof MASTER_DATA_LISTS)[number];
 /** The lists that are reference list kinds (BR30): they share one view, one panel, and one form. */

@@ -42,6 +42,12 @@ const hooks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    // The rest props carry the role and handlers that a Radix `asChild` parent injects.
+    Link: ({ children, to, ...rest }: { children: React.ReactNode; to: string }) => (
+        <a href={to} {...rest}>
+            {children}
+        </a>
+    ),
     useBlocker: (options: { shouldBlockFn?: () => boolean }) => ({
         status: hooks.leaving && options.shouldBlockFn?.() ? "blocked" : "idle",
         proceed: hooks.proceed,
@@ -104,7 +110,8 @@ const ADMIN = [PERMISSIONS.masterData.manage];
 const GROUP_ADMIN = [PERMISSIONS.masterData.manage, PERMISSIONS.company.accessAll];
 
 const onSearchChange = vi.fn();
-const onListChange = vi.fn();
+/** "+ Tambah <Objek>" beside the title. The empty state has its own "+ Tambah". */
+const HEADER_CREATE = /^\+ Tambah ./;
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
@@ -115,7 +122,7 @@ function renderList(list: MasterDataListKey, permissions: string[], search: { ac
     const tree = () => (
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={store}>
-                <MasterDataList list={list} search={{ active: true, ...search }} onSearchChange={onSearchChange} onListChange={onListChange} />
+                <MasterDataList list={list} search={{ active: true, ...search }} onSearchChange={onSearchChange} />
             </JotaiProvider>
         </QueryClientProvider>
     );
@@ -191,26 +198,23 @@ describe("Master data list: one list per $list", () => {
         ["work-arrangements", "work_arrangement", "Mode Kerja"],
         ["assignment-types", "assignment_type", "Tipe Penempatan"],
         ["status-change-reasons", "status_change_reason", "Alasan Perubahan Status"],
+        ["day-types", "day_type", "Jenis Hari"],
+        ["privacy-change-categories", "privacy_change_category", "Kategori Perubahan Privasi"],
     ] as const)("reads the kind %s through %s and writes it in the add panel", (list, kind, object) => {
         renderList(list, ADMIN);
 
         expect(screen.getByText("PKWT")).toBeTruthy();
         expect(hooks.useReferenceItemList.mock.calls.at(-1)?.[0]).toBe(kind);
         expect(hooks.useCompanyList).not.toHaveBeenCalled();
-        fireEvent.click(screen.getAllByRole("button", { name: "+ Tambah" })[0]!);
+        fireEvent.click(screen.getByRole("button", { name: `+ Tambah ${object}` }));
         expect(screen.getByRole("dialog", { name: `Tambah ${object}` })).toBeTruthy();
     });
 
-    it("switches the list from the Daftar select", () => {
-        renderList("companies", ADMIN);
+    it("names the object of the open list on the header action, and has no list select", () => {
+        renderList("location-types", ADMIN);
 
-        fireEvent.click(screen.getByRole("combobox", { name: "Daftar" }));
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-            "Perusahaan", "Lokasi", "Tipe Lokasi", "Tipe Karyawan", "Mode Kerja", "Tipe Penempatan", "Alasan Perubahan Status",
-        ]);
-        fireEvent.click(screen.getByRole("option", { name: "Lokasi" }));
-
-        expect(onListChange).toHaveBeenCalledWith("locations");
+        expect(screen.getByRole("button", { name: "+ Tambah Tipe Lokasi" })).toBeTruthy();
+        expect(screen.queryByRole("combobox", { name: "Daftar" })).toBeNull();
     });
 
     it("shows the empty state with + Tambah, and the reset state with a filter", () => {
@@ -253,7 +257,7 @@ describe("Master data list: empty and loading states (ui.md States)", () => {
 
         expect(screen.getByText("Belum ada Perusahaan")).toBeTruthy();
         expect(within(emptyRegion("Belum ada Perusahaan")).queryByRole("button")).toBeNull();
-        expect(screen.queryByRole("button", { name: "+ Tambah" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^\+ Tambah/ })).toBeNull();
     });
 
     it("shows the table skeleton while the list loads", () => {
@@ -269,18 +273,18 @@ describe("Master data list: + Tambah (AC33)", () => {
     it("hides + Tambah on companies without company:access:all", () => {
         renderList("companies", ADMIN);
 
-        expect(screen.queryByRole("button", { name: "+ Tambah" })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^\+ Tambah/ })).toBeNull();
     });
 
     it("shows + Tambah on companies with company:access:all", () => {
         renderList("companies", GROUP_ADMIN);
 
-        expect(screen.getByRole("button", { name: "+ Tambah" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: HEADER_CREATE })).toBeTruthy();
     });
 
     it("shows + Tambah on locations and reference lists with master-data:manage only", () => {
         renderList("locations", ADMIN);
-        expect(screen.getByRole("button", { name: "+ Tambah" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: HEADER_CREATE })).toBeTruthy();
     });
 
     it("hides Hapus of a company without company:access:all, and keeps Nonaktifkan", () => {
@@ -294,7 +298,7 @@ describe("Master data list: + Tambah (AC33)", () => {
 });
 
 describe("Master data panel: reference list item (AC36)", () => {
-    const openCreate = () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+    const openCreate = () => fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
 
     it("sends the item with the kind and closes on success", async () => {
         service.createItem().mockResolvedValue(item());
@@ -377,7 +381,7 @@ describe("Master data panel: uncertain outcome (DS-M07)", () => {
     it("offers Periksa Data after a lost answer; it reads the data and keeps the attempt (security review F3)", async () => {
         service.createCompany().mockRejectedValueOnce(LOST());
         const { store } = renderList("companies", GROUP_ADMIN);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
 
         fill(/Kode/, "C09");
         fill(/Nama/, "Perusahaan Baru");
@@ -395,7 +399,7 @@ const FORMS = [
     {
         name: "company create",
         render: () => renderList("companies", GROUP_ADMIN),
-        open: () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" })),
+        open: () => fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE })),
         fillIn: () => { fill(/Kode/, "C09"); fill(/Nama/, "Perusahaan Baru"); },
         submit: "Tambah",
         write: service.createCompany,
@@ -417,7 +421,7 @@ const FORMS = [
     {
         name: "reference item create",
         render: () => renderList("employee-types", ADMIN),
-        open: () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" })),
+        open: () => fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE })),
         fillIn: () => { fill(/Kode/, "PKWT"); fill(/Nama/, "Kontrak"); },
         submit: "Tambah",
         write: service.createItem,
@@ -511,7 +515,7 @@ describe.each(FORMS)("Master data panel: $name while the outcome is uncertain (D
 describe("Master data panel: a changed form keeps Buang when the outcome is not uncertain (DS-O05)", () => {
     it("asks Buang for Batal and for a blocked leave", async () => {
         const { leave } = renderList("companies", GROUP_ADMIN);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
         fill(/Kode/, "C09");
 
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
@@ -537,7 +541,7 @@ describe("Master data panel: another panel holds an uncertain attempt (FS12, one
         fireEvent.click(within(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
 
         expect(await screen.findByText("Perubahan lain belum pasti")).toBeTruthy();
         expect(textbox(/Kode/).matches(":disabled")).toBe(true);
@@ -548,7 +552,7 @@ describe("Master data panel: another panel holds an uncertain attempt (FS12, one
 describe("Master data panel: location (AC35)", () => {
     it("requires a time zone", async () => {
         renderList("locations", ADMIN);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
 
         fill(/Kode/, "KANTOR-2");
         fill(/Nama/, "Kantor Cabang");
@@ -560,7 +564,7 @@ describe("Master data panel: location (AC35)", () => {
 
     it("offers the Indonesian zones first", () => {
         renderList("locations", ADMIN);
-        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fireEvent.click(screen.getByRole("button", { name: HEADER_CREATE }));
 
         fireEvent.click(screen.getByRole("combobox", { name: /Zona Waktu/ }));
         const options = screen.getAllByRole("option").map((option) => option.textContent ?? "");
