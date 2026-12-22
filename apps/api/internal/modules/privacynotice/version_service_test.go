@@ -94,6 +94,10 @@ func newEnv(t *testing.T) *env {
 
 	mustExec(t, pool, `INSERT INTO workflow_processes (key, name, approver_permissions, updated_at)
 		VALUES ('privacy_notice.publication', 'Publikasi aviso privasi', '{privacy-notice:approve}', now()) ON CONFLICT (key) DO NOTHING`)
+	// The versions of one process may not overlap (workflow_versions_no_overlap), and the catalog sync seeded one that
+	// starts on the day of the sync. The test owns the process in its clone: it removes them all (no version row
+	// refers to one after the truncate above) and adds its own.
+	mustExec(t, pool, `DELETE FROM workflow_versions WHERE process_key = 'privacy_notice.publication'`)
 	e.workflow = queryString(t, pool, `INSERT INTO workflow_versions (process_key, effective_from, updated_at)
 		VALUES ('privacy_notice.publication', '2026-01-01', now()) RETURNING id`)
 

@@ -18,13 +18,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Error codes of api.md → Error codes that this file raises.
@@ -52,11 +55,60 @@ type Service struct {
 	pool     *pgxpool.Pool
 	log      *slog.Logger
 	activity *activity.Writer
+	// now is the clock and zone the business zone (BUSINESS_TIME_ZONE); a test fixes the clock (WithClock).
+	now  func() time.Time
+	zone *time.Location
+	// settings reads the Settings parameters; jobs inserts River jobs with InsertTx (nil: no job); pusher adds a push
+	// job to each notification (nil: the rows only).
+	settings *settings.Reader
+	jobs     *river.Client[pgx.Tx]
+	pusher   *notify.Pusher
 }
 
-// NewService returns the Service on the pool.
+// defaultBusinessZone is the zone of platform/config when the variable is not set.
+const defaultBusinessZone = "Asia/Jakarta"
+
+// NewService returns the Service on the pool with the real clock, the default business zone, a Settings reader of its
+// own, and no job client or pusher. WithClock, WithSettings, WithJobs, and WithPusher change them.
 func NewService(pool *pgxpool.Pool, log *slog.Logger) *Service {
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log)}
+	s := &Service{pool: pool, log: log, activity: activity.New(pool, log), now: time.Now, settings: settings.NewReader()}
+	return s.WithClock(time.Now, defaultBusinessZone)
+}
+
+// WithClock sets the clock and the IANA name of the business zone. An unknown zone falls back to UTC.
+func (s *Service) WithClock(now func() time.Time, zoneName string) *Service {
+	s.now = now
+	zone, err := time.LoadLocation(zoneName)
+	if err != nil {
+		zone = time.UTC
+	}
+	s.zone = zone
+	return s
+}
+
+// WithSettings sets the Settings reader. The process shares one reader for its cache.
+func (s *Service) WithSettings(r *settings.Reader) *Service {
+	s.settings = r
+	return s
+}
+
+// WithJobs sets the River client that inserts the jobs of a submit and a decision in the transaction of the
+// change (J02). A nil client inserts none.
+func (s *Service) WithJobs(c *river.Client[pgx.Tx]) *Service {
+	s.jobs = c
+	return s
+}
+
+// WithPusher sets the pusher that adds a push job to each notification. A nil pusher writes the rows only.
+func (s *Service) WithPusher(p *notify.Pusher) *Service {
+	s.pusher = p
+	return s
+}
+
+// businessToday is the business date in the business zone, as a UTC midnight.
+func (s *Service) businessToday() time.Time {
+	y, m, d := s.now().In(s.zone).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Ref names a row of a reference: a company, an employee type, or a change category. Code is set for a category only.

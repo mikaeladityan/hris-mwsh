@@ -114,3 +114,83 @@ FROM privacy_notice_version_categories c
 JOIN reference_list_items i ON i.kind = c.category_kind AND i.id = c.category_id
 WHERE c.version_id = ANY(@version_ids::text[])
 ORDER BY c.version_id ASC, i.name ASC, c.category_id ASC;
+
+-- Submit (T24) --------------------------------------------------------------------------------------------
+
+-- name: TakeCounterLock :exec
+-- Transaction-scoped advisory lock of the version counter (namespace 7_308_003 of the registry; the second key is 0).
+-- The first submit of a version takes it before it reads the counter (BR1).
+SELECT pg_advisory_xact_lock(@namespace::int, 0);
+
+-- name: NextVersionNumber :one
+-- Atomic increment of the one counter row (D08). The row comes from 00017. The lock above orders the submits.
+UPDATE privacy_notice_counter SET last_no = last_no + 1 WHERE singleton RETURNING last_no;
+
+-- name: TakeRequestLock :exec
+-- Serializes two submits of one account and one idempotency key until the transaction ends (namespace 7_308_004).
+SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@request_key::text));
+
+-- name: LockRequestAccount :exec
+-- A key share lock on the account row before the insert into privacy_notice_requests, whose foreign key needs
+-- the same lock. It keeps the order account row, request lock, request row, as Settings does (D14).
+SELECT id FROM accounts WHERE id = @account_id FOR KEY SHARE;
+
+-- name: GetRequest :one
+SELECT account_id, idempotency_key, request_hash, version_id FROM privacy_notice_requests
+WHERE account_id = @account_id AND idempotency_key = @idempotency_key;
+
+-- name: InsertRequest :exec
+INSERT INTO privacy_notice_requests (account_id, idempotency_key, request_hash, version_id)
+VALUES (@account_id, @idempotency_key, @request_hash, @version_id);
+
+-- name: HasPublishedVersionForCompanies :one
+-- BR6: true when a published version other than `version_id` has at least one of the companies in its audience.
+SELECT EXISTS (
+    SELECT 1
+    FROM privacy_notice_versions v
+    JOIN privacy_notice_version_companies c ON c.version_id = v.id
+    WHERE v.status = 'PUBLISHED' AND v.id <> @version_id::text AND c.company_id = ANY(@company_ids::text[])
+);
+
+-- name: SubmitDraftVersion :one
+-- The conditional update of a submit (D12, BR2): only a DRAFT moves to IN_REVIEW. The number is set at the first
+-- submit only (a draft that came back from a reject keeps it). The row stays locked until the commit.
+UPDATE privacy_notice_versions
+SET status = 'IN_REVIEW',
+    version_no = COALESCE(version_no, sqlc.narg(version_no)::int),
+    material = @material,
+    content_hash = @content_hash,
+    workflow_version_id = @workflow_version_id,
+    submit_round = submit_round + 1,
+    submitted_at = now(),
+    updated_at = now()
+WHERE id = @id AND status = 'DRAFT'
+RETURNING version_no, submit_round, submitted_at;
+
+-- name: InsertSteps :exec
+-- BR3: the steps of the effective workflow version for one round, in one statement (D09). Every step starts
+-- WAITING; only the first step has `due_at`, because only it is current. A step with no time limit has none.
+INSERT INTO privacy_notice_steps (version_id, round, step_order, approver_permission, escalation_permission,
+                                  time_limit_hours, status, due_at, author_account_id, updated_at)
+SELECT @version_id::text, @round::int, (sqlc.arg(step_orders)::smallint[])[i], (sqlc.arg(approver_permissions)::text[])[i],
+       NULLIF((sqlc.arg(escalation_permissions)::text[])[i], ''), NULLIF((sqlc.arg(time_limit_hours)::int[])[i], 0), 'WAITING',
+       CASE WHEN (sqlc.arg(step_orders)::smallint[])[i] = @first_order::smallint AND (sqlc.arg(time_limit_hours)::int[])[i] > 0
+            THEN now() + make_interval(hours => (sqlc.arg(time_limit_hours)::int[])[i]) END,
+       @author_account_id::text, now()
+FROM generate_series(1, cardinality(sqlc.arg(step_orders)::smallint[])) AS i;
+
+-- name: GetStepDue :one
+SELECT due_at FROM privacy_notice_steps WHERE version_id = @version_id AND round = @round AND step_order = @step_order;
+
+-- name: GetAccountName :one
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = @id;
+
+-- name: GetEffectiveTemplateVersion :one
+SELECT title, body
+FROM template_versions
+WHERE template_key = @template_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+LIMIT 1;

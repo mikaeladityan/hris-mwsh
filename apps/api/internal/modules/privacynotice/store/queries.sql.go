@@ -101,6 +101,91 @@ func (q *Queries) DeleteVersionEmployeeTypes(ctx context.Context, versionID stri
 	return err
 }
 
+const getAccountName = `-- name: GetAccountName :one
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = $1
+`
+
+func (q *Queries) GetAccountName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const getEffectiveTemplateVersion = `-- name: GetEffectiveTemplateVersion :one
+SELECT title, body
+FROM template_versions
+WHERE template_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+LIMIT 1
+`
+
+type GetEffectiveTemplateVersionParams struct {
+	TemplateKey string
+	OnDate      pgtype.Date
+}
+
+type GetEffectiveTemplateVersionRow struct {
+	Title string
+	Body  string
+}
+
+func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffectiveTemplateVersionParams) (GetEffectiveTemplateVersionRow, error) {
+	row := q.db.QueryRow(ctx, getEffectiveTemplateVersion, arg.TemplateKey, arg.OnDate)
+	var i GetEffectiveTemplateVersionRow
+	err := row.Scan(&i.Title, &i.Body)
+	return i, err
+}
+
+const getRequest = `-- name: GetRequest :one
+SELECT account_id, idempotency_key, request_hash, version_id FROM privacy_notice_requests
+WHERE account_id = $1 AND idempotency_key = $2
+`
+
+type GetRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+}
+
+type GetRequestRow struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	VersionID      string
+}
+
+func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (GetRequestRow, error) {
+	row := q.db.QueryRow(ctx, getRequest, arg.AccountID, arg.IdempotencyKey)
+	var i GetRequestRow
+	err := row.Scan(
+		&i.AccountID,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.VersionID,
+	)
+	return i, err
+}
+
+const getStepDue = `-- name: GetStepDue :one
+SELECT due_at FROM privacy_notice_steps WHERE version_id = $1 AND round = $2 AND step_order = $3
+`
+
+type GetStepDueParams struct {
+	VersionID string
+	Round     int32
+	StepOrder int16
+}
+
+func (q *Queries) GetStepDue(ctx context.Context, arg GetStepDueParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getStepDue, arg.VersionID, arg.Round, arg.StepOrder)
+	var due_at pgtype.Timestamptz
+	err := row.Scan(&due_at)
+	return due_at, err
+}
+
 const getVersionRow = `-- name: GetVersionRow :one
 SELECT v.id, v.version_no, v.title, v.body, v.status, v.submit_round, v.material, v.content_hash, v.author_account_id,
        v.submitted_at, v.published_at, v.workflow_version_id, v.created_at, v.updated_at
@@ -128,6 +213,88 @@ func (q *Queries) GetVersionRow(ctx context.Context, id string) (PrivacyNoticeVe
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasPublishedVersionForCompanies = `-- name: HasPublishedVersionForCompanies :one
+SELECT EXISTS (
+    SELECT 1
+    FROM privacy_notice_versions v
+    JOIN privacy_notice_version_companies c ON c.version_id = v.id
+    WHERE v.status = 'PUBLISHED' AND v.id <> $1::text AND c.company_id = ANY($2::text[])
+)
+`
+
+type HasPublishedVersionForCompaniesParams struct {
+	VersionID  string
+	CompanyIds []string
+}
+
+// BR6: true when a published version other than `version_id` has at least one of the companies in its audience.
+func (q *Queries) HasPublishedVersionForCompanies(ctx context.Context, arg HasPublishedVersionForCompaniesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPublishedVersionForCompanies, arg.VersionID, arg.CompanyIds)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const insertRequest = `-- name: InsertRequest :exec
+INSERT INTO privacy_notice_requests (account_id, idempotency_key, request_hash, version_id)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	VersionID      string
+}
+
+func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) error {
+	_, err := q.db.Exec(ctx, insertRequest,
+		arg.AccountID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.VersionID,
+	)
+	return err
+}
+
+const insertSteps = `-- name: InsertSteps :exec
+INSERT INTO privacy_notice_steps (version_id, round, step_order, approver_permission, escalation_permission,
+                                  time_limit_hours, status, due_at, author_account_id, updated_at)
+SELECT $1::text, $2::int, ($3::smallint[])[i], ($4::text[])[i],
+       NULLIF(($5::text[])[i], ''), NULLIF(($6::int[])[i], 0), 'WAITING',
+       CASE WHEN ($3::smallint[])[i] = $7::smallint AND ($6::int[])[i] > 0
+            THEN now() + make_interval(hours => ($6::int[])[i]) END,
+       $8::text, now()
+FROM generate_series(1, cardinality($3::smallint[])) AS i
+`
+
+type InsertStepsParams struct {
+	VersionID             string
+	Round                 int32
+	StepOrders            []int16
+	ApproverPermissions   []string
+	EscalationPermissions []string
+	TimeLimitHours        []int32
+	FirstOrder            int16
+	AuthorAccountID       string
+}
+
+// BR3: the steps of the effective workflow version for one round, in one statement (D09). Every step starts
+// WAITING; only the first step has `due_at`, because only it is current. A step with no time limit has none.
+func (q *Queries) InsertSteps(ctx context.Context, arg InsertStepsParams) error {
+	_, err := q.db.Exec(ctx, insertSteps,
+		arg.VersionID,
+		arg.Round,
+		arg.StepOrders,
+		arg.ApproverPermissions,
+		arg.EscalationPermissions,
+		arg.TimeLimitHours,
+		arg.FirstOrder,
+		arg.AuthorAccountID,
+	)
+	return err
 }
 
 const insertVersion = `-- name: InsertVersion :one
@@ -415,6 +582,17 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 	return items, nil
 }
 
+const lockRequestAccount = `-- name: LockRequestAccount :exec
+SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
+`
+
+// A key share lock on the account row before the insert into privacy_notice_requests, whose foreign key needs
+// the same lock. It keeps the order account row, request lock, request row, as Settings does (D14).
+func (q *Queries) LockRequestAccount(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockRequestAccount, accountID)
+	return err
+}
+
 const lockVersionForUpdate = `-- name: LockVersionForUpdate :one
 SELECT id, version_no, status FROM privacy_notice_versions WHERE id = $1 FOR UPDATE
 `
@@ -431,6 +609,89 @@ func (q *Queries) LockVersionForUpdate(ctx context.Context, id string) (LockVers
 	var i LockVersionForUpdateRow
 	err := row.Scan(&i.ID, &i.VersionNo, &i.Status)
 	return i, err
+}
+
+const nextVersionNumber = `-- name: NextVersionNumber :one
+UPDATE privacy_notice_counter SET last_no = last_no + 1 WHERE singleton RETURNING last_no
+`
+
+// Atomic increment of the one counter row (D08). The row comes from 00017. The lock above orders the submits.
+func (q *Queries) NextVersionNumber(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, nextVersionNumber)
+	var last_no int32
+	err := row.Scan(&last_no)
+	return last_no, err
+}
+
+const submitDraftVersion = `-- name: SubmitDraftVersion :one
+UPDATE privacy_notice_versions
+SET status = 'IN_REVIEW',
+    version_no = COALESCE(version_no, $1::int),
+    material = $2,
+    content_hash = $3,
+    workflow_version_id = $4,
+    submit_round = submit_round + 1,
+    submitted_at = now(),
+    updated_at = now()
+WHERE id = $5 AND status = 'DRAFT'
+RETURNING version_no, submit_round, submitted_at
+`
+
+type SubmitDraftVersionParams struct {
+	VersionNo         pgtype.Int4
+	Material          pgtype.Bool
+	ContentHash       pgtype.Text
+	WorkflowVersionID pgtype.Text
+	ID                string
+}
+
+type SubmitDraftVersionRow struct {
+	VersionNo   pgtype.Int4
+	SubmitRound int32
+	SubmittedAt pgtype.Timestamptz
+}
+
+// The conditional update of a submit (D12, BR2): only a DRAFT moves to IN_REVIEW. The number is set at the first
+// submit only (a draft that came back from a reject keeps it). The row stays locked until the commit.
+func (q *Queries) SubmitDraftVersion(ctx context.Context, arg SubmitDraftVersionParams) (SubmitDraftVersionRow, error) {
+	row := q.db.QueryRow(ctx, submitDraftVersion,
+		arg.VersionNo,
+		arg.Material,
+		arg.ContentHash,
+		arg.WorkflowVersionID,
+		arg.ID,
+	)
+	var i SubmitDraftVersionRow
+	err := row.Scan(&i.VersionNo, &i.SubmitRound, &i.SubmittedAt)
+	return i, err
+}
+
+const takeCounterLock = `-- name: TakeCounterLock :exec
+
+SELECT pg_advisory_xact_lock($1::int, 0)
+`
+
+// Submit (T24) --------------------------------------------------------------------------------------------
+// Transaction-scoped advisory lock of the version counter (namespace 7_308_003 of the registry; the second key is 0).
+// The first submit of a version takes it before it reads the counter (BR1).
+func (q *Queries) TakeCounterLock(ctx context.Context, namespace int32) error {
+	_, err := q.db.Exec(ctx, takeCounterLock, namespace)
+	return err
+}
+
+const takeRequestLock = `-- name: TakeRequestLock :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
+`
+
+type TakeRequestLockParams struct {
+	Namespace  int32
+	RequestKey string
+}
+
+// Serializes two submits of one account and one idempotency key until the transaction ends (namespace 7_308_004).
+func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams) error {
+	_, err := q.db.Exec(ctx, takeRequestLock, arg.Namespace, arg.RequestKey)
+	return err
 }
 
 const updateDraftVersion = `-- name: UpdateDraftVersion :one
