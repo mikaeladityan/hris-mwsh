@@ -118,9 +118,9 @@ sequenceDiagram
     Worker->>DB: run SKIPPED
   else on
     Worker->>DB: run RUNNING
-    Worker->>Src: GET years (timeout, https, public address, no redirect, size cap)
-    Worker->>Worker: shape check of every year, at most 100 days a year
-    alt any year or any check fails
+    Worker->>Src: GET the one ICS file (timeout, https, public address, no redirect, size cap)
+    Worker->>Worker: read the ICS, keep the requested years, shape check, at most 100 days a year
+    alt the fetch or any check fails
       Worker->>DB: run FAILED with error_code, no day stored, snapshot unchanged
     else all years pass
       Worker->>DB: one transaction (BR37)
@@ -130,6 +130,8 @@ sequenceDiagram
     end
   end
 ```
+
+The source is one public ICS file (the Google calendar "Hari libur di Indonesia" in the first deployment). Its URL is `HOLIDAY_SOURCE_BASE_URL`, process configuration. The adapter keeps an event only when the first line of its `DESCRIPTION` is `Hari libur nasional`; a `Perayaan` is an observance and is skipped. A `SUMMARY` that starts with `Cuti Bersama` is `COLLECTIVE_LEAVE`; any other kept event is `NATIONAL_HOLIDAY`. `DTEND` is exclusive, so an event of several days gives one day per date. A date outside the requested years is dropped, not an error.
 
 Diff rules for one calendar:
 
