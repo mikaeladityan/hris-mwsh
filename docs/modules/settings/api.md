@@ -5,7 +5,7 @@ After the contract lock, the source of truth is the OpenAPI path file
 `apps/api/internal/modules/settings/routes.go`. This file lists endpoints, permissions, and error
 cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
-Every item is `planned (`docs/plans/2026-12-22-settings.md`)`.
+Every item is `implemented (`docs/plans/2026-12-22-settings.md`)`.
 
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The approve,
 reject, workflow version, and template version routes also have `ForbidActAs` (act-as BR7, BR37). A

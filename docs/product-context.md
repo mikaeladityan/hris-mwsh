@@ -21,7 +21,9 @@ API, OIDC/SSO provider) sudah dihapus.
 
 Setiap perubahan yang menambah batas organisasi, kepemilikan data, atau isolasi
 antar deployment harus mengunci model dan mekanisme otorisasinya dalam spec
-tersendiri.
+tersendiri. ADR 0035 sudah mengunci scope perusahaan di dalam satu deployment:
+perusahaan adalah tingkat struktur organisasi, bukan tenant. Isolasi antar
+deployment tetap belum dirancang.
 
 ## Domain Vocabulary
 
@@ -41,6 +43,20 @@ tersendiri.
 | Act-as | Sesi ketika satu Account bertindak sebagai Account lain dalam divisi yang diizinkan (`ActAsGrantDivision`). |
 | Activity log | Jejak audit aktivitas user (CREATE, UPDATE, DELETE, CLEAN, LOGIN, LOGOUT). |
 | Notifikasi | Pesan in-app per Account: judul, pesan, dan link opsional. |
+| Perusahaan (Company) | Badan hukum di dalam satu deployment. Satu tingkat struktur organisasi, bukan tenant (ADR 0035). |
+| Daftar akses perusahaan (Company access list) | Perusahaan yang datanya boleh dibaca dan diubah oleh satu Account. Key `company:access:all` memberi semua perusahaan. |
+| Lokasi (Location) | Tempat kerja satu perusahaan, dengan jenis lokasi dan zona waktu IANA. |
+| Tipe karyawan (Employee type) | Item daftar referensi yang mengelompokkan karyawan, misalnya tetap atau kontrak. |
+| Parameter | Nilai bisnis yang dibaca kode fitur lewat key; didefinisikan di katalog Settings. |
+| Katalog (Catalog) | Daftar parameter: key, modul pemilik, tipe nilai, satuan, batas, tanda sensitif, dan level scope yang boleh. |
+| Scope | Level dan target tempat sebuah nilai berlaku: global, perusahaan, lokasi, divisi, posisi, tipe karyawan, atau karyawan. |
+| Versi (Version) | Satu nilai parameter pada satu scope untuk periode `[berlaku mulai, berlaku sampai)`. |
+| Tanggal bisnis (Business date) | Tanggal lokal transaksi yang dikirim pemanggil ke reader Settings. |
+| Pending change | Usulan versi parameter sensitif, workflow, atau template yang menunggu approval. |
+| Maker, checker | Aktor yang mengusulkan perubahan, dan aktor lain yang menyetujui atau menolaknya. |
+| Workflow | Daftar langkah approval berversi: aturan penyetuju, kondisi, batas waktu, dan tujuan eskalasi. |
+| Template | Teks berversi satu jenis (jenis pertama: teks notifikasi) dengan placeholder bernama. |
+| Daftar referensi (Reference list) | Jenis daftar generik yang didaftarkan modul; item-nya punya kode, nama, status aktif, dan urutan. |
 
 Tambahkan istilah domain SDM (karyawan, kontrak, cuti, absensi, payroll, dan
 lainnya) ke tabel ini saat modulnya dirancang.
@@ -77,6 +93,11 @@ pemeriksaan permission atau validasi business rule.
   (`docs/modules/act-as/`, `docs/modules/notification/`).
 - `activity-log`: daftar dan pembersihan log aktivitas
   (`docs/modules/activity-log/`).
+- `settings`: parameter bisnis berversi per scope, maker–checker, workflow
+  approval, template, master data (perusahaan, lokasi, daftar referensi), dan
+  daftar akses perusahaan per Account (`docs/modules/settings/`, ADR 0035,
+  ADR 0036). Katalog produksi masih kosong; modul fitur mendaftarkan
+  parameternya sendiri.
 
 ### Target domains
 

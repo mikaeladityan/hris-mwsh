@@ -1,6 +1,6 @@
 # Settings
 
-Status: planned (`docs/plans/2026-12-22-settings.md`)
+Status: implemented (`docs/plans/2026-12-22-settings.md`)
 Owner modules: backend `apps/api/internal/modules/settings/`, contract `packages/contract/openapi/paths/settings.yaml`, form schemas `packages/shared/src/settings/`, frontend `apps/web/src/features/settings/`
 Base path: `/api/app/settings`
 Plans: [2026-12-22-settings](../../plans/2026-12-22-settings.md)
@@ -103,14 +103,14 @@ Full research notes: `/tmp/settings-module/research.md` (session scratch).
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Settings viewer | Read the catalog, values, versions, change history, workflows, templates | `settings:read` (view) | Companies in the actor's access list; global values are readable by every holder | planned |
-| Settings maker | Propose a value version, a workflow version, or a template version; correct or cancel a future version | `settings:manage` (manage; depends on `settings:read`) | Scopes inside the actor's companies; global scope needs the all-companies key (BR27) | planned |
-| Settings checker | Approve or reject a pending change of another maker | `settings:approve` (full; depends on `settings:read`) | Same as the maker | planned |
-| Master data administrator | Create, edit, deactivate companies, locations, employee types, and list items | `master-data:manage` (full) | Companies in the actor's access list; a new company needs the all-companies key | planned |
-| Group administrator | Access every company, also companies created later | `company:access:all` (full; Q10, D1) | Every company | planned |
-| Account administrator | Set the company access list of an account | `system:account:assign` (existing, full) | Every account | planned |
-| Any active account | Read reference data through `/lookups` (id, code, name, active) | none | Companies in its access list and their locations; employee types: all (Q29) | planned |
-| Feature module (code) | Read a value and its version id for a scope and a business date | none (in-process reader) | n/a | planned |
+| Settings viewer | Read the catalog, values, versions, change history, workflows, templates | `settings:read` (view) | Companies in the actor's access list; global values are readable by every holder | implemented |
+| Settings maker | Propose a value version, a workflow version, or a template version; correct or cancel a future version | `settings:manage` (manage; depends on `settings:read`) | Scopes inside the actor's companies; global scope needs the all-companies key (BR27) | implemented |
+| Settings checker | Approve or reject a pending change of another maker | `settings:approve` (full; depends on `settings:read`) | Same as the maker | implemented |
+| Master data administrator | Create, edit, deactivate companies, locations, employee types, and list items | `master-data:manage` (full) | Companies in the actor's access list; a new company needs the all-companies key | implemented |
+| Group administrator | Access every company, also companies created later | `company:access:all` (full; Q10, D1) | Every company | implemented |
+| Account administrator | Set the company access list of an account | `system:account:assign` (existing, full) | Every account | implemented |
+| Any active account | Read reference data through `/lookups` (id, code, name, active) | none | Companies in its access list and their locations; employee types: all (Q29) | implemented |
+| Feature module (code) | Read a value and its version id for a scope and a business date | none (in-process reader) | n/a | implemented |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control. `system:settings:manage` is removed. A Jabatan that held it gets `settings:read` and
@@ -118,7 +118,7 @@ control. `system:settings:manage` is removed. A Jabatan that held it gets `setti
 
 ## Vocabulary
 
-These terms are new. `docs/product-context.md` gets them after the plan approval (L549).
+`docs/product-context.md` → Domain Vocabulary holds these terms (T30).
 
 | Term | Meaning |
 |---|---|
@@ -162,43 +162,43 @@ Out of scope: see `Problem and impact` → Non-goals.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Each catalog entry has a key, an owner module, a value type, a unit, limits, a sensitive flag, and the allowed scope levels. | Issue #11; Q20 | DB constraint | planned |
-| BR2 | Only a seed or a migration adds or changes a catalog entry. The API has no endpoint that writes the catalog. | Q20 | contract | planned |
-| BR3 | The server refuses a value that does not match the value type of its parameter, or that is outside its limits. | Issue #11; OWASP ASVS 2.2.2; JSON Schema 2020-12 | service | planned |
-| BR4 | The server refuses a value for a scope level that the catalog entry does not allow. | Q3; BR1 | service | planned |
-| BR5 | The reader resolves a value from the most specific level to the least specific: employee, employee type, position, division, location, company, global. It stops at the first level that has a version covering the business date. | Issue #11 order; Oracle schedule resolution | reader | planned |
-| BR6 | At the division level, a division without its own version uses the version of its nearest ancestor division. | Q26; `apps/api/internal/platform/rbac/actas.go:200` | reader | planned |
-| BR7 | The reader returns the value and the id of the version that it used. When no level has a covering version, it returns an error and never a value from code. | Issue #11; user "no hardcode" | reader | planned |
-| BR8 | The versions of one parameter at one scope never overlap. A version covers the half-open period `[effective from, effective to)`. | Issue #11; PostgreSQL range types | DB constraint | planned |
-| BR9 | A new version starts on a date that has not begun at any active location, by the time zone of each location. | Q8; Q12 | service | planned |
-| BR10 | When a new version starts after an open-ended version at the same scope, the open-ended version ends on the start date of the new version. | Oracle Date Effectivity | service (one transaction) | planned |
-| BR11 | A version whose start date has begun at any active location is never changed or deleted. A correction is a new version. | Q8; Fowler, Bitemporal History | service | planned |
-| BR12 | A future version can be corrected or cancelled before its start date begins. A cancel gives the previous version back its earlier end date. | Q8; Oracle Date Effective Correction | service | planned |
-| BR13 | A change to a parameter without the sensitive flag applies on submit and writes a change history row. | Q4 | service | planned |
-| BR14 | A change to a sensitive parameter, to a workflow, or to a template is a pending change. It has no effect until a checker approves it. | Q4; Q28 | service | planned |
-| BR15 | The maker of a pending change cannot approve or reject it. | Issue #11; NIST SP 800-53 AC-5 | service | planned |
-| BR16 | A checker enters the password again before an approval. A wrong password refuses the approval. | Q7; Q22; OWASP ASVS 7.5.3; 401 as in `apps/api/internal/modules/me/profile.go:166-167` | service | planned |
-| BR17 | One pending change gets exactly one final decision. A second decision is refused. | PortSwigger, Race conditions | DB (atomic update) | planned |
-| BR18 | Approval of a pending change whose start date has already begun at any active location is refused, and the change becomes expired. | BR9 | service | planned |
-| BR19 | Every change writes a change history row: target, scope, old value, new value, period, reason, maker, checker, and times. The reason is required. | Issue #11; NIST AU-3 | service | planned |
-| BR20 | No endpoint changes or deletes a change history row. | NIST AU-9; OWASP ASVS 16.4.2 | contract | planned |
-| BR21 | A workflow version lists ordered steps. Each step has an approver rule (a permission key inside the company scope), an optional condition, a time limit, and an escalation target. | Issue #11; Q13 | service | planned |
-| BR22 | A workflow version applies to one company or to all companies. A pending change follows the version that is effective on its submit date for its company; without one, or for a scope not bound to one company, it follows the all-companies version. A later workflow version does not change it. | Issue #11 (versioned workflow); D8 | service | planned |
-| BR23 | When a step passes its time limit, the workflow notifies the escalation target of that step. | Issue #11 | River job | planned |
-| BR24 | A template version uses only the placeholders that its kind allows. The server refuses an unknown placeholder. | Q14 | service | planned |
-| BR25 | A new pending change notifies the checkers of its current step. A decision notifies its maker. The text comes from the effective notification template. | Q14 | service | planned |
-| BR26 | An actor reads and changes values, master data, and pending changes only for scopes inside its company access list. | Q5; Q9; Q24 | service | planned |
-| BR27 | Only an actor with the all-companies key changes a value at a scope that is not bound to one company (global, division, position, employee type) or creates a company. | Q10; Q21; D5 | service | planned |
-| BR28 | The all-companies key covers every company, also a company created after the grant. | Q10 | service | planned |
-| BR29 | Each location belongs to one company and has a location type and an IANA time zone. | Q6; Q12 | DB constraint | planned |
-| BR30 | A reference list item has a code that is unique in its list kind, a name, an active flag, and an order. | Q17 | DB constraint | planned |
-| BR31 | A master data item that a version or another record uses is deactivated, never deleted. | D11 | service | planned |
-| BR32 | `/lookups` returns only active items. For companies and locations it returns only those in the actor's company access list. | Q29 | service | planned |
-| BR33 | Before submit, the impact preview lists the versions that the change ends or replaces. For a division or position scope it also shows the number of accounts in that scope. | Q19; Q25; NIST CM-3 b | service | planned |
-| BR34 | A committed change reaches every reader before its next read on a later business date. | Issue #11; PostgreSQL NOTIFY; Redis Pub/Sub | reader cache | planned |
-| BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | planned |
-| BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | planned |
-| BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | planned |
+| BR1 | Each catalog entry has a key, an owner module, a value type, a unit, limits, a sensitive flag, and the allowed scope levels. | Issue #11; Q20 | DB constraint | implemented |
+| BR2 | Only a seed or a migration adds or changes a catalog entry. The API has no endpoint that writes the catalog. | Q20 | contract | implemented |
+| BR3 | The server refuses a value that does not match the value type of its parameter, or that is outside its limits. | Issue #11; OWASP ASVS 2.2.2; JSON Schema 2020-12 | service | implemented |
+| BR4 | The server refuses a value for a scope level that the catalog entry does not allow. | Q3; BR1 | service | implemented |
+| BR5 | The reader resolves a value from the most specific level to the least specific: employee, employee type, position, division, location, company, global. It stops at the first level that has a version covering the business date. | Issue #11 order; Oracle schedule resolution | reader | implemented |
+| BR6 | At the division level, a division without its own version uses the version of its nearest ancestor division. | Q26; `apps/api/internal/platform/rbac/actas.go:200` | reader | implemented |
+| BR7 | The reader returns the value and the id of the version that it used. When no level has a covering version, it returns an error and never a value from code. | Issue #11; user "no hardcode" | reader | implemented |
+| BR8 | The versions of one parameter at one scope never overlap. A version covers the half-open period `[effective from, effective to)`. | Issue #11; PostgreSQL range types | DB constraint | implemented |
+| BR9 | A new version starts on a date that has not begun at any active location, by the time zone of each location. | Q8; Q12 | service | implemented |
+| BR10 | When a new version starts after an open-ended version at the same scope, the open-ended version ends on the start date of the new version. | Oracle Date Effectivity | service (one transaction) | implemented |
+| BR11 | A version whose start date has begun at any active location is never changed or deleted. A correction is a new version. | Q8; Fowler, Bitemporal History | service | implemented |
+| BR12 | A future version can be corrected or cancelled before its start date begins. A cancel gives the previous version back its earlier end date. | Q8; Oracle Date Effective Correction | service | implemented |
+| BR13 | A change to a parameter without the sensitive flag applies on submit and writes a change history row. | Q4 | service | implemented |
+| BR14 | A change to a sensitive parameter, to a workflow, or to a template is a pending change. It has no effect until a checker approves it. | Q4; Q28 | service | implemented |
+| BR15 | The maker of a pending change cannot approve or reject it. | Issue #11; NIST SP 800-53 AC-5 | service | implemented |
+| BR16 | A checker enters the password again before an approval. A wrong password refuses the approval. | Q7; Q22; OWASP ASVS 7.5.3; 401 as in `apps/api/internal/modules/me/profile.go:166-167` | service | implemented |
+| BR17 | One pending change gets exactly one final decision. A second decision is refused. | PortSwigger, Race conditions | DB (atomic update) | implemented |
+| BR18 | Approval of a pending change whose start date has already begun at any active location is refused, and the change becomes expired. | BR9 | service | implemented |
+| BR19 | Every change writes a change history row: target, scope, old value, new value, period, reason, maker, checker, and times. The reason is required. | Issue #11; NIST AU-3 | service | implemented |
+| BR20 | No endpoint changes or deletes a change history row. | NIST AU-9; OWASP ASVS 16.4.2 | contract | implemented |
+| BR21 | A workflow version lists ordered steps. Each step has an approver rule (a permission key inside the company scope), an optional condition, a time limit, and an escalation target. | Issue #11; Q13 | service | implemented |
+| BR22 | A workflow version applies to one company or to all companies. A pending change follows the version that is effective on its submit date for its company; without one, or for a scope not bound to one company, it follows the all-companies version. A later workflow version does not change it. | Issue #11 (versioned workflow); D8 | service | implemented |
+| BR23 | When a step passes its time limit, the workflow notifies the escalation target of that step. | Issue #11 | River job | implemented |
+| BR24 | A template version uses only the placeholders that its kind allows. The server refuses an unknown placeholder. | Q14 | service | implemented |
+| BR25 | A new pending change notifies the checkers of its current step. A decision notifies its maker. The text comes from the effective notification template. | Q14 | service | implemented |
+| BR26 | An actor reads and changes values, master data, and pending changes only for scopes inside its company access list. | Q5; Q9; Q24 | service | implemented |
+| BR27 | Only an actor with the all-companies key changes a value at a scope that is not bound to one company (global, division, position, employee type) or creates a company. | Q10; Q21; D5 | service | implemented |
+| BR28 | The all-companies key covers every company, also a company created after the grant. | Q10 | service | implemented |
+| BR29 | Each location belongs to one company and has a location type and an IANA time zone. | Q6; Q12 | DB constraint | implemented |
+| BR30 | A reference list item has a code that is unique in its list kind, a name, an active flag, and an order. | Q17 | DB constraint | implemented |
+| BR31 | A master data item that a version or another record uses is deactivated, never deleted. | D11 | service | implemented |
+| BR32 | `/lookups` returns only active items. For companies and locations it returns only those in the actor's company access list. | Q29 | service | implemented |
+| BR33 | Before submit, the impact preview lists the versions that the change ends or replaces. For a division or position scope it also shows the number of accounts in that scope. | Q19; Q25; NIST CM-3 b | service | implemented |
+| BR34 | A committed change reaches every reader before its next read on a later business date. | Issue #11; PostgreSQL NOTIFY; Redis Pub/Sub | reader cache | implemented |
+| BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
+| BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
+| BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
 
 ## Acceptance criteria
 
@@ -262,18 +262,18 @@ QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Self-approval | The maker approves its own pending change through the API | 403; the change stays pending | BR15 | AC21 | planned |
-| AB2 | Approval race | Two checkers decide the same pending change in parallel | One decision; the other gets 409 | BR17 | AC24 | planned |
-| AB3 | Back-dated value | A maker sends a past start date through the API to change paid history | 422; no version | BR9, BR11 | AC14, AC17 | planned |
-| AB4 | Cross-scope write | An actor sends the id of a location or division scope of a company outside its list | 404; not in any list | BR26 | AC32, AC45, AC46 | planned |
-| AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone, or adds a weaker company version | The workflow change is a pending change; self-approval 403; an all-companies version needs `company:access:all` | BR14, BR15, BR22 | AC48 | planned |
-| AB6 | Tampered value | The client sends a value outside the limits or of another type | 422 | BR3 | AC3, AC4 | planned |
-| AB7 | Double submit | The same change sent twice or in parallel | One version or one pending change; the second gets 409 or the same record | S11 | service test | planned |
-| AB8 | Cross-company change by a company admin | An actor without the all-companies key submits a global or division value | 403 | BR27 | AC33, AC44 | planned |
-| AB9 | Password guessing at approval | A checker session tries many passwords | 401 each; a rate limit on the approval password check (design picks it) | BR16 | route test | planned |
-| AB10 | Template injection | A template holds HTML or a script | The text is stored and shown as plain text; unknown placeholders 422 | BR24 | service test | planned |
-| AB11 | Catalog write | An actor tries to create a parameter through the API | 404 or 405 | BR2 | AC2 | planned |
-| AB12 | Lookup leak | An account reads the companies or locations of another company through `/lookups` | Not in the reply | BR32 | AC38 | planned |
+| AB1 | Self-approval | The maker approves its own pending change through the API | 403; the change stays pending | BR15 | AC21 | implemented |
+| AB2 | Approval race | Two checkers decide the same pending change in parallel | One decision; the other gets 409 | BR17 | AC24 | implemented |
+| AB3 | Back-dated value | A maker sends a past start date through the API to change paid history | 422; no version | BR9, BR11 | AC14, AC17 | implemented |
+| AB4 | Cross-scope write | An actor sends the id of a location or division scope of a company outside its list | 404; not in any list | BR26 | AC32, AC45, AC46 | implemented |
+| AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone, or adds a weaker company version | The workflow change is a pending change; self-approval 403; an all-companies version needs `company:access:all` | BR14, BR15, BR22 | AC48 | implemented |
+| AB6 | Tampered value | The client sends a value outside the limits or of another type | 422 | BR3 | AC3, AC4 | implemented |
+| AB7 | Double submit | The same change sent twice or in parallel | One version or one pending change; the second gets 409 or the same record | S11 | service test | implemented |
+| AB8 | Cross-company change by a company admin | An actor without the all-companies key submits a global or division value | 403 | BR27 | AC33, AC44 | implemented |
+| AB9 | Password guessing at approval | A checker session tries many passwords | 401 each; a rate limit on the approval password check (design picks it) | BR16 | route test | implemented |
+| AB10 | Template injection | A template holds HTML or a script | The text is stored and shown as plain text; unknown placeholders 422 | BR24 | service test | implemented |
+| AB11 | Catalog write | An actor tries to create a parameter through the API | 404 or 405 | BR2 | AC2 | implemented |
+| AB12 | Lookup leak | An account reads the companies or locations of another company through `/lookups` | Not in the reply | BR32 | AC38 | implemented |
 
 ## Coverage
 

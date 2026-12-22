@@ -4,7 +4,7 @@ Source of truth after migration: the goose files in `apps/api/migrations/`, the 
 `apps/api/internal/modules/settings/queries.sql`, and the platform queries in
 `apps/api/internal/platform/db/queries.sql` (reader, company scope, notification insert; ADR 0036).
 This file shows the tables and the decisions, not every column type. Every item is
-`planned (`docs/plans/2026-12-22-settings.md`)`.
+`implemented (`docs/plans/2026-12-22-settings.md`)`.
 
 Ids are `TEXT` from `gen_random_uuid()::text`, as in the existing tables
 (`apps/api/internal/modules/rbac/queries.sql:67-68`). Times are `TIMESTAMPTZ(3)`. Effective dates are `DATE`.
@@ -66,23 +66,23 @@ erDiagram
 
 | Table | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `companies` | Legal entities (ADR 0035) | `UNIQUE (code)`; `CHECK code ~ '^[A-Z0-9_-]{1,20}$'`; `legal_name` 1–200 chars | PK; trigram on `legal_name` for search | planned |
-| `account_companies` | Company access list per account (owner module `rbac`, ADR 0035) | PK `(account_id, company_id)`; FK `account_id` → `accounts` ON DELETE CASCADE; FK `company_id` → `companies` RESTRICT | `(company_id)` | planned |
-| `reference_list_kinds` | List kinds a module registers: `location_type`, `employee_type` in this job | PK `kind`; `CHECK kind ~ '^[a-z][a-z0-9_]{1,49}$'` | PK | planned |
-| `reference_list_items` | Items of a list kind (BR30) | `UNIQUE (kind, code)`; `UNIQUE (kind, id)` for the composite FKs; `sort_order` 0–9999 | `(kind, active, sort_order)` | planned |
-| `locations` | Work places (BR29) | `UNIQUE (company_id, code)`; FK `company_id` RESTRICT; composite FK `(location_type_kind, location_type_id)` → `reference_list_items (kind, id)` with `CHECK location_type_kind = 'location_type'`; `time_zone` NOT NULL, `CHECK time_zone ~ '^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$'` | `(company_id, active)` | planned |
-| `settings_parameters` | Catalog (BR1). Written only by the catalog sync (ADR 0036) | PK `key`; `CHECK key ~ '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$'`; `cardinality(scope_levels) >= 1`; `value_schema` NOT NULL | PK | planned |
-| `settings_parameter_versions` | Versions of a value at one scope (BR8, BR10–BR12) | One scope column set per level: `CHECK` that exactly the column of `scope_level` is not null (all null for `global`); real FKs RESTRICT to `companies`, `locations`, `divisions`, `positions`, and `reference_list_items` (`employee_type` kind, composite FK); generated `scope_key`; `CHECK effective_to IS NULL OR effective_to > effective_from`; `EXCLUDE USING gist (parameter_key WITH =, scope_key WITH =, daterange(effective_from, effective_to, '[)') WITH &&) WHERE (cancelled_at IS NULL)` | `(parameter_key, scope_key, effective_from)`; `(division_id)`, `(position_id)`, `(location_id)`, `(company_id)`, `(employee_type_id)` for the FK checks | planned |
-| `workflow_processes` | Processes that use a workflow; seeded (ADR 0036). First: `settings.change_approval` | PK `key`; `approver_permissions TEXT[]` and `conditions TEXT[]` | PK | planned |
-| `workflow_versions` | Versions of a workflow, for one company or all companies (BR21, BR22, D8) | FK `process_key`; `company_id` NULL (all companies) or FK RESTRICT; generated `company_key` (`coalesce(company_id, '*')`); `CHECK effective_to > effective_from`; `EXCLUDE USING gist (process_key WITH =, company_key WITH =, daterange(...) WITH &&) WHERE (cancelled_at IS NULL)` | `(process_key, company_key, effective_from)`; `(company_id)` | planned |
-| `workflow_steps` | Ordered steps of a version | PK `(version_id, step_order)`; `step_order` 1–10; `time_limit_hours` 1–720; `approver_permission` and `escalation_permission` NOT NULL | PK | planned |
-| `templates` | Template keys with kind and allowed placeholders; seeded | PK `key`; `kind` enum; `allowed_placeholders TEXT[]` | PK | planned |
-| `template_versions` | Versions of a template text (BR24) | FK `template_key`; `title` 1–200 chars; `body` 1–2000 chars; same date checks and `EXCLUDE` as above | `(template_key, effective_from)` | planned |
-| `settings_changes` | Pending changes and their outcome (BR14–BR18) | `status` enum; `CHECK (status = 'pending') = (decided_at IS NULL)`; FK `workflow_version_id` RESTRICT; `reason` 1–500 chars; partial unique index `(target_type, target_key, scope_key) WHERE status = 'pending'` | `(status, submitted_at)`, `(maker_id, submitted_at)` | planned |
-| `settings_change_steps` | Steps copied from the workflow version at submit (BR22) | PK `(change_id, step_order)`; `maker_id` copied from the change; `CHECK decided_by IS NULL OR decided_by <> maker_id` (BR15); `status` enum | `(status, due_at) WHERE status = 'waiting'` for the escalation job | planned |
-| `settings_history` | Append-only change history (BR19, BR20, BR37) | `reason` NOT NULL; `actor_email` NULL except during act-as, where it holds the real actor (act-as BR12); trigger `settings_history_append_only` raises on `UPDATE` and `DELETE`; `CHECK checker_id IS NULL OR checker_id <> maker_id` | `(target_type, target_key, created_at DESC)` | planned |
-| `settings_requests` | Idempotency of Settings writes (S11, AB7) | PK `(account_id, idempotency_key)`; `request_hash BYTEA` NOT NULL; `result_type`, `result_id` NOT NULL | PK | planned |
-| `settings_revision` | One row: a counter that every version write and every division tree change raises (BR34, D10) | PK `id` with `CHECK id = 1`; `revision BIGINT` NOT NULL | PK | planned |
+| `companies` | Legal entities (ADR 0035) | `UNIQUE (code)`; `CHECK code ~ '^[A-Z0-9_-]{1,20}$'`; `legal_name` 1–200 chars | PK; trigram on `legal_name` for search | implemented |
+| `account_companies` | Company access list per account (owner module `rbac`, ADR 0035) | PK `(account_id, company_id)`; FK `account_id` → `accounts` ON DELETE CASCADE; FK `company_id` → `companies` RESTRICT | `(company_id)` | implemented |
+| `reference_list_kinds` | List kinds a module registers: `location_type`, `employee_type` in this job | PK `kind`; `CHECK kind ~ '^[a-z][a-z0-9_]{1,49}$'` | PK | implemented |
+| `reference_list_items` | Items of a list kind (BR30) | `UNIQUE (kind, code)`; `UNIQUE (kind, id)` for the composite FKs; `sort_order` 0–9999 | `(kind, active, sort_order)` | implemented |
+| `locations` | Work places (BR29) | `UNIQUE (company_id, code)`; FK `company_id` RESTRICT; composite FK `(location_type_kind, location_type_id)` → `reference_list_items (kind, id)` with `CHECK location_type_kind = 'location_type'`; `time_zone` NOT NULL, `CHECK time_zone ~ '^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$'` | `(company_id, active)` | implemented |
+| `settings_parameters` | Catalog (BR1). Written only by the catalog sync (ADR 0036) | PK `key`; `CHECK key ~ '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$'`; `cardinality(scope_levels) >= 1`; `value_schema` NOT NULL | PK | implemented |
+| `settings_parameter_versions` | Versions of a value at one scope (BR8, BR10–BR12) | One scope column set per level: `CHECK` that exactly the column of `scope_level` is not null (all null for `global`); real FKs RESTRICT to `companies`, `locations`, `divisions`, `positions`, and `reference_list_items` (`employee_type` kind, composite FK); generated `scope_key`; `CHECK effective_to IS NULL OR effective_to > effective_from`; `EXCLUDE USING gist (parameter_key WITH =, scope_key WITH =, daterange(effective_from, effective_to, '[)') WITH &&) WHERE (cancelled_at IS NULL)` | `(parameter_key, scope_key, effective_from)`; `(division_id)`, `(position_id)`, `(location_id)`, `(company_id)`, `(employee_type_id)` for the FK checks | implemented |
+| `workflow_processes` | Processes that use a workflow; seeded (ADR 0036). First: `settings.change_approval` | PK `key`; `approver_permissions TEXT[]` and `conditions TEXT[]` | PK | implemented |
+| `workflow_versions` | Versions of a workflow, for one company or all companies (BR21, BR22, D8) | FK `process_key`; `company_id` NULL (all companies) or FK RESTRICT; generated `company_key` (`coalesce(company_id, '*')`); `CHECK effective_to > effective_from`; `EXCLUDE USING gist (process_key WITH =, company_key WITH =, daterange(...) WITH &&) WHERE (cancelled_at IS NULL)` | `(process_key, company_key, effective_from)`; `(company_id)` | implemented |
+| `workflow_steps` | Ordered steps of a version | PK `(version_id, step_order)`; `step_order` 1–10; `time_limit_hours` 1–720; `approver_permission` and `escalation_permission` NOT NULL | PK | implemented |
+| `templates` | Template keys with kind and allowed placeholders; seeded | PK `key`; `kind` enum; `allowed_placeholders TEXT[]` | PK | implemented |
+| `template_versions` | Versions of a template text (BR24) | FK `template_key`; `title` 1–200 chars; `body` 1–2000 chars; same date checks and `EXCLUDE` as above | `(template_key, effective_from)` | implemented |
+| `settings_changes` | Pending changes and their outcome (BR14–BR18) | `status` enum; `CHECK (status = 'pending') = (decided_at IS NULL)`; FK `workflow_version_id` RESTRICT; `reason` 1–500 chars; partial unique index `(target_type, target_key, scope_key) WHERE status = 'pending'` | `(status, submitted_at)`, `(maker_id, submitted_at)` | implemented |
+| `settings_change_steps` | Steps copied from the workflow version at submit (BR22) | PK `(change_id, step_order)`; `maker_id` copied from the change; `CHECK decided_by IS NULL OR decided_by <> maker_id` (BR15); `status` enum | `(status, due_at) WHERE status = 'waiting'` for the escalation job | implemented |
+| `settings_history` | Append-only change history (BR19, BR20, BR37) | `reason` NOT NULL; `actor_email` NULL except during act-as, where it holds the real actor (act-as BR12); trigger `settings_history_append_only` raises on `UPDATE` and `DELETE`; `CHECK checker_id IS NULL OR checker_id <> maker_id` | `(target_type, target_key, created_at DESC)` | implemented |
+| `settings_requests` | Idempotency of Settings writes (S11, AB7) | PK `(account_id, idempotency_key)`; `request_hash BYTEA` NOT NULL; `result_type`, `result_id` NOT NULL | PK | implemented |
+| `settings_revision` | One row: a counter that every version write and every division tree change raises (BR34, D10) | PK `id` with `CHECK id = 1`; `revision BIGINT` NOT NULL | PK | implemented |
 
 `employee_id` on `settings_parameter_versions` comes with the Employee record module. Until then the
 `CHECK` refuses `scope_level = 'employee'`, so the catalog may list the level but no version can use it.
@@ -91,13 +91,13 @@ erDiagram
 
 | Database enum | Spec enum (`packages/contract/openapi/components/settings.yaml`) | Values | Status |
 |---|---|---|---|
-| `settings_scope_level` | `SettingsScopeLevel` | `global`, `company`, `location`, `division`, `position`, `employee_type`, `employee` | planned |
-| `settings_value_type` | `SettingsValueType` | `integer`, `decimal`, `boolean`, `text`, `enum`, `object` | planned |
-| `settings_target_type` | `SettingsTargetType` | `parameter`, `workflow`, `template` | planned |
-| `settings_change_action` | `SettingsChangeAction` | `create`, `correct`, `cancel` | planned |
-| `settings_change_status` | `SettingsChangeStatus` | `pending`, `approved`, `rejected`, `expired` | planned |
-| `settings_step_status` | `SettingsStepStatus` | `waiting`, `approved`, `rejected`, `skipped` | planned |
-| `template_kind` | `TemplateKind` | `notification` | planned |
+| `settings_scope_level` | `SettingsScopeLevel` | `global`, `company`, `location`, `division`, `position`, `employee_type`, `employee` | implemented |
+| `settings_value_type` | `SettingsValueType` | `integer`, `decimal`, `boolean`, `text`, `enum`, `object` | implemented |
+| `settings_target_type` | `SettingsTargetType` | `parameter`, `workflow`, `template` | implemented |
+| `settings_change_action` | `SettingsChangeAction` | `create`, `correct`, `cancel` | implemented |
+| `settings_change_status` | `SettingsChangeStatus` | `pending`, `approved`, `rejected`, `expired` | implemented |
+| `settings_step_status` | `SettingsStepStatus` | `waiting`, `approved`, `rejected`, `skipped` | implemented |
+| `template_kind` | `TemplateKind` | `notification` | implemented |
 
 The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalkan) is derived from
 `cancelled_at` and the dates against the business date. It is not stored, so it cannot go stale.
@@ -106,17 +106,17 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
 |---|---|---|---|
-| `ReadSettingsRevision` | `platform/settings` reader, before each cached read | One PK row (D10) | planned |
-| `ResolveSettingValue` | `platform/settings` reader, on a cache miss or a new revision | One statement: candidate rows for each given scope id, the division ancestors through a recursive CTE with their depth, order by level rank then depth, `LIMIT 1` (BR5, BR6) | planned |
-| `ReadCompanyScope` | `platform/rbac` | Holds `company:access:all` (from the caller) or the `account_companies` ids of the account (ADR 0035) | planned |
-| `InsertNotification` | `platform/notify` | Inside the caller's transaction | planned |
-| `LockParameterScope` | version create, correct, cancel | `pg_advisory_xact_lock` on hash of `(parameter_key, scope_key)` before the check-then-act of BR10–BR12 (D14) | planned |
-| `CloseOpenVersion` | version create | Sets `effective_to` of the open-ended version at the same scope (BR10) in the same transaction | planned |
-| `DecideChangeStep` | approve, reject | `UPDATE settings_change_steps … WHERE change_id = $1 AND step_order = $2 AND status = 'waiting'`; 0 rows → 409 (BR17, D12) | planned |
-| `ListChanges` | approvals worklist | Filters `status`, `assigned_to_me`, `made_by_me`; company scope join; page and take with tie-break `id` (D10) | planned |
-| `ListDueSteps` | escalation job | `status = 'waiting' AND due_at <= now() AND escalated_at IS NULL` | planned |
-| `CountAccountsInScope` | impact preview | Accounts whose Jabatan sits in the division and its descendants, or holds the position (BR33) | planned |
-| `MaxLocalToday` | BR9 check | `max((now() AT TIME ZONE time_zone)::date)` over active locations; the environment zone when none (`flow.md`) | planned |
+| `ReadSettingsRevision` | `platform/settings` reader, before each cached read | One PK row (D10) | implemented |
+| `ListSettingVersions`, `ListSettingDivisions` | `platform/settings` reader, on a new revision | Two statements load every version and the division tree into the reader cache; the reader resolves BR5 and BR6 in memory (`apps/api/internal/platform/settings/reader.go`). The cache holds until `ReadSettingsRevision` changes | implemented |
+| `ReadCompanyScope` | `platform/rbac` | Holds `company:access:all` (from the caller) or the `account_companies` ids of the account (ADR 0035) | implemented |
+| `InsertNotification` | `platform/notify` | Inside the caller's transaction | implemented |
+| `LockParameterScope` | version create, correct, cancel | `pg_advisory_xact_lock` on hash of `(parameter_key, scope_key)` before the check-then-act of BR10–BR12 (D14) | implemented |
+| `CloseOpenVersion` | version create | Sets `effective_to` of the open-ended version at the same scope (BR10) in the same transaction | implemented |
+| `DecideChangeStep` | approve, reject | `UPDATE settings_change_steps … WHERE change_id = $1 AND step_order = $2 AND status = 'waiting'`; 0 rows → 409 (BR17, D12) | implemented |
+| `ListChanges` | approvals worklist | Filters `status`, `assigned_to_me`, `made_by_me`; company scope join; page and take with tie-break `id` (D10) | implemented |
+| `ListDueSteps` | escalation job | `status = 'waiting' AND due_at <= now() AND escalated_at IS NULL` | implemented |
+| `CountAccountsInScope` | impact preview | Accounts whose Jabatan sits in the division and its descendants, or holds the position (BR33) | implemented |
+| `MaxLocalToday` | BR9 check | `max((now() AT TIME ZONE time_zone)::date)` over active locations; the environment zone when none (`flow.md`) | implemented |
 
 ## Normalization
 

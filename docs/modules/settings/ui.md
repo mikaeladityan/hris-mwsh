@@ -5,7 +5,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/settings/`.
 (module `rbac`, `docs/modules/rbac/ui.md`). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-settings.md`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
-tables name; `data.md` holds the fields they show. Every item is `planned (`docs/plans/2026-12-22-settings.md`)`.
+tables name; `data.md` holds the fields they show. Every item is `implemented (`docs/plans/2026-12-22-settings.md`)`.
 
 ## Screen design decisions
 
@@ -95,20 +95,20 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | any of `settings:read`, `master-data:manage` | – | planned |
-| `/system-settings/parameters` | Catalog list | `settings:read` | – | planned |
-| `/system-settings/parameters/$key` | Parameter detail: versions and change history | `settings:read` | Tambah Versi, Koreksi, Batalkan Versi (`settings:manage`) | planned |
-| `/system-settings/parameters/$key/versions/new` | Version form, create mode | `settings:manage` | Simpan or Ajukan (`settings:manage`) | planned |
-| `/system-settings/parameters/$key/versions/$versionId/edit` | Version form, correction of a future version | `settings:manage` | Simpan or Ajukan (`settings:manage`) | planned |
-| `/system-settings/approvals` | Pending changes and decided changes | `settings:read` | – | planned |
-| `/system-settings/approvals/$changeId` | Approval detail | `settings:read` | Setujui, Tolak (`settings:approve`) | planned |
-| `/system-settings/workflows` | Workflow list | `settings:read` | – | planned |
-| `/system-settings/workflows/$key` | Workflow detail: versions and steps | `settings:read` | Tambah Versi (`settings:manage`) | planned |
-| `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | planned |
-| `/system-settings/templates` | Template list | `settings:read` | – | planned |
-| `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage`) | planned |
-| `/system-settings/master-data/$list` | Companies, locations, location types, employee types | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; a new company also needs `company:access:all`) | planned |
-| `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | planned |
+| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | any of `settings:read`, `master-data:manage` | – | implemented |
+| `/system-settings/parameters` | Catalog list | `settings:read` | – | implemented |
+| `/system-settings/parameters/$key` | Parameter detail: versions and change history | `settings:read` | Tambah Versi, Koreksi, Batalkan Versi (`settings:manage`) | implemented |
+| `/system-settings/parameters/$key/versions/new` | Version form, create mode | `settings:manage` | Simpan or Ajukan (`settings:manage`) | implemented |
+| `/system-settings/parameters/$key/versions/$versionId/edit` | Version form, correction of a future version | `settings:manage` | Simpan or Ajukan (`settings:manage`) | implemented |
+| `/system-settings/approvals` | Pending changes and decided changes | `settings:read` | – | implemented |
+| `/system-settings/approvals/$changeId` | Approval detail | `settings:read` | Setujui, Tolak (`settings:approve`) | implemented |
+| `/system-settings/workflows` | Workflow list | `settings:read` | – | implemented |
+| `/system-settings/workflows/$key` | Workflow detail: versions and steps | `settings:read` | Tambah Versi (`settings:manage`) | implemented |
+| `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | implemented |
+| `/system-settings/templates` | Template list | `settings:read` | – | implemented |
+| `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage`) | implemented |
+| `/system-settings/master-data/$list` | Companies, locations, location types, employee types | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; a new company also needs `company:access:all`) | implemented |
+| `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | implemented |
 
 `$list` takes one of `companies`, `locations`, `location-types`, `employee-types`. Location types and
 employee types are reference list kinds (BR30); this job adds no other kind (Q17).
@@ -169,7 +169,7 @@ Table: Cakupan | Nilai | Berlaku Mulai | Berlaku Sampai | Status | Diubah Oleh |
 |---|---|---|---|---|
 | Header and key facts | `key`, `name`, `value_type`, `sensitive`, `owner_module`, `unit`, `limits`, `scope_levels` | `GET /api/app/settings/parameters/:key` | `settings:read` | AC1 |
 | Versi table row | `scope.level`, `scope.target_name`, `value` (formatted by type and unit), `effective_from`, `effective_to` (empty = "Tanpa batas"), `status` (Terjadwal, Berlaku, Berakhir), `created_by.name`, `pending_change_id` (badge "Menunggu persetujuan") | `GET /api/app/settings/parameters/:key/versions?scope_level&scope_id&status&page&take` | `settings:read` | AC16, AC18, AC19, AC20 |
-| Level, Target, Status filters | Level options from `scope_levels`; Target from the scope target search | filter → same endpoint; Target: `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
+| Level, Target, Status filters | Level options from `scope_levels`, without "Karyawan" until the Employee record module exists; Target from the scope target search | filter → same endpoint; Target: `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
 | + Tambah Versi | – | → Version form (new) | `settings:manage` | AC19 |
 | Row menu "Koreksi" (status Terjadwal only, no pending change) | – | → Version form (edit) | `settings:manage` | AC17 |
 | Row menu "Batalkan Versi" (status Terjadwal only, no pending change) | – | → Cancel version dialog | `settings:manage` | AC18 |
@@ -482,7 +482,7 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 
 | Screen | URL param | Control | Default |
 |---|---|---|---|
-| Parameters | `search`, `owner_module`, `sensitive` | search input, select, select | empty, all, all |
+| Parameters | `search`, `owner_module`, `sensitive` | search input, text input (no module list endpoint), select | empty, all, all |
 | Parameter detail | `section` (`versions`, `history`), `scope_level`, `scope_id`, `status` | section tabs, selects, combobox | `versions`, all, all, all |
 | Approvals | `tab` (`mine`, `submitted`, `pending`, `decided`) | tabs | the first visible tab |
 | Workflows | `search` | search input | empty |
@@ -493,16 +493,16 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 
 | Form | Fields (from `packages/shared/src/settings/`) | Server errors mapped | Status |
 |---|---|---|---|
-| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (`docs/plans/2026-12-22-settings.md`) |
-| Cancel version | `reason` | 422 → field; 409 → toast and reload | planned (`docs/plans/2026-12-22-settings.md`) |
-| Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | planned (`docs/plans/2026-12-22-settings.md`) |
-| Reject | `note` (optional) | 409 → toast, close, reload | planned (`docs/plans/2026-12-22-settings.md`) |
-| Workflow version | `company_id`, `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | planned (`docs/plans/2026-12-22-settings.md`) |
-| Template version | `title`, `body`, `effective_from`, `reason` | 422 unknown placeholder → `body` | planned (`docs/plans/2026-12-22-settings.md`) |
-| Company | `code`, `legal_name` | 409 → `code`; 403 → toast | planned (`docs/plans/2026-12-22-settings.md`) |
-| Location | `company_id`, `code`, `name`, `location_type_id`, `time_zone` | 409 → `code`; 422 → fields | planned (`docs/plans/2026-12-22-settings.md`) |
-| Reference list item | `code`, `name`, `sort_order` | 409 → `code`; 422 → fields | planned (`docs/plans/2026-12-22-settings.md`) |
-| Company access | `company_ids` | 422 → field; 404 → toast | planned (`docs/plans/2026-12-22-settings.md`) |
+| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Cancel version | `reason` | 422 → field; 409 → toast and reload | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Reject | `note` (optional) | 409 → toast, close, reload | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Workflow version | `company_id`, `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Template version | `title`, `body`, `effective_from`, `reason` | 422 unknown placeholder → `body` | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Company | `code`, `legal_name` | 409 → `code`; 403 → toast | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Location | `company_id`, `code`, `name`, `location_type_id`, `time_zone` | 409 → `code`; 422 → fields | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Reference list item | `code`, `name`, `sort_order` | 409 → `code`; 422 → fields | implemented (`docs/plans/2026-12-22-settings.md`) |
+| Company access | `company_ids` | 422 → field; 404 → toast | implemented (`docs/plans/2026-12-22-settings.md`) |
 
 The value field of the version form comes from the JSON Schema of the entry (D4). The browser checks
 only types and required fields for a fast answer; the server validates the full schema (BR3). A save
@@ -524,5 +524,5 @@ whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `idempotenc
 | Company access dialog | field skeleton | "Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master." | "Akses perusahaan gagal dimuat." + "Coba Lagi" | row menu hidden; a 403 on open or save closes the dialog with the toast "Anda tidak punya akses untuk mengatur akses perusahaan." |
 
 Success toasts (DS-W03): "Versi dijadwalkan", "Versi dikoreksi", "Versi dibatalkan", "Perubahan diajukan",
-"Perubahan disetujui", "Perubahan ditolak", "<Objek> ditambahkan", "<Objek> disimpan", "<Objek>
+"Perubahan disetujui", "Perubahan ditolak", "<Objek> ditambahkan", "<Objek> disimpan", "<Objek> diaktifkan", "<Objek>
 dinonaktifkan", "<Objek> dihapus", "Akses perusahaan disimpan".
