@@ -243,6 +243,10 @@ Changed rules of the publish transaction:
 
 **Set a real email (BR56) [r5 new, d5a-F1].** `POST /employees/{id}/account/email` runs one transaction: scope check (404), own-account check (403), lock the employee row (step 3), lock the account sessions (step 4), `UPDATE accounts SET email = @email WHERE id = @id AND email ~ '@no-email\.invalid$'` (0 rows is 409), `InsertLoginIdentifier` (EMAIL; a unique violation is 409), revoke the account sessions, write the activity line (employee id and number, no email). The index `accounts_email_lower_key` and the identifier primary key are the race guards (D03).
 
+**Username change (BR59) [r3 new].** Two entry points, one shared function `accountadmin.SetUsername(actor, accountId, value, mode)`. Self: `PUT /me/username`: session (not act-as), read the interval from Settings, validate the value (trim, lower-case, format, not the generated-number shape; 422), then one transaction: lock the account sessions (step 4), `UPDATE accounts SET username_changed_at = now() WHERE id = @id AND (username_changed_at IS NULL OR username_changed_at <= now() - @interval)` (0 rows is 409 `USERNAME_CHANGE_TOO_SOON`; interval 0 skips the condition), `UPDATE login_identifiers SET retired_at = now()` for the active row, `INSERT` the new row (a unique violation is 409 `USERNAME_TAKEN` and the transaction rolls back, so the old name is active again), revoke the other sessions, write one activity line (mode, no name). HR: `POST /users/{id}/username`: scope (404), own account (403), the same validation and transaction, without the limit and without `username_changed_at`. The lock registry gets no new namespace.
+
+**Username generation (BR58) [r3 new].** Inside the create transaction of the account, after the number: build the base (tidy → split on spaces → fold accents → keep a to z → first word + initials → cut to 30, pad to 3, fallback `user`), list the taken candidates `base`, `base2` … `base10` in one query, choose the first free one, insert with `ON CONFLICT DO NOTHING`; 0 rows retries with the next candidate (at most 10 tries; the base is cut so that base + number stays at 30 or less). The import publish allocates the names of all rows from one read and inserts each with the same retry; a resign row also gets a username (the account exists, SUSPENDED).
+
 **Create function with an optional email and a file number (BR42, BR43).**
 
 1. The number: a file number is used as is; else the generator runs (BR3, with the skip of BR42 item 4). The company advisory lock and the counter row are taken only for a generated number.
@@ -253,7 +257,7 @@ Changed rules of the publish transaction:
 
 1. The request carries `identifier` (or the deprecated `email`). The service applies `LoginIdentifier` (trim, lower-case; BR57) **[r5 changed, d5b-F2]**. The stored employee number stays upper case; the identifier row holds `lower(employee_number)`, so a login with any case reaches the same account (AC123).
 2. The rate-limit counters (identifier + IP, and IP) run first, as today, with the lower-case identifier as the key.
-3. One query joins `login_identifiers` to the account. If no row exists, the service verifies the password against the dummy hash, so the time is the same, and answers the same message as for a wrong password.
+3. One query joins `login_identifiers` to the account, for any of the three kinds and only for rows with `retired_at IS NULL` **[r3 changed]**. If no row exists, the service verifies the password against the dummy hash, so the time is the same, and answers the same message as for a wrong password.
 4. The rest (flag, status check, session) is unchanged.
 
 ### Revision r2b (planned): random initial passwords, one-time delivery, restricted session

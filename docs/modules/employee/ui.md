@@ -143,7 +143,7 @@ Batal @muted | Simpan @primary
 | Nama, tanggal, jenis kelamin, telepon, email | form fields | – | `employee:manage` | AC14, AC17 |
 | Simpan | – | `POST /api/app/employee/employees` (body has `idempotency_key`, one per page open) | `employee:manage` | AC11, AC12, AC13 |
 
-After Simpan, the page opens the detail with the message "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan
+The create form has no username field (r3): the server generates it (BR58) and the detail shows it. After Simpan, the page opens the detail with the message "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan
 masuk dan menggantinya." The page never shows the default password. The field order of the groups follows `docs/DESIGN.md` DS-O.
 Server errors map to fields: 409 email → Email, 422 → the named fields, 403 Jabatan → a form message (DS-M).
 The button is disabled while the request runs; a lost answer shows the uncertain-outcome state of ADR 0015 (DS-M07), and
@@ -186,13 +186,16 @@ A final employee shows no Ubah Data and no Ubah Status. A 404 shows the standard
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Group "Data Pribadi" (more fields) | `birth_place`, `religion`, `marital_status`, `blood_type` (Indonesian labels of the fixed lists), `grade`, `employee_class`, `job_level`, `resign_date` (only when set), `nik_masked` (for example `************0001`). No address | `GET /api/app/employee/employees/:id` | `employee:read` | AC90 |
+| Account Username field **(r3 new)** | `account.username` (read only text in group "Akun", always shown; helper "Dibuat otomatis dari nama.") | same | `employee:read` | AC131 |
+| Ubah Username (r3 new; secondary button next to the field; dialog with one field "Username", helper "3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.", buttons Batal and Simpan; hidden for the actor's own employee) | – | `POST /api/app/users/:id/username`; toast "Username disimpan"; field errors: 409 "Username sudah dipakai." and 422 "Username tidak valid." | `user:update` | AC130 |
+| Profile page `/me` (module `me`, touched, r3 new): field "Username" with the button "Ubah Username" | `me.username`, `me.username_next_change_at` | `PUT /api/app/me/username`; the dialog is the same as above; when `username_next_change_at` is in the future the button is disabled and the helper says "Username dapat diubah lagi pada <tanggal>."; 409 too soon shows the same text; the toast after a save says "Username disimpan; masuk berikutnya memakai username baru" | any signed-in account (own row) | AC129 |
 | Account Email field | `account.email`; for a placeholder the field shows "—" and the helper "Masuk dengan nomor karyawan." | same | `employee:read` | AC88 |
 | Tampilkan Data Sensitif (secondary button in the group "Data Pribadi"; hidden without the key) | After a click: `nik`, `address_id_card`, `address_residential` show in place. The values hide again after 60 seconds, on tab change, or on leaving the page; the browser keeps them in memory only (no cache entry, no URL). The toast says nothing; the server writes one activity line per click | `GET /api/app/employee/employees/:id/sensitive` | `employee:sensitive:read` | AC90 |
 | Badge "Nonaktif (impor)" | Shown for an INACTIVE employee that has `resign_date` | – | `employee:read` | AC95 |
 
 The Edit data panel (r2) gets the fields `birth_place`, `religion`, `marital_status`, `blood_type`, `grade`, `employee_class`, `job_level`, `phone`, `personal_email`, and the other fields as before. The fields NIK, "Alamat KTP", and "Alamat Domisili" show in the panel only for a holder of `employee:manage` and `employee:sensitive:read`; they load through the reveal call first, so the person sees what the person overwrites (BR44). Without the key the panel does not show them (AC91).
 
-**Login `/login` (module `auth`, touched, r2).** The field label "Email" becomes "Email atau nomor karyawan". The error message is one text: "Email, nomor karyawan, atau kata sandi salah." (BR43; the same text for both causes). The browser autofill keeps `autocomplete="username"`.
+**Login `/login` (module `auth`, touched, r2; r3 changed).** The field label "Email" becomes "Email, nomor karyawan, atau username" (r3; the base has no copywriting rules, so plain Indonesian). The error message is one text: "Email, nomor karyawan, atau kata sandi salah." (BR43; the same text for both causes). The browser autofill keeps `autocomplete="username"`.
 
 **Import wizard, step 1 Unggah (r2).**
 
@@ -219,6 +222,7 @@ Unduh Daftar (sekali) @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
+| Credential file columns (r3 changed) | The downloaded CSV has the columns: Nomor Karyawan, Nama Lengkap, Username, Kata Sandi Awal, Aktif Mulai. The screen shows no username or password | – | `employee:import` (uploader) | AC126, AC131 |
 | Alert "Kata sandi awal" | "Daftar ini hanya dapat diunduh satu kali dan kedaluwarsa dalam N jam setelah batch selesai. Setelah itu kata sandi tidak dapat ditampilkan lagi; gunakan reset kata sandi di menu Pengguna." (warning `Alert`; N is `credential_ttl_hours` from the detail response) | – | `employee:import` (uploader) | AC115, AC116 |
 | Unduh Daftar (sekali) (secondary button) | – | A confirm dialog first (DS-M03: an action that cannot be repeated): "Unduh daftar kata sandi awal? Daftar hanya bisa diunduh satu kali." Buttons "Unduh" and "Batal". On "Unduh" the BFF file route streams `GET /api/app/employee/import/batches/:id/credentials` as a download; after success the page reloads the detail and the group shows "Daftar sudah diunduh." | `employee:import` (uploader) | AC115 |
 | After the download or the expiry | "Daftar kata sandi awal sudah diunduh atau kedaluwarsa. Gunakan reset kata sandi untuk karyawan yang belum masuk." (info `Alert`) | – | same | AC116 |
