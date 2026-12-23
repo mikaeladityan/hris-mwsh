@@ -103,5 +103,5 @@ None. BR40 to BR45 map to tests: BR40 (`TestAssignmentImportPreviewValidRowsWrit
 | GET /assignments/import/status/{import_id} | n/a | n/a | ok, 403 | ok, another account 404 (AB15) | n/a | n/a | n/a |
 
 Remediation: findings 1 and 2 fixed with a failing test first; nits 3 and 4 accepted without a change.
-Re-review: pending the scan below.
+Re-review: after both fixes, `go test -race -count=1 ./internal/modules/schedule/` (0, the whole package, alone), `bun run --cwd apps/api lint` (0), `check:arch` (0), `sqlc:diff` (0), and `bun run check:security -- --base 678f61f0 --head HEAD` (0): `security-quality: PASS (24 changed files, 1 security scope(s))`. The scan from the merge base with `origin/staging` (`c5337ded`) also counts the web files of the contract lock T43 and asks for `frontend-security-review` evidence; that evidence belongs to the fe track (T53) and is not part of this file.
 Status: PASS
