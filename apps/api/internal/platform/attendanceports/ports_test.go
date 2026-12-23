@@ -15,12 +15,12 @@ var day = time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
 // (BR18), so a punch on a day off is never let through by a default.
 func TestDefaultOvertimeOrderReaderFailsClosed(t *testing.T) {
 	var r attendanceports.OvertimeOrderReader = attendanceports.NoOvertimeOrders{}
-	ok, err := r.HasApprovedOrder(context.Background(), nil, "emp-1", day)
+	order, ok, err := r.ApprovedOrder(context.Background(), nil, "emp-1", day)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok {
-		t.Fatal("the default must answer that no approved order exists")
+	if ok || !order.StartsAt.IsZero() || !order.EndsAt.IsZero() {
+		t.Fatalf("the default must answer that no approved order exists, got %+v", order)
 	}
 }
 

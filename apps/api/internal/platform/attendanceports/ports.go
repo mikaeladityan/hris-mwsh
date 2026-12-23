@@ -107,17 +107,24 @@ func (NoRequestOpener) OpenRequest(context.Context, DBTX, OpenRequestInput) (str
 	return "", nil
 }
 
-// OvertimeOrderReader tells whether an approved overtime order covers a day off (BR18).
+// OvertimeOrder is the window of an approved overtime order on a day off (BR18, AC76). Both are UTC instants.
+type OvertimeOrder struct {
+	StartsAt, EndsAt time.Time
+}
+
+// OvertimeOrderReader tells which approved overtime order covers a day off (BR18). The Clock In window of the order
+// opens before its start by the Settings minutes and closes at its end, like a planned period.
 type OvertimeOrderReader interface {
-	HasApprovedOrder(ctx context.Context, d DBTX, employeeID string, day time.Time) (bool, error)
+	// ApprovedOrder returns the order of the employee on the local date, and false when none is approved.
+	ApprovedOrder(ctx context.Context, d DBTX, employeeID string, day time.Time) (OvertimeOrder, bool, error)
 }
 
 // NoOvertimeOrders is the default reader. It fails closed: no order exists, so a day off stays closed.
 type NoOvertimeOrders struct{}
 
-// HasApprovedOrder answers false.
-func (NoOvertimeOrders) HasApprovedOrder(context.Context, DBTX, string, time.Time) (bool, error) {
-	return false, nil
+// ApprovedOrder answers none.
+func (NoOvertimeOrders) ApprovedOrder(context.Context, DBTX, string, time.Time) (OvertimeOrder, bool, error) {
+	return OvertimeOrder{}, false, nil
 }
 
 var (

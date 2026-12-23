@@ -35,6 +35,21 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	geofence := middleware.RequirePerm(rbac.AttendanceGeofenceManage)
 	limit := middleware.BodyLimit(writeBodyLimit, "Attendance request body exceeds 64 KiB")
 
+	// The /me/ routes drop RequirePerm (A13, S01): the handler reads the employee from the token. They refuse act-as
+	// (x-guards forbid-act-as): an act-as token must never punch for the target account. The guard runs where the
+	// permission check would run, before the limits and the validator.
+	self := middleware.ForbidActAs
+	// One shared bucket of punchRatePerMinute requests for each account (BR45). The limiter is off in the test environment.
+	rate := middleware.RateLimit(middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: "attendance-punch", MaxRequests: punchRatePerMinute, Window: punchRateWindow,
+		Enabled: d.Config.Env != "test",
+	})
+	punchLimit := middleware.BodyLimit(punchBodyLimit, "Attendance punch body exceeds 2 MiB")
+
+	route("POST "+basePath+"/me/challenges", h.createChallenge, self, rate)
+	route("POST "+basePath+"/me/clock-in", h.clockIn, self, rate, punchLimit)
+	route("POST "+basePath+"/me/clock-out", h.clockOut, self, rate, punchLimit)
+
 	route("GET "+basePath+"/geofences", h.listGeofences, geofence)
 	route("GET "+basePath+"/geofences/{locationId}", h.getGeofence, geofence)
 	route("POST "+basePath+"/geofences/{locationId}/versions", h.createGeofenceVersion, geofence, limit)

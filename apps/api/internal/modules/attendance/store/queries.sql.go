@@ -89,6 +89,38 @@ func (q *Queries) CancelGeofenceVersion(ctx context.Context, arg CancelGeofenceV
 	return result.RowsAffected(), nil
 }
 
+const closeOpenRecords = `-- name: CloseOpenRecords :execrows
+UPDATE attendance_records
+SET close_reason = 'MISSING_CLOCK_OUT', daily_status = 'MISSING_CLOCK_OUT', row_version = row_version + 1, updated_at = now()
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+  AND id <> $2
+`
+
+type CloseOpenRecordsParams struct {
+	EmployeeID string
+	KeepID     string
+}
+
+// A9, BR15: the Clock In of another occurrence closes every other open record with no out time.
+func (q *Queries) CloseOpenRecords(ctx context.Context, arg CloseOpenRecordsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closeOpenRecords, arg.EmployeeID, arg.KeepID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countAccountsOfDevice = `-- name: CountAccountsOfDevice :one
+SELECT count(DISTINCT account_id)::int FROM attendance_devices WHERE device_hash = $1
+`
+
+func (q *Queries) CountAccountsOfDevice(ctx context.Context, deviceHash []byte) (int32, error) {
+	row := q.db.QueryRow(ctx, countAccountsOfDevice, deviceHash)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countGeofenceExceptions = `-- name: CountGeofenceExceptions :one
 WITH rows AS (
     SELECT x.employee_id,
@@ -167,6 +199,18 @@ func (q *Queries) EndOpenGeofenceVersion(ctx context.Context, arg EndOpenGeofenc
 	return result.RowsAffected(), nil
 }
 
+const findPhotoChecksumOwners = `-- name: FindPhotoChecksumOwners :one
+SELECT count(*)::int FROM attendance_punches WHERE photo_sha256 = $1
+`
+
+// BR37: a punch of any account with the same checksum.
+func (q *Queries) FindPhotoChecksumOwners(ctx context.Context, photoSha256 []byte) (int32, error) {
+	row := q.db.QueryRow(ctx, findPhotoChecksumOwners, photoSha256)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const geofenceVersionInUse = `-- name: GeofenceVersionInUse :one
 SELECT EXISTS (SELECT 1 FROM attendance_punches WHERE geofence_version_id = $1) AS in_use
 `
@@ -200,6 +244,26 @@ func (q *Queries) GetEmployeeInScope(ctx context.Context, arg GetEmployeeInScope
 	row := q.db.QueryRow(ctx, getEmployeeInScope, arg.ID, arg.HasAllCompanies, arg.CompanyIds)
 	var i GetEmployeeInScopeRow
 	err := row.Scan(&i.ID, &i.CompanyID)
+	return i, err
+}
+
+const getEmployeeOfAccount = `-- name: GetEmployeeOfAccount :one
+
+SELECT id, company_id, status::text AS status FROM employees WHERE account_id = $1
+`
+
+type GetEmployeeOfAccountRow struct {
+	ID        string
+	CompanyID string
+	Status    string
+}
+
+// ───────────────────────── Punches (T12) ─────────────────────────
+// BR35: the employee comes from the token account, never from the request.
+func (q *Queries) GetEmployeeOfAccount(ctx context.Context, accountID pgtype.Text) (GetEmployeeOfAccountRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeOfAccount, accountID)
+	var i GetEmployeeOfAccountRow
+	err := row.Scan(&i.ID, &i.CompanyID, &i.Status)
 	return i, err
 }
 
@@ -268,6 +332,170 @@ func (q *Queries) GetLocationInScope(ctx context.Context, arg GetLocationInScope
 		&i.CompanyID,
 	)
 	return i, err
+}
+
+const getPunchByKey = `-- name: GetPunchByKey :one
+SELECT id, record_id, request_hash FROM attendance_punches
+WHERE employee_id = $1 AND idempotency_key = $2::text::uuid
+`
+
+type GetPunchByKeyParams struct {
+	EmployeeID     string
+	IdempotencyKey string
+}
+
+type GetPunchByKeyRow struct {
+	ID          string
+	RecordID    string
+	RequestHash []byte
+}
+
+func (q *Queries) GetPunchByKey(ctx context.Context, arg GetPunchByKeyParams) (GetPunchByKeyRow, error) {
+	row := q.db.QueryRow(ctx, getPunchByKey, arg.EmployeeID, arg.IdempotencyKey)
+	var i GetPunchByKeyRow
+	err := row.Scan(&i.ID, &i.RecordID, &i.RequestHash)
+	return i, err
+}
+
+const getPunchView = `-- name: GetPunchView :one
+SELECT p.id AS punch_id, p.record_id, p.kind::text AS kind, r.occurrence_no, p.server_at, r.work_mode::text AS work_mode,
+       r.time_zone, p.zone_result::text AS zone_result, r.daily_status::text AS daily_status, r.late_minutes, r.early_leave_minutes
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE p.id = $1
+`
+
+type GetPunchViewRow struct {
+	PunchID           string
+	RecordID          string
+	Kind              string
+	OccurrenceNo      int32
+	ServerAt          pgtype.Timestamptz
+	WorkMode          string
+	TimeZone          string
+	ZoneResult        string
+	DailyStatus       string
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+}
+
+// The stored result of a punch, for the answer and for a replay.
+func (q *Queries) GetPunchView(ctx context.Context, id string) (GetPunchViewRow, error) {
+	row := q.db.QueryRow(ctx, getPunchView, id)
+	var i GetPunchViewRow
+	err := row.Scan(
+		&i.PunchID,
+		&i.RecordID,
+		&i.Kind,
+		&i.OccurrenceNo,
+		&i.ServerAt,
+		&i.WorkMode,
+		&i.TimeZone,
+		&i.ZoneResult,
+		&i.DailyStatus,
+		&i.LateMinutes,
+		&i.EarlyLeaveMinutes,
+	)
+	return i, err
+}
+
+const getRecordForUpdate = `-- name: GetRecordForUpdate :one
+SELECT id, location_id, work_mode::text AS work_mode, time_zone, work_date, planned_start_at, planned_end_at, latest_start_at, required_minutes,
+       assignment_id, pattern_version_id, roster_entry_id,
+       EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = attendance_records.id AND p.kind = 'CLOCK_IN') AS has_clock_in
+FROM attendance_records
+WHERE attendance_records.employee_id = $1 AND attendance_records.work_date = $2::date
+  AND attendance_records.occurrence_no = $3
+FOR UPDATE OF attendance_records
+`
+
+type GetRecordForUpdateParams struct {
+	EmployeeID   string
+	WorkDate     pgtype.Date
+	OccurrenceNo int32
+}
+
+type GetRecordForUpdateRow struct {
+	ID               string
+	LocationID       string
+	WorkMode         string
+	TimeZone         string
+	WorkDate         pgtype.Date
+	PlannedStartAt   pgtype.Timestamptz
+	PlannedEndAt     pgtype.Timestamptz
+	LatestStartAt    pgtype.Timestamptz
+	RequiredMinutes  pgtype.Int4
+	AssignmentID     pgtype.Text
+	PatternVersionID pgtype.Text
+	RosterEntryID    pgtype.Text
+	HasClockIn       bool
+}
+
+func (q *Queries) GetRecordForUpdate(ctx context.Context, arg GetRecordForUpdateParams) (GetRecordForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getRecordForUpdate, arg.EmployeeID, arg.WorkDate, arg.OccurrenceNo)
+	var i GetRecordForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.WorkMode,
+		&i.TimeZone,
+		&i.WorkDate,
+		&i.PlannedStartAt,
+		&i.PlannedEndAt,
+		&i.LatestStartAt,
+		&i.RequiredMinutes,
+		&i.AssignmentID,
+		&i.PatternVersionID,
+		&i.RosterEntryID,
+		&i.HasClockIn,
+	)
+	return i, err
+}
+
+const insertAttempt = `-- name: InsertAttempt :exec
+INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
+VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5)
+`
+
+type InsertAttemptParams struct {
+	EmployeeID string
+	Reason     AttendanceAttemptReason
+	Flag       pgtype.Text
+	Ip         pgtype.Text
+	DeviceHash []byte
+}
+
+// BR41: a refused punch. It holds no selfie and no GPS.
+func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) error {
+	_, err := q.db.Exec(ctx, insertAttempt,
+		arg.EmployeeID,
+		arg.Reason,
+		arg.Flag,
+		arg.Ip,
+		arg.DeviceHash,
+	)
+	return err
+}
+
+const insertDeviceIfNew = `-- name: InsertDeviceIfNew :one
+INSERT INTO attendance_devices (account_id, device_hash, user_agent)
+VALUES ($1, $2, $3)
+ON CONFLICT (account_id, device_hash) DO NOTHING
+RETURNING id
+`
+
+type InsertDeviceIfNewParams struct {
+	AccountID  string
+	DeviceHash []byte
+	UserAgent  pgtype.Text
+}
+
+// BR38: no row back means that the account has used the device before.
+func (q *Queries) InsertDeviceIfNew(ctx context.Context, arg InsertDeviceIfNewParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertDeviceIfNew, arg.AccountID, arg.DeviceHash, arg.UserAgent)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertGeofenceException = `-- name: InsertGeofenceException :one
@@ -339,6 +567,166 @@ func (q *Queries) InsertGeofenceZone(ctx context.Context, arg InsertGeofenceZone
 		arg.RadiusM,
 	)
 	return err
+}
+
+const insertPunch = `-- name: InsertPunch :one
+INSERT INTO attendance_punches (record_id, employee_id, kind, server_at, accuracy_m, zone_result, distance_m, geofence_version_id, assignment_id,
+    pattern_version_id, roster_entry_id, flags, note, photo_sha256, ip, user_agent, device_id, idempotency_key, request_hash)
+VALUES ($1, $2, $3::attendance_punch_kind, $4, $5::float8,
+    $6::attendance_zone_result, $7::int, $8, $9,
+    $10, $11, $12::text[], $13, $14,
+    $15::text::inet, $16, $17, $18::text::uuid, $19)
+RETURNING id
+`
+
+type InsertPunchParams struct {
+	RecordID          string
+	EmployeeID        string
+	Kind              AttendancePunchKind
+	ServerAt          pgtype.Timestamptz
+	AccuracyM         pgtype.Float8
+	ZoneResult        AttendanceZoneResult
+	DistanceM         pgtype.Int4
+	GeofenceVersionID pgtype.Text
+	AssignmentID      pgtype.Text
+	PatternVersionID  pgtype.Text
+	RosterEntryID     pgtype.Text
+	Flags             []string
+	Note              pgtype.Text
+	PhotoSha256       []byte
+	Ip                pgtype.Text
+	UserAgent         pgtype.Text
+	DeviceID          pgtype.Text
+	IdempotencyKey    string
+	RequestHash       []byte
+}
+
+func (q *Queries) InsertPunch(ctx context.Context, arg InsertPunchParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertPunch,
+		arg.RecordID,
+		arg.EmployeeID,
+		arg.Kind,
+		arg.ServerAt,
+		arg.AccuracyM,
+		arg.ZoneResult,
+		arg.DistanceM,
+		arg.GeofenceVersionID,
+		arg.AssignmentID,
+		arg.PatternVersionID,
+		arg.RosterEntryID,
+		arg.Flags,
+		arg.Note,
+		arg.PhotoSha256,
+		arg.Ip,
+		arg.UserAgent,
+		arg.DeviceID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertPunchEvidence = `-- name: InsertPunchEvidence :exec
+INSERT INTO attendance_punch_evidence (punch_id, selfie_key, latitude, longitude, position_at)
+VALUES ($1, $2, $3::float8, $4::float8, $5)
+`
+
+type InsertPunchEvidenceParams struct {
+	PunchID    string
+	SelfieKey  string
+	Latitude   float64
+	Longitude  float64
+	PositionAt pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPunchEvidence(ctx context.Context, arg InsertPunchEvidenceParams) error {
+	_, err := q.db.Exec(ctx, insertPunchEvidence,
+		arg.PunchID,
+		arg.SelfieKey,
+		arg.Latitude,
+		arg.Longitude,
+		arg.PositionAt,
+	)
+	return err
+}
+
+const insertRecordIfAbsent = `-- name: InsertRecordIfAbsent :one
+INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+VALUES ($1, $2::date, $3, $4, $5::attendance_work_mode,
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, $14,
+    $15, now())
+ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
+RETURNING id
+`
+
+type InsertRecordIfAbsentParams struct {
+	EmployeeID          string
+	WorkDate            pgtype.Date
+	OccurrenceNo        int32
+	LocationID          string
+	WorkMode            AttendanceWorkMode
+	WfaAreaID           pgtype.Text
+	TimeZone            string
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	LatestStartAt       pgtype.Timestamptz
+	RequiredMinutes     pgtype.Int4
+	PlannedBreakMinutes pgtype.Int4
+	AssignmentID        pgtype.Text
+	PatternVersionID    pgtype.Text
+	RosterEntryID       pgtype.Text
+}
+
+// Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
+// another request made it first.
+func (q *Queries) InsertRecordIfAbsent(ctx context.Context, arg InsertRecordIfAbsentParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRecordIfAbsent,
+		arg.EmployeeID,
+		arg.WorkDate,
+		arg.OccurrenceNo,
+		arg.LocationID,
+		arg.WorkMode,
+		arg.WfaAreaID,
+		arg.TimeZone,
+		arg.PlannedStartAt,
+		arg.PlannedEndAt,
+		arg.LatestStartAt,
+		arg.RequiredMinutes,
+		arg.PlannedBreakMinutes,
+		arg.AssignmentID,
+		arg.PatternVersionID,
+		arg.RosterEntryID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lastPunchPoint = `-- name: LastPunchPoint :one
+SELECT e.latitude::float8 AS latitude, e.longitude::float8 AS longitude, p.server_at
+FROM attendance_punches p
+JOIN attendance_punch_evidence e ON e.punch_id = p.id
+WHERE p.employee_id = $1
+ORDER BY p.server_at DESC
+LIMIT 1
+`
+
+type LastPunchPointRow struct {
+	Latitude  float64
+	Longitude float64
+	ServerAt  pgtype.Timestamptz
+}
+
+// BR32: the last stored point and time of the employee.
+func (q *Queries) LastPunchPoint(ctx context.Context, employeeID string) (LastPunchPointRow, error) {
+	row := q.db.QueryRow(ctx, lastPunchPoint, employeeID)
+	var i LastPunchPointRow
+	err := row.Scan(&i.Latitude, &i.Longitude, &i.ServerAt)
+	return i, err
 }
 
 const listGeofenceExceptions = `-- name: ListGeofenceExceptions :many
@@ -617,6 +1005,117 @@ func (q *Queries) ListGeofenceZones(ctx context.Context, versionIds []string) ([
 	return items, nil
 }
 
+const listRecordsAwaitingClockOut = `-- name: ListRecordsAwaitingClockOut :many
+SELECT id, work_date, occurrence_no, close_reason, effective_in_at, location_id, work_mode::text AS work_mode, time_zone,
+       planned_start_at, planned_end_at, latest_start_at, required_minutes, assignment_id, pattern_version_id, roster_entry_id
+FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL
+ORDER BY work_date, occurrence_no
+`
+
+type ListRecordsAwaitingClockOutRow struct {
+	ID               string
+	WorkDate         pgtype.Date
+	OccurrenceNo     int32
+	CloseReason      pgtype.Text
+	EffectiveInAt    pgtype.Timestamptz
+	LocationID       string
+	WorkMode         string
+	TimeZone         string
+	PlannedStartAt   pgtype.Timestamptz
+	PlannedEndAt     pgtype.Timestamptz
+	LatestStartAt    pgtype.Timestamptz
+	RequiredMinutes  pgtype.Int4
+	AssignmentID     pgtype.Text
+	PatternVersionID pgtype.Text
+	RosterEntryID    pgtype.Text
+}
+
+// The records of the employee with a Clock In and no Clock Out, oldest first. A closed one is part of the list.
+func (q *Queries) ListRecordsAwaitingClockOut(ctx context.Context, employeeID string) ([]ListRecordsAwaitingClockOutRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsAwaitingClockOut, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsAwaitingClockOutRow{}
+	for rows.Next() {
+		var i ListRecordsAwaitingClockOutRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.CloseReason,
+			&i.EffectiveInAt,
+			&i.LocationID,
+			&i.WorkMode,
+			&i.TimeZone,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.LatestStartAt,
+			&i.RequiredMinutes,
+			&i.AssignmentID,
+			&i.PatternVersionID,
+			&i.RosterEntryID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordsOfDates = `-- name: ListRecordsOfDates :many
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+       (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
+FROM attendance_records r
+WHERE r.employee_id = $1 AND r.work_date BETWEEN $2::date AND $3::date
+`
+
+type ListRecordsOfDatesParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	UntilDate  pgtype.Date
+}
+
+type ListRecordsOfDatesRow struct {
+	ID           string
+	WorkDate     pgtype.Date
+	OccurrenceNo int32
+	CloseReason  pgtype.Text
+	ClockInAt    pgtype.Timestamptz
+}
+
+// The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
+func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDatesParams) ([]ListRecordsOfDatesRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsOfDates, arg.EmployeeID, arg.FromDate, arg.UntilDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsOfDatesRow{}
+	for rows.Next() {
+		var i ListRecordsOfDatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.CloseReason,
+			&i.ClockInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockGeofenceException = `-- name: LockGeofenceException :one
 SELECT id, cancelled_at FROM attendance_geofence_exceptions WHERE id = $1 FOR UPDATE
 `
@@ -643,6 +1142,34 @@ func (q *Queries) LockLocation(ctx context.Context, id string) (string, error) {
 	var id_2 string
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const lockOpenRecords = `-- name: LockOpenRecords :many
+SELECT id FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+ORDER BY work_date, occurrence_no
+FOR UPDATE
+`
+
+// Flow.md → Locks step 3: every open record of the employee, in a fixed order, so two writers never lock in two orders.
+func (q *Queries) LockOpenRecords(ctx context.Context, employeeID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockOpenRecords, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reopenGeofencePredecessor = `-- name: ReopenGeofencePredecessor :execrows
@@ -672,4 +1199,65 @@ func (q *Queries) ReopenGeofencePredecessor(ctx context.Context, arg ReopenGeofe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setClockIn = `-- name: SetClockIn :exec
+UPDATE attendance_records
+SET effective_in_at = $1, daily_status = 'IN_PROGRESS', late_minutes = $2,
+    row_version = row_version + 1, updated_at = now()
+WHERE id = $3
+`
+
+type SetClockInParams struct {
+	EffectiveInAt pgtype.Timestamptz
+	LateMinutes   int32
+	ID            string
+}
+
+func (q *Queries) SetClockIn(ctx context.Context, arg SetClockInParams) error {
+	_, err := q.db.Exec(ctx, setClockIn, arg.EffectiveInAt, arg.LateMinutes, arg.ID)
+	return err
+}
+
+const setClockOut = `-- name: SetClockOut :execrows
+UPDATE attendance_records
+SET effective_out_at = $1, daily_status = 'COMPLETE', early_leave_minutes = $2,
+    worked_minutes = GREATEST(0, (extract(epoch FROM ($1::timestamptz - effective_in_at)) / 60)::int - break_minutes),
+    row_version = row_version + 1, updated_at = now()
+WHERE id = $3 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+  AND $1::timestamptz > effective_in_at
+`
+
+type SetClockOutParams struct {
+	EffectiveOutAt    pgtype.Timestamptz
+	EarlyLeaveMinutes int32
+	ID                string
+}
+
+// Flow.md → Locks step 4: the atomic update. Zero rows mean that the record closed meanwhile (AC83).
+func (q *Queries) SetClockOut(ctx context.Context, arg SetClockOutParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setClockOut, arg.EffectiveOutAt, arg.EarlyLeaveMinutes, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const touchDevice = `-- name: TouchDevice :one
+UPDATE attendance_devices SET last_seen_at = GREATEST(last_seen_at, now()), user_agent = $1
+WHERE account_id = $2 AND device_hash = $3
+RETURNING id
+`
+
+type TouchDeviceParams struct {
+	UserAgent  pgtype.Text
+	AccountID  string
+	DeviceHash []byte
+}
+
+func (q *Queries) TouchDevice(ctx context.Context, arg TouchDeviceParams) (string, error) {
+	row := q.db.QueryRow(ctx, touchDevice, arg.UserAgent, arg.AccountID, arg.DeviceHash)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }

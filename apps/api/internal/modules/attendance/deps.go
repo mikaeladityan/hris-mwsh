@@ -38,7 +38,9 @@ type Services struct {
 	Settings *settings.Reader
 	Planned  PlannedReader
 	Privacy  PrivacyReader
-	Ports    Ports
+	// Placement gives the location and the Settings subject of an employee on a date. platform/placement implements it.
+	Placement settings.PlacementSource
+	Ports     Ports
 }
 
 // validate names the first dependency that is missing. Register panics on this error at start: a punch service with a
@@ -51,6 +53,8 @@ func (s Services) validate() error {
 		return errors.New("attendance: the planned-work reader is missing")
 	case s.Privacy == nil:
 		return errors.New("attendance: the privacy reader is missing")
+	case s.Placement == nil:
+		return errors.New("attendance: the placement source is missing")
 	case s.Ports.Overtime == nil:
 		return errors.New("attendance: the overtime order reader is missing")
 	case s.Ports.OpenRequests == nil:

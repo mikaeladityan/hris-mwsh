@@ -163,3 +163,132 @@ SELECT id, cancelled_at FROM attendance_geofence_exceptions WHERE id = $1 FOR UP
 UPDATE attendance_geofence_exceptions
 SET cancelled_at = now(), cancelled_by_account_id = sqlc.arg(actor_account_id), cancel_reason = sqlc.arg(cancel_reason), updated_at = now()
 WHERE id = sqlc.arg(id) AND cancelled_at IS NULL;
+
+-- ───────────────────────── Punches (T12) ─────────────────────────
+
+-- name: GetEmployeeOfAccount :one
+-- BR35: the employee comes from the token account, never from the request.
+SELECT id, company_id, status::text AS status FROM employees WHERE account_id = $1;
+
+-- name: GetPunchByKey :one
+SELECT id, record_id, request_hash FROM attendance_punches
+WHERE employee_id = sqlc.arg(employee_id) AND idempotency_key = sqlc.arg(idempotency_key)::text::uuid;
+
+-- name: GetPunchView :one
+-- The stored result of a punch, for the answer and for a replay.
+SELECT p.id AS punch_id, p.record_id, p.kind::text AS kind, r.occurrence_no, p.server_at, r.work_mode::text AS work_mode,
+       r.time_zone, p.zone_result::text AS zone_result, r.daily_status::text AS daily_status, r.late_minutes, r.early_leave_minutes
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE p.id = $1;
+
+-- name: ListRecordsOfDates :many
+-- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+       (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
+FROM attendance_records r
+WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(until_date)::date;
+
+-- name: InsertRecordIfAbsent :one
+-- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
+-- another request made it first.
+INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+VALUES (sqlc.arg(employee_id), sqlc.arg(work_date)::date, sqlc.arg(occurrence_no), sqlc.arg(location_id), sqlc.arg(work_mode)::attendance_work_mode,
+    sqlc.narg(wfa_area_id), sqlc.arg(time_zone), sqlc.arg(planned_start_at), sqlc.arg(planned_end_at), sqlc.narg(latest_start_at),
+    sqlc.narg(required_minutes), sqlc.narg(planned_break_minutes), sqlc.narg(assignment_id), sqlc.narg(pattern_version_id),
+    sqlc.narg(roster_entry_id), now())
+ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
+RETURNING id;
+
+-- name: GetRecordForUpdate :one
+SELECT id, location_id, work_mode::text AS work_mode, time_zone, work_date, planned_start_at, planned_end_at, latest_start_at, required_minutes,
+       assignment_id, pattern_version_id, roster_entry_id,
+       EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = attendance_records.id AND p.kind = 'CLOCK_IN') AS has_clock_in
+FROM attendance_records
+WHERE attendance_records.employee_id = sqlc.arg(employee_id) AND attendance_records.work_date = sqlc.arg(work_date)::date
+  AND attendance_records.occurrence_no = sqlc.arg(occurrence_no)
+FOR UPDATE OF attendance_records;
+
+-- name: LockOpenRecords :many
+-- Flow.md → Locks step 3: every open record of the employee, in a fixed order, so two writers never lock in two orders.
+SELECT id FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+ORDER BY work_date, occurrence_no
+FOR UPDATE;
+
+-- name: CloseOpenRecords :execrows
+-- A9, BR15: the Clock In of another occurrence closes every other open record with no out time.
+UPDATE attendance_records
+SET close_reason = 'MISSING_CLOCK_OUT', daily_status = 'MISSING_CLOCK_OUT', row_version = row_version + 1, updated_at = now()
+WHERE employee_id = sqlc.arg(employee_id) AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+  AND id <> sqlc.arg(keep_id);
+
+-- name: InsertPunch :one
+INSERT INTO attendance_punches (record_id, employee_id, kind, server_at, accuracy_m, zone_result, distance_m, geofence_version_id, assignment_id,
+    pattern_version_id, roster_entry_id, flags, note, photo_sha256, ip, user_agent, device_id, idempotency_key, request_hash)
+VALUES (sqlc.arg(record_id), sqlc.arg(employee_id), sqlc.arg(kind)::attendance_punch_kind, sqlc.arg(server_at), sqlc.narg(accuracy_m)::float8,
+    sqlc.arg(zone_result)::attendance_zone_result, sqlc.narg(distance_m)::int, sqlc.narg(geofence_version_id), sqlc.narg(assignment_id),
+    sqlc.narg(pattern_version_id), sqlc.narg(roster_entry_id), sqlc.arg(flags)::text[], sqlc.narg(note), sqlc.narg(photo_sha256),
+    sqlc.narg(ip)::text::inet, sqlc.narg(user_agent), sqlc.narg(device_id), sqlc.arg(idempotency_key)::text::uuid, sqlc.arg(request_hash))
+RETURNING id;
+
+-- name: InsertPunchEvidence :exec
+INSERT INTO attendance_punch_evidence (punch_id, selfie_key, latitude, longitude, position_at)
+VALUES (sqlc.arg(punch_id), sqlc.arg(selfie_key), sqlc.arg(latitude)::float8, sqlc.arg(longitude)::float8, sqlc.arg(position_at));
+
+-- name: InsertDeviceIfNew :one
+-- BR38: no row back means that the account has used the device before.
+INSERT INTO attendance_devices (account_id, device_hash, user_agent)
+VALUES (sqlc.arg(account_id), sqlc.arg(device_hash), sqlc.narg(user_agent))
+ON CONFLICT (account_id, device_hash) DO NOTHING
+RETURNING id;
+
+-- name: TouchDevice :one
+UPDATE attendance_devices SET last_seen_at = GREATEST(last_seen_at, now()), user_agent = sqlc.narg(user_agent)
+WHERE account_id = sqlc.arg(account_id) AND device_hash = sqlc.arg(device_hash)
+RETURNING id;
+
+-- name: CountAccountsOfDevice :one
+SELECT count(DISTINCT account_id)::int FROM attendance_devices WHERE device_hash = $1;
+
+-- name: FindPhotoChecksumOwners :one
+-- BR37: a punch of any account with the same checksum.
+SELECT count(*)::int FROM attendance_punches WHERE photo_sha256 = $1;
+
+-- name: LastPunchPoint :one
+-- BR32: the last stored point and time of the employee.
+SELECT e.latitude::float8 AS latitude, e.longitude::float8 AS longitude, p.server_at
+FROM attendance_punches p
+JOIN attendance_punch_evidence e ON e.punch_id = p.id
+WHERE p.employee_id = $1
+ORDER BY p.server_at DESC
+LIMIT 1;
+
+-- name: SetClockIn :exec
+UPDATE attendance_records
+SET effective_in_at = sqlc.arg(effective_in_at), daily_status = 'IN_PROGRESS', late_minutes = sqlc.arg(late_minutes),
+    row_version = row_version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: ListRecordsAwaitingClockOut :many
+-- The records of the employee with a Clock In and no Clock Out, oldest first. A closed one is part of the list.
+SELECT id, work_date, occurrence_no, close_reason, effective_in_at, location_id, work_mode::text AS work_mode, time_zone,
+       planned_start_at, planned_end_at, latest_start_at, required_minutes, assignment_id, pattern_version_id, roster_entry_id
+FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL
+ORDER BY work_date, occurrence_no;
+
+-- name: SetClockOut :execrows
+-- Flow.md → Locks step 4: the atomic update. Zero rows mean that the record closed meanwhile (AC83).
+UPDATE attendance_records
+SET effective_out_at = sqlc.arg(effective_out_at), daily_status = 'COMPLETE', early_leave_minutes = sqlc.arg(early_leave_minutes),
+    worked_minutes = GREATEST(0, (extract(epoch FROM (sqlc.arg(effective_out_at)::timestamptz - effective_in_at)) / 60)::int - break_minutes),
+    row_version = row_version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+  AND sqlc.arg(effective_out_at)::timestamptz > effective_in_at;
+
+-- name: InsertAttempt :exec
+-- BR41: a refused punch. It holds no selfie and no GPS.
+INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
+VALUES (sqlc.arg(employee_id), sqlc.arg(reason)::attendance_attempt_reason, sqlc.narg(flag), sqlc.narg(ip)::text::inet, sqlc.narg(device_hash));

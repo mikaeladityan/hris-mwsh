@@ -68,6 +68,12 @@ const (
 	// lies exactly on the radius does not flip the result (AC8).
 	distanceStepsPerMeter = 1000
 
+	// punchRateWindow is the window of the punch rate limit (BR45): punchRatePerMinute requests in this window.
+	punchRateWindow = time.Minute
+	// challengeRandomBytes is the entropy of a challenge: 256 bits, so a guess is not a risk (BR36).
+	challengeRandomBytes = 32
+	// selfieKeyRandomBytes is the entropy of a selfie object key. The key holds no employee id (BR47).
+	selfieKeyRandomBytes = 16
 	// writeBodyLimit caps a JSON body of a write. The biggest one is a version with 100 zones (about 20 KiB).
 	writeBodyLimit = 64 * 1024
 	// punchBodyLimit caps a multipart punch: the photo plus the small fields (BR45).

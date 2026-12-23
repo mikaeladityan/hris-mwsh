@@ -29,11 +29,18 @@ func (fakePrivacy) Status(context.Context, dbstore.DBTX, string, time.Time) (pri
 	return privacynotice.Status{Compliant: true}, nil
 }
 
+type fakePlacementSource struct{}
+
+func (fakePlacementSource) EffectivePlacement(context.Context, dbstore.DBTX, string, time.Time) (settings.Placement, bool, error) {
+	return settings.Placement{}, false, nil
+}
+
 func fullServices() Services {
 	return Services{
-		Settings: settings.NewReader(),
-		Planned:  fakePlanned{},
-		Privacy:  fakePrivacy{},
+		Settings:  settings.NewReader(),
+		Planned:   fakePlanned{},
+		Privacy:   fakePrivacy{},
+		Placement: fakePlacementSource{},
 		Ports: Ports{
 			Overtime:     attendanceports.NoOvertimeOrders{},
 			OpenRequests: attendanceports.NoOpenRequests{},
@@ -50,6 +57,7 @@ func TestServicesRefuseAMissingDependency(t *testing.T) {
 	}
 	cases := map[string]func(*Services){
 		"privacy reader":        func(s *Services) { s.Privacy = nil },
+		"placement source":      func(s *Services) { s.Placement = nil },
 		"planned-work reader":   func(s *Services) { s.Planned = nil },
 		"settings reader":       func(s *Services) { s.Settings = nil },
 		"overtime order reader": func(s *Services) { s.Ports.Overtime = nil },

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -22,6 +23,8 @@ import (
 type service struct {
 	Services
 	pool     *pgxpool.Pool
+	redis    *goredis.Client
+	storage  deps.Storage
 	log      *slog.Logger
 	activity *activity.Writer
 	now      func() time.Time
@@ -34,7 +37,7 @@ func newService(d deps.Deps, s Services) *service {
 	if err != nil {
 		zone = time.UTC
 	}
-	return &service{Services: s, pool: d.Pool, log: d.Logger, activity: activity.New(d.Pool, d.Logger), now: d.Now, zone: zone}
+	return &service{Services: s, pool: d.Pool, redis: d.Redis, storage: d.Storage, log: d.Logger, activity: activity.New(d.Pool, d.Logger), now: d.Now, zone: zone}
 }
 
 // requestUser is the request user that authenticate named in the context.

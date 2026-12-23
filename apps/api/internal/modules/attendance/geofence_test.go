@@ -100,7 +100,7 @@ func TestCreateVersionRefusesAPastStartInTheZoneOfTheLocation(t *testing.T) {
 	e := newEnv(t)
 	wantStatus(t, e.createVersion(e.hrToken(), e.location, "2026-12-22"), http.StatusUnprocessableEntity, "")
 	// 17:30 UTC on 12-23 is 00:30 on 12-24 in Jakarta: the UTC date would still allow 12-23.
-	e.now = time.Date(2026, 12, 23, 17, 30, 0, 0, time.UTC)
+	e.setNow(time.Date(2026, 12, 23, 17, 30, 0, 0, time.UTC))
 	wantStatus(t, e.createVersion(e.hrToken(), e.location, "2026-12-23"), http.StatusUnprocessableEntity, "")
 	wantStatus(t, e.createVersion(e.hrToken(), e.location, "2026-12-24"), http.StatusCreated, "")
 }

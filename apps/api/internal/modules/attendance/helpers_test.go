@@ -11,11 +11,14 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
@@ -45,25 +48,103 @@ var fixedNow = time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
 // triggers of punches and corrections do not stop the cleanup.
 const attendanceTables = `attendance_geofence_versions, attendance_geofence_exceptions, attendance_records, attendance_devices, attendance_attempts`
 
-// fakePlanned answers a configurable list of occurrences. T10 does not use it; the punch tasks do.
+// fakePlanned answers the planned work of a local date from a map, and the next planned start from a list. A date with
+// no entry answers NO_SCHEDULE_MATCH.
 type fakePlanned struct {
-	answer plannedwork.Answer
-	next   time.Time
-	hasNxt bool
+	answers map[string]plannedwork.Answer
+	starts  []time.Time
 }
 
-func (f *fakePlanned) ResolveWork(context.Context, plannedwork.DBTX, string, time.Time) (plannedwork.Answer, error) {
-	return f.answer, nil
+func (f *fakePlanned) ResolveWork(_ context.Context, _ plannedwork.DBTX, _ string, workDate time.Time) (plannedwork.Answer, error) {
+	if a, ok := f.answers[workDate.Format(time.DateOnly)]; ok {
+		return a, nil
+	}
+	return plannedwork.Answer{WorkDate: workDate, Status: plannedwork.StatusNoScheduleMatch, Reason: plannedwork.ReasonNoAssignment}, nil
 }
 
-func (f *fakePlanned) NextPlannedStart(context.Context, plannedwork.DBTX, string, time.Time) (time.Time, bool, error) {
-	return f.next, f.hasNxt, nil
+func (f *fakePlanned) NextPlannedStart(_ context.Context, _ plannedwork.DBTX, _ string, after time.Time) (time.Time, bool, error) {
+	var best time.Time
+	for _, s := range f.starts {
+		if s.After(after) && (best.IsZero() || s.Before(best)) {
+			best = s
+		}
+	}
+	return best, !best.IsZero(), nil
 }
 
 type fakePrivacy struct{ compliant bool }
 
-func (f fakePrivacy) Status(context.Context, dbstore.DBTX, string, time.Time) (privacynotice.Status, error) {
-	return privacynotice.Status{Compliant: f.compliant}, nil
+func (f *fakePrivacy) Status(context.Context, dbstore.DBTX, string, time.Time) (privacynotice.Status, error) {
+	return privacynotice.Status{Required: !f.compliant, Compliant: f.compliant}, nil
+}
+
+// fakePlacement answers the location of every employee.
+type fakePlacement struct{ company, location string }
+
+func (f fakePlacement) EffectivePlacement(context.Context, dbstore.DBTX, string, time.Time) (settings.Placement, bool, error) {
+	return settings.Placement{CompanyID: f.company, LocationID: f.location}, true, nil
+}
+
+// fakeStorage keeps the objects in memory. afterPut runs after a successful Put, so a test can break the commit.
+type fakeStorage struct {
+	mu       sync.Mutex
+	objects  map[string][]byte
+	puts     []string
+	deletes  []string
+	afterPut func(key string)
+}
+
+func (f *fakeStorage) Put(_ context.Context, key string, body []byte, _ string) error {
+	f.mu.Lock()
+	f.objects[key] = body
+	f.puts = append(f.puts, key)
+	hook := f.afterPut
+	f.mu.Unlock()
+	if hook != nil {
+		hook(key)
+	}
+	return nil
+}
+
+func (f *fakeStorage) Delete(_ context.Context, key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.objects, key)
+	f.deletes = append(f.deletes, key)
+	return nil
+}
+
+func (f *fakeStorage) PresignGet(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "https://storage.example.test/" + key, nil
+}
+
+func (f *fakeStorage) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.objects)
+}
+
+// countingOpener records each request that attendance opens (BR10).
+type countingOpener struct {
+	mu    sync.Mutex
+	calls []attendanceports.OpenRequestInput
+}
+
+func (c *countingOpener) OpenRequest(_ context.Context, _ attendanceports.DBTX, in attendanceports.OpenRequestInput) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.calls = append(c.calls, in)
+	return fmt.Sprintf("req-%d", len(c.calls)), nil
+}
+
+// fakeOvertime answers the approved orders by local date.
+type fakeOvertime struct {
+	orders map[string]attendanceports.OvertimeOrder
+}
+
+func (f fakeOvertime) ApprovedOrder(_ context.Context, _ attendanceports.DBTX, _ string, day time.Time) (attendanceports.OvertimeOrder, bool, error) {
+	o, ok := f.orders[day.Format(time.DateOnly)]
+	return o, ok, nil
 }
 
 type env struct {
@@ -77,7 +158,26 @@ type env struct {
 	company, other      string // two companies
 	location, otherSite string // a location of each company
 	planned             *fakePlanned
+	privacy             *fakePrivacy
+	storage             *fakeStorage
+	opener              *countingOpener
+	overtime            fakeOvertime
+	redis               *goredis.Client
 	now                 time.Time
+	nowMu               sync.Mutex
+}
+
+// clock is the clock of the service. A test moves it with setNow.
+func (e *env) clock() time.Time {
+	e.nowMu.Lock()
+	defer e.nowMu.Unlock()
+	return e.now
+}
+
+func (e *env) setNow(t time.Time) {
+	e.nowMu.Lock()
+	defer e.nowMu.Unlock()
+	e.now = t
 }
 
 func newEnv(t *testing.T) *env {
@@ -93,8 +193,20 @@ func newEnv(t *testing.T) *env {
 	mustExec(t, pool, `INSERT INTO reference_list_kinds (kind) VALUES ('location_type') ON CONFLICT DO NOTHING`)
 	locType := queryString(t, pool, `INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('location_type', 'ATT_LT', 'ATT_LT', true, now())
 		ON CONFLICT (kind, code) DO UPDATE SET active = true RETURNING id`)
+	catalog, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), pool, catalog, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
 
-	e := &env{t: t, pool: pool, issued: map[string]string{}, planned: &fakePlanned{}, now: fixedNow}
+	e := &env{
+		t: t, pool: pool, issued: map[string]string{}, now: fixedNow,
+		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
+		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{},
+		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
+	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
 	e.other = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATB', 'Attb Co', now()) RETURNING id`)
 	e.location = queryString(t, pool, `INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at)
@@ -115,19 +227,19 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	redis := dbtest.Redis(t, redisSlot)
+	e.redis = redis
 	mux := httpx.NewRouter()
 	attendance.Register(mux, deps.Deps{
-		Pool: pool, Redis: redis, Config: config.Config{BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk,
+		Pool: pool, Redis: redis, Config: config.Config{BusinessTimeZone: "Asia/Jakarta", Env: "test"}, Tokens: tk,
 		Guard:    middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tk, ActAs: rbac.NewActAsStore(redis)}),
-		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now: func() time.Time { return e.now },
+		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Storage: e.storage,
+		Now: e.clock,
 	}, attendance.Services{
-		Settings: settings.NewReader(),
-		Planned:  e.planned,
-		Privacy:  fakePrivacy{compliant: true},
-		Ports: attendance.Ports{
-			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: attendanceports.NoOpenRequests{}, Opener: attendanceports.NoRequestOpener{},
-		},
+		Settings:  settings.NewReader(),
+		Planned:   e.planned,
+		Privacy:   e.privacy,
+		Placement: fakePlacement{company: e.company, location: e.location},
+		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: attendanceports.NoOpenRequests{}, Opener: e.opener},
 	})
 	e.tokens = tk
 	e.handler = dbtest.ValidateResponses(t, httpx.Base(mux))
@@ -159,16 +271,24 @@ func queryInt(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) int {
 	return out
 }
 
-// token is an access token of the seeded account "acc" with the keys. IsSystem is false, so a missing key is a real 403.
-func (e *env) token(perms ...string) string {
+// setSetting changes the global value of a key. Call it before the first request of the test: the Settings reader
+// caches the versions that it has read.
+func (e *env) setSetting(key, value string) {
 	e.t.Helper()
-	name := strings.Join(perms, ",")
+	mustExec(e.t, e.pool, `UPDATE settings_parameter_versions SET value = $2::jsonb WHERE parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL`, key, value)
+}
+
+// tokenOf is an access token of the account with the keys.
+func (e *env) tokenOf(account string, perms ...string) string {
+	e.t.Helper()
+	name := account + "|" + strings.Join(perms, ",")
 	if tok, ok := e.issued[name]; ok {
 		return tok
 	}
-	dbtest.SeedRefreshToken(e.t, e.pool, "rt-att-"+strconv.Itoa(len(e.issued)), "acc", "accfamily", time.Hour, false)
+	family := "fam-" + strconv.Itoa(len(e.issued))
+	dbtest.SeedRefreshToken(e.t, e.pool, "rt-att-"+strconv.Itoa(len(e.issued)), account, family, time.Hour, false)
 	tok, err := e.tokens.EncryptAccess(
-		auth.AccessClaims{Sub: "acc", Role: "role", Perms: perms, Email: "acc@example.test", Fid: "accfamily"},
+		auth.AccessClaims{Sub: account, Role: "role", Perms: perms, Email: account + "@example.test", Fid: family},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
 	)
 	if err != nil {
@@ -177,6 +297,9 @@ func (e *env) token(perms ...string) string {
 	e.issued[name] = tok
 	return tok
 }
+
+// token is an access token of the seeded account "acc" with the keys. IsSystem is false, so a missing key is a real 403.
+func (e *env) token(perms ...string) string { return e.tokenOf("acc", perms...) }
 
 // hrToken holds the geofence key and the access to every company.
 func (e *env) hrToken() string {
