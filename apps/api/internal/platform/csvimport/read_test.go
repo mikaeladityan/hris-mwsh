@@ -322,3 +322,122 @@ func TestReadSourceError(t *testing.T) {
 type errReader struct{ err error }
 
 func (e errReader) Read([]byte) (int, error) { return 0, e.err }
+
+// chooseFirst has no signed column. chooseSecond has one: PHONE. Choose picks chooseSecond for the header `a,b`.
+var (
+	chooseFirst  = Spec{Required: []string{"CODE", "NAME"}}
+	chooseSecond = Spec{Required: []string{"A", "B"}, SignedColumns: []string{"B"}}
+)
+
+// AC152 (BR69, import-platform AC32): Choose returns true, so Read matches the header and reads the rows with the
+// second spec, and the SignedColumns of the second spec apply to its rows, not those of the first spec. Choose gets
+// the trimmed header cells and runs once, however many data rows follow.
+func TestReadChooseTrueUsesTheChosenSpec(t *testing.T) {
+	calls := 0
+	var got []string
+	spec := chooseFirst
+	spec.SignedColumns = []string{"NAME"} // the first spec signs NAME; the chosen spec signs B only
+	spec.Choose = func(header []string) (Spec, bool) {
+		calls++
+		got = append([]string(nil), header...)
+		if len(header) == 2 && header[0] == "a" && header[1] == "b" {
+			return chooseSecond, true
+		}
+		return Spec{}, false
+	}
+	src := "\uFEFF  a , b  \r\n1,+62812\r\n2,-5\r\n3,=1+1\r\n"
+	tbl, err := Read(strings.NewReader(src), spec, testLimits)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if calls != 1 || strings.Join(got, "|") != "a|b" {
+		t.Fatalf("Choose ran %d times with %q, want once with the trimmed cells a|b", calls, got)
+	}
+	if strings.Join(tbl.Headers, "|") != "A|B" || len(tbl.Rows) != 3 {
+		t.Fatalf("headers %v, %d rows, want A|B and 3 rows of the second spec", tbl.Headers, len(tbl.Rows))
+	}
+	issues := NewIssues(20)
+	for _, row := range tbl.Rows {
+		CheckRow(tbl, row, issues)
+	}
+	// Signed column B of the second spec: +62812 and -5 pass; =1+1 stays a formula. Column A is not signed.
+	items := issues.Items()
+	if len(items) != 1 || items[0].Row != 4 || items[0].Column != "B" {
+		t.Fatalf("issues = %+v, want one FORMULA_CHARACTER on B at line 4", items)
+	}
+}
+
+// AC152: the SignedColumns of the first spec do not carry over to the chosen spec.
+func TestReadChooseTrueDropsTheSignedColumnsOfTheFirstSpec(t *testing.T) {
+	first := Spec{Required: []string{"A", "B"}, SignedColumns: []string{"B"}}
+	second := Spec{Required: []string{"A", "B"}} // no signed column
+	first.Choose = func([]string) (Spec, bool) { return second, true }
+	tbl, err := Read(strings.NewReader("a,b\n1,+62812\n"), first, testLimits)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	issues := NewIssues(10)
+	CheckRow(tbl, tbl.Rows[0], issues)
+	if issues.Total() != 1 {
+		t.Fatalf("issues = %+v, want FORMULA_CHARACTER: the chosen spec has no signed column", issues.Items())
+	}
+}
+
+// AC152: Choose returns false, so the first spec applies. A refused header names the first spec.
+func TestReadChooseFalseKeepsTheFirstSpec(t *testing.T) {
+	calls := 0
+	spec := chooseFirst
+	spec.Choose = func([]string) (Spec, bool) { calls++; return chooseSecond, false }
+	tbl, err := Read(strings.NewReader("code,name\nA1,Alpha\nB2,Beta\n"), spec, testLimits)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if calls != 1 || strings.Join(tbl.Headers, "|") != "CODE|NAME" || len(tbl.Rows) != 2 {
+		t.Fatalf("calls %d, headers %v, rows %d, want 1, CODE|NAME, 2", calls, tbl.Headers, len(tbl.Rows))
+	}
+	_, err = Read(strings.NewReader("a,b\n1,2\n"), spec, testLimits)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if !strings.Contains(fe.Detail, "a") || fe.Line != 1 {
+		t.Fatalf("detail %q line %d, want the first spec to refuse the header at line 1", fe.Detail, fe.Line)
+	}
+}
+
+// AC152: a Spec without Choose reads as before.
+func TestReadWithoutChooseReadsAsBefore(t *testing.T) {
+	tbl, err := Read(strings.NewReader("code,name\nA1,Alpha\n"), chooseFirst, testLimits)
+	if err != nil || strings.Join(tbl.Headers, "|") != "CODE|NAME" || len(tbl.Rows) != 1 {
+		t.Fatalf("table %+v, err %v", tbl, err)
+	}
+}
+
+// AC152, AB40: the header of the chosen spec is refused at its own line, with the name cut to 64 runes and without
+// control characters. A comment line and a blank line before the header count in the line number.
+func TestReadChooseRefusedHeaderNamesLineAndCutsName(t *testing.T) {
+	spec := chooseFirst
+	spec.Choose = func([]string) (Spec, bool) { return chooseSecond, true }
+	long := strings.Repeat("x", 100)
+	src := "# note\r\n\r\na,\u0007" + long + "\r\n1,2\r\n"
+	_, err := Read(strings.NewReader(src), spec, testLimits)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if fe.Line != 3 {
+		t.Fatalf("line = %d, want 3", fe.Line)
+	}
+	if strings.ContainsRune(fe.Detail, '\u0007') {
+		t.Fatalf("detail %q holds a control character", fe.Detail)
+	}
+	if !strings.Contains(fe.Detail, strings.Repeat("x", 64)) || strings.Contains(fe.Detail, strings.Repeat("x", 65)) {
+		t.Fatalf("detail %q, want the name cut to 64 runes", fe.Detail)
+	}
+}
+
+// AC152: Choose is not called for a file that has no header line.
+func TestReadChooseNotCalledWithoutHeader(t *testing.T) {
+	calls := 0
+	spec := chooseFirst
+	spec.Choose = func([]string) (Spec, bool) { calls++; return chooseSecond, true }
+	_, err := Read(strings.NewReader("# only a comment\r\n\r\n"), spec, testLimits)
+	fileErrorOf(t, err, 400, CodeFileInvalid)
+	if calls != 0 {
+		t.Fatalf("Choose ran %d times, want 0", calls)
+	}
+}
