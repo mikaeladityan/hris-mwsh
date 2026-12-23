@@ -101,6 +101,14 @@ describe("ImportStepReview (T27)", () => {
         }
     });
 
+    it("AC145 UI: the first column shows the source line as Baris N from row_number (BR68)", () => {
+        setRows([row({ row_number: 4 }), row({ row_number: 12, values: { ...row().values, full_name: "Budi" } })]);
+        renderStep();
+        const first = screen.getByRole("row", { name: /Sari Dewi/ });
+        expect(within(first).getByText("Baris 4")).toBeTruthy();
+        expect(within(screen.getByRole("row", { name: /Budi/ })).getByText("Baris 12")).toBeTruthy();
+    });
+
     it("AC54 UI: a row issue shows the column and the fixed message, never the cell value or the code", () => {
         setRows([
             row({

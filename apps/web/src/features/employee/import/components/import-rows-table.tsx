@@ -19,13 +19,13 @@ const EMPTY = "—";
 const plainHeader = (label: string) => <span className="text-[9px] font-black uppercase">{label}</span>;
 const WARNING_STYLE = "border-warning/25 bg-warning/10 text-warning";
 
-/** Columns of the row table (`employee/ui.md` → step 2): the row number first and bold (DS-G02), the notes last. */
+/** Columns of the row table (`employee/ui.md` → step 2): the source line "Baris N" first and bold (DS-G02, BR68), the notes last. */
 const COLUMNS: ColumnDef<ResponseEmployeeImportRowDTO>[] = [
     {
         id: "row_number",
         meta: { label: "Baris" },
         header: () => plainHeader("Baris"),
-        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.row_number}</span>,
+        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{`Baris ${row.original.row_number}`}</span>,
     },
     {
         id: "full_name",
