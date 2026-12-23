@@ -1,12 +1,42 @@
 import { useMemo } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { RecordsSearch } from "./attendance.search";
+import { defaultAnomalyRange, type AnomaliesSearch, type RecordsSearch } from "./attendance.search";
 import { ATTENDANCE_PAGE_SIZE } from "./attendance.queries";
 import { currentMonth } from "./history.logic";
 
 // URL state of the HR lists (FD04). `useSearch` resolves `from` against the route ID (group included); `useNavigate`
 // against the full path (group stripped). A filter change resets `page` to 1. The default of a list is a query default,
 // never written into the URL until the user changes it.
+
+// ── /attendance/anomalies ─────────────────────────────────────────────────────
+export function useAnomaliesListState() {
+  const navigate = useNavigate({ from: "/attendance/anomalies/" });
+  const search = useSearch({ from: "/(application)/attendance/anomalies/" });
+  const patch = (next: Partial<AnomaliesSearch>) =>
+    void navigate({ search: (prev: AnomaliesSearch) => ({ ...prev, ...next }) });
+  const queryParams = useMemo(() => {
+    // The default range is the last 7 days (ui.md → List state in the URL). It never goes into the URL until the user picks one.
+    const range = defaultAnomalyRange(Date.now());
+    return {
+      kind: search.kind,
+      division_id: search.division_id,
+      from: search.from ?? range.from,
+      until: search.until ?? range.until,
+      page: search.page ?? 1,
+      take: ATTENDANCE_PAGE_SIZE,
+    };
+  }, [search]);
+  return {
+    queryParams,
+    page: queryParams.page,
+    take: queryParams.take,
+    setPage: (page: number) => patch({ page }),
+    setKind: (kind?: AnomaliesSearch["kind"]) => patch({ kind, page: 1 }),
+    setDivision: (division_id?: string) => patch({ division_id, page: 1 }),
+    setRange: (from?: string, until?: string) => patch({ from, until, page: 1 }),
+    reset: () => patch({ kind: undefined, division_id: undefined, from: undefined, until: undefined, page: 1 }),
+  };
+}
 
 // ── /attendance/records ───────────────────────────────────────────────────────
 export function useRecordsListState() {
