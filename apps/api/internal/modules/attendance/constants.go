@@ -61,6 +61,13 @@ const (
 	// lookupMaxTake is the largest `take` of the employee picker (api.md).
 	lookupMaxTake = 50
 
+	// earthRadiusMeters is the mean Earth radius (IUGG) of the haversine distance. The distance is computed in Go, with no
+	// PostGIS (BR11).
+	earthRadiusMeters = 6371008.8
+	// distanceStepsPerMeter makes the zone test compare at millimeter precision, so a float error of 1e-9 m on a point that
+	// lies exactly on the radius does not flip the result (AC8).
+	distanceStepsPerMeter = 1000
+
 	// writeBodyLimit caps a JSON body of a write. The biggest one is a version with 100 zones (about 20 KiB).
 	writeBodyLimit = 64 * 1024
 	// punchBodyLimit caps a multipart punch: the photo plus the small fields (BR45).
