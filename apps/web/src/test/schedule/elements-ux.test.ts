@@ -159,14 +159,16 @@ describe("T71: each Elements row of the UX screens has a named test or a recorde
 });
 
 describe("T71: each line of the permission matrix has a named test or a recorded reason", () => {
-    const lines = markdown
-        .slice(markdown.indexOf("\n## Permission matrix"))
+    const fromMatrix = markdown.slice(markdown.indexOf("\n## Permission matrix") + 1);
+    // The matrix ends at the next heading, so a line added to it fails the comparison below.
+    const section = fromMatrix.slice(0, fromMatrix.indexOf("\n## ", 3) < 0 ? undefined : fromMatrix.indexOf("\n## ", 3));
+    const lines = section
         .split("\n")
         .filter((line) => line.startsWith("| ") && !line.startsWith("| Action") && !line.startsWith("|---"))
         .map((line) => normalize(line.split("|")[1] ?? ""));
 
     it("the map matches the lines of ui.md", () => {
-        expect(lines.slice(0, Object.keys(MATRIX).length).sort()).toEqual(Object.keys(MATRIX).sort());
+        expect([...lines].sort()).toEqual(Object.keys(MATRIX).sort());
     });
 
     it.each(Object.entries(MATRIX))("line %s", (_label, entry) => {

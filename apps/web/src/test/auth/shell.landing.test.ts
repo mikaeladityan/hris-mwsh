@@ -60,9 +60,12 @@ describe("landingPathFor (BR26)", () => {
     expect(EMPLOYEE_LANDING_PATH).toBe("/me/schedule");
   });
 
-  it("AC51: an account with neither lands on / as today, for null, a missing field, and an empty string", () => {
+  it("AC51: an account with neither lands on / as today, for null and a missing field", () => {
     expect(landingPathFor(user({ employee_id: null }))).toBe("/");
     expect(landingPathFor(user())).toBe("/");
+  });
+
+  it("defensive: the client treats an empty employee_id like none (the API never sends it)", () => {
     expect(landingPathFor(user({ employee_id: "" }))).toBe("/");
   });
 
