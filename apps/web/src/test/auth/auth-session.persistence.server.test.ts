@@ -60,20 +60,20 @@ function setup(handler: (path: string, options: Record<string, unknown>) => unkn
 describe("cookie Max-Age (SP-BR15, L1)", () => {
   it("uses sessionExpiresIn (the time to the absolute end), not the refresh token life", async () => {
     const { deps, cookies } = setup(() => answer());
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(cookies.write.mock.calls[0]?.[1]).toBe(90 * DAY);
   });
 
   it("falls back to refreshTokenExpiresIn when the API answer has no sessionExpiresIn (rollout order N1)", async () => {
     const { deps, cookies } = setup(() => answer({ sessionExpiresIn: undefined }));
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(cookies.write.mock.calls[0]?.[1]).toBe(7 * DAY);
   });
 
   it("keeps the Redis key TTL at the refresh token expiry, which is inside the absolute end", async () => {
     const redis = createFakeRedis(() => NOW);
     const { deps, cookies, store } = setup(() => answer(), redis);
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     const id = cookies.write.mock.calls[0]?.[0] as string;
     expect((await store.read(id))?.refreshExpiresAt).toBe(NOW + 7 * DAY * 1000);
     expect([...redis.ttlMs.values()]).toContain(7 * DAY * 1000);
@@ -83,7 +83,7 @@ describe("cookie Max-Age (SP-BR15, L1)", () => {
 describe("sign-in forwards the browser user agent", () => {
   it("sends clientUserAgent with the login call (the device label is made from it)", async () => {
     const { deps, call } = setup(() => answer());
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(call.mock.calls[0]?.[2]).toMatchObject({ clientUserAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/126" });
   });
 });
@@ -96,14 +96,14 @@ describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-A
 
   it("answers 503 SESSION_UNAVAILABLE and sets no cookie", async () => {
     const { deps, cookies } = setup(() => answer(), brokenRedis());
-    const result = await signIn(deps, { email: "mika@example.com", password: "pw" });
+    const result = await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(result).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
     expect(cookies.write).not.toHaveBeenCalled();
   });
 
   it("ends the API session that no BFF holds: a best-effort logout with the new refresh token (review F1)", async () => {
     const { deps, call } = setup((path) => (path === "/api/auth/logout" ? {} : answer()), brokenRedis());
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     const logout = call.mock.calls.find((c) => c[0] === "/api/auth/logout");
     expect(logout?.[2]).toMatchObject({ body: { refreshToken: "REFRESH" } });
   });
@@ -113,13 +113,13 @@ describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-A
       if (path === "/api/auth/logout") throw new TypeError("fetch failed");
       return answer();
     }, brokenRedis());
-    const result = await signIn(deps, { email: "mika@example.com", password: "pw" });
+    const result = await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(result).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
   });
 
   it("returns no token in the failure value", async () => {
     const { deps } = setup(() => answer(), brokenRedis());
-    const result = await signIn(deps, { email: "mika@example.com", password: "pw" });
+    const result = await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(JSON.stringify(result)).not.toContain("ACCESS");
     expect(JSON.stringify(result)).not.toContain("REFRESH");
   });
