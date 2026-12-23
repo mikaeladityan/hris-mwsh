@@ -30,3 +30,16 @@ export const ENTRY_IMPORT_DOWNLOAD_RULE: CsvDownloadRule = {
 export const SOURCE_IMPORT_DOWNLOAD_RULE: CsvDownloadRule = {
   apiPath: "/api/app/calendar/import/source/template",
 };
+
+/** BR30: the source file is at most 64 KiB, fixed, not a Settings value. */
+const SOURCE_FILE_BYTES = 64 * KIB;
+
+export const SOURCE_IMPORT_UPLOAD_PATH = "/api/files/calendar-source-import";
+export const SOURCE_IMPORT_TEMPLATE_FILENAME = "template-sumber-hari-libur.csv";
+
+/** Upload of the source CSV: the file only, no text field (calendar/ui.md → Page `/calendar/source/import`). */
+export const SOURCE_IMPORT_UPLOAD_RULE: CsvUploadRule = {
+  apiPath: "/api/app/calendar/import/source/preview",
+  bodyLimitBytes: SOURCE_FILE_BYTES + ENVELOPE_BYTES,
+  maxFileBytes: SOURCE_FILE_BYTES,
+};

@@ -28,10 +28,10 @@ import { Route as applicationPrivacyNoticeNewRouteImport } from './app/(applicat
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
-import { Route as ApiCalendarSourceCsvRouteImport } from './app/api/calendar/source-csv'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
 import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
+import { Route as ApiFilesCalendarSourceImportRouteImport } from './app/api/files/calendar-source-import'
 import { Route as ApiFilesCalendarSourceTemplateRouteImport } from './app/api/files/calendar-source-template'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
@@ -161,11 +161,6 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const ApiCalendarSourceCsvRoute = ApiCalendarSourceCsvRouteImport.update({
-  id: '/api/calendar/source-csv',
-  path: '/api/calendar/source-csv',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
   path: '/api/files/avatar',
@@ -180,6 +175,12 @@ const ApiFilesCalendarImportTemplateRoute =
   ApiFilesCalendarImportTemplateRouteImport.update({
     id: '/api/files/calendar-import-template',
     path: '/api/files/calendar-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesCalendarSourceImportRoute =
+  ApiFilesCalendarSourceImportRouteImport.update({
+    id: '/api/files/calendar-source-import',
+    path: '/api/files/calendar-source-import',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiFilesCalendarSourceTemplateRoute =
@@ -327,10 +328,10 @@ export interface FileRoutesByFullPath {
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -372,10 +373,10 @@ export interface FileRoutesByTo {
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -420,10 +421,10 @@ export interface FileRoutesById {
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/(application)/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -468,10 +469,10 @@ export interface FileRouteTypes {
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
     | '/api/files/signature'
     | '/activity-log/'
@@ -513,10 +514,10 @@ export interface FileRouteTypes {
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
     | '/api/files/signature'
     | '/activity-log'
@@ -560,10 +561,10 @@ export interface FileRouteTypes {
     | '/(application)/master-data/contract-types'
     | '/(application)/privacy-notice/$id'
     | '/(application)/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
     | '/api/files/signature'
     | '/(application)/activity-log/'
@@ -599,10 +600,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
-  ApiCalendarSourceCsvRoute: typeof ApiCalendarSourceCsvRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
   ApiFilesCalendarImportRoute: typeof ApiFilesCalendarImportRoute
   ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
+  ApiFilesCalendarSourceImportRoute: typeof ApiFilesCalendarSourceImportRoute
   ApiFilesCalendarSourceTemplateRoute: typeof ApiFilesCalendarSourceTemplateRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
@@ -742,13 +743,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/api/calendar/source-csv': {
-      id: '/api/calendar/source-csv'
-      path: '/api/calendar/source-csv'
-      fullPath: '/api/calendar/source-csv'
-      preLoaderRoute: typeof ApiCalendarSourceCsvRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/files/avatar': {
       id: '/api/files/avatar'
       path: '/api/files/avatar'
@@ -768,6 +762,13 @@ declare module '@tanstack/react-router' {
       path: '/api/files/calendar-import-template'
       fullPath: '/api/files/calendar-import-template'
       preLoaderRoute: typeof ApiFilesCalendarImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-source-import': {
+      id: '/api/files/calendar-source-import'
+      path: '/api/files/calendar-source-import'
+      fullPath: '/api/files/calendar-source-import'
+      preLoaderRoute: typeof ApiFilesCalendarSourceImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/calendar-source-template': {
@@ -1040,10 +1041,10 @@ const applicationRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
-  ApiCalendarSourceCsvRoute: ApiCalendarSourceCsvRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
   ApiFilesCalendarImportRoute: ApiFilesCalendarImportRoute,
   ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,
+  ApiFilesCalendarSourceImportRoute: ApiFilesCalendarSourceImportRoute,
   ApiFilesCalendarSourceTemplateRoute: ApiFilesCalendarSourceTemplateRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
