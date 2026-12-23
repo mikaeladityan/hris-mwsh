@@ -8,7 +8,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-const importPath = basePath + "/import"
+// A literal, not basePath + "/import": the route parity test reads the constants of one file only.
+const importPath = "/api/app/employee/import"
 
 // routeFunc mounts one route with the chain of Register: authenticate, requireActive, the permission check, the extra
 // guards, then the request validator (S01).

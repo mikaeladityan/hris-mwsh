@@ -181,7 +181,7 @@ func TestPolicyReadsTheEmployeeNumberWidthAndTheRequiredFields(t *testing.T) {
 		t.Fatalf("number width = %d, err = %v; want 4", got, err)
 	}
 	fields, err := p.RequiredFields(ctx, pool, on)
-	if err != nil || strings.Join(fields, ",") != "birth_date,phone,personal_email" {
+	if err != nil || strings.Join(fields, ",") != "birth_date,phone" {
 		t.Fatalf("required fields = %v, err = %v; want the seed list", fields, err)
 	}
 

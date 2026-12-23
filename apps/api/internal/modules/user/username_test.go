@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // T42, AC130, AB36, AB37 (employee BR58, BR59): the HR change of a username.
@@ -135,25 +137,31 @@ func TestAC127_AGeneratedNumberShapeIsRefused(t *testing.T) {
 	}
 }
 
-// BR59 company scope: the account of an employee in a company outside the scope of the actor answers 404. An actor
-// with the all scope (a system account) changes it. An account with no employee is in scope for everyone.
+// BR59 company scope (ADR 0035): an account outside the company access list of the actor answers 404. An account
+// with an empty list is outside the scope of every actor without the all scope. An actor with the all scope
+// changes both.
 func TestAC130_CompanyScopeAnswers404(t *testing.T) {
 	e := newEnv(t)
 	e.seedWorld()
+	for id, code := range map[string]string{"co-managed": "CM", "co-other": "CX"} {
+		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $2::text, 'Company', now()) ON CONFLICT (id) DO NOTHING`, id, code)
+	}
 	linked := e.account(1, "ACTIVE", roleRegular, "Linked")
 	e.addUsername(linked, "linked")
-	e.linkEmployee(linked, "CO202601050001")
 	free := e.account(2, "ACTIVE", roleRegular, "Free")
 	e.addUsername(free, "free")
+	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-other')`, linked)
+	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-managed')`, accActor)
+	scoped := e.scopedToken(accActor, false, rbac.UserRead, rbac.UserCreate, rbac.UserUpdate)
 
-	wantError(t, e.do(http.MethodPost, usernamePath(linked), e.actorToken(), map[string]any{"username": "linked01"}), 404, "NotFoundError", "NOT_FOUND", "")
-	if e.activeUsername(linked) != "linked" {
+	wantError(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "linked01"}), 404, "NotFoundError", "NOT_FOUND", "")
+	wantError(t, e.do(http.MethodPost, usernamePath(free), scoped, map[string]any{"username": "free01"}), 404, "NotFoundError", "NOT_FOUND", "")
+	if e.activeUsername(linked) != "linked" || e.activeUsername(free) != "free" {
 		t.Fatal("an out-of-scope change moved the username")
 	}
-	wantStatus(t, e.do(http.MethodPost, usernamePath(free), e.actorToken(), map[string]any{"username": "free01"}), 200)
-	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-managed')`, accActor)
-	wantStatus(t, e.do(http.MethodPost, usernamePath(linked), e.actorToken(), map[string]any{"username": "linked01"}), 200)
-	wantStatus(t, e.do(http.MethodPost, usernamePath(linked), e.superToken(), map[string]any{"username": "linked02"}), 200)
+	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-managed')`, linked)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "linked01"}), 200)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(free), e.superToken(), map[string]any{"username": "free01"}), 200)
 }
 
 // AB37: two accounts get one name at once from HR. One call answers 200, the other 409, and one row exists.

@@ -32,7 +32,10 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PATCH /api/app/users/{id}/role", rbac.UserUpdate, h.changeRole)
 	route("PATCH /api/app/users/{id}/status", rbac.UserUpdate, h.changeStatus)
 	route("POST /api/app/users/{id}/reset-password", rbac.UserUpdate, h.resetPassword)
-	route("POST /api/app/users/{id}/username", rbac.UserUpdate, h.setUsername, middleware.ForbidActAs)
+	// x-guards: forbid-act-as. An act-as token carries the permissions of the target, so the guard runs before the
+	// permission check and answers ACT_AS_BLOCKED (BR59).
+	mux.Handle("POST /api/app/users/{id}/username", httpx.Chain(httpx.Handler(h.setUsername),
+		d.Guard.Authenticate, d.Guard.RequireActive, middleware.ForbidActAs, middleware.RequirePerm(rbac.UserUpdate), d.Validate))
 	route("DELETE /api/app/users/{id}/hard", rbac.UserDelete, h.hardDelete)
 
 	// BR1 of act-as: a system account only (x-guards: system-only), on top of the user keys.
