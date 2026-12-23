@@ -211,18 +211,21 @@ func (s *Service) ListImportRows(ctx context.Context, id string, in ImportRowQue
 	return out, err
 }
 
-// importRowResponse maps one stored row. The issues are `{severity, column, code}`, never a cell value (BR28).
+// importRowResponse maps one stored row. A stored issue is `{severity, column, code}`, never a cell value (BR28). The
+// wire item is `ImportRowIssue`: it takes the number of its row, so a row that was staged before the platform
+// adoption needs no data change (BR64, A-ADP1). An empty stored column is a row-level issue: a null column.
 func importRowResponse(row store.ListImportRowsRow) (contract.ResponseEmployeeImportRow, error) {
 	var stored []struct{ Severity, Column, Code string }
 	if err := json.Unmarshal([]byte(row.Issues), &stored); err != nil {
 		return contract.ResponseEmployeeImportRow{}, fmt.Errorf("employee import: decode the issues of row %d: %w", row.RowNumber, err)
 	}
-	issues := make([]contract.ResponseEmployeeImportIssue, len(stored))
+	issues := make([]contract.ImportRowIssue, len(stored))
 	for i, is := range stored {
-		issues[i] = contract.ResponseEmployeeImportIssue{
-			Severity: contract.EmployeeImportIssueSeverity(is.Severity),
-			Column:   contract.EmployeeImportColumn(is.Column),
-			Code:     contract.EmployeeImportIssueCode(is.Code),
+		issues[i] = contract.ImportRowIssue{
+			RowNumber: int(row.RowNumber),
+			Severity:  contract.ImportIssueSeverity(is.Severity),
+			Column:    nonEmpty(is.Column),
+			Code:      is.Code,
 		}
 	}
 	return contract.ResponseEmployeeImportRow{

@@ -308,8 +308,13 @@ func TestImportReadRowsMaskTheNikAndFilterByTab(t *testing.T) {
 	}
 	errorRow := read("error", "asc", 1, 25).Items[0]
 	if errorRow.State != contract.EmployeeImportRowStateERROR || len(errorRow.Issues) == 0 ||
-		errorRow.Issues[0].Severity != contract.EmployeeImportIssueSeverityERROR || errorRow.Issues[0].Column != contract.EmployeeImportColumnFullName {
+		errorRow.Issues[0].Severity != contract.ImportIssueSeverity(contract.EmployeeImportIssueSeverityERROR) ||
+		errorRow.Issues[0].Column == nil || *errorRow.Issues[0].Column != string(contract.EmployeeImportColumnFullName) {
 		t.Fatalf("error row = %+v, want an ERROR issue on full_name", errorRow)
+	}
+	// AC145 (row_number part): the issue item carries the number of its own row (BR64).
+	if errorRow.Issues[0].RowNumber != errorRow.RowNumber || errorRow.Issues[0].Params != nil {
+		t.Fatalf("issue = %+v, want row_number %d and no params", errorRow.Issues[0], errorRow.RowNumber)
 	}
 	warn := read("warning", "asc", 1, 25).Items[0]
 	if !warn.HasWarning || warn.RowNumber != 2 {
@@ -326,4 +331,32 @@ func TestImportReadRowsMaskTheNikAndFilterByTab(t *testing.T) {
 
 	_, err := e.svc.ListImportRows(ctxV, batch.Id, employee.ImportRowQuery{Page: 101, Take: 100, Tab: "all", SortOrder: "asc"})
 	wantCode(t, err, http.StatusUnprocessableEntity, "")
+}
+
+// AC151 (BR64, A-ADP1): a stored issue holds no row_number. The row list adds the number of its row to the item, and
+// keeps the fixed code and the column key. A row-level issue has a null column.
+func TestImportReadRowsIssueItemTakesTheRowNumber(t *testing.T) {
+	e := newEnv(t)
+	ctxU := e.stager(importKeys...)
+	batch := e.mustStage(ctxU, e.goodRow(nil))
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET row_number = 7, state = 'ERROR',
+		issues = '[{"severity":"ERROR","column":"email","code":"INVALID_EMAIL"},{"severity":"WARNING","column":"","code":"NEW_POSITION"}]'::jsonb
+		WHERE batch_id = $1`, batch.Id)
+
+	got, err := e.svc.ListImportRows(ctxU, batch.Id, employee.ImportRowQuery{Page: 1, Take: 25, Tab: "all", SortOrder: "asc"})
+	if err != nil || len(got.Items) != 1 {
+		t.Fatalf("rows = %+v, err %v, want one row", got, err)
+	}
+	row := got.Items[0]
+	if row.RowNumber != 7 || len(row.Issues) != 2 {
+		t.Fatalf("row = %+v, want row_number 7 and two issues", row)
+	}
+	email, rowLevel := row.Issues[0], row.Issues[1]
+	if email.RowNumber != 7 || email.Column == nil || *email.Column != "email" || email.Code != "INVALID_EMAIL" ||
+		email.Severity != contract.ImportIssueSeverity("ERROR") || email.Params != nil {
+		t.Fatalf("issue 0 = %+v, want {7, email, INVALID_EMAIL, ERROR} with no params", email)
+	}
+	if rowLevel.RowNumber != 7 || rowLevel.Column != nil || rowLevel.Code != "NEW_POSITION" {
+		t.Fatalf("issue 1 = %+v, want {7, null column, NEW_POSITION}", rowLevel)
+	}
 }
