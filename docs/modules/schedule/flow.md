@@ -198,7 +198,7 @@ sequenceDiagram
   S->>DB: batched reads: companies, patterns, targets, live assignments
   S->>P: importrun Store.Create (run previewed, owner = actor)
   S-->>W: 201 import_id, counts, row errors
-  B->>W: Mulai Impor
+  B->>W: Jalankan Impor
   W->>S: POST execute (import_id)
   S->>DB: InsertTx unique job by import_id, activity summary
   S-->>W: 202 queued

@@ -267,7 +267,7 @@ Unduh Template @muted | Aturan: kolom wajib, maks. baris, maks. ukuran
 Pilih file CSV @table
 Tinjau: Total | Valid | Tidak valid @table
 Baris tidak valid: Baris | Pesan @table
-Batal @muted | Mulai Impor @primary
+Batal @muted | Jalankan Impor @primary
 ```
 
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
@@ -275,9 +275,9 @@ Batal @muted | Mulai Impor @primary
 | `Unduh Template` | file `template-penetapan-pola.csv` | `GET /api/app/schedule/assignments/import/template` | `schedule:manage` | AC86 |
 | Rules block | required headers (the header list of the contract), the row cap and the byte limit (from the preview answer or the Settings value), date format `YYYY-MM-DD`, meaning of `VALID_UNTIL` ("hari pertama pola tidak berlaku lagi; kosong = tanpa akhir"), the target key per level | – | `schedule:manage` | AC101 |
 | Upload control | one CSV file; a hidden file input opened by a `Button`; refusal text for a wrong type or size | BFF file route → `POST /api/app/schedule/assignments/import/preview` | `schedule:manage` | AC93, AC101 |
-| Preview counts | `total`, `valid`, `invalid` | read from the preview answer (reload: `GET .../preview/{import_id}`) | `schedule:manage` | AC87, AC101 |
+| Preview counts | `total`, `valid`, `invalid` | read from the preview answer; the preview is not stored on the page, so a reload during the review returns to step 1 (limits and headers: `GET /api/app/schedule/assignments/import/config`) | `schedule:manage` | AC87, AC101 |
 | Row error table | `row_number`, fixed message (rendered as text, never as markup or formula) | – | `schedule:manage` | AC88, AC89, AC91, AC92 |
-| `Mulai Impor` | `import_id` | `POST /api/app/schedule/assignments/import/execute`; disabled when `valid` is 0 and while the request is pending | `schedule:manage` | AC94, AC97, AC101 |
+| `Jalankan Impor` | `import_id` | `POST /api/app/schedule/assignments/import/execute`; disabled when `valid` is 0 and while the request is pending | `schedule:manage` | AC94, AC97, AC101 |
 | Progress loader | state, progress percent | polling `GET .../status/{import_id}`; stops on `completed`, `failed`, 401, 403, 429 | `schedule:manage` | AC102 |
 | Result | `total`, `created`, `closed`, `skipped`; skipped rows with number and message | – | `schedule:manage` | AC96, AC102 |
 | `Lihat Penetapan` | – | → `/schedule/assignments` (the list reloads once, FD05) | `schedule:read` | AC102 |
@@ -514,7 +514,7 @@ An actor with `schedule:roster:manage` has `schedule:read` through the dependenc
 | `/schedule/rosters/week` | `location_id`, `period_start`, `division_id`, `cycle_id`, `q` | location select, week navigator, filter bar | the own location, the next period, no filter |
 | `/schedule/rosters/$id` | `revision` | revision table | head revision |
 | `/schedule/cycles` | `page`, `search`, `location_id`, `active` | pager, search, selects | 1, empty, all, active |
-| `/schedule/assignments/import` | `import_id` (optional, after the preview, so a reload shows the same preview or status; a uuid, no personal data) | wizard | none |
+| `/schedule/assignments/import` | `import_id` (optional, set after the execute answers 202, so a reload shows the loader or the result; a uuid, no personal data) | wizard | none |
 
 No personal data goes into a URL (FS11).
 
