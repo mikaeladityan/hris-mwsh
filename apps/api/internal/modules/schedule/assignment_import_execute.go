@@ -69,10 +69,27 @@ func (s *Service) ExecuteAssignmentImport(ctx context.Context, importID string) 
 		return contract.ImportEnqueued{}, errors.New("schedule: the assignment import has no job client")
 	}
 	scope := assignmentRunScope(user.ID)
+	access, err := s.scopeOf(ctx, user)
+	if err != nil {
+		return contract.ImportEnqueued{}, err
+	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		run, err := s.runs().Get(ctx, tx, scope, importID)
 		if err != nil {
 			return err
+		}
+		// The preview kept the companies that the actor could reach then. The access list may have changed since (up to
+		// the preview TTL), so the execute checks it again. A company out of scope looks like an unknown run (S05).
+		var payload assignmentImportPayload
+		if len(run.Payload) > 0 {
+			if err := json.Unmarshal(run.Payload, &payload); err != nil {
+				return fmt.Errorf("read the payload of %s: %w", importID, err)
+			}
+		}
+		for _, it := range payload.Items {
+			if !access.Allows(it.CompanyID) {
+				return importrun.ErrNotFound
+			}
 		}
 		var preview struct {
 			ErrorRows int `json:"error_rows"`

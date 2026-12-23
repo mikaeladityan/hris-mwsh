@@ -430,3 +430,31 @@ func TestAssignmentImportJobResumesAtTheFailedChunk(t *testing.T) {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
 }
+
+// S05, S14 (security review finding 1): an actor whose access to the company is removed between the preview and the
+// execute gets 404, the run stays `previewed`, and no job exists. The preview holds the ids of the companies that the
+// actor could reach at that time, so the execute checks the list again.
+func TestAssignmentImportExecuteChecksTheCompanyAccessAgain(t *testing.T) {
+	j := newJobEnv(t)
+	numbers := j.bulkEmployees(1000, 2)
+	j.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ('acc', $1)`, j.company)
+	j.ctx = auth.WithUser(context.Background(), auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.ScheduleManage}})
+
+	p := j.preview(employeeLines(numbers, "2027-04-01", "")...)
+	wantCounts(t, p, 2, 2, 0)
+	j.exec(`DELETE FROM account_companies WHERE account_id = 'acc'`)
+
+	_, err := j.svc.ExecuteAssignmentImport(j.ctx, p.ImportId)
+	wantErr(t, err, 404, "NOT_FOUND")
+	if n := j.jobCount(p.ImportId); n != 0 {
+		t.Fatalf("jobs = %d, want 0", n)
+	}
+	if state, _, _, _ := j.runState(p.ImportId); state != importrun.StatePreviewed {
+		t.Fatalf("state = %s, want previewed", state)
+	}
+
+	j.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ('acc', $1)`, j.company)
+	if _, err := j.svc.ExecuteAssignmentImport(j.ctx, p.ImportId); err != nil {
+		t.Fatalf("execute with the access back: %v", err)
+	}
+}
