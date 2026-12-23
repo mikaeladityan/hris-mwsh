@@ -541,6 +541,24 @@ test("an attendance route outside /me/ still needs RequirePerm (negative control
     ]);
 });
 
+test("a new attendance /me/ route that is not on the named list still needs RequirePerm (cq9-F1)", async () => {
+  const root = await fixture({
+    [ATTENDANCE_ROUTE]:
+        'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+        '\tmux.Handle("GET /api/app/attendance/me/today", httpx.Chain(httpx.Handler(h.today),\n' +
+        '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+        '\tmux.Handle("GET /api/app/attendance/me/employees/{employee_id}/today", httpx.Chain(httpx.Handler(h.other),\n' +
+        '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+        '\tmux.Handle("GET /api/app/attendance/me/punches/{id}/evidence", httpx.Chain(httpx.Handler(h.evidence),\n' +
+        '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+        '\n\t_ = middleware.RequirePerm(rbac.AttendanceRead)\n' +
+        '}\n',
+  });
+  expect(scanChangedFiles(root, [ATTENDANCE_ROUTE])).toEqual([
+    expect.objectContaining({ rule: "BSEC001", line: 4 }),
+  ]);
+});
+
 test("the attendance /me/ exception does not cover PUT or DELETE, a missing guard, or another module", async () => {
     const root = await fixture({
         [ATTENDANCE_ROUTE]:

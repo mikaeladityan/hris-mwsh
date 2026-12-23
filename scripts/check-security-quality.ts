@@ -40,16 +40,31 @@ const isGeneratedGo = (file: string): boolean =>
 // The second kind (plan attendance D1, assumption A13) is a self-service prefix outside `modules/me`: the attendance
 // routes under `/api/app/attendance/me/`. Their handlers read the employee from the token and never from the request
 // (BR35). A route of the module outside the prefix keeps the full check, and the route file must still call RequirePerm.
-const NAMED_LOOKUPS: readonly { file: RegExp; prefix: string; methods: readonly string[] }[] = [
+// The attendance exception is an exact list, not a prefix (review cq9-F1): a new `/me/` route needs a change of this
+// list, which a reviewer of another model family approves. Every listed handler reads the employee from the token
+// and has an own-row test (T02).
+const ATTENDANCE_SELF_SERVICE: readonly string[] = [
+    "GET /api/app/attendance/me/today",
+    "POST /api/app/attendance/me/challenges",
+    "POST /api/app/attendance/me/clock-in",
+    "POST /api/app/attendance/me/clock-out",
+    "POST /api/app/attendance/me/breaks/start",
+    "POST /api/app/attendance/me/breaks/end",
+    "GET /api/app/attendance/me/history",
+    "GET /api/app/attendance/me/punches/{id}/evidence",
+];
+const NAMED_LOOKUPS: readonly { file: RegExp; prefix?: string; methods?: readonly string[]; routes?: readonly string[] }[] = [
     { file: /^apps\/api\/internal\/modules\/settings\/routes\.go$/, prefix: "/api/app/settings/lookups/", methods: ["GET"] },
     { file: /^apps\/api\/internal\/modules\/organization\/[^/]*routes\.go$/, prefix: "/api/app/organization/lookups/", methods: ["GET"] },
-    { file: /^apps\/api\/internal\/modules\/attendance\/[^/]*routes\.go$/, prefix: "/api/app/attendance/me/", methods: ["GET", "POST"] },
+    { file: /^apps\/api\/internal\/modules\/attendance\/[^/]*routes\.go$/, routes: ATTENDANCE_SELF_SERVICE },
 ];
 const isNamedLookupException = (file: string, registration: string): boolean =>
-    NAMED_LOOKUPS.some(({ file: pattern, prefix, methods }) => {
+    NAMED_LOOKUPS.some(({ file: pattern, prefix, methods, routes }) => {
         if (!pattern.test(file)) return false;
-        const found = /^\w+\.Handle(?:Func)?\s*\(\s*"([A-Z]+) (\S+)/.exec(registration);
-        return found !== null && methods.includes(found[1]!) && found[2]!.startsWith(prefix);
+        const found = /^\w+\.Handle(?:Func)?\s*\(\s*"([A-Z]+) (\S+?)"/.exec(registration);
+        if (found === null) return false;
+        if (routes !== undefined) return routes.includes(`${found[1]!} ${found[2]!}`);
+        return methods!.includes(found[1]!) && found[2]!.startsWith(prefix!);
     }) &&
     /\bAuthenticate\b/.test(registration) &&
     /\bRequireActive\b/.test(registration);

@@ -4,7 +4,8 @@
 -- the tables attendance_devices, attendance_records, attendance_punches, attendance_punch_evidence, attendance_breaks.
 -- It alters and drops no existing object and seeds no row. Ids are TEXT with a UUID default; times are TIMESTAMPTZ(3) in UTC.
 -- Delete strategy (D11): a record is never deleted. A punch is never updated (original columns, BR43) and never deleted.
--- The retention job deletes only attendance_punch_evidence rows (BR25). A device is kept while the account exists.
+-- The retention job deletes only attendance_punch_evidence rows (BR25). A device is kept as long as a punch uses it.
+-- The account FK is RESTRICT on purpose: an account with attendance history is never hard deleted (data.md, Account deletion policy).
 
 -- Same members as the spec enums AttendancePunchKind, AttendanceWorkMode, AttendanceDailyStatus, AttendanceZoneResult (parity).
 CREATE TYPE "attendance_punch_kind" AS ENUM ('CLOCK_IN', 'CLOCK_OUT', 'BREAK_START', 'BREAK_END');
