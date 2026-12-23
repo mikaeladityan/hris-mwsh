@@ -810,6 +810,8 @@ ResponseEmployeeImportBatch:
       format: date-time
     failed_row_number:
       type: [integer, "null"]
+      minimum: 2
+      description: The source line of the failed row (BR68).
     failed_code:
       oneOf:
         - $ref: "#/EmployeeImportFailure"
@@ -884,18 +886,6 @@ ResponseEmployeeImportBatchList:
             $ref: "#/ResponseEmployeeImportBatch"
         query:
           $ref: "./common.yaml#/QueryEcho"
-
-ResponseEmployeeImportIssue:
-  type: object
-  description: One problem of a row. It holds the column and a fixed code, never the cell value (BR28).
-  required: [severity, column, code]
-  properties:
-    severity:
-      $ref: "#/EmployeeImportIssueSeverity"
-    column:
-      $ref: "#/EmployeeImportColumn"
-    code:
-      $ref: "#/EmployeeImportIssueCode"
 
 ResponseEmployeeImportRowValues:
   type: object
@@ -978,15 +968,19 @@ ResponseEmployeeImportRow:
   properties:
     row_number:
       type: integer
-      minimum: 1
+      minimum: 2
+      description: The source line of the row. Line 1 is the header (BR68).
     state:
       $ref: "#/EmployeeImportRowState"
     has_warning:
       type: boolean
     issues:
       type: array
+      description: >-
+        Each item is `ImportRowIssue`. Its `code` is a value of `EmployeeImportIssueCode`, its `column` is the column
+        key, and it has no `params` (BR64).
       items:
-        $ref: "#/ResponseEmployeeImportIssue"
+        $ref: "./import.yaml#/ImportRowIssue"
     values:
       $ref: "#/ResponseEmployeeImportRowValues"
 

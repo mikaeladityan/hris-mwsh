@@ -519,6 +519,10 @@ components:
       $ref: "./components/import.yaml#/ImportIssueSeverity"
     ImportRowIssue:
       $ref: "./components/import.yaml#/ImportRowIssue"
+    EmployeeImportIssueCode:
+      $ref: "./components/employee.yaml#/EmployeeImportIssueCode"
+    EmployeeImportIssueSeverity:
+      $ref: "./components/employee.yaml#/EmployeeImportIssueSeverity"
     ImportRunState:
       $ref: "./components/import.yaml#/ImportRunState"
     ImportSampleRow:
