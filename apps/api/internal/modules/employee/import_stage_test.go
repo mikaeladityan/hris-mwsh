@@ -818,10 +818,15 @@ func TestStageImportHeaderInAnotherCaseWithSemicolons(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
 	// A distinct value in each column, so that a column mapped to the wrong place changes the staged text below.
-	data := fileOf(e.goodRow(csvRow{
+	// All 27 columns are filled with a valid value; the manager is an employee of the company.
+	manager := e.created(e.body())
+	source := e.goodRow(csvRow{
 		"employee_number": "HR-0001", "birth_place": "Bandung", "job_level": "JL-7", "grade": "G-9", "employee_class": "C-3",
 		"address_id_card": "Jl. KTP 11", "address_residential": "Jl. Rumah 22",
-	}))
+		"preferred_name": "Bud", "join_date": "2025-01-06", "resign_date": "2026-06-30", "gender": "Pria", "religion": "Islam",
+		"marital_status": "Menikah", "blood_type": "AB+", "nik": "3201010101010002", "manager_number": manager.EmployeeNumber,
+	})
+	data := fileOf(source)
 	header, rest, _ := bytes.Cut(data, []byte("\n"))
 	upper := strings.ReplaceAll(strings.ToUpper(string(header)), ",", ";")
 	rest = bytes.ReplaceAll(rest, []byte(","), []byte(";"))
@@ -841,12 +846,18 @@ func TestStageImportHeaderInAnotherCaseWithSemicolons(t *testing.T) {
 	}
 	staged := queryString(t, e.pool, `SELECT concat_ws('|', row_number, company_code, employee_number, full_name, join_date, birth_date,
 			birth_place, division_name, position_name, location_code, employee_type, work_arrangement, email, phone, personal_email,
-			job_level, grade, employee_class, address_id_card, address_residential)
+			job_level, grade, employee_class, address_id_card, address_residential, preferred_name, resign_date, gender, religion,
+			marital_status, blood_type, nik, manager_number)
 		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
-	const want = "2|MDL|HR-0001|Karyawan Uji 1|2026-12-22|1990-05-01|Bandung|div|pos|LMDL|TEST_ET|FULL_WFO|stage1@test.local|081234567890|" +
-		"pribadi1@test.local|JL-7|G-9|C-3|Jl. KTP 11|Jl. Rumah 22"
+	want := "2|MDL|HR-0001|" + source["full_name"] + "|2025-01-06|1990-05-01|Bandung|div|pos|LMDL|TEST_ET|FULL_WFO|" + source["email"] +
+		"|081234567890|" + source["personal_email"] + "|JL-7|G-9|C-3|Jl. KTP 11|Jl. Rumah 22|Bud|2026-06-30|Pria|Islam|Menikah|AB+|3201010101010002|" + manager.EmployeeNumber
 	if staged != want {
 		t.Fatalf("staged row = %q, want %q", staged, want)
+	}
+	derived := queryString(t, e.pool, `SELECT concat_ws('|', gender_value, religion_value, marital_status_value, blood_type_value, is_resigned, manager_id)
+		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if wantDerived := "MALE|ISLAM|MARRIED|AB|t|" + manager.Id; derived != wantDerived {
+		t.Fatalf("derived values = %q, want %q", derived, wantDerived)
 	}
 }
 
@@ -856,12 +867,16 @@ func TestStageImportTalentaHeaderInAnotherCase(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
 	header := employee.TalentaHeaders()
-	// A distinct value for each mapped column that the row check accepts (S19 and AC93 are about the other columns).
+	manager := e.created(e.body())
+	// A distinct, valid value for each of the 23 mapped columns (S19 and AC93 are about the other columns).
 	row := map[string]string{
 		"Employee ID": "TAL-CASE", "Full Name": "Tika Wulandari", "Organization": e.division, "Job Position": e.position,
 		"Job Level": "JL-7", "Join Date": "2026-12-22", "Status Employee": "TEST_ET", "Email": "Tika.Case@Test.Local",
 		"Birth Date": "1992-02-02", "Birth Place": "Bandung", "Citizen ID Address": "Jl. KTP 11", "Residential Address": "Jl. Rumah 22",
 		"Mobile Phone": "081234567890", "Branch Name": "LMDL", "Grade": "G-9", "Class": "C-3",
+		// The 7 columns that were empty before: each has a valid value. The manager is an employee of the company.
+		"Resign Date": "2026-12-23", "NIK (NPWP 16 Digit)": "3201010101010002", "Religion": "Islam", "Gender": "Pria",
+		"Marital Status": "Menikah", "Blood Type": "AB+", "Manager": manager.EmployeeNumber,
 	}
 	mapped := []string{
 		"Employee ID", "Full Name", "Organization", "Job Position", "Job Level", "Join Date", "Resign Date", "Status Employee",
@@ -909,11 +924,19 @@ func TestStageImportTalentaHeaderInAnotherCase(t *testing.T) {
 	}
 	staged := queryString(t, e.pool, `SELECT concat_ws('|', row_number, employee_number, full_name, division_name, position_name, job_level,
 			join_date, employee_type, email, birth_date, birth_place, address_id_card, address_residential, phone, location_code,
-			grade, employee_class, company_code, work_arrangement)
+			grade, employee_class, company_code, work_arrangement, resign_date, nik, religion, gender, marital_status, blood_type,
+			manager_number)
 		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
-	const want = "2|TAL-CASE|Tika Wulandari|div|pos|JL-7|2026-12-22|TEST_ET|tika.case@test.local|1992-02-02|Bandung|Jl. KTP 11|Jl. Rumah 22|081234567890|LMDL|G-9|C-3|MDL|full_wfo"
+	want := "2|TAL-CASE|Tika Wulandari|div|pos|JL-7|2026-12-22|TEST_ET|tika.case@test.local|1992-02-02|Bandung|Jl. KTP 11|Jl. Rumah 22|" +
+		"081234567890|LMDL|G-9|C-3|MDL|full_wfo|2026-12-23|3201010101010002|Islam|Pria|Menikah|AB+|" + manager.EmployeeNumber
 	if staged != want {
 		t.Fatalf("staged row = %q, want %q", staged, want)
+	}
+	// The cells that map to a fixed list or to a person resolve (BR45, BR51): the derived values and the manager id.
+	derived := queryString(t, e.pool, `SELECT concat_ws('|', gender_value, religion_value, marital_status_value, blood_type_value, is_resigned, manager_id)
+		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if wantDerived := "MALE|ISLAM|MARRIED|AB|t|" + manager.Id; derived != wantDerived {
+		t.Fatalf("derived values = %q, want %q", derived, wantDerived)
 	}
 	// S19: no staged column, no issue, and no log line holds a discarded value.
 	dump := queryString(t, e.pool, `SELECT string_agg(r::text, ' ') FROM employee_import_rows r WHERE batch_id = $1`, batch.Id)
