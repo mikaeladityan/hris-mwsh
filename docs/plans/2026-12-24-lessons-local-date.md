@@ -27,13 +27,14 @@ Modules: `-` (tooling: `.agents/skills/lessons-learned/scripts/`)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family, CODE stage; the branch edits `.agents/skills/`)
+- Main executor: claude:sonnet (chosen by the user at the Plan stop; Agent subagent of this session)
+- Code reviewer: codex CLI, model gpt-6.1-sol, effort high (CODE stage; the branch edits `.agents/skills/`)
 - Review cap: 5
 - Finish: stop before push
+- GitHub tracking: no
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
