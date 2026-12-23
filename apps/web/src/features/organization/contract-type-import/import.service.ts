@@ -7,9 +7,9 @@ import type {
 } from "@/lib/contract-types";
 import { uploadCsv } from "@/lib/import-upload";
 import { contractTypeImportExecuteFn, contractTypeImportStatusFn } from "./import.functions";
+import { CONTRACT_TYPE_IMPORT_FILE_ROUTE as FILE_ROUTE } from "./import.rules";
 
 // Gate `master-data:manage`.
-const FILE_ROUTE = "/api/files/organization-contract-type-import";
 
 /** The review of one file. The file goes to the BFF file route, never to the API. */
 export const previewImport = (file: File): Promise<ResponseOrganizationImportPreviewDTO> =>

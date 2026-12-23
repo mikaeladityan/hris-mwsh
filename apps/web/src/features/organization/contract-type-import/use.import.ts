@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ApiClientError } from "@/lib/api-error";
@@ -8,6 +8,7 @@ import type {
   RequestOrganizationImportExecuteDTO,
   ResponseOrganizationImportPreviewDTO,
 } from "@/lib/contract-types";
+import { notificationAtom } from "@/shared/store";
 import { ORGANIZATION_KEY } from "../organization.queries";
 import { CONTRACT_TYPE_IMPORT_KEY, contractTypeImportQueries } from "./import.queries";
 import * as importService from "./import.service";
@@ -18,6 +19,7 @@ const CONTRACT_TYPE_LOOKUP_KEY = [...ORGANIZATION_KEY, "lookup", "contract-types
 // ── ACTION ────────────────────────────────────────────────────────────────────
 /** The review of a file and the start of the run. Errors stay on the mutation: the wizard shows them inline. */
 export function useActionContractTypeImport() {
+  const setNotif = useSetAtom(notificationAtom);
   const preview = useMutation<ResponseOrganizationImportPreviewDTO, ApiClientError, File>({
     mutationKey: [CONTRACT_TYPE_IMPORT_KEY, "preview"],
     mutationFn: (file) => importService.previewImport(file),
@@ -25,6 +27,8 @@ export function useActionContractTypeImport() {
   const execute = useMutation<ImportEnqueuedDTO, ApiClientError, RequestOrganizationImportExecuteDTO>({
     mutationKey: [CONTRACT_TYPE_IMPORT_KEY, "execute"],
     mutationFn: (body) => importService.executeImport(body),
+    // The one toast of the wizard (DS-M); an error stays inline.
+    onSuccess: () => setNotif({ title: "Jenis Kontrak", message: "Impor dimulai" }),
   });
   return { preview, execute };
 }
