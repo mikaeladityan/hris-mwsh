@@ -873,6 +873,8 @@ AttendanceAnomalyRow:
       type: string
     work_date:
       $ref: "#/AttendanceDate"
+    time_zone:
+      $ref: "#/AttendanceTimeZone"
     kind:
       $ref: "#/AttendanceAnomalyKind"
     minutes:
