@@ -2143,7 +2143,7 @@ export interface paths {
         };
         /**
          * Download the CSV template
-         * @description A `text/csv` file: the header row of BR26, a `#WAJIB/OPSIONAL` mark row, and a `#CONTOH` example row (BR27). It holds no row data and writes no activity line.
+         * @description A `text/csv` file with a UTF-8 BOM and CRLF line ends: the header row of BR26, a `#WAJIB/OPSIONAL` mark row, and a `#CONTOH` example row (BR27, BR62). It holds no row data and writes no activity line.
          */
         get: operations["employeeImportDownloadTemplate"];
         put?: never;
@@ -2169,7 +2169,7 @@ export interface paths {
         put?: never;
         /**
          * Upload a CSV and stage it as a batch
-         * @description Multipart field `file`. The server checks the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. A Talenta file also needs the fields `company_code` and `work_arrangement` (400 `IMPORT_PARAMETERS_REQUIRED`; BR45). Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.
+         * @description Multipart field `file`, read by the CSV import platform (BR60). The only other fields are `company_code` and `work_arrangement`. An undeclared field, a missing `file` part, or a declared field over its length limit answers 422 `VALIDATION_ERROR` from the route validator. A repeated field or a second file answers 400 `IMPORT_FILE_INVALID`. The server checks, in this order: the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the columns (at most 100) and the cells (at most 4,096 bytes each, 413 `IMPORT_FILE_TOO_LARGE`), the headers without case and edge spaces (400 `IMPORT_HEADER_INVALID`), and the row limit (413 `IMPORT_ROW_LIMIT`), before any row check. A refused file may answer `details.detail` (the header names or the limit, never cell text) and `details.line` (only when the line is known); both are optional. A Talenta file also needs the fields `company_code` and `work_arrangement` (400 `IMPORT_PARAMETERS_REQUIRED`; BR45). Row errors are not HTTP errors: the reply is 201 and the rows carry their issues, numbered by source line (BR24 to BR28, BR34, BR68). The file is not stored.
          */
         post: operations["employeeImportUpload"];
         delete?: never;
@@ -4677,6 +4677,13 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * @description The fixed code of a row problem (BR28). The screen maps each code to one Indonesian message (`ui.md` → Import issue messages) and never shows a cell value. ERROR codes: REQUIRED (a required cell is empty, BR9, BR46), FORMULA_CHARACTER (a text cell starts with `=`, `+`, `-`, `@`, tab, or carriage return, BR28, BR48), TOO_LONG, INVALID_VALUE (a fixed list or a format check fails: gender, religion, marital status, blood type, grade), INVALID_EMAIL, EMAIL_RESERVED_DOMAIN (the domain `no-email.invalid`, BR43), EMAIL_TAKEN (BR34), INVALID_DATE, RESIGN_BEFORE_JOIN (BR46), INVALID_PHONE (BR48), INVALID_NIK (BR44), INVALID_NUMBER_FORMAT (BR42 item 1), NUMBER_GENERATED_SHAPE (BR42 item 3), NUMBER_REPEATED_IN_FILE (BR34), COMPANY_NOT_FOUND (also a company outside the uploader's list, BR25), DIVISION_NOT_FOUND (BR50), LOCATION_NOT_FOUND, LOCATION_COMPANY_MISMATCH, EMPLOYEE_TYPE_NOT_FOUND, WORK_ARRANGEMENT_NOT_FOUND, JABATAN_NOT_ASSIGNABLE (BR28), JABATAN_CREATE_FORBIDDEN (BR50), and NEW_POSITION_LIMIT (more new positions than `employee.import.max_new_positions`, BR50). WARNING codes: NEW_POSITION and NEW_JABATAN (BR50), VALUE_UNMAPPED (a Talenta text matches no list entry and the field stays empty, BR45), MANAGER_NOT_FOUND (BR51), POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34), and USERNAME_NOT_GENERATED (the full name has fewer than 3 letters, so the account gets no username, BR58).
+         * @enum {string}
+         */
+        EmployeeImportIssueCode: "REQUIRED" | "FORMULA_CHARACTER" | "TOO_LONG" | "INVALID_VALUE" | "INVALID_EMAIL" | "EMAIL_RESERVED_DOMAIN" | "EMAIL_TAKEN" | "INVALID_DATE" | "RESIGN_BEFORE_JOIN" | "INVALID_PHONE" | "INVALID_NIK" | "INVALID_NUMBER_FORMAT" | "NUMBER_GENERATED_SHAPE" | "NUMBER_REPEATED_IN_FILE" | "COMPANY_NOT_FOUND" | "DIVISION_NOT_FOUND" | "LOCATION_NOT_FOUND" | "LOCATION_COMPANY_MISMATCH" | "EMPLOYEE_TYPE_NOT_FOUND" | "WORK_ARRANGEMENT_NOT_FOUND" | "JABATAN_NOT_ASSIGNABLE" | "JABATAN_CREATE_FORBIDDEN" | "NEW_POSITION_LIMIT" | "NEW_POSITION" | "NEW_JABATAN" | "VALUE_UNMAPPED" | "MANAGER_NOT_FOUND" | "POSSIBLE_DUPLICATE_PERSON" | "USERNAME_NOT_GENERATED";
+        /** @enum {string} */
+        EmployeeImportIssueSeverity: "ERROR" | "WARNING";
         /** @enum {string} */
         ImportRunState: "queued" | "active" | "completed" | "failed";
         ImportSampleRow: {
@@ -6235,6 +6242,7 @@ export interface components {
             publish_started_at: string | null;
             /** Format: date-time */
             publish_finished_at: string | null;
+            /** @description The source line of the failed row (BR68). */
             failed_row_number: number | null;
             failed_code: components["schemas"]["EmployeeImportFailure"] | null;
             /** Format: date-time */
@@ -6281,19 +6289,6 @@ export interface components {
         EmployeeImportRowFilter: "all" | "error" | "warning" | "duplicate" | "ready";
         /** @enum {string} */
         EmployeeImportRowState: "READY" | "DUPLICATE" | "ERROR";
-        /** @enum {string} */
-        EmployeeImportIssueSeverity: "ERROR" | "WARNING";
-        /**
-         * @description The fixed code of a row problem (BR28). The screen maps each code to one Indonesian message (`ui.md` → Import issue messages) and never shows a cell value. ERROR codes: REQUIRED (a required cell is empty, BR9, BR46), FORMULA_CHARACTER (a text cell starts with `=`, `+`, `-`, `@`, tab, or carriage return, BR28, BR48), TOO_LONG, INVALID_VALUE (a fixed list or a format check fails: gender, religion, marital status, blood type, grade), INVALID_EMAIL, EMAIL_RESERVED_DOMAIN (the domain `no-email.invalid`, BR43), EMAIL_TAKEN (BR34), INVALID_DATE, RESIGN_BEFORE_JOIN (BR46), INVALID_PHONE (BR48), INVALID_NIK (BR44), INVALID_NUMBER_FORMAT (BR42 item 1), NUMBER_GENERATED_SHAPE (BR42 item 3), NUMBER_REPEATED_IN_FILE (BR34), COMPANY_NOT_FOUND (also a company outside the uploader's list, BR25), DIVISION_NOT_FOUND (BR50), LOCATION_NOT_FOUND, LOCATION_COMPANY_MISMATCH, EMPLOYEE_TYPE_NOT_FOUND, WORK_ARRANGEMENT_NOT_FOUND, JABATAN_NOT_ASSIGNABLE (BR28), JABATAN_CREATE_FORBIDDEN (BR50), and NEW_POSITION_LIMIT (more new positions than `employee.import.max_new_positions`, BR50). WARNING codes: NEW_POSITION and NEW_JABATAN (BR50), VALUE_UNMAPPED (a Talenta text matches no list entry and the field stays empty, BR45), MANAGER_NOT_FOUND (BR51), POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34), and USERNAME_NOT_GENERATED (the full name has fewer than 3 letters, so the account gets no username, BR58).
-         * @enum {string}
-         */
-        EmployeeImportIssueCode: "REQUIRED" | "FORMULA_CHARACTER" | "TOO_LONG" | "INVALID_VALUE" | "INVALID_EMAIL" | "EMAIL_RESERVED_DOMAIN" | "EMAIL_TAKEN" | "INVALID_DATE" | "RESIGN_BEFORE_JOIN" | "INVALID_PHONE" | "INVALID_NIK" | "INVALID_NUMBER_FORMAT" | "NUMBER_GENERATED_SHAPE" | "NUMBER_REPEATED_IN_FILE" | "COMPANY_NOT_FOUND" | "DIVISION_NOT_FOUND" | "LOCATION_NOT_FOUND" | "LOCATION_COMPANY_MISMATCH" | "EMPLOYEE_TYPE_NOT_FOUND" | "WORK_ARRANGEMENT_NOT_FOUND" | "JABATAN_NOT_ASSIGNABLE" | "JABATAN_CREATE_FORBIDDEN" | "NEW_POSITION_LIMIT" | "NEW_POSITION" | "NEW_JABATAN" | "VALUE_UNMAPPED" | "MANAGER_NOT_FOUND" | "POSSIBLE_DUPLICATE_PERSON" | "USERNAME_NOT_GENERATED";
-        /** @description One problem of a row. It holds the column and a fixed code, never the cell value (BR28). */
-        ResponseEmployeeImportIssue: {
-            severity: components["schemas"]["EmployeeImportIssueSeverity"];
-            column: components["schemas"]["EmployeeImportColumn"];
-            code: components["schemas"]["EmployeeImportIssueCode"];
-        };
         /** @description The cells of the row, trimmed, with the tidied name and position (BR47). A cell that was empty is null. It has no address and no full NIK (BR44). */
         ResponseEmployeeImportRowValues: {
             company_code: string | null;
@@ -6325,10 +6320,12 @@ export interface components {
             job_level?: string | null;
         };
         ResponseEmployeeImportRow: {
+            /** @description The source line of the row. Line 1 is the header (BR68). */
             row_number: number;
             state: components["schemas"]["EmployeeImportRowState"];
             has_warning: boolean;
-            issues: components["schemas"]["ResponseEmployeeImportIssue"][];
+            /** @description Each item is `ImportRowIssue`. Its `code` is a value of `EmployeeImportIssueCode`, its `column` is the column key, and it has no `params` (BR64). */
+            issues: components["schemas"]["ImportRowIssue"][];
             values: components["schemas"]["ResponseEmployeeImportRowValues"];
         };
         ResponseEmployeeImportRowList: components["schemas"]["PagedMeta"] & {

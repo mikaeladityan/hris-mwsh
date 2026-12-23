@@ -117,6 +117,13 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 		}
 
 		if !headerSeen {
+			if spec.Choose != nil {
+				// A copy: a Choose that edits its argument must not change the header that matchHeader reads.
+				if chosen, ok := spec.Choose(append([]string(nil), rec...)); ok {
+					spec = chosen
+					tbl.signed = signedSet(spec)
+				}
+			}
 			headers, herr := matchHeader(rec, spec)
 			if herr != nil {
 				herr.Line = line

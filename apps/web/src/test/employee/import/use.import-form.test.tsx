@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IMPORT_FILE_ERROR_MESSAGES } from "@/components/import/import-error-messages";
+import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 import { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -13,7 +15,6 @@ vi.mock("@/features/employee/import/import.service", () => ({
     approve: vi.fn(),
     reject: vi.fn(),
     cancel: vi.fn(),
-    downloadTemplate: vi.fn(),
     downloadCredentials: vi.fn(),
 }));
 
@@ -51,6 +52,30 @@ describe("importErrorMessage: the Indonesian text of each code", () => {
 
     it("AC93 asks for the Talenta parameters (400 IMPORT_PARAMETERS_REQUIRED)", () => {
         expect(importErrorMessage(apiError(400, "x", "IMPORT_PARAMETERS_REQUIRED"))).toContain("perusahaan");
+    });
+
+    // BR61, AC141: the four file codes show the fixed Indonesian text of the shared map, never the English API message.
+    // The four codes and the texts are listed here, so a lost code or a changed text of the map fails this test.
+    it.each([
+        [400, "IMPORT_FILE_INVALID", "Berkas tidak dapat dibaca sebagai CSV. Simpan ulang sebagai CSV, lalu unggah lagi."],
+        [400, "IMPORT_HEADER_INVALID", "Judul kolom tidak sesuai templat. Unduh templat CSV, lalu isi ulang."],
+        [413, "IMPORT_FILE_TOO_LARGE", "Berkas melebihi batas ukuran, 100 kolom, atau 4.096 byte per sel. Kecilkan berkas, lalu unggah lagi."],
+        [413, "IMPORT_ROW_LIMIT", "Berkas melebihi batas jumlah baris. Pecah berkas, lalu unggah lagi."],
+    ])("AC141 maps %i %s to its fixed text", (status, code, text) => {
+        expect(importErrorMessage(apiError(status, "English API message", code))).toBe(text);
+        expect(IMPORT_FILE_ERROR_MESSAGES[code as keyof typeof IMPORT_FILE_ERROR_MESSAGES]).toBe(text);
+    });
+
+    it("AC141 keeps the BFF message of a refusal that has no file code (for example PAYLOAD_TOO_LARGE)", () => {
+        expect(importErrorMessage(apiError(413, "Berkas melebihi batas ukuran", "PAYLOAD_TOO_LARGE"))).toBe("Berkas melebihi batas ukuran");
+    });
+
+    it("does not read a code of the prototype as a file code", () => {
+        expect(importErrorMessage(apiError(400, "Pesan server", "constructor"))).toBe("Pesan server");
+    });
+
+    it("shows the import rate limit text for a 429, not the English limiter text", () => {
+        expect(importErrorMessage(apiError(429, "Too many requests"))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
     });
 
     it("AB32 says that the credential file is gone (404)", () => {
@@ -131,18 +156,6 @@ describe("useActionImportBatch", () => {
 
 describe("useActionImportDownload", () => {
     const file = { blob: new Blob(["a"]), filename: "k.csv" };
-
-    it("the template returns the file and invalidates nothing", async () => {
-        vi.mocked(importService.downloadTemplate).mockResolvedValueOnce(file);
-        const { wrapper, invalidate } = makeWrapper();
-        const { result } = renderHook(() => useActionImportDownload(), { wrapper });
-        let downloaded;
-        await act(async () => {
-            downloaded = await result.current.template.mutateAsync();
-        });
-        expect(downloaded).toEqual(file);
-        expect(invalidate).not.toHaveBeenCalled();
-    });
 
     it("the credentials download refreshes the batch, because the file is gone after it", async () => {
         vi.mocked(importService.downloadCredentials).mockResolvedValueOnce(file);

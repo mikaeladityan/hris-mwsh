@@ -19,10 +19,17 @@ interface Props {
   error?: string | null;
   /** The slot above the file chooser, for example a company or location choice. */
   uploadExtra?: ReactNode;
+  /**
+   * Called when the chosen file changes, after the client check: the file when it passes, null when the check refuses it
+   * or a refused second file replaces it (employee README → BR65).
+   */
+  onSelect?: (file: File | null) => void;
+  /** A reason that keeps "Unggah Berkas" disabled. The panel shows it under the button. The module sets it. */
+  blockReason?: string | null;
 }
 
 /** The Unggah step: rules, template link, file chooser with a drop zone, and the upload button (ui.md → CsvUploadPanel). */
-export function CsvUploadPanel({ rules, templateHref, templateFilename, onFile, pending, error, uploadExtra }: Props) {
+export function CsvUploadPanel({ rules, templateHref, templateFilename, onFile, pending, error, uploadExtra, onSelect, blockReason }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -34,11 +41,13 @@ export function CsvUploadPanel({ rules, templateHref, templateFilename, onFile, 
     if (list.length > 1 || !first) {
       setFile(null);
       setProblem("Pilih satu berkas CSV saja.");
+      onSelect?.(null);
       return;
     }
     const issue = csvFileProblem(first, rules.maxBytes);
     setProblem(issue);
     setFile(issue ? null : first);
+    onSelect?.(issue ? null : first);
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
@@ -91,10 +100,11 @@ export function CsvUploadPanel({ rules, templateHref, templateFilename, onFile, 
       ) : null}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <TemplateDownloadButton href={templateHref} filename={templateFilename} />
-        <Button type="button" disabled={!file || pending} onClick={() => file && onFile(file)}>
+        <Button type="button" disabled={!file || pending || Boolean(blockReason)} onClick={() => file && onFile(file)}>
           {pending ? "Memproses…" : "Unggah Berkas"}
         </Button>
       </div>
+      {blockReason ? <p className="text-sm text-muted-foreground sm:text-right">{blockReason}</p> : null}
     </div>
   );
 }

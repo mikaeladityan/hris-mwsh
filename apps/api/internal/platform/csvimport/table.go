@@ -11,6 +11,12 @@ type Spec struct {
 	SignedColumns []string
 	// AllowUnknown keeps a header that is not in Required or Optional (BR4).
 	AllowUnknown bool
+	// Choose lets a module with two file formats pick its Spec from the header (BR28). Read calls it
+	// once, at the header line, with the trimmed header cells and before the header match. When it
+	// returns true, the returned Spec replaces this Spec for the header match and for the rows,
+	// including its SignedColumns. When it returns false, or when it is nil, this Spec applies.
+	// The returned Spec's own Choose is ignored.
+	Choose func(header []string) (Spec, bool)
 }
 
 // Row is one data row. Number is the source line of the file (BR6). Cells hold the trimmed

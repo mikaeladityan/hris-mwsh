@@ -13,6 +13,20 @@ export const COMMON_IMPORT_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
   KEY_EXISTS: "Data dengan kunci ini sudah ada. Baris dilewati atau diperbarui menurut mode.",
 };
 
+/**
+ * The Indonesian text of the four file codes of the platform reader (import-platform api.md §1). The API message of these
+ * codes is English, so a module that adopts the map shows this text. `IMPORT_FILE_TOO_LARGE` also covers the column count
+ * and the cell length, so its text names them (employee BR61).
+ */
+export const IMPORT_FILE_ERROR_MESSAGES = {
+  IMPORT_FILE_INVALID: "Berkas tidak dapat dibaca sebagai CSV. Simpan ulang sebagai CSV, lalu unggah lagi.",
+  IMPORT_HEADER_INVALID: "Judul kolom tidak sesuai templat. Unduh templat CSV, lalu isi ulang.",
+  IMPORT_FILE_TOO_LARGE: "Berkas melebihi batas ukuran, 100 kolom, atau 4.096 byte per sel. Kecilkan berkas, lalu unggah lagi.",
+  IMPORT_ROW_LIMIT: "Berkas melebihi batas jumlah baris. Pecah berkas, lalu unggah lagi.",
+} as const satisfies Readonly<Record<string, string>>;
+
+export type ImportFileErrorCode = keyof typeof IMPORT_FILE_ERROR_MESSAGES;
+
 /** The text of an upload (preview) error. 400 and 413 carry a fixed Indonesian server message. */
 export function importUploadErrorMessage(error: ApiClientError): string {
   return error.status === 429 ? IMPORT_RATE_LIMIT_MESSAGE : error.message;

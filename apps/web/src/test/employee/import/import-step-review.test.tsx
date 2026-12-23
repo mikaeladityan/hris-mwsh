@@ -101,13 +101,21 @@ describe("ImportStepReview (T27)", () => {
         }
     });
 
+    it("AC145 UI: the first column shows the source line as Baris N from row_number (BR68)", () => {
+        setRows([row({ row_number: 4 }), row({ row_number: 12, values: { ...row().values, full_name: "Budi" } })]);
+        renderStep();
+        const first = screen.getByRole("row", { name: /Sari Dewi/ });
+        expect(within(first).getByText("Baris 4")).toBeTruthy();
+        expect(within(screen.getByRole("row", { name: /Budi/ })).getByText("Baris 12")).toBeTruthy();
+    });
+
     it("AC54 UI: a row issue shows the column and the fixed message, never the cell value or the code", () => {
         setRows([
             row({
                 state: "ERROR",
                 issues: [
-                    { severity: "ERROR", column: "email", code: "INVALID_EMAIL" },
-                    { severity: "ERROR", column: "join_date", code: "INVALID_DATE" },
+                    { row_number: 7, severity: "ERROR", column: "email", code: "INVALID_EMAIL" },
+                    { row_number: 7, severity: "ERROR", column: "join_date", code: "INVALID_DATE" },
                 ],
             }),
         ]);
@@ -123,7 +131,7 @@ describe("ImportStepReview (T27)", () => {
             row({
                 state: "ERROR",
                 values: { ...row().values, full_name: null },
-                issues: [{ severity: "ERROR", column: "full_name", code: "FORMULA_CHARACTER" }],
+                issues: [{ row_number: 7, severity: "ERROR", column: "full_name", code: "FORMULA_CHARACTER" }],
             }),
         ]);
         renderStep(batch({ error_rows: 1 }));
@@ -192,13 +200,41 @@ describe("ImportStepReview (T27)", () => {
     });
 
     it("AC97 UI: the missing-key error shows its fixed message", () => {
-        setRows([row({ state: "ERROR", issues: [{ severity: "ERROR", column: "position", code: "JABATAN_CREATE_FORBIDDEN" }] })]);
+        setRows([
+            row({ state: "ERROR", issues: [{ row_number: 7, severity: "ERROR", column: "position", code: "JABATAN_CREATE_FORBIDDEN" }] }),
+        ]);
         renderStep(batch({ error_rows: 1 }));
         expect(screen.getByText("Posisi: Anda tidak berhak membuat posisi atau jabatan baru")).toBeTruthy();
     });
 
+    it("AC145 UI (BR64): an unknown code shows the fallback text and never the code", () => {
+        setRows([row({ state: "ERROR", issues: [{ row_number: 7, severity: "ERROR", column: "email", code: "NEW_UNKNOWN_CODE" }] })]);
+        renderStep(batch({ error_rows: 1 }));
+        const tableRow = screen.getByRole("row", { name: /Sari Dewi/ });
+        expect(within(tableRow).getByText("Email: Ada masalah pada kolom ini")).toBeTruthy();
+        expect(tableRow.textContent).not.toContain("NEW_UNKNOWN_CODE");
+    });
+
+    it("AC145 UI (BR64): a null or unknown column shows the message alone", () => {
+        setRows([
+            row({
+                state: "ERROR",
+                issues: [
+                    { row_number: 7, severity: "ERROR", column: null, code: "REQUIRED" },
+                    { row_number: 7, severity: "ERROR", column: "not_a_column", code: "TOO_LONG" },
+                ],
+            }),
+        ]);
+        renderStep(batch({ error_rows: 1 }));
+        const tableRow = screen.getByRole("row", { name: /Sari Dewi/ });
+        expect(within(tableRow).getByText("Wajib diisi")).toBeTruthy();
+        expect(within(tableRow).getByText("Terlalu panjang")).toBeTruthy();
+        expect(tableRow.textContent).not.toContain("undefined");
+        expect(tableRow.textContent).not.toContain("not_a_column");
+    });
+
     it("AC102 UI: an unknown manager is a warning with its fixed message and a Peringatan badge", () => {
-        setRows([row({ has_warning: true, issues: [{ severity: "WARNING", column: "manager_number", code: "MANAGER_NOT_FOUND" }] })]);
+        setRows([row({ has_warning: true, issues: [{ row_number: 7, severity: "WARNING", column: "manager_number", code: "MANAGER_NOT_FOUND" }] })]);
         renderStep();
         const tableRow = screen.getByRole("row", { name: /Sari Dewi/ });
         expect(within(tableRow).getByText("Nomor Atasan: Atasan tidak ditemukan; dikosongkan")).toBeTruthy();

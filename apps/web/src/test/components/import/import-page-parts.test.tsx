@@ -5,6 +5,7 @@ import { ImportModeChoice } from "@/components/import/import-mode-choice";
 import {
   COMMON_IMPORT_ISSUE_MESSAGES,
   IMPORT_EXECUTE_CONFLICT_MESSAGE,
+  IMPORT_FILE_ERROR_MESSAGES,
   IMPORT_PREVIEW_EXPIRED_MESSAGE,
   importExecuteErrorMessage,
   importUploadErrorMessage,
@@ -45,6 +46,30 @@ describe("importUploadErrorMessage", () => {
 
   it.each([400, 413])("%s keeps the server message", (status) => {
     expect(importUploadErrorMessage(new ApiClientError(status, "Berkas melebihi batas ukuran"))).toBe("Berkas melebihi batas ukuran");
+  });
+});
+
+// BR61, AC141: one fixed Indonesian text per file code of the platform. The API message of these codes is English.
+describe("IMPORT_FILE_ERROR_MESSAGES (AC141)", () => {
+  it("has a text for exactly the four file codes", () => {
+    expect(Object.keys(IMPORT_FILE_ERROR_MESSAGES).sort()).toEqual([
+      "IMPORT_FILE_INVALID",
+      "IMPORT_FILE_TOO_LARGE",
+      "IMPORT_HEADER_INVALID",
+      "IMPORT_ROW_LIMIT",
+    ]);
+  });
+
+  it("keeps the texts that schedule and calendar use, and names the columns and the cell length in the too-large text", () => {
+    expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_INVALID).toBe("Berkas tidak dapat dibaca sebagai CSV. Simpan ulang sebagai CSV, lalu unggah lagi.");
+    expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_HEADER_INVALID).toBe("Judul kolom tidak sesuai templat. Unduh templat CSV, lalu isi ulang.");
+    expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_ROW_LIMIT).toBe("Berkas melebihi batas jumlah baris. Pecah berkas, lalu unggah lagi.");
+    expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE).toContain("100 kolom");
+    expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE).toContain("4.096");
+  });
+
+  it("is not applied by importUploadErrorMessage: the Data Master screens keep the API message", () => {
+    expect(importUploadErrorMessage(new ApiClientError(400, "bad", { code: "IMPORT_HEADER_INVALID" }))).toBe("bad");
   });
 });
 

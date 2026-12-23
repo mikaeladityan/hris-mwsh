@@ -90,10 +90,11 @@ func TestImportDecisionFlowHTTP(t *testing.T) {
 	}
 
 	// AC65: the staged content changes after the approver saw it.
-	mustExec(t, h.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 1`, batch.Id)
+	// BR68 (row changed): the first data row is source line 2, the second is line 3.
+	mustExec(t, h.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 2`, batch.Id)
 	wantError(t, h.do(http.MethodPost, batchPath(batch.Id, "approve"), token, approve), http.StatusConflict, "IMPORT_CONTENT_CHANGED")
-	mustExec(t, h.pool, `UPDATE employee_import_rows SET full_name = (SELECT full_name_tidy FROM employee_import_rows WHERE batch_id = $1 AND row_number = 2)
-		WHERE batch_id = $1 AND row_number = 1`, batch.Id) // not the original name: the hash stays different
+	mustExec(t, h.pool, `UPDATE employee_import_rows SET full_name = (SELECT full_name_tidy FROM employee_import_rows WHERE batch_id = $1 AND row_number = 3)
+		WHERE batch_id = $1 AND row_number = 2`, batch.Id) // not the original name: the hash stays different
 	wantError(t, h.do(http.MethodPost, batchPath(batch.Id, "reject"), token, map[string]any{"reason": ""}), http.StatusUnprocessableEntity, "")
 	if h.jobCount(batch.Id) != 0 || h.batchStatus(batch.Id) != "SUBMITTED" {
 		t.Fatalf("state %s and %d jobs, want SUBMITTED and 0", h.batchStatus(batch.Id), h.jobCount(batch.Id))

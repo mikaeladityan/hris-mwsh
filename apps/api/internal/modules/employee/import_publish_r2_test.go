@@ -114,12 +114,12 @@ func TestAC104_AFailedBatchDeletesItsRowsAndKeepsTheFailure(t *testing.T) {
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
 	b := e.approvedBatch(fixtureRow{}, fixtureRow{}, fixtureRow{})
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 3`, b.id)
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 4`, b.id) // the 3rd data row, source line 4 (BR68)
 
 	wantCancel(t, e.runPublish(e.publishWorker(), b.id, 1))
 
-	if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "LOCATION_INVALID" || got.failedRow != 3 {
-		t.Fatalf("batch = %+v, want FAILED, LOCATION_INVALID, row 3", got)
+	if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "LOCATION_INVALID" || got.failedRow != 4 {
+		t.Fatalf("batch = %+v, want FAILED, LOCATION_INVALID, line 4", got)
 	}
 	if n := e.rowsOf(b.id); n != 0 {
 		t.Fatalf("%d staged rows remain, want 0", n)
@@ -182,8 +182,8 @@ func TestAC107_AFileNumberTakenAfterTheApproveFailsTheBatch(t *testing.T) {
 	wantCancel(t, e.runPublish(e.publishWorker(), b.id, 1))
 
 	got := e.batchState(b.id)
-	if got.status != "FAILED" || got.failedCode != "NUMBER_TAKEN" || got.failedRow != 2 || got.created != 0 {
-		t.Fatalf("batch = %+v, want FAILED, NUMBER_TAKEN, row 2", got)
+	if got.status != "FAILED" || got.failedCode != "NUMBER_TAKEN" || got.failedRow != 3 || got.created != 0 {
+		t.Fatalf("batch = %+v, want FAILED, NUMBER_TAKEN, line 3", got)
 	}
 	e.wantNothingCreated(before, map[string]int{e.companyMDL: counter})
 	if now := queryString(t, e.pool, `SELECT updated_at::text FROM employees WHERE id = $1`, other.Id); now != updated {
@@ -221,8 +221,8 @@ func TestAC126_AFileNumberEqualToAnExistingUsernameIsNumberTaken(t *testing.T) {
 	wantCancel(t, e.runPublish(e.publishWorker(), b.id, 1))
 
 	got := e.batchState(b.id)
-	if got.status != "FAILED" || got.failedCode != "NUMBER_TAKEN" || got.failedRow != 2 {
-		t.Fatalf("batch = %+v, want FAILED, NUMBER_TAKEN, row 2", got)
+	if got.status != "FAILED" || got.failedCode != "NUMBER_TAKEN" || got.failedRow != 3 {
+		t.Fatalf("batch = %+v, want FAILED, NUMBER_TAKEN, line 3", got)
 	}
 	e.wantNothingCreated(before, map[string]int{e.companyMDL: counter})
 }

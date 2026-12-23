@@ -248,6 +248,8 @@ export type ResponseEmployeeImportBatchListDTO = Schema<"ResponseEmployeeImportB
 export type ResponseEmployeeImportNewObjectDTO = Schema<"ResponseEmployeeImportNewObject">;
 export type ResponseEmployeeImportRowDTO = Schema<"ResponseEmployeeImportRow">;
 export type ResponseEmployeeImportRowListDTO = Schema<"ResponseEmployeeImportRowList">;
+export type EmployeeImportIssueCodeDTO = Schema<"EmployeeImportIssueCode">;
+export type EmployeeImportIssueSeverityDTO = Schema<"EmployeeImportIssueSeverity">;
 export type QueryEmployeeImportBatchListDTO = OperationQuery<"/api/app/employee/import/batches", "get">;
 export type QueryEmployeeImportRowListDTO = OperationQuery<"/api/app/employee/import/batches/{id}/rows", "get">;
 

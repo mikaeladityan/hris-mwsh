@@ -1,4 +1,9 @@
-import type { ResponseEmployeeImportBatchDTO, ResponseEmployeeImportConfigDTO, ResponseEmployeeImportRowDTO } from "@/lib/contract-types";
+import type {
+    EmployeeImportIssueCodeDTO,
+    ResponseEmployeeImportBatchDTO,
+    ResponseEmployeeImportConfigDTO,
+    ResponseEmployeeImportRowDTO,
+} from "@/lib/contract-types";
 import type { QueryEmployeeImportRowDTO } from "@hris/shared/employee/employee-import-query.schema";
 
 /** The Indonesian name of each import column (`employee/ui.md` → Import wizard, step 1). The keys follow the contract enum. */
@@ -106,7 +111,8 @@ export const IMPORT_STATUS_STYLES: Readonly<Record<ImportBatchStatus, string>> =
 };
 
 type ImportIssue = ResponseEmployeeImportRowDTO["issues"][number];
-export type ImportIssueCode = ImportIssue["code"];
+/** The code list of the registered enum, not the item type: `ImportRowIssue.code` is a plain string (BR64). */
+export type ImportIssueCode = EmployeeImportIssueCodeDTO;
 
 /** One fixed Indonesian message per issue code (`employee/ui.md` → Import issue messages). A message never holds a cell value (BR28). */
 export const IMPORT_ISSUE_MESSAGES: Readonly<Record<ImportIssueCode, string>> = {
@@ -141,9 +147,21 @@ export const IMPORT_ISSUE_MESSAGES: Readonly<Record<ImportIssueCode, string>> = 
     USERNAME_NOT_GENERATED: "Nama kurang dari 3 huruf; username tidak dibuat dan perlu diatur manual",
 };
 
-/** "Kolom: pesan" for one issue. The text holds the column label and the fixed message, never the cell (AC54, AC55). */
-export const importIssueText = (issue: ImportIssue): string =>
-    `${IMPORT_COLUMN_LABELS[issue.column]}: ${IMPORT_ISSUE_MESSAGES[issue.code] ?? "Ada masalah pada kolom ini"}`;
+const ISSUE_FALLBACK_TEXT = "Ada masalah pada kolom ini";
+
+const isIssueCode = (code: string): code is ImportIssueCode => Object.hasOwn(IMPORT_ISSUE_MESSAGES, code);
+const isColumnKey = (column: string): column is ImportColumnKey => Object.hasOwn(IMPORT_COLUMN_LABELS, column);
+
+/**
+ * "Kolom: pesan" for one issue. The text holds the column label and the fixed message, never the cell (AC54, AC55).
+ * `code` and `column` are plain strings on the wire (BR64): an unknown code gets the fallback text, and a `null` or
+ * unknown column gives the message alone.
+ */
+export const importIssueText = (issue: ImportIssue): string => {
+    const message = isIssueCode(issue.code) ? IMPORT_ISSUE_MESSAGES[issue.code] : ISSUE_FALLBACK_TEXT;
+    if (issue.column === null || !isColumnKey(issue.column)) return message;
+    return `${IMPORT_COLUMN_LABELS[issue.column]}: ${message}`;
+};
 
 /** The status tabs of the row list; the value is the URL and API `state` filter. */
 export type ImportRowFilter = NonNullable<QueryEmployeeImportRowDTO["state"]>;
@@ -196,12 +214,9 @@ export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di di
 /** The two Talenta parameters (`ui.md` → Parameters of a Talenta file). */
 export const IMPORT_TALENTA_PARAMS_REASON = "Pilih perusahaan dan mode kerja untuk file Talenta sebelum mengunggah.";
 
-/** Bytes → "5 MiB" (whole mebibytes) or "512 KiB". The limit comes from the config, never from a constant. */
-export function formatImportFileLimit(bytes: number): string {
-    const mib = bytes / (1024 * 1024);
-    if (mib >= 1) return `${Number.isInteger(mib) ? mib : mib.toFixed(1)} MiB`;
-    return `${Math.max(1, Math.round(bytes / 1024))} KiB`;
-}
+/** The reason under the upload button while the first line of the file is read in the browser (AC146). */
+export const IMPORT_READING_HEADER_REASON = "Membaca baris judul berkas…";
 
-/** The row limit with the Indonesian thousands separator: "1.000 baris". */
-export const formatImportRowLimit = (rows: number): string => `${new Intl.NumberFormat("id-ID").format(rows)} baris`;
+/** The BFF template route and the file name of the download (AC142). */
+export const IMPORT_TEMPLATE_HREF = "/api/files/employee-import-template";
+export const IMPORT_TEMPLATE_FILENAME = "template-impor-karyawan.csv";

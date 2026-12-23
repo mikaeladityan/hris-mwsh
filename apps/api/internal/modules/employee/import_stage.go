@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -32,9 +33,21 @@ const CodeImportParametersRequired = "IMPORT_PARAMETERS_REQUIRED"
 // referenceAttempts is how many times the upload tries a new batch reference after a taken one (D03).
 const referenceAttempts = 5
 
-// StageImportInput is one upload: the file bytes and, for a Talenta file only, the two batch parameters (BR45).
+// ImportFileRules returns the header spec and the limits that the upload handler gives to the platform upload reader: the
+// fixed file limit and the Settings row limit `employee.import.max_rows`. The handler reads it before the file, so the
+// row limit of the moment applies to the read (BR60). The service stays free of net/http.
+func (s *Service) ImportFileRules(ctx context.Context) (csvimport.Spec, csvimport.Limits, error) {
+	maxRows, err := s.hr.ImportMaxRows(ctx, s.pool, s.businessDate())
+	if err != nil {
+		return csvimport.Spec{}, csvimport.Limits{}, fmt.Errorf("employee import: read the row limit: %w", err)
+	}
+	return ImportSpec(), csvimport.Limits{MaxBytes: ImportMaxFileBytes, MaxRows: maxRows}, nil
+}
+
+// StageImportInput is one upload: the table that the platform upload reader read with `ImportSpec` and, for a Talenta
+// file only, the two batch parameters (BR45).
 type StageImportInput struct {
-	File            []byte
+	Table           *csvimport.Table
 	CompanyCode     string
 	WorkArrangement string
 }
@@ -287,9 +300,15 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 	if err != nil {
 		return contract.ResponseEmployeeImportBatch{}, err
 	}
-	source, err := DetectImportFormat(in.File)
-	if err != nil {
-		return contract.ResponseEmployeeImportBatch{}, err
+	if in.Table == nil {
+		return contract.ResponseEmployeeImportBatch{}, errors.New("employee import: no table to stage")
+	}
+	// The format is the header that `Spec.Choose` matched (BR45, BR69). A Talenta file reads into the same 27 cells and
+	// its 8 discarded columns are dropped here, before any check, log, or stage (S19).
+	rows := ImportRowsFromTable(in.Table)
+	source := contract.HRISTEMPLATE
+	if isTalentaHeader(in.Table.Headers) {
+		source = contract.TALENTA
 	}
 	talenta := source == contract.TALENTA
 	companyParam := strings.ToUpper(strings.TrimSpace(in.CompanyCode))
@@ -301,10 +320,6 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 	var out contract.ResponseEmployeeImportBatch
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		today := s.businessDate()
-		maxRows, err := s.hr.ImportMaxRows(ctx, tx, today)
-		if err != nil {
-			return fmt.Errorf("employee import: read the row limit: %w", err)
-		}
 		required, err := s.hr.RequiredFields(ctx, tx, today)
 		if err != nil {
 			return fmt.Errorf("employee import: read the required fields: %w", err)
@@ -316,10 +331,6 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		expiryDays, err := s.hr.ImportExpiryDays(ctx, tx, today)
 		if err != nil {
 			return fmt.Errorf("employee import: read the expiry days: %w", err)
-		}
-		rows, err := ParseImportFile(in.File, maxRows)
-		if err != nil {
-			return err
 		}
 		if talenta {
 			// A Talenta file has no company or work arrangement column: the batch parameters fill both cells (BR45).
