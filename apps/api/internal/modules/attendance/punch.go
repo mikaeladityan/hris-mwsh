@@ -290,6 +290,10 @@ func (s *service) punchTx(ctx context.Context, tx pgx.Tx, emp employeeRow, in pu
 			return contract.ResponseAttendancePunch{}, fmt.Errorf("attendance: open the zone review: %w", err)
 		}
 	}
+	// BR19: the status and the anomalies of the day follow this write at once, not after the 15-minute job.
+	if _, err := s.rebuildRecordIn(ctx, tx, recordID, now); err != nil {
+		return contract.ResponseAttendancePunch{}, err
+	}
 	verb := "clock in"
 	if !clockIn {
 		verb = "clock out"

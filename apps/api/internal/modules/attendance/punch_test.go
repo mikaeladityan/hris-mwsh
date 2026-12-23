@@ -309,6 +309,41 @@ func TestChallengeRulesAC47(t *testing.T) {
 
 // BR12, BR8, AC9, AC10, AC78: WFA has no zone check. GPS and selfie are stored, accuracy still counts, and no note is
 // asked for. The area is a label.
+// QA Q4, BR19: each live write sets the anomalies of the day at once. The 15-minute job is not needed for them.
+func TestLiveWritesSetTheAnomaliesAtOnceQ4(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	ctx := context.Background()
+	anomalies := func() string {
+		return queryString(t, e.pool, `SELECT COALESCE(string_agg(kind::text, ',' ORDER BY kind::text), '') FROM attendance_anomalies WHERE resolved_at IS NULL`)
+	}
+	e.setNow(local(t, "2027-01-05 09:00:00"))
+	far := withNote(e.newPunch(w))
+	far.lat = insideLat + 0.36
+	e.mustIn(far)
+	if got := anomalies(); got != "OUT_OF_ZONE" {
+		t.Fatalf("after a flagged Clock In: %q, want OUT_OF_ZONE", got)
+	}
+	e.setNow(local(t, "2027-01-05 12:00:00"))
+	if _, _, err := e.svc().StartBreak(ctx, w.acc, e.key9()); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow(local(t, "2027-01-05 12:50:00")) // 50 minutes against an allowance of 45
+	if _, _, err := e.svc().EndBreak(ctx, w.acc, e.key9()); err != nil {
+		t.Fatal(err)
+	}
+	if got := anomalies(); got != "BREAK_OVER,OUT_OF_ZONE" {
+		t.Fatalf("after a long break: %q, want BREAK_OVER,OUT_OF_ZONE", got)
+	}
+	e.setNow(local(t, "2027-01-05 16:00:00"))
+	e.mustOut(withNote(e.newPunch(w)))
+	if got := anomalies(); got != "BREAK_OVER,EARLY_LEAVE,OUT_OF_ZONE" {
+		t.Fatalf("after an early Clock Out: %q, want BREAK_OVER,EARLY_LEAVE,OUT_OF_ZONE", got)
+	}
+}
+
 // QA Q1, BR47: the reader may answer no work mode (an arrangement with no entry in schedule.work_mode.by_arrangement).
 // Attendance treats it as WFO: the zone is checked, the record holds WFO, and no empty enum reaches the database.
 func TestMissingWorkModeIsTreatedAsWFOQ1(t *testing.T) {

@@ -180,7 +180,18 @@ func (s *service) createDueRecords(ctx context.Context, employeeID string, from,
 
 // rebuildRecord recomputes one record in its own transaction. skipped is true when another writer holds the row.
 func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time) (skipped bool, err error) {
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		skipped, err = s.rebuildRecordIn(ctx, tx, id, now)
+		return err
+	})
+	return skipped, err
+}
+
+// rebuildRecordIn is the body of rebuildRecord inside the caller's transaction. A live write (a punch or a break) calls it
+// as its last step, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). The transaction
+// already holds the record row lock, so the SKIP LOCKED read does not skip it.
+func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now time.Time) (skipped bool, err error) {
+	err = func() error {
 		q := store.New(tx)
 		rec, err := q.LockRecordForRebuild(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -267,7 +278,7 @@ func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time) (
 			return fmt.Errorf("attendance: resolve the anomalies: %w", err)
 		}
 		return nil
-	})
+	}()
 	return skipped, err
 }
 

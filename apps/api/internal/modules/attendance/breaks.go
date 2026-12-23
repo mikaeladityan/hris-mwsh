@@ -119,6 +119,10 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 		if err != nil {
 			return fmt.Errorf("attendance: write the break: %w", err)
 		}
+		// BR19: BREAK_OVER and BREAK_OPEN follow the break at once, not after the 15-minute job.
+		if _, err := s.rebuildRecordIn(ctx, tx, recordID, now); err != nil {
+			return err
+		}
 		desc := fmt.Sprintf("Attendance break %s: record %s, punch %s", verb, recordID, punchID)
 		if err := s.activity.LogTxCompanies(ctx, tx, []string{emp.companyID}, activity.Create, desc); err != nil {
 			return err
