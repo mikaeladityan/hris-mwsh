@@ -9,7 +9,11 @@ import (
 
 // otherAnnouncements is the number of other announcements with the same ceiling of recipients. They make the version
 // under test a fraction of the table, so a sequential scan reads rows beyond the version.
-const otherAnnouncements = 4
+//
+// The count must stay high enough that the planner does not choose a sequential scan even when VACUUM leaves the
+// visibility map incomplete (a busy whole-suite run). Then the index-only scan costs as much as a plain index scan,
+// and with four other announcements a sequential scan (cost 3069) beat it. With 16 a bitmap heap scan wins.
+const otherAnnouncements = 16
 
 // The statements below are copies of ListRecipientsForVersion, CountRecipientsForVersion, and CountVersionAcks in
 // queries.sql with positional parameters. Change them together with the queries.
@@ -63,7 +67,7 @@ func (s *sEnv) explain(sql string, args ...any) string {
 // Required plan check (ADR 0026, data.md → Required plan checks, S22): one version with the ceiling of 20,000
 // recipients and about half acknowledged. The plans of the recipient list at take = 500 for `pending` and
 // `acknowledged`, of its count, and of CountVersionAcks must not scan announcement_recipients beyond the rows of the
-// version, and the sort must not spill to disk. Four other announcements hold 20,000 recipient rows each, so a
+// version, and the sort must not spill to disk. Sixteen other announcements hold 20,000 recipient rows each, so a
 // sequential scan of the table would read rows beyond the version. The test logs the plans for the ledger.
 func TestExplainRecipientListPlans(t *testing.T) {
 	const ceiling = 20_000
