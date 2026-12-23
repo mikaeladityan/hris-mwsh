@@ -37,7 +37,9 @@ export const useFormAuth = () => {
       return data;
     },
     onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: [AUTH_ME_KEY], type: "all" });
+      // Remove, do not invalidate: the entry that the server render left has no `queryFn`, so a refetch of it fails.
+      // The guard of the next navigation reads `/me` again (`resolveShell`).
+      qc.removeQueries({ queryKey: [AUTH_ME_KEY] });
       // Drop any prior user's personal caches so a new login never sees stale data.
       removePersonalCaches(qc);
       // Other tabs of another account end their session (FS02: the message holds the opaque account id only).
