@@ -101,7 +101,7 @@ Rules:
 
 ```bash
 cd apps/api
-bun run test                                                     # go test -race -count=1 ./... (packages run in parallel)
+bun run test                                                     # go test -race -count=1 -timeout 30m ./... (packages run in parallel)
 go test -race -count=1 ./internal/modules/rbac/...               # one module
 go test -race -count=1 -run TestCreateDivision ./internal/modules/rbac/   # one test
 bun run check:arch                                               # architecture tests (no database)

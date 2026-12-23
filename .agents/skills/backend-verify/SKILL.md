@@ -37,7 +37,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only vulncheck,mig
 | 2 | `gate` | `bun run gate` in `apps/api`: `go vet`, `gofmt` check, `golangci-lint` (depguard), `sqlc diff`, archtest (`NODE_OPTIONS=--max-old-space-size=8192`, L067) | A02–A06, A08, C04, D04, D06, G03, G04, G06, G08, G13 |
 | 3 | `contract` | `bun run gate` in `packages/contract` (lint, bundle, generate, drift diff, typecheck, tests). Needed when the contract changed; the script runs it always | H01, H06, H07 |
 | 4 | `shared` | `bun run gate` in `packages/shared` (form schemas `satisfies` the contract types). Needed when shared changed | H01 |
-| 5 | `test` | `bun run test` in `apps/api` (`go test -race -count=1 ./...`; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone (L069). A test of env defaults clears every variable with a default. The CI job of `.github/workflows/sop-gate.yml` sets several (L579) | T01–T08, T11 |
+| 5 | `test` | `bun run test` in `apps/api` (`go test -race -count=1 -timeout 30m ./...`; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone (L069). A test of env defaults clears every variable with a default. The CI job of `.github/workflows/sop-gate.yml` sets several (L579) | T01–T08, T11 |
 | 6 | `parity` | `bun scripts/check-parity.ts --strict` (spec ↔ database enums, spec tags ↔ modules ↔ web features) | D06, H07 |
 | 7 | `web` | `bunx turbo run typecheck --filter=@hris/web` with `NODE_OPTIONS=--max-old-space-size=8192` (type-checks the web app against the generated contract types) | H06 |
 | 8 | `security` | Fetch `main` and the PR base with an explicit refspec; a failed fetch stops the step. Scan from the merge base of `refs/remotes/origin/<PR base>` and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC004 + evidence) | S01, H02, D04, H04 |
@@ -56,7 +56,7 @@ Also run when they apply:
 - `vulncheck` after a change of `apps/api/go.mod` or `apps/api/go.sum`.
 - `migration-test` when a migration changed (CI job `backend-migration`). It needs a disposable `_test` database.
 - CI runs the same checks in `.github/workflows/sop-gate.yml`: jobs `sop-gate` (turbo gate, vulncheck, parity), `security-quality`,
-  `backend-integration` (`go run ./cmd/migrate`, `go test -race -count=1 ./...`), and `backend-migration`.
+  `backend-integration` (`go run ./cmd/migrate`, `go test -race -count=1 -timeout 30m ./...`), and `backend-migration`.
 
 Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `go test`
 tests. Step 5 (`test`) runs them. A missing test for a changed balance, money, status, or

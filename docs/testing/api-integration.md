@@ -11,7 +11,7 @@ Run from the repo root:
 
 ```bash
 bun run --cwd apps/api test:setup   # migrate the template database of apps/api/.env.test
-bun run --cwd apps/api test         # go test -race -count=1 ./...
+bun run --cwd apps/api test         # go test -race -count=1 -timeout 30m ./...
 ```
 
 `dbtest.Run` (called from `TestMain`) clones the template database into `<template>_<package>`

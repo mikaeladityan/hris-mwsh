@@ -3,7 +3,7 @@
 How-to details (helpers, fixtures, commands) live in the `backend-testing` skill. Scope and
 bounded verification: `docs/conventions/testing-policy.md`.
 
-The suite runs with `bun run --cwd apps/api test` (`go test -race -count=1 ./...`). A test package
+The suite runs with `bun run --cwd apps/api test` (`go test -race -count=1 -timeout 30m ./...`). A test package
 gets its own database, cloned from a migrated template, and its own Redis index
 (`apps/api/internal/platform/db/dbtest/dbtest.go`, read its package comment).
 
