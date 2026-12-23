@@ -64,6 +64,7 @@ Also read the existing print colors (L439).
 Also list each existing signature box of that print and name its new role (L272).
 Before a design sets a format rule on a stored column, query its value shapes in a dev database clone (L322). Before a rule targets holders of a permission key, count the active accounts that hold it in the development data (L552). Before you propose a default, ask the user what each unexplained stored form means (L413).
 When a module replaces old modules, list each old behavior from code as a BR or a non-goal (L327).
+Before design, read the legacy HRIS sections that the backlog row names (`Input: legacy HRIS PRD §N`). See `docs/product-context.md` → Legacy HRIS Reference (L591).
 Check each copied old screen behavior against the rule catalogs. A violation becomes a non-goal or a fix (L353). Before you mark an existing screen state compliant, check every condition of the rule on that screen (L503).
 
 ### 3. Challenge the idea

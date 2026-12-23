@@ -152,7 +152,8 @@ distinct `REDIS_DB` (L123).
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.
 Launch one large backend task per worker launch, also in mode 1 (L215).
 A launch with four large backend tasks ran out of context after one commit.
-Disposition each finding (accept or reject with evidence), then dispatch the continuation:
+Disposition each finding (accept or reject with evidence). A fix pattern cites its owning rule row.
+Copy a neighbor only when that row agrees (L584). Then dispatch the continuation:
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at
 `Outcome: succeeded`. Full tier: then run its CODE review loop. Standard tier: skip the per-track
@@ -163,6 +164,7 @@ workers never call GitHub.
 
 Check the content of the test files in each report, not only the pass count. A test that only
 checks `typeof` or that mocks the unit under test is a finding (pipeline run, 2026-10-19).
+Before you accept a worker report, read its transcript for edit, pipe, or `pkill` slips. Send a correction (L595).
 Quote each new AC text verbatim in the worker spec. Before a review, match each AC label in a test to its Given and Then (L235).
 
 **O7 — integration.** Merge each settled track or fix branch into `<branch>` with

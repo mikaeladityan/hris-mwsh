@@ -1,6 +1,8 @@
 # L581 — Codex medium reviewer stops early on large slices
 
-Date: 2026-12-22 · Area: review · Source: review · Status: active
+Retired: CODE review slices run at effort high (L557) as pasted excerpts, never line ranges (L597) (2026-12-24).
+
+Date: 2026-12-22 · Area: review · Source: review · Status: retired
 Keywords: review, codex, luna, slice, medium, blocked
 
 ## Symptom

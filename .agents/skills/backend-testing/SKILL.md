@@ -69,6 +69,7 @@ the module root. Without the file it reads the process environment (`DATABASE_UR
   seed with `SeedDivision`, `SeedPosition`, `SeedRole`, `SeedAccount`, `SeedActAsGrant`, `SeedRefreshToken` (`seed.go`).
 - `dbtest.Redis(t, slot)` returns a client on index `REDIS_DB + slot`, flushed at start and at the end of the test.
   Each package that needs Redis takes one slot. The list of slots is in the package comment of `dbtest.go`.
+  Before you add a slot, run `config get databases` and check the index range of every running suite (L592).
   `TestRedisSlotsAreNotShared` fails when two packages share a slot. `REDIS_DB` must be 1 or more.
 - Wrap the handler of every route test env with `dbtest.ValidateResponses(t, h)`. A response that `openapi.yaml`
   does not define, or a status that its operation does not list, fails the test (AC13, ADR 0032 §2).

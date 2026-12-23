@@ -58,7 +58,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
 - [ ] Every changed golden fixture case has a new reason and approval date, and no case was
       removed: `bun run check:golden` exits 0 (rule T13, ADR 0019).
-- [ ] After merging the PR base, renumber an unreleased goose file in `apps/api/migrations/` that sorts before the base's newest file (L138).
+- [ ] After merging the PR base, renumber each branch goose file in `apps/api/migrations/` that sorts before the base's newest file. Give it a number above the PR base maximum. Then recreate the local databases (L138, L599).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
@@ -77,7 +77,7 @@ twice on one commit:
 - Both when the contract changed (`packages/contract/openapi/`, `packages/contract/permissions.yaml`,
   `apps/api/migrations/`).
 
-Then run the three repo checks below on the final commit; CI also runs the first two:
+Then run the four repo checks below on the final commit; CI also runs items 1, 2, and 4:
 
 1. Scan when the branch changes production source under
    `apps/api/internal/`, `apps/api/cmd/`, or `apps/web/src/`. Test files (`*_test.go`) and `/test/` folders do not count. The scan
@@ -92,6 +92,7 @@ Then run the three repo checks below on the final commit; CI also runs the first
    and route folders must agree.
 3. `bun run check:bun` — the local Bun matches the `packageManager` pin. A frontend-only branch
    runs no `backend-verify`, so this is its only Bun pin check.
+4. `bun run test:scripts` — the CI job `workflow` runs it (L586).
 
 While CI cannot run, also run `bun run --cwd apps/api check:arch` without env files and a fresh `migrate` on an empty `_test` database before the PR (L065).
 While CI cannot run, run the full build check of `apps/api` (`bun run --cwd apps/api typecheck`) and the typecheck of `apps/web` locally before you merge to `staging` or `main` (L257).
@@ -189,7 +190,7 @@ bun .agents/skills/github-tracking/scripts/gh.ts pr checks --sha <head sha>   # 
 Right after a push `pr checks` often prints `no check runs` or `in_progress`. Report that as
 "CI pending", never as green. The `Ready to merge` level needs a completed `success` for the
 `ci-ok` job of `.github/workflows/sop-gate.yml`. A draft PR runs no CI: mark it ready for
-review once the readiness is `Ready for PR`, then read `ci-ok` (`docs/testing/ci.md`).
+review once the readiness is `Ready for PR`, then read `ci-ok` (`docs/testing/ci.md`) (L590).
 When `no check runs` lasts, check the PR for a merge conflict first. GitHub runs no
 `pull_request` workflow for a PR that cannot merge (L095).
 
