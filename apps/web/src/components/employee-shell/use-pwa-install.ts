@@ -3,7 +3,7 @@ import {
     clearInstallClosed,
     closeInstallCard,
     INSTALL_FALLBACK_MS,
-    isAndroidChromium,
+    isChromium,
     isInstallClosed,
     isIosSafari,
     isStandalone,
@@ -21,7 +21,7 @@ interface Options {
 /**
  * The state of the install card. It reads the browser after the page mounts, so the server markup is empty (no hydration
  * mismatch, no flash on the installed app). It keeps the `beforeinstallprompt` event, hides on `appinstalled`, and falls back to
- * the manual hint when a Chromium browser on Android fires no event within 3 seconds (AC155).
+ * the manual hint when a Chromium browser (Android or computer) fires no event within 3 seconds (AC155).
  */
 export function usePwaInstall({ ignoreClosed = false }: Options = {}) {
     const [mounted, setMounted] = useState(false);
@@ -31,13 +31,13 @@ export function usePwaInstall({ ignoreClosed = false }: Options = {}) {
     const [hasEvent, setHasEvent] = useState(false);
     const [waited, setWaited] = useState(false);
     const [ios, setIos] = useState(false);
-    const [androidChromium, setAndroidChromium] = useState(false);
+    const [chromium, setChromium] = useState(false);
     const promptEvent = useRef<BeforeInstallPromptEvent | null>(null);
 
     useEffect(() => {
         setStandalone(isStandalone(window));
         setIos(isIosSafari(navigator.userAgent, navigator.maxTouchPoints));
-        setAndroidChromium(isAndroidChromium(navigator.userAgent));
+        setChromium(isChromium(navigator.userAgent));
         setClosed(isInstallClosed(window.localStorage, Date.now()));
         setMounted(true);
 
@@ -90,7 +90,7 @@ export function usePwaInstall({ ignoreClosed = false }: Options = {}) {
     if (!blocked) {
         if (hasEvent) mode = "prompt";
         else if (ios) mode = "ios";
-        else if (androidChromium && waited) mode = "manual";
+        else if (chromium && waited) mode = "manual";
     }
     return { mode, install, close };
 }

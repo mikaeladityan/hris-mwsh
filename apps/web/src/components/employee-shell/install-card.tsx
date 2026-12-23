@@ -11,8 +11,8 @@ interface Props {
 
 /**
  * The install card of `/me/schedule` (BR63; ui.md → Kartu Pasang Aplikasi): an info message strip that the employee can close.
- * Android Chrome and Edge get the button, iOS Safari gets the steps, a Chromium browser without the event gets the manual hint
- * after 3 seconds. It renders nothing on the server, inside the installed app, and while it is closed.
+ * Chrome and Edge with the event get the button, iOS Safari gets the steps, a Chromium browser without the event (Android or
+ * computer) gets the manual hint after 3 seconds. It renders nothing on the server, inside the installed app, and while it is closed.
  */
 export function InstallCard({ blocked = false }: Props) {
     const { mode, install, close } = usePwaInstall();

@@ -30,9 +30,14 @@ export function isIosSafari(userAgent: string, maxTouchPoints = 0): boolean {
     return /Safari\//.test(userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|FBAN|FBAV|Instagram|Line\//.test(userAgent);
 }
 
-/** A Chromium browser on Android: it fires `beforeinstallprompt` when the app can be installed. */
-export function isAndroidChromium(userAgent: string): boolean {
-    return /Android/.test(userAgent) && /Chrome\/|Chromium\/|EdgA\/|SamsungBrowser\//.test(userAgent) && !/Firefox\/|OPR\//.test(userAgent);
+/**
+ * A Chromium browser (Chrome, Edge, Samsung Internet) on Android or on a computer: it installs the app and fires
+ * `beforeinstallprompt` when the browser decides that the app is installable. It may fire no event (for example while a
+ * browser profile has not met the engagement rule), and then the card shows the manual hint. Firefox, Opera, and Safari on a Mac
+ * have no install menu item of the same name, so they get nothing. iOS is handled apart (`isIosSafari`).
+ */
+export function isChromium(userAgent: string): boolean {
+    return /Chrome\/|Chromium\/|EdgA\/|Edg\/|SamsungBrowser\//.test(userAgent) && !/Firefox\/|OPR\/|CriOS|FxiOS|EdgiOS/.test(userAgent);
 }
 
 type ClosedStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;

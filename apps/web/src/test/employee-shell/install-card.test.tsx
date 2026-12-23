@@ -14,6 +14,9 @@ const UA = {
     iosSafari: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
     iosChrome: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0.0.0 Mobile/15E148 Safari/604.1",
     desktop: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    desktopEdge: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0",
+    desktopFirefox: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:127.0) Gecko/20100101 Firefox/127.0",
+    desktopSafari: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15",
 };
 
 function setBrowser({ userAgent, standalone = false, iosStandalone }: { userAgent: string; standalone?: boolean; iosStandalone?: boolean }) {
@@ -97,12 +100,15 @@ describe("AC152: Android Chrome, the saved prompt", () => {
         expect(screen.queryByTestId("install-card")).toBeNull();
     });
 
-    it("renders nothing before it mounts on the client and in a desktop browser without the event", () => {
-        setBrowser({ userAgent: UA.desktop });
-        render(<InstallCard />);
-        act(() => void vi.advanceTimersByTime(5000));
+    it("renders nothing in a browser that cannot install the app (Firefox, Safari on a Mac)", () => {
+        for (const userAgent of [UA.desktopFirefox, UA.desktopSafari]) {
+            setBrowser({ userAgent });
+            const { unmount } = render(<InstallCard />);
+            act(() => void vi.advanceTimersByTime(5000));
 
-        expect(screen.queryByTestId("install-card")).toBeNull();
+            expect(screen.queryByTestId("install-card")).toBeNull();
+            unmount();
+        }
     });
 });
 
@@ -208,6 +214,31 @@ describe("AC155: the manual hint", () => {
         fire(installPrompt("accepted"));
         expect(screen.getByRole("button", { name: "Pasang Aplikasi" })).toBeTruthy();
         expect(screen.queryByText(/Buka menu peramban/)).toBeNull();
+    });
+
+    it("shows the same hint in a Chromium browser on a computer (Chrome, Edge) that fires no event", () => {
+        for (const userAgent of [UA.desktop, UA.desktopEdge]) {
+            setBrowser({ userAgent });
+            const { unmount } = render(<InstallCard />);
+
+            act(() => void vi.advanceTimersByTime(2999));
+            expect(screen.queryByTestId("install-card")).toBeNull();
+            act(() => void vi.advanceTimersByTime(1));
+            expect(screen.getByText(/Buka menu peramban/)).toBeTruthy();
+            expect(screen.queryByRole("button", { name: "Pasang Aplikasi" })).toBeNull();
+            unmount();
+        }
+    });
+
+    it("the item on Akun shows the hint in a sheet when the event does not fire, also in Chrome on a computer", () => {
+        setBrowser({ userAgent: UA.desktop });
+        render(<InstallAppItem rowClass="row" />);
+        expect(screen.queryByRole("button", { name: /Pasang Aplikasi/ })).toBeNull();
+
+        act(() => void vi.advanceTimersByTime(3000));
+        fireEvent.click(screen.getByRole("button", { name: /Pasang Aplikasi/ }));
+
+        expect(screen.getByText(/Buka menu peramban/)).toBeTruthy();
     });
 
     it("the hint can be closed like the card", () => {
