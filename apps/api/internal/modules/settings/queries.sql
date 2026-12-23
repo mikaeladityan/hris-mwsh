@@ -191,6 +191,28 @@ SELECT EXISTS (
     SELECT 1 FROM reference_list_items WHERE kind = @kind AND id = @id AND active
 ) AS found;
 
+-- Data Master import (docs/modules/settings/api.md → Import): one batched read per reference or key kind (D09) ----
+
+-- name: ImportCompaniesByCodes :many
+-- The companies of a code list that are in the scope of the actor. A code outside the scope gives no row, so it looks
+-- like an unknown code (S05, BR48).
+SELECT id, code, legal_name, active
+FROM companies
+WHERE code = ANY(@codes::text[])
+  AND (sqlc.arg(scope_all)::boolean OR id = ANY(sqlc.arg(company_ids)::text[]));
+
+-- name: ImportLocationKeys :many
+-- The keys that exist for the companies and codes of the file. The caller matches the pairs.
+SELECT company_id, code
+FROM locations
+WHERE company_id = ANY(@company_ids::text[]) AND code = ANY(@codes::text[]);
+
+-- name: ImportItemsByCodes :many
+-- The items of one kind for a code list, with the active flag: the existing keys and the active references.
+SELECT code, active
+FROM reference_list_items
+WHERE kind = @kind AND code = ANY(@codes::text[]);
+
 -- Lookups (BR32, ADR 0036 decision 8) ----------------------------------------------------------------
 
 -- name: LookupCompanies :many

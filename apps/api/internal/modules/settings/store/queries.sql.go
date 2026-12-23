@@ -1389,6 +1389,129 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 	return i, err
 }
 
+const importCompaniesByCodes = `-- name: ImportCompaniesByCodes :many
+
+SELECT id, code, legal_name, active
+FROM companies
+WHERE code = ANY($1::text[])
+  AND ($2::boolean OR id = ANY($3::text[]))
+`
+
+type ImportCompaniesByCodesParams struct {
+	Codes      []string
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+type ImportCompaniesByCodesRow struct {
+	ID        string
+	Code      string
+	LegalName string
+	Active    bool
+}
+
+// Data Master import (docs/modules/settings/api.md → Import): one batched read per reference or key kind (D09) ----
+// The companies of a code list that are in the scope of the actor. A code outside the scope gives no row, so it looks
+// like an unknown code (S05, BR48).
+func (q *Queries) ImportCompaniesByCodes(ctx context.Context, arg ImportCompaniesByCodesParams) ([]ImportCompaniesByCodesRow, error) {
+	rows, err := q.db.Query(ctx, importCompaniesByCodes, arg.Codes, arg.ScopeAll, arg.CompanyIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportCompaniesByCodesRow{}
+	for rows.Next() {
+		var i ImportCompaniesByCodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.LegalName,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importItemsByCodes = `-- name: ImportItemsByCodes :many
+SELECT code, active
+FROM reference_list_items
+WHERE kind = $1 AND code = ANY($2::text[])
+`
+
+type ImportItemsByCodesParams struct {
+	Kind  string
+	Codes []string
+}
+
+type ImportItemsByCodesRow struct {
+	Code   string
+	Active bool
+}
+
+// The items of one kind for a code list, with the active flag: the existing keys and the active references.
+func (q *Queries) ImportItemsByCodes(ctx context.Context, arg ImportItemsByCodesParams) ([]ImportItemsByCodesRow, error) {
+	rows, err := q.db.Query(ctx, importItemsByCodes, arg.Kind, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportItemsByCodesRow{}
+	for rows.Next() {
+		var i ImportItemsByCodesRow
+		if err := rows.Scan(&i.Code, &i.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importLocationKeys = `-- name: ImportLocationKeys :many
+SELECT company_id, code
+FROM locations
+WHERE company_id = ANY($1::text[]) AND code = ANY($2::text[])
+`
+
+type ImportLocationKeysParams struct {
+	CompanyIds []string
+	Codes      []string
+}
+
+type ImportLocationKeysRow struct {
+	CompanyID string
+	Code      string
+}
+
+// The keys that exist for the companies and codes of the file. The caller matches the pairs.
+func (q *Queries) ImportLocationKeys(ctx context.Context, arg ImportLocationKeysParams) ([]ImportLocationKeysRow, error) {
+	rows, err := q.db.Query(ctx, importLocationKeys, arg.CompanyIds, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportLocationKeysRow{}
+	for rows.Next() {
+		var i ImportLocationKeysRow
+		if err := rows.Scan(&i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertChange = `-- name: InsertChange :one
 
 INSERT INTO settings_changes (
