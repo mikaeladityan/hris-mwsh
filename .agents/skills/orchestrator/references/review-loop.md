@@ -22,6 +22,20 @@ A track worktree that merged another track for module parity (an `fe` branch tha
 `be` module folder) limits the CODE track diff to its own paths:
 `git diff <fork-sha>..<track-head> -- apps/web/`.
 
+## Slicing
+
+This is the default for every CODE and DESIGN review round (L597, L557):
+
+1. Cut the saved diff into slices of at most 400 diff lines.
+2. Paste each slice into its own prompt between `BEGIN EXCERPT` and `END EXCERPT`. Write the exact line count.
+3. Do not fold the excerpt. A fold at 180 characters broke expressions and caused false findings.
+4. Never tell the reviewer to read the excerpt with `sed` in ranges.
+5. Say that a chunk may start or end in the middle of a file on purpose.
+6. Say: "BLOCKED is not allowed for reading."
+7. Start 8 to 10 slices in parallel.
+8. Run a BLOCKED slice again with the same inline method.
+9. Count the lines of a verdict: an `APPROVED` that names fewer lines than the excerpt is unread.
+
 ## Procedure
 
 1. **Bind.** Start only when the target is complete: all module docs, the whole plan, a settled
