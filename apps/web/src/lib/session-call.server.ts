@@ -7,7 +7,7 @@ import { ACT_AS_ENDED_CODE, type BffFailure, type BffResult, type Json } from "@
 import type { SessionData, SessionStore } from "@/lib/session.server";
 
 export type SessionCallDeps = {
-  api: Pick<ApiClient, "call">;
+  api: Pick<ApiClient, "call" | "callRaw">;
   store: SessionStore;
   cookies: { write(id: string, maxAgeSeconds: number): void; clear(): void };
   now?: () => number;
@@ -95,6 +95,29 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
     return { ok: true, data };
   } catch (error) {
     return settleFailure(deps, ctx, error, keepSessionOn401);
+  }
+}
+
+/**
+ * Like `callAsSession`, for an operation that answers with a file (a CSV template). A success returns the response with
+ * its body unread. A failure is a `BffFailure` value, and the same session rules apply to it.
+ */
+export async function callRawAsSession<P extends ApiPath, M extends MethodsOf<P>>(
+  deps: SessionCallDeps,
+  ctx: SessionCallContext,
+  path: P,
+  method: M,
+  options: SessionCallOptions<P, M> = {} as SessionCallOptions<P, M>,
+): Promise<{ ok: true; response: Response } | BffFailure> {
+  try {
+    const response = await deps.api.callRaw(path, method, {
+      ...options,
+      accessToken: effectiveToken(ctx.session),
+      clientIp: ctx.clientIp,
+    } as CallOptions<P, M>);
+    return { ok: true, response };
+  } catch (error) {
+    return settleFailure(deps, ctx, error);
   }
 }
 

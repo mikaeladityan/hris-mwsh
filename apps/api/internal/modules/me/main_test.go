@@ -21,7 +21,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
@@ -173,11 +172,7 @@ func newEnv(t *testing.T, pool ...*pgxpool.Pool) *env {
 		t.Fatal(err)
 	}
 	rdb := dbtest.Redis(t, redisSlot)
-	doc, err := contract.GetSpec()
-	if err != nil {
-		t.Fatal(err)
-	}
-	validate, err := middleware.NewRequestValidator(doc)
+	validate, err := middleware.NewRequestValidator(dbtest.Spec(t))
 	if err != nil {
 		t.Fatal(err)
 	}

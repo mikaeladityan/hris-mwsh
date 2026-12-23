@@ -67,6 +67,12 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         }
     });
 
+    it("shows Pengumuman for announcement:read only, and to a super-admin (T27)", () => {
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.read]))).has("Pengumuman")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.manage]))).has("Pengumuman")).toBe(false);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true))).has("Pengumuman")).toBe(true);
+    });
+
     it("puts Data Master with its five submenus above Pengaturan (BR38, BR39, AC52)", () => {
         const items = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).find((group) => group.label === "Administrasi")?.items ?? [];
         const index = items.findIndex((item) => item.title === "Data Master");
@@ -78,6 +84,24 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             ["Kalender & Jadwal", "/master-data/day-types"],
             ["Privasi", "/master-data/privacy-change-categories"],
         ]);
+    });
+
+    it("shows the Jadwal Kerja group between Karyawan and Administrasi for schedule:read (AC49)", () => {
+        const all = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).map((group) => group.label);
+        expect(all).toEqual([undefined, "Karyawan", "Kalender", "Privasi", "Jadwal Kerja", "Administrasi"]);
+        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.schedule.read]));
+        expect(reader.map((group) => group.label)).toEqual([undefined, "Jadwal Kerja"]);
+        expect(reader[1]?.items.map((item) => [item.title, item.url])).toEqual([
+            ["Pola Kerja", "/schedule/patterns"],
+            ["Penetapan Pola", "/schedule/assignments"],
+            ["Jadwal Mingguan", "/schedule/rosters/entry"],
+            ["Siklus", "/schedule/cycles"],
+        ]);
+    });
+
+    it("hides the Jadwal Kerja group from a user without schedule:read", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.employee.read]));
+        expect(groups.map((group) => group.label)).not.toContain("Jadwal Kerja");
     });
 
     it("keeps the Administrasi label only while one of its items is visible", () => {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
@@ -24,6 +25,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -46,8 +48,8 @@ const (
 	defaultBodyLimit = 1 << 20
 )
 
-// uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go).
-var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature"}
+// uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go, calendar/routes.go).
+var uploadPaths = append([]string{"/api/app/me/photo", "/api/app/me/signature"}, calendar.UploadPaths()...)
 
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.
@@ -107,7 +109,9 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	calendar.Register(router, d)
 	privacynotice.Register(router, d)
 	employee.Register(router, d)
+	schedule.Register(router, d)
 	activitylog.Register(router, d)
+	announcement.Register(router, d, settingsReader)
 
 	root := http.NewServeMux()
 	root.Handle("GET /health", health.Handler(health.Options{

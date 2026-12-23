@@ -200,8 +200,9 @@ RequestRolePermission:
   properties:
     permissions:
       type: array
-      # 27 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
-      maxItems: 27
+      # 35 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
+      # `permissions.test.ts` fails when the two differ.
+      maxItems: 35
       items:
         type: string
         maxLength: 255

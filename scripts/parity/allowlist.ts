@@ -3,6 +3,7 @@ import type { EnumNameAliases } from "./enum-parity.ts";
 // Documented intentional FE-only surfaces (no spec tag by design).
 // Additions require review — this is the only escape hatch from --strict.
 export const FE_ALLOWLIST: readonly string[] = [
+  "(application)/account", // Profil Saya of an account without employee_id: the `me` components at /account (schedule BR30, L567)
   "(application)/master-data", // Data Master screens of the settings and organization modules (L567)
   "(application)/settings", // pure UI page (renders rbac settings) — no data module
   "(application)/system-settings", // Settings module UI; `/settings` is Struktur Organisasi (L567)

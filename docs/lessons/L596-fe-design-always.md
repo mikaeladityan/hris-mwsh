@@ -13,7 +13,7 @@ The trigger was narrow and left to the agent's judgment. A plan task did not lis
 
 ## Rule
 
-Load `frontend-design` before `frontend-ui` for every `apps/web` task that adds or changes a route, page, component, dialog, form, table, or UI text; only a pure logic task may skip it.
+Load `frontend-design` before `frontend-ui` for every `apps/web` task that renders UI; skip only pure logic tasks.
 
 ## Guard
 

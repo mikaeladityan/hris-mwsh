@@ -8,6 +8,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
@@ -17,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
 )
@@ -48,6 +50,10 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
+	announcementPeriodic, err := announcement.RegisterJobs(workers, d)
+	if err != nil {
+		return nil, nil, err
+	}
 	// A source run creates SYNC requests, and each request schedules an escalation job in the same transaction (J02).
 	// The worker has no client of its own at this point, so the calendar gets an insert-only client on the same pool.
 	insertClient, err := jobs.NewInsertOnlyClient(pool)
@@ -66,11 +72,13 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 		return nil, nil, err
 	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
+	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)
 	periodic = append(periodic, employeePeriodic...)
 	periodic = append(periodic, organizationPeriodic...)
 	periodic = append(periodic, calendarPeriodic...)
 	periodic = append(periodic, activitylog.RegisterJobs(workers, pool, logger)...)
+	periodic = append(periodic, importrun.RegisterCleanup(workers, pool, logger)...)
 	periodic = append(periodic, privacyNoticePeriodic...)
 	return workers, periodic, nil
 }
