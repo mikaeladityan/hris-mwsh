@@ -2,6 +2,7 @@ package employee_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,7 +34,8 @@ func TestAC93_TheTalentaHeaderHas35ColumnsInTheOrderOfTheReadme(t *testing.T) {
 	}
 }
 
-// AC93: the format is Talenta when the header equals the 35 headers in order, in any case and with edge spaces.
+// AC93, AC139 (row changed: the format comes from `Spec.Choose`, BR69): the format is Talenta when the header equals the
+// 35 headers in order, in any case and with edge spaces. The table then holds the canonical Talenta headers.
 func TestAC93_ATalentaFileIsDetectedInAnyCaseAndMappedToTheColumnList(t *testing.T) {
 	line := talentaLine(map[string]string{
 		"Employee ID": "2021000123", "Full Name": "BUDI SANTOSO", "Organization": "Operasional", "Job Position": "Staf",
@@ -54,12 +56,12 @@ func TestAC93_ATalentaFileIsDetectedInAnyCaseAndMappedToTheColumnList(t *testing
 		"a BOM, a #":  "\ufeff#komentar\n" + talentaHeaderLine(func(s string) string { return s }),
 	} {
 		file := csvOf(header, line)
-		format, err := employee.DetectImportFormat(file)
-		if err != nil || format != contract.TALENTA {
-			t.Fatalf("%s: format = %q, %v; want TALENTA", name, format, err)
+		table, err := readTestTable(file, 500)
+		if err != nil || !slices.Equal(table.Headers, employee.TalentaHeaders()) {
+			t.Fatalf("%s: headers = %v, %v; want the canonical Talenta headers", name, table, err)
 		}
 
-		rows, err := employee.ParseImportFile(file, 500)
+		rows, err := parseImportFile(file, 500)
 
 		if err != nil || len(rows) != 1 {
 			t.Fatalf("%s: %d rows, %v; want 1", name, len(rows), err)
@@ -99,21 +101,27 @@ func TestAC93_AFileThatIsNeitherFormatAnswers400AndNamesTheFirstUnknownHeader(t 
 	// 34 of the 35 Talenta headers: not Talenta, and "Employee ID" is not a column of the HRIS template.
 	header := strings.Join(employee.TalentaHeaders()[:34], ",")
 
-	format, err := employee.DetectImportFormat(csvOf(header, "x"))
-	if err != nil || format != contract.HRISTEMPLATE {
-		t.Fatalf("format = %q, %v; want HRIS_TEMPLATE", format, err)
-	}
-	_, err = employee.ParseImportFile(csvOf(header, strings.Repeat("x,", 33)+"x"), 500)
+	_, err := parseImportFile(csvOf(header, strings.Repeat("x,", 33)+"x"), 500)
 
 	app := wantAppError(t, err, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
-	if app.Details.(map[string]string)["header"] != "Employee ID" {
-		t.Fatalf("details = %+v, want the first unknown header Employee ID", app.Details)
+	if detail, line := detailOf(t, app); !strings.HasPrefix(detail, "Employee ID") || line != 1 {
+		t.Fatalf("details = %+v, want the first unknown header Employee ID at line 1", app.Details)
 	}
 }
 
 func TestAC93_TheHRISTemplateIsDetectedByItsOwnHeader(t *testing.T) {
-	format, err := employee.DetectImportFormat(csvOf(headerLine(), dataLine(1)))
-	if err != nil || format != contract.HRISTEMPLATE {
-		t.Fatalf("format = %q, %v; want HRIS_TEMPLATE", format, err)
+	table, err := readTestTable(csvOf(headerLine(), dataLine(1)), 500)
+	if err != nil || !slices.Equal(table.Headers, employee.ImportHeader()) {
+		t.Fatalf("headers = %v, %v; want the HRIS list", table, err)
 	}
+}
+
+// AC138, AB38: a Talenta file whose NPWP cell holds 4,097 bytes answers 413 IMPORT_FILE_TOO_LARGE. The platform checks
+// the cell before the trim and before any discard of the column, so no discarded column escapes the limit (BR60).
+func TestAC138_ATalentaFileWithAHugeDiscardedCellAnswers413(t *testing.T) {
+	line := talentaLine(map[string]string{"Employee ID": "1", "Full Name": "BUDI", "NPWP": strings.Repeat("9", 4097)})
+
+	_, err := parseImportFile(csvOf(talentaHeaderLine(func(s string) string { return s }), line), 500)
+
+	wantCode(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -71,9 +73,36 @@ func (e *env) stager(perms ...string) context.Context {
 	return auth.WithUser(context.Background(), auth.User{ID: uploaderID, Email: uploaderID + "@example.test", Perms: perms})
 }
 
+// readImportTable reads the bytes the way the upload handler does: the spec and the limits of the service
+// (`ImportFileRules`), then `csvimport.Read`. A refused file comes back as its `AppError`, as in the route (BR60, BR61).
+func readImportTable(svc *employee.Service, ctx context.Context, data []byte) (*csvimport.Table, error) {
+	spec, limits, err := svc.ImportFileRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	table, err := csvimport.Read(bytes.NewReader(data), spec, limits)
+	if err != nil {
+		var fe *csvimport.FileError
+		if errors.As(err, &fe) {
+			return nil, fe.AppError()
+		}
+		return nil, err
+	}
+	return table, nil
+}
+
+// stageBytes reads the bytes and stages the table, with the two Talenta parameters when they are set.
+func stageBytes(svc *employee.Service, ctx context.Context, data []byte, companyCode, workArrangement string) (contract.ResponseEmployeeImportBatch, error) {
+	table, err := readImportTable(svc, ctx, data)
+	if err != nil {
+		return contract.ResponseEmployeeImportBatch{}, err
+	}
+	return svc.StageImport(ctx, employee.StageImportInput{Table: table, CompanyCode: companyCode, WorkArrangement: workArrangement})
+}
+
 func (e *env) stage(ctx context.Context, data []byte) (contract.ResponseEmployeeImportBatch, error) {
 	e.t.Helper()
-	return e.svc.StageImport(ctx, employee.StageImportInput{File: data})
+	return stageBytes(e.svc, ctx, data, "", "")
 }
 
 func (e *env) mustStage(ctx context.Context, rows ...csvRow) contract.ResponseEmployeeImportBatch {
@@ -197,7 +226,7 @@ func TestStageImportStatementCount(t *testing.T) {
 			rows = append(rows, e.goodRow(csvRow{"manager_number": "NOBODY", "employee_number": fmt.Sprintf("CNT-%d-%d", n, i)}))
 		}
 		before := counter.n.Load()
-		if _, err := svc.StageImport(ctx, employee.StageImportInput{File: fileOf(rows...)}); err != nil {
+		if _, err := stageBytes(svc, ctx, fileOf(rows...), "", ""); err != nil {
 			t.Fatalf("stage %d rows: %v", n, err)
 		}
 		return counter.n.Load() - before
@@ -266,7 +295,7 @@ func TestStageImportMapsMasterData(t *testing.T) {
 		t.Fatalf("position id = %q, want %q", rows[0].positionID, e.position)
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND division_id = $2
-		AND location_id = $3 AND employee_type_id = $4 AND work_arrangement_id = $5 AND company_id = $6 AND row_number = 1`,
+		AND location_id = $3 AND employee_type_id = $4 AND work_arrangement_id = $5 AND company_id = $6 AND row_number = 2`, // the first data row is source line 2 (BR68)
 		batch.Id, e.division, e.locMDL, e.employeeType, e.workArrangement, e.companyMDL); n != 1 {
 		t.Fatalf("the ids of row 1 did not resolve")
 	}
@@ -438,18 +467,17 @@ func TestStageImportTalenta(t *testing.T) {
 		return r
 	}
 
-	_, err := e.svc.StageImport(ctx, employee.StageImportInput{File: talenta(base(nil))})
+	_, err := stageBytes(e.svc, ctx, talenta(base(nil)), "", "")
 	wantCode(t, err, http.StatusBadRequest, employee.CodeImportParametersRequired)
 	if e.batchCount() != 0 {
 		t.Fatal("a batch exists after the 400")
 	}
 
-	batch, err := e.svc.StageImport(ctx, employee.StageImportInput{
-		File: talenta(base(nil), base(map[string]string{"Religion": "Protestan", "Blood Type": "O"}),
+	batch, err := stageBytes(e.svc, ctx,
+		talenta(base(nil), base(map[string]string{"Religion": "Protestan", "Blood Type": "O"}),
 			base(map[string]string{"Religion": "Budha"}), base(map[string]string{"Religion": "Agnostik"}),
 			base(map[string]string{"Status Employee": "Permanent"})),
-		CompanyCode: "mdl", WorkArrangement: "full_wfo",
-	})
+		"mdl", "full_wfo")
 	if err != nil {
 		t.Fatalf("talenta upload: %v", err)
 	}
@@ -464,7 +492,7 @@ func TestStageImportTalenta(t *testing.T) {
 	e.wantRow(rows, 4, "READY", "religion", "WARNING:VALUE_UNMAPPED")
 	e.wantRow(rows, 5, "ERROR", "employee_type", "ERROR:EMPLOYEE_TYPE_NOT_FOUND")
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND gender_value = 'MALE'
-		AND marital_status_value = 'SINGLE' AND blood_type_value = 'A' AND row_number = 1`, batch.Id); n != 1 {
+		AND marital_status_value = 'SINGLE' AND blood_type_value = 'A' AND row_number = 2`, batch.Id); n != 1 { // source line 2 (BR68)
 		t.Fatal("Pria, Single, and A+ did not map to MALE, SINGLE, and A")
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_batches WHERE id = $1 AND batch_company_id = $2 AND default_work_arrangement_id = $3`,
@@ -481,7 +509,7 @@ func TestStageImportTalenta(t *testing.T) {
 
 	// A company outside the list reads like an unknown one.
 	mustExec(t, e.pool, `DELETE FROM account_companies WHERE account_id = $1 AND company_id = $2`, uploaderID, e.companyFLB)
-	_, err = e.svc.StageImport(ctx, employee.StageImportInput{File: talenta(base(nil)), CompanyCode: "FLB", WorkArrangement: "FULL_WFO"})
+	_, err = stageBytes(e.svc, ctx, talenta(base(nil)), "FLB", "FULL_WFO")
 	wantCode(t, err, http.StatusBadRequest, employee.CodeImportParametersRequired)
 
 	// A header that is neither format answers 400 and names the first unknown header.
@@ -542,7 +570,7 @@ func TestStageImportTalentaRowWithoutEmailPassesTheDefaultRequiredFields(t *test
 	_ = w.Write(record)
 	w.Flush()
 
-	batch, err := e.svc.StageImport(ctx, employee.StageImportInput{File: buf.Bytes(), CompanyCode: "mdl", WorkArrangement: "full_wfo"})
+	batch, err := stageBytes(e.svc, ctx, buf.Bytes(), "mdl", "full_wfo")
 	if err != nil {
 		t.Fatalf("talenta upload: %v", err)
 	}
@@ -685,6 +713,209 @@ func TestStageImportNoPersonalDataInLogs(t *testing.T) {
 	}
 }
 
+// withLinesAfterHeader puts the extra lines (a comment line, a blank line) right after the header line of a file.
+func withLinesAfterHeader(data []byte, lines string) []byte {
+	header, rest, _ := bytes.Cut(data, []byte("\n"))
+	out := append([]byte{}, header...)
+	out = append(out, '\n')
+	out = append(out, lines...)
+	return append(out, rest...)
+}
+
+// AC149, BR68: a header, a comment line, a blank line, then two data rows: the staged rows have the numbers 4 and 5.
+func TestStageImportRowNumberIsTheSourceLine(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := withLinesAfterHeader(fileOf(e.goodRow(nil), e.goodRow(nil)), "#komentar\n\n")
+
+	batch, err := e.stage(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rows := e.stagedRows(batch.Id)
+	if len(rows) != 2 || rows[0].number != 4 || rows[1].number != 5 {
+		t.Fatalf("rows = %+v, want the numbers 4 and 5", rows)
+	}
+}
+
+// AC145, BR64, BR68: the first data row (line 4) has no full_name. The row list answers row_number 4 and the issue item
+// {row_number 4, column full_name, code REQUIRED, severity ERROR} with no params.
+func TestStageImportIssueItemCarriesTheSourceLine(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := withLinesAfterHeader(fileOf(e.goodRow(csvRow{"full_name": ""})), "#WAJIB\n#CONTOH\n")
+
+	batch, err := e.stage(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	list, err := e.svc.ListImportRows(ctx, batch.Id, employee.ImportRowQuery{Page: 1, Take: 25, Tab: "all", SortOrder: "asc"})
+	if err != nil || len(list.Items) != 1 {
+		t.Fatalf("rows = %+v, err %v, want one row", list, err)
+	}
+	row := list.Items[0]
+	if row.RowNumber != 4 || len(row.Issues) != 1 {
+		t.Fatalf("row = %+v, want row_number 4 and one issue", row)
+	}
+	issue := row.Issues[0]
+	if issue.RowNumber != 4 || issue.Column == nil || *issue.Column != "full_name" || issue.Code != "REQUIRED" ||
+		issue.Severity != contract.ImportIssueSeverity("ERROR") || issue.Params != nil {
+		t.Fatalf("issue = %+v, want {4, full_name, REQUIRED, ERROR} with no params", issue)
+	}
+}
+
+// AC143, BR63: `=1+1` in full_name is FORMULA_CHARACTER, `+6281234567` in phone passes, and `+62 812` in phone is INVALID_PHONE.
+func TestStageImportFormulaCheckAndThePhoneRule(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+
+	batch := e.mustStage(ctx,
+		e.goodRow(csvRow{"full_name": "=1+1"}),
+		e.goodRow(csvRow{"phone": "+6281234567"}),
+		e.goodRow(csvRow{"phone": "+62 812"}),
+		e.goodRow(csvRow{"phone": "-62812345"}),
+	)
+
+	rows := e.stagedRows(batch.Id)
+	e.wantRow(rows, 1, "ERROR", "full_name", "ERROR:FORMULA_CHARACTER")
+	e.wantRow(rows, 2, "READY", "", "")
+	if code := rows[1].code("phone"); code != "" {
+		t.Fatalf("phone +6281234567: issue %q, want none", code)
+	}
+	e.wantRow(rows, 3, "ERROR", "phone", "ERROR:INVALID_PHONE")
+	e.wantRow(rows, 4, "ERROR", "phone", "ERROR:FORMULA_CHARACTER") // AC144: a leading minus stays a formula character
+}
+
+// AC144, BR63, AB39: a leading tab, and a quoted leading carriage return, are edge space: no FORMULA_CHARACTER, and the
+// staged values are the trimmed text.
+func TestStageImportTrimsALeadingTabAndCarriageReturn(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "\tBudi", "birth_place": "\rSari"}), e.goodRow(csvRow{"full_name": "  Sari Trim  "}))
+
+	rows := e.stagedRows(batch.Id)
+	e.wantRow(rows, 1, "READY", "", "")
+	if rows[0].code("full_name") != "" || rows[0].code("birth_place") != "" {
+		t.Fatalf("issues = %+v, want no FORMULA_CHARACTER", rows[0].issues)
+	}
+	if name := queryString(t, e.pool, `SELECT full_name FROM employee_import_rows WHERE batch_id = $1 AND row_number = 2`, batch.Id); name != "Budi" {
+		t.Fatalf("staged full_name = %q, want Budi", name)
+	}
+	if place := queryString(t, e.pool, `SELECT birth_place FROM employee_import_rows WHERE batch_id = $1 AND row_number = 2`, batch.Id); place != "Sari" {
+		t.Fatalf("staged birth_place = %q, want Sari", place)
+	}
+	if name := queryString(t, e.pool, `SELECT full_name FROM employee_import_rows WHERE batch_id = $1 AND row_number = 3`, batch.Id); name != "Sari Trim" {
+		t.Fatalf("staged full_name = %q, want Sari Trim", name)
+	}
+}
+
+// AC137, BR60: the header of the HRIS template in another case, with semicolons, maps to the canonical column names.
+func TestStageImportHeaderInAnotherCaseWithSemicolons(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := fileOf(e.goodRow(nil))
+	header, rest, _ := bytes.Cut(data, []byte("\n"))
+	upper := strings.ReplaceAll(strings.ToUpper(string(header)), ",", ";")
+	rest = bytes.ReplaceAll(rest, []byte(","), []byte(";"))
+
+	batch, err := e.stage(ctx, append([]byte(upper+"\n"), rest...))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if batch.Status != contract.EmployeeImportStatusSTAGED || batch.SourceFormat == nil || *batch.SourceFormat != contract.HRISTEMPLATE {
+		t.Fatalf("batch = %+v, want STAGED from the HRIS template", batch)
+	}
+	e.wantRow(e.stagedRows(batch.Id), 1, "READY", "", "")
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND company_code = 'MDL' AND full_name IS NOT NULL`, batch.Id); n != 1 {
+		t.Fatal("the cells did not map to the canonical columns")
+	}
+}
+
+// AC139, BR60, BR69: the 35 Talenta headers in upper case with edge spaces, with company_code and work_arrangement, stage a
+// TALENTA batch. No financial value is staged (AC93).
+func TestStageImportTalentaHeaderInAnotherCase(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	header := employee.TalentaHeaders()
+	row := map[string]string{
+		"Employee ID": "TAL-CASE", "Full Name": "Tika Wulandari", "Organization": e.division, "Job Position": e.position,
+		"Join Date": "2026-12-22", "Status Employee": "TEST_ET", "Birth Date": "1992-02-02", "Mobile Phone": "081234567890",
+		"Branch Name": "LMDL", "Bank Account": "REKRAHASIA42", "NPWP": "NPWPRAHASIA",
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	spaced := make([]string, len(header))
+	record := make([]string, len(header))
+	for i, h := range header {
+		spaced[i] = "  " + strings.ToUpper(h) + " "
+		record[i] = row[h]
+	}
+	_ = w.Write(spaced)
+	_ = w.Write(record)
+	w.Flush()
+
+	batch, err := stageBytes(e.svc, ctx, buf.Bytes(), "mdl", "full_wfo")
+
+	if err != nil {
+		t.Fatalf("talenta upload: %v", err)
+	}
+	if batch.Status != contract.EmployeeImportStatusSTAGED || batch.SourceFormat == nil || *batch.SourceFormat != contract.TALENTA {
+		t.Fatalf("batch = %+v, want STAGED with source TALENTA", batch)
+	}
+	dump := queryString(t, e.pool, `SELECT string_agg(r::text, ' ') FROM employee_import_rows r WHERE batch_id = $1`, batch.Id)
+	for _, secret := range []string{"REKRAHASIA42", "NPWPRAHASIA"} {
+		if strings.Contains(dump, secret) {
+			t.Fatalf("the staged rows hold the financial value %q", secret)
+		}
+	}
+}
+
+// N3, BR60: the row limit is `employee.import.max_rows` at the moment of the upload. A file at the Settings value is
+// staged, and one row above it answers 413 IMPORT_ROW_LIMIT with no batch.
+func TestStageImportRowLimitFollowsTheSettingsValue(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	e.setSetting("employee.import.max_rows", `3`)
+
+	batch, err := e.stage(ctx, fileOf(e.goodRow(nil), e.goodRow(nil), e.goodRow(nil)))
+	if err != nil || batch.TotalRows != 3 {
+		t.Fatalf("3 rows at the limit 3: %+v, err %v", batch, err)
+	}
+	before := e.batchCount()
+	_, err = e.stage(ctx, fileOf(e.goodRow(nil), e.goodRow(nil), e.goodRow(nil), e.goodRow(nil)))
+	wantCode(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportRowLimit)
+	if e.batchCount() != before {
+		t.Fatal("a batch exists after the 413")
+	}
+}
+
+// BR68, AC149: a publish failure of a file that has a comment line and a blank line stores the source line of the failed
+// row in `failed_row_number`.
+func TestStageImportPublishFailureStoresTheSourceLine(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := withLinesAfterHeader(fileOf(e.goodRow(nil), e.goodRow(nil), e.goodRow(nil)), "#komentar\n\n")
+	batch, err := e.stage(ctx, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, e.pool, `UPDATE employee_import_batches SET status = 'APPROVED', approved_content_hash = content_hash,
+		submitted_at = now(), submitted_by = $2, decided_by_account_id = $2, decided_by_name = 'Approver', decided_at = now()
+		WHERE id = $1`, batch.Id, uploaderID)
+	// The 2nd data row is source line 5: header 1, comment 2, blank 3, data rows 4, 5, 6.
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 5`, batch.Id)
+
+	wantCancel(t, e.runPublish(e.publishWorker(), batch.Id, 1))
+
+	if got := e.batchState(batch.Id); got.status != "FAILED" || got.failedRow != 5 {
+		t.Fatalf("batch = %+v, want FAILED with failed_row_number 5 (the source line)", got)
+	}
+}
+
 // The stage, the content hash, and the publish agree: a staged batch that is approved publishes, so the stored hash
 // equals the hash that the publish recomputes from the 27 stored cells (BR31, BR33).
 func TestStageImportPublishes(t *testing.T) {
@@ -700,7 +931,7 @@ func TestStageImportPublishes(t *testing.T) {
 
 	want := make([][]any, 0, 2)
 	for i, r := range []csvRow{row, second} {
-		tuple := []any{i + 1}
+		tuple := []any{i + 2} // the row number is the source line: the header is line 1 (BR68)
 		for _, key := range employee.ImportHeader() {
 			v := strings.TrimSpace(r[key])
 			if key == "email" {

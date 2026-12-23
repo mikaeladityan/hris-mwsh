@@ -363,7 +363,8 @@ func TestImportDecideContentChanged(t *testing.T) {
 	staged := e.mustStage(ctx, e.goodRow(nil), e.goodRow(nil))
 	_, err := e.svc.SubmitImportBatch(ctx, staged.Id, contract.RequestEmployeeImportSubmit{ContentHash: strings.Repeat("0", 64)})
 	wantCode(t, err, 409, codeContentChanged)
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 1`, staged.Id)
+	// BR68 (row changed): the first data row is source line 2.
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 2`, staged.Id)
 	_, err = e.svc.SubmitImportBatch(ctx, staged.Id, submitBody(staged, false))
 	wantCode(t, err, 409, codeContentChanged)
 	if got := e.batchStatus(staged.Id); got != "STAGED" {
@@ -373,7 +374,7 @@ func TestImportDecideContentChanged(t *testing.T) {
 	batch := e.submitted(ctx)
 	_, err = e.svc.ApproveImportBatch(ctx, batch.Id, contract.RequestEmployeeImportApprove{ContentHash: strings.Repeat("0", 64)})
 	wantCode(t, err, 409, codeContentChanged)
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 1`, batch.Id)
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Diubah' WHERE batch_id = $1 AND row_number = 2`, batch.Id)
 	_, err = e.svc.ApproveImportBatch(ctx, batch.Id, contract.RequestEmployeeImportApprove{ContentHash: batch.ContentHash})
 	wantCode(t, err, 409, codeContentChanged)
 	if got := e.batchStatus(batch.Id); got != "SUBMITTED" || e.jobCount(batch.Id) != 0 {

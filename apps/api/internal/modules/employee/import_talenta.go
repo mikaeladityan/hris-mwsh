@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 )
 
 // talentaColumn is one column of the Talenta export (BR45): the header and the column of the import list that it
@@ -60,6 +61,21 @@ func TalentaHeaders() []string {
 		out[i] = c.header
 	}
 	return out
+}
+
+// talentaSpec is the header spec of a Talenta export: the 35 headers, all required, in the canonical spelling of
+// talentaColumns. The headers match without case and edge spaces, as for the HRIS template (BR60). It has no signed
+// column (BR63).
+var talentaSpec = csvimport.Spec{Required: TalentaHeaders()}
+
+// chooseImportSpec is the `Spec.Choose` of the employee import (BR69). It returns the Talenta spec when the header
+// equals the 35 Talenta headers in order. Any other header keeps the HRIS spec, so the header error names the HRIS
+// header list.
+func chooseImportSpec(header []string) (csvimport.Spec, bool) {
+	if isTalentaHeader(header) {
+		return talentaSpec, true
+	}
+	return csvimport.Spec{}, false
 }
 
 // isTalentaHeader reports whether a header row equals the 35 Talenta headers in order, without case and edge spaces.

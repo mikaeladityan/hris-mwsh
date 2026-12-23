@@ -97,7 +97,7 @@ func (e *env) ensureImportSettings() {
 	}
 }
 
-// approvedBatch inserts an APPROVED batch of the uploader with the rows, in file order from row number 1.
+// approvedBatch inserts an APPROVED batch of the uploader with the rows, in file order. The row number is the source line, from 2: the header is line 1 (BR68).
 func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 	e.t.Helper()
 	company := map[string]struct{ id, location, locationCode string }{
@@ -149,7 +149,7 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 			e.division, positionCell, company[r.company].locationCode, "TEST_ET", "FULL_WFO", managerNumber,
 		}
 		all = append(all, staged{cells: cells, row: r})
-		hashed = append(hashed, append([]any{i + 1}, widenCells(cells, r)...))
+		hashed = append(hashed, append([]any{i + 2}, widenCells(cells, r)...)) // source line: the header is line 1 (BR68)
 		batch.emails = append(batch.emails, r.email)
 	}
 	hash := testContentHash(hashed)
@@ -178,7 +178,7 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 				creates_position, creates_jabatan)
 			VALUES ($1, $2, $3::employee_import_row_state, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
 				$19, $20, $21, $22, $23, $24, $25, $26, $27)`,
-			append([]any{batch.id, i + 1, state}, append(s.cells[:], c.id, e.division, nz(positionIDOf(r)), c.location, e.employeeType, e.workArrangement, manager,
+			append([]any{batch.id, i + 2, state}, append(s.cells[:], c.id, e.division, nz(positionIDOf(r)), c.location, e.employeeType, e.workArrangement, manager,
 				r.newPosition != "", r.newPosition != "" || r.newJabatan)...)...)
 		// The derived and r2 columns, as the staging of T12 writes them: the tidied name and the mapped values.
 		mustExec(e.t, e.pool, `UPDATE employee_import_rows SET
@@ -188,7 +188,7 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 				nik = $9::text, address_id_card = $10::text, address_residential = $11::text,
 				grade = $12::text, employee_class = $13::text, job_level = $14::text, position_tidy = $15::text
 			WHERE batch_id = $1 AND row_number = $2`,
-			batch.id, i+1, nz(r.number), nz(r.resign), nz(r.birthPlace), nz(r.religion), nz(r.marital), nz(r.blood),
+			batch.id, i+2, nz(r.number), nz(r.resign), nz(r.birthPlace), nz(r.religion), nz(r.marital), nz(r.blood),
 			nz(r.nik), nz(r.addressIDCard), nz(r.addressRes), nz(r.grade), nz(r.class), nz(r.jobLevel), nz(r.newPosition))
 	}
 	return batch

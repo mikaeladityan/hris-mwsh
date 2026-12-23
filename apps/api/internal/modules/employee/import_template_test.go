@@ -90,7 +90,7 @@ func TestAC51_TheExampleRowPassesTheValidatorWhenItIsCopiedAsData(t *testing.T) 
 	example[0] = strings.TrimPrefix(example[0], "#")
 	header := strings.Join(employee.ImportHeader(), ",")
 
-	rows, err := employee.ParseImportFile(csvOf(header, strings.Join(example, ",")), 500)
+	rows, err := parseImportFile(csvOf(header, strings.Join(example, ",")), 500)
 
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("%d rows, %v; want 1 row", len(rows), err)

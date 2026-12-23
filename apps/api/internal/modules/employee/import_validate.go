@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 )
 
 // importMaxCellRunes is the limit of the text columns of employee_import_rows (a CHECK in 00035). The addresses
@@ -50,11 +51,12 @@ type ImportRules struct {
 //   - the email formats and the reserved domain, the dates (and a resign date not before the join date), the NIK, the
 //     phone (BR48), the file number (BR42), and the cell lengths;
 //   - the four fixed lists of BR45: a text that matches no entry is a WARNING;
-//   - the formula-injection rule: a cell that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return is an error
-//     in every column. The one exception is the phone, whose leading plus is judged by the phone rule.
+//   - the formula-injection rule (`csvimport.CheckFormula`): a trimmed cell that starts with `=`, `+`, `-`, or `@` is
+//     an error in every column. The one exception is the phone, whose leading plus is judged by the phone rule.
 //
 // It reads no database, so the master data, the duplicates, the Jabatan, and the manager are checked by the staging
-// service. A cell has at most one issue. The first character is read before any trim.
+// service. A cell has at most one issue. The platform reader trims the cells, so a leading tab or carriage return
+// never reaches this check (BR63).
 func ValidateImportRow(row ImportRow, r ImportRules) []ImportIssue {
 	// BR46: the Resign Date is present. Its own format error is judged by cellIssue, not here.
 	resigned := strings.TrimSpace(row.Value(contract.EmployeeImportColumnResignDate)) != ""
@@ -72,9 +74,12 @@ func ValidateImportRow(row ImportRow, r ImportRules) []ImportIssue {
 // cellIssue returns the code and severity of the first problem of one cell, or "".
 func cellIssue(row ImportRow, key contract.EmployeeImportColumn, raw string, required bool, r ImportRules) (contract.EmployeeImportIssueCode, contract.EmployeeImportIssueSeverity) {
 	const fail = contract.EmployeeImportIssueSeverityERROR
-	// The staged value is the trimmed cell (and the tidy name), so an edge space must not hide a formula start.
+	// The staged value is the trimmed cell (and the tidy name), so an edge space must not hide a formula start. The
+	// platform check looks past white space too (BR63). The phone is the one exception: a leading plus is judged by
+	// the phone rule below, so `+6281234567` passes, `+62 812` is INVALID_PHONE, and a leading `-` stays a formula
+	// (BR48). The phone is not a `SignedColumns` column of the spec: that list would also let a minus sign pass.
 	value := strings.TrimSpace(raw)
-	if (startsFormula(raw) || startsFormula(value)) && (key != contract.EmployeeImportColumnPhone || !strings.HasPrefix(value, "+")) {
+	if csvimport.CheckFormula(value) && (key != contract.EmployeeImportColumnPhone || !strings.HasPrefix(value, "+")) {
 		return contract.EmployeeImportIssueCodeFORMULACHARACTER, fail
 	}
 	if value == "" {
@@ -156,18 +161,6 @@ func importCellLimit(key contract.EmployeeImportColumn) int {
 		return 50
 	}
 	return importMaxCellRunes
-}
-
-// startsFormula reports the first character of the raw cell that a spreadsheet reads as a formula (OWASP CSV injection).
-func startsFormula(raw string) bool {
-	if raw == "" {
-		return false
-	}
-	switch raw[0] {
-	case '=', '+', '-', '@', '\t', '\r':
-		return true
-	}
-	return false
 }
 
 // parseImportDate reads a date of the exact form YYYY-MM-DD.

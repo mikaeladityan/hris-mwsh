@@ -131,8 +131,8 @@ func TestAC67_ARowThatFailsAtPublishFailsTheWholeBatchAndCreatesNothing(t *testi
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
 	b := e.approvedBatch(fixtureRow{}, fixtureRow{}, fixtureRow{})
-	// After the approve, row 3 loses its location (a fixture, as in the example of AC67).
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 3`, b.id)
+	// After the approve, the 3rd data row (source line 4, BR68) loses its location (a fixture, as in the example of AC67).
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 4`, b.id)
 	before := e.rows()
 	counter := e.counter(e.companyMDL)
 
@@ -140,15 +140,15 @@ func TestAC67_ARowThatFailsAtPublishFailsTheWholeBatchAndCreatesNothing(t *testi
 
 	wantCancel(t, err)
 	got := e.batchState(b.id)
-	if got.status != "FAILED" || got.failedCode != "LOCATION_INVALID" || got.failedRow != 3 || got.created != 0 {
-		t.Fatalf("batch = %+v, want FAILED, LOCATION_INVALID, row 3, created 0", got)
+	if got.status != "FAILED" || got.failedCode != "LOCATION_INVALID" || got.failedRow != 4 || got.created != 0 {
+		t.Fatalf("batch = %+v, want FAILED, LOCATION_INVALID, line 4, created 0", got)
 	}
 	if !got.purged {
 		t.Fatal("rows_purged_at is empty on a FAILED batch, want the purge time (BR36)")
 	}
 	e.wantNothingCreated(before, map[string]int{e.companyMDL: counter})
 	line := strings.Join(e.activityLines(), "\n")
-	if !strings.Contains(line, b.id) || !strings.Contains(line, "LOCATION_INVALID") || !strings.Contains(line, "baris 3") {
+	if !strings.Contains(line, b.id) || !strings.Contains(line, "LOCATION_INVALID") || !strings.Contains(line, "baris 4") { // source line (BR68)
 		t.Fatalf("fail line %q lacks the batch id, the code, or the row number", line)
 	}
 }
@@ -185,8 +185,8 @@ func TestAC69_AnEmailTakenAfterTheApproveFailsTheBatchAndLeavesTheOtherEmployeeU
 
 	wantCancel(t, err)
 	got := e.batchState(b.id)
-	if got.status != "FAILED" || got.failedCode != "EMAIL_TAKEN" || got.failedRow != 2 {
-		t.Fatalf("batch = %+v, want FAILED, EMAIL_TAKEN, row 2", got)
+	if got.status != "FAILED" || got.failedCode != "EMAIL_TAKEN" || got.failedRow != 3 {
+		t.Fatalf("batch = %+v, want FAILED, EMAIL_TAKEN, line 3 (the 2nd data row)", got)
 	}
 	e.wantNothingCreated(before, map[string]int{e.companyMDL: counter})
 	if now := queryString(t, e.pool, `SELECT updated_at::text FROM employees WHERE id = $1`, existing.Id); now != updated {
@@ -209,14 +209,14 @@ func TestAC70_TheRecheckOfTheBatchFailsItWithAFixedCodeAndCreatesNothing(t *test
 			change: func(t *testing.T, e *env, _ importBatch) {
 				mustExec(t, e.pool, `UPDATE roles SET permissions = ARRAY['employee:import'] WHERE id = 'role-upl'`)
 			},
-			wantCode: "JABATAN_NOT_ASSIGNABLE", wantRow: 2,
+			wantCode: "JABATAN_NOT_ASSIGNABLE", wantRow: 3, // the 2nd data row is source line 3 (BR68)
 		},
 		{
 			// The staged ids have no foreign key, so a pair can lose its Jabatan after the staging (BR33).
 			name:     "the pair of row 2 has no Jabatan",
 			rows:     []fixtureRow{{}, {position: "pos-nojabatan"}},
 			change:   func(*testing.T, *env, importBatch) {},
-			wantCode: "JABATAN_NOT_ASSIGNABLE", wantRow: 2,
+			wantCode: "JABATAN_NOT_ASSIGNABLE", wantRow: 3,
 		},
 		{
 			name: "the uploader lost the import key",
@@ -246,7 +246,7 @@ func TestAC70_TheRecheckOfTheBatchFailsItWithAFixedCodeAndCreatesNothing(t *test
 			name: "a staged cell changed after the approve",
 			rows: []fixtureRow{{}, {}},
 			change: func(t *testing.T, e *env, b importBatch) {
-				mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Orang Lain' WHERE batch_id = $1 AND row_number = 1`, b.id)
+				mustExec(t, e.pool, `UPDATE employee_import_rows SET full_name = 'Orang Lain' WHERE batch_id = $1 AND row_number = 2`, b.id)
 			},
 			wantCode: "CONTENT_CHANGED",
 		},
@@ -264,7 +264,7 @@ func TestAC70_TheRecheckOfTheBatchFailsItWithAFixedCodeAndCreatesNothing(t *test
 			change: func(t *testing.T, e *env, _ importBatch) {
 				e.setSetting("employee.required_fields", `{"fields":["birth_date","phone","personal_email","gender"]}`)
 			},
-			wantCode: "ROW_INVALID", wantRow: 1,
+			wantCode: "ROW_INVALID", wantRow: 2, // the 1st data row is source line 2 (BR68)
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -348,9 +348,9 @@ func TestAC74_TheDatabaseRefusesASecondRowForTheSameEmployee(t *testing.T) {
 	// The rows are deleted at the end of a publish (rule 12), so the guard is tested on staged rows of a batch
 	// that is not published: row 1 holds an employee, and row 2 may not hold the same one.
 	existing := e.created(e.body())
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 1`, b.id, existing.Id)
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 2`, b.id, existing.Id)
 
-	_, err := e.pool.Exec(context.Background(), `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 2`, b.id, existing.Id)
+	_, err := e.pool.Exec(context.Background(), `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 3`, b.id, existing.Id)
 
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
@@ -402,7 +402,7 @@ func TestAC82_ThePublishAndFailLinesHoldCountsAndNoCellValueOrEmail(t *testing.T
 		t.Fatalf("publish: %v", err)
 	}
 	bad := e.approvedBatch(fixtureRow{name: "Dewi Lestari"}, fixtureRow{name: "Bambang Sutrisno"})
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 2`, bad.id)
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 3`, bad.id)
 	wantCancel(t, e.runPublish(e.publishWorker(), bad.id, 1))
 
 	lines := e.activityLines()
@@ -418,7 +418,7 @@ func TestAC82_ThePublishAndFailLinesHoldCountsAndNoCellValueOrEmail(t *testing.T
 	if !strings.Contains(publish, "2 karyawan dibuat") || !strings.Contains(publish, "1 baris duplikat") {
 		t.Fatalf("publish line %q lacks the counts", publish)
 	}
-	if !strings.Contains(fail, "LOCATION_INVALID") || !strings.Contains(fail, "baris 2") {
+	if !strings.Contains(fail, "LOCATION_INVALID") || !strings.Contains(fail, "baris 3") { // source line (BR68)
 		t.Fatalf("fail line %q lacks the code or the row number", fail)
 	}
 	for _, line := range []string{publish, fail} {

@@ -235,7 +235,7 @@ func TestImportReadDetailFields(t *testing.T) {
 
 	// A row that needs a new position and Jabatan shows in new_objects (BR50).
 	mustExec(t, e.pool, `UPDATE employee_import_rows SET creates_position = true, creates_jabatan = true, position_id = NULL, position_tidy = 'Staf Baru'
-		WHERE batch_id = $1 AND row_number = 1`, batch.Id)
+		WHERE batch_id = $1 AND row_number = 2`, batch.Id) // the first data row is source line 2 (BR68)
 	got, err = e.svc.ImportBatch(ctxU, batch.Id)
 	if err != nil || got.NewObjects == nil || len(*got.NewObjects) != 2 {
 		t.Fatalf("new_objects = %v, err %v, want a POSITION and a JABATAN line", got.NewObjects, err)
@@ -284,7 +284,8 @@ func TestImportReadRowsMaskTheNikAndFilterByTab(t *testing.T) {
 		return out
 	}
 	all := read("all", "asc", 1, 25)
-	if all.Total != 3 || len(all.Items) != 3 || all.Items[0].RowNumber != 1 || all.Items[2].RowNumber != 3 {
+	// BR68 (row changed): the numbers are source lines, so the three data rows are lines 2, 3, and 4.
+	if all.Total != 3 || len(all.Items) != 3 || all.Items[0].RowNumber != 2 || all.Items[2].RowNumber != 4 {
 		t.Fatalf("all: total %d, %d items", all.Total, len(all.Items))
 	}
 	first := all.Items[0].Values
@@ -317,15 +318,15 @@ func TestImportReadRowsMaskTheNikAndFilterByTab(t *testing.T) {
 		t.Fatalf("issue = %+v, want row_number %d and no params", errorRow.Issues[0], errorRow.RowNumber)
 	}
 	warn := read("warning", "asc", 1, 25).Items[0]
-	if !warn.HasWarning || warn.RowNumber != 2 {
-		t.Fatalf("warning row = %+v, want row 2", warn)
+	if !warn.HasWarning || warn.RowNumber != 3 {
+		t.Fatalf("warning row = %+v, want line 3", warn)
 	}
 
 	desc := read("all", "desc", 1, 1)
-	if len(desc.Items) != 1 || desc.Items[0].RowNumber != 3 || desc.Total != 3 {
+	if len(desc.Items) != 1 || desc.Items[0].RowNumber != 4 || desc.Total != 3 {
 		t.Fatalf("desc page 1 of take 1: %+v", desc)
 	}
-	if page2 := read("all", "desc", 2, 1); len(page2.Items) != 1 || page2.Items[0].RowNumber != 2 {
+	if page2 := read("all", "desc", 2, 1); len(page2.Items) != 1 || page2.Items[0].RowNumber != 3 {
 		t.Fatalf("desc page 2 of take 1: %+v", page2)
 	}
 

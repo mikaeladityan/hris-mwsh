@@ -203,9 +203,11 @@ func TestAC100_ThePhoneRule(t *testing.T) {
 	}
 }
 
-// AC55, AB16: a cell that starts with = + - @ tab or CR is an error, in any column but the phone rule.
+// AC55, AB16: a cell that starts with = + - or @ is an error, in any column but the phone rule. AC144 (row changed, BR63):
+// a leading tab or carriage return is not an error any more: the platform reader trims the cell before the check, and
+// the check looks at the trimmed value.
 func TestAC55_ACellThatStartsLikeAFormulaIsAnError(t *testing.T) {
-	for _, value := range []string{`=HYPERLINK("x")`, "=1+1", "+62812", "-5", "@SUM(A1)", "\tcmd", "\rcmd"} {
+	for _, value := range []string{`=HYPERLINK("x")`, "=1+1", "+62812", "-5", "@SUM(A1)"} {
 		for _, column := range []contract.EmployeeImportColumn{
 			contract.EmployeeImportColumnFullName, contract.EmployeeImportColumnPreferredName,
 			contract.EmployeeImportColumnDivision, contract.EmployeeImportColumnManagerNumber, contract.EmployeeImportColumnBirthPlace,
@@ -216,6 +218,19 @@ func TestAC55_ACellThatStartsLikeAFormulaIsAnError(t *testing.T) {
 				t.Errorf("%s = %q: issues = %v, want %v", column, value, got, want)
 			}
 		}
+	}
+}
+
+// AC144 (BR63): a leading tab or carriage return is edge white space. It is no formula start, and the staged value is
+// the trimmed text. A minus in the phone stays a formula character.
+func TestAC144_ALeadingTabOrCarriageReturnIsEdgeSpace(t *testing.T) {
+	for _, value := range []string{"\tBudi", "\rSari"} {
+		if issues := validate(rowWith(change{contract.EmployeeImportColumnFullName: value})); len(issues) != 0 {
+			t.Errorf("full_name = %q: issues = %v, want none", value, issueKeys(issues))
+		}
+	}
+	if got, want := issueKeys(validate(rowWith(change{contract.EmployeeImportColumnPhone: "-62812345"}))), []string{"phone:FORMULA_CHARACTER"}; !slices.Equal(got, want) {
+		t.Fatalf("phone -62812345: %v, want %v", got, want)
 	}
 }
 

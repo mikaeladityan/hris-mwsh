@@ -3,11 +3,13 @@ package employee_test
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -254,18 +256,138 @@ func TestImportUploadRefusalsHTTP(t *testing.T) {
 	w.Flush()
 	rec := h.upload(token, withPassword.Bytes(), nil)
 	wantError(t, rec, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
-	if !strings.Contains(rec.Body.String(), "password") {
-		t.Fatalf("body %s does not name the header", rec.Body.String())
+	// AC137 (row changed): the header name is in `details.detail` and the line in `details.line`, not in `details.header`.
+	var refused struct {
+		Details map[string]any `json:"details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &refused); err != nil {
+		t.Fatal(err)
+	}
+	if refused.Details["detail"] != "password" || refused.Details["line"] != float64(1) || refused.Details["header"] != nil {
+		t.Fatalf("body %s, want details.detail password and details.line 1 with no details.header", rec.Body.String())
 	}
 
 	talenta := employee.TalentaHeaders()
 	var talentaFile bytes.Buffer
 	w = csv.NewWriter(&talentaFile)
 	_ = w.Write(talenta)
-	_ = w.Write(make([]string, len(talenta)))
+	talentaRow := make([]string, len(talenta))
+	talentaRow[0] = "TAL-1" // a blank row is skipped by the platform, so the row needs one cell (BR60)
+	_ = w.Write(talentaRow)
 	w.Flush()
 	wantError(t, h.upload(token, talentaFile.Bytes(), nil), http.StatusBadRequest, employee.CodeImportParametersRequired)
 
+	if n := h.batchCount(); n != 0 {
+		t.Fatalf("%d batches after the refusals, want 0", n)
+	}
+}
+
+// rawUpload sends a multipart body built from parts: a part with a filename is a file, the others are text fields.
+func (h *httpEnv) rawUpload(token string, parts []rawPart) *httptest.ResponseRecorder {
+	h.t.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	for _, p := range parts {
+		header := textproto.MIMEHeader{}
+		disposition := fmt.Sprintf(`form-data; name=%q`, p.name)
+		if p.file {
+			disposition += `; filename="karyawan.csv"`
+			header.Set("Content-Type", "text/csv")
+		}
+		header.Set("Content-Disposition", disposition)
+		part, err := w.CreatePart(header)
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		_, _ = part.Write(p.data)
+	}
+	if err := w.Close(); err != nil {
+		h.t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, importBase+"/batches", &body)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	h.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+type rawPart struct {
+	name string
+	data []byte
+	file bool
+}
+
+// AC138, AB41, BR60: a repeated declared field, a second file, and a declared field that holds a file answer 400
+// IMPORT_FILE_INVALID from the platform upload reader. No batch exists. The spec bounds `company_code` to 20 and
+// `work_arrangement` to 100 characters, so the validator refuses a long value first (422); the 2,048-byte field limit of
+// the platform is tested in `csvimport` upload_test.go.
+//
+// A third field `role` is not in the spec schema `RequestEmployeeImportUpload`, so the request validator of the chain
+// (kin-openapi multipart decoder) refuses it first with 422 VALIDATION_ERROR ("part role: undefined"), before the
+// handler runs. The request is still refused and no batch exists. The 400 IMPORT_FILE_INVALID of the platform for an
+// undeclared field (`csvimport` upload_test.go) is the second line of defense. See the T9 report: README AC138 and AB41
+// say 400 for the route; the contract lock (T4) is closed, so the decision belongs to ARC.
+func TestImportUploadRefusesUndeclaredAndRepeatedFieldsHTTP(t *testing.T) {
+	h := newHTTPEnv(t)
+	token := h.importUploader(rbac.EmployeeImport)
+	file := rawPart{name: "file", data: h.fileOfRows(), file: true}
+
+	rec := h.rawUpload(token, []rawPart{file, {name: "role", data: []byte("admin")}})
+	wantError(t, rec, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	// The same validator refuses a request without the file part: `file` is required in the schema.
+	rec = h.rawUpload(token, []rawPart{{name: "company_code", data: []byte("MDL")}})
+	wantError(t, rec, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+
+	for name, parts := range map[string][]rawPart{
+		"a repeated company_code":   {file, {name: "company_code", data: []byte("MDL")}, {name: "company_code", data: []byte("MDL")}},
+		"a second file":             {file, file},
+		"a field that holds a file": {file, {name: "company_code", data: []byte("MDL"), file: true}},
+		"the file field not a file": {{name: "file", data: h.fileOfRows()}},
+	} {
+		rec := h.rawUpload(token, parts)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), employee.CodeImportFileInvalid) {
+			t.Fatalf("%s: status %d body %s, want 400 %s", name, rec.Code, rec.Body.String(), employee.CodeImportFileInvalid)
+		}
+	}
+	if n := h.batchCount(); n != 0 {
+		t.Fatalf("%d batches after the refusals, want 0", n)
+	}
+
+	// The two declared fields with a HRIS file are accepted and ignored: the file is not Talenta.
+	rec = h.rawUpload(token, []rawPart{file, {name: "company_code", data: []byte("MDL")}, {name: "work_arrangement", data: []byte("FULL_WFO")}})
+	wantStatus(t, rec, http.StatusCreated)
+}
+
+// AC140, AC138, BR61, BR60: the four file codes keep their status codes through the route, with the platform body
+// (a fixed English message, `details.detail`, `details.line`), and no batch exists. The columns and cell limits answer 413.
+func TestImportUploadFileCodesHTTP(t *testing.T) {
+	h := newHTTPEnv(t)
+	token := h.importUploader(rbac.EmployeeImport)
+
+	manyColumns := csvOf(strings.Repeat("a,", 100)+"a", strings.Repeat("x,", 100)+"x")
+	wantError(t, h.upload(token, manyColumns, nil), http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
+
+	cells := strings.Split(dataLine(1), ",")
+	cells[slices.Index(employee.ImportHeader(), "address_id_card")] = strings.Repeat("a", 4097)
+	wantError(t, h.upload(token, csvOf(headerLine(), strings.Join(cells, ",")), nil), http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
+
+	talenta := employee.TalentaHeaders()
+	talentaRow := make([]string, len(talenta))
+	talentaRow[slices.Index(talenta, "NPWP")] = strings.Repeat("9", 4097)
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	_ = w.Write(talenta)
+	_ = w.Write(talentaRow)
+	w.Flush()
+	wantError(t, h.upload(token, buf.Bytes(), map[string]string{"company_code": "MDL", "work_arrangement": "FULL_WFO"}),
+		http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
+
+	rec := h.upload(token, csvOf("password", "x"), nil)
+	wantError(t, rec, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
+	if strings.Contains(rec.Body.String(), "Header tidak valid") {
+		t.Fatalf("body %s still holds the old Indonesian server message", rec.Body.String())
+	}
 	if n := h.batchCount(); n != 0 {
 		t.Fatalf("%d batches after the refusals, want 0", n)
 	}
@@ -304,8 +426,10 @@ func TestImportUploadAndReadHTTP(t *testing.T) {
 	wantStatus(t, rec, http.StatusOK)
 	var rows contract.ResponseEmployeeImportRowList
 	strictData(t, rec, &rows)
-	if rows.Total != 1 || len(rows.Items) != 1 || rows.Items[0].RowNumber != 2 || rows.Query["state"] != "error" {
-		t.Fatalf("rows = %+v, want row 2 only", rows)
+	// BR68 (row changed): the second data row is source line 3, and its issue item carries the same number (AC145).
+	if rows.Total != 1 || len(rows.Items) != 1 || rows.Items[0].RowNumber != 3 || rows.Query["state"] != "error" ||
+		len(rows.Items[0].Issues) == 0 || rows.Items[0].Issues[0].RowNumber != 3 {
+		t.Fatalf("rows = %+v, want line 3 only", rows)
 	}
 	wantError(t, h.get(importBase+"/batches/"+batch.Id+"/rows?state=nope", token), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 	wantError(t, h.get(importBase+"/batches?take=0", token), http.StatusUnprocessableEntity, "VALIDATION_ERROR")

@@ -132,7 +132,7 @@ func TestAC98_AFailedPublishLeavesNoPositionAndNoJabatan(t *testing.T) {
 	e := newEnv(t)
 	e.seedCreatingUploader()
 	b := e.approvedBatch(fixtureRow{newPosition: "Posisi Gagal"}, fixtureRow{}, fixtureRow{})
-	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 3`, b.id)
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET location_id = 'gone' WHERE batch_id = $1 AND row_number = 4`, b.id) // the 3rd data row, source line 4 (BR68)
 	roles := queryInt(t, e.pool, `SELECT count(*)::int FROM roles`)
 	before := e.rows()
 
@@ -165,8 +165,8 @@ func TestAC97_AnUploaderWhoLostAKeyFailsTheBatchWithJabatanCreateForbidden(t *te
 
 			wantCancel(t, e.runPublish(e.publishWorker(), b.id, 1))
 
-			if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "JABATAN_CREATE_FORBIDDEN" || got.failedRow != 2 {
-				t.Fatalf("batch = %+v, want FAILED, JABATAN_CREATE_FORBIDDEN, row 2", got)
+			if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "JABATAN_CREATE_FORBIDDEN" || got.failedRow != 3 {
+				t.Fatalf("batch = %+v, want FAILED, JABATAN_CREATE_FORBIDDEN, line 3", got)
 			}
 			if n := e.countPositions("Posisi Terlarang"); n != 0 {
 				t.Fatalf("%d positions created, want 0", n)
@@ -185,8 +185,8 @@ func TestAC97_ADivisionThatIsHiddenAfterTheApproveFailsTheBatchWithRowInvalid(t 
 
 	wantCancel(t, e.runPublish(e.publishWorker(), b.id, 1))
 
-	if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "ROW_INVALID" || got.failedRow != 1 {
-		t.Fatalf("batch = %+v, want FAILED, ROW_INVALID, row 1", got)
+	if got := e.batchState(b.id); got.status != "FAILED" || got.failedCode != "ROW_INVALID" || got.failedRow != 2 {
+		t.Fatalf("batch = %+v, want FAILED, ROW_INVALID, line 2", got)
 	}
 	if n := e.countPositions("Posisi Divisi Hilang"); n != 0 {
 		t.Fatalf("%d positions created, want 0", n)
