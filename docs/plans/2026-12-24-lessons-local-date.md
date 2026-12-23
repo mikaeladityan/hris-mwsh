@@ -48,6 +48,14 @@ its hand-off.
 
 ## Record
 
-PENDING (bug report, `bug-fix` §8)
+Bug: `lessons.ts new` without `--date` stamps the UTC date; in WIB before 07:00 that is one day early (L601 got 2026-12-23 on 2026-12-24).
+Root cause: `today()` returned `new Date().toISOString().slice(0, 10)`, and `toISOString` formats in UTC — evidence: `.agents/skills/lessons-learned/scripts/lessons.ts:65-67` at `dcc8c1a3`; the RED test below.
+Fix: `today()` builds `YYYY-MM-DD` from the local `getFullYear`, `getMonth`, and `getDate` (`3f54280c`).
+Test: `createLesson without a date stamps the local date, not the UTC date` (`lessons.test.ts`; `TZ=Asia/Jakarta`, system time `2026-12-23T17:49:00Z`) — failed before (`Expected to contain: "Date: 2026-12-24 ·"`, received `Date: 2026-12-23`), passes after.
+Verification: `lessons.test.ts` 30 pass, 0 fail; `bun run test:scripts` 368 pass, 0 fail (after `bun install`; before it, 1 unrelated failure: `vitest` was not installed in this checkout, the same on the baseline); `lessons.ts check` exit 0. The full gate follows in `branch-finish` §2.
+Security: none — checked: the diff touches only a local docs tool and its test; no production source under `apps/`, no input from a network, no file path built from user input beyond the existing slug check (`lessons.ts:122`). No evidence file needed (`check:security` scope).
+Review: PENDING (CODE, codex gpt-6.1-sol high)
+Related risks: `renderEntry` and `createLesson` share `today()`; the test covers both outputs. A lesson created exactly at local midnight takes the new day, as intended.
+Lessons: PENDING
 
 QA report: n/a — tooling script, no endpoint, screen, or form
