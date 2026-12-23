@@ -3,18 +3,17 @@
 Branch: `feature/employee-screens`. Reviewed diff: the commits of T35 (`82819459`), T36 (`1a9c6e0b`), T37 (`0a254d55`), T38 (`fb66f084`), T45 (`9aba1f45`), and T40 (`feb5165d`).
 Reviewer: claude:sonnet (the fe worker that built the track; self-review, flow §7).
 
-Scope: apps/web/src/features/me/announcement, apps/web/src/features/privacy-notice/components/employee-notice-*.tsx, apps/web/src/app/(employee)/me/announcements, apps/web/src/app/(employee)/me/privacy-notice.tsx, apps/web/src/app/(employee)/route.tsx, apps/web/src/components/employee-shell, apps/web/src/features/me/components/account-hub.tsx, apps/web/src/features/schedule/components/my-schedule-page.tsx (one mount), apps/web/src/test/me/announcement, apps/web/src/test/privacy-notice
+Scope: apps/web/src/features/me/announcement, apps/web/src/features/privacy-notice/components/employee-notice-*.tsx, apps/web/src/app/(employee)/me/announcements, apps/web/src/app/(employee)/me/privacy-notice.tsx, apps/web/src/app/(employee)/route.tsx, apps/web/src/components/employee-shell, apps/web/src/features/me/components/account-hub.tsx, apps/web/src/features/schedule/components/my-schedule-page.tsx (one mount), apps/web/src/test/me/announcement, apps/web/src/test/privacy-notice, apps/api/internal/platform/privacynotice/status.go, apps/api/internal/modules/me/privacy_notice.go
 
-Skill: frontend-security-review
+Skill: frontend-security-review, backend-security-review (for the one backend change below)
 
-Findings: 0 blocking findings. 3 nits: 2 accepted, 1 resolved (list below). The small additive BE change (`grace_ends_on`, one nullable date in the response of an existing self-service route; no new route, no new input) is in the commit `2797e983`; its test run is in the final report.
+Findings: 0 blocking findings. 3 nits: 2 accepted, 1 resolved (list below). The small additive BE change (`grace_ends_on`, one nullable date in the response of an existing self-service route; no new route, no new input) is in the commit `2797e983`. Backend review of it: the route keeps its chain (Authenticate, RequireActive, self-service with no key, S01 and S05); the reader computes the date from stored rows and the Settings value only; the date belongs to the own employee and holds no other person's data; no SQL, no input, and no log line changed.
 
-Remediation: none needed.
+Remediation: none needed. A review pass over the web slices (`84700d6b`, `f4e1fcbe`) fixed the feed reset after an acknowledgement and tied the grace alert to its date.
 
-Re-review: not run. No finding needed a fix.
+Re-review: the web gate, the whole `test:ui`, the whole API suite, and the API gate are green on the final commit.
 
-Status: CI
-Scan: CI
+Status: PASS
 
 ## Entry points reviewed: 8
 
