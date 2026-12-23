@@ -233,6 +233,9 @@ type ImportArgs struct {
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
+	// TargetEmail is the email of the account that an act-as session acts as. It is empty outside act-as, and in a job
+	// that an older version queued. ActorEmail is then the real actor and the end line gets the act-as prefix (S10).
+	TargetEmail string `json:"target_email,omitempty"`
 }
 
 // Kind is the job kind name (platform/jobs).
@@ -267,7 +270,7 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID string) (con
 		if err != nil {
 			return importrun.EnqueueError(err)
 		}
-		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmailOf(user)}
+		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmailOf(user), TargetEmail: targetEmailOf(user)}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}
@@ -283,6 +286,14 @@ func actorEmailOf(user auth.User) string {
 		return user.Act.Email
 	}
 	return user.Email
+}
+
+// targetEmailOf is the email of the account that an act-as session acts as, or "" outside act-as.
+func targetEmailOf(user auth.User) string {
+	if user.Act != nil {
+		return user.Email
+	}
+	return ""
 }
 
 // ImportStatus reads the progress and the result for the uploader (settings BR54). Another account, an unknown id,
@@ -372,7 +383,11 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			return writePositionChunk(ctx, q, rows, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {
-			actor := auth.WithUser(ctx, auth.User{ID: args.ActorID, Email: args.ActorEmail})
+			user := auth.User{ID: args.ActorID, Email: args.ActorEmail}
+			if args.TargetEmail != "" {
+				user = auth.User{ID: args.ActorID, Email: args.TargetEmail, Act: &auth.Actor{Email: args.ActorEmail}}
+			}
+			actor := auth.WithUser(ctx, user)
 			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, dilewati %d, gagal %d, ditolak %d",
 				def.Name, res.Created, res.Skipped, res.Failed, res.Rejected))
 		},

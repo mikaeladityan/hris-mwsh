@@ -3,6 +3,7 @@ package rbac_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -149,6 +150,33 @@ func issueOf(p contract.ResponseRbacImportPreview, row int, column string) *cont
 }
 
 const divHeader = "name,parent_path\r\n"
+
+// S02, S10: an import that an act-as session starts logs its end for the real actor, with the act-as prefix of the
+// account that was acted as, as the line of the start does.
+func TestDivisionImportLogsTheEndOfAnActAsRunWithTheTargetPrefix(t *testing.T) {
+	f := newImportFixture(t)
+	pv := f.mustPreview("divisions", divHeader+"Operasi,\r\n")
+	actAs := auth.WithUser(context.Background(), auth.User{
+		ID: f.superID, Email: "superadmin@test.local", Act: &auth.Actor{ID: "real-actor", Email: "boss@test.local"},
+	})
+	if _, err := f.svc.ExecuteImport(actAs, "divisions", pv.ImportId); err != nil {
+		t.Fatal(err)
+	}
+	var args rbac.ImportArgs
+	if err := json.Unmarshal([]byte(queryString(t, f.pool, `SELECT args::text FROM river_job WHERE kind = 'rbac_structure_import'`)), &args); err != nil {
+		t.Fatal(err)
+	}
+	job := &river.Job[rbac.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+
+	if err := rbac.NewImportWorker(f.d).Work(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	got := queryString(t, f.pool, `SELECT email || '|' || description FROM logging_activities WHERE description LIKE '%selesai%'`)
+	if want := "boss@test.local|[act-as superadmin@test.local] Impor divisions selesai: dibuat 1, dilewati 0, gagal 0, ditolak 0"; got != want {
+		t.Fatalf("end line = %q, want %q", got, want)
+	}
+}
 
 // AC12 (BR9, BR12): a child row before its parent row in the file still works: the parent is written first.
 func TestDivisionImportCreatesTheParentBeforeTheChildWhateverTheFileOrder(t *testing.T) { // AC12
