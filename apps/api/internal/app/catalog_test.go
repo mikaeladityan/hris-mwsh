@@ -405,6 +405,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	want := []string{
 		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
 		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
+		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.import.credential_ttl_hours", "employee.import.expiry_days", "employee.import.max_new_positions",
 		"employee.import.max_rows",
@@ -436,9 +437,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	}
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
-	// and the source day type map of calendar BR23), six announcement values, and six employee-import values.
-	if got.SeededParameterVersions != 25 {
-		t.Fatalf("seeded parameter versions = %d, want 25 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, six import keys)", got.SeededParameterVersions)
+	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
+	// and six employee-import values.
+	if got.SeededParameterVersions != 28 {
+		t.Fatalf("seeded parameter versions = %d, want 28 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three calendar import caps, six employee import keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

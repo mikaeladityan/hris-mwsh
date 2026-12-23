@@ -574,27 +574,43 @@
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
-/api/app/calendar/source/csv:
-  post:
-    operationId: calendarUploadSourceCsv
+# ----- CSV import (delta 2026-12-23, docs/modules/calendar/api.md endpoints 19 to 28) -----
+# Every operation needs `calendar:manage`. A run of another account, another module, or another import type answers
+# 404 (BR47). The row issue is the platform `ImportRowIssue`. Error codes: IMPORT_FILE_INVALID, IMPORT_HEADER_INVALID,
+# IMPORT_FILE_TOO_LARGE, IMPORT_ROW_LIMIT, IMPORT_NO_VALID_ROWS, IMPORT_PREVIEW_EXPIRED, IMPORT_HAS_ERRORS.
+
+/api/app/calendar/import/source/template:
+  get:
+    operationId: calendarImportSourceTemplate
     tags: [calendar]
-    summary: Upload a holiday CSV
+    summary: Download the CSV template of the source import
     description: >-
-      Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422
-      with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the
-      same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests,
-      and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A
-      worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction
-      stores nothing and answers 500.
+      `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME`, a `#` marker row, and one `#` example row. The file name is
+      `template-sumber-hari-libur.csv`. No activity log line.
     x-permission: "calendar:manage"
-    requestBody:
-      required: true
-      content:
-        text/csv:
-          schema: { $ref: "../components/calendar.yaml#/RequestCalendarSourceCsv" }
     responses:
-      "201":
-        description: The run and its counts.
+      "200":
+        description: The template file.
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/source/config:
+  get:
+    operationId: calendarImportSourceConfig
+    tags: [calendar]
+    summary: Get the columns and the limits of the source import
+    description: The limits are fixed by BR30, not Settings parameters. The screen shows the rules from this answer.
+    x-permission: "calendar:manage"
+    responses:
+      "200":
+        description: The columns and the limits.
         content:
           application/json:
             schema:
@@ -603,13 +619,281 @@
                 - type: object
                   required: [data]
                   properties:
-                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceCsv" }
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceImportConfig" }
       "400": { $ref: "../components/responses.yaml#/BadRequest" }
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/source/preview:
+  post:
+    operationId: calendarImportSourcePreview
+    tags: [calendar]
+    summary: Upload a source CSV and preview it
+    description: >-
+      Multipart body with the part `file` and no other part. The preview runs in the request: the platform reader, the
+      checks of BR30, and the mapping of BR23 on every row. It stores a `previewed` run (kept 30 minutes). A bad file
+      answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or
+      `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate limited (S15).
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarSourceImportPreview" }
+    responses:
+      "201":
+        description: The preview with the counts, the issues, and the years.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/SourceImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/source/execute:
+  post:
+    operationId: calendarImportSourceExecute
+    tags: [calendar]
+    summary: Run a previewed source import
+    description: >-
+      One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`),
+      and the activity line is written. A preview with an error row answers 422 `IMPORT_HAS_ERRORS` (BR54). A preview
+      older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A worker run that is `QUEUED` or `RUNNING` answers
+      409 `SYNC_RUNNING`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another
+      account, another module, or another type answers 404. The route is rate limited (S15).
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarImportExecute" }
+    responses:
+      "202":
+        description: The queued run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
       "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/source/status/{import_id}:
+  get:
+    operationId: calendarImportSourceStatus
+    tags: [calendar]
+    summary: Get the status of a source import
+    description: >-
+      The platform `ImportRunStatus`. The `result` of a finished run is `SourceImportResult`. A `previewed` run
+      answers 404. Owner only. The status is kept 7 days.
+    x-permission: "calendar:manage"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The status.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportRunStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/entries/template:
+  get:
+    operationId: calendarImportEntriesTemplate
+    tags: [calendar]
+    summary: Download the CSV template of the entry import
+    description: >-
+      `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker
+      row, and one `#` example row. The file name is `template-hari-kalender.csv`. No activity line.
+    x-permission: "calendar:manage"
+    responses:
+      "200":
+        description: The template file.
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/entries/config:
+  get:
+    operationId: calendarImportEntriesConfig
+    tags: [calendar]
+    summary: Get the columns and the limits of the entry import
+    description: The limits are the Settings values `calendar.import.max_rows`, `max_items`, and `max_file_kib` at the call (BR45).
+    x-permission: "calendar:manage"
+    responses:
+      "200":
+        description: The columns and the limits.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarEntryImportConfig" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/entries/preview:
+  post:
+    operationId: calendarImportEntriesPreview
+    tags: [calendar]
+    summary: Upload an entry CSV and preview it
+    description: >-
+      Multipart body with the part `file` and the text part `reason` (1 to 500). The preview runs in the request under
+      the row cap. It stores a `previewed` run with the valid rows grouped by calendar (kept 30 minutes); error rows
+      are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413
+      `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate
+      limited (S15).
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarEntryImportPreview" }
+    responses:
+      "201":
+        description: The preview with the counts, the issues, and one group for each target calendar.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/EntryImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/entries/execute:
+  post:
+    operationId: calendarImportEntriesExecute
+    tags: [calendar]
+    summary: Run a previewed entry import
+    description: >-
+      One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`),
+      and the activity line is written. The job makes one change request for each calendar group, with the same
+      approval as a manual change (BR42). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview
+      older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute)
+      answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate
+      limited (S15).
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarImportExecute" }
+    responses:
+      "202":
+        description: The queued run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/import/entries/status/{import_id}:
+  get:
+    operationId: calendarImportEntriesStatus
+    tags: [calendar]
+    summary: Get the status of an entry import
+    description: >-
+      The platform `ImportRunStatus`. The `result` of a finished run is `EntryImportResult`. A `previewed` run answers
+      404. Owner only. The status is kept 7 days.
+    x-permission: "calendar:manage"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The status.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportRunStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
       "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }

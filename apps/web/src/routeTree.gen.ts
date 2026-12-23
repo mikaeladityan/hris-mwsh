@@ -18,7 +18,6 @@ import { Route as applicationAnnouncementIndexRouteImport } from './app/(applica
 import { Route as applicationAnnouncementNewRouteImport } from './app/(application)/announcement/new'
 import { Route as applicationCalendarIndexRouteImport } from './app/(application)/calendar/index'
 import { Route as applicationCalendarIdRouteImport } from './app/(application)/calendar/$id'
-import { Route as applicationCalendarSourceRouteImport } from './app/(application)/calendar/source'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
@@ -30,8 +29,11 @@ import { Route as applicationPrivacyNoticeNewRouteImport } from './app/(applicat
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
-import { Route as ApiCalendarSourceCsvRouteImport } from './app/api/calendar/source-csv'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
+import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
+import { Route as ApiFilesCalendarSourceImportRouteImport } from './app/api/files/calendar-source-import'
+import { Route as ApiFilesCalendarSourceTemplateRouteImport } from './app/api/files/calendar-source-template'
 import { Route as ApiFilesEmployeeImportRouteImport } from './app/api/files/employee-import'
 import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api/files/employee-import-credentials'
 import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
@@ -40,7 +42,10 @@ import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(appli
 import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
 import { Route as applicationCalendarChangesIdRouteImport } from './app/(application)/calendar/changes/$id'
+import { Route as applicationCalendarChangesImportRouteImport } from './app/(application)/calendar/changes/import'
 import { Route as applicationCalendarChangesNewRouteImport } from './app/(application)/calendar/changes/new'
+import { Route as applicationCalendarSourceIndexRouteImport } from './app/(application)/calendar/source/index'
+import { Route as applicationCalendarSourceImportRouteImport } from './app/(application)/calendar/source/import'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
@@ -110,12 +115,6 @@ const applicationCalendarIdRoute = applicationCalendarIdRouteImport.update({
   path: '/calendar/$id',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const applicationCalendarSourceRoute =
-  applicationCalendarSourceRouteImport.update({
-    id: '/calendar/source',
-    path: '/calendar/source',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationEmployeeIndexRoute =
   applicationEmployeeIndexRouteImport.update({
     id: '/employee/',
@@ -179,16 +178,34 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const ApiCalendarSourceCsvRoute = ApiCalendarSourceCsvRouteImport.update({
-  id: '/api/calendar/source-csv',
-  path: '/api/calendar/source-csv',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
   path: '/api/files/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesCalendarImportRoute = ApiFilesCalendarImportRouteImport.update({
+  id: '/api/files/calendar-import',
+  path: '/api/files/calendar-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesCalendarImportTemplateRoute =
+  ApiFilesCalendarImportTemplateRouteImport.update({
+    id: '/api/files/calendar-import-template',
+    path: '/api/files/calendar-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesCalendarSourceImportRoute =
+  ApiFilesCalendarSourceImportRouteImport.update({
+    id: '/api/files/calendar-source-import',
+    path: '/api/files/calendar-source-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesCalendarSourceTemplateRoute =
+  ApiFilesCalendarSourceTemplateRouteImport.update({
+    id: '/api/files/calendar-source-template',
+    path: '/api/files/calendar-source-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesEmployeeImportRoute = ApiFilesEmployeeImportRouteImport.update({
   id: '/api/files/employee-import',
   path: '/api/files/employee-import',
@@ -235,10 +252,28 @@ const applicationCalendarChangesIdRoute =
     path: '/calendar/changes/$id',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationCalendarChangesImportRoute =
+  applicationCalendarChangesImportRouteImport.update({
+    id: '/calendar/changes/import',
+    path: '/calendar/changes/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationCalendarChangesNewRoute =
   applicationCalendarChangesNewRouteImport.update({
     id: '/calendar/changes/new',
     path: '/calendar/changes/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCalendarSourceIndexRoute =
+  applicationCalendarSourceIndexRouteImport.update({
+    id: '/calendar/source/',
+    path: '/calendar/source/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCalendarSourceImportRoute =
+  applicationCalendarSourceImportRouteImport.update({
+    id: '/calendar/source/import',
+    path: '/calendar/source/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationEmployeeIdIndexRoute =
@@ -364,14 +399,16 @@ export interface FileRoutesByFullPath {
   '/': typeof applicationIndexRoute
   '/announcement/new': typeof applicationAnnouncementNewRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
-  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
@@ -387,11 +424,14 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
+  '/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
@@ -415,14 +455,16 @@ export interface FileRoutesByTo {
   '/': typeof applicationIndexRoute
   '/announcement/new': typeof applicationAnnouncementNewRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
-  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
@@ -438,11 +480,14 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
+  '/calendar/source': typeof applicationCalendarSourceIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
@@ -469,14 +514,16 @@ export interface FileRoutesById {
   '/(application)/': typeof applicationIndexRoute
   '/(application)/announcement/new': typeof applicationAnnouncementNewRoute
   '/(application)/calendar/$id': typeof applicationCalendarIdRoute
-  '/(application)/calendar/source': typeof applicationCalendarSourceRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/(application)/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
   '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
   '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
@@ -492,11 +539,14 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/(application)/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
+  '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
@@ -523,14 +573,16 @@ export interface FileRouteTypes {
     | '/'
     | '/announcement/new'
     | '/calendar/$id'
-    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
@@ -546,11 +598,14 @@ export interface FileRouteTypes {
     | '/user/'
     | '/announcement/$id/edit'
     | '/calendar/changes/$id'
+    | '/calendar/changes/import'
     | '/calendar/changes/new'
+    | '/calendar/source/import'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/announcement/$id/'
     | '/calendar/changes/'
+    | '/calendar/source/'
     | '/employee/$id/'
     | '/employee/import/'
     | '/me/address/'
@@ -574,14 +629,16 @@ export interface FileRouteTypes {
     | '/'
     | '/announcement/new'
     | '/calendar/$id'
-    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
@@ -597,11 +654,14 @@ export interface FileRouteTypes {
     | '/user'
     | '/announcement/$id/edit'
     | '/calendar/changes/$id'
+    | '/calendar/changes/import'
     | '/calendar/changes/new'
+    | '/calendar/source/import'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/announcement/$id'
     | '/calendar/changes'
+    | '/calendar/source'
     | '/employee/$id'
     | '/employee/import'
     | '/me/address'
@@ -627,14 +687,16 @@ export interface FileRouteTypes {
     | '/(application)/'
     | '/(application)/announcement/new'
     | '/(application)/calendar/$id'
-    | '/(application)/calendar/source'
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
     | '/(application)/privacy-notice/$id'
     | '/(application)/privacy-notice/new'
-    | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
     | '/api/files/employee-import'
     | '/api/files/employee-import-credentials'
     | '/api/files/employee-import-template'
@@ -650,11 +712,14 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/announcement/$id/edit'
     | '/(application)/calendar/changes/$id'
+    | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
+    | '/(application)/calendar/source/import'
     | '/(application)/organization/contracts/expiring'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/announcement/$id/'
     | '/(application)/calendar/changes/'
+    | '/(application)/calendar/source/'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
     | '/(application)/me/address/'
@@ -677,8 +742,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
-  ApiCalendarSourceCsvRoute: typeof ApiCalendarSourceCsvRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesCalendarImportRoute: typeof ApiFilesCalendarImportRoute
+  ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
+  ApiFilesCalendarSourceImportRoute: typeof ApiFilesCalendarSourceImportRoute
+  ApiFilesCalendarSourceTemplateRoute: typeof ApiFilesCalendarSourceTemplateRoute
   ApiFilesEmployeeImportRoute: typeof ApiFilesEmployeeImportRoute
   ApiFilesEmployeeImportCredentialsRoute: typeof ApiFilesEmployeeImportCredentialsRoute
   ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
@@ -748,13 +816,6 @@ declare module '@tanstack/react-router' {
       path: '/calendar/$id'
       fullPath: '/calendar/$id'
       preLoaderRoute: typeof applicationCalendarIdRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/calendar/source': {
-      id: '/(application)/calendar/source'
-      path: '/calendar/source'
-      fullPath: '/calendar/source'
-      preLoaderRoute: typeof applicationCalendarSourceRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/': {
@@ -834,18 +895,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/api/calendar/source-csv': {
-      id: '/api/calendar/source-csv'
-      path: '/api/calendar/source-csv'
-      fullPath: '/api/calendar/source-csv'
-      preLoaderRoute: typeof ApiCalendarSourceCsvRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/files/avatar': {
       id: '/api/files/avatar'
       path: '/api/files/avatar'
       fullPath: '/api/files/avatar'
       preLoaderRoute: typeof ApiFilesAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-import': {
+      id: '/api/files/calendar-import'
+      path: '/api/files/calendar-import'
+      fullPath: '/api/files/calendar-import'
+      preLoaderRoute: typeof ApiFilesCalendarImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-import-template': {
+      id: '/api/files/calendar-import-template'
+      path: '/api/files/calendar-import-template'
+      fullPath: '/api/files/calendar-import-template'
+      preLoaderRoute: typeof ApiFilesCalendarImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-source-import': {
+      id: '/api/files/calendar-source-import'
+      path: '/api/files/calendar-source-import'
+      fullPath: '/api/files/calendar-source-import'
+      preLoaderRoute: typeof ApiFilesCalendarSourceImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-source-template': {
+      id: '/api/files/calendar-source-template'
+      path: '/api/files/calendar-source-template'
+      fullPath: '/api/files/calendar-source-template'
+      preLoaderRoute: typeof ApiFilesCalendarSourceTemplateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/employee-import': {
@@ -904,11 +986,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationCalendarChangesIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/calendar/changes/import': {
+      id: '/(application)/calendar/changes/import'
+      path: '/calendar/changes/import'
+      fullPath: '/calendar/changes/import'
+      preLoaderRoute: typeof applicationCalendarChangesImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/calendar/changes/new': {
       id: '/(application)/calendar/changes/new'
       path: '/calendar/changes/new'
       fullPath: '/calendar/changes/new'
       preLoaderRoute: typeof applicationCalendarChangesNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/source/': {
+      id: '/(application)/calendar/source/'
+      path: '/calendar/source'
+      fullPath: '/calendar/source/'
+      preLoaderRoute: typeof applicationCalendarSourceIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/source/import': {
+      id: '/(application)/calendar/source/import'
+      path: '/calendar/source/import'
+      fullPath: '/calendar/source/import'
+      preLoaderRoute: typeof applicationCalendarSourceImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/$id/': {
@@ -1099,7 +1202,6 @@ interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
   applicationAnnouncementNewRoute: typeof applicationAnnouncementNewRoute
   applicationCalendarIdRoute: typeof applicationCalendarIdRoute
-  applicationCalendarSourceRoute: typeof applicationCalendarSourceRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
@@ -1115,10 +1217,13 @@ interface applicationRouteRouteChildren {
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationAnnouncementIdEditRoute: typeof applicationAnnouncementIdEditRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
+  applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
+  applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
   applicationAnnouncementIdIndexRoute: typeof applicationAnnouncementIdIndexRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
+  applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
@@ -1134,7 +1239,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
   applicationAnnouncementNewRoute: applicationAnnouncementNewRoute,
   applicationCalendarIdRoute: applicationCalendarIdRoute,
-  applicationCalendarSourceRoute: applicationCalendarSourceRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
@@ -1151,11 +1255,14 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationAnnouncementIdEditRoute: applicationAnnouncementIdEditRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,
+  applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
+  applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
   applicationAnnouncementIdIndexRoute: applicationAnnouncementIdIndexRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
+  applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
@@ -1174,8 +1281,11 @@ const applicationRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
-  ApiCalendarSourceCsvRoute: ApiCalendarSourceCsvRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesCalendarImportRoute: ApiFilesCalendarImportRoute,
+  ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,
+  ApiFilesCalendarSourceImportRoute: ApiFilesCalendarSourceImportRoute,
+  ApiFilesCalendarSourceTemplateRoute: ApiFilesCalendarSourceTemplateRoute,
   ApiFilesEmployeeImportRoute: ApiFilesEmployeeImportRoute,
   ApiFilesEmployeeImportCredentialsRoute:
     ApiFilesEmployeeImportCredentialsRoute,

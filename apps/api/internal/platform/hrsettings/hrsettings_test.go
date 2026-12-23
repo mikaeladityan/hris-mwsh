@@ -26,10 +26,13 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "hrsettings"))
 }
 
-// The seventeen keys and their first values: the six of plan N8 (start bundle of 2026-12-22), the five of the
+// The twenty keys and their first values: the six of plan N8 (start bundle of 2026-12-22), the five of the
 // calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21),
 // and the six of the employee-import plan (T8 rework, r2 of 2026-12-23).
 var wantSeeds = map[string]string{
+	"calendar.import.max_rows":                    `500`,
+	"calendar.import.max_items":                   `100`,
+	"calendar.import.max_file_kib":                `256`,
 	"employee.import.max_rows":                    `1000`,
 	"employee.import.expiry_days":                 `7`,
 	"employee.import.max_new_positions":           `20`,
@@ -60,9 +63,9 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// BR19, BR25: the catalog holds exactly the seventeen keys, each with its seed, a global scope, and no approval flow.
+// BR19, BR25: the catalog holds exactly the twenty keys, each with its seed, a global scope, and no approval flow.
 // The key of r1, employee.import.retention_days, is gone (BR36 r2: no retention window).
-func TestRegisterCatalogHoldsTheSeventeenKeysWithTheirSeeds(t *testing.T) {
+func TestRegisterCatalogHoldsTheTwentyKeysWithTheirSeeds(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
@@ -249,6 +252,64 @@ func accepts(t *testing.T, p settings.Parameter, value string) bool {
 		t.Fatal(err)
 	}
 	return compiled.Validate(instance) == nil
+}
+
+// C-BR45, C-AC77 (Settings part): the three import caps are global integers owned by the calendar module with
+// their range, and a value out of range is refused.
+func TestTheCalendarImportCapsHaveTheirRange(t *testing.T) {
+	for _, c := range []struct {
+		key      string
+		unit     string
+		limits   string
+		accept   []string
+		refuse   []string
+		firstVal string
+	}{
+		{"calendar.import.max_rows", "rows", `{"min":1,"max":2000}`, []string{`1`, `500`, `2000`}, []string{`0`, `2001`, `-1`, `"500"`, `1.5`}, `500`},
+		{"calendar.import.max_items", "items", `{"min":1,"max":100}`, []string{`1`, `100`}, []string{`0`, `101`, `-1`, `"100"`}, `100`},
+		{"calendar.import.max_file_kib", "KiB", `{"min":16,"max":2048}`, []string{`16`, `256`, `2048`}, []string{`15`, `2049`, `0`, `"256"`}, `256`},
+	} {
+		p := parameter(t, c.key)
+		if p.OwnerModule != "calendar" || p.ValueType != settings.ValueInteger || p.Unit != c.unit || compact(string(p.Limits)) != c.limits {
+			t.Fatalf("%s: owner %q type %q unit %q limits %s", c.key, p.OwnerModule, p.ValueType, p.Unit, p.Limits)
+		}
+		if compact(string(p.FirstValue)) != c.firstVal {
+			t.Fatalf("%s first value = %s, want %s", c.key, p.FirstValue, c.firstVal)
+		}
+		for _, v := range c.accept {
+			if !accepts(t, p, v) {
+				t.Errorf("%s refuses %s, want accepted", c.key, v)
+			}
+		}
+		for _, v := range c.refuse {
+			if accepts(t, p, v) {
+				t.Errorf("%s accepts %s, want refused", c.key, v)
+			}
+		}
+	}
+}
+
+// C-BR45: the sync of the production catalog seeds the three import caps, so a reader returns the seed.
+func TestTheCalendarImportCapsAreSeeded(t *testing.T) {
+	pool := dbtest.Pool(t)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), pool, reg, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"calendar.import.max_rows":     "500",
+		"calendar.import.max_items":    "100",
+		"calendar.import.max_file_kib": "256",
+	} {
+		var value string
+		if err := pool.QueryRow(context.Background(),
+			`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global'`, key).Scan(&value); err != nil || value != want {
+			t.Fatalf("%s value = %q, err = %v; want %s", key, value, err, want)
+		}
+	}
 }
 
 // C-BR29, P-BR11, P-BR21: type, unit, range, owner, and the schema limits of the four new keys.

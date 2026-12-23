@@ -1,5 +1,5 @@
 // Server functions of the Calendar feature (ADR 0033 §1, §5). Endpoints 1 to 17 of `docs/modules/calendar/api.md`.
-// Endpoint 18 (`POST /source/csv`, `text/csv`) is not here: the BFF wrapper sends JSON only (see the T32 report).
+// The CSV imports (endpoints 19 to 28) have their own server functions: `source-import.functions.ts` and `entry-import.functions.ts`.
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
 import { bffCall } from "@/lib/session-context.server";
