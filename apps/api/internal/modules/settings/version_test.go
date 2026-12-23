@@ -824,7 +824,7 @@ func TestTheCatalogListShowsTypeLimitsAndLevels(t *testing.T) { // AC1 (API part
 	e.rate()
 	reader := e.staff(rbac.SettingsRead)
 
-	rec := e.do(http.MethodGet, "/api/app/settings/parameters?search=max_items", reader.Token, nil)
+	rec := e.do(http.MethodGet, "/api/app/settings/parameters?search=test.max_items", reader.Token, nil)
 	wantStatus(t, rec, http.StatusOK)
 	var list contract.ResponseSettingsParameterList
 	strictData(t, rec, &list)

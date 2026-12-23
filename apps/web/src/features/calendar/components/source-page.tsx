@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { MoreHorizontal } from "lucide-react";
 import { Can } from "@/components/auth/can";
@@ -32,7 +33,6 @@ import {
     SOURCE_TRIGGER_LABELS,
 } from "../calendar.labels";
 import { useActionSourceRun, useCalendarSourceTableState, useSourceDays, useSourceRuns, useSourceStatus } from "../use.calendar";
-import { CsvPanel } from "./csv-panel";
 
 const EMPTY = "—";
 const YEAR_SPAN = 2;
@@ -195,7 +195,7 @@ export function SourcePage() {
     const state = useCalendarSourceTableState();
     const status = useSourceStatus();
     const { start } = useActionSourceRun();
-    const [csvOpen, setCsvOpen] = useState(false);
+    const navigate = useNavigate();
     const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
     if (status.isError) return <TableLoadError object="status sumber" onRetry={() => void status.refetch()} />;
@@ -225,7 +225,7 @@ export function SourcePage() {
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-52">
-                                    <DropdownMenuItem onSelect={() => setCsvOpen(true)}>Unggah CSV SKB</DropdownMenuItem>
+                                    <DropdownMenuItem onSelect={() => void navigate({ to: "/calendar/source/import" })}>Unggah CSV SKB</DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
                             <Button type="button" disabled={!canSync || start.isPending} onClick={() => void onSync()}>
@@ -292,10 +292,6 @@ export function SourcePage() {
                     </CardContent>
                 </Card>
             </Tabs>
-
-            <Can perm={PERMISSIONS.calendar.manage}>
-                <CsvPanel open={csvOpen} onClose={() => setCsvOpen(false)} />
-            </Can>
         </div>
     );
 }
