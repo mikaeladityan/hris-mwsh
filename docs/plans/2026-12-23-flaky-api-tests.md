@@ -19,19 +19,20 @@ The index is not missing: the production plan is an index scan when the table is
 Fix: 16 other announcements instead of 4 (340,000 rows). A sequential scan now costs more than a bitmap heap scan. The same probe passes (`explain_novac16.txt`).
 The check still fails on any `Seq Scan on announcement_recipients`.
 
-Bug 2. Symptom: `panic: test timed out after 10m0s` for the `employee` package in a whole-suite run (622.8s local, once on CI).
+Bug 2. Symptom: a whole-suite run on 2026-12-23 (local) ended with `FAIL` of the `employee` package at 622.8s and `panic: test timed out after 10m0s`. It also happened once on CI.
 Measure alone: `go test -race -count=1 -json` takes 116.7s for 277 tests. The slowest test takes 5.05s (`TestImportPublishMeasure`).
 Evidence: `/tmp/next/flaky/employee.json`. About 0.42s per test goes to `newEnv` (`TRUNCATE ... CASCADE` and reseed in `helpers_test.go:131`).
 Cause: the package is heavy by design (no single slow test). In a whole-suite run the packages share one Postgres, and the package runs about 5 times slower, which passes the default 10 minutes.
 Fix: an explicit `-timeout 30m` in `apps/api/package.json` "test" and in `.github/workflows/sop-gate.yml` (same value). `t.Parallel` is not allowed: the tests share one clone database.
+The package alone takes 117s. A limit of 30m gives 15 times headroom, so the explicit timeout is enough and a package run plus a whole-suite run verifies it.
 A smaller `newEnv` is a possible later refactor, not part of this bug fix.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | BE | test | `apps/api/internal/modules/announcement/explain_test.go` | `backend-testing` | `go test -race -count=1 ./internal/modules/announcement/` (fails first with ANALYZE only) | – |
-| T2 | be | BE | ci | `apps/api/package.json`, `.github/workflows/sop-gate.yml` | `backend-testing` | `go test -race -count=1 ./internal/modules/employee/` | – |
+| T1 | be | BE | test | `apps/api/internal/modules/announcement/explain_test.go` | `backend-testing` | RED: with `otherAnnouncements = 4` and `ANALYZE` only (no `VACUUM`), `go test -race -count=1 -run TestExplainRecipientListPlans ./internal/modules/announcement/` fails (seq scan, and no index scan node). GREEN: the fixed test passes (`go test -race -count=1 ./internal/modules/announcement/`) | – |
+| T2 | be | BE | ci | `apps/api/package.json`, `.github/workflows/sop-gate.yml` | `backend-testing` | The `test` script text of `apps/api/package.json` and the CI `go test` line both contain `-timeout 30m`; `go test -race -count=1 ./internal/modules/employee/` passes; a whole-suite run `bun run --cwd apps/api test` passes (exit code and duration in the Ledger) | – |
 
 ## Execution Context
 

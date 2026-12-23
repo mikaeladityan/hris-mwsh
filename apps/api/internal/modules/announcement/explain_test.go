@@ -2,6 +2,8 @@ package announcement_test
 
 import (
 	"context"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +64,30 @@ func (s *sEnv) explain(sql string, args ...any) string {
 		s.t.Fatal(err)
 	}
 	return strings.Join(lines, "\n")
+}
+
+var (
+	recipientScanNode = regexp.MustCompile(`(Index Scan|Index Only Scan|Bitmap Heap Scan|Bitmap Index Scan)\b.*announcement_recipients`)
+	actualRows        = regexp.MustCompile(`actual time=\S+ rows=(\d+)(?:\.\d+)? loops=(\d+)`)
+)
+
+// recipientScanRows returns the number of index and bitmap scan nodes on announcement_recipients in the plan, and the
+// most rows (rows x loops) that one of them returned. A sequential scan has no such node: its rows are filtered.
+func recipientScanRows(plan string) (scans int, maxRows int) {
+	for _, line := range strings.Split(plan, "\n") {
+		if !recipientScanNode.MatchString(line) {
+			continue
+		}
+		m := actualRows.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		rows, _ := strconv.Atoi(m[1])
+		loops, _ := strconv.Atoi(m[2])
+		scans++
+		maxRows = max(maxRows, rows*loops)
+	}
+	return scans, maxRows
 }
 
 // Required plan check (ADR 0026, data.md → Required plan checks, S22): one version with the ceiling of 20,000
@@ -125,6 +151,13 @@ func TestExplainRecipientListPlans(t *testing.T) {
 		t.Logf("PLAN %s\n%s", name, plan)
 		if strings.Contains(plan, "Seq Scan on announcement_recipients") {
 			t.Errorf("%s: sequential scan of announcement_recipients beyond the version's rows", name)
+		}
+		scans, maxRows := recipientScanRows(plan)
+		if strings.Contains(plan, "announcement_recipients") && scans == 0 {
+			t.Errorf("%s: the plan reads announcement_recipients without an index or bitmap scan node", name)
+		}
+		if maxRows > ceiling {
+			t.Errorf("%s: a scan of announcement_recipients returns %d rows, more than the %d rows of the version", name, maxRows, ceiling)
 		}
 		if strings.Contains(plan, "Sort Method: external") {
 			t.Errorf("%s: the sort spills to disk", name)
