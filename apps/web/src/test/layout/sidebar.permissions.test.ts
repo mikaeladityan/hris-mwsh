@@ -88,7 +88,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
 
     it("shows the Jadwal Kerja group between Karyawan and Administrasi for schedule:read (AC49)", () => {
         const all = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).map((group) => group.label);
-        expect(all).toEqual([undefined, "Karyawan", "Kalender", "Privasi", "Jadwal Kerja", "Administrasi"]);
+        expect(all).toEqual([undefined, "Karyawan", "Kalender", "Privasi", "Jadwal Kerja", "Absensi", "Administrasi"]);
         const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.schedule.read]));
         expect(reader.map((group) => group.label)).toEqual([undefined, "Jadwal Kerja"]);
         expect(reader[1]?.items.map((item) => [item.title, item.url])).toEqual([

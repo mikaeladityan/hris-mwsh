@@ -108,9 +108,10 @@ describe("bottom navigation lists only routes that exist (N11)", () => {
         expect(targets).not.toContain("/me/privacy-notice");
     });
 
-    it("lists Jadwal (/me/schedule) before Akun, now that the page exists (T36)", () => {
+    it("lists Jadwal (/me/schedule) and Absensi (/me/attendance) before Akun (T36, attendance T22)", () => {
         expect(EMPLOYEE_NAV_ITEMS.map(item => [item.label, String(item.to)])).toEqual([
             ["Jadwal", "/me/schedule"],
+            ["Absensi", "/me/attendance"],
             ["Akun", "/me"],
         ]);
     });
