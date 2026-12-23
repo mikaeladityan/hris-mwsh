@@ -24,7 +24,7 @@ const ROWS: Record<string, Entry> = {
   "Upload control": covered(WIZARD, "refuses a wrong file type on the screen and does not upload (AC93)"),
   "Preview counts": covered(WIZARD, "shows the counts and the close count"),
   "Row error table": covered(WIZARD, "the row error table shows the row number and the message, 20 rows a page (AC88)"),
-  "Mulai Impor": covered(WIZARD, "enables Jalankan Impor with valid rows and disables it with none (AC101)"),
+  "Jalankan Impor": covered(WIZARD, "enables Jalankan Impor with valid rows and disables it with none (AC101)"),
   "Progress loader": covered(WIZARD, "shows the loader with the percent while the run is active"),
   Result: covered(WIZARD, "shows the result with `closed` and a link to the list after completed"),
   "Lihat Penetapan": covered(WIZARD, "shows the result with `closed` and a link to the list after completed"),
