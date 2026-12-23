@@ -22,8 +22,10 @@ const (
 	ruleAttendanceConstants = "attendance-constants-in-one-file"
 )
 
-// attendanceKeys are the nine Settings keys of BR30. A tenth key needs the word of the user (BR30).
+// attendanceKeys are the ten Settings keys: the nine of BR30 and attendance.anomaly.not_clocked_in_after_minutes (ARC
+// decision on AC23: no hard-coded grace). An eleventh key needs the word of the user (BR30).
 var attendanceKeys = []string{
+	"attendance.anomaly.not_clocked_in_after_minutes",
 	"attendance.break.fallback_allowance_minutes",
 	"attendance.clock_in.window_before_minutes",
 	"attendance.clock_out.cutoff_hours_after_end",
@@ -198,7 +200,7 @@ func nonTestGoFiles(dir string) ([]string, error) {
 
 func attendanceFixture(name string) string { return filepath.Join("testdata", "attendance", name) }
 
-// AC41: the real catalog holds exactly the nine keys of BR30.
+// AC41: the real catalog holds exactly the ten attendance keys.
 func TestAttendanceCatalogHoldsExactlyTheNineKeys(t *testing.T) {
 	vs, err := checkAttendanceNineKeys("../platform/hrsettings")
 	if err != nil {

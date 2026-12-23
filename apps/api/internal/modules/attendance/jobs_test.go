@@ -120,6 +120,29 @@ func TestStatusRebuildMakesNotClockedInAC23(t *testing.T) {
 	}
 }
 
+// ARC decision on AC23: the grace is the Settings key attendance.anomaly.not_clocked_in_after_minutes, not a constant.
+// With 30 minutes, a 09:00 start gives nothing at 09:30:00 and NOT_CLOCKED_IN at 09:31:00.
+func TestNotClockedInGraceIsASettingAC23(t *testing.T) {
+	e := newEnv(t)
+	e.setSetting("attendance.anomaly.not_clocked_in_after_minutes", "30")
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+	e.worker()
+	svc := e.svc()
+	ctx := context.Background()
+	count := func() int {
+		return queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_anomalies WHERE kind = 'NOT_CLOCKED_IN'`)
+	}
+
+	e.setNow(local(t, "2027-01-05 09:30:00"))
+	if _, err := svc.RebuildStatus(ctx); err != nil || count() != 0 {
+		t.Fatalf("at start+30 anomalies = %d, err = %v, want 0", count(), err)
+	}
+	e.setNow(local(t, "2027-01-05 09:31:00"))
+	if _, err := svc.RebuildStatus(ctx); err != nil || count() != 1 {
+		t.Fatalf("at start+31 anomalies = %d, err = %v, want 1", count(), err)
+	}
+}
+
 // BR25, AC34, AC35: the selfie object and the GPS go six months after the work date, unless an open request names the punch.
 // The times and flags stay.
 func TestEvidenceRetentionAC34AndAC35(t *testing.T) {

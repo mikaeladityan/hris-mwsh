@@ -141,6 +141,10 @@ func (s *service) createDueRecords(ctx context.Context, employeeID string, from,
 	for _, r := range existing {
 		have[fmt.Sprintf("%s|%d", r.WorkDate.Time.Format(time.DateOnly), r.OccurrenceNo)] = true
 	}
+	cfg, err := s.loadSettings(ctx, s.pool, employeeID, today)
+	if err != nil {
+		return 0, err
+	}
 	created := 0
 	for day := from; !day.After(today); day = day.AddDate(0, 0, 1) {
 		answer, err := s.Planned.ResolveWork(ctx, s.pool, employeeID, day)
@@ -155,7 +159,7 @@ func (s *service) createDueRecords(ctx context.Context, employeeID string, from,
 			occ = []plannedwork.Answer{answer}
 		}
 		for _, o := range occ {
-			if have[fmt.Sprintf("%s|%d", day.Format(time.DateOnly), o.OccurrenceNo)] || !now.After(o.StartsAt.Add(notClockedInGrace)) {
+			if have[fmt.Sprintf("%s|%d", day.Format(time.DateOnly), o.OccurrenceNo)] || !now.After(o.StartsAt.Add(cfg.NotClockedInAfter)) {
 				continue
 			}
 			err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -202,7 +206,7 @@ func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time) (
 		wanted := map[string]time.Time{}
 		switch {
 		case in == nil:
-			if due := window.Start.Add(notClockedInGrace); now.After(due) {
+			if due := window.Start.Add(cfg.NotClockedInAfter); now.After(due) {
 				status, wanted["NOT_CLOCKED_IN"] = "NOT_CLOCKED_IN", due
 			}
 		case out != nil:

@@ -57,9 +57,6 @@ const (
 
 	// dailyJobEvery is the interval of the daily jobs (retention of evidence, cleanup of attempts) (BR25, BR41).
 	dailyJobEvery = 24 * time.Hour
-	// notClockedInGrace is how long after the planned start a missing Clock In becomes NOT_CLOCKED_IN: AC23 gives 10:01 for
-	// a 09:00 start and none at 10:00.
-	notClockedInGrace = 60 * time.Minute
 	// openPastEndAfter is how long after the planned end an open record shows OPEN_PAST_END (A10, a soft anomaly).
 	openPastEndAfter = 2 * time.Hour
 	// rebuildLookbackDays is how many local days, today included, the status job rebuilds (flow.md → Daily status).

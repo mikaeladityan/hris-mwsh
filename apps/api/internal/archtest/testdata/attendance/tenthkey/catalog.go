@@ -2,8 +2,9 @@ package tenthkey
 
 import "example.test/settings"
 
-// The nine keys of BR30 plus one more: the check must fail and name the tenth.
+// The ten keys plus one more: the check must fail and name the extra one.
 var (
+	z = settings.NewKey("attendance.anomaly.not_clocked_in_after_minutes")
 	a = settings.NewKey("attendance.break.fallback_allowance_minutes")
 	b = settings.NewKey("attendance.clock_in.window_before_minutes")
 	c = settings.NewKey("attendance.clock_out.cutoff_hours_after_end")

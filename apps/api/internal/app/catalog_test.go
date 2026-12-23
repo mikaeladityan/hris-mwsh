@@ -406,7 +406,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
 		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
 		// The nine keys of attendance BR30 (T9).
-		"attendance.break.fallback_allowance_minutes", "attendance.clock_in.window_before_minutes",
+		"attendance.anomaly.not_clocked_in_after_minutes", "attendance.break.fallback_allowance_minutes", "attendance.clock_in.window_before_minutes",
 		"attendance.clock_out.cutoff_hours_after_end", "attendance.early_leave.tolerance_minutes",
 		"attendance.evidence.retention_months", "attendance.flag.action", "attendance.gps.max_accuracy_meters",
 		"attendance.late.tolerance_minutes", "attendance.request.deadline_days",
@@ -447,8 +447,8 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
 	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51), and
 	// thirteen schedule values (plan N5, T57), and the nine attendance values (BR30, T9).
-	if got.SeededParameterVersions != 44 {
-		t.Fatalf("seeded parameter versions = %d, want 44 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys, nine attendance keys)", got.SeededParameterVersions)
+	if got.SeededParameterVersions != 45 {
+		t.Fatalf("seeded parameter versions = %d, want 45 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys, ten attendance keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

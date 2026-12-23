@@ -20,15 +20,16 @@ const (
 // attendanceSettings are the nine Settings values of BR30, read through the Settings reader for one employee on one date
 // (AC41: no other code reads them, and no first value lives here).
 type attendanceSettings struct {
-	WindowBefore    time.Duration
-	LateTolerance   int
-	EarlyTolerance  int
-	BreakFallback   int
-	CutoffAfterEnd  time.Duration
-	DeadlineDays    int
-	RetentionMonths int
-	MaxAccuracy     float64
-	FlagAction      map[string]string
+	WindowBefore      time.Duration
+	NotClockedInAfter time.Duration
+	LateTolerance     int
+	EarlyTolerance    int
+	BreakFallback     int
+	CutoffAfterEnd    time.Duration
+	DeadlineDays      int
+	RetentionMonths   int
+	MaxAccuracy       float64
+	FlagAction        map[string]string
 }
 
 func (a attendanceSettings) cutoff() cutoffParams {
@@ -53,12 +54,13 @@ func (s *service) loadSettings(ctx context.Context, db dbstore.DBTX, employeeID 
 		return n, nil
 	}
 	var out attendanceSettings
-	var before, cutoffHours, accuracy int
+	var before, cutoffHours, accuracy, notClockedIn int
 	for _, r := range []struct {
 		key settings.Key
 		dst *int
 	}{
 		{hrsettings.KeyAttendanceClockInWindowBeforeMinutes, &before},
+		{hrsettings.KeyAttendanceNotClockedInAfterMinutes, &notClockedIn},
 		{hrsettings.KeyAttendanceLateToleranceMinutes, &out.LateTolerance},
 		{hrsettings.KeyAttendanceEarlyLeaveToleranceMinutes, &out.EarlyTolerance},
 		{hrsettings.KeyAttendanceBreakFallbackAllowanceMinutes, &out.BreakFallback},
@@ -74,6 +76,7 @@ func (s *service) loadSettings(ctx context.Context, db dbstore.DBTX, employeeID 
 		*r.dst = n
 	}
 	out.WindowBefore = time.Duration(before) * time.Minute
+	out.NotClockedInAfter = time.Duration(notClockedIn) * time.Minute
 	out.CutoffAfterEnd = time.Duration(cutoffHours) * time.Hour
 	out.MaxAccuracy = float64(accuracy)
 

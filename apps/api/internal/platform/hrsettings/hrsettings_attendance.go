@@ -11,6 +11,9 @@ import (
 // The nine attendance keys of BR30, category "Absensi". A tenth key needs the word of the user; the archtest
 // (internal/archtest/attendance_test.go) fails on one. Each is declared in registerAttendance.
 var (
+	// KeyAttendanceNotClockedInAfterMinutes is how many minutes after the planned start a missing Clock In becomes the anomaly
+	// NOT_CLOCKED_IN (AC23). ARC decision: the grace is a business value, so it lives here and not in code.
+	KeyAttendanceNotClockedInAfterMinutes = settings.NewKey("attendance.anomaly.not_clocked_in_after_minutes")
 	// KeyAttendanceClockInWindowBeforeMinutes is how many minutes before the planned start a Clock In opens (BR3).
 	KeyAttendanceClockInWindowBeforeMinutes = settings.NewKey("attendance.clock_in.window_before_minutes")
 	// KeyAttendanceLateToleranceMinutes is the grace after the planned start before a Clock In counts as late (BR19).
@@ -73,6 +76,18 @@ func flagActionFirstValue() json.RawMessage {
 func registerAttendance(reg *settings.Registry) error {
 	global := []settings.ScopeLevel{settings.LevelGlobal}
 	params := []settings.Parameter{
+		{
+			Key:         KeyAttendanceNotClockedInAfterMinutes,
+			OwnerModule: "attendance",
+			Name:        "Batas tidak absen masuk",
+			Description: "Berapa menit setelah jam mulai terencana karyawan yang belum Absen Masuk muncul sebagai anomali tidak absen masuk.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "minutes",
+			ValueSchema: integerSchema(0, 1440),
+			Limits:      integerLimits(0, 1440),
+			FirstValue:  json.RawMessage(`60`),
+			ScopeLevels: global,
+		},
 		{
 			Key:         KeyAttendanceClockInWindowBeforeMinutes,
 			OwnerModule: "attendance",

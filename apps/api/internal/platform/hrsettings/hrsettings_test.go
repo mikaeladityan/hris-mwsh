@@ -43,14 +43,15 @@ var wantSeeds = map[string]string{
 	"privacy_notice.ack_grace_days":              `0`,
 
 	// The nine keys of attendance BR30 (data.md → Data rules). Each first value is the one of the README.
-	"attendance.clock_in.window_before_minutes":   `180`,
-	"attendance.late.tolerance_minutes":           `0`,
-	"attendance.early_leave.tolerance_minutes":    `0`,
-	"attendance.break.fallback_allowance_minutes": `45`,
-	"attendance.clock_out.cutoff_hours_after_end": `12`,
-	"attendance.request.deadline_days":            `7`,
-	"attendance.evidence.retention_months":        `6`,
-	"attendance.gps.max_accuracy_meters":          `50`,
+	"attendance.anomaly.not_clocked_in_after_minutes": `60`,
+	"attendance.clock_in.window_before_minutes":       `180`,
+	"attendance.late.tolerance_minutes":               `0`,
+	"attendance.early_leave.tolerance_minutes":        `0`,
+	"attendance.break.fallback_allowance_minutes":     `45`,
+	"attendance.clock_out.cutoff_hours_after_end":     `12`,
+	"attendance.request.deadline_days":                `7`,
+	"attendance.evidence.retention_months":            `6`,
+	"attendance.gps.max_accuracy_meters":              `50`,
 	"attendance.flag.action": `{"OUT_OF_ZONE":"FLAG","STALE_LOCATION":"FLAG","IMPLAUSIBLE_TRAVEL":"FLAG","DUPLICATE_PHOTO":"FLAG",` +
 		`"NEW_DEVICE":"FLAG","SHARED_DEVICE":"FLAG","NON_MOBILE_AGENT":"FLAG"}`,
 }

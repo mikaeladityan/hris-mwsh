@@ -104,7 +104,7 @@ Plan rule 11: each of steps 1, 2, 3, and 5 gets a held-lock test (hold the lock 
 | Evidence retention | `attendance_evidence_retention` | River periodic, daily | unique by kind and run date | 5 times; after the last failure a notification to the holders of `attendance:correct` (BR25) | planned |
 | Attempts cleanup | `attendance_attempts_cleanup` | River periodic, daily | unique by kind and run date | 3 times | planned |
 
-- The status rebuild reads the schedule reader for the `occurrences` (each with `occurrence_no`) of the last 3 days and the next hour. It creates a record row for a planned occurrence with no punch (status PLANNED or NOT_CLOCKED_IN) and sets the anomalies NOT_CLOCKED_IN (after the planned start plus 1 minute, AC23), OPEN_PAST_END (2 hours after the planned end, A10), MISSING_CLOCK_OUT (at the cut-off), LATE, EARLY_LEAVE, BREAK_OVER, BREAK_OPEN, OUT_OF_ZONE. It also runs for one record on each live write (`RebuildDay`).
+- The status rebuild reads the schedule reader for the `occurrences` (each with `occurrence_no`) of the last 3 days and the next hour. It creates a record row for a planned occurrence with no punch (status PLANNED or NOT_CLOCKED_IN) and sets the anomalies NOT_CLOCKED_IN (after the planned start plus the Settings key `attendance.anomaly.not_clocked_in_after_minutes`, first value 60: at start plus 60 minutes nothing, at start plus 61 minutes the anomaly, AC23), OPEN_PAST_END (2 hours after the planned end, A10), MISSING_CLOCK_OUT (at the cut-off), LATE, EARLY_LEAVE, BREAK_OVER, BREAK_OPEN, OUT_OF_ZONE. It also runs for one record on each live write (`RebuildDay`).
 - BR32 says "a job flags the pair of punches". The design checks the speed **inline** at the punch (it needs the last stored point and must be able to REFUSE, AC52). No River job exists for it. Deviation recorded in the plan notes.
 - BR44 (more than 20 corrections by one actor in one local day) is checked inline in the correction transaction. The 21st correction sends one notification through `platform/notify` to the holders of `attendance:audit:read`. A later one sends none (AC57).
 
@@ -116,7 +116,7 @@ All are interfaces in `apps/api/internal/platform/` (package names are proposals
 |---|---|---|---|---|
 | attendance | `platform/plannedwork` reader | Planned work answer, next planned start, calendar effect (through the reader), work mode, Area WFA id (BR1, BR2, BR13, BR15, BR17) | attendance reads | planned (depends on `feature/schedule`) |
 | `schedule` (roster save, revision, correction) | attendance, port in `platform/plannedwork` | Which pairs have attendance (BR24) | schedule calls attendance | planned |
-| attendance | `platform/settings` reader | The nine keys of BR30 | reads | planned |
+| attendance | `platform/settings` reader | The ten keys (the nine of BR30 and `attendance.anomaly.not_clocked_in_after_minutes`) | reads | planned |
 | attendance | `platform/storage` | Put, delete, presign the selfie | writes, reads | planned |
 | attendance | `platform/activity` | One line for each mutation (BR34) | writes | planned |
 | attendance | `platform/notify` | BR44 alert, retention failure alert, OUT_OF_ZONE notice to the Atasan | writes | planned |
