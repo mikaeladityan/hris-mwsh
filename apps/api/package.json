@@ -15,7 +15,7 @@
         "sqlc:diff": "go tool sqlc diff",
         "check:arch": "go test -count=1 ./internal/archtest/...",
         "vulncheck": "go tool govulncheck ./...",
-        "test": "go test -race -count=1 ./...",
+        "test": "go test -race -count=1 -timeout 30m ./...",
         "test:setup": "set -a && . ./.env.test && set +a && go run ./cmd/migrate",
         "check": "bun run check:arch",
         "gate": "go vet ./... && bun run fmt:check && bun run lint && bun run sqlc:diff && bun run check:arch"

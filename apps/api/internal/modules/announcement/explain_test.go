@@ -2,6 +2,9 @@ package announcement_test
 
 import (
 	"context"
+	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -9,7 +12,11 @@ import (
 
 // otherAnnouncements is the number of other announcements with the same ceiling of recipients. They make the version
 // under test a fraction of the table, so a sequential scan reads rows beyond the version.
-const otherAnnouncements = 4
+//
+// The count must stay high enough that the planner does not choose a sequential scan even when VACUUM leaves the
+// visibility map incomplete (a busy whole-suite run). Then the index-only scan costs as much as a plain index scan,
+// and with four other announcements a sequential scan (cost 3069) beat it. With 16 a bitmap heap scan wins.
+const otherAnnouncements = 16
 
 // The statements below are copies of ListRecipientsForVersion, CountRecipientsForVersion, and CountVersionAcks in
 // queries.sql with positional parameters. Change them together with the queries.
@@ -60,10 +67,35 @@ func (s *sEnv) explain(sql string, args ...any) string {
 	return strings.Join(lines, "\n")
 }
 
+var (
+	recipientScanNode = regexp.MustCompile(`(Index Scan|Index Only Scan|Bitmap Heap Scan|Bitmap Index Scan)\b.*announcement_recipients`)
+	actualRows        = regexp.MustCompile(`actual time=\S+ rows=(\d+(?:\.\d+)?) loops=(\d+)`)
+)
+
+// recipientScanRows returns the number of index and bitmap scan nodes on announcement_recipients in the plan, and the
+// most rows (rows x loops) that one of them returned. A sequential scan has no such node: its rows are filtered.
+func recipientScanRows(plan string) (scans int, maxRows int) {
+	for _, line := range strings.Split(plan, "\n") {
+		if !recipientScanNode.MatchString(line) {
+			continue
+		}
+		m := actualRows.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		// Postgres prints the rows of a node per loop and rounded, for example 500.00 or 6666.67.
+		rows, _ := strconv.ParseFloat(m[1], 64)
+		loops, _ := strconv.ParseFloat(m[2], 64)
+		scans++
+		maxRows = max(maxRows, int(math.Round(rows*loops)))
+	}
+	return scans, maxRows
+}
+
 // Required plan check (ADR 0026, data.md → Required plan checks, S22): one version with the ceiling of 20,000
 // recipients and about half acknowledged. The plans of the recipient list at take = 500 for `pending` and
 // `acknowledged`, of its count, and of CountVersionAcks must not scan announcement_recipients beyond the rows of the
-// version, and the sort must not spill to disk. Four other announcements hold 20,000 recipient rows each, so a
+// version, and the sort must not spill to disk. Sixteen other announcements hold 20,000 recipient rows each, so a
 // sequential scan of the table would read rows beyond the version. The test logs the plans for the ledger.
 func TestExplainRecipientListPlans(t *testing.T) {
 	const ceiling = 20_000
@@ -121,6 +153,13 @@ func TestExplainRecipientListPlans(t *testing.T) {
 		t.Logf("PLAN %s\n%s", name, plan)
 		if strings.Contains(plan, "Seq Scan on announcement_recipients") {
 			t.Errorf("%s: sequential scan of announcement_recipients beyond the version's rows", name)
+		}
+		scans, maxRows := recipientScanRows(plan)
+		if strings.Contains(plan, "announcement_recipients") && scans == 0 {
+			t.Errorf("%s: the plan reads announcement_recipients without an index or bitmap scan node", name)
+		}
+		if maxRows > ceiling {
+			t.Errorf("%s: a scan of announcement_recipients returns %d rows, more than the %d rows of the version", name, maxRows, ceiling)
 		}
 		if strings.Contains(plan, "Sort Method: external") {
 			t.Errorf("%s: the sort spills to disk", name)

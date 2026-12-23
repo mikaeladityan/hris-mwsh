@@ -296,7 +296,7 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -timeout 30m ./...
         working-directory: apps/api
 
   frontend-ui:

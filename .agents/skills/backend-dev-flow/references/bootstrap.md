@@ -90,7 +90,7 @@ A new environment variable: add a field with an `env` tag and a safe default (or
 | `sqlc:diff` | `go tool sqlc diff` | D06 |
 | `check:arch` | `go test -count=1 ./internal/archtest/...` | A02, A04, A06, A08 |
 | `vulncheck` | `go tool govulncheck ./...` | S08 |
-| `test` | `go test -race -count=1 ./...` | Whole suite; needs `.env.test` and the test Redis |
+| `test` | `go test -race -count=1 -timeout 30m ./...` | Whole suite; needs `.env.test` and the test Redis |
 | `test:setup` | `set -a && . ./.env.test && set +a && go run ./cmd/migrate` | Migrate the template test database |
 | `check` / `gate` | `check:arch` / vet + `fmt:check` + `lint` + `sqlc:diff` + `check:arch` | Package gate used by `turbo run gate` |
 

@@ -92,7 +92,7 @@ The Go tasks of `@hris/api` run `go` commands through the `apps/api/package.json
 | `workflow` | `check:workflow`, `check:skills`, root tooling tests and typecheck |
 | `sop-gate` | `bun install --frozen-lockfile`, `bunx turbo run gate --concurrency=1` (Go gate, contract gate, web gate), `bun run vulncheck` in `apps/api`, `check-parity.ts --strict`, frontend greps |
 | `security-quality` (`SECURITY QUALITY`) | `bun run check:security` against the PR base |
-| `backend-integration` | Postgres and Redis services, `go run ./cmd/migrate`, `go test -race -count=1 ./...` in `apps/api` |
+| `backend-integration` | Postgres and Redis services, `go run ./cmd/migrate`, `go test -race -count=1 -timeout 30m ./...` in `apps/api` |
 | `frontend-ui` | `bun run test:ui` in `apps/web` |
 | `backend-migration` | A disposable Postgres, `go run ./cmd/migrate up`, then `status` |
 | `positions`, `ci-ok` | Team positions, golden fixtures, and the one check to read before a merge |
