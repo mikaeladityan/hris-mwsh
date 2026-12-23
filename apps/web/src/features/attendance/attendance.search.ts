@@ -6,10 +6,10 @@ import type {
   AttendanceExceptionStatusDTO,
   QueryAttendanceRecordListDTO,
 } from "@/lib/contract-types";
+import { parseIsoDate } from "./calendar-date";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const ANOMALY_KINDS: readonly AttendanceAnomalyKindDTO[] = [
   "NOT_CLOCKED_IN",
@@ -32,14 +32,9 @@ const guid = (value: unknown): string | undefined => (typeof value === "string" 
 const oneOf = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
   typeof value === "string" ? allowed.find((item) => item === value) : undefined;
 
-/** A real calendar date `YYYY-MM-DD`. `2027-02-30` is not one. */
+/** A real calendar date `YYYY-MM-DD`. `2027-02-30` and `0000-01-01` are not one, and neither throws (FD04). */
 function date(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const match = DATE.exec(value);
-  if (!match) return undefined;
-  const [, year, monthPart, day] = match;
-  const parsed = new Date(Date.UTC(Number(year), Number(monthPart) - 1, Number(day)));
-  return parsed.toISOString().slice(0, 10) === value ? value : undefined;
+  return typeof value === "string" && parseIsoDate(value) !== null ? value : undefined;
 }
 
 /** A page is a whole number of 1 or more. The URL may hold it as text or as a parsed number. */

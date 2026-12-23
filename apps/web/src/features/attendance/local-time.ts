@@ -1,7 +1,15 @@
 // Local date and time in the time zone of a record or a location, to and from a UTC instant. HR types the time of the
 // record zone (WIB, WITA, WIT), and the wire holds an instant (`AttendanceInstant`). The phone zone never counts.
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+//
+// The policy for a zone with a clock change: a wall time that does not exist (the hour of a spring-forward gap) is refused,
+// and a wall time that happens twice (the hour of a fall-back) takes the earlier instant. Every accepted result is checked by
+// a round trip through the zone, so no instant is returned for a wall time that the zone never showed. The zones of the
+// company have no clock change, so for them the result is the plain offset.
+import { parseIsoDate } from "./calendar-date";
+
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DAY_MS = 86_400_000;
+const MINUTE_MS = 60_000;
 
 type LocalParts = { year: number; month: number; day: number; hour: number; minute: number };
 
@@ -22,21 +30,23 @@ function localParts(instantMs: number, timeZone: string): LocalParts {
 /** The offset of the zone at an instant, in milliseconds: local wall time minus UTC. */
 function offsetAt(instantMs: number, timeZone: string): number {
   const local = localParts(instantMs, timeZone);
-  return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - Math.floor(instantMs / 60_000) * 60_000;
+  return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - Math.floor(instantMs / MINUTE_MS) * MINUTE_MS;
 }
 
-/** `2027-01-05` + `09:12` in a zone → `2027-01-05T02:12:00.000Z`. `null` for a date or a time that does not exist. */
+/** `2027-01-05` + `09:12` in a zone → `2027-01-05T02:12:00.000Z`. `null` for a date, a time, or a wall time that does not exist. */
 export function localToInstant(date: string, time: string, timeZone: string): string | null {
-  const dateMatch = DATE.exec(date);
+  const day = parseIsoDate(date);
   const timeMatch = TIME.exec(time);
-  if (!dateMatch || !timeMatch) return null;
-  const [year, month, day] = [Number(dateMatch[1]), Number(dateMatch[2]), Number(dateMatch[3])];
-  const wall = Date.UTC(year, month - 1, day, Number(timeMatch[1]), Number(timeMatch[2]));
-  if (new Date(wall).getUTCDate() !== day) return null;
-  // One pass with the offset at the wall time, one more with the offset at the first result (a zone change near the time).
-  const first = wall - offsetAt(wall, timeZone);
-  const second = wall - offsetAt(first, timeZone);
-  return new Date(second).toISOString();
+  if (!day || !timeMatch) return null;
+  const wall = Date.UTC(day.year, day.month - 1, day.day, Number(timeMatch[1]), Number(timeMatch[2]));
+  // The offsets on both sides of the wall time: a clock change within a day gives two candidates, else one.
+  const candidates = [...new Set([offsetAt(wall - DAY_MS, timeZone), offsetAt(wall + DAY_MS, timeZone)])].map((offset) => wall - offset);
+  const exact = candidates.filter((instantMs) => {
+    const back = localParts(instantMs, timeZone);
+    return back.year === day.year && back.month === day.month && back.day === day.day && back.hour === Number(timeMatch[1]) && back.minute === Number(timeMatch[2]);
+  });
+  if (exact.length === 0) return null;
+  return new Date(Math.min(...exact)).toISOString();
 }
 
 /** An instant → the local date and time of the zone. `null` for a missing instant. */

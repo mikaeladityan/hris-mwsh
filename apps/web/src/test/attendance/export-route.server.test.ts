@@ -78,7 +78,7 @@ describe("handleAttendanceExport: what it refuses", () => {
 
   it("answers 422 for a repeated key, a missing range, a bad date, and a bad division", async () => {
     const { deps, callRaw } = setup();
-    for (const query of [`${VALID}&from=2027-01-02`, "from=2027-01-01", "until=2027-01-31", "from=2027-02-30&until=2027-03-01", `${VALID}&division_id=budi`]) {
+    for (const query of [`${VALID}&from=2027-01-02`, "from=2027-01-01", "until=2027-01-31", "from=2027-02-30&until=2027-03-01", "from=0000-01-01&until=2027-01-31", `${VALID}&division_id=budi`]) {
       expect((await handleAttendanceExport(deps, request(query))).status).toBe(422);
     }
     expect(callRaw).not.toHaveBeenCalled();

@@ -4,20 +4,16 @@
 // limit, the permission `attendance:export`, and the activity line.
 import { respond, refuse, type FileRouteDeps } from "@/features/me/file-route.server";
 import { SessionError } from "@/lib/session.server";
+import { parseIsoDate } from "./calendar-date";
 import { callRawAsSession, type SessionCallContext } from "@/lib/session-call.server";
 
 export const EXPORT_QUERY_KEYS = ["from", "until", "division_id"] as const;
 
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const invalid = (message: string): Response => refuse(422, message, "VALIDATION_ERROR");
 
-function isRealDate(value: string): boolean {
-  const match = DATE.exec(value);
-  if (!match) return false;
-  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).toISOString().slice(0, 10) === value;
-}
+const isRealDate = (value: string): boolean => parseIsoDate(value) !== null;
 
 /**
  * A pull writes an activity line (S18), and a GET is a safe method, so the global CSRF middleware lets a cross-site link
