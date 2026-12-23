@@ -38,7 +38,10 @@ type httpEnv struct {
 	tokens  *auth.Tokens
 }
 
-func newHTTPEnv(t *testing.T) *httpEnv {
+func newHTTPEnv(t *testing.T) *httpEnv { return newHTTPEnvWith(t) }
+
+// newHTTPEnvWith mounts the module with the options of schedule.Register.
+func newHTTPEnvWith(t *testing.T, opts ...schedule.Option) *httpEnv {
 	t.Helper()
 	e := newEnv(t)
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
@@ -59,7 +62,7 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return clock },
 	}
-	schedule.Register(mux, d)
+	schedule.Register(mux, d, opts...)
 	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}
 }
 

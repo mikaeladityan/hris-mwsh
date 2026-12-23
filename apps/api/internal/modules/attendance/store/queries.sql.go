@@ -1716,6 +1716,46 @@ func (q *Queries) ListMyHistory(ctx context.Context, arg ListMyHistoryParams) ([
 	return items, nil
 }
 
+const listPairsWithAttendance = `-- name: ListPairsWithAttendance :many
+SELECT DISTINCT r.employee_id, r.work_date
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+WHERE EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id)
+   OR EXISTS (SELECT 1 FROM attendance_corrections c WHERE c.record_id = r.id)
+`
+
+type ListPairsWithAttendanceParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ListPairsWithAttendanceRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// BR24, AC32: the pairs of the batch that have a punch or a correction. One statement for the whole batch.
+func (q *Queries) ListPairsWithAttendance(ctx context.Context, arg ListPairsWithAttendanceParams) ([]ListPairsWithAttendanceRow, error) {
+	rows, err := q.db.Query(ctx, listPairsWithAttendance, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPairsWithAttendanceRow{}
+	for rows.Next() {
+		var i ListPairsWithAttendanceRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPunchesOfRecord = `-- name: ListPunchesOfRecord :many
 SELECT p.id, p.kind::text AS kind, p.server_at, p.zone_result::text AS zone_result, COALESCE(p.accuracy_m, -1)::float8 AS accuracy_m, p.distance_m, p.flags, p.note,
        (EXISTS (SELECT 1 FROM attendance_punch_evidence ev WHERE ev.punch_id = p.id)) AS evidence_available

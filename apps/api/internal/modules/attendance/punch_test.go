@@ -220,7 +220,9 @@ func TestStoredPunchHoldsTheEvidenceAC6(t *testing.T) {
 	w := e.office()
 	o := withNote(e.newPunch(w))
 	res := e.mustIn(o)
-	sum := sha256.Sum256(o.photo)
+	key := queryString(t, e.pool, `SELECT selfie_key FROM attendance_punch_evidence WHERE punch_id = $1`, res.PunchID)
+	stored := e.storage.objects[key]
+	sum := sha256.Sum256(stored) // the checksum is of the stored pixels (T12b)
 	row := struct{ sum, mode, zone, pv, version, ip string }{}
 	err := e.pool.QueryRow(context.Background(), `SELECT encode(p.photo_sha256, 'hex'), r.work_mode::text, p.zone_result::text, coalesce(p.pattern_version_id, ''),
 		coalesce(p.geofence_version_id, ''), coalesce(p.user_agent, '') FROM attendance_punches p JOIN attendance_records r ON r.id = p.record_id WHERE p.id = $1`, res.PunchID).
@@ -234,12 +236,11 @@ func TestStoredPunchHoldsTheEvidenceAC6(t *testing.T) {
 	if acc := queryInt(t, e.pool, `SELECT accuracy_m::int FROM attendance_punches WHERE id = $1`, res.PunchID); acc != 10 {
 		t.Fatalf("accuracy = %d", acc)
 	}
-	key := queryString(t, e.pool, `SELECT selfie_key FROM attendance_punch_evidence WHERE punch_id = $1`, res.PunchID)
 	if strings.Contains(key, w.emp) || strings.Contains(key, w.acc) || len(key) < 20 {
 		t.Fatalf("selfie key %q must be random and hold no employee id", key)
 	}
-	if got := e.storage.objects[key]; !bytes.Equal(got, o.photo) {
-		t.Fatal("the stored object is not the selfie")
+	if len(stored) == 0 || bytes.Equal(stored, o.photo) {
+		t.Fatal("the stored object must be the re-encoded selfie, not the upload")
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Attendance clock in%'`); n != 1 {
 		t.Fatalf("activity lines = %d, want 1 (S02)", n)

@@ -6,7 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"io"
 	"regexp"
+
+	"golang.org/x/image/webp"
 )
 
 // selfie is a checked photo: the bytes, the type that the magic bytes show, and the SHA-256 checksum (BR37).
@@ -24,21 +30,40 @@ var (
 	magicWEBP = []byte("WEBP")
 )
 
-// checkSelfie reads the type from the first bytes, never from the declared type or the file name (S07, AB6). The file is
-// stored as it came; the type is a private object, never served to a browser as HTML.
+func errSelfieType() error {
+	return errValidation("photo_type", "Foto harus berupa gambar JPEG, PNG, atau WebP dari kamera", "photo")
+}
+
+// checkSelfie reads the type from the first bytes, never from the declared type or the file name (S07, AB6). It then
+// decodes the image and encodes the pixels again as a JPEG, so no EXIF block, GPS point, device name, or text chunk of
+// the upload reaches the object (T12b). The checksum (BR37) is of the stored bytes. The stored object is a private
+// object, never served to a browser as HTML.
 func checkSelfie(data []byte) (selfie, error) {
-	s := selfie{data: data, sum: sha256.Sum256(data)}
+	var decode func(io.Reader) (image.Image, error)
+	var config func(io.Reader) (image.Config, error)
 	switch {
 	case bytes.HasPrefix(data, magicJPEG):
-		s.contentType, s.ext = "image/jpeg", "jpg"
+		decode, config = jpeg.Decode, jpeg.DecodeConfig
 	case bytes.HasPrefix(data, magicPNG):
-		s.contentType, s.ext = "image/png", "png"
+		decode, config = png.Decode, png.DecodeConfig
 	case len(data) >= 12 && bytes.Equal(data[:4], magicRIFF) && bytes.Equal(data[8:12], magicWEBP):
-		s.contentType, s.ext = "image/webp", "webp"
+		decode, config = webp.Decode, webp.DecodeConfig
 	default:
-		return selfie{}, errValidation("photo_type", "Foto harus berupa gambar JPEG, PNG, atau WebP dari kamera", "photo")
+		return selfie{}, errSelfieType()
 	}
-	return s, nil
+	cfg, err := config(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > selfieMaxPixels/cfg.Height {
+		return selfie{}, errSelfieType()
+	}
+	img, err := decode(bytes.NewReader(data))
+	if err != nil {
+		return selfie{}, errSelfieType()
+	}
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: selfieJPEGQuality}); err != nil {
+		return selfie{}, fmt.Errorf("attendance: encode the selfie: %w", err)
+	}
+	return selfie{data: out.Bytes(), contentType: "image/jpeg", ext: "jpg", sum: sha256.Sum256(out.Bytes())}, nil
 }
 
 // newSelfieKey is a random object key with no employee id and no name (BR47).

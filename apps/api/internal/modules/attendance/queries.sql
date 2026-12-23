@@ -189,6 +189,15 @@ SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
 FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(until_date)::date;
 
+-- name: ListPairsWithAttendance :many
+-- BR24, AC32: the pairs of the batch that have a punch or a correction. One statement for the whole batch.
+SELECT DISTINCT r.employee_id, r.work_date
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+WHERE EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id)
+   OR EXISTS (SELECT 1 FROM attendance_corrections c WHERE c.record_id = r.id);
+
 -- name: InsertRecordIfAbsent :one
 -- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
 -- another request made it first.

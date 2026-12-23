@@ -3,8 +3,12 @@ package attendance_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	stdjpeg "image/jpeg"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -120,9 +124,25 @@ func (e *env) newPunch(w worker) *punchOpts {
 	}
 }
 
-// jpeg is a body with the JPEG magic bytes and a unique tail.
+// jpeg is a real JPEG whose pixels come from the tail (four blocks, one color per four hash bytes), followed by the tail
+// as trailing bytes. The decoder ignores the trailing bytes, so a long tail makes a big file (the 2 MiB test) and
+// different tails give different pixels (the checksum tests). The stored object holds the pixels only (T12b).
 func jpeg(tail string) []byte {
-	return append([]byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}, []byte(tail)...)
+	sum := sha256.Sum256([]byte(tail))
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for i := 0; i < 4; i++ {
+		c := color.RGBA{R: sum[i*3], G: sum[i*3+1], B: sum[i*3+2], A: 255}
+		for y := (i / 2) * 8; y < (i/2)*8+8; y++ {
+			for x := (i % 2) * 8; x < (i%2)*8+8; x++ {
+				img.Set(x, y, c)
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := stdjpeg.Encode(&buf, img, &stdjpeg.Options{Quality: 100}); err != nil {
+		panic(err)
+	}
+	return append(buf.Bytes(), []byte(tail)...)
 }
 
 func (e *env) challenge(token string) string {
