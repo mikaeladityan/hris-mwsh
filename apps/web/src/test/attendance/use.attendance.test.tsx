@@ -46,7 +46,8 @@ import {
   useActionAttendanceBreak,
   useActionAttendanceChallenge,
   useActionAttendancePunch,
-  useFormAttendanceCorrection,
+  useActionGeofenceExceptionCancel,
+  useActionGeofenceVersionCancel,
 } from "@/features/attendance/use.attendance-actions";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -170,29 +171,43 @@ describe("punch, challenge, and break actions (own rows, FD10)", () => {
   });
 });
 
-describe("correction (HR write)", () => {
-  it("refreshes the attendance reads and toasts 'Waktu diubah' on success", async () => {
-    vi.mocked(attendanceService.correct).mockResolvedValue({} as never);
-    const { wrapper, qc, store } = makeWrapper([PERMISSIONS.attendance.correct]);
+describe("cancel actions (HR)", () => {
+  it("a version cancel sends the body with its key, refreshes the reads, and toasts", async () => {
+    vi.mocked(attendanceService.cancelGeofenceVersion).mockResolvedValue({} as never);
+    const { wrapper, qc, store } = makeWrapper([PERMISSIONS.attendance.geofenceManage]);
     const spy = vi.spyOn(qc, "invalidateQueries");
-    const { result } = renderHook(() => useFormAttendanceCorrection(), { wrapper });
-    const body = { reason: "Lupa absen" } as never;
+    const { result } = renderHook(() => useActionGeofenceVersionCancel(), { wrapper });
+    const body = { row_version: 2, idempotency_key: KEY };
+    await act(async () => {
+      await result.current.mutateAsync({ locationId: ID, versionId: ID, body });
+    });
+    expect(attendanceService.cancelGeofenceVersion).toHaveBeenCalledWith(ID, ID, body);
+    expect(spy).toHaveBeenCalledWith({ queryKey: ATTENDANCE_KEY, type: "all" });
+    expect(store.get(notificationAtom)).toMatchObject({ message: "Versi Titik Absen dibatalkan" });
+  });
+
+  it("a 409 VERSION_IN_USE shows its message in the one error channel and refreshes nothing (AC12)", async () => {
+    vi.mocked(attendanceService.cancelGeofenceVersion).mockRejectedValue(new ApiClientError(409, "Versi sudah dipakai", { code: "VERSION_IN_USE" }));
+    const { wrapper, qc, store } = makeWrapper([PERMISSIONS.attendance.geofenceManage]);
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    const { result } = renderHook(() => useActionGeofenceVersionCancel(), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ locationId: ID, versionId: ID, body: { row_version: 1, idempotency_key: KEY } }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(store.get(errorAtom).message).toBe("Versi sudah dipakai");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("an exception cancel sends the reason with its key", async () => {
+    vi.mocked(attendanceService.cancelGeofenceException).mockResolvedValue({} as never);
+    const { wrapper, store } = makeWrapper([PERMISSIONS.attendance.geofenceManage]);
+    const { result } = renderHook(() => useActionGeofenceExceptionCancel(), { wrapper });
+    const body = { reason: "Salah tanggal", idempotency_key: KEY };
     await act(async () => {
       await result.current.mutateAsync({ id: ID, body });
     });
-    expect(attendanceService.correct).toHaveBeenCalledWith(ID, body);
-    expect(spy).toHaveBeenCalledWith({ queryKey: ATTENDANCE_KEY, type: "all" });
-    expect(store.get(notificationAtom)).toMatchObject({ message: "Waktu diubah" });
-  });
-
-  it("a 409 STALE_VERSION is left to the form: the Alert 'Data sudah berubah' is the screen's, not a toast", async () => {
-    vi.mocked(attendanceService.correct).mockRejectedValue(new ApiClientError(409, "Stale", { code: "STALE_VERSION" }));
-    const { wrapper, store } = makeWrapper([PERMISSIONS.attendance.correct]);
-    const { result } = renderHook(() => useFormAttendanceCorrection(), { wrapper });
-    await act(async () => {
-      await result.current.mutateAsync({ id: ID, body: {} as never }).catch(() => undefined);
-    });
-    await waitFor(() => expect(result.current.isError).toBe(true));
-    expect(store.get(errorAtom).message).toBe("");
+    expect(attendanceService.cancelGeofenceException).toHaveBeenCalledWith(ID, body);
+    expect(store.get(notificationAtom)).toMatchObject({ message: "Pengecualian dibatalkan" });
   });
 });

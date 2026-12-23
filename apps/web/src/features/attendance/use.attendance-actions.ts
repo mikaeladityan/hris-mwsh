@@ -4,18 +4,12 @@ import type { ApiClientError } from "@/lib/api-error";
 import type {
   AttendanceGeofenceExceptionRowDTO,
   AttendanceGeofenceVersionDTO,
-  RequestAttendanceAbsenceDTO,
-  RequestAttendanceCorrectionDTO,
   RequestAttendanceGeofenceExceptionCancelDTO,
-  RequestAttendanceGeofenceExceptionCreateDTO,
   RequestAttendanceGeofenceVersionCancelDTO,
-  RequestAttendanceGeofenceVersionCreateDTO,
   ResponseAttendanceBreakDTO,
   ResponseAttendanceChallengeDTO,
   ResponseAttendancePunchDTO,
-  ResponseAttendanceRecordDetailDTO,
 } from "@/lib/contract-types";
-import { hasFieldIssues } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ATTENDANCE_KEY } from "./attendance.queries";
 import * as attendanceService from "./attendance.service";
@@ -57,76 +51,9 @@ export function useActionAttendanceBreak() {
   });
 }
 
-// ── WRITE — HR forms ──────────────────────────────────────────────────────────
-// An answer with validation issues shows on the fields of the form. A 409 (`STALE_VERSION`, `VERSION_IN_USE`, an overlap)
-// shows as an Alert of the form. Any other answer has no field, so the hook toasts it (one channel, DS-M).
-const shownOnForm = (err: ApiClientError): boolean => err.status === 409 || hasFieldIssues(err);
-
-export function useFormAttendanceCorrection() {
-  const setErr = useSetAtom(errorAtom);
-  const setNotif = useSetAtom(notificationAtom);
-  const qc = useQueryClient();
-  return useMutation<ResponseAttendanceRecordDetailDTO, ApiClientError, { id: string; body: RequestAttendanceCorrectionDTO }>({
-    mutationFn: ({ id, body }) => attendanceService.correct(id, body),
-    onSuccess: () => {
-      setNotif({ title: "Koreksi Absensi", message: "Waktu diubah" });
-      qc.invalidateQueries({ queryKey: ATTENDANCE_KEY, type: "all" });
-    },
-    onError: (err) => {
-      if (!shownOnForm(err)) setErr({ message: err.message });
-    },
-  });
-}
-
-export function useFormAttendanceAbsence() {
-  const setErr = useSetAtom(errorAtom);
-  const setNotif = useSetAtom(notificationAtom);
-  const qc = useQueryClient();
-  return useMutation<ResponseAttendanceRecordDetailDTO, ApiClientError, RequestAttendanceAbsenceDTO>({
-    mutationFn: (body) => attendanceService.setAbsence(body),
-    onSuccess: () => {
-      setNotif({ title: "Tidak Hadir", message: "Tidak hadir ditetapkan" });
-      qc.invalidateQueries({ queryKey: ATTENDANCE_KEY, type: "all" });
-    },
-    onError: (err) => {
-      if (!shownOnForm(err)) setErr({ message: err.message });
-    },
-  });
-}
-
-export function useFormGeofenceVersion() {
-  const setErr = useSetAtom(errorAtom);
-  const setNotif = useSetAtom(notificationAtom);
-  const qc = useQueryClient();
-  return useMutation<AttendanceGeofenceVersionDTO, ApiClientError, { locationId: string; body: RequestAttendanceGeofenceVersionCreateDTO }>({
-    mutationFn: ({ locationId, body }) => attendanceService.createGeofenceVersion(locationId, body),
-    onSuccess: () => {
-      setNotif({ title: "Titik Absen", message: "Versi Titik Absen disimpan" });
-      qc.invalidateQueries({ queryKey: ATTENDANCE_KEY, type: "all" });
-    },
-    onError: (err) => {
-      if (!shownOnForm(err)) setErr({ message: err.message });
-    },
-  });
-}
-
-export function useFormGeofenceException() {
-  const setErr = useSetAtom(errorAtom);
-  const setNotif = useSetAtom(notificationAtom);
-  const qc = useQueryClient();
-  return useMutation<AttendanceGeofenceExceptionRowDTO, ApiClientError, RequestAttendanceGeofenceExceptionCreateDTO>({
-    mutationFn: (body) => attendanceService.createGeofenceException(body),
-    onSuccess: () => {
-      setNotif({ title: "Pengecualian Titik Absen", message: "Pengecualian disimpan" });
-      qc.invalidateQueries({ queryKey: ATTENDANCE_KEY, type: "all" });
-    },
-    onError: (err) => {
-      if (!shownOnForm(err)) setErr({ message: err.message });
-    },
-  });
-}
-
-// ── ACTION — cancel ───────────────────────────────────────────────────────────
+// ── ACTION — cancel (HR) ──────────────────────────────────────────────────────
+// The create forms use the outcome layer (`use.attendance-commands.ts`). A cancel is one confirm: the dialog makes one
+// idempotency key for each open and the API answers 409 for a repeat that it cannot replay.
 export function useActionGeofenceVersionCancel() {
   const setErr = useSetAtom(errorAtom);
   const setNotif = useSetAtom(notificationAtom);
