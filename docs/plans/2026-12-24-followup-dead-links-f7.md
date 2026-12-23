@@ -29,13 +29,14 @@ Modules: [activity-log](../modules/activity-log/README.md), [act-as](../modules/
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5; scope: all four modules)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; the branch edits `.agents/skills/`, flow §2.0)
+- Main executor: claude:sonnet (chosen by the user at the Plan stop; Agent subagent of this session)
+- Code reviewer: codex CLI, model gpt-6.1-sol, effort high (chosen by the user; DESIGN stage, `.agents/prompt-review.md`)
 - Review cap: 2
 - Finish: stop before push
+- GitHub tracking: no
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
