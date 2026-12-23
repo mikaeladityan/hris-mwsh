@@ -84,12 +84,12 @@ Single worktree, one executor at a time (user decision 2026-12-24: no track work
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-24)
 - Transport: `orca` (executor worker on the current worktree); reviewers: DESIGN on Orca `antigravity` workers, PLAN and CODE on the Codex CLI
 - Orchestrator: `none` (inline; this session plans, reviews, and dispatches one executor worker)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: DESIGN `agy:gemini-4-neon-high high` (Orca worker; user choice 2026-12-24 after the Orca Codex account hit its usage limit); PLAN `codex:gpt-6.2-sol medium (cli, CODEX_HOME=~/.codex)` (user, 2026-12-24)
-- Main executor (contract): `PENDING`
+- Main executor (contract): `claude:claude-sonnet-5-5` (user, start bundle 2026-12-24: the same Orca claude worker runs T4 with the `be` and `fe` tasks)
 - Parallel executors: `be = claude:claude-sonnet-5-5; fe = claude:claude-sonnet-5-5` (user, 2026-12-24: one Orca claude worker `--model claude-sonnet-5-5` on `--worktree current`)
 - Code reviewer: `codex:gpt-6.2-sol medium (cli, CODEX_HOME=~/.codex)` per track and whole branch (user, 2026-12-24)
 - Review cap: 5 per stage (Full)
@@ -100,7 +100,7 @@ Single worktree, one executor at a time (user decision 2026-12-24: no track work
 - QA report: `docs/qa/2026-12-24-employee-import-platform.md` (a screen and an endpoint change; solo: the agent fills white box, the user signs black box)
 - Contract SHA: `PENDING`
 - Fork SHA: `n/a` (no track worktrees)
-- Base commit: `PENDING`
+- Base commit: `cfcd6303` (`origin/staging`; unchanged at the approval, `bun scripts/base-branch.ts --fetch --require`)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
 
 ## Ledger
@@ -114,3 +114,4 @@ Single worktree, one executor at a time (user decision 2026-12-24: no track work
 | review-PLAN | r1 | codex:gpt-6.2-sol medium (cli, CODEX_HOME=~/.codex; 3 slices) | `5a74a7c6` | `codex exec -s read-only` | 0 | `docs/reviews/2026-12-24-employee-import-platform-plan-r1.md`: REVISE, 20 medium, 2 low; 21 accepted, 1 rejected with evidence (s1 F4); lessons L607, L608 |
 | review-PLAN | r2 | codex:gpt-6.2-sol medium (cli, CODEX_HOME=~/.codex; 1 slice, delta) | `735d2c6b` | `codex exec -s read-only` | 0 | `docs/reviews/2026-12-24-employee-import-platform-plan-r2.md`: REVISE, 2 medium; both accepted; s1 F4 rejection upheld |
 | review-PLAN | r3 | codex:gpt-6.2-sol medium (cli, CODEX_HOME=~/.codex; 1 slice, delta) | `1417e89a` | `codex exec -s read-only` | 0 | `docs/reviews/2026-12-24-employee-import-platform-plan-r3.md`: APPROVED, no finding. PLAN review closed |
+| approval | start bundle | user (relayed by the coordinator) | `4835fda3` | – | – | Q1 (a) module docs and plan approved with the accepted deviations A-ADP1 and N1 (L212, L246); Q2 (a) mode 1; Q3 (b) contract executor `claude:claude-sonnet-5-5` (Orca worker); finish pre-approved after the final verify |
