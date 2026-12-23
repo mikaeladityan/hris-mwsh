@@ -7,8 +7,13 @@ const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
 
 // Plan attendance, review of the be track (2026-12-23).
 describe("attendance contract rules", async () => {
+  // The schemas come from the bundle. The operations come from the SOURCE path file, so an edit of `paths/attendance.yaml`
+  // fails these tests at once, without a new bundle (the bundle can be stale).
   const spec = await readSpec(join(ROOT, "openapi.bundled.yaml"));
-  const operations = listOperations(spec).filter((op) => op.path.startsWith("/api/app/attendance/"));
+  const source = await readSpec(join(ROOT, "openapi/paths/attendance.yaml"));
+  const operations = listOperations({ openapi: "3.1.0", paths: source as unknown as typeof spec.paths }).filter((op) =>
+    op.path.startsWith("/api/app/attendance/"),
+  );
 
   test("the module has operations", () => {
     expect(operations.length).toBeGreaterThan(20);
@@ -16,8 +21,20 @@ describe("attendance contract rules", async () => {
 
   // The path parameter is a Guid: a malformed value fails the request validator with 422.
   test("every operation with a path parameter lists the 422 response", () => {
-    for (const op of operations.filter((o) => o.path.includes("{"))) {
-      expect(Object.keys(op.responses), `${op.method} ${op.path}`).toContain("422");
+    const withPathParam = operations.filter((o) => o.path.includes("{"));
+    // The eight operations of the module with a Guid path parameter, by id. A new one must join this list or the count fails.
+    expect(withPathParam.map((op) => op.operationId).sort()).toEqual([
+      "attendanceCancelGeofenceException",
+      "attendanceCancelGeofenceVersion",
+      "attendanceCorrectRecord",
+      "attendanceCreateGeofenceVersion",
+      "attendanceGetGeofenceLocation",
+      "attendanceGetRecord",
+      "attendanceGetRecordEvidence",
+      "attendanceMePunchEvidence",
+    ]);
+    for (const op of withPathParam) {
+      expect(Object.keys(op.responses), `${op.method} ${op.path} (${op.operationId})`).toContain("422");
     }
   });
 
