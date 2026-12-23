@@ -150,7 +150,7 @@ func TestAC150_MinRestIsMeasuredBetweenDates(t *testing.T) {
 	// Monday P and S, Tuesday P: the rest runs from Monday 21:00 to Tuesday 07:00 = 10 hours, below the 11 hours.
 	out := e.mustSave(roster, 1, entP(emp, "2027-03-08", ptr("P"), 1), entP(emp, "2027-03-08", ptr("S"), 2), ent(emp, "2027-03-09", ptr("P")))
 	got := rules(out.Findings, contract.MINREST)
-	if len(got) != 1 || got[0].WorkDate == nil || got[0].WorkDate.Time.Format("2006-01-02") != "2027-03-09" {
+	if len(got) != 1 || got[0].WorkDate == nil || got[0].WorkDate.Format("2006-01-02") != "2027-03-09" {
 		t.Fatalf("MIN_REST = %+v, want one finding on Tuesday and none for the 11:00-17:00 gap of Monday", got)
 	}
 	out = e.mustSave(roster, out.RowVersion, entP(emp, "2027-03-08", ptr("P"), 1), entP(emp, "2027-03-08", ptr("S"), 2))

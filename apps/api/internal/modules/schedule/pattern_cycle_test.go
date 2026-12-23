@@ -18,10 +18,10 @@ func cycleDays(saturday ...string) *[]contract.ScheduleDay {
 		w := week + 1
 		for wd := 1; wd <= 7; wd++ {
 			d := contract.ScheduleDay{Weekday: wd, WeekNo: &w}
-			switch {
-			case wd == 7:
+			switch wd {
+			case 7:
 				d.IsDayOff = true
-			case wd == 6:
+			case 6:
 				d.StartTime, d.EndTime = ptr("08:00"), ptr(end)
 			default:
 				d.StartTime, d.EndTime = ptr("08:00"), ptr("17:00")

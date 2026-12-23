@@ -84,7 +84,7 @@ func (s *Service) GetRosterRevision(ctx context.Context, id string, revision *in
 		return head, nil
 	}
 	target, err := store.New(s.pool).RosterRevisionOfChain(ctx, store.RosterRevisionOfChainParams{
-		LocationID: head.Location.Id, PeriodStart: pgDate(head.PeriodStart.Time), RevisionNo: int32(*revision),
+		LocationID: head.Location.Id, PeriodStart: pgDate(head.PeriodStart.Time), RevisionNo: int32(*revision), //nolint:gosec // a revision number is a small integer; an unknown one answers 404
 	})
 	if isNoRows(err) {
 		return contract.ResponseScheduleRoster{}, notFoundRoster()

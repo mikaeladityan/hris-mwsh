@@ -98,7 +98,7 @@ func (s *Service) AddVersion(ctx context.Context, patternID string, in contract.
 		}
 		versionID, err = q.InsertVersion(ctx, store.InsertVersionParams{
 			PatternID: patternID, PatternType: store.SchedulePatternType(patternType), ValidFrom: pgDate(from),
-			SubstituteStart: sub.start, SubstituteEnd: sub.end, CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
+			SubstituteStart: sub.start, SubstituteEnd: sub.end, CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor), //nolint:gosec // cycle weeks is 1 to 4 (spec and validation)
 		})
 		if err != nil {
 			return fmt.Errorf("insert version: %w", err)
@@ -223,7 +223,7 @@ func (s *Service) applyVersionEdit(ctx context.Context, q *store.Queries, v stor
 	setStart := func() error {
 		_, err := q.UpdateVersionBody(ctx, store.UpdateVersionBodyParams{
 			ID: v.ID, ValidFrom: pgDate(from), SubstituteStart: sub.start, SubstituteEnd: sub.end,
-			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
+			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor), //nolint:gosec // cycle weeks is 1 to 4 (spec and validation)
 		})
 		return err
 	}

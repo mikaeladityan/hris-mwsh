@@ -156,7 +156,7 @@ func (s *Service) SubmitRoster(ctx context.Context, id string, in contract.Reque
 					return fmt.Errorf("insert warn reason: %w", err)
 				}
 			}
-			n, err := q.SubmitRoster(ctx, store.SubmitRosterParams{ID: id, AccountID: user.ID, RowVersion: int32(in.RowVersion)})
+			n, err := q.SubmitRoster(ctx, store.SubmitRosterParams{ID: id, AccountID: user.ID, RowVersion: int32(in.RowVersion)}) //nolint:gosec // the spec bounds the row version
 			return expectOne(n, err, "submit roster")
 		}})
 }

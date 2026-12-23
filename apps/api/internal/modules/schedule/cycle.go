@@ -184,7 +184,7 @@ func (s *Service) checkCycleBody(ctx context.Context, d store.DBTX, companyID st
 		periods[sl] = append(periods[sl], period)
 		dayOff[sl] = dayOff[sl] || c.IsDayOff
 		out.cells.EmployeeIds = append(out.cells.EmployeeIds, c.EmployeeId)
-		out.cells.DayNos = append(out.cells.DayNos, int32(c.DayNo))
+		out.cells.DayNos = append(out.cells.DayNos, int32(c.DayNo)) //nolint:gosec // the day number is checked against 7 x weeks above
 		out.cells.PeriodNos = append(out.cells.PeriodNos, int32(period))
 		out.cells.ShiftCodes = append(out.cells.ShiftCodes, code)
 		out.cells.DayOffs = append(out.cells.DayOffs, c.IsDayOff)
@@ -290,7 +290,7 @@ func (s *Service) CreateCycle(ctx context.Context, in contract.RequestScheduleCy
 			return err
 		}
 		id, err = q.InsertCycle(ctx, store.InsertCycleParams{
-			LocationID: loc.ID, Name: strings.TrimSpace(in.Name), Weeks: int32(in.Weeks), AnchorDate: pgDate(dayOf(in.AnchorDate.Time)), AccountID: user.ID,
+			LocationID: loc.ID, Name: strings.TrimSpace(in.Name), Weeks: int32(in.Weeks), AnchorDate: pgDate(dayOf(in.AnchorDate.Time)), AccountID: user.ID, //nolint:gosec // weeks is checked against the Settings maximum
 		})
 		if db.ErrorCode(err) == pgUniqueViolation {
 			return httpx.Conflict("Nama Siklus sudah dipakai di lokasi ini", codeCycleNameTaken, nil)
@@ -355,8 +355,8 @@ func (s *Service) ReplaceCycle(ctx context.Context, id string, in contract.Reque
 			return err
 		}
 		n, err := q.UpdateCycleHeader(ctx, store.UpdateCycleHeaderParams{
-			ID: id, Name: strings.TrimSpace(in.Name), Weeks: int32(in.Weeks), AnchorDate: pgDate(dayOf(in.AnchorDate.Time)),
-			AccountID: user.ID, RowVersion: int32(in.RowVersion),
+			ID: id, Name: strings.TrimSpace(in.Name), Weeks: int32(in.Weeks), AnchorDate: pgDate(dayOf(in.AnchorDate.Time)), //nolint:gosec // weeks is checked against the Settings maximum
+			AccountID: user.ID, RowVersion: int32(in.RowVersion), //nolint:gosec // the spec bounds the row version
 		})
 		if db.ErrorCode(err) == pgUniqueViolation {
 			return httpx.Conflict("Nama Siklus sudah dipakai di lokasi ini", codeCycleNameTaken, nil)

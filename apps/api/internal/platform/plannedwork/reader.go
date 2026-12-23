@@ -181,7 +181,7 @@ func (r *Reader) resolvePattern(ctx context.Context, q *store.Queries, out Answe
 	week := cycleWeekOf(out.WorkDate, version.CycleAnchor.Time, int(version.CycleWeeks))
 	out.CycleWeek = ptr(week)
 	rows, err := q.ListPatternDay(ctx, store.ListPatternDayParams{
-		VersionID: version.ID, WeekNo: int16(week), Weekday: isoWeekday(out.WorkDate),
+		VersionID: version.ID, WeekNo: int16(week), Weekday: isoWeekday(out.WorkDate), //nolint:gosec // the week is 1 to 4
 	})
 	if err != nil {
 		return patternDay{}, fmt.Errorf("plannedwork: read weekday %d of version %s: %w", isoWeekday(out.WorkDate), version.ID, err)

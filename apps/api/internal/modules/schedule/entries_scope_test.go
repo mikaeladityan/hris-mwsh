@@ -189,7 +189,7 @@ func TestAC106_AScheduledEmployeeWithAnEmptyCellGetsAWarning(t *testing.T) {
 	var days []string
 	for _, f := range rules(out.Findings, contract.EMPTYWORKMODE) {
 		if f.EmployeeId == emp && f.Severity == contract.WARN {
-			days = append(days, f.WorkDate.Time.Format(time.DateOnly))
+			days = append(days, f.WorkDate.Format(time.DateOnly))
 		}
 	}
 	slices.Sort(days)
