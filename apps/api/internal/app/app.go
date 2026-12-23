@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
@@ -29,6 +30,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -37,6 +39,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
+	platformprivacynotice "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
@@ -112,6 +116,24 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	schedule.Register(router, d)
 	activitylog.Register(router, d)
 	announcement.Register(router, d, settingsReader)
+	// The planned-work reader and the privacy reader are the real ones (ARC decision D8: no default for the privacy
+	// gate). The three ports are the defaults of platform/attendanceports until Permohonan and overtime ship; each
+	// default fails closed or answers "none" as its doc says. The calendar port is the schedule default (NoCalendar)
+	// until the calendar reader is wired for the schedule module too.
+	businessZone, err := time.LoadLocation(cfg.BusinessTimeZone)
+	if err != nil {
+		return nil, fmt.Errorf("load the business time zone: %w", err)
+	}
+	attendance.Register(router, d, attendance.Services{
+		Settings: settingsReader,
+		Planned:  plannedwork.NewReader(plannedwork.WithSettings(settingsReader)),
+		Privacy:  platformprivacynotice.New(settingsReader, businessZone),
+		Ports: attendance.Ports{
+			Overtime:     attendanceports.NoOvertimeOrders{},
+			OpenRequests: attendanceports.NoOpenRequests{},
+			Opener:       attendanceports.NoRequestOpener{},
+		},
+	})
 
 	root := http.NewServeMux()
 	root.Handle("GET /health", health.Handler(health.Options{

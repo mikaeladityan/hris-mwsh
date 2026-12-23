@@ -117,7 +117,10 @@ func RegisterCatalog(reg *settings.Registry) error {
 	if err := registerCalendar(reg); err != nil {
 		return err
 	}
-	return registerPrivacy(reg)
+	if err := registerPrivacy(reg); err != nil {
+		return err
+	}
+	return registerAttendance(reg)
 }
 
 // Policy reads the values of the parameters above through the Settings reader. It implements placement.Policy for

@@ -1,0 +1,68 @@
+package attendance
+
+import "time"
+
+// The code invariants of the module (README → Code invariants, AC41). Each has a reason that is not a Settings value.
+// A change is a code change with a review. This is the only file of the package that declares a number const: the
+// archtest (internal/archtest/attendance_test.go) fails on a number const anywhere else.
+const (
+	// maxOccurrencesPerDate is the cap of the schedule reader (schedule BR62). The CHECK of `occurrence_no` equals it.
+	maxOccurrencesPerDate = 3
+	// nextWorkLookAheadDays is the horizon of the schedule reader for the next planned start (schedule BR22). A
+	// second horizon would give two answers.
+	nextWorkLookAheadDays = 14
+
+	// challengeLife is the life of a punch challenge. HR has no reason to lengthen it, and a long life weakens replay
+	// protection (BR36).
+	challengeLife = 120 * time.Second
+	// positionSkew is how far the position time may differ from the server time (BR36).
+	positionSkew = 60 * time.Second
+
+	// maxSpeedKmh is the speed above which IMPLAUSIBLE_TRAVEL is set. A fraud heuristic, not a business rule (BR32).
+	maxSpeedKmh = 120
+
+	// noteMinLength and noteMaxLength bound the mandatory note of a flagged punch. A form rule (BR48).
+	noteMinLength = 10
+	noteMaxLength = 500
+	// reasonMinLength and reasonMaxLength bound the reason of a correction, an absence, and an exception (legacy §8.3).
+	reasonMinLength = 10
+	reasonMaxLength = 1000
+
+	// attemptRetention is how long a refused-punch row stays. It holds no selfie and no GPS (BR41).
+	attemptRetention = 90 * 24 * time.Hour
+	// correctionAlertPerActorPerDay is the count of corrections of one actor in one local day that raises the alert.
+	// A user-editable threshold would let an insider raise it (BR44).
+	correctionAlertPerActorPerDay = 20
+	// evidenceURLLife is the life of a presigned URL of a selfie. Security timing of evidence access (BR47).
+	evidenceURLLife = 60 * time.Second
+
+	// photoMaxBytes caps a selfie upload. Above it the answer is 413 (BR45).
+	photoMaxBytes = 2 << 20
+	// punchRatePerMinute is the rate limit of the punch routes, one shared bucket per account (BR45).
+	punchRatePerMinute = 20
+
+	// radiusMinMeters and radiusMaxMeters bound the radius of a zone (BR11, legacy §6.1).
+	radiusMinMeters = 1
+	radiusMaxMeters = 10000
+	// maxZonesPerVersion bounds a geofence version (BR11, legacy §6.1).
+	maxZonesPerVersion = 100
+
+	// statusJobEvery is the interval of the status rebuild job. An operational interval (BR19, legacy §7.6).
+	statusJobEvery = 15 * time.Minute
+
+	// historyCapRows is the most rows that one filtered history may match, or the answer is 422 (BR28).
+	historyCapRows = 2000
+	// exportMaxDays is the longest range of a data pull (BR29).
+	exportMaxDays = 366
+	// maxPageSize is the largest `take` of a list (api.md → List query).
+	maxPageSize = 100
+	// defaultPageSize is the `take` of a list that names none.
+	defaultPageSize = 25
+	// lookupMaxTake is the largest `take` of the employee picker (api.md).
+	lookupMaxTake = 50
+
+	// writeBodyLimit caps a JSON body of a write. The biggest one is a version with 100 zones (about 20 KiB).
+	writeBodyLimit = 64 * 1024
+	// punchBodyLimit caps a multipart punch: the photo plus the small fields (BR45).
+	punchBodyLimit = photoMaxBytes + 64*1024
+)
