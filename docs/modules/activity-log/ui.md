@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/activity-lo
 `apps/web/src/app/(application)/activity-log/`. QA report: `docs/qa/2026-11-24-data-retention.md` (planned).
 
 The retention change touched only the clean dialog. The bounded list count change
-([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md)) touches only the list footer: the total text and the
+(`2026-11-25-activity-log-bounded-count`) touches only the list footer: the total text and the
 window info text. The rest of the list keeps its legacy design.
 
 ## Screen flow

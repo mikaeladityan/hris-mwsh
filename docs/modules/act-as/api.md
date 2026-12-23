@@ -96,6 +96,6 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-11-17 | New `packages/shared/src/me/act-as/act-as.schema.ts` (status, target query and row, session start and resume) and `packages/shared/src/user/act-as-grant.schema.ts` (grant request and response, user list item) | no (new) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-11-17 | New `packages/shared/src/me/act-as/act-as.schema.ts` (status, target query and row, session start and resume) and `packages/shared/src/user/act-as-grant.schema.ts` (grant request and response, user list item) | no (new) | plan `2026-11-17-act-as` |
 | 2026-12-23 | No wire change. The eligible list, the start, the resume, and the per-request check add the company scope (BR15); a start or resume outside the scope answers 404 | no | [plan](../../plans/2026-12-22-company-access-scope.md) |
-| 2026-11-17 | New `ResponseUserListItemSchema` extends `ResponseUserSchema` with `can_act_as` and `has_act_as_grant`; the list endpoint returns it; `ResponseUserSchema` does not change (plan N1) | no (additive) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-11-17 | New `ResponseUserListItemSchema` extends `ResponseUserSchema` with `can_act_as` and `has_act_as_grant`; the list endpoint returns it; `ResponseUserSchema` does not change (plan N1) | no (additive) | plan `2026-11-17-act-as` |

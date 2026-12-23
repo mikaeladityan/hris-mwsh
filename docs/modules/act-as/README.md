@@ -1,10 +1,13 @@
 # Act-as — work as a lower-ranked account by grant
 
-Status: implemented ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
+Status: implemented (`2026-11-17-act-as`, branch `feature/act-as`)
+
+Records before 2026-12-21 (plans, benchmarks, QA reports) were not imported into this repo (commit `40f88c54`).
+
 Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/me/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
 Base path: `/api/app/me/act-as` (session, targets) and `/api/app/users/:id/act-as-grant` (grant)
-Plans: [2026-11-17-act-as](../../plans/2026-11-17-act-as.md)
+Plans: `2026-11-17-act-as`
 
 ## Purpose
 

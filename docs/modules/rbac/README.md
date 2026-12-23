@@ -1,9 +1,12 @@
 # RBAC — permission editor UX and hidden Divisions
 
 Status: implemented (docs/plans/2026-10-26-open-issues-batch-2.md, Part A for hidden Divisions, §B for the editor)
+
+Records before 2026-12-21 (plans, benchmarks, QA reports) were not imported into this repo (commit `40f88c54`).
+
 Owner modules: backend `apps/api/internal/modules/rbac/`, contract `packages/contract/permissions.yaml`, frontend `apps/web/src/features/rbac/`
 Base path: `/api/app/rbac`
-Plans: [2026-10-26-open-issues-batch-2](../../plans/2026-10-26-open-issues-batch-2.md)
+Plans: `2026-10-26-open-issues-batch-2`
 Issues: #111 (editor), #114 (hidden Divisions). Legacy docs: `apps/api/docs/application/rbac/`.
 
 ## Purpose

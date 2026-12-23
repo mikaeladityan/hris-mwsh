@@ -25,7 +25,7 @@ Latest migration: `20261125103308_logging_activities_trgm` adds the two GIN trig
 - The cutoff is computed once per run: `now − 365 days`. A row written during the run is newer than the cutoff.
 - The `id` sequence is never reset. A gap in `id` shows deleted rows.
 
-## List read rules (implemented, [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md))
+## List read rules (implemented, `2026-11-25-activity-log-bounded-count`)
 
 - Order: `created_at desc, id desc`. `id` is the unique tie-breaker (D10).
 - Count: `count` with the same `where` as the rows. Without `search` or `email`, it has `take: MAX_LIST_WINDOW + 1`, so Postgres reads at most 10,001 matching rows. With `search` or `email`, it has no `take`: the trigram bitmap scan reads every match, as before this change. Reason: Prisma renders `take` as `ORDER BY id LIMIT`, and that order makes the planner scan the primary key (T14, `docs/benchmarks/2026-11-25-activity-log-bounded-count/plans/count-variants.out`).
