@@ -79,7 +79,10 @@ export function EmployeeNoticePage() {
     const stale = apiErrorCode(acknowledge.error) === "VERSION_NOT_CURRENT";
     // Grace (BR11): the API names the first date with `compliant` false, and only while the grace makes the employee
     // compliant. D = 0 has no date, so no reminder state exists (P-AC39).
-    const inGrace = data.required && data.compliant && data.acknowledged_at === null && !justDone;
+    // A compliant employee with no date is not in grace: for example a newer minor version is current and the
+    // required version is met. That case needs no reminder.
+    const graceEndsOn = data.grace_ends_on;
+    const inGrace = data.required && data.compliant && data.acknowledged_at === null && graceEndsOn !== null && !justDone;
 
     return (
         <div className="flex min-h-full flex-col gap-4">
@@ -103,11 +106,11 @@ export function EmployeeNoticePage() {
                 </p>
             )}
 
-            {inGrace && version !== null && data.grace_ends_on !== null && (
+            {inGrace && version !== null && graceEndsOn !== null && (
                 <Alert role="status">
                     <AlertTriangle aria-hidden="true" />
                     <AlertDescription>
-                        Pemberitahuan versi {version.version_no} mulai wajib diakui pada {dueDateLabel(data.grace_ends_on)}.
+                        Pemberitahuan versi {version.version_no} mulai wajib diakui pada {dueDateLabel(graceEndsOn)}.
                     </AlertDescription>
                 </Alert>
             )}

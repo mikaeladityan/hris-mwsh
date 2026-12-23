@@ -125,6 +125,17 @@ describe("P-AC16 and P-AC38: the grace state", () => {
     });
 });
 
+// q2-F1: compliant with no date and no acknowledgement of the shown version (a newer minor version, P-AC37) is not grace.
+describe("compliant without a grace date", () => {
+    it("shows no grace Alert and no button, and the text stays readable", () => {
+        state.mine = loaded(status({ required: true, compliant: true, acknowledged_at: null, grace_ends_on: null }));
+        render(<EmployeeNoticePage />);
+        expect(screen.queryByText(/mulai wajib diakui/)).toBeNull();
+        expect(button()).toBeNull();
+        expect(screen.getByText(/Baris satu/)).toBeTruthy();
+    });
+});
+
 describe("P-AC39: D = 0 has no reminder", () => {
     it("shows the button at once and no grace Alert when compliant is false", () => {
         render(<EmployeeNoticePage />);

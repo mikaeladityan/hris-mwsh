@@ -38,7 +38,12 @@ export function useActionAcknowledgeAnnouncement() {
         mutationFn: ({ id, version_id, content_hash }) => announcementService.acknowledge(id, { version_id, content_hash }),
         onSuccess: () => {
             setNotif({ title: "Pengumuman", message: "Terima kasih. Konfirmasi Anda sudah tercatat." });
-            return queryClient.invalidateQueries({ queryKey: [OWN_ANNOUNCEMENT_KEY], type: "all" });
+            // The feed is reset to its initial state, so the next visit fetches the first page with no cursor (AC50).
+            // The detail and the card are only marked stale and refetch.
+            return Promise.all([
+                queryClient.resetQueries({ queryKey: [OWN_ANNOUNCEMENT_KEY, "feed"] }),
+                queryClient.invalidateQueries({ queryKey: [OWN_ANNOUNCEMENT_KEY], type: "all" }),
+            ]);
         },
         onError: (err) => {
             const code = apiErrorCode(err);

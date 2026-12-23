@@ -27,6 +27,7 @@ const ok = (data: unknown) => ({ ok: true, data }) as never;
 function makeWrapper() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     vi.spyOn(qc, "invalidateQueries");
+    vi.spyOn(qc, "resetQueries");
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
     return { qc, wrapper };
 }
@@ -146,6 +147,8 @@ describe("own announcement hooks", () => {
             await result.current.mutateAsync({ id: "a-1", version_id: "v-1", content_hash: "h" });
         });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [OWN_ANNOUNCEMENT_KEY], type: "all" });
+        // q1-F1: the feed is reset, not only marked stale, so the next visit starts at the first fetch with no cursor.
+        expect(qc.resetQueries).toHaveBeenCalledWith({ queryKey: [OWN_ANNOUNCEMENT_KEY, "feed"] });
         expect(vi.mocked(fns.ownAnnouncementAcknowledgeFn).mock.calls[0]?.[0]).toEqual({
             data: { params: { id: "a-1" }, body: { version_id: "v-1", content_hash: "h" } },
         });
