@@ -384,3 +384,89 @@ ResponseOrganizationLookupList:
             $ref: "#/ResponseOrganizationLookupItem"
         query:
           $ref: "./common.yaml#/QueryEcho"
+
+# Import of contract types (docs/modules/organization/api.md → Import). The shared schemas are in `import.yaml`.
+OrganizationImportMode:
+  type: string
+  description: >-
+    `skip` leaves an existing contract type as it is. `update` changes `default_months`, and `category` of an
+    unused type, when the cell is not empty (BR29).
+  enum: [skip, update]
+
+RequestOrganizationImportPreview:
+  type: object
+  required: [file]
+  properties:
+    file:
+      type: string
+      format: binary
+      description: One CSV file with the columns `name`, `category`, `default_months`.
+
+RequestOrganizationImportExecute:
+  type: object
+  required: [import_id]
+  additionalProperties: false
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+    mode:
+      $ref: "#/OrganizationImportMode"
+      default: skip
+
+ResponseOrganizationImportPreview:
+  description: The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows.
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [actions]
+      properties:
+        actions:
+          type: object
+          required: [create, update, skip]
+          properties:
+            create:
+              type: integer
+              minimum: 0
+            update:
+              type: integer
+              minimum: 0
+              description: Valid rows that mode `update` would change. Mode `skip` changes none.
+            skip:
+              type: integer
+              minimum: 0
+
+ResponseOrganizationImportRunResult:
+  description: The shared result (`ImportRunResult`) with the count of rows that the review rejected.
+  allOf:
+    - $ref: "./import.yaml#/ImportRunResult"
+    - type: object
+      required: [rejected]
+      properties:
+        rejected:
+          type: integer
+          minimum: 0
+          description: The `error_rows` of the review. These rows were never written.
+
+ResponseOrganizationImportStatus:
+  type: object
+  required: [import_id, state, progress, total_rows, failed_code, result]
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+    state:
+      $ref: "./import.yaml#/ImportRunState"
+    progress:
+      type: integer
+      minimum: 0
+      maximum: 100
+    total_rows:
+      type: integer
+      minimum: 0
+    failed_code:
+      type: [string, "null"]
+      description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+    result:
+      oneOf:
+        - $ref: "#/ResponseOrganizationImportRunResult"
+        - type: "null"
+      description: The result of a finished run. It is null while the run is queued or active.

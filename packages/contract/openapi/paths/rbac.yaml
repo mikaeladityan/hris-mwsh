@@ -561,6 +561,290 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/app/rbac/divisions/import/template:
+  get:
+    operationId: rbacImportDivisionTemplate
+    tags: [rbac]
+    summary: Download the CSV template of divisions
+    description: >-
+      The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `parent_path`, and one `#CONTOH`
+      note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of
+      divisions (ADR 0035): the import never allows what the manual form refuses.
+    x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
+    responses:
+      "200":
+        description: The template file.
+        headers:
+          Content-Disposition: { schema: { type: string }, description: "`attachment` with the file name." }
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/divisions/import/preview:
+  post:
+    operationId: rbacImportDivisionPreview
+    tags: [rbac]
+    summary: Review a CSV file of divisions
+    description: >-
+      Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no
+      division. It stores the valid rows as a run in `import_runs` for 30 minutes. The parent is a `parent_path` of
+      names (BR9). An existing division is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route
+      needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413
+      `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+    x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/rbac.yaml#/RequestRbacImportPreview" }
+    responses:
+      "201":
+        description: The review of the file.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/rbac.yaml#/ResponseRbacImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/divisions/import/execute:
+  post:
+    operationId: rbacImportDivisionExecute
+    tags: [rbac]
+    summary: Run the import of reviewed divisions
+    description: >-
+      Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one
+      transaction. Only the valid rows are written, parents before children. Replies in check order: 404 for an
+      unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400
+      `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue
+      fails. The route needs `company:access:all`.
+    x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/rbac.yaml#/RequestRbacImportExecute" }
+    responses:
+      "202":
+        description: The run is queued.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/divisions/import/status/{import_id}:
+  get:
+    operationId: rbacImportDivisionStatus
+    tags: [rbac]
+    summary: Read the progress and the result of a division import
+    description: >-
+      Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a
+      run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs
+      `company:access:all`.
+    x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The state of the run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/rbac.yaml#/ResponseRbacImportStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/positions/import/template:
+  get:
+    operationId: rbacImportPositionTemplate
+    tags: [rbac]
+    summary: Download the CSV template of positions
+    description: >-
+      The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `is_cross_division`, and one
+      `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write
+      routes of positions (ADR 0035).
+    x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
+    responses:
+      "200":
+        description: The template file.
+        headers:
+          Content-Disposition: { schema: { type: string }, description: "`attachment` with the file name." }
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/positions/import/preview:
+  post:
+    operationId: rbacImportPositionPreview
+    tags: [rbac]
+    summary: Review a CSV file of positions
+    description: >-
+      Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no
+      position. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard
+      to case. An existing position is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs
+      `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413
+      `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+    x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/rbac.yaml#/RequestRbacImportPreview" }
+    responses:
+      "201":
+        description: The review of the file.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/rbac.yaml#/ResponseRbacImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/positions/import/execute:
+  post:
+    operationId: rbacImportPositionExecute
+    tags: [rbac]
+    summary: Run the import of reviewed positions
+    description: >-
+      Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one
+      transaction. Only the valid rows are written, after the existing positions in rank order. Replies in check
+      order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400
+      `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue
+      fails. The route needs `company:access:all`.
+    x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/rbac.yaml#/RequestRbacImportExecute" }
+    responses:
+      "202":
+        description: The run is queued.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/rbac/positions/import/status/{import_id}:
+  get:
+    operationId: rbacImportPositionStatus
+    tags: [rbac]
+    summary: Read the progress and the result of a position import
+    description: >-
+      Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a
+      run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs
+      `company:access:all`.
+    x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The state of the run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/rbac.yaml#/ResponseRbacImportStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
 /api/app/rbac/roles:
   get:
     operationId: rbacListRoles

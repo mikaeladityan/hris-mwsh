@@ -286,8 +286,8 @@ func (s *Store) AdvanceTx(ctx context.Context, tx store.DBTX, id string, done, t
 }
 
 // SavePartialTx stores a partial result on an active run. It runs in the chunk transaction, so the partial result and
-// the chunk commit together. A retry after the commit reads it with Get. Complete replaces it, and a status reader
-// shows `result` only for a completed run. It returns ErrNotActive for a run in another state.
+// the chunk commit together. A retry after the commit reads it with Get. Fail clears it, Complete replaces it, and a
+// status reader shows `result` only for a completed run. It returns ErrNotActive for a run in another state.
 func (s *Store) SavePartialTx(ctx context.Context, tx store.DBTX, id string, partial json.RawMessage) error {
 	pgID, ok := parseID(id)
 	if !ok {

@@ -147,6 +147,50 @@ SET name = COALESCE(sqlc.narg(name)::text, name),
 WHERE id = @id::text
 RETURNING id, name, category, default_months, active;
 
+-- ── contract type import (BR27 to BR30, docs/modules/organization/api.md → Import) ────────────
+
+-- name: ImportContractTypesByName :many
+-- The types of a lower-case name list, with the flag that a contract uses the type. One read for the whole file (D09).
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months,
+       EXISTS (SELECT 1 FROM employee_contracts c WHERE c.contract_type_id = t.id) AS used
+FROM contract_types t
+WHERE lower(t.name) = ANY(@names::text[]);
+
+-- name: ImportContractTypesByNameForUpdate :many
+-- The job reads the types with a row lock inside the chunk transaction. A contract insert takes a key-share lock on
+-- the type row, so a contract cannot appear between the used check and the category change (BR29). The used check is
+-- a separate statement (ImportUsedContractTypeIDs): it takes its snapshot after the lock is held.
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months
+FROM contract_types t
+WHERE lower(t.name) = ANY(@names::text[])
+FOR UPDATE OF t;
+
+-- name: ImportUsedContractTypeIDs :many
+-- Run after ImportContractTypesByNameForUpdate in the same transaction: the type ids that a contract uses.
+SELECT DISTINCT c.contract_type_id
+FROM employee_contracts c
+WHERE c.contract_type_id = ANY(@ids::text[]);
+
+-- name: ImportInsertContractTypes :many
+-- A name that another writer made in the meantime returns no row and counts as skipped (BR51).
+INSERT INTO contract_types (name, category, default_months, updated_at, updated_by)
+SELECT t.name, t.category, NULLIF(t.default_months, '')::int, now(), @updated_by::text
+FROM (SELECT unnest(@names::text[]) AS name, unnest(@categories::text[]) AS category,
+             unnest(@default_months::text[]) AS default_months) AS t
+ON CONFLICT ((lower(name))) DO NOTHING
+RETURNING lower(name)::text AS key;
+
+-- name: ImportUpdateContractTypes :many
+-- Only category and default_months change. An empty default_months keeps the stored value (BR29). `active` and the
+-- name never change (settings BR47).
+UPDATE contract_types c
+SET category = t.category, default_months = COALESCE(NULLIF(t.default_months, '')::int, c.default_months),
+    updated_at = now(), updated_by = @updated_by::text
+FROM (SELECT unnest(@names::text[]) AS name, unnest(@categories::text[]) AS category,
+             unnest(@default_months::text[]) AS default_months) AS t
+WHERE lower(c.name) = lower(t.name)
+RETURNING lower(c.name)::text AS key;
+
 -- ── contracts (BR17 to BR20) ──────────────────────────────────────────────────
 
 -- name: LockEmployeeForContract :one

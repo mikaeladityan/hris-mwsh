@@ -33,7 +33,7 @@ const basePath = "/api/app/rbac"
 // requireActive, the permission check, the body limit where the operation has one, the request
 // validator, and the handler. So 401 comes before 403, and 403 before 413 and 422.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger)}
+	h := handler{svc: NewService(d.Pool, d.Logger).WithJobs(d.Jobs)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)
@@ -64,6 +64,20 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PUT "+basePath+"/positions/order", h.reorderPositions, positionManage, allCompanies, limit)
 	route("PATCH "+basePath+"/positions/{id}", h.updatePosition, positionManage, allCompanies)
 	route("DELETE "+basePath+"/positions/{id}", h.deletePosition, positionManage, allCompanies)
+
+	// Import of divisions and positions (BR9 to BR12, AC17). Each list needs its own manage key and then
+	// `company:access:all`, like its manual write: a division key does not open the position routes, and the reverse.
+	// Only the preview takes a file, so only it raises the body cap. The static `import` segment has more segments than
+	// `/divisions/{id}` and `/positions/{id}`, and the methods differ from the `PATCH` and `DELETE` of those routes.
+	importBody := middleware.BodyLimit(importBodyLimit, "Ukuran berkas impor melebihi batas")
+	route("GET "+basePath+"/divisions/import/template", h.importTemplate(importDivisions), divisionManage, allCompanies)
+	route("POST "+basePath+"/divisions/import/preview", h.importPreview(importDivisions), divisionManage, allCompanies, importBody)
+	route("POST "+basePath+"/divisions/import/execute", h.importExecute(importDivisions), divisionManage, allCompanies)
+	route("GET "+basePath+"/divisions/import/status/{import_id}", h.importStatus(importDivisions), divisionManage, allCompanies)
+	route("GET "+basePath+"/positions/import/template", h.importTemplate(importPositions), positionManage, allCompanies)
+	route("POST "+basePath+"/positions/import/preview", h.importPreview(importPositions), positionManage, allCompanies, importBody)
+	route("POST "+basePath+"/positions/import/execute", h.importExecute(importPositions), positionManage, allCompanies)
+	route("GET "+basePath+"/positions/import/status/{import_id}", h.importStatus(importPositions), positionManage, allCompanies)
 
 	// Role.
 	roleManage := middleware.RequirePerm(rbac.SystemRoleManage)

@@ -1821,3 +1821,108 @@ ResponseMeSchedule:
       type: array
       items:
         $ref: "#/ResponseMeScheduleDay"
+
+# ----- CSV import of assignments (BR40 to BR45, docs/modules/schedule/api.md → CSV import) -----
+# The platform owns the shared schemas (`import.yaml`): the row issue, the state, the preview, the enqueue answer, the
+# run result, and the status. Schedule adds the header list, the issue codes, the config, and the typed preview and result.
+
+# The six columns of the file, in the order of the template (BR41).
+ScheduleAssignmentImportHeader:
+  type: string
+  enum: [COMPANY_CODE, PATTERN_NAME, TARGET_LEVEL, TARGET, VALID_FROM, VALID_UNTIL]
+
+# The row issue `code` of the assignment import. `FORMULA_CHARACTER` is a platform code and is not listed here.
+ScheduleAssignmentImportIssueCode:
+  type: string
+  enum:
+    - REQUIRED_MISSING
+    - COMPANY_NOT_FOUND
+    - PATTERN_NOT_FOUND
+    - LEVEL_INVALID
+    - TARGET_REQUIRED
+    - TARGET_NOT_ALLOWED
+    - TARGET_NOT_FOUND
+    - TARGET_AMBIGUOUS
+    - TARGET_COMPANY_MISMATCH
+    - DATE_INVALID
+    - DATE_BEGUN
+    - PERIOD_INVALID
+    - OVERLAP_LIVE
+    - OVERLAP_IN_FILE
+
+ScheduleAssignmentImportColumn:
+  type: object
+  required: [name, required]
+  properties:
+    name:
+      $ref: "#/ScheduleAssignmentImportHeader"
+    required:
+      type: boolean
+
+ResponseScheduleAssignmentImportConfig:
+  type: object
+  required: [template_version, columns, target_levels, max_rows, max_file_bytes]
+  properties:
+    template_version:
+      type: integer
+      minimum: 1
+    columns:
+      type: array
+      items:
+        $ref: "#/ScheduleAssignmentImportColumn"
+    target_levels:
+      type: array
+      description: The values that `TARGET_LEVEL` accepts.
+      items:
+        $ref: "#/ScheduleTargetLevel"
+    max_rows:
+      type: integer
+      minimum: 1
+      description: The Settings value `schedule.import.max_rows` at the call (BR45).
+    max_file_bytes:
+      type: integer
+      minimum: 1
+      description: The Settings value `schedule.import.max_file_bytes` at the call (BR45).
+
+RequestScheduleAssignmentImportPreview:
+  type: object
+  description: A multipart body with the CSV file and no other part.
+  required: [file]
+  properties:
+    file:
+      type: string
+      format: binary
+
+# The import only creates rows (BR40), so the body holds `import_id` and no mode.
+RequestScheduleAssignmentImportExecute:
+  type: object
+  required: [import_id]
+  additionalProperties: false
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+
+ScheduleAssignmentImportPreview:
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [close_count]
+      properties:
+        close_count:
+          type: integer
+          minimum: 0
+          description: The number of valid rows that close a live assignment of the same target at the new start (BR3).
+
+# The `result` of a finished run of the assignment import. `ImportRunStatus.result` carries it.
+# `created` counts assignments written, `updated` is 0 (BR40), `skipped` counts rows that the re-check refused (BR43),
+# `failed` is 0 unless a chunk failed for good.
+ScheduleAssignmentImportResult:
+  allOf:
+    - $ref: "./import.yaml#/ImportRunResult"
+    - type: object
+      required: [closed]
+      properties:
+        closed:
+          type: integer
+          minimum: 0
+          description: The number of previous live assignments that the job closed (BR43).

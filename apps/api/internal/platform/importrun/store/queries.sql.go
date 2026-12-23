@@ -219,7 +219,7 @@ func (q *Queries) EnqueueImportRun(ctx context.Context, arg EnqueueImportRunPara
 
 const failImportRun = `-- name: FailImportRun :execrows
 UPDATE import_runs
-SET state = 'failed', failed_code = $1::text, payload = NULL, updated_at = $2::timestamptz
+SET state = 'failed', failed_code = $1::text, payload = NULL, result = NULL, updated_at = $2::timestamptz
 WHERE id = $3::uuid AND state IN ('queued', 'active')
 `
 

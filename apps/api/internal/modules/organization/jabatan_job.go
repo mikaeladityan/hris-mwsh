@@ -313,6 +313,9 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 		func() (river.JobArgs, *river.InsertOpts) { return JabatanSyncArgs{}, nil },
 		&river.PeriodicJobOpts{ID: jabatanSyncJobID},
 	)
+	if err := river.AddWorkerSafely(workers, NewContractTypeImportWorker(d)); err != nil {
+		return nil, fmt.Errorf("organization: register contract type import worker: %w", err)
+	}
 	expiry, err := registerExpiryJob(workers, d)
 	if err != nil {
 		return nil, err

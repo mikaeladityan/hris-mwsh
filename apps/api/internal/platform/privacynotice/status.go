@@ -35,6 +35,10 @@ type Status struct {
 	// (BR10), or the employee is inside the grace period (BR11). Required with Compliant false names the version
 	// that the employee must acknowledge.
 	Compliant bool
+	// GraceEndsOn is the first business date with Compliant false: the published date of the required version plus
+	// the grace days (BR11), at midnight UTC. It is set only while the grace makes the employee compliant. It is nil
+	// in every other case, so a grace of 0 days never has a date.
+	GraceEndsOn *time.Time
 }
 
 // Reader answers Status. One Reader serves the whole process.
@@ -97,7 +101,11 @@ func (r *Reader) Status(ctx context.Context, db store.DBTX, employeeID string, b
 		return Status{}, err
 	}
 	publishedOn := civil(row.PublishedOn.Time)
-	out.Compliant = !date.Before(publishedOn) && date.Before(publishedOn.AddDate(0, 0, graceDays))
+	graceEnd := publishedOn.AddDate(0, 0, graceDays)
+	out.Compliant = !date.Before(publishedOn) && date.Before(graceEnd)
+	if out.Compliant {
+		out.GraceEndsOn = &graceEnd
+	}
 	return out, nil
 }
 

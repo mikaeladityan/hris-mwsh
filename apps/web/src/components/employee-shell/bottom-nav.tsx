@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { CalendarDays, Fingerprint, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, Fingerprint, Megaphone, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface EmployeeNavItem {
@@ -11,11 +11,12 @@ export interface EmployeeNavItem {
 
 /**
  * The bottom navigation lists only routes that exist (ADR 0039 §2, N11). Each pipeline adds its own entry with its own
- * route: `Pengumuman` (`/me/announcements`) comes with `announcement`.
+ * route: `Pengumuman` (`/me/announcements`) came with `announcement` (ADR 0039 §2). The privacy notice is an item under `Akun`.
  */
 export const EMPLOYEE_NAV_ITEMS: readonly EmployeeNavItem[] = [
     { label: "Jadwal", to: "/me/schedule", icon: CalendarDays },
     { label: "Absensi", to: "/me/attendance", icon: Fingerprint },
+    { label: "Pengumuman", to: "/me/announcements", icon: Megaphone },
     { label: "Akun", to: "/me", icon: UserRound },
 ];
 

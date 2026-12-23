@@ -246,6 +246,23 @@ export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
 export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
 export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
 
+// ── Master data import (docs/plans/2026-12-23-master-data-import.md) ──
+export type SettingsImportListDTO = Schema<"SettingsImportList">;
+export type SettingsImportModeDTO = Schema<"SettingsImportMode">;
+export type RequestSettingsImportExecuteDTO = Schema<"RequestSettingsImportExecute">;
+export type ResponseSettingsImportPreviewDTO = Schema<"ResponseSettingsImportPreview">;
+export type ResponseSettingsImportRunResultDTO = Schema<"ResponseSettingsImportRunResult">;
+export type ResponseSettingsImportStatusDTO = Schema<"ResponseSettingsImportStatus">;
+export type OrganizationImportModeDTO = Schema<"OrganizationImportMode">;
+export type RequestOrganizationImportExecuteDTO = Schema<"RequestOrganizationImportExecute">;
+export type ResponseOrganizationImportPreviewDTO = Schema<"ResponseOrganizationImportPreview">;
+export type ResponseOrganizationImportRunResultDTO = Schema<"ResponseOrganizationImportRunResult">;
+export type ResponseOrganizationImportStatusDTO = Schema<"ResponseOrganizationImportStatus">;
+export type RequestRbacImportExecuteDTO = Schema<"RequestRbacImportExecute">;
+export type ResponseRbacImportPreviewDTO = Schema<"ResponseRbacImportPreview">;
+export type ResponseRbacImportRunResultDTO = Schema<"ResponseRbacImportRunResult">;
+export type ResponseRbacImportStatusDTO = Schema<"ResponseRbacImportStatus">;
+
 // ── Schedule ──
 export type SchedulePatternTypeDTO = Schema<"SchedulePatternType">;
 export type ScheduleTargetLevelDTO = Schema<"ScheduleTargetLevel">;
@@ -297,6 +314,13 @@ export type RequestScheduleAssignmentCancelDTO = Schema<"RequestScheduleAssignme
 export type ResponseScheduleAssignmentDTO = Schema<"ResponseScheduleAssignment">;
 export type ResponseScheduleAssignmentListDTO = Schema<"ResponseScheduleAssignmentList">;
 export type QueryScheduleAssignmentListDTO = OperationQuery<"/api/app/schedule/assignments", "get">;
+export type ResponseScheduleAssignmentImportConfigDTO = Schema<"ResponseScheduleAssignmentImportConfig">;
+export type ScheduleAssignmentImportColumnDTO = Schema<"ScheduleAssignmentImportColumn">;
+export type ScheduleAssignmentImportHeaderDTO = Schema<"ScheduleAssignmentImportHeader">;
+export type ScheduleAssignmentImportIssueCodeDTO = Schema<"ScheduleAssignmentImportIssueCode">;
+export type ScheduleAssignmentImportPreviewDTO = Schema<"ScheduleAssignmentImportPreview">;
+export type ScheduleAssignmentImportResultDTO = Schema<"ScheduleAssignmentImportResult">;
+export type RequestScheduleAssignmentImportExecuteDTO = Schema<"RequestScheduleAssignmentImportExecute">;
 export type ResponseScheduleEmployeeLookupItemDTO = Schema<"ResponseScheduleEmployeeLookupItem">;
 export type ResponseScheduleEmployeeLookupListDTO = Schema<"ResponseScheduleEmployeeLookupList">;
 export type QueryScheduleEmployeeLookupDTO = OperationQuery<"/api/app/schedule/lookups/employees", "get">;
@@ -353,6 +377,13 @@ export type ResponseAnnouncementVersionSummaryDTO = Schema<"ResponseAnnouncement
 export type ResponseAnnouncementAudienceCountDTO = Schema<"ResponseAnnouncementAudienceCount">;
 export type ResponseAnnouncementEmployeeLookupDTO = Schema<"ResponseAnnouncementEmployeeLookup">;
 export type ResponseAnnouncementFormConfigDTO = Schema<"ResponseAnnouncementFormConfig">;
+// Employee side (self-service, `me` module).
+export type ResponseOwnAnnouncementItemDTO = Schema<"ResponseOwnAnnouncementItem">;
+export type ResponseOwnAnnouncementListDTO = Schema<"ResponseOwnAnnouncementList">;
+export type ResponseOwnAnnouncementDTO = Schema<"ResponseOwnAnnouncement">;
+export type RequestAnnouncementAcknowledgeDTO = Schema<"RequestAnnouncementAcknowledge">;
+export type ResponseAnnouncementAcknowledgementDTO = Schema<"ResponseAnnouncementAcknowledgement">;
+export type QueryOwnAnnouncementListDTO = OperationQuery<"/api/app/me/announcements", "get">;
 export type QueryAnnouncementAudienceCountDTO = OperationQuery<"/api/app/announcement/audience-count", "get">;
 export type QueryAnnouncementEmployeeLookupDTO = OperationQuery<"/api/app/announcement/employee-lookup", "get">;
 // ── Attendance (employee self-service) ──
