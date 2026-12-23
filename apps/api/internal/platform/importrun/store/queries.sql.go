@@ -219,7 +219,7 @@ func (q *Queries) EnqueueImportRun(ctx context.Context, arg EnqueueImportRunPara
 
 const failImportRun = `-- name: FailImportRun :execrows
 UPDATE import_runs
-SET state = 'failed', failed_code = $1::text, payload = NULL, updated_at = $2::timestamptz
+SET state = 'failed', failed_code = $1::text, payload = NULL, result = NULL, updated_at = $2::timestamptz
 WHERE id = $3::uuid AND state IN ('queued', 'active')
 `
 
@@ -350,6 +350,28 @@ func (q *Queries) GetImportRunStatus(ctx context.Context, arg GetImportRunStatus
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const saveImportRunPartial = `-- name: SaveImportRunPartial :execrows
+UPDATE import_runs
+SET result = $1::jsonb, updated_at = $2::timestamptz
+WHERE id = $3::uuid AND state = 'active'
+`
+
+type SaveImportRunPartialParams struct {
+	Result []byte
+	Now    pgtype.Timestamptz
+	ID     pgtype.UUID
+}
+
+// The counters of the chunks done, written in the chunk transaction beside the progress. A retry reads them from the
+// run and goes on. Complete replaces them; Fail clears them. It matches an active run only.
+func (q *Queries) SaveImportRunPartial(ctx context.Context, arg SaveImportRunPartialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveImportRunPartial, arg.Result, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const startImportRun = `-- name: StartImportRun :execrows

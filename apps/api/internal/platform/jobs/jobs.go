@@ -40,6 +40,12 @@ const (
 	KindNotificationPushSend = "notification_push_send"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
+	// KindSettingsMasterDataImport writes the valid rows of a Data Master import of the settings module (settings BR42, BR51).
+	KindSettingsMasterDataImport = "settings_master_data_import"
+	// KindOrganizationContractTypeImport writes the valid rows of a contract type import (organization BR27).
+	KindOrganizationContractTypeImport = "organization_contract_type_import"
+	// KindRBACStructureImport writes the valid rows of a division or position import (rbac BR9).
+	KindRBACStructureImport = "rbac_structure_import"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

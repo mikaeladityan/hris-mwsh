@@ -59,6 +59,8 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 | POST | `/contract-types/import/execute` | `master-data:manage` | "Jalankan Impor" | Body `import_id`, `mode`; 202; error mapping as `settings/api.md` | AC45, AC47 |
 | GET | `/contract-types/import/status/{import_id}` | `master-data:manage` | Loader and result | Uploader only, else 404 | AC48 |
 
+Error codes (decision 2026-12-23): an expired preview answers 400 `IMPORT_PREVIEW_EXPIRED` and a run with no valid row 400 `IMPORT_NO_VALID_ROWS`, the shared codes `importrun.CodePreviewExpired` and `importrun.CodeNoValidRows`. This module has no `{list}` path value, so the 422 of an unknown list does not apply; 404 stays for a foreign or unknown run.
+
 The static segment `import` does not clash with `/contract-types/{id}`: the import paths have more segments and the `PATCH` and `DELETE` of `{id}` use other methods and depth.
 
 Import columns:

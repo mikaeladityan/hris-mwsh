@@ -38,6 +38,7 @@ var wantSeeds = map[string]string{
 	"calendar.sync.years_ahead":                  `1`,
 	"privacy_notice.material_categories":         `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,
 	"privacy_notice.ack_grace_days":              `0`,
+	"master_data.import.max_rows":                `1000`,
 }
 
 func registry(t *testing.T) *settings.Registry {
@@ -280,6 +281,26 @@ func TestTheFourNewKeysHaveTheirTypeUnitOwnerAndRange(t *testing.T) {
 	for _, p := range []settings.Parameter{enabled, years, material, grace} {
 		if p.Sensitive {
 			t.Errorf("%s is sensitive; BR14 forbids a first value on a sensitive key", p.Key)
+		}
+	}
+}
+
+// BR43 (AC64): the row cap of a Data Master import is an integer of rows, 1 to 5,000, owned by settings,
+// not sensitive, with the global scope only. The seed (1,000) is checked in wantSeeds.
+func TestMasterDataImportMaxRowsHasItsTypeUnitOwnerAndRange(t *testing.T) { // AC64, BR43
+	p := parameter(t, "master_data.import.max_rows")
+
+	if p.OwnerModule != "settings" || p.ValueType != settings.ValueInteger || p.Unit != "rows" || compact(string(p.Limits)) != `{"min":1,"max":5000}` {
+		t.Fatalf("master_data.import.max_rows: owner %q type %q unit %q limits %s", p.OwnerModule, p.ValueType, p.Unit, p.Limits)
+	}
+	if p.Sensitive {
+		t.Error("master_data.import.max_rows is sensitive; BR14 forbids a first value on a sensitive key")
+	}
+	for value, want := range map[string]bool{
+		`1`: true, `1000`: true, `5000`: true, `0`: false, `-1`: false, `5001`: false, `1.5`: false, `"1000"`: false,
+	} {
+		if got := accepts(t, p, value); got != want {
+			t.Errorf("master_data.import.max_rows accepts %s = %v, want %v", value, got, want)
 		}
 	}
 }

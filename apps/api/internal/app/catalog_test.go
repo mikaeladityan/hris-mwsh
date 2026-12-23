@@ -398,13 +398,14 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "calendar", "privacy-notice"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, calendar, or privacy-notice", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "calendar", "privacy-notice", "settings"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, calendar, privacy-notice, or settings", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.number.format", "employee.required_fields",
+		"master_data.import.max_rows",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
@@ -430,9 +431,14 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL), six hr-core values (plan N8), and five calendar and privacy-notice values (T9, and the source day type map of calendar BR23).
-	if got.SeededParameterVersions != 13 {
-		t.Fatalf("seeded parameter versions = %d, want 13 (types, TTL, the six hr-core keys, and the five calendar and privacy-notice keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9, and the source day type map of calendar BR23), and the Data Master import row cap (BR43).
+	if got.SeededParameterVersions != 14 {
+		t.Fatalf("seeded parameter versions = %d, want 14 (types, TTL, the six hr-core keys, the five calendar and privacy-notice keys, and the import row cap)", got.SeededParameterVersions)
+	}
+	var rowCap string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = 'master_data.import.max_rows' AND scope_level = 'global'`).Scan(&rowCap); err != nil || rowCap != "1000" {
+		t.Fatalf("master_data.import.max_rows first value = %q (%v), want 1000 (BR43)", rowCap, err)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
@@ -548,6 +554,34 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 	}
 	if second, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil || second.Changed() {
 		t.Fatalf("second run = %+v, %v; want no change", second, err)
+	}
+}
+
+// N5, S06, S19: the preview routes of the Data Master imports carry a file above the 1 MiB default, so each is an
+// exact literal in uploadPaths. DefaultBodyLimit compares with slices.Contains, so a pattern would not match.
+func TestUploadPathsHoldTheTenImportPreviewPaths(t *testing.T) { // N5
+	lists := []string{"companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons"}
+	var want []string
+	for _, list := range lists {
+		want = append(want, "/api/app/settings/master-data/import/"+list+"/preview")
+	}
+	want = append(want,
+		"/api/app/organization/contract-types/import/preview",
+		"/api/app/rbac/divisions/import/preview",
+		"/api/app/rbac/positions/import/preview")
+
+	for _, path := range want {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lacks %s", path)
+		}
+		if strings.ContainsAny(path, "{}*") {
+			t.Errorf("%s is a pattern; uploadPaths needs a literal path", path)
+		}
+	}
+	for _, path := range []string{"/api/app/me/photo", "/api/app/me/signature"} {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lost %s", path)
+		}
 	}
 }
 

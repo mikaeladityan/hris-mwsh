@@ -21,6 +21,8 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 | POST | `/positions/import/execute` | `system:position:manage` + `company:access:all` | "Jalankan Impor" | Body `import_id`; 202; error mapping as `settings/api.md` | AC15 |
 | GET | `/positions/import/status/{import_id}` | `system:position:manage` + `company:access:all` | Loader and result | Uploader only | AC17 |
 
+Error codes (decision 2026-12-23): an expired preview answers 400 `IMPORT_PREVIEW_EXPIRED` and a run with no valid row 400 `IMPORT_NO_VALID_ROWS`, the shared codes `importrun.CodePreviewExpired` and `importrun.CodeNoValidRows`. The two lists have their own paths (`/divisions/import/…`, `/positions/import/…`), so there is no `{list}` value and no 422 of an unknown list; 404 stays for a foreign or unknown run. The write of a chunk is per row, for the reason in [`data.md`](data.md) → Import write.
+
 Route clash check: the new literal paths must not clash with `/divisions/{id}/visibility`, `/divisions/{id}/hard`, or `/positions/{id}` in the Go mux. The route registration test of the `be` task covers it.
 
 Import columns:
