@@ -156,7 +156,7 @@ Run on `27d90f25`: `go test -race -count=1 ./internal/modules/attendance/... ./i
 | WB40 | BR40 | `punch.go:303` | `TestProtocolRefusalsIgnoreTheFlagActionsAC53` (`punch_test.go`); `TestNonMobileAgentRefusedAC51` (`punch_test.go`) | PASS | |
 | WB41 | BR41 | `jobs.go` | `TestImplausibleTravelAC52` (`punch_test.go`); `TestAttemptsCleanupAC64` (`jobs_test.go`) | PASS | |
 | WB42 | BR42 | `correction.go:113` | `TestParallelCorrectionsAC54` (`corrections_test.go`); `TestCorrectionAndRetentionInParallelAC55` (`jobs_test.go`) | PASS | |
-| WB43 | BR43 | `apps/api/migrations/00031` (guard trigger), `00032` (append-only trigger) | `TestCorrectionsAreAppendOnlyAC56` (`corrections_test.go`) | PASS | Enforced by DB triggers, not by role privilege. |
+| WB43 | BR43 | `apps/api/migrations/00038` (guard trigger), `00039` (append-only trigger) | `TestCorrectionsAreAppendOnlyAC56` (`corrections_test.go`) | PASS | Enforced by DB triggers, not by role privilege. |
 | WB44 | BR44 | `correction.go:319` | `TestCorrectionAlertAC57` (`corrections_test.go`) | PASS | |
 | WB45 | BR45 | `constants.go`, `punch_handler.go` | `TestCodeInvariantsEqualTheReadmeTable` (`constants_internal_test.go`); `TestAccuracyAndPhotoRulesAC7` (`punch_test.go`, 413) | PASS | 429 has no Go test (rate limit off under test). QA black box BB58 proves 429. |
 | WB46 | BR46 | `punch.go:67`, `correction.go:68` | `TestUnknownFieldsAreRefusedAC6AC45AC59` (`punch_test.go`) | PASS | |
@@ -178,7 +178,7 @@ Run on `27d90f25`: `go test -race -count=1 ./internal/modules/attendance/... ./i
 | WB62 | AB14, AB15, AB16 | `punch.go:303` | `TestDuplicatePhotoAC49AC70`; `TestDeviceFlagsAC50`; `TestNonMobileAgentAC51` (`punch_test.go`) | PASS | Residual accepted. |
 | WB63 | AB17 | `correction.go:113` | `TestParallelCorrectionsAC54` (`corrections_test.go`) | PASS | |
 | WB64 | AB18 | `jobs.go:286` | `TestCorrectionAndRetentionInParallelAC55` (`jobs_test.go`) | PASS | |
-| WB65 | AB19 | `apps/api/migrations/00031`, `00032` | `TestCorrectionsAreAppendOnlyAC56` (`corrections_test.go`) | PASS | |
+| WB65 | AB19 | `apps/api/migrations/00038`, `00039` | `TestCorrectionsAreAppendOnlyAC56` (`corrections_test.go`) | PASS | |
 | WB66 | AB21 | `punch_handler.go` | `TestAccuracyAndPhotoRulesAC7` (`punch_test.go`) | PASS | 413 in test; 429 in black box. |
 | WB67 | AB23 | `punch.go:67` | `TestServerTimeIsTheOnlyTimeAC3AndAC63` (`punch_test.go`) | PASS | |
 | WB68 | AB24 | `routes.go` | `TestRecordRoutesAnswer401And403` (`records_test.go`) | PASS | |

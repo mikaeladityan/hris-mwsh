@@ -44,7 +44,7 @@ const (
 // fixedNow is 10:00 in Jakarta (UTC+7) on 2026-12-23.
 var fixedNow = time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
 
-// attendanceTables are all the tables of migrations 00030 to 00032. TRUNCATE fires no row trigger, so the append-only
+// attendanceTables are all the tables of migrations 00037 to 00039. TRUNCATE fires no row trigger, so the append-only
 // triggers of punches and corrections do not stop the cleanup.
 const attendanceTables = `attendance_geofence_versions, attendance_geofence_exceptions, attendance_records, attendance_devices, attendance_attempts`
 
