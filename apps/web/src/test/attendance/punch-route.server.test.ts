@@ -85,6 +85,31 @@ describe("handlePunchUpload: what it refuses and never forwards", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it("answers 403 for a wrong Origin when Sec-Fetch-Site is absent, and for a request with neither header (BR5)", async () => {
+    for (const headers of [
+      { "sec-fetch-site": "" , origin: "https://evil.example.test" },
+      { origin: "https://evil.example.test" },
+      {},
+    ]) {
+      const { deps, call, resolveContext } = setup();
+      const request = await punchRequest({ headers });
+      // `Request` drops an empty header value: a test header that is empty is removed to model a missing one.
+      request.headers.delete("sec-fetch-site");
+      const response = await handlePunchUpload(deps, request, "clock-in");
+      expect(response.status).toBe(403);
+      expect(resolveContext).not.toHaveBeenCalled();
+      expect(call).not.toHaveBeenCalled();
+    }
+  });
+
+  it("passes the exact Origin of the app when Sec-Fetch-Site is absent", async () => {
+    const { deps, call } = setup();
+    const request = await punchRequest({ headers: { origin: ORIGIN } });
+    request.headers.delete("sec-fetch-site");
+    expect((await handlePunchUpload(deps, request, "clock-in")).status).toBe(200);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
   it("answers 401 without a session and calls no API", async () => {
     const { deps, call } = setup({ session: false });
     const response = await handlePunchUpload(deps, await punchRequest(), "clock-in");
