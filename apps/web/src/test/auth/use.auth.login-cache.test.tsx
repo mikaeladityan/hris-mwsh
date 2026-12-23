@@ -58,7 +58,7 @@ describe("sign-in after a server-rendered login page", () => {
     // The form runs the guard (`router.invalidate`) right after the mutation, in the same task.
     let outcome: unknown;
     await act(async () => {
-      await result.current.login.mutateAsync({ email: USER.email, password: "pw" });
+      await result.current.login.mutateAsync({ identifier: "mika@example.com", password: "pw" });
       outcome = await resolveShell(store, queryClient).catch((error: unknown) => error);
     });
 
@@ -80,7 +80,7 @@ describe("sign-in after a server-rendered login page", () => {
     const { result } = renderHook(() => useFormAuth(), { wrapper });
 
     await act(async () => {
-      await result.current.login.mutateAsync({ email: USER.email, password: "pw" });
+      await result.current.login.mutateAsync({ identifier: "mika@example.com", password: "pw" });
       await resolveShell(store, queryClient).catch(() => undefined);
     });
 
