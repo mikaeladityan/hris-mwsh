@@ -59,6 +59,10 @@ const (
 	historyCapRows = 2000
 	// exportMaxDays is the longest range of a data pull (BR29).
 	exportMaxDays = 366
+	// exportMaxRows is the most rows of one data pull. The count runs first, and above it the answer is 422 FILTER_TOO_BROAD (S18).
+	exportMaxRows = 50_000
+	// exportRatePerMinute is the rate limit of the two export routes, one shared bucket per account (S15).
+	exportRatePerMinute = 10
 	// maxPageSize is the largest `take` of a list (api.md → List query).
 	maxPageSize = 100
 	// defaultPageSize is the `take` of a list that names none.

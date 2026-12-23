@@ -363,6 +363,18 @@ func (q *Queries) GetBreakIDOfPunch(ctx context.Context, startPunchID string) (s
 	return id, err
 }
 
+const getDivisionName = `-- name: GetDivisionName :one
+SELECT name FROM divisions WHERE id = $1 AND deleted_at IS NULL
+`
+
+// The division of the data pull, for the title of the print (BR29).
+func (q *Queries) GetDivisionName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getDivisionName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getEmployeeInScope = `-- name: GetEmployeeInScope :one
 SELECT e.id, e.company_id
 FROM employees e

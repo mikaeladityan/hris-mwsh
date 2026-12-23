@@ -65,6 +65,15 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	route("GET "+basePath+"/anomalies", h.listAnomalies, read)
 	route("GET "+basePath+"/lookups/employees", h.lookupEmployees, read)
 
+	// The data pull (T19, S18): one shared bucket per account for both routes (S15). The limiter is off in the test environment.
+	export := middleware.RequirePerm(rbac.AttendanceExport)
+	exportRate := middleware.RateLimit(middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: "attendance-export", MaxRequests: exportRatePerMinute, Window: punchRateWindow,
+		Enabled: d.Config.Env != "test",
+	})
+	route("GET "+basePath+"/export", h.exportCSV, export, exportRate)
+	route("GET "+basePath+"/export/print", h.exportPrint, export, exportRate)
+
 	route("GET "+basePath+"/geofences", h.listGeofences, geofence)
 	route("GET "+basePath+"/geofences/{locationId}", h.getGeofence, geofence)
 	route("POST "+basePath+"/geofences/{locationId}/versions", h.createGeofenceVersion, geofence, limit)
