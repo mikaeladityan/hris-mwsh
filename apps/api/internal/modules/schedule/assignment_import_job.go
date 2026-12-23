@@ -18,9 +18,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // KindAssignmentImport is the job kind of the assignment import (J07: the name is stored, never rename it).
@@ -134,7 +136,7 @@ func (s *Service) runAssignmentImport(ctx context.Context, importID, ownerID str
 	}
 	spans := importrun.FixedSpans(len(payload.Items), payload.ChunkRows)
 	err = importrun.RunChunks(ctx, s.pool, runs, run, spans, func(ctx context.Context, tx pgx.Tx, span importrun.Span) error {
-		out, err := s.writeAssignmentChunk(ctx, tx, email, payload.Items[span.From:span.To])
+		out, err := s.writeScopedChunk(ctx, tx, email, ownerID, payload.Items[span.From:span.To])
 		if err != nil {
 			return err
 		}
@@ -198,6 +200,38 @@ type chunkRow struct {
 	from   time.Time
 	until  *time.Time
 	closes bool
+}
+
+// writeScopedChunk reads the company access list of the owner again, in the transaction of the chunk, and skips the rows
+// of a company out of scope with the issue that the preview gives for it (S05). Execute checked the list at its call,
+// but a retry can run much later. An owner who is gone or inactive reaches no company.
+func (s *Service) writeScopedChunk(ctx context.Context, tx pgx.Tx, actor, ownerID string, items []assignmentImportItem) (assignmentChunkOutcome, error) {
+	owner, err := rbac.ReadActAsActor(ctx, platformstore.New(tx), ownerID)
+	if err != nil {
+		return assignmentChunkOutcome{}, err
+	}
+	scope := rbac.Scope{}
+	if owner != nil {
+		scope = rbac.Scope{All: owner.ScopeAll, IDs: owner.CompanyIDs}
+	}
+	allowed := make([]assignmentImportItem, 0, len(items))
+	var denied []skippedAssignmentRow
+	for _, it := range items {
+		if scope.Allows(it.CompanyID) {
+			allowed = append(allowed, it)
+		} else {
+			denied = append(denied, skippedAssignmentRow{row: it.Row, code: issueCompanyNotFound})
+		}
+	}
+	out, err := s.writeAssignmentChunk(ctx, tx, actor, allowed)
+	if err != nil {
+		return out, err
+	}
+	if len(denied) > 0 {
+		out.skipped = append(out.skipped, denied...)
+		slices.SortFunc(out.skipped, func(a, b skippedAssignmentRow) int { return a.row - b.row })
+	}
+	return out, nil
 }
 
 // writeAssignmentChunk checks the rows of one chunk again and writes them (BR43). The state may have changed since

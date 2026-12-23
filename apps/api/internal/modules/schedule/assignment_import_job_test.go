@@ -39,6 +39,9 @@ func newJobEnv(t testing.TB) *jobEnv {
 		t.Fatalf("river client: %v", err)
 	}
 	e.svc.WithJobs(client)
+	// The job reads the access list of its owner from the database (S05). The owner is an HR actor with the all scope,
+	// as the token of the HTTP tests; a test of the scope removes the key.
+	e.exec(`UPDATE roles SET permissions = ARRAY['company:access:all'] WHERE id = 'role'`)
 	return &jobEnv{env: e, deps: deps.Deps{Pool: e.pool, Logger: slog.Default(), Jobs: client, Now: func() time.Time { return clock }}}
 }
 
@@ -456,5 +459,35 @@ func TestAssignmentImportExecuteChecksTheCompanyAccessAgain(t *testing.T) {
 	j.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ('acc', $1)`, j.company)
 	if _, err := j.svc.ExecuteAssignmentImport(j.ctx, p.ImportId); err != nil {
 		t.Fatalf("execute with the access back: %v", err)
+	}
+}
+
+// S05 (code review s1-F1): a job that a retry starts long after the execute reads the access list again before each
+// chunk. A row of a company that the owner can no longer reach is skipped with the code of the preview (COMPANY_NOT_FOUND,
+// the same answer for an unknown company, S05) and nothing is written for it.
+func TestAssignmentImportJobSkipsRowsOfACompanyOutOfScope(t *testing.T) {
+	j := newJobEnv(t)
+	numbers := j.bulkEmployees(1000, 2)
+	j.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ('acc', $1)`, j.company)
+	j.ctx = auth.WithUser(context.Background(), auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.ScheduleManage}})
+
+	id := j.previewAndExecute(employeeLines(numbers, "2027-04-01", "")...)
+	j.exec(`DELETE FROM account_companies WHERE account_id = 'acc'`)
+	j.exec(`UPDATE roles SET permissions = '{}' WHERE id = 'role'`)
+
+	if err := j.runJob(id, 1); err != nil {
+		t.Fatalf("job: %v", err)
+	}
+	if n := j.count(`SELECT count(*) FROM schedule_assignments`); n != 0 {
+		t.Fatalf("assignments = %d, want 0 (the company is out of scope)", n)
+	}
+	res := j.result(id)
+	if res.Created != 0 || res.Skipped != 2 || len(res.Issues) != 2 {
+		t.Fatalf("result = %+v, want 2 skipped with 2 issues", res)
+	}
+	for _, is := range res.Issues {
+		if is.Code != "COMPANY_NOT_FOUND" {
+			t.Fatalf("issue code = %q, want COMPANY_NOT_FOUND", is.Code)
+		}
 	}
 }
