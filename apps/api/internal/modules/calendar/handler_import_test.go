@@ -172,6 +172,22 @@ func TestTheEntryPreviewRefusesABadFileTheCapsAndAWrongBody(t *testing.T) {
 	}
 }
 
+// The request validator refuses a part that the spec does not declare and a reason of 0 or more than 500 characters with
+// 422 before the handler runs. The spec declares that answer, and nothing is stored.
+func TestTheEntryPreviewAnswers422ForAnUndeclaredPartAndAWrongReason(t *testing.T) {
+	e := newImportHTTPEnv(t, nil)
+	hr := e.hrToken()
+	file := entriesCSV(okRow("2027-05-01"))
+
+	wantError(t, e.uploadFields(importEntriesPath+"/preview", hr, file, map[string]string{"reason": "Alasan", "extra": "x"}), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	wantError(t, e.previewEntries(hr, file, ""), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	wantError(t, e.uploadFields(importEntriesPath+"/preview", hr, file, map[string]string{"reason": strings.Repeat("a", 501)}), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	wantError(t, e.uploadFields(importSourcePath+"/preview", hr, sourceCSV("2027-03-11,NATIONAL_HOLIDAY,A"), map[string]string{"extra": "x"}), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM import_runs`); n != 0 {
+		t.Fatalf("import runs = %d, want 0", n)
+	}
+}
+
 // C-AC80, C-AC81, C-AC85: the execute answers 202 and queues the job and one activity line. A second execute is 409.
 // The run of another account, an unknown id, and a run of another type are 404 on the execute and the status.
 func TestTheEntryExecuteAndStatusKeepTheRunPrivate(t *testing.T) {
