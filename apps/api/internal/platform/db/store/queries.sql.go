@@ -997,17 +997,19 @@ const readSessionReauth = `-- name: ReadSessionReauth :one
 SELECT reauth_at
 FROM auth_sessions
 WHERE family_id = $1 AND account_id = $2 AND ended_at IS NULL
+  AND absolute_expires_at > $3::timestamptz
 `
 
 type ReadSessionReauthParams struct {
 	FamilyID  string
 	AccountID string
+	Now       pgtype.Timestamptz
 }
 
 // SP-BR13: the step-up time of the device session of the token. No row (a family with no session row, an ended
 // session, or a session of another account) answers no rows, and the guard fails closed. The browser sends no proof.
 func (q *Queries) ReadSessionReauth(ctx context.Context, arg ReadSessionReauthParams) (pgtype.Timestamptz, error) {
-	row := q.db.QueryRow(ctx, readSessionReauth, arg.FamilyID, arg.AccountID)
+	row := q.db.QueryRow(ctx, readSessionReauth, arg.FamilyID, arg.AccountID, arg.Now)
 	var reauth_at pgtype.Timestamptz
 	err := row.Scan(&reauth_at)
 	return reauth_at, err

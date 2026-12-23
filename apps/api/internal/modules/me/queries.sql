@@ -116,10 +116,12 @@ SET revoked_at = sqlc.arg(revoked_at)::timestamp
 WHERE account_id = sqlc.arg(account_id) AND family_id = ANY(sqlc.arg(family_ids)::text[]) AND revoked_at IS NULL;
 
 -- name: SetSessionReauth :execrows
--- SP-BR13: the time only grows. A session that ended answers 0 rows.
+-- SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
+-- sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
 UPDATE auth_sessions
 SET reauth_at = GREATEST(reauth_at, sqlc.arg(reauth_at)::timestamptz)
-WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL;
+WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL
+  AND absolute_expires_at > sqlc.arg(reauth_at)::timestamptz;
 
 -- ---------------------------------------------------------------- address
 

@@ -27,7 +27,8 @@ WHERE a.id = sqlc.arg(account_id);
 -- session, or a session of another account) answers no rows, and the guard fails closed. The browser sends no proof.
 SELECT reauth_at
 FROM auth_sessions
-WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL;
+WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL
+  AND absolute_expires_at > sqlc.arg(now)::timestamptz;
 
 -- name: GetAccountStatus :one
 -- requireActive for a user who is not the token account (act-as: the target).

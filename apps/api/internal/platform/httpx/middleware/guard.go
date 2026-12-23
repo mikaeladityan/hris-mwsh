@@ -73,7 +73,9 @@ func (g *Guard) RequireRecentAuth(next http.Handler) http.Handler {
 		if user.Fid == "" {
 			return reauthRequired()
 		}
-		at, err := g.q.ReadSessionReauth(r.Context(), store.ReadSessionReauthParams{FamilyID: user.Fid, AccountID: user.ID})
+		at, err := g.q.ReadSessionReauth(r.Context(), store.ReadSessionReauthParams{
+			FamilyID: user.Fid, AccountID: user.ID, Now: pgtype.Timestamptz{Time: g.now(), Valid: true},
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return reauthRequired()
 		}

@@ -1168,6 +1168,7 @@ const setSessionReauth = `-- name: SetSessionReauth :execrows
 UPDATE auth_sessions
 SET reauth_at = GREATEST(reauth_at, $1::timestamptz)
 WHERE family_id = $2 AND account_id = $3 AND ended_at IS NULL
+  AND absolute_expires_at > $1::timestamptz
 `
 
 type SetSessionReauthParams struct {
@@ -1176,7 +1177,8 @@ type SetSessionReauthParams struct {
 	AccountID string
 }
 
-// SP-BR13: the time only grows. A session that ended answers 0 rows.
+// SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
+// sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
 func (q *Queries) SetSessionReauth(ctx context.Context, arg SetSessionReauthParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setSessionReauth, arg.ReauthAt, arg.FamilyID, arg.AccountID)
 	if err != nil {
