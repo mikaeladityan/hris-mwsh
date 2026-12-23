@@ -1,7 +1,7 @@
 # Activity log — API
 
-Base path: `/api/app/activity-logs`. Route: `apps/api/src/modules/application/activity-log/activity-log.route.ts`.
-Contract: `packages/shared/src/activity-log/activity-log.schema.ts`. Envelope and casing: `apps/api/docs/CONVENTIONS.md`.
+Base path: `/api/app/activity-logs`. Route: `apps/api/internal/modules/activitylog/route.go`.
+Contract: `packages/contract/openapi/paths/activity-log.yaml`. Envelope and casing: `apps/api/docs/CONVENTIONS.md`.
 
 | Method and path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|

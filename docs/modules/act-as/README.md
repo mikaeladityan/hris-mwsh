@@ -4,7 +4,7 @@ Status: implemented (`2026-11-17-act-as`, branch `feature/act-as`)
 
 Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
 
-Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/me/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
+Owner modules: backend `apps/api/internal/modules/me/actas.go` (session, targets), `apps/api/internal/modules/user/grant.go` (grant), `apps/api/internal/platform/rbac/actas.go` (resolution, eligibility), `apps/api/internal/platform/httpx/middleware/guard.go`, `apps/api/internal/platform/activity/` (activity log writer); contract `packages/contract/openapi/paths/me.yaml` and `packages/contract/openapi/paths/user.yaml`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/session.server.ts` (BFF session)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
 Base path: `/api/app/me/act-as` (session, targets) and `/api/app/users/:id/act-as-grant` (grant)
 Plans: `2026-11-17-act-as`

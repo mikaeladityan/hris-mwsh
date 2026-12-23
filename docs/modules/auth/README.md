@@ -5,7 +5,7 @@ Status: implemented (login, refresh, logout, refresh token retention)
 
 Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
 
-Owner modules: backend `apps/api/src/modules/auth/` (cleanup job: `apps/api/src/modules/auth/cleanup/`); contract `packages/shared/src/auth/`
+Owner modules: backend `apps/api/internal/modules/auth/` (cleanup job: `cleanup.go` and `jobs.go` in the same folder); contract `packages/contract/openapi/paths/auth.yaml`
 Base path: `/api/auth`
 Legacy docs: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md` (behavior before this folder)
 Design: [data.md](data.md), [flow.md](flow.md) (no `api.md`, no `ui.md`: the change adds no endpoint and no screen)
