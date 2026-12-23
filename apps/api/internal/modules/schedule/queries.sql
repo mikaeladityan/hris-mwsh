@@ -791,3 +791,42 @@ WHERE (sqlc.arg(scope_all)::boolean OR l.company_id = ANY(sqlc.arg(company_ids):
   AND (sqlc.arg(search)::text = '' OR strpos(lower(c.name), lower(sqlc.arg(search)::text)) > 0)
 ORDER BY lower(c.name), c.id
 LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- ── roster list, revision read, own primary location (T19, T62) ───────────────
+
+-- name: ListRosters :many
+-- One row for each revision of a chain inside the company scope. restrict_location limits a team lead to the own
+-- location (BR24). The status filter lets the sidebar count use take = 1 (BR55).
+SELECT r.id, r.revision_no, r.revision_kind::text AS revision_kind, r.status::text AS status, r.is_current,
+       r.period_start, r.period_end, l.id AS location_id, l.code AS location_code, l.name AS location_name,
+       l.company_id, l.time_zone,
+       (SELECT count(DISTINCT e.employee_id) FROM schedule_roster_entries e WHERE e.roster_id = r.id)::int AS employee_count,
+       count(*) OVER () AS total
+FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
+WHERE (sqlc.arg(scope_all)::boolean OR l.company_id = ANY(sqlc.arg(company_ids)::text[]))
+  AND (NOT sqlc.arg(restrict_location)::boolean OR l.id = sqlc.arg(own_location_id)::text)
+  AND (sqlc.arg(location_id)::text = '' OR l.id = sqlc.arg(location_id)::text)
+  AND (sqlc.arg(company_id)::text = '' OR l.company_id = sqlc.arg(company_id)::text)
+  AND (sqlc.arg(status)::text = '' OR r.status::text = sqlc.arg(status)::text)
+  AND (sqlc.narg(period_from)::date IS NULL OR r.period_start >= sqlc.narg(period_from)::date)
+  AND (sqlc.narg(period_to)::date IS NULL OR r.period_start <= sqlc.narg(period_to)::date)
+ORDER BY r.period_start DESC, l.code, r.revision_no DESC, r.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: RosterRevisionOfChain :one
+-- The roster row of one revision number in the chain of a location and a period start (GET /rosters/{id}?revision=).
+SELECT id FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date
+  AND revision_no = sqlc.arg(revision_no)::int;
+
+-- name: OwnPrimaryLocation :one
+-- The location and the company of the primary placement (assignment type code from platform/placement) that applies
+-- on the date for the employee that owns the account (BR55, AC156). No row: no employee or no primary placement.
+SELECT l.id AS location_id, l.name AS location_name, e.company_id
+FROM employees e
+JOIN employee_assignments ea ON ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.period @> sqlc.arg(on_date)::date
+JOIN reference_list_items t ON t.id = ea.assignment_type_id AND t.kind = 'assignment_type' AND t.code = sqlc.arg(type_code)::text
+JOIN locations l ON l.id = ea.location_id
+WHERE e.account_id = sqlc.arg(account_id)::text
+ORDER BY ea.priority DESC, lower(ea.period) DESC, ea.id
+LIMIT 1;

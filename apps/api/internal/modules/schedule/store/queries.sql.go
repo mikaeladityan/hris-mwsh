@@ -2348,6 +2348,106 @@ func (q *Queries) ListRosterWarnReasons(ctx context.Context, rosterID string) ([
 	return items, nil
 }
 
+const listRosters = `-- name: ListRosters :many
+
+SELECT r.id, r.revision_no, r.revision_kind::text AS revision_kind, r.status::text AS status, r.is_current,
+       r.period_start, r.period_end, l.id AS location_id, l.code AS location_code, l.name AS location_name,
+       l.company_id, l.time_zone,
+       (SELECT count(DISTINCT e.employee_id) FROM schedule_roster_entries e WHERE e.roster_id = r.id)::int AS employee_count,
+       count(*) OVER () AS total
+FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
+WHERE ($1::boolean OR l.company_id = ANY($2::text[]))
+  AND (NOT $3::boolean OR l.id = $4::text)
+  AND ($5::text = '' OR l.id = $5::text)
+  AND ($6::text = '' OR l.company_id = $6::text)
+  AND ($7::text = '' OR r.status::text = $7::text)
+  AND ($8::date IS NULL OR r.period_start >= $8::date)
+  AND ($9::date IS NULL OR r.period_start <= $9::date)
+ORDER BY r.period_start DESC, l.code, r.revision_no DESC, r.id
+LIMIT $11::int OFFSET $10::int
+`
+
+type ListRostersParams struct {
+	ScopeAll         bool
+	CompanyIds       []string
+	RestrictLocation bool
+	OwnLocationID    string
+	LocationID       string
+	CompanyID        string
+	Status           string
+	PeriodFrom       pgtype.Date
+	PeriodTo         pgtype.Date
+	Skip             int32
+	Take             int32
+}
+
+type ListRostersRow struct {
+	ID            string
+	RevisionNo    int32
+	RevisionKind  string
+	Status        string
+	IsCurrent     bool
+	PeriodStart   pgtype.Date
+	PeriodEnd     pgtype.Date
+	LocationID    string
+	LocationCode  string
+	LocationName  string
+	CompanyID     string
+	TimeZone      string
+	EmployeeCount int32
+	Total         int64
+}
+
+// ── roster list, revision read, own primary location (T19, T62) ───────────────
+// One row for each revision of a chain inside the company scope. restrict_location limits a team lead to the own
+// location (BR24). The status filter lets the sidebar count use take = 1 (BR55).
+func (q *Queries) ListRosters(ctx context.Context, arg ListRostersParams) ([]ListRostersRow, error) {
+	rows, err := q.db.Query(ctx, listRosters,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.RestrictLocation,
+		arg.OwnLocationID,
+		arg.LocationID,
+		arg.CompanyID,
+		arg.Status,
+		arg.PeriodFrom,
+		arg.PeriodTo,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRostersRow{}
+	for rows.Next() {
+		var i ListRostersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RevisionNo,
+			&i.RevisionKind,
+			&i.Status,
+			&i.IsCurrent,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.LocationID,
+			&i.LocationCode,
+			&i.LocationName,
+			&i.CompanyID,
+			&i.TimeZone,
+			&i.EmployeeCount,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listShifts = `-- name: ListShifts :many
 SELECT s.id, s.code, s.name,
        to_char(s.start_time, 'HH24:MI')::text AS start_time,
@@ -2729,6 +2829,38 @@ func (q *Queries) OpenRevisionOfChain(ctx context.Context, arg OpenRevisionOfCha
 	return id, err
 }
 
+const ownPrimaryLocation = `-- name: OwnPrimaryLocation :one
+SELECT l.id AS location_id, l.name AS location_name, e.company_id
+FROM employees e
+JOIN employee_assignments ea ON ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.period @> $1::date
+JOIN reference_list_items t ON t.id = ea.assignment_type_id AND t.kind = 'assignment_type' AND t.code = $2::text
+JOIN locations l ON l.id = ea.location_id
+WHERE e.account_id = $3::text
+ORDER BY ea.priority DESC, lower(ea.period) DESC, ea.id
+LIMIT 1
+`
+
+type OwnPrimaryLocationParams struct {
+	OnDate    pgtype.Date
+	TypeCode  string
+	AccountID string
+}
+
+type OwnPrimaryLocationRow struct {
+	LocationID   string
+	LocationName string
+	CompanyID    string
+}
+
+// The location and the company of the primary placement (assignment type code from platform/placement) that applies
+// on the date for the employee that owns the account (BR55, AC156). No row: no employee or no primary placement.
+func (q *Queries) OwnPrimaryLocation(ctx context.Context, arg OwnPrimaryLocationParams) (OwnPrimaryLocationRow, error) {
+	row := q.db.QueryRow(ctx, ownPrimaryLocation, arg.OnDate, arg.TypeCode, arg.AccountID)
+	var i OwnPrimaryLocationRow
+	err := row.Scan(&i.LocationID, &i.LocationName, &i.CompanyID)
+	return i, err
+}
+
 const previousRoster = `-- name: PreviousRoster :one
 SELECT id, period_start, pattern_version_id
 FROM schedule_rosters
@@ -2819,6 +2951,26 @@ func (q *Queries) RosterOfPeriod(ctx context.Context, arg RosterOfPeriodParams) 
 	var i RosterOfPeriodRow
 	err := row.Scan(&i.ID, &i.PeriodStart, &i.PatternVersionID)
 	return i, err
+}
+
+const rosterRevisionOfChain = `-- name: RosterRevisionOfChain :one
+SELECT id FROM schedule_rosters
+WHERE location_id = $1::text AND period_start = $2::date
+  AND revision_no = $3::int
+`
+
+type RosterRevisionOfChainParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+	RevisionNo  int32
+}
+
+// The roster row of one revision number in the chain of a location and a period start (GET /rosters/{id}?revision=).
+func (q *Queries) RosterRevisionOfChain(ctx context.Context, arg RosterRevisionOfChainParams) (string, error) {
+	row := q.db.QueryRow(ctx, rosterRevisionOfChain, arg.LocationID, arg.PeriodStart, arg.RevisionNo)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const setCycleActive = `-- name: SetCycleActive :execrows

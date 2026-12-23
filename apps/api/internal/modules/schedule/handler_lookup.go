@@ -18,6 +18,17 @@ func (h handler) lookupPatternDefaults(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
+// lookupStartDate is GET /lookups/start-date: the earliest start date and the own primary location (BR55, BR57). It
+// needs no key: the answer holds the own data only.
+func (h handler) lookupStartDate(w http.ResponseWriter, r *http.Request) error {
+	out, err := h.svc.StartDate(r.Context(), r.URL.Query().Get("company_id"))
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
 // lookupEmployees is GET /lookups/employees: the employees of the access list for the assignment panel.
 func (h handler) lookupEmployees(w http.ResponseWriter, r *http.Request) error {
 	page, take, err := pageOf(r, defaultTake)

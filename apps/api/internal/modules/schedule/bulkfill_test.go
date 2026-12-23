@@ -43,10 +43,6 @@ func valueFill(in contract.RequestScheduleBulkFill, employees []string, weekdays
 	return in
 }
 
-func shiftValue(code string) contract.ScheduleCellValue {
-	return contract.ScheduleCellValue{Kind: contract.ScheduleCellKindSHIFT, ShiftCode: &code}
-}
-
 func cycleFill(in contract.RequestScheduleBulkFill, cycle string) contract.RequestScheduleBulkFill {
 	in.CycleId = &cycle
 	return in
