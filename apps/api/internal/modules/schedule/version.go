@@ -304,6 +304,10 @@ func (s *Service) CancelVersion(ctx context.Context, patternID, versionID, reaso
 	}
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// Lock step 2 (data.md → Locks): the company lock, before the version row is read.
+		if err := q.TakeCompanyEntriesLock(ctx, pattern.CompanyID); err != nil {
+			return fmt.Errorf("take company lock: %w", err)
+		}
 		v, err := q.LockVersion(ctx, store.LockVersionParams{ID: versionID, PatternID: patternID})
 		if isNoRows(err) {
 			return httpx.NotFound("Versi pola tidak ditemukan", "")

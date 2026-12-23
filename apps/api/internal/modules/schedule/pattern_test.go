@@ -440,6 +440,47 @@ func TestPatternWritesNoNotification(t *testing.T) {
 	}
 }
 
+// q32-F1: a version cancel waits for the company lock (namespace 7_309_002), like an entry writer.
+func TestCancelVersionWaitsForCompanyLock(t *testing.T) {
+	e := newEnv(t)
+	id := e.createShiftPattern("Pagi", "2027-04-01", shift("P", "07:00", "15:00"))
+	e.exec(`UPDATE schedule_pattern_versions SET period = daterange('2027-01-01', upper(period)) WHERE pattern_id = $1`, id)
+	if _, err := e.svc.AddVersion(e.ctx, id, contract.RequestScheduleVersionCreate{
+		IdempotencyKey: key(), ValidFrom: date("2027-04-01"), Shifts: &[]contract.ScheduleShiftInput{shift("M", "09:00", "17:00")},
+	}); err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	v2, _ := e.versionAt(id, "2027-04-01")
+
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(context.Background(), `SELECT pg_advisory_xact_lock($1, hashtext($2))`, 7_309_002, e.company); err != nil {
+		t.Fatalf("hold lock: %v", err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- e.svc.CancelVersion(e.ctx, id, v2, "Salah tanggal") }()
+	select {
+	case err := <-done:
+		t.Fatalf("cancel finished while the lock was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Rollback(context.Background()); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("cancel after release: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancel did not finish after the lock was released")
+	}
+}
+
 // L381: a version edit that touches a shift waits for the company lock (namespace 7_309_002).
 func TestUpdateVersionWaitsForCompanyLock(t *testing.T) {
 	e := newEnv(t)
