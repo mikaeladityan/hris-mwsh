@@ -366,6 +366,143 @@ LEFT JOIN attendance_punches pout ON pout.record_id = r.id AND pout.kind = 'CLOC
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date >= sqlc.arg(from_date)::date AND r.work_date < sqlc.arg(until_date)::date
 ORDER BY r.work_date, r.occurrence_no;
 
+-- ───────────────────────── HR reads: records, evidence, anomalies, lookups (T15) ─────────────────────────
+-- Scope (ADR 0035, S05, S09): a row is visible when the caller holds the all-companies key, or the company of the employee is
+-- on the access list, or the employee is in the manager chain of the caller (team_ids). An invisible row is not returned,
+-- so the service answers one 404 for a missing id and an invisible id.
+
+-- name: ListTeamEmployeeIDs :many
+-- The employees below the manager, any depth, by the live assignments of the date (the manager chain, BR35). UNION stops a cycle.
+WITH RECURSIVE team(id) AS (
+    SELECT ea.employee_id FROM employee_assignments ea
+    WHERE ea.manager_id = sqlc.arg(manager_id)::text AND ea.cancelled_at IS NULL AND ea.period @> sqlc.arg(on_date)::date
+    UNION
+    SELECT ea.employee_id FROM employee_assignments ea JOIN team t ON ea.manager_id = t.id
+    WHERE ea.cancelled_at IS NULL AND ea.period @> sqlc.arg(on_date)::date
+)
+SELECT id::text FROM team;
+
+-- name: ListRecords :many
+SELECT r.id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
+       r.location_id, l.name AS location_name, r.time_zone, r.daily_status::text AS daily_status, r.effective_in_at, r.effective_out_at,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       COALESCE((SELECT array_agg(a.kind::text ORDER BY a.kind) FROM attendance_anomalies a WHERE a.record_id = r.id AND a.resolved_at IS NULL), '{}')::text[] AS anomalies
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+JOIN locations l ON l.id = r.location_id
+WHERE (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND r.work_date >= sqlc.arg(from_date)::date AND r.work_date < sqlc.arg(until_date)::date
+  AND (sqlc.narg(employee_id)::text IS NULL OR r.employee_id = sqlc.narg(employee_id)::text)
+  AND (sqlc.narg(work_mode)::text IS NULL OR r.work_mode::text = sqlc.narg(work_mode)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR r.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = sqlc.narg(division_id)::text))
+ORDER BY
+  (CASE WHEN sqlc.arg(sort_by)::text = 'work_date' AND sqlc.arg(sort_order)::text = 'asc' THEN r.work_date END) ASC,
+  (CASE WHEN sqlc.arg(sort_by)::text = 'work_date' AND sqlc.arg(sort_order)::text = 'desc' THEN r.work_date END) DESC,
+  (CASE WHEN sqlc.arg(sort_by)::text = 'employee_number' AND sqlc.arg(sort_order)::text = 'asc' THEN e.employee_number END) ASC,
+  (CASE WHEN sqlc.arg(sort_by)::text = 'employee_number' AND sqlc.arg(sort_order)::text = 'desc' THEN e.employee_number END) DESC,
+  r.work_date DESC, r.occurrence_no, r.id
+LIMIT sqlc.arg(take) OFFSET sqlc.arg(skip);
+
+-- name: CountRecords :one
+SELECT count(*)::int
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+WHERE (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND r.work_date >= sqlc.arg(from_date)::date AND r.work_date < sqlc.arg(until_date)::date
+  AND (sqlc.narg(employee_id)::text IS NULL OR r.employee_id = sqlc.narg(employee_id)::text)
+  AND (sqlc.narg(work_mode)::text IS NULL OR r.work_mode::text = sqlc.narg(work_mode)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR r.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = sqlc.narg(division_id)::text));
+
+-- name: GetRecordInScope :one
+SELECT r.id, r.employee_id, e.company_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
+       w.name AS wfa_area_name, r.location_id, l.name AS location_name, r.time_zone, r.planned_start_at, r.planned_end_at,
+       r.daily_status::text AS daily_status, r.close_reason, r.effective_in_at, r.effective_out_at, r.late_minutes, r.early_leave_minutes,
+       r.break_minutes, r.row_version
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+JOIN locations l ON l.id = r.location_id
+LEFT JOIN reference_list_items w ON w.id = r.wfa_area_id
+WHERE r.id = sqlc.arg(id)
+  AND (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]));
+
+-- name: ListPunchesOfRecord :many
+SELECT p.id, p.kind::text AS kind, p.server_at, p.zone_result::text AS zone_result, COALESCE(p.accuracy_m, -1)::float8 AS accuracy_m, p.distance_m, p.flags, p.note,
+       (EXISTS (SELECT 1 FROM attendance_punch_evidence ev WHERE ev.punch_id = p.id)) AS evidence_available
+FROM attendance_punches p WHERE p.record_id = $1 ORDER BY p.server_at, p.created_at, p.id;
+
+-- name: ListBreaksOfRecord :many
+SELECT id, start_punch_id, end_punch_id, effective_start_at, effective_end_at FROM attendance_breaks WHERE record_id = $1 ORDER BY effective_start_at, id;
+
+-- name: ListCorrectionsOfRecord :many
+SELECT c.id, c.target::text AS target, c.break_id, c.value_before, c.value_after, c.reason, c.actor_account_id, ae.full_name AS actor_name,
+       c.source::text AS source, c.request_id, COALESCE(c.request_kind::text, '')::text AS request_kind, c.created_at
+FROM attendance_corrections c
+LEFT JOIN employees ae ON ae.account_id = c.actor_account_id
+WHERE c.record_id = $1 ORDER BY c.created_at, c.id;
+
+-- name: ListAnomaliesOfRecord :many
+SELECT id, kind::text AS kind, since, resolved_at FROM attendance_anomalies WHERE record_id = $1 ORDER BY since, id;
+
+-- name: CountAttemptsOnDate :one
+-- BR41: the refused attempts of the employee on the work date, in the zone of the record.
+SELECT count(*)::int FROM attendance_attempts
+WHERE employee_id = sqlc.arg(employee_id) AND (created_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(work_date)::date;
+
+-- name: ListEvidenceOfRecord :many
+SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, ev.selfie_key, COALESCE(ev.latitude, 0)::float8 AS latitude,
+       COALESCE(ev.longitude, 0)::float8 AS longitude, ev.position_at
+FROM attendance_punches p
+LEFT JOIN attendance_punch_evidence ev ON ev.punch_id = p.id
+WHERE p.record_id = $1 AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+ORDER BY p.server_at, p.id;
+
+-- name: ListAnomalies :many
+SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
+       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND (t.created_at AT TIME ZONE r.time_zone)::date = r.work_date)::int AS refused_attempts
+FROM attendance_anomalies a
+JOIN attendance_records r ON r.id = a.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE a.resolved_at IS NULL
+  AND (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND (sqlc.narg(kind)::text IS NULL OR a.kind::text = sqlc.narg(kind)::text)
+  AND (sqlc.narg(from_date)::date IS NULL OR r.work_date >= sqlc.narg(from_date)::date)
+  AND (sqlc.narg(until_date)::date IS NULL OR r.work_date <= sqlc.narg(until_date)::date)
+  AND (sqlc.narg(division_id)::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = sqlc.narg(division_id)::text))
+ORDER BY a.since DESC, a.id
+LIMIT sqlc.arg(take) OFFSET sqlc.arg(skip);
+
+-- name: CountAnomalies :one
+SELECT count(*)::int
+FROM attendance_anomalies a
+JOIN attendance_records r ON r.id = a.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE a.resolved_at IS NULL
+  AND (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND (sqlc.narg(kind)::text IS NULL OR a.kind::text = sqlc.narg(kind)::text)
+  AND (sqlc.narg(from_date)::date IS NULL OR r.work_date >= sqlc.narg(from_date)::date)
+  AND (sqlc.narg(until_date)::date IS NULL OR r.work_date <= sqlc.narg(until_date)::date)
+  AND (sqlc.narg(division_id)::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = sqlc.narg(division_id)::text));
+
+-- name: LookupEmployees :many
+-- The picker: id, number, and name only, inside the scope (api.md). The search pattern is escaped by the caller.
+SELECT e.id, e.employee_number, e.full_name FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND (sqlc.narg(pattern)::text IS NULL OR e.full_name ILIKE sqlc.narg(pattern)::text OR e.employee_number ILIKE sqlc.narg(pattern)::text)
+ORDER BY e.full_name, e.id
+LIMIT sqlc.arg(take);
+
 -- name: GetOwnPunchEvidence :one
 -- The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
 SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at

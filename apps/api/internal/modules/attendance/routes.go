@@ -57,6 +57,14 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	route("POST "+basePath+"/me/clock-in", h.clockIn, self, rate, punchLimit)
 	route("POST "+basePath+"/me/clock-out", h.clockOut, self, rate, punchLimit)
 
+	read := middleware.RequirePerm(rbac.AttendanceRead)
+	evidence := middleware.RequirePerm(rbac.AttendanceEvidenceRead)
+	route("GET "+basePath+"/records", h.listRecords, read)
+	route("GET "+basePath+"/records/{id}", h.getRecord, read)
+	route("GET "+basePath+"/records/{id}/evidence", h.getRecordEvidence, evidence)
+	route("GET "+basePath+"/anomalies", h.listAnomalies, read)
+	route("GET "+basePath+"/lookups/employees", h.lookupEmployees, read)
+
 	route("GET "+basePath+"/geofences", h.listGeofences, geofence)
 	route("GET "+basePath+"/geofences/{locationId}", h.getGeofence, geofence)
 	route("POST "+basePath+"/geofences/{locationId}/versions", h.createGeofenceVersion, geofence, limit)

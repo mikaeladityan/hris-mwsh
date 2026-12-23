@@ -58,6 +58,8 @@ const (
 	maxPageSize = 100
 	// defaultPageSize is the `take` of a list that names none.
 	defaultPageSize = 25
+	// lookupDefaultTake is the `take` of the employee picker that names none (the spec default).
+	lookupDefaultTake = 20
 	// lookupMaxTake is the largest `take` of the employee picker (api.md).
 	lookupMaxTake = 50
 
