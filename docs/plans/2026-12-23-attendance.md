@@ -102,7 +102,7 @@ Notes (decisions a skill template cannot show):
 - **N7 Redis.** The challenge key and the test slot: slot 24 in `dbtest` (T9). Keys use a prefix `attendance:challenge:` and the account id. A challenge is deleted with a compare-and-delete script (L364).
 - **N8 Tests that run only by hand.** The 429 case (rate limit off under test), the presigned URL expiry at 61 seconds, the camera and location denial, and AC72 in a real browser are QA black-box cases in T35.
 - **N9 Permohonan screens.** `Ajukan Koreksi` in the employee shell is a disabled link "Segera hadir" until Permohonan ships. The attendance side of a request is complete through the ports.
-- **N11 Account hard delete.** T16 maps the FK violation 23503 of `accountadmin.Delete` to 409 `ACCOUNT_HAS_HISTORY` in the `user` hard delete and the employee cancel flow, with a test (data.md → Account deletion policy). Those two callers are the only code outside the module that BE touches for it.
+- **N11 Account hard delete.** `accountadmin.Delete` maps SQLSTATE 23001 (`restrict_violation`, raised by `ON DELETE RESTRICT`) and 23503 (plain FK violation) on an `attendance_*` constraint to 409 `ACCOUNT_HAS_HISTORY`, so the `user` hard delete and the employee cancel flow both answer 409. Done in T9 (commits `18d7f62f`, `d706b5ac`) with a test for each caller (data.md → Account deletion policy).
 - **N10 Settings viewer.** The nine keys appear in the Settings viewer by category "Absensi" without a Settings code change, except the `object` value of `attendance.flag.action` (D10).
 
 ## Ownership
