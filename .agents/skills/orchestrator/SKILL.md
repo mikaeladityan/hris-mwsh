@@ -152,7 +152,7 @@ distinct `REDIS_DB` (L123).
 `feature-plan` rule 6), writes the security evidence file, and ends with `Outcome: checkpoint`.
 Launch one large backend task per worker launch, also in mode 1 (L215).
 A launch with four large backend tasks ran out of context after one commit.
-Disposition each finding (accept or reject with evidence). A fix pattern cites its owning rule row.
+Disposition each finding (accept or reject with evidence). Before you name a fix pattern, cite its owning rule row.
 Copy a neighbor only when that row agrees (L584). Then dispatch the continuation:
 accepted fixes and the final track checks. The worker never runs the code review gate on its
 own code; the CODE review loop below is that gate (flow §7). A track is settled at

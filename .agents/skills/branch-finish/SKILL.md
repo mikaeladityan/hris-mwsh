@@ -58,7 +58,9 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
 - [ ] Every changed golden fixture case has a new reason and approval date, and no case was
       removed: `bun run check:golden` exits 0 (rule T13, ADR 0019).
-- [ ] After merging the PR base, renumber each branch goose file in `apps/api/migrations/` that sorts before the base's newest file. Give it a number above the PR base maximum. Then recreate the local databases (L138, L599).
+- [ ] After merging the PR base, compare the goose numbers in `apps/api/migrations/`, not the file names.
+      Renumber each branch file with a number at or below the PR base maximum.
+      Give it a number above that maximum. Then recreate the local databases (L138, L599).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
@@ -92,7 +94,8 @@ Then run the four repo checks below on the final commit; CI also runs items 1, 2
    and route folders must agree.
 3. `bun run check:bun` — the local Bun matches the `packageManager` pin. A frontend-only branch
    runs no `backend-verify`, so this is its only Bun pin check.
-4. `bun run test:scripts` — the CI job `workflow` runs it (L586).
+4. `bun run test:scripts` when the branch changes `scripts/` or a script under `.agents/skills/`.
+   The CI job `workflow` runs it (L586).
 
 While CI cannot run, also run `bun run --cwd apps/api check:arch` without env files and a fresh `migrate` on an empty `_test` database before the PR (L065).
 While CI cannot run, run the full build check of `apps/api` (`bun run --cwd apps/api typecheck`) and the typecheck of `apps/web` locally before you merge to `staging` or `main` (L257).

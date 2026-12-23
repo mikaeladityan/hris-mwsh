@@ -79,6 +79,8 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 
 - Create a fresh `QueryClient` in every test with `retry: false` for queries and mutations.
   Never share one at module level; cached data leaks between tests.
+- Exception: a test of a removed server-hydrated query uses `MakeQueryClient` from `@/lib/query`.
+  `retry: false` hides the refetch bug (L600).
 - Wrap hooks and components in `QueryClientProvider` and a jotai `Provider` with a fresh
   `createStore()`, so toast atoms and the auth store do not leak.
 - Assert invalidation with `vi.spyOn(qc, "invalidateQueries")` and

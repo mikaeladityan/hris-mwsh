@@ -205,7 +205,8 @@ the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a 
 review record that holds for HEAD (`branch-finish` §1).
 
 A Fast change that edits production source under `apps/api/internal/` or `apps/web/src/` still needs
-the security evidence file that CI checks (§7, `bun run check:security`). This holds for a `chore` branch too (L594). The **Fast security
+the security evidence file that CI checks (§7, `bun run check:security`). A `chore` branch needs it too. The scope of `check:security` also covers
+`apps/api/migrations/*.sql` and module `queries.sql` files (L594). The **Fast security
 check** produces it:
 
 1. Run the checklist of `backend-security-review` or `frontend-security-review` on the diff of

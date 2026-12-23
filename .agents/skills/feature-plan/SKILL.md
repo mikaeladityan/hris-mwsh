@@ -165,8 +165,8 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    When the plan adds permission keys, list the `prerequisites` and `level` fields of each key in `packages/contract/permissions.yaml` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
    Every contract lock Verification runs `bun run --cwd packages/contract gate`, `bun run --cwd apps/api typecheck`, and `bun run --cwd apps/web typecheck` (L247).
-   When tables change, the lock also runs `go tool sqlc generate` and `bun run --cwd apps/api gate` (L582).
-   The lock commit also updates `apps/web/src/lib/api-paths.ts` and `apps/web/src/lib/contract-types.ts` (L593).
+   When tables change, also run `go tool sqlc generate` and `bun run --cwd apps/api gate` in the lock (L582).
+   Update `apps/web/src/lib/api-paths.ts` and `apps/web/src/lib/contract-types.ts` in the lock commit (L593).
    List the expected caller errors from a typecheck of the draft lock, not from the module folders (L566).
    On Full with a frontend track and contract tasks, put the `contract` task first.
    When tables change, list the goose file in `apps/api/migrations/` in that task. The plan names no
