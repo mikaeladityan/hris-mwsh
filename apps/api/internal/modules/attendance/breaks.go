@@ -61,7 +61,7 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 		if err != nil {
 			return err
 		}
-		var recordID string
+		var recordID, breakID string
 		if kind == contract.AttendancePunchKindBREAKSTART {
 			rec, err := q.GetOpenRecordForBreak(ctx, emp.id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -72,7 +72,9 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 			}
 			recordID = rec.ID
 		} else {
-			recordID, err = q.GetOpenBreakRecordForUpdate(ctx, emp.id)
+			var open store.GetOpenBreakForUpdateRow
+				open, err = q.GetOpenBreakForUpdate(ctx, emp.id)
+				recordID, breakID = open.RecordID, open.ID
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domainError(CodeNoOpenBreak, "Tidak ada istirahat yang sedang berjalan")
 			}
@@ -97,7 +99,7 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 		} else {
 			verb = "end"
 			_, err = q.CloseOpenBreak(ctx, store.CloseOpenBreakParams{
-				EndPunchID: pgtype.Text{String: punchID, Valid: true}, EffectiveEndAt: pgtype.Timestamptz{Time: now, Valid: true}, EmployeeID: emp.id,
+				EndPunchID: pgtype.Text{String: punchID, Valid: true}, EffectiveEndAt: pgtype.Timestamptz{Time: now, Valid: true}, ID: breakID,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domainError(CodeNoOpenBreak, "Tidak ada istirahat yang sedang berjalan")

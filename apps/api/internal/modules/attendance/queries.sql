@@ -319,13 +319,12 @@ VALUES (sqlc.arg(record_id), sqlc.arg(start_punch_id), sqlc.arg(effective_start_
 RETURNING id;
 
 -- name: CloseOpenBreak :one
--- The atomic End Break: no row back means that no break is open.
-UPDATE attendance_breaks b
+-- The atomic End Break of one break that GetOpenBreakForUpdate locked: no row back means that it is not open or starts later.
+UPDATE attendance_breaks
 SET end_punch_id = sqlc.arg(end_punch_id), effective_end_at = sqlc.arg(effective_end_at), updated_at = now()
-FROM attendance_records r
-WHERE b.record_id = r.id AND r.employee_id = sqlc.arg(employee_id) AND b.effective_end_at IS NULL
-  AND sqlc.arg(effective_end_at)::timestamptz > b.effective_start_at
-RETURNING b.id, b.record_id;
+WHERE id = sqlc.arg(id) AND effective_end_at IS NULL
+  AND sqlc.arg(effective_end_at)::timestamptz > effective_start_at
+RETURNING id, record_id;
 
 -- name: SumBreakMinutes :one
 -- The total of the closed breaks of a record, in whole minutes (BR14).
@@ -335,12 +334,15 @@ FROM attendance_breaks WHERE record_id = $1 AND effective_end_at IS NOT NULL;
 -- name: SetRecordBreakMinutes :exec
 UPDATE attendance_records SET break_minutes = sqlc.arg(break_minutes), row_version = row_version + 1, updated_at = now() WHERE id = sqlc.arg(id);
 
--- name: GetOpenBreakRecordForUpdate :one
--- The record of the open break of the employee. The break may sit in a record that a later Clock In closed.
-SELECT b.record_id FROM attendance_breaks b
+-- name: GetOpenBreakForUpdate :one
+-- The latest open break of the employee, with its break row and its record row locked. The break may sit in a record that a
+-- later Clock In closed, so an employee can hold one open break in each of several records: only the latest one ends.
+SELECT b.id, b.record_id FROM attendance_breaks b
 JOIN attendance_records r ON r.id = b.record_id
 WHERE r.employee_id = $1 AND b.effective_end_at IS NULL
-FOR UPDATE OF b;
+ORDER BY b.effective_start_at DESC, b.id DESC
+LIMIT 1
+FOR UPDATE OF r, b;
 
 -- name: GetBreakIDOfPunch :one
 SELECT id FROM attendance_breaks WHERE start_punch_id = $1 OR end_punch_id = $1;
