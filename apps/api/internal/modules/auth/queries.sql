@@ -80,16 +80,31 @@ WHERE r.jti = sqlc.arg(jti)
   AND r.expires_at > (now() AT TIME ZONE 'UTC')
   AND a.status = 'ACTIVE';
 
+-- name: ListAccountsWithExpiredAuthSessions :many
+-- SP-BR21: the accounts that own a session that looks expired at `now`. The list is a hint, read without a lock. The
+-- statement below decides, per account, under the account lock (D14, R1 s3-F1).
+SELECT DISTINCT s.account_id
+FROM auth_sessions s
+WHERE s.ended_at IS NULL
+  AND (s.absolute_expires_at <= sqlc.arg(now)::timestamptz
+       OR NOT EXISTS (
+           SELECT 1 FROM refresh_tokens r
+           WHERE r.family_id = s.family_id
+             AND r.revoked_at IS NULL
+             AND r.expires_at > (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC')));
+
 -- name: EndExpiredAuthSessions :one
--- SP-BR21: marks the sessions that nobody refreshed again, so the list never shows them. A session is expired when its
--- absolute end passed (ABSOLUTE) or its family has no live refresh row (IDLE). The refresh rows of a marked family are
--- revoked in the same statement. It returns the number of sessions that it ended. The run order puts this statement before
--- the delete of expired refresh rows: the family must still have its rows to be read here.
+-- SP-BR21: marks the sessions of one account that nobody refreshed again, so the list never shows them. A session is
+-- expired when its absolute end passed (ABSOLUTE) or its family has no live refresh row (IDLE). The refresh rows of a
+-- marked family are revoked in the same statement. It returns the number of sessions that it ended. The caller holds
+-- LockAccountSessions of the account, so no refresh renews a family between the read and the update (D14). The run order
+-- puts this statement before the delete of expired refresh rows: the family must still have its rows to be read here.
 WITH ended AS (
     UPDATE auth_sessions s
     SET ended_at = sqlc.arg(now)::timestamptz,
         end_reason = CASE WHEN s.absolute_expires_at <= sqlc.arg(now)::timestamptz THEN 'ABSOLUTE' ELSE 'IDLE' END
     WHERE s.ended_at IS NULL
+      AND s.account_id = sqlc.arg(account_id)::text
       AND (s.absolute_expires_at <= sqlc.arg(now)::timestamptz
            OR NOT EXISTS (
                SELECT 1 FROM refresh_tokens r

@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
 
 // CleanupBatch is the most rows one delete removes (the batch size of the TypeScript job).
@@ -32,16 +35,34 @@ type CleanupResult struct {
 //     reads it until the token expires.
 //
 // The cutoff is computed once per run, and a row that ends or expires exactly at the cutoff stays.
-func Cleanup(ctx context.Context, db store.DBTX, now time.Time, retentionDays int) (CleanupResult, error) {
+func Cleanup(ctx context.Context, pool *pgxpool.Pool, now time.Time, retentionDays int) (CleanupResult, error) {
 	cutoffTime := now.UTC().Add(-time.Duration(retentionDays) * 24 * time.Hour)
-	q := store.New(db)
+	q := store.New(pool)
 	var res CleanupResult
 
-	ended, err := q.EndExpiredAuthSessions(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	// D14 (R1 s0-F1, s3-F1): a session is marked ended per account, under the lock of refresh and every revocation. A
+	// refresh that renewed the family first is seen, and the session stays live. An ended session never lives again, so
+	// the delete below needs no lock.
+	accounts, err := q.ListAccountsWithExpiredAuthSessions(ctx, pgtype.Timestamptz{Time: now, Valid: true})
 	if err != nil {
-		return res, fmt.Errorf("auth: end expired sessions: %w", err)
+		return res, fmt.Errorf("auth: list accounts with expired sessions: %w", err)
 	}
-	res.SessionsEnded = int(ended)
+	for _, accountID := range accounts {
+		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			tq := store.New(tx)
+			if err := tq.LockAccountSessions(ctx, accountID); err != nil {
+				return err
+			}
+			ended, err := tq.EndExpiredAuthSessions(ctx, store.EndExpiredAuthSessionsParams{
+				Now: pgtype.Timestamptz{Time: now, Valid: true}, AccountID: accountID,
+			})
+			res.SessionsEnded += int(ended)
+			return err
+		})
+		if err != nil {
+			return res, fmt.Errorf("auth: end expired sessions: %w", err)
+		}
+	}
 
 	deletedSessions, err := q.DeleteEndedAuthSessions(ctx, pgtype.Timestamptz{Time: cutoffTime, Valid: true})
 	if err != nil {

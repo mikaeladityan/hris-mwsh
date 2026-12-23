@@ -104,6 +104,7 @@ WITH ended AS (
     SET ended_at = $1::timestamptz,
         end_reason = CASE WHEN s.absolute_expires_at <= $1::timestamptz THEN 'ABSOLUTE' ELSE 'IDLE' END
     WHERE s.ended_at IS NULL
+      AND s.account_id = $2::text
       AND (s.absolute_expires_at <= $1::timestamptz
            OR NOT EXISTS (
                SELECT 1 FROM refresh_tokens r
@@ -120,12 +121,18 @@ WITH ended AS (
 SELECT count(*)::bigint FROM ended
 `
 
-// SP-BR21: marks the sessions that nobody refreshed again, so the list never shows them. A session is expired when its
-// absolute end passed (ABSOLUTE) or its family has no live refresh row (IDLE). The refresh rows of a marked family are
-// revoked in the same statement. It returns the number of sessions that it ended. The run order puts this statement before
-// the delete of expired refresh rows: the family must still have its rows to be read here.
-func (q *Queries) EndExpiredAuthSessions(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
-	row := q.db.QueryRow(ctx, endExpiredAuthSessions, now)
+type EndExpiredAuthSessionsParams struct {
+	Now       pgtype.Timestamptz
+	AccountID string
+}
+
+// SP-BR21: marks the sessions of one account that nobody refreshed again, so the list never shows them. A session is
+// expired when its absolute end passed (ABSOLUTE) or its family has no live refresh row (IDLE). The refresh rows of a
+// marked family are revoked in the same statement. It returns the number of sessions that it ended. The caller holds
+// LockAccountSessions of the account, so no refresh renews a family between the read and the update (D14). The run order
+// puts this statement before the delete of expired refresh rows: the family must still have its rows to be read here.
+func (q *Queries) EndExpiredAuthSessions(ctx context.Context, arg EndExpiredAuthSessionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, endExpiredAuthSessions, arg.Now, arg.AccountID)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -270,6 +277,40 @@ func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefr
 		&i.RotationAttemptHash,
 	)
 	return i, err
+}
+
+const listAccountsWithExpiredAuthSessions = `-- name: ListAccountsWithExpiredAuthSessions :many
+SELECT DISTINCT s.account_id
+FROM auth_sessions s
+WHERE s.ended_at IS NULL
+  AND (s.absolute_expires_at <= $1::timestamptz
+       OR NOT EXISTS (
+           SELECT 1 FROM refresh_tokens r
+           WHERE r.family_id = s.family_id
+             AND r.revoked_at IS NULL
+             AND r.expires_at > ($1::timestamptz AT TIME ZONE 'UTC')))
+`
+
+// SP-BR21: the accounts that own a session that looks expired at `now`. The list is a hint, read without a lock. The
+// statement below decides, per account, under the account lock (D14, R1 s3-F1).
+func (q *Queries) ListAccountsWithExpiredAuthSessions(ctx context.Context, now pgtype.Timestamptz) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountsWithExpiredAuthSessions, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var account_id string
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockAccountSessions = `-- name: LockAccountSessions :exec
