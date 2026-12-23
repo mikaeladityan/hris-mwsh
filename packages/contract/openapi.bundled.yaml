@@ -9074,6 +9074,227 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/assignments/import/template:
+    get:
+      operationId: scheduleAssignmentImportTemplate
+      tags:
+        - schedule
+      summary: Download the CSV template of the assignment import
+      description: '`text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker row, and one `#` example row. The file name is `template-penetapan-pola.csv`. No activity line.'
+      x-permission: schedule:manage
+      responses:
+        '200':
+          description: The template file.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/assignments/import/config:
+    get:
+      operationId: scheduleAssignmentImportConfig
+      tags:
+        - schedule
+      summary: Get the columns and the limits of the assignment import
+      description: The limits are the Settings values `schedule.import.max_rows` and `schedule.import.max_file_bytes` at the call (BR45).
+      x-permission: schedule:manage
+      responses:
+        '200':
+          description: The columns and the limits.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleAssignmentImportConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/assignments/import/preview:
+    post:
+      operationId: scheduleAssignmentImportPreview
+      tags:
+        - schedule
+      summary: Upload an assignment CSV and preview it
+      description: 'Multipart body with the part `file` and no other part. The preview runs in the request under the row cap: the platform reader, the checks of BR42 on every row with batched reads, and the overlap check inside the file (A15). It writes no assignment. It stores a `previewed` run with the valid rows (kept 30 minutes); error rows are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route has a body limit and is rate limited (S06, S15).'
+      x-permission: schedule:manage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestScheduleAssignmentImportPreview'
+      responses:
+        '201':
+          description: The preview with the counts and the issues.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ScheduleAssignmentImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/assignments/import/execute:
+    post:
+      operationId: scheduleAssignmentImportExecute
+      tags:
+        - schedule
+      summary: Run a previewed assignment import
+      description: 'One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity summary line is written. The body holds `import_id` and no mode: the import only creates (BR40). The job writes only the valid rows, checks each row again before its chunk, and skips and lists a row that the re-check refuses (BR43). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).'
+      x-permission: schedule:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestScheduleAssignmentImportExecute'
+      responses:
+        '202':
+          description: The queued run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/assignments/import/status/{import_id}:
+    get:
+      operationId: scheduleAssignmentImportStatus
+      tags:
+        - schedule
+      summary: Get the status of an assignment import
+      description: The platform `ImportRunStatus`. The `result` of a finished run is `ScheduleAssignmentImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+      x-permission: schedule:manage
+      parameters:
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportRunStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/announcement/announcements:
     get:
       operationId: announcementList
@@ -11765,6 +11986,43 @@ components:
         - NAME_INVALID
         - DUPLICATE_DATE
         - YEAR_TOO_MANY_DAYS
+    ScheduleAssignmentImportHeader:
+      type: string
+      enum:
+        - COMPANY_CODE
+        - PATTERN_NAME
+        - TARGET_LEVEL
+        - TARGET
+        - VALID_FROM
+        - VALID_UNTIL
+    ScheduleAssignmentImportIssueCode:
+      type: string
+      enum:
+        - REQUIRED_MISSING
+        - COMPANY_NOT_FOUND
+        - PATTERN_NOT_FOUND
+        - LEVEL_INVALID
+        - TARGET_REQUIRED
+        - TARGET_NOT_ALLOWED
+        - TARGET_NOT_FOUND
+        - TARGET_AMBIGUOUS
+        - TARGET_COMPANY_MISMATCH
+        - DATE_INVALID
+        - DATE_BEGUN
+        - PERIOD_INVALID
+        - OVERLAP_LIVE
+        - OVERLAP_IN_FILE
+    ScheduleAssignmentImportResult:
+      allOf:
+        - $ref: '#/components/schemas/ImportRunResult'
+        - type: object
+          required:
+            - closed
+          properties:
+            closed:
+              type: integer
+              minimum: 0
+              description: The number of previous live assignments that the job closed (BR43).
     RequestLogin:
       type: object
       required:
@@ -17938,6 +18196,73 @@ components:
           $ref: '#/components/schemas/ScheduleCellValue'
         reason:
           $ref: '#/components/schemas/ScheduleReason'
+    ScheduleAssignmentImportColumn:
+      type: object
+      required:
+        - name
+        - required
+      properties:
+        name:
+          $ref: '#/components/schemas/ScheduleAssignmentImportHeader'
+        required:
+          type: boolean
+    ResponseScheduleAssignmentImportConfig:
+      type: object
+      required:
+        - template_version
+        - columns
+        - target_levels
+        - max_rows
+        - max_file_bytes
+      properties:
+        template_version:
+          type: integer
+          minimum: 1
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleAssignmentImportColumn'
+        target_levels:
+          type: array
+          description: The values that `TARGET_LEVEL` accepts.
+          items:
+            $ref: '#/components/schemas/ScheduleTargetLevel'
+        max_rows:
+          type: integer
+          minimum: 1
+          description: The Settings value `schedule.import.max_rows` at the call (BR45).
+        max_file_bytes:
+          type: integer
+          minimum: 1
+          description: The Settings value `schedule.import.max_file_bytes` at the call (BR45).
+    RequestScheduleAssignmentImportPreview:
+      type: object
+      description: A multipart body with the CSV file and no other part.
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+    ScheduleAssignmentImportPreview:
+      allOf:
+        - $ref: '#/components/schemas/ImportPreview'
+        - type: object
+          required:
+            - close_count
+          properties:
+            close_count:
+              type: integer
+              minimum: 0
+              description: The number of valid rows that close a live assignment of the same target at the new start (BR3).
+    RequestScheduleAssignmentImportExecute:
+      type: object
+      required:
+        - import_id
+      additionalProperties: false
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
     AnnouncementVersionStatus:
       type: string
       enum:

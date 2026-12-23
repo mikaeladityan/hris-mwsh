@@ -67,10 +67,11 @@ var masterDataImportUploadPaths = []string{
 }
 
 // uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go, calendar/routes.go,
-// and the Data Master import previews).
+// schedule/routes.go, and the Data Master import previews).
 var uploadPaths = slices.Concat(
 	[]string{"/api/app/me/photo", "/api/app/me/signature"},
 	calendar.UploadPaths(),
+	schedule.UploadPaths(),
 	masterDataImportUploadPaths,
 )
 
