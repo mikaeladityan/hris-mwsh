@@ -227,6 +227,12 @@ func (r *Reader) resolveBase(ctx context.Context, q *store.Queries, out Answer, 
 			return []Answer{out}, nil
 		}
 		seen[e.PeriodNo] = true
+		// A day off is the only entry of its date (BR62): beside another entry the date is ambiguous, whatever the
+		// row order is.
+		if e.IsDayOff && len(entries) > 1 {
+			out.Status = StatusScheduleAmbiguous
+			return []Answer{out}, nil
+		}
 	}
 	for _, e := range entries {
 		switch {

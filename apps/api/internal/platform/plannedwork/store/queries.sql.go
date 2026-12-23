@@ -784,8 +784,51 @@ func (q *Queries) ListPatternVersionsRange(ctx context.Context, arg ListPatternV
 	return items, nil
 }
 
-const listPlacementsBatch = `-- name: ListPlacementsBatch :many
+const listPlacementBoundaries = `-- name: ListPlacementBoundaries :many
 
+SELECT DISTINCT b::date AS boundary
+FROM (
+    SELECT lower(period) AS b FROM employee_assignments
+    WHERE employee_id = ANY($1::text[]) AND cancelled_at IS NULL
+    UNION ALL
+    SELECT upper(period) AS b FROM employee_assignments
+    WHERE employee_id = ANY($1::text[]) AND cancelled_at IS NULL
+) t
+WHERE b > $2::date AND b <= $3::date
+ORDER BY 1
+`
+
+type ListPlacementBoundariesParams struct {
+	Ids      []string
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+}
+
+// ── board batch (D09): the pattern day of many employees over a range of dates ──
+// The dates inside a range (after from_date, up to to_date) on which the placement of one of the employees can
+// change: the first date of an assignment period and the first date after its end. PatternInfoBoard splits a range
+// at these dates.
+func (q *Queries) ListPlacementBoundaries(ctx context.Context, arg ListPlacementBoundariesParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listPlacementBoundaries, arg.Ids, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var boundary pgtype.Date
+		if err := rows.Scan(&boundary); err != nil {
+			return nil, err
+		}
+		items = append(items, boundary)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacementsBatch = `-- name: ListPlacementsBatch :many
 SELECT e.id AS employee_id,
        e.company_id,
        COALESCE(a.location_id, '')::text AS location_id,
@@ -819,7 +862,6 @@ type ListPlacementsBatchRow struct {
 	WorkArrangementID string
 }
 
-// ── board batch (D09): the pattern day of many employees over a range of dates ──
 // The effective placement of each employee on one date, in one read (the same choice as GetEffectivePlacement).
 func (q *Queries) ListPlacementsBatch(ctx context.Context, arg ListPlacementsBatchParams) ([]ListPlacementsBatchRow, error) {
 	rows, err := q.db.Query(ctx, listPlacementsBatch, arg.OnDate, arg.Ids)
