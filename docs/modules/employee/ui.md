@@ -350,7 +350,7 @@ Kembali @muted | Ajukan @primary
 
 The page guards unsaved work (DS-O05): leaving a STAGED batch keeps it in the list (the user can continue from the batch page), so no discard dialog is needed. Message after Ajukan: toast "Batch diajukan untuk persetujuan".
 
-### Import wizard step 1, platform adoption (planned)
+### Import wizard step 1, platform adoption (implemented, `docs/plans/2026-12-24-employee-import-platform.md`)
 
 Job `employee-import-platform` (README → Import platform adoption delta, BR61, BR65, BR68). Only step 1 changes its parts. Steps 2 and 3, the batch pages, and the dialogs keep their parts; their row number becomes the source line.
 

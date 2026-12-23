@@ -155,7 +155,7 @@ sequenceDiagram
 
 The validation functions are the ones that the create function calls (required fields of BR9, formats, the delegation rule), so a row that passes the staging passes the publish unless data changed in between (BR33). The staging reads no lock. A parse failure or a header error rolls nothing back because nothing was written yet.
 
-### Upload with the CSV import platform (planned)
+### Upload with the CSV import platform (implemented, `docs/plans/2026-12-24-employee-import-platform.md`)
 
 Job `employee-import-platform` (README → Import platform adoption delta). It replaces the first two steps of the upload and staging sequence above; the staging transaction does not change.
 

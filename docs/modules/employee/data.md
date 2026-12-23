@@ -193,7 +193,7 @@ The shared create code for a position and a Jabatan (`CreatePosition`, `CreateRo
 
 **Normalization (r2).** The raw cell, the tidied value, and the mapped enum value of a staged row are three columns on purpose: the raw cell is the evidence (and the input of the content hash), the tidied and mapped values are what the preview showed and the publish writes, so a later change of the tidy function cannot change a previewed row (BR47). `new_position_count` and `new_jabatan_count` are derived and stored like the other counters.
 
-### Platform adoption (planned)
+### Platform adoption (implemented, `docs/plans/2026-12-24-employee-import-platform.md`)
 
 Job `employee-import-platform` (README → Import platform adoption delta). No migration and no new table.
 
