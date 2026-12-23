@@ -114,7 +114,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	calendar.Register(router, d)
 	privacynotice.Register(router, d)
 	employee.Register(router, d)
-	schedule.Register(router, d)
+	schedule.Register(router, d, schedule.WithAttendancePort(attendance.NewPort()))
 	activitylog.Register(router, d)
 	announcement.Register(router, d, settingsReader)
 	// The planned-work reader and the privacy reader are the real ones (ARC decision D8: no default for the privacy
