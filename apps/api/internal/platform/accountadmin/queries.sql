@@ -51,14 +51,6 @@ RETURNING id;
 -- name: UpdateAccountStatus :execrows
 UPDATE accounts SET status = sqlc.arg(status)::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
 
--- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL;
-
--- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
--- transaction that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = sqlc.arg(id)::text;
-
 -- name: DeleteAccountInStatus :execrows
 -- The status is checked again in the statement: a parallel status change must not purge an account in another
 -- status (TOCTOU).

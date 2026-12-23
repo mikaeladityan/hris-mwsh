@@ -29,16 +29,17 @@ func TestLoginReturnsTokensAndRefreshCookie(t *testing.T) {
 	if !strings.HasPrefix(str(t, data, "accessToken"), "v3.local.") || !strings.HasPrefix(str(t, data, "refreshToken"), "v3.local.") {
 		t.Fatalf("tokens = %v", data)
 	}
-	// The expiry values are the config values, in seconds.
-	if data["accessTokenExpiresIn"] != float64(900) || data["refreshTokenExpiresIn"] != float64(2592000) {
-		t.Fatalf("expires = %v / %v", data["accessTokenExpiresIn"], data["refreshTokenExpiresIn"])
+	// The access token lives the config value. The refresh token lives the idle limit (7 days) and the session the
+	// absolute limit (90 days): the code defaults while the Settings keys have no version (SP-BR1, SP-BR2).
+	if data["accessTokenExpiresIn"] != float64(900) || data["refreshTokenExpiresIn"] != float64(604800) || data["sessionExpiresIn"] != float64(7776000) {
+		t.Fatalf("expires = %v / %v / %v", data["accessTokenExpiresIn"], data["refreshTokenExpiresIn"], data["sessionExpiresIn"])
 	}
 	user := data["user"].(map[string]any)
 	if user["email"] != email || user["status"] != "ACTIVE" {
 		t.Fatalf("user = %v", user)
 	}
 	c := cookieOf(rec, "REFRESH-TOKEN")
-	if c == nil || c.Value != data["refreshToken"] || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/api/auth" || c.MaxAge != 2592000 {
+	if c == nil || c.Value != data["refreshToken"] || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/api/auth" || c.MaxAge != 604800 {
 		t.Fatalf("cookie = %+v", c)
 	}
 	if c.Secure {
@@ -178,7 +179,7 @@ func TestRefreshAnswersExactlyAuthSession(t *testing.T) {
 
 	data := dataOf(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}))
 
-	allowed := map[string]bool{"user": true, "accessToken": true, "refreshToken": true, "accessTokenExpiresIn": true, "refreshTokenExpiresIn": true}
+	allowed := map[string]bool{"user": true, "accessToken": true, "refreshToken": true, "accessTokenExpiresIn": true, "refreshTokenExpiresIn": true, "sessionExpiresIn": true}
 	for key := range data {
 		if !allowed[key] {
 			t.Fatalf("key %q is outside AuthSession: %v", key, data)

@@ -231,29 +231,6 @@ func (q *Queries) ReadActorAccess(ctx context.Context, id string) (ReadActorAcce
 	return i, err
 }
 
-const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
-	return err
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1::text
-`
-
-// BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
-// transaction that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateAccountStatus = `-- name: UpdateAccountStatus :execrows
 UPDATE accounts SET status = $1::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
 `

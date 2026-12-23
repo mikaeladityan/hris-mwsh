@@ -993,6 +993,26 @@ func (q *Queries) ReadCompanyScope(ctx context.Context, accountID string) ([]str
 	return items, nil
 }
 
+const readSessionReauth = `-- name: ReadSessionReauth :one
+SELECT reauth_at
+FROM auth_sessions
+WHERE family_id = $1 AND account_id = $2 AND ended_at IS NULL
+`
+
+type ReadSessionReauthParams struct {
+	FamilyID  string
+	AccountID string
+}
+
+// SP-BR13: the step-up time of the device session of the token. No row (a family with no session row, an ended
+// session, or a session of another account) answers no rows, and the guard fails closed. The browser sends no proof.
+func (q *Queries) ReadSessionReauth(ctx context.Context, arg ReadSessionReauthParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, readSessionReauth, arg.FamilyID, arg.AccountID)
+	var reauth_at pgtype.Timestamptz
+	err := row.Scan(&reauth_at)
+	return reauth_at, err
+}
+
 const readSettingsRevision = `-- name: ReadSettingsRevision :one
 SELECT revision, xmin::text AS writer FROM settings_revision WHERE id = 1
 `

@@ -73,7 +73,7 @@ apps/api/src/test/me/act-as/act-as.service.test.ts | internal/modules/me: TestSt
 apps/api/src/test/me/address/address.route.test.ts | internal/modules/me: TestCreateAddressAnswers201WithTheRowAndLogsIt, TestCreateAddressRefusesABadBodyWith422
 apps/api/src/test/me/address/address.service.test.ts | internal/modules/me: TestListAddressesReturnsOnlyTheAddressesOfTheTokenAccountOldestFirst, TestCreateWithIsDefaultUnsetsTheOtherDefault, TestUpdateAddressChangesOnlyTheNamedFields, TestUpdateAddressClearsThePostalCodeWithNull
 apps/api/src/test/me/me.route.test.ts | internal/modules/me: TestGetProfileReturnsTheFullProfile, TestUploadPhotoStoresTheImageAndAnswersASignedURL, TestChangePasswordRefusesABadBodyWith422, TestUploadPhotoRefusesABadFileWith422AndStoresNothing
-apps/api/src/test/me/me.service.test.ts | internal/modules/me: TestGetProfileOfAnAccountWithoutAProfileRowIs401, TestUploadPhotoDeletesTheOldObjectWhenReplacing, TestChangePasswordUpdatesTheHashAndRevokesTheRefreshTokens, TestChangePasswordWithAWrongCurrentPasswordChangesNothing
+apps/api/src/test/me/me.service.test.ts | internal/modules/me: TestGetProfileOfAnAccountWithoutAProfileRowIs401, TestUploadPhotoDeletesTheOldObjectWhenReplacing, TestChangePasswordUpdatesTheHashAndRevokesTheOldRefreshTokens,TestChangePasswordWithAWrongCurrentPasswordChangesNothing
 apps/api/src/test/me/notification/notification.routes.test.ts | internal/modules/me: TestNotificationRoutesNeedAToken, TestListNotificationsNewestFirstThenByIDAndTakeDefaultsTo50, TestListNotificationsDoesNotListAnotherAccountsRows
 apps/api/src/test/me/signature/signature.route.test.ts | internal/modules/me: TestSignatureRoutesNeedAToken, TestUploadSignatureStoresTheObjectAndCreatesOneActiveRow
 apps/api/src/test/me/signature/signature.service.test.ts | internal/modules/me: TestGetSignatureIsNullWhenThereIsNoActiveSignature, TestSecondUploadDeactivatesTheOldRowKeepsItAndNeverDeletesItsObject, TestUploadSignatureRefusesABadFileWith422AndStoresNothing
@@ -85,7 +85,7 @@ apps/api/src/test/middleware/permission.test.ts | internal/parity: TestEveryPerm
 apps/api/src/test/middleware/rate.limit.test.ts | internal/platform/httpx/middleware: TestRateLimitRefusesPastTheMaximum, TestRateLimitIgnoresSpoofedForwardedFor, TestRateLimitFailsClosedWhenRedisIsDown
 apps/api/src/test/middleware/request.logger.credentials.test.ts | dropped: the Go API has no request logger and never writes a request body to a log; the audit entry holds no body (TestLoginWritesTheActivityLog)
 apps/api/src/test/middleware/request.logger.test.ts | dropped: the Go API has no request-body logger; slog writes one JSON line per event (internal/platform/logging)
-apps/api/src/test/rbac/account.route.test.ts | internal/modules/rbac: TestAccountListAuth, TestAccountAssignAssignsRoleAndRevokesTokens, TestAccountAssignValidationAndNotFound
+apps/api/src/test/rbac/account.route.test.ts | internal/modules/rbac: TestAccountListAuth, TestAccountAssignAssignsRoleAndKeepsTheSession,TestAccountAssignValidationAndNotFound
 apps/api/src/test/rbac/act-as-scope.test.ts | internal/platform/rbac: TestDescendantIDs; internal/modules/me: TestStatusCanStartForAGranteeAndASystemAccountAndShowsTheSession
 apps/api/src/test/rbac/act-as-session.test.ts | internal/platform/rbac: TestActAsStoreLifecycle, TestActAsStoreIgnoresCorruptValue, TestSessionExpired
 apps/api/src/test/rbac/division.route.test.ts | internal/modules/rbac: TestDivisionRoutesAuth, TestDivisionCreate, TestDivisionTree, TestDivisionHardDelete
