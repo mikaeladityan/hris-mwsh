@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 // T27: the side panel `Ubah Waktu`. AC25, AC26 (9, 10, 1,001 characters), AC28, AC54.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { useFormContext } from "react-hook-form";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/attendance/use.attendance-commands", () => ({ useFormAttendanceCorrection: () => mocks.write }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useBlocker: () => ({ status: "idle" }),
+}));
 // The Radix select and the calendar popover need a layout engine. The doubles keep the form wiring and show the field error.
 vi.mock("@/components/ui/form/select", () => ({
   SelectForm: ({ name, label, options = [], error }: { name: string; label: string; options?: { value: string; label: string }[]; error?: { message?: string } }) => {
@@ -148,6 +152,85 @@ describe("the form (AC25, AC26)", () => {
     submit();
     await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledTimes(1));
     expect(mocks.write.submit.mock.calls[0]?.[0]).toMatchObject({ target: "BREAK_END", break_id: BREAK_ID });
+  });
+});
+
+describe("the discard guard (DS-O05, DS-M)", () => {
+  afterEach(() => {
+    mocks.write.uncertain = false;
+    mocks.write.isSaving = false;
+  });
+
+  it("closes at once when nothing changed", () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Buang perubahan?")).toBeNull();
+  });
+
+  it("asks 'Buang perubahan?' when a field changed, and closes only after Buang", async () => {
+    renderPanel();
+    type("Alasan", "Lupa absen masuk");
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    expect(question.textContent).toContain("Perubahan yang belum disimpan akan hilang.");
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(within(question).getByRole("button", { name: "Buang" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps the panel and the typed text when the person answers Batal to the question", async () => {
+    renderPanel();
+    type("Alasan", "Lupa absen masuk");
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    expect((field("Alasan") as HTMLTextAreaElement).value).toBe("Lupa absen masuk");
+  });
+
+  it("asks the same question for Escape, the X button, and the overlay (the Sheet close paths)", async () => {
+    renderPanel();
+    type("Alasan", "Lupa absen masuk");
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Ubah Waktu" }), { key: "Escape" });
+    await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks the uncertain-outcome question, never 'Buang', while a save has no answer (DS-M07)", async () => {
+    mocks.write.uncertain = true;
+    renderPanel();
+    type("Alasan", "Lupa absen masuk");
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes a saved panel without the question", async () => {
+    mocks.write.submit.mockResolvedValue({ sent: true, response: {} });
+    renderPanel();
+    type("Alasan", "a".repeat(10));
+    submit();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+  });
+
+  it("starts a new opening with empty fields: the form mounts for each open", () => {
+    const view = renderPanel();
+    type("Alasan", "Lupa absen masuk");
+    view.rerender(
+      <JotaiProvider store={createStore()}>
+        <CorrectionPanel detail={detail} slot={{} as never} open={false} onClose={onClose} onReload={onReload} />
+      </JotaiProvider>,
+    );
+    view.rerender(
+      <JotaiProvider store={createStore()}>
+        <CorrectionPanel detail={detail} slot={{} as never} open onClose={onClose} onReload={onReload} />
+      </JotaiProvider>,
+    );
+    expect((field("Alasan") as HTMLTextAreaElement).value).toBe("");
   });
 });
 

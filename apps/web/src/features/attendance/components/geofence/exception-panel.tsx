@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type MutableRefObject } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -8,13 +8,16 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
+import { PanelGuardDialogs } from "@/features/attendance/components/panel-guard-dialogs";
 import { ExceptionFormSchema, toExceptionCommand, type ExceptionFormValues } from "@/features/attendance/exception-form.schema";
 import { useAttendanceEmployeeLookup } from "@/features/attendance/use.attendance";
 import {
   useFormGeofenceException,
   useGeofenceExceptionSlot,
   type GeofenceExceptionCommand,
+  type GeofenceExceptionSlot,
 } from "@/features/attendance/use.attendance-commands";
 
 type Props = { open: boolean; onClose: () => void };
@@ -24,7 +27,22 @@ type Props = { open: boolean; onClose: () => void };
  * `valid_until` is exclusive (AC13). An overlap with a live exception is a 409 at the start date.
  */
 export function ExceptionPanel({ open, onClose }: Props) {
+  // The attempt slot lives here: this component stays mounted while the sheet closes, so a lost answer survives a close (FS12).
+  // The form owns the dirty state: every close path asks it before the sheet closes (DS-O05). The form mounts for each open.
+  const requestClose = useRef<() => void>(onClose);
   const slot = useGeofenceExceptionSlot();
+  return (
+    <Sheet open={open} onOpenChange={(next) => (next ? undefined : requestClose.current())}>
+      <SheetContent side="right" className="w-full overflow-auto sm:max-w-md" aria-describedby={undefined}>
+        {open && <PanelBody slot={slot} onClose={onClose} requestClose={requestClose} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+type BodyProps = { slot: GeofenceExceptionSlot; onClose: () => void; requestClose: MutableRefObject<() => void> };
+
+function PanelBody({ slot, onClose, requestClose }: BodyProps) {
   const write = useFormGeofenceException(slot);
   const [search, setSearch] = useState("");
   const employees = useAttendanceEmployeeLookup({ search: search || undefined, take: 20 });
@@ -43,10 +61,15 @@ export function ExceptionPanel({ open, onClose }: Props) {
     failedMessage: "Pengecualian gagal disimpan",
     conflictField: "valid_from",
   });
+  // While the outcome is uncertain or the send runs, every close asks the DS-M07 question (never "Buang").
+  const guard = usePanelGuard({ dirty: form.formState.isDirty, hold: flow.uncertain || flow.isSaving, onClose });
+  requestClose.current = () => {
+    if (flow.isSaving) return;
+    guard.requestClose();
+  };
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && !flow.isSaving && onClose()}>
-      <SheetContent side="right" className="w-full overflow-auto sm:max-w-md" aria-describedby={undefined}>
+    <>
         <SheetHeader>
           <SheetTitle>Tambah Pengecualian</SheetTitle>
           <SheetDescription>Karyawan tidak dicek terhadap Titik Absen selama masa pengecualian. Alasan tercatat di log aktivitas.</SheetDescription>
@@ -79,11 +102,11 @@ export function ExceptionPanel({ open, onClose }: Props) {
           <Button type="submit" disabled={flow.isSaving || flow.lockedByOther}>
             {flow.submitLabel}
           </Button>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={flow.isSaving}>
+          <Button type="button" variant="ghost" onClick={() => requestClose.current()} disabled={flow.isSaving}>
             Batal
           </Button>
         </Form>
-      </SheetContent>
-    </Sheet>
+        <PanelGuardDialogs guard={guard} />
+    </>
   );
 }

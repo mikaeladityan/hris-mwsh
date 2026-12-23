@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -10,10 +10,12 @@ import { SelectForm, type Option } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
+import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { apiErrorCode } from "@/lib/api-error";
 import type { ResponseAttendanceRecordDetailDTO } from "@/lib/contract-types";
 import { CORRECTION_TARGET_LABELS } from "@/features/attendance/attendance.labels";
+import { PanelGuardDialogs } from "@/features/attendance/components/panel-guard-dialogs";
 import { correctionFormSchemaFor, toCorrectionCommand, type CorrectionFormValues } from "@/features/attendance/correction-form.schema";
 import { instantToLocal } from "@/features/attendance/local-time";
 import { formatClock } from "@/features/attendance/today.logic";
@@ -37,9 +39,25 @@ const TARGET_OPTIONS: Option[] = (["IN", "OUT", "BREAK_START", "BREAK_END"] as c
 
 /**
  * The side panel `Ubah Waktu` (attendance ui.md → Correction, DS-F04): kind, new time, reason. Few fields, no line items.
- * HR types the local time of the record zone. A stale row version shows an Alert with a reload (BR42, AC54).
+ * HR types the local time of the record zone. A stale row version shows an Alert with a reload (BR42, AC54). The attempt
+ * slot lives in the page, so a lost answer survives a close (FS12); the form mounts for each open, and the X button, the
+ * overlay, Escape, and `Batal` all ask the discard question when a field changed (DS-O05).
  */
 export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props) {
+  // The form owns the dirty state: every close path asks it before the sheet closes.
+  const requestClose = useRef<() => void>(onClose);
+  return (
+    <Sheet open={open} onOpenChange={(next) => (next ? undefined : requestClose.current())}>
+      <SheetContent side="right" className="w-full overflow-auto sm:max-w-md" aria-describedby={undefined}>
+        {open && <PanelBody detail={detail} slot={slot} onClose={onClose} onReload={onReload} requestClose={requestClose} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+type BodyProps = Omit<Props, "open"> & { requestClose: MutableRefObject<() => void> };
+
+function PanelBody({ detail, slot, onClose, onReload, requestClose }: BodyProps) {
   const command = useFormAttendanceCorrection(slot, detail.id);
   const [stale, setStale] = useState(false);
   // A stale row version is a confirmed refusal (BR42): the panel shows the reload Alert, and the flow shows the message.
@@ -77,6 +95,12 @@ export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props
     if (command === null) throw new Error("Tanggal atau jam tidak valid");
     return command;
   }
+  // While the outcome is uncertain or the send runs, every close asks the DS-M07 question (never "Buang").
+  const guard = usePanelGuard({ dirty: form.formState.isDirty, hold: flow.uncertain || flow.isSaving, onClose });
+  requestClose.current = () => {
+    if (flow.isSaving) return;
+    guard.requestClose();
+  };
 
   const breakOptions: Option[] = detail.breaks.map((item, index) => ({
     value: item.id,
@@ -84,8 +108,7 @@ export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props
   }));
 
   return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent side="right" className="w-full overflow-auto sm:max-w-md" aria-describedby={undefined}>
+    <>
         <SheetHeader>
           <SheetTitle>Ubah Waktu</SheetTitle>
           <SheetDescription>
@@ -139,12 +162,12 @@ export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props
           <Button type="submit" disabled={flow.isSaving || flow.lockedByOther}>
             {flow.submitLabel}
           </Button>
-          <Button type="button" variant="ghost" onClick={onClose} disabled={flow.isSaving}>
+          <Button type="button" variant="ghost" onClick={() => requestClose.current()} disabled={flow.isSaving}>
             Batal
           </Button>
         </Form>
-      </SheetContent>
-    </Sheet>
+        <PanelGuardDialogs guard={guard} />
+    </>
   );
 }
 

@@ -300,6 +300,67 @@ describe("the exceptions (AC13)", () => {
     expect(mocks.write.submit).not.toHaveBeenCalled();
   });
 
+  describe("the discard guard of the side panel (DS-O05, DS-M)", () => {
+    const openPanel = async () => {
+      mocks.exceptions = { ...mocks.exceptions, data: { items: [], total: 0, page: 1, take: 25, query: {} } };
+      show(<ExceptionsList />);
+      fireEvent.click(screen.getByRole("button", { name: /Tambah Pengecualian/ }));
+      return screen.findByRole("dialog", { name: "Tambah Pengecualian" });
+    };
+
+    it("closes at once when nothing changed", async () => {
+      const panel = await openPanel();
+      fireEvent.click(within(panel).getByRole("button", { name: "Batal" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tambah Pengecualian" })).toBeNull());
+      expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    });
+
+    it("asks 'Buang perubahan?' when a field changed, keeps the panel on Batal, and closes on Buang", async () => {
+      const panel = await openPanel();
+      fireEvent.change(within(panel).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Tugas luar kota" } });
+      fireEvent.click(within(panel).getByRole("button", { name: "Batal" }));
+      const question = await screen.findByRole("dialog", { name: "Buang perubahan?" });
+      expect(question.textContent).toContain("Perubahan yang belum disimpan akan hilang.");
+      fireEvent.click(within(question).getByRole("button", { name: "Batal" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull());
+      expect(screen.getByRole("dialog", { name: "Tambah Pengecualian" })).toBeTruthy();
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Tambah Pengecualian" })).getByRole("button", { name: "Batal" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tambah Pengecualian" })).toBeNull());
+    });
+
+    it("asks the same question for Escape", async () => {
+      const panel = await openPanel();
+      fireEvent.change(within(panel).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Tugas luar kota" } });
+      fireEvent.keyDown(panel, { key: "Escape" });
+      await screen.findByRole("dialog", { name: "Buang perubahan?" });
+    });
+
+    it("asks the uncertain-outcome question, never 'Buang', while a save has no answer (DS-M07)", async () => {
+      mocks.write.uncertain = true;
+      try {
+        const panel = await openPanel();
+        fireEvent.change(within(panel).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Tugas luar kota" } });
+        fireEvent.click(within(panel).getByRole("button", { name: "Batal" }));
+        await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+        expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+      } finally {
+        mocks.write.uncertain = false;
+      }
+    });
+
+    it("mounts a clean form for each opening", async () => {
+      const panel = await openPanel();
+      fireEvent.change(within(panel).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Tugas luar kota" } });
+      fireEvent.click(within(panel).getByRole("button", { name: "Batal" }));
+      fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tambah Pengecualian" })).toBeNull());
+      fireEvent.click(screen.getByRole("button", { name: /Tambah Pengecualian/ }));
+      const again = await screen.findByRole("dialog", { name: "Tambah Pengecualian" });
+      expect((within(again).getByLabelText((content) => content.startsWith("Alasan")) as HTMLTextAreaElement).value).toBe("");
+    });
+  });
+
   it("sends the exception with the one mode and shows an overlap at the start date", async () => {
     mocks.write.submit.mockRejectedValue(new ApiClientError(409, "Pengecualian bertumpuk", { code: "EXCEPTION_OVERLAP" }));
     mocks.exceptions = { ...mocks.exceptions, data: { items: [], total: 0, page: 1, take: 25, query: {} } };
