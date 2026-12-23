@@ -12,7 +12,7 @@ import (
 const importPath = "/api/app/employee/import"
 
 // routeFunc mounts one route with the chain of Register: authenticate, requireActive, the permission check, the extra
-// guards, then the request validator (S01).
+// guards, then the request validator (d.Validate in Register, S01).
 type routeFunc func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware)
 
 // registerImportRoutes mounts the import routes (api.md → Import routes; plan T15). An account with the flag "must
