@@ -54,11 +54,7 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := contract.GetSpec()
-	if err != nil {
-		t.Fatal(err)
-	}
-	validate, err := middleware.NewRequestValidator(doc)
+	validate, err := middleware.NewRequestValidator(dbtest.Spec(t)) // the spec is parsed once per test binary
 	if err != nil {
 		t.Fatal(err)
 	}
