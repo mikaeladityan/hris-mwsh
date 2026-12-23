@@ -7089,7 +7089,11 @@ export interface components {
         /** @description `valid_until` is exclusive and after `valid_from` (422 otherwise). An overlap with a live exception of the employee gives 409. */
         RequestAttendanceGeofenceExceptionCreate: {
             employee_id: components["schemas"]["Guid"];
-            mode?: components["schemas"]["AttendanceExceptionMode"];
+            /**
+             * @description Optional. A missing `mode` means NO_ZONE_CHECK, the only mode today (BR11).
+             * @default NO_ZONE_CHECK
+             */
+            mode: components["schemas"]["AttendanceExceptionMode"];
             valid_from: components["schemas"]["AttendanceDate"];
             valid_until: components["schemas"]["AttendanceDate"];
             reason: components["schemas"]["AttendanceReason"];

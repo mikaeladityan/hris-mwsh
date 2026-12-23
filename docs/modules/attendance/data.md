@@ -141,7 +141,9 @@ Bounds of stored snapshots (L458): `accuracy_m` is stored as received (0 to 100,
 | `attendance_punches`, `attendance_corrections` | Never updated, never deleted (trigger) | Kept | BR43 |
 | `attendance_punch_evidence` | Row deleted by the retention job | 6 months after the work date (Settings), unless an open request refers to it | BR25, UU 27/2022 |
 | `attendance_attempts` | Deleted by a job | 90 days (code invariant) | BR41 |
-| `attendance_devices` | Kept | Kept while the account exists | BR38 |
+| `attendance_devices` | Kept | Kept as long as any punch uses the device, which is as long as the punch exists (never deleted, BR43) | BR38 |
+
+**Account deletion policy (review cq0-F1, cq1-F1).** The FK from `attendance_devices.account_id` to `accounts` is RESTRICT on purpose. A punch keeps its `device_id` forever, so an account with attendance history must never disappear: the audit trail (BR43) outranks a hard delete. The hard delete (`accountadmin.Delete`, status SUSPENDED or PENDING or the employee cancel flow) therefore fails with FK violation 23503 for an account that has a device row. The BE track maps that error to 409 `ACCOUNT_HAS_HISTORY` in the callers (`user` hard delete, employee cancel) and adds a test; the account stays suspended instead. An account that never punched has no device row, so its hard delete works as before. `attendance_attempts` and `attendance_records` reference `employees`, not `accounts`, with the same RESTRICT effect on an employee row.
 | `attendance_anomalies` | Rebuilt by the job. A resolved row stays | Kept | A rebuild must equal the live write (BR19) |
 
 A grep of `scripts/`, seeds, fixtures, and tests for deletes of `employees`, `locations`, and `accounts` is a plan task before the migration: the RESTRICT keys of the new tables block such a delete (L290). `dbtest` removes data by dropping the cloned database, so it is not affected (the plan task verifies it).
