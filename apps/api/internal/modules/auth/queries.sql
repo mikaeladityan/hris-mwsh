@@ -7,6 +7,10 @@ FROM login_identifiers li
 JOIN accounts a ON a.id = li.account_id
 WHERE li.identifier = $1 AND li.retired_at IS NULL;
 
+-- name: GetEmployeeIDOfAccount :one
+-- schedule BR26: the employee that owns the account. No row means none does; /auth/me answers null.
+SELECT id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
+
 -- name: GetSessionAccount :one
 -- The account with its Role, Position, Division, and profile: what login, refresh, and me answer. A user row
 -- may be absent. The caller reads it under the account session lock when the result mints a token.

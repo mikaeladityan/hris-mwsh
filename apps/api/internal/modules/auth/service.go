@@ -478,6 +478,14 @@ func (s *service) Me(ctx context.Context, accountID string) (contract.ResponseAu
 	out.Account.Profile = user.Profile
 	out.Account.MustChangePassword = user.MustChangePassword
 	out.Account.CreatedAt = jsontime.Format(row.CreatedAt.Time)
+	// schedule BR26: the employee of the account, or null. The web picks the landing shell by it; it is no permission.
+	employeeID, err := store.New(s.pool).GetEmployeeIDOfAccount(ctx, accountID)
+	switch {
+	case err == nil:
+		out.Account.EmployeeId = &employeeID
+	case !errors.Is(err, pgx.ErrNoRows):
+		return contract.ResponseAuthMe{}, fmt.Errorf("auth: read employee of account: %w", err)
+	}
 	return out, nil
 }
 

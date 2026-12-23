@@ -484,11 +484,11 @@ func summarizeStaged(rows []*stagedRow) importSummary {
 			}
 			if r.createsPosition {
 				positions[r.positionKey] = true
-				object(contract.POSITION, r)
+				object(contract.EmployeeImportNewObjectKindPOSITION, r)
 			}
 			if r.createsJabatan {
 				jabatan[r.divisionID+"|"+r.positionKey] = true
-				object(contract.JABATAN, r)
+				object(contract.EmployeeImportNewObjectKindJABATAN, r)
 			}
 		}
 	}

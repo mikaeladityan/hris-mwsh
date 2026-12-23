@@ -25,8 +25,16 @@ import type {
     RequestMePasswordFormValues as RequestChangePasswordDTO,
 } from "@hris/shared/me/me.schema";
 
-export function MeProfilePage() {
-    usePageTitle("Profil Saya");
+interface MeProfilePageProps {
+    /**
+     * One column and no page heading, for the employee shell (ADR 0039): its column is narrow at every viewport width, and its
+     * top bar shows the title. The backoffice `/account` page keeps the wide layout (BR30: one component set).
+     */
+    compact?: boolean;
+}
+
+export function MeProfilePage({ compact = false }: MeProfilePageProps = {}) {
+    usePageTitle(compact ? "Akun" : "Profil Saya");
     const { data: me, isLoading } = useMe();
     const { updateProfile, changePassword, uploadPhoto, deletePhoto } = useFormMe();
     const { logout } = useActionAuth();
@@ -51,9 +59,11 @@ export function MeProfilePage() {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-                    Pengaturan Akun
-                </h1>
+                {!compact && (
+                    <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                        Pengaturan Akun
+                    </h1>
+                )}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span className="font-mono">{me.account.email}</span>
                     <span className="text-border">•</span>
@@ -74,8 +84,8 @@ export function MeProfilePage() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Card className="md:col-span-2 border-border rounded-md shadow-none">
+            <div className={compact ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 md:grid-cols-3 gap-6"}>
+                <Card className={compact ? "border-border rounded-md shadow-none" : "md:col-span-2 border-border rounded-md shadow-none"}>
                     <CardHeader className="flex flex-row items-center gap-3">
                         <div className="p-2.5 bg-primary/10 rounded-md">
                             <User className="w-5 h-5 text-primary" />

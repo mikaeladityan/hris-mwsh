@@ -3,8 +3,8 @@ import { ACT_AS_BLOCKED_MESSAGE } from "@/lib/api-error";
 import { setBffHandlers } from "@/lib/bff-result";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
-import { CHANGE_PASSWORD_PATH } from "./auth.shell";
-import { clearSessionAtom, endActAsAtom, markPasswordChangeRequiredAtom } from "./auth.store";
+import { changePasswordPathFor } from "./auth.landing";
+import { clearSessionAtom, currentUserAtom, endActAsAtom, markPasswordChangeRequiredAtom } from "./auth.store";
 
 let registered = false;
 
@@ -28,9 +28,10 @@ export function registerAuthHandlers(): void {
     // The API refuses every route but the password change while the flag is set (BR23). The session stays alive.
     onPasswordChangeRequired: () => {
       jotaiStore.set(markPasswordChangeRequiredAtom);
-      // A fixed target, and no reload when the tab is there already.
-      if (typeof window !== "undefined" && window.location.pathname !== CHANGE_PASSWORD_PATH) {
-        window.location.assign(CHANGE_PASSWORD_PATH);
+      // A fixed target by the kind of account (BR26, AC59), and no reload when the tab is there already.
+      const target = changePasswordPathFor(jotaiStore.get(currentUserAtom));
+      if (typeof window !== "undefined" && window.location.pathname !== target) {
+        window.location.assign(target);
       }
     },
   });

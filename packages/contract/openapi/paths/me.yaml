@@ -683,6 +683,38 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/app/me/schedule:
+  get:
+    operationId: meGetSchedule
+    tags: [me]
+    summary: Read the own planned work for 14 days ("Jadwal Saya")
+    description: >-
+      Always the employee of the token account; there is no employee id parameter (BR22, AB10). Only APPROVED or
+      LOCKED rosters count. `from` defaults to today and is at most 60 days away. An account without an employee
+      gets an empty `days` list and 200. The route has no `RequirePerm` (S01 exception of `modules/me`).
+    x-permission: "-"
+    parameters:
+      - { name: from, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleDate" } }
+    responses:
+      "200":
+        description: The planned work of 14 days.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseMeSchedule" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
 /api/app/me/notifications:
   get:
     operationId: meListNotifications

@@ -805,6 +805,15 @@ sandi saat ini salah."
 | Approval | Persetujuan | Approval |
 | Contract / Leave / Attendance | Kontrak / Cuti / Absensi | Contract, Leave |
 | Notification | Notifikasi | Notification |
+| Weekly plan of a location (grid: employees × days; shifts or WFO/WFA) | Jadwal Mingguan | Roster, Jadwal Toko, Papan |
+| Named block of work hours (loanword) | Shift | Giliran, Sif |
+| Named weekly work hours that many people share | Pola Kerja | Pola, Template |
+| Link from a Pola Kerja to a target for a period | Penetapan Pola | Assignment |
+| Unsaved plan, not yet submitted | Konsep | Draft |
+| Repeating N-week template that fills Jadwal Mingguan | Siklus | Rotasi, Template Siklus |
+| Planned work place of one day: office or anywhere (abbreviations, like NIK) | Tempat Kerja: WFO, WFA | Lokasi Kerja, Work From Home |
+| Allowed area of a WFA day (list in Data Master) | Area WFA | Zona WFA |
+| Work arrangement of a person (Data Master list; not the day value) | Mode Kerja | Tempat Kerja for a Mode Kerja |
 
 ## Do's and Don'ts
 

@@ -1,6 +1,7 @@
 import {
   CalendarClock,
   CalendarDays,
+  CalendarRange,
   CalendarSync,
   Contact,
   Database,
@@ -8,6 +9,7 @@ import {
   Home,
   History,
   Megaphone,
+  Repeat,
   ScrollText,
   Users,
   ShieldCheck,
@@ -94,6 +96,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   {
     label: "Privasi",
     items: [{ title: "Pemberitahuan Privasi", url: "/privacy-notice", icon: ScrollText, perm: PERMISSIONS.privacyNotice.read }],
+  },
+  {
+    label: "Jadwal Kerja",
+    keywords: ["jadwal", "shift", "jadwal mingguan", "pola kerja"],
+    items: [
+      { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
+      { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
+      // The entry route sends a manager to the grid of the own location and everyone else to the list (BR55); the item stays active on every roster page.
+      { title: "Jadwal Mingguan", url: "/schedule/rosters/entry", match: ["/schedule/rosters"], icon: CalendarDays, perm: PERMISSIONS.schedule.read },
+      { title: "Siklus", url: "/schedule/cycles", icon: Repeat, perm: PERMISSIONS.schedule.read },
+    ],
   },
   {
     label: "Administrasi",

@@ -2286,6 +2286,568 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/me/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the own planned work for 14 days ("Jadwal Saya")
+         * @description Always the employee of the token account; there is no employee id parameter (BR22, AB10). Only APPROVED or LOCKED rosters count. `from` defaults to today and is at most 60 days away. An account without an employee gets an empty `days` list and 200. The route has no `RequirePerm` (S01 exception of `modules/me`).
+         */
+        get: operations["meGetSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the work patterns
+         * @description `page × take` stays at or below 10,000. The default order is `name`, then `id`. `search` matches the name.
+         */
+        get: operations["scheduleListPatterns"];
+        put?: never;
+        /**
+         * Create a work pattern with its first version
+         * @description One transaction. A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreatePattern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a work pattern with all versions */
+        get: operations["scheduleGetPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or deactivate a work pattern
+         * @description The type and the company never change (BR1). Rule error: 409 `PATTERN_NAME_TAKEN`.
+         */
+        patch: operations["scheduleUpdatePattern"];
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a version to a work pattern
+         * @description It closes the open version at `valid_from` (BR2). Idempotent by `idempotency_key`. Rule errors: 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreatePatternVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit an unbegun version in place
+         * @description A full replace guarded by `row_version` (D12). It writes one activity line with the values before and after. Errors: 409 `STALE_VERSION`; 422 `VERSION_BEGUN`, `SHIFT_IN_USE` (BR38), `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        patch: operations["scheduleUpdatePatternVersion"];
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions/{version_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an unbegun version
+         * @description The previous version is open-ended again (BR2). A begun version answers 422 `VERSION_BEGUN`. A repeat finds the version cancelled and answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleCancelPatternVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the pattern assignments
+         * @description `page × take` stays at or below 10,000. The default order is the start date, newest first, then `id`. `search` matches the pattern name. `status` is computed on today's date.
+         */
+        get: operations["scheduleListAssignments"];
+        put?: never;
+        /**
+         * Assign a pattern to a target
+         * @description It closes the previous live row of the same target at `valid_from` (BR3). Idempotent by `idempotency_key`. Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an assignment
+         * @description A date that has not begun (422 `START_BEGUN`). A cancelled or ended row answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleEndAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an assignment that has not begun
+         * @description A begun row answers 422 `START_BEGUN`. A repeat answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleCancelAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/start-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the earliest start date and the own primary location
+         * @description `earliest_valid_from` is the day after the latest local date among the active locations of the company (BR57, BR2). It also answers the own primary placement location of the actor (`own_location_id`, `own_location_name`), which the menu "Jadwal Mingguan" uses to open the next week of the own location (BR55). Both fields are null for an account with no employee or no primary placement. `company_id` is optional: when it is absent the company is the company of the own primary placement, and when there is none either, `earliest_valid_from` is null. A lookup: it chains Authenticate and RequireActive and needs no key; the company stays inside the company access list, and the own location is the actor's own data only.
+         */
+        get: operations["scheduleLookupStartDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/pattern-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the Settings defaults of the form "Atur Jam Kerja"
+         * @description The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no `settings:read` key of the actor.
+         */
+        get: operations["scheduleLookupPatternDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up employees for an assignment target
+         * @description It returns the fields `id`, `employee_number`, `name`, and `company_id` only, inside the company access list. `search` matches the name or the number.
+         */
+        get: operations["scheduleLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the rosters
+         * @description `page × take` stays at or below 10,000. The default order is the period start, newest first, then `id`. A holder of `schedule:roster:manage` without a wider key sees the roster of its own location only (BR24).
+         */
+        get: operations["scheduleListRosters"];
+        put?: never;
+        /**
+         * Create revision 1 of a roster
+         * @description Idempotent by `idempotency_key`. Errors: 404 (another location or an account with no employee, BR24); 409 `ROSTER_EXISTS`; 422 `EMPLOYEE_COMPANY`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the board of a location and a period start
+         * @description The current roster of the chain with its entries and findings, or a blank board when the chain has no roster (BR54). It writes nothing. A Store Head or team lead gets its own location only (BR24), else 404.
+         */
+        get: operations["scheduleGetRosterBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Siklus
+         * @description `page × take` stays at or below 10,000. The default order is the name, then `id`. A team lead sees its own location only (BR24).
+         */
+        get: operations["scheduleListCycles"];
+        put?: never;
+        /**
+         * Create a Siklus
+         * @description Idempotent by `idempotency_key`. Errors: 404 (another location, BR24); 409 `CYCLE_NAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`; 422 `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateCycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/cycles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Siklus with its members and cells */
+        get: operations["scheduleGetCycle"];
+        /**
+         * Replace the header, members, and cells of a Siklus
+         * @description A full replace guarded by `row_version` (D12); it takes no idempotency key. Errors: 404; 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR`.
+         */
+        put: operations["scheduleReplaceCycle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Activate or deactivate a Siklus
+         * @description Only `active` changes (BR52, AC129). There is no delete route for a Siklus. A repeat finds the same state and answers 200.
+         */
+        patch: operations["scheduleUpdateCycle"];
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/bulk-fill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill many cells over many periods
+         * @description With `dry_run` it answers 200 and saves nothing. Otherwise it answers 201 and runs in one transaction under ascending chain locks. Idempotent by `idempotency_key` (not for a dry run). Errors: 404; 409 `IDEMPOTENCY_KEY_REUSED`, `STALE_SCOPE`; 422 `EMPLOYEE_NOT_ON_BOARD`, `RANGE_TOO_LONG`, `CYCLE_INACTIVE`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleBulkFillRosters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a roster with its board data
+         * @description The roster, its shifts, the board employees, the entries, the calendar day entries per date, the findings, and the revision list. `revision` selects another revision of the same chain.
+         */
+        get: operations["scheduleGetRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace all entries of a DRAFT roster
+         * @description Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`, `PERIOD_OVERLAP` (two periods of one employee and date overlap, BR62), `VALIDATION_ERROR`.
+         */
+        put: operations["scheduleSaveRosterEntries"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/copy-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the entries of a DRAFT with those of the previous period
+         * @description A DRAFT only (BR11). Copies every entry kind (BR56). Rule errors: 409 `STALE_VERSION`, `STALE_SCOPE`, `INVALID_STATE`, `DOUBLE_ASSIGNMENT`; 422 `ATTENDANCE_EXISTS`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCopyPreviousRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search employees to add to the board
+         * @description Employees of the company of the roster location that are not yet on the board. It returns the fields `id`, `employee_number`, and `name` only.
+         */
+        get: operations["scheduleListRosterCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a DRAFT roster (DRAFT to SUBMITTED)
+         * @description One atomic update that checks the old state (BR13). Errors: 404; 409 `STALE_VERSION`, `INVALID_STATE`; 422 `BLOCK_FINDINGS` (`details` lists them), `WARN_REASON_REQUIRED`, `ATTENDANCE_EXISTS`.
+         */
+        post: operations["scheduleSubmitRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a SUBMITTED roster to DRAFT
+         * @description A transition from another state answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleReturnRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a SUBMITTED roster (SUBMITTED to APPROVED)
+         * @description The submitter may approve (BR17). Two parallel approvals: one answers 200 and the other 409 `INVALID_STATE`. A DRAFT answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleApproveRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock an APPROVED roster (APPROVED to LOCKED)
+         * @description It notifies each employee once (BR23). A DRAFT answers 409 `INVALID_STATE` and the status stays DRAFT. 422 `ATTENDANCE_EXISTS` when the lock of a revision changes a date with attendance (BR34).
+         */
+        post: operations["scheduleLockRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a revision of a LOCKED roster
+         * @description It copies the current LOCKED revision into a DRAFT with the next revision number (BR16). Idempotent by `idempotency_key`. Errors: 409 `INVALID_STATE` (no current LOCKED revision), `REVISION_OPEN`.
+         */
+        post: operations["scheduleCreateRosterRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct one entry of a LOCKED roster on a date that has begun
+         * @description It creates a LOCKED revision of kind CORRECTION under the chain lock (BR18, BR33). Idempotent by `idempotency_key`. Errors: 409 `REVISION_OPEN`, `INVALID_STATE`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCorrectRosterEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/announcement/announcements": {
         parameters: {
             query?: never;
@@ -3285,6 +3847,8 @@ export interface components {
         RequestRefresh: {
             refreshToken?: string;
         };
+        /** @description A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule). */
+        Guid: string;
         ResponseAuthMe: {
             account: {
                 id: string;
@@ -3299,6 +3863,8 @@ export interface components {
                 profile: components["schemas"]["AuthProfile"];
                 /** @description True while the account must change its default password (employee BR23). */
                 must_change_password?: boolean;
+                /** @description The employee that owns the account, or null when none does. Additive and optional (schedule BR26): the web guard picks the landing shell by it. It is not a permission. */
+                employee_id?: components["schemas"]["Guid"] | null;
                 created_at: string;
                 /** @description Feature flags by name. HRIS has no flag yet; the API omits the field. */
                 features?: {
@@ -3349,8 +3915,6 @@ export interface components {
             /** @description Rows deleted. Present when the job completed. */
             deleted?: number;
         };
-        /** @description A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule). */
-        Guid: string;
         ResponseMasterUser: {
             id: components["schemas"]["Guid"];
             email: string;
@@ -4833,6 +5397,687 @@ export interface components {
         ResponseOrganizationLookupList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseOrganizationLookupItem"][];
             query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        ScheduleDate: string;
+        /** @enum {string} */
+        SchedulePlanStatus: "PLANNED" | "DAY_OFF" | "NO_SCHEDULE_MATCH" | "SCHEDULE_AMBIGUOUS" | "SUBSTITUTE_UNDEFINED";
+        /**
+         * @description The reason of NO_SCHEDULE_MATCH (BR6) or, for HALF_DAY_NO_OVERLAP, of DAY_OFF (BR10, AC15).
+         * @enum {string}
+         */
+        SchedulePlanReason: "NO_ASSIGNMENT" | "NO_ROSTER_ENTRY" | "NO_PATTERN_VERSION" | "OUTSIDE_EMPLOYMENT" | "HALF_DAY_NO_OVERLAP" | "NO_HOURS_FOR_MODE";
+        /** @description A local time, `HH:MM` (24 hours), with no zone. */
+        ScheduleTime: string;
+        /**
+         * @description The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePeriodNo: number;
+        /** @enum {string} */
+        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
+        /**
+         * @description The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
+         * @enum {string}
+         */
+        ScheduleWorkMode: "WFO" | "WFA";
+        /**
+         * @description Where the planned work place came from (BR47): the roster entry, the work arrangement of the employee (Mode Kerja), or nothing.
+         * @enum {string}
+         */
+        ScheduleWorkModeSource: "ROSTER_ENTRY" | "ARRANGEMENT" | "NONE";
+        ScheduleNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`. */
+        SchedulePlannedWork: {
+            work_date: components["schemas"]["ScheduleDate"];
+            status: components["schemas"]["SchedulePlanStatus"];
+            reason: components["schemas"]["SchedulePlanReason"] | null;
+            time_zone: string | null;
+            local_start: components["schemas"]["ScheduleTime"] | null;
+            local_end: components["schemas"]["ScheduleTime"] | null;
+            starts_at: string | null;
+            ends_at: string | null;
+            planned_minutes: number | null;
+            break_minutes: number | null;
+            break_paid: boolean | null;
+            holiday_work: boolean;
+            occurrence_no?: components["schemas"]["SchedulePeriodNo"];
+            /** @description The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance). */
+            pattern_type?: components["schemas"]["SchedulePatternType"] | null;
+            /** @description FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered. */
+            start_window_earliest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise. */
+            start_window_latest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise. */
+            required_minutes?: number | null;
+            assignment_id: components["schemas"]["Guid"] | null;
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            roster_entry_id: components["schemas"]["Guid"] | null;
+            roster_id: components["schemas"]["Guid"] | null;
+            revision_no: number | null;
+            calendar_entry_ids: components["schemas"]["Guid"][];
+            settings_version_ids: components["schemas"]["Guid"][];
+            /** @description The week of the pattern cycle that gave the hours (BR61). Null when no pattern day answered. */
+            cycle_week?: number | null;
+            /** @description The planned work place (BR46, BR47). Null when none is planned. */
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            work_mode_source?: components["schemas"]["ScheduleWorkModeSource"];
+            /** @description The Area WFA of the entry, with its name (BR49). Null when none. */
+            wfa_area?: components["schemas"]["ScheduleNamedRef"] | null;
+            /** @description The Mode Kerja item that gave the work place when `work_mode_source` is ARRANGEMENT. */
+            arrangement_item_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @enum {string} */
+        ScheduleRosterStatus: "DRAFT" | "SUBMITTED" | "APPROVED" | "LOCKED";
+        /** @enum {string} */
+        ScheduleCalendarEffect: "OFF" | "WORK" | "HALF";
+        /** @description A calendar day entry of the date for the location (BR8, BR22). The calendar module is not on this base: the default reader answers none until `calendar` registers. */
+        ScheduleCalendarDay: {
+            work_date: components["schemas"]["ScheduleDate"];
+            calendar_entry_id: components["schemas"]["Guid"];
+            day_type_name: string;
+            effect: components["schemas"]["ScheduleCalendarEffect"];
+            work_from: components["schemas"]["ScheduleTime"] | null;
+            work_until: components["schemas"]["ScheduleTime"] | null;
+        };
+        /** @description `planned` is the first occurrence of the day. `occurrences` lists every occurrence in time order, one for each period of the date (BR62); it holds one item for a day without split shifts. */
+        ResponseMeScheduleDay: {
+            planned: components["schemas"]["SchedulePlannedWork"];
+            occurrences?: components["schemas"]["SchedulePlannedWork"][];
+            /** @description The state of the roster that gave the entry of the day, or null when the pattern answered. */
+            roster_status: components["schemas"]["ScheduleRosterStatus"] | null;
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+        };
+        /** @description The own planned work for 14 days from `from` (BR22). An account without an employee gets an empty `days` list and 200. */
+        ResponseMeSchedule: {
+            from: components["schemas"]["ScheduleDate"];
+            days: components["schemas"]["ResponseMeScheduleDay"][];
+        };
+        ResponseSchedulePatternListItem: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            active: boolean;
+            current_version_start: components["schemas"]["ScheduleDate"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ResponseSchedulePatternList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSchedulePatternListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description One weekday row of a FIXED or FLEXIBLE version (BR1). Weekday 1 is Monday and 7 is Sunday. A day off holds no time and no break. A FIXED working day holds `start_time` and `end_time`. A FLEXIBLE working day holds the start range (`earliest_start`, `latest_start`), the core hours, and `min_work_minutes`. */
+        ScheduleDay: {
+            weekday: number;
+            /** @description The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks` of the version (422 `VALIDATION_ERROR`). */
+            week_no?: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            is_day_off: boolean;
+            start_time: components["schemas"]["ScheduleTime"] | null;
+            end_time: components["schemas"]["ScheduleTime"] | null;
+            earliest_start: components["schemas"]["ScheduleTime"] | null;
+            latest_start: components["schemas"]["ScheduleTime"] | null;
+            core_start: components["schemas"]["ScheduleTime"] | null;
+            core_end: components["schemas"]["ScheduleTime"] | null;
+            min_work_minutes: number | null;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        /**
+         * @description The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePatternCycleWeeks: number;
+        /** @description A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor. */
+        SchedulePatternCycleAnchor: components["schemas"]["ScheduleDate"] | null;
+        /** @description One shift of a SHIFT version (BR1). The code is unique in the version. A version edit matches a stored shift by its code; a used shift never changes (BR38, 422 `SHIFT_IN_USE`). A shift that ends on the next day sets `ends_next_day` and ends before it starts. */
+        ScheduleShiftInput: {
+            code: string;
+            name: string;
+            start_time: components["schemas"]["ScheduleTime"];
+            end_time: components["schemas"]["ScheduleTime"];
+            ends_next_day: boolean;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        /** @description It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven `days` for each week of the cycle (BR61; `cycle_weeks` 1 is seven rows); a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2). Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
+        RequestSchedulePatternCreate: {
+            name: string;
+            company_id: components["schemas"]["Guid"];
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /**
+         * @description The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED. The server computes it; it is not stored.
+         * @enum {string}
+         */
+        ScheduleValidityStatus: "UPCOMING" | "ACTIVE" | "ENDED" | "CANCELLED";
+        /** @description The optimistic guard (D12). A different value answers 409 `STALE_VERSION`. */
+        ScheduleRowVersion: number;
+        /** @description A stored shift: every field of `ScheduleShiftInput` plus `id` and `used`. It is a flat object, not an `allOf` of the input, because the input has `additionalProperties: false` and the response validator would then reject `id` and `used`. */
+        ScheduleShift: {
+            id: components["schemas"]["Guid"];
+            /** @description True when the version has begun or an entry in any roster state refers to the shift (BR38). */
+            used: boolean;
+            code: string;
+            name: string;
+            start_time: components["schemas"]["ScheduleTime"];
+            end_time: components["schemas"]["ScheduleTime"];
+            ends_next_day: boolean;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        ScheduleVersion: {
+            id: components["schemas"]["Guid"];
+            version_no: number;
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until: components["schemas"]["ScheduleDate"] | null;
+            status: components["schemas"]["ScheduleValidityStatus"];
+            substitute_start: components["schemas"]["ScheduleTime"] | null;
+            substitute_end: components["schemas"]["ScheduleTime"] | null;
+            cancelled_at: string | null;
+            cancel_reason: string | null;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            days: components["schemas"]["ScheduleDay"][];
+            shifts: components["schemas"]["ScheduleShift"][];
+        };
+        ResponseSchedulePattern: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            active: boolean;
+            /** @description Every version, newest first, with its days or shifts. */
+            versions: components["schemas"]["ScheduleVersion"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The name and the active flag. The type and the company never change (BR1). */
+        RequestSchedulePatternUpdate: {
+            name?: string;
+            active?: boolean;
+        };
+        /** @description It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of every active location of the company and after the start of the previous live version. */
+        RequestScheduleVersionCreate: {
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description A full replace of an unbegun version (BR2, AC74). `row_version` guards it (D12), so it has no idempotency key. The end of the previous live version moves with `valid_from`. */
+        RequestScheduleVersionUpdate: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+        };
+        ScheduleReason: string;
+        RequestScheduleVersionCancel: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @enum {string} */
+        ScheduleTargetLevel: "COMPANY" | "LOCATION" | "DIVISION" | "POSITION" | "EMPLOYEE_TYPE" | "EMPLOYEE";
+        ResponseScheduleAssignment: {
+            id: components["schemas"]["Guid"];
+            pattern: {
+                id: components["schemas"]["Guid"];
+                name: string;
+                pattern_type: components["schemas"]["SchedulePatternType"];
+            };
+            company: components["schemas"]["ScheduleNamedRef"];
+            target_level: components["schemas"]["ScheduleTargetLevel"];
+            target: components["schemas"]["ScheduleNamedRef"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until: components["schemas"]["ScheduleDate"] | null;
+            status: components["schemas"]["ScheduleValidityStatus"];
+            cancelled_at: string | null;
+            cancel_reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ResponseScheduleAssignmentList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleAssignment"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description It assigns a pattern to one target for a period and closes the previous live row of the same target (BR3). `target_id` is null for the level COMPANY (the company of the pattern); otherwise it is the id of the location, division, position, employee type, or employee. `valid_from` has not begun (no backdate). Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
+        RequestScheduleAssignmentCreate: {
+            pattern_id: components["schemas"]["Guid"];
+            target_level: components["schemas"]["ScheduleTargetLevel"];
+            target_id?: components["schemas"]["Guid"] | null;
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until?: components["schemas"]["ScheduleDate"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description The first day that the assignment no longer applies. It has not begun. */
+        RequestScheduleAssignmentEnd: {
+            valid_until: components["schemas"]["ScheduleDate"];
+        };
+        RequestScheduleAssignmentCancel: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @description The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2), or null when no company applies. It also holds the own primary placement location of the actor (BR55), null for an account with no employee or no primary placement. */
+        ResponseScheduleStartDate: {
+            earliest_valid_from: components["schemas"]["ScheduleDate"] | null;
+            own_location_id: components["schemas"]["Guid"] | null;
+            own_location_name: string | null;
+        };
+        ScheduleBreakMinutes: number;
+        /** @description The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key. */
+        ResponseSchedulePatternDefaults: {
+            default_break_minutes: components["schemas"]["ScheduleBreakMinutes"];
+            default_break_paid: boolean;
+        };
+        ResponseScheduleEmployeeLookupItem: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+            company_id: components["schemas"]["Guid"];
+        };
+        ResponseScheduleEmployeeLookupList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleEmployeeLookupItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ScheduleLocationRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+            /** @description IANA zone of the location (`locations.time_zone`). */
+            time_zone: string;
+            company_id: components["schemas"]["Guid"];
+        };
+        /** @enum {string} */
+        ScheduleRevisionKind: "NORMAL" | "CORRECTION";
+        ResponseScheduleRosterListItem: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            employee_count: number;
+        };
+        ResponseScheduleRosterList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleRosterListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11), or of `source_period_start` when it is set (BR56). The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists). */
+        RequestScheduleRosterCreate: {
+            location_id: components["schemas"]["Guid"];
+            period_start: components["schemas"]["ScheduleDate"];
+            /** @default false */
+            copy_previous: boolean;
+            source_period_start?: components["schemas"]["ScheduleDate"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /**
+         * @description The rule that the Mode Kerja of an employee maps to through Settings (BR48). Null on the wire means no mapping.
+         * @enum {string}
+         */
+        ScheduleArrangementRule: "SCHEDULED" | "ALWAYS_WFO" | "ALWAYS_WFA";
+        /** @description An employee of the board with the data that the filter and the paint need: the Divisi (BR60), the pattern type resolved on the first day of the period (A-U11; null when no pattern applies), and the arrangement rule of the Mode Kerja (BR48; null when no mapping applies). */
+        ScheduleBoardEmployee: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+            division: components["schemas"]["ScheduleNamedRef"] | null;
+            pattern_type: components["schemas"]["SchedulePatternType"] | null;
+            arrangement_rule: components["schemas"]["ScheduleArrangementRule"] | null;
+        };
+        /** @description The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string. */
+        ScheduleScopeVersion: string;
+        /** @description The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy. */
+        ScheduleEmployeeVersions: {
+            [key: string]: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49). `period_no` is the period of the date (BR62; absent means 1); a date with split shifts has one entry for each period. */
+        ScheduleEntry: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_id: components["schemas"]["Guid"] | null;
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+            wfa_area_name?: string | null;
+        };
+        /**
+         * @description The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+         * @enum {string}
+         */
+        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE";
+        /** @enum {string} */
+        ScheduleSeverity: "BLOCK" | "WARN";
+        /** @description A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then `week_start` is the first day of the counted week. */
+        ScheduleFinding: {
+            rule_code: components["schemas"]["ScheduleRuleCode"];
+            severity: components["schemas"]["ScheduleSeverity"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"] | null;
+            week_start: components["schemas"]["ScheduleDate"] | null;
+            message: string;
+        };
+        ScheduleWarnReason: {
+            rule_code: components["schemas"]["ScheduleRuleCode"];
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        ScheduleRevisionItem: {
+            id: components["schemas"]["Guid"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            locked_by_name: string | null;
+            locked_at: string | null;
+            correction_reason: string | null;
+        };
+        /**
+         * @description Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+         * @enum {string}
+         */
+        ScheduleSkipReason: "SHIFT_NOT_IN_VERSION" | "ATTENDANCE_EXISTS";
+        ScheduleSkippedEntry: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            reason: components["schemas"]["ScheduleSkipReason"];
+        };
+        ResponseScheduleRoster: {
+            id: components["schemas"]["Guid"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            /** @description Null when the location has no SHIFT assignment, so the roster has no shift list (BR50). */
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            /** @description The shift list of the SHIFT version of the roster. Empty when `pattern_version_id` is null. */
+            shifts: components["schemas"]["ScheduleShift"][];
+            /** @description The employees of the board (placement at the location in the period, plus the added ones). */
+            employees: components["schemas"]["ScheduleBoardEmployee"][];
+            employee_versions?: components["schemas"]["ScheduleEmployeeVersions"];
+            /** @description The active Area WFA items for the paint (BR49). */
+            wfa_areas?: components["schemas"]["ScheduleNamedRef"][];
+            entries: components["schemas"]["ScheduleEntry"][];
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+            findings: components["schemas"]["ScheduleFinding"][];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+            /** @description Every revision of the chain, newest first. */
+            revisions: components["schemas"]["ScheduleRevisionItem"][];
+            return_reason: string | null;
+            correction_reason: string | null;
+            updated_by_name: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read. */
+            skipped?: components["schemas"]["ScheduleSkippedEntry"][];
+        };
+        /** @description The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50). */
+        ResponseScheduleBoard: {
+            id: components["schemas"]["Guid"] | null;
+            company: components["schemas"]["ScheduleNamedRef"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no?: number | null;
+            revision_kind?: components["schemas"]["ScheduleRevisionKind"] | null;
+            status: components["schemas"]["ScheduleRosterStatus"] | null;
+            is_current?: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"] | null;
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            shifts: components["schemas"]["ScheduleShift"][];
+            employees: components["schemas"]["ScheduleBoardEmployee"][];
+            employee_versions: components["schemas"]["ScheduleEmployeeVersions"];
+            wfa_areas: components["schemas"]["ScheduleNamedRef"][];
+            entries: components["schemas"]["ScheduleEntry"][];
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+            findings: components["schemas"]["ScheduleFinding"][];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+            revisions: components["schemas"]["ScheduleRevisionItem"][];
+            return_reason?: string | null;
+            correction_reason?: string | null;
+            updated_by_name?: string | null;
+            updated_at?: string | null;
+        };
+        ResponseScheduleCycleListItem: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            name: string;
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            active: boolean;
+            member_count: number;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+        };
+        ResponseScheduleCycleList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleCycleListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ScheduleCycleName: string;
+        /** @description One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". A day number holds up to 3 cells, one for each period (`period_no`, BR62; a day off is one cell). Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions. */
+        ScheduleCycleCell: {
+            employee_id: components["schemas"]["Guid"];
+            day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @description A Siklus of `weeks` weeks for the members at one location (BR52). 409 `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR` (a day number above 7 times `weeks`, weeks above the Settings maximum, a member of another company, a cell of a non-member). */
+        RequestScheduleCycleCreate: {
+            idempotency_key: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            name: components["schemas"]["ScheduleCycleName"];
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            members: components["schemas"]["Guid"][];
+            cells: components["schemas"]["ScheduleCycleCell"][];
+        };
+        ScheduleEmployeeRef: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+        };
+        ResponseScheduleCycleCell: {
+            employee_id: components["schemas"]["Guid"];
+            day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id: components["schemas"]["Guid"] | null;
+            wfa_area_name: string | null;
+        };
+        ResponseScheduleCycle: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            name: string;
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            active: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            members: components["schemas"]["ScheduleEmployeeRef"][];
+            cells: components["schemas"]["ResponseScheduleCycleCell"][];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A full replace of the header, the members, and the cells (D12). The location never changes. 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`. */
+        RequestScheduleCycleReplace: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            name: components["schemas"]["ScheduleCycleName"];
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            members: components["schemas"]["Guid"][];
+            cells: components["schemas"]["ScheduleCycleCell"][];
+        };
+        /** @description Activate or deactivate a Siklus (AC129). There is no delete route. */
+        RequestScheduleCycleUpdate: {
+            active: boolean;
+        };
+        /**
+         * @description The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37). WORK_MODE is a Tempat Kerja (BR46).
+         * @enum {string}
+         */
+        ScheduleCellKind: "SHIFT" | "DAY_OFF" | "FOLLOW_PATTERN" | "WORK_MODE";
+        /** @description The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1. */
+        ScheduleCellValue: {
+            kind: components["schemas"]["ScheduleCellKind"];
+            shift_code: string | null;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+        };
+        /** @description The version of one `(period, employee)` pair that a bulk fill reads, changes, or removes (BR60). A period with no roster, or an employee with no entry, has the hash of the empty string. */
+        ScheduleScopePeriodVersion: {
+            period_start: components["schemas"]["ScheduleDate"];
+            employee_id: components["schemas"]["Guid"];
+            version: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description BR36, BR53. With `dry_run` it saves nothing and answers 200 with the counts and the version pairs. Otherwise it creates or fills one DRAFT roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`). There are two sources that exclude each other: the value source (`employee_ids`, `weekdays`, `value`) or the Siklus source (`cycle_id`, with an optional `scope_employee_ids` that limits the members). A request with both, or with neither, answers 422 `VALIDATION_ERROR`. A real request (not a dry run) needs `scope_versions`: one entry for every `(period_start, employee_id)` pair that the fill reads, changes, or removes (BR60). A missing pair answers 422 `VALIDATION_ERROR`. A stale pair answers 409 `STALE_SCOPE` and nothing is saved. A Siklus that is not active answers 422 `CYCLE_INACTIVE`. */
+        RequestScheduleBulkFill: {
+            idempotency_key: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            from_period_start: components["schemas"]["ScheduleDate"];
+            until_date: components["schemas"]["ScheduleDate"];
+            employee_ids?: components["schemas"]["Guid"][];
+            weekdays?: number[];
+            value?: components["schemas"]["ScheduleCellValue"];
+            cycle_id?: components["schemas"]["Guid"];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopePeriodVersion"][];
+            dry_run: boolean;
+        };
+        ScheduleSkippedPeriod: {
+            period_start: components["schemas"]["ScheduleDate"];
+            status: components["schemas"]["ScheduleRosterStatus"] | null;
+            /** @description True when the chain holds an open revision. */
+            open_revision?: boolean;
+        };
+        /**
+         * @description Why a cell of a bulk fill was not written (api.md). CALENDAR_OFF is a calendar OFF date (UX2-Q1). NOT_ON_BOARD and NOT_ACTIVE name an employee of the Siklus that is not on the board or not active. PERIOD_NOT_DRAFT is a period whose chain is not a DRAFT.
+         * @enum {string}
+         */
+        ScheduleBulkSkipReason: "ATTENDANCE_EXISTS" | "SHIFT_NOT_IN_VERSION" | "CALENDAR_OFF" | "NOT_ON_BOARD" | "NOT_ACTIVE" | "PERIOD_NOT_DRAFT";
+        ScheduleBulkSkippedCell: {
+            period_start: components["schemas"]["ScheduleDate"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"] | null;
+            reason: components["schemas"]["ScheduleBulkSkipReason"];
+        };
+        ResponseScheduleBulkFill: {
+            dry_run: boolean;
+            cells_to_change: number;
+            rosters_to_create: number;
+            skipped_attendance: number;
+            skipped_missing_shift: number;
+            skipped_periods: components["schemas"]["ScheduleSkippedPeriod"][];
+            /** @description The rosters created or filled. Empty for a dry run. */
+            roster_ids: components["schemas"]["Guid"][];
+            /** @description The cells that the fill did not write, each with its reason (BR53, BR36). */
+            skipped_cells?: components["schemas"]["ScheduleBulkSkippedCell"][];
+            /** @description Only for a dry run (BR60): the version of every `(period_start, employee_id)` pair that the fill reads, changes, or removes. The real request sends them back. */
+            scope_versions?: components["schemas"]["ScheduleScopePeriodVersion"][];
+        };
+        /** @description One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). Split shifts (BR62): a date may hold up to 3 entries of one employee, one for each period (`period_no`, absent means 1), numbered in time order with no overlap (422 `PERIOD_OVERLAP`). A day off is one entry with period 1 and no other entry on that date. */
+        ScheduleEntryInput: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @description The base version of one scoped employee in the target roster (BR60). */
+        ScheduleScopeEmployeeVersion: {
+            employee_id: components["schemas"]["Guid"];
+            version: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result. Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`. With `scope_employee_ids` (BR60) the save replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee (422 `VALIDATION_ERROR` otherwise), compares those versions instead of `row_version` (409 `STALE_SCOPE`), and answers 422 `OUT_OF_SCOPE` for an entry of another employee. */
+        RequestScheduleEntriesSave: {
+            idempotency_key: components["schemas"]["Guid"];
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            entries: components["schemas"]["ScheduleEntryInput"][];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopeEmployeeVersion"][];
+        };
+        /** @description The stored result of a save, replayed for a retry (BR32). */
+        ResponseScheduleEntriesSaved: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            findings: components["schemas"]["ScheduleFinding"][];
+        };
+        /** @description `source_period_start` selects the period to copy (BR56); the default is the previous period. With `scope_employee_ids` (BR60) the copy replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee, compares those versions instead of `row_version` (409 `STALE_SCOPE`), and copies nothing when one is stale. */
+        RequestScheduleRosterCopyPrevious: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            source_period_start?: components["schemas"]["ScheduleDate"];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopeEmployeeVersion"][];
+        };
+        ResponseScheduleEmployeeCandidateList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ScheduleEmployeeRef"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description A reason for each fired WARN rule (BR15). 422 `BLOCK_FINDINGS` or `WARN_REASON_REQUIRED` refuses. */
+        RequestScheduleRosterSubmit: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+        };
+        /** @description The roster after a state transition, a revision, or a correction. */
+        ResponseScheduleRosterState: {
+            id: components["schemas"]["Guid"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            revision_no: number;
+            is_current: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+        };
+        RequestScheduleRosterReturn: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @description It copies the current LOCKED revision into a DRAFT revision (BR16). 409 `INVALID_STATE` without a current LOCKED revision, 409 `REVISION_OPEN` with an open one. */
+        RequestScheduleRosterRevision: {
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description It corrects one entry of a date that has begun, at most N days back (Settings), with a reason (BR18). The new revision is LOCKED at once. Errors: 409 `REVISION_OPEN`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`. */
+        RequestScheduleRosterCorrection: {
+            idempotency_key: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            value: components["schemas"]["ScheduleCellValue"];
+            reason: components["schemas"]["ScheduleReason"];
         };
         /** @enum {string} */
         AnnouncementVersionStatus: "DRAFT" | "SCHEDULED" | "PUBLISHED" | "SUPERSEDED" | "EXPIRED" | "ARCHIVED";
@@ -10722,6 +11967,1257 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meGetSchedule: {
+        parameters: {
+            query?: {
+                from?: components["schemas"]["ScheduleDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The planned work of 14 days. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSchedule"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListPatterns: {
+        parameters: {
+            query?: {
+                search?: string;
+                pattern_type?: components["schemas"]["SchedulePatternType"];
+                company_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                page?: number;
+                take?: number;
+                sortBy?: "name" | "created_at";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePatternList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreatePattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSchedulePatternCreate"];
+            };
+        };
+        responses: {
+            /** @description The new pattern. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pattern, its versions, and their days or shifts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdatePattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSchedulePatternUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated pattern. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreatePatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdatePatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                version_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionUpdate"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the edited version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCancelPatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                version_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionCancel"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the cancelled version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListAssignments: {
+        parameters: {
+            query?: {
+                search?: string;
+                pattern_id?: components["schemas"]["Guid"];
+                target_level?: components["schemas"]["ScheduleTargetLevel"];
+                status?: components["schemas"]["ScheduleValidityStatus"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of assignments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignmentList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description The new assignment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleEndAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentEnd"];
+            };
+        };
+        responses: {
+            /** @description The ended assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCancelAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupStartDate: {
+        parameters: {
+            query?: {
+                company_id?: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earliest start date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleStartDate"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupPatternDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The defaults. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePatternDefaults"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupEmployees: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEmployeeLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListRosters: {
+        parameters: {
+            query?: {
+                location_id?: components["schemas"]["Guid"];
+                company_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["ScheduleRosterStatus"];
+                period_from?: components["schemas"]["ScheduleDate"];
+                period_to?: components["schemas"]["ScheduleDate"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rosters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCreate"];
+            };
+        };
+        responses: {
+            /** @description The new DRAFT roster. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetRosterBoard: {
+        parameters: {
+            query: {
+                location_id: components["schemas"]["Guid"];
+                period_start: components["schemas"]["ScheduleDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The board. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBoard"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListCycles: {
+        parameters: {
+            query?: {
+                location_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of Siklus. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycleList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleCreate"];
+            };
+        };
+        responses: {
+            /** @description The new Siklus. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Siklus. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleReplaceCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleReplace"];
+            };
+        };
+        responses: {
+            /** @description The Siklus after the replace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdateCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleUpdate"];
+            };
+        };
+        responses: {
+            /** @description The Siklus after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleBulkFillRosters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleBulkFill"];
+            };
+        };
+        responses: {
+            /** @description The counts of a dry run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBulkFill"];
+                    };
+                };
+            };
+            /** @description The rosters created or filled. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBulkFill"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetRoster: {
+        parameters: {
+            query?: {
+                revision?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleSaveRosterEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleEntriesSave"];
+            };
+        };
+        responses: {
+            /** @description The new row version and the findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEntriesSaved"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCopyPreviousRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCopyPrevious"];
+            };
+        };
+        responses: {
+            /** @description The roster after the copy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListRosterCandidates: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEmployeeCandidateList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleSubmitRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterSubmit"];
+            };
+        };
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleReturnRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterReturn"];
+            };
+        };
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleApproveRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLockRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateRosterRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterRevision"];
+            };
+        };
+        responses: {
+            /** @description The new DRAFT revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCorrectRosterEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCorrection"];
+            };
+        };
+        responses: {
+            /** @description The new LOCKED correction revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

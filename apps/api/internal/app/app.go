@@ -25,6 +25,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -109,6 +110,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	calendar.Register(router, d)
 	privacynotice.Register(router, d)
 	employee.Register(router, d)
+	schedule.Register(router, d)
 	activitylog.Register(router, d)
 	announcement.Register(router, d, settingsReader)
 

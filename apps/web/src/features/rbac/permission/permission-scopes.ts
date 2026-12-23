@@ -45,6 +45,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "privacy-notice", module: "privacyNotice", label: "Pemberitahuan Privasi", breadcrumb: ["Pemberitahuan Privasi", "Versi"], prefixes: ["privacy-notice:"],
         description: "Menyusun, meninjau, dan menerbitkan versi pemberitahuan privasi.",
     },
+    {
+        id: "schedule", module: "schedule", family: "management", label: "Jadwal Kerja", breadcrumb: ["Jadwal Kerja", "Pola dan Roster"], prefixes: ["schedule:"],
+        description: "Melihat dan mengelola pola kerja, penetapan pola, serta menyusun, menyetujui, dan mengunci roster toko.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

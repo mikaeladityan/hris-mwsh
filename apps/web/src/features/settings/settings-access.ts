@@ -33,6 +33,7 @@ export const MASTER_DATA_LISTS = [
     "location-types",
     "employee-types",
     "work-arrangements",
+    "wfa-areas",
     "assignment-types",
     "status-change-reasons",
     "day-types",

@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
@@ -38,13 +39,17 @@ type service struct {
 	log      *slog.Logger
 	actAs    *rbac.ActAsStore
 	activity *activity.Writer
+	// planned reads the own planned work (BR22); calendar lists the calendar entries of a date. The default
+	// calendar answers none until the calendar module is wired (schedule plan N6).
+	planned  *plannedwork.Reader
+	calendar plannedwork.Calendar
+	zone     *time.Location
 	// defaultPassword is the password of every new account. It is compared with a new password and never
 	// stored, logged, or returned (S25).
 	defaultPassword string
-	// policy reads the Settings parameter of the username change interval (BR59); zone is the business time zone
-	// of its business date.
+	// policy reads the Settings parameter of the username change interval (BR59); zone (above) is the business
+	// time zone of its business date.
 	policy *hrsettings.Policy
-	zone   *time.Location
 }
 
 func newService(d deps.Deps) *service {
@@ -72,6 +77,9 @@ func newService(d deps.Deps) *service {
 		s.log = slog.Default()
 	}
 	s.activity = activity.New(d.Pool, s.log)
+	s.calendar = plannedwork.NoCalendar{}
+	s.planned = plannedwork.NewReader(plannedwork.WithSettings(settings.NewReader()), plannedwork.WithCalendar(s.calendar))
+	s.zone = pushZone(d.Config.BusinessTimeZone)
 	return s
 }
 

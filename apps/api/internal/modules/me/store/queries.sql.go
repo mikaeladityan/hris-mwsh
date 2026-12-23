@@ -375,6 +375,19 @@ func (q *Queries) GetNotification(ctx context.Context, arg GetNotificationParams
 	return i, err
 }
 
+const getOwnEmployeeID = `-- name: GetOwnEmployeeID :one
+SELECT id FROM employees WHERE account_id = $1::text
+`
+
+// BR22, AB10: the employee of the token account. No row means the account has no employee. The route has no
+// employee id parameter, so this is the only way to name an employee.
+func (q *Queries) GetOwnEmployeeID(ctx context.Context, accountID string) (string, error) {
+	row := q.db.QueryRow(ctx, getOwnEmployeeID, accountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getProfile = `-- name: GetProfile :one
 
 
@@ -814,6 +827,36 @@ func (q *Queries) ListPushTargets(ctx context.Context, arg ListPushTargetsParams
 	for rows.Next() {
 		var i ListPushTargetsRow
 		if err := rows.Scan(&i.NotificationID, &i.SubscriptionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRosterStatuses = `-- name: ListRosterStatuses :many
+SELECT id, status::text AS status FROM schedule_rosters WHERE id = ANY($1::text[])
+`
+
+type ListRosterStatusesRow struct {
+	ID     string
+	Status string
+}
+
+// BR22: the state of the rosters that gave the entries of the days (APPROVED or LOCKED).
+func (q *Queries) ListRosterStatuses(ctx context.Context, ids []string) ([]ListRosterStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listRosterStatuses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRosterStatusesRow{}
+	for rows.Next() {
+		var i ListRosterStatusesRow
+		if err := rows.Scan(&i.ID, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
