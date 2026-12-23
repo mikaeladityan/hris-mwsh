@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token
-         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6). A 401 carries a stable `code` that names why the session ended (see the 401 response).
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live. A 401 carries a stable `code` that names why the session ended (see the 401 response). Reuse detection (`SESSION_REUSE`) ends the whole session and answers 401: the request that triggers it gets no replacement refresh token, and the answer sets no cookie.
          */
         post: operations["authRefresh"];
         delete?: never;
