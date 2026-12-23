@@ -39,11 +39,10 @@ RequestMeUsername:
   properties:
     username:
       type: string
-      minLength: 3
-      maxLength: 30
+      pattern: "^[a-z]{3}$"
       description: >-
-        3 to 30 characters, `a-z` and `0-9` only, the first a letter (BR58). The service lower-cases it and refuses
-        the shape of a generated employee number with 422.
+        Exactly 3 lowercase letters `a-z` (BR58, rule of 2026-12-23). A value of 2 or 4 letters, with a digit, with an
+        uppercase letter, or with a space answers 422. A taken or retired value answers 409.
 
 ResponseMeProfile:
   type: object

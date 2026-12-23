@@ -583,7 +583,8 @@ EmployeeImportIssueCode:
     WORK_ARRANGEMENT_NOT_FOUND, JABATAN_NOT_ASSIGNABLE (BR28), JABATAN_CREATE_FORBIDDEN (BR50), and NEW_POSITION_LIMIT
     (more new positions than `employee.import.max_new_positions`, BR50). WARNING codes: NEW_POSITION and NEW_JABATAN
     (BR50), VALUE_UNMAPPED (a Talenta text matches no list entry and the field stays empty, BR45), MANAGER_NOT_FOUND
-    (BR51), and POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34).
+    (BR51), POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34), and USERNAME_NOT_GENERATED
+    (the full name has fewer than 3 letters, so the account gets no username, BR58).
   enum:
     - REQUIRED
     - FORMULA_CHARACTER
@@ -613,6 +614,7 @@ EmployeeImportIssueCode:
     - VALUE_UNMAPPED
     - MANAGER_NOT_FOUND
     - POSSIBLE_DUPLICATE_PERSON
+    - USERNAME_NOT_GENERATED
 
 EmployeeImportIssueSeverity:
   type: string
