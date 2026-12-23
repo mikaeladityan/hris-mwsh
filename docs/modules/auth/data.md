@@ -145,7 +145,49 @@ One goose file, additive: `CREATE TABLE auth_sessions`, `ALTER TABLE refresh_tok
 latest row, `device_label` from the stored `user_agent`). A family with no live row gets no row. The migration is additive (a new table and a nullable column), so an old API instance still **runs** against the new schema. It does **not** keep the new guarantees:
 an old instance rotates a refresh token without writing `rotation_attempt_hash` and without an `auth_sessions` row update, so a lost refresh answer rotated by an old instance has no grace and
 is reuse (the behavior of today, not a new loss). Rollout therefore has a fixed order (plan N1): migration, then **every** API instance replaced before the BFF starts to send `attemptId`; no old and new API
-instances serve `/api/auth/refresh` at the same time after the cut-over. Rollback is `DROP COLUMN` and `DROP TABLE` after the new instances are stopped. Production runs only `migrate deploy`.
+instances serve `/api/auth/refresh` at the same time after the cut-over. Production runs only `migrate deploy`.
+
+### Rollback (review round 3)
+
+**Rule: the schema stays. A rollback never drops `auth_sessions` or `rotation_attempt_hash` while sessions exist.** Why this is safe, from the invariants of this design:
+
+1. **The refresh rows stay the authority** (ADR 0010; `authenticate` reads them and `sessions_revoked_at`). `auth_sessions` never grants access. It holds metadata: the absolute end, `reauth_at`, the label,
+   the end reason, `last_seen_at`. An old API does not read it, and it does not need to.
+2. **Every end writes both sides in one transaction** (`ended_at` and the revoke of the family, SP-BR5, SP-BR10). So a session that `auth_sessions` shows ended is revoked in `refresh_tokens` too.
+   An old API refuses it. No ended session comes back to life.
+3. **The absolute limit survives in the token.** A refresh token issued by the new API expires at `min(now + idle, absolute end)` (SP-BR4); the expiry is inside the token and in `refresh_tokens.expires_at`. An old API enforces it as it enforces any expiry.
+4. **Rotation by an old API** writes a new refresh row in the same family with the old 30-day expiry. The `auth_sessions` row then goes stale (`last_seen_at`, `last_ip`). A stale row is harmless: the list
+   (SP-BR8) shows a session only when its family has a live refresh row, and nothing else reads the row.
+
+Which sessions survive a rollback to the old API and BFF:
+
+| Session | Survives? | Notes |
+|---|---|---|
+| Live family, refresh token not rotated during the cut-over | **yes** | same token format; the old API refreshes it |
+| Family whose refresh answer was lost in the cut-over window (no grace on the old API) | no | reuse; the person signs in again. Seconds-long window, as today |
+| Session ended before the rollback (logout, reuse, password change, remote end) | no (stays ended) | rule 2 |
+| Session older than its absolute end | no | rule 3 |
+| New API's metadata for a surviving session (list, step-up, absolute end) | not enforced while rolled back | the old build has no list and no step-up; the 30-day idle of the old build applies |
+
+**Order.** BFF first, then API, a few minutes apart at most. Reason, per pair:
+
+| Pair that runs during the window | What breaks | How bad |
+|---|---|---|
+| old BFF + new API | `POST /api/app/me/password` answers `AuthSession` where the old BFF expects the old answer: a password change commits, the old BFF shows an error, the person's next call is 401 and signs in again. The old BFF sends no `attemptId`: no grace (as before) | low, rare action |
+| new BFF + old API | the old API may refuse the unknown `attemptId` field with 422: **every refresh fails and everyone is signed out** | high |
+
+So the BFF goes back first. If the incident allows it, take both down for the swap (a maintenance page) and bring them back together: then no mixed pair runs.
+
+**Cleanup is a separate step, later.** Drop `rotation_attempt_hash` and `auth_sessions` only after at least 30 days on the old build (the cleanup horizon of SP-BR21), and only by a new migration, never inside a rollback.
+A later roll-forward is safe: the migration is re-runnable (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, backfill `INSERT ... ON CONFLICT (family_id) DO NOTHING`), and a reconcile statement runs after the
+backfill: (a) `UPDATE auth_sessions SET ended_at = now(), end_reason = 'LOGOUT' WHERE ended_at IS NULL AND NOT EXISTS (a live refresh row of the family)` and (b) the insert of a row for every live
+family that has none. Stale `last_seen_at` values are fine.
+
+**Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction, after the old API runs:
+`UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= '<release time>'` and
+`UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= '<release time>')`.
+(`refresh_tokens.created_at` is UTC, `TIMESTAMP(3)`; `00001_hris_init.sql:115-126`.) It signs out every family that the new build created or rotated since the release (all active users, in practice) and
+leaves the families that the new build never touched. Run it with the API stopped, or accept that a refresh in flight can commit after it (the next refresh then meets the stamp and fails). The user decides to run it; it is not part of the soft rollback.
 
 A session without an `auth_sessions` row (a token issued before the migration that the backfill skipped) is refused at refresh with 401 `SESSION_ENDED`
 after the deploy window. The backfill makes this case empty for live families.
