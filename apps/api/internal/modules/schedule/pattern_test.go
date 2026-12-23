@@ -39,7 +39,7 @@ func newEnv(t testing.TB) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	e := &env{t: t, pool: pool}
-	e.exec(`TRUNCATE schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts, schedule_pattern_days,
+	e.exec(`TRUNCATE schedule_cycles, schedule_roster_warn_reasons, schedule_roster_entries, schedule_rosters, schedule_shifts, schedule_pattern_days,
 		schedule_pattern_versions, schedule_assignments, schedule_patterns, schedule_requests CASCADE`)
 	dbtest.ResetAccessData(t, pool)
 	e.exec(`DELETE FROM logging_activities`)
