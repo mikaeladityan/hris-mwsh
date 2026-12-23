@@ -57,7 +57,7 @@ A smaller `newEnv` is a possible later refactor, not part of this bug fix.
 Bug: see Design.
 Root cause: see Design.
 Test: `TestExplainRecipientListPlans` fails with `ANALYZE` only before the fix and passes after.
-Review: r1 gpt-6-luna medium REVISE (4 accepted, fixed in 2d1455cd); r2 gpt-6-luna medium REVISE (F1 rejected with evidence: EXPLAIN text prints a node on one line; F2-F4 fixed in 94299792); r3 gpt-6.2-astra high REVISE (3 accepted, fixed in the commit after ae0f5a2c, see `git log`).
+Review: r1 gpt-6-luna medium REVISE (4 accepted, fixed in 2d1455cd); r2 gpt-6-luna medium REVISE (F1 rejected with evidence: EXPLAIN text prints a node on one line; F2-F4 fixed in 94299792); r3 gpt-6.2-astra high REVISE (3 accepted, fixed in fb1ba460).
 Security: no production source changed (tests, CI timeout, docs); Fast security check n/a; check:security runs in CI.
 Lessons: none — fixture assumption, no rule change.
 
