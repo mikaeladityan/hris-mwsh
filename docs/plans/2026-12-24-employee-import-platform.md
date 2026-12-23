@@ -101,7 +101,7 @@ Single worktree, one executor at a time (user decision 2026-12-24: no track work
 - Contract SHA: `PENDING`
 - Fork SHA: `n/a` (no track worktrees)
 - Base commit: `cfcd6303` (`origin/staging`; unchanged at the approval, `bun scripts/base-branch.ts --fetch --require`)
-- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
+- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): one slot for every track in this worktree: `hris_eip`, `hris_eip_test`, Redis `127.0.0.1:6406` (started with `--databases 64` for this job) base `REDIS_DB` 1, development `REDIS_DB` 0, BFF session index 63, API port 3020, Vite port 3001
 
 ## Ledger
 
