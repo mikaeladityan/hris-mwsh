@@ -418,7 +418,8 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
 		// The schedule keys of platform/plannedwork (plan N5, T57).
 		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
-		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits",
+		"schedule.import.max_file_bytes", "schedule.import.max_rows", "schedule.pattern.default_break",
 		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
 		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
 		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
@@ -445,10 +446,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
 	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
-	// thirteen schedule values (plan N5, T57), the Data Master import row cap (settings BR43), and six
-	// employee-import values.
-	if got.SeededParameterVersions != 42 {
-		t.Fatalf("seeded parameter versions = %d, want 42 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys, the Data Master import row cap, and six employee import keys)", got.SeededParameterVersions)
+	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
+	// (settings BR43), and six employee-import values.
+	if got.SeededParameterVersions != 44 {
+		t.Fatalf("seeded parameter versions = %d, want 44 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, and six employee import keys)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

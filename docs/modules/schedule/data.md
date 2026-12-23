@@ -146,7 +146,7 @@ Settings keys added (BR59): `schedule.pattern.default_break`, `schedule.work_mod
 
 No new schedule table. The import writes only `schedule_assignments`; the exclusion constraint on `(company_id, target_key, period)` is the database backstop of the overlap rule, as for the manual create (BR3). A row of the import and a manual row differ in no column.
 
-The preview cache and the run record (state, progress, committed chunk offset, result, owner) belong to the shared platform (`platform/csvimport`) and its store choice (Redis with TTL, or a Postgres table, platform note N2). Schedule adds a table only if the platform design tells it to keep the result in Postgres (J10); the migration then goes with the contract task. Result retention is an open input from the platform.
+The preview and the run record (state, progress, committed chunk offset, result, owner) belong to the shared platform: the Postgres table `import_runs` (migration `00029`, `platform/importrun`). The preview is kept 30 minutes and the result 7 days. Schedule adds no table and no migration for the import.
 
 Lock and order: an import chunk takes no advisory lock beyond the one that the manual create takes. If the manual create takes none (the exclusion constraint decides, D03), the chunk maps a violation `23P01` to a skipped row: the chunk runs one bulk statement first; on `23P01` it replays the chunk row by row, each in a savepoint, and lists the failed rows. The replay is the exception path, not a loop of queries in the normal path (D09).
 

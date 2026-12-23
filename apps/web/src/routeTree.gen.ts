@@ -48,6 +48,8 @@ import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api
 import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
 import { Route as ApiFilesOrganizationContractTypeImportRouteImport } from './app/api/files/organization-contract-type-import'
 import { Route as ApiFilesRbacImportRouteImport } from './app/api/files/rbac-import'
+import { Route as ApiFilesScheduleAssignmentImportRouteImport } from './app/api/files/schedule-assignment-import'
+import { Route as ApiFilesScheduleAssignmentImportTemplateRouteImport } from './app/api/files/schedule-assignment-import-template'
 import { Route as ApiFilesSettingsMasterDataImportRouteImport } from './app/api/files/settings-master-data-import'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
@@ -64,6 +66,7 @@ import { Route as applicationMasterDataImportListRouteImport } from './app/(appl
 import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
 import { Route as applicationScheduleAssignmentsIndexRouteImport } from './app/(application)/schedule/assignments/index'
+import { Route as applicationScheduleAssignmentsImportRouteImport } from './app/(application)/schedule/assignments/import'
 import { Route as applicationScheduleCyclesIndexRouteImport } from './app/(application)/schedule/cycles/index'
 import { Route as applicationScheduleCyclesIdRouteImport } from './app/(application)/schedule/cycles/$id'
 import { Route as applicationScheduleCyclesNewRouteImport } from './app/(application)/schedule/cycles/new'
@@ -309,6 +312,18 @@ const ApiFilesRbacImportRoute = ApiFilesRbacImportRouteImport.update({
   path: '/api/files/rbac-import',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesScheduleAssignmentImportRoute =
+  ApiFilesScheduleAssignmentImportRouteImport.update({
+    id: '/api/files/schedule-assignment-import',
+    path: '/api/files/schedule-assignment-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesScheduleAssignmentImportTemplateRoute =
+  ApiFilesScheduleAssignmentImportTemplateRouteImport.update({
+    id: '/api/files/schedule-assignment-import-template',
+    path: '/api/files/schedule-assignment-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesSettingsMasterDataImportRoute =
   ApiFilesSettingsMasterDataImportRouteImport.update({
     id: '/api/files/settings-master-data-import',
@@ -402,6 +417,12 @@ const applicationScheduleAssignmentsIndexRoute =
   applicationScheduleAssignmentsIndexRouteImport.update({
     id: '/schedule/assignments/',
     path: '/schedule/assignments/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleAssignmentsImportRoute =
+  applicationScheduleAssignmentsImportRouteImport.update({
+    id: '/schedule/assignments/import',
+    path: '/schedule/assignments/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationScheduleCyclesIndexRoute =
@@ -609,6 +630,8 @@ export interface FileRoutesByFullPath {
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/account/': typeof applicationAccountIndexRoute
@@ -629,6 +652,7 @@ export interface FileRoutesByFullPath {
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -692,6 +716,8 @@ export interface FileRoutesByTo {
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/account': typeof applicationAccountIndexRoute
@@ -712,6 +738,7 @@ export interface FileRoutesByTo {
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -779,6 +806,8 @@ export interface FileRoutesById {
   '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
   '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/account/': typeof applicationAccountIndexRoute
@@ -799,6 +828,7 @@ export interface FileRoutesById {
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/(application)/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/(application)/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -865,6 +895,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/account/'
@@ -885,6 +917,7 @@ export interface FileRouteTypes {
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
@@ -948,6 +981,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/account'
@@ -968,6 +1003,7 @@ export interface FileRouteTypes {
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
@@ -1034,6 +1070,8 @@ export interface FileRouteTypes {
     | '/api/files/employee-import-template'
     | '/api/files/organization-contract-type-import'
     | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/(application)/account/'
@@ -1054,6 +1092,7 @@ export interface FileRouteTypes {
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/schedule/assignments/import'
     | '/(application)/schedule/cycles/$id'
     | '/(application)/schedule/cycles/new'
     | '/(application)/schedule/patterns/new'
@@ -1105,6 +1144,8 @@ export interface RootRouteChildren {
   ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
   ApiFilesOrganizationContractTypeImportRoute: typeof ApiFilesOrganizationContractTypeImportRoute
   ApiFilesRbacImportRoute: typeof ApiFilesRbacImportRoute
+  ApiFilesScheduleAssignmentImportRoute: typeof ApiFilesScheduleAssignmentImportRoute
+  ApiFilesScheduleAssignmentImportTemplateRoute: typeof ApiFilesScheduleAssignmentImportTemplateRoute
   ApiFilesSettingsMasterDataImportRoute: typeof ApiFilesSettingsMasterDataImportRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
@@ -1384,6 +1425,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFilesRbacImportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files/schedule-assignment-import': {
+      id: '/api/files/schedule-assignment-import'
+      path: '/api/files/schedule-assignment-import'
+      fullPath: '/api/files/schedule-assignment-import'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/schedule-assignment-import-template': {
+      id: '/api/files/schedule-assignment-import-template'
+      path: '/api/files/schedule-assignment-import-template'
+      fullPath: '/api/files/schedule-assignment-import-template'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/settings-master-data-import': {
       id: '/api/files/settings-master-data-import'
       path: '/api/files/settings-master-data-import'
@@ -1494,6 +1549,13 @@ declare module '@tanstack/react-router' {
       path: '/schedule/assignments'
       fullPath: '/schedule/assignments/'
       preLoaderRoute: typeof applicationScheduleAssignmentsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/assignments/import': {
+      id: '/(application)/schedule/assignments/import'
+      path: '/schedule/assignments/import'
+      fullPath: '/schedule/assignments/import'
+      preLoaderRoute: typeof applicationScheduleAssignmentsImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/schedule/cycles/': {
@@ -1777,6 +1839,7 @@ interface applicationRouteRouteChildren {
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationScheduleAssignmentsImportRoute: typeof applicationScheduleAssignmentsImportRoute
   applicationScheduleCyclesIdRoute: typeof applicationScheduleCyclesIdRoute
   applicationScheduleCyclesNewRoute: typeof applicationScheduleCyclesNewRoute
   applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
@@ -1833,6 +1896,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterDataImportContractTypesRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationScheduleAssignmentsImportRoute:
+    applicationScheduleAssignmentsImportRoute,
   applicationScheduleCyclesIdRoute: applicationScheduleCyclesIdRoute,
   applicationScheduleCyclesNewRoute: applicationScheduleCyclesNewRoute,
   applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
@@ -1909,6 +1974,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFilesOrganizationContractTypeImportRoute:
     ApiFilesOrganizationContractTypeImportRoute,
   ApiFilesRbacImportRoute: ApiFilesRbacImportRoute,
+  ApiFilesScheduleAssignmentImportRoute: ApiFilesScheduleAssignmentImportRoute,
+  ApiFilesScheduleAssignmentImportTemplateRoute:
+    ApiFilesScheduleAssignmentImportTemplateRoute,
   ApiFilesSettingsMasterDataImportRoute: ApiFilesSettingsMasterDataImportRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }

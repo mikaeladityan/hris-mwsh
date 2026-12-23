@@ -3168,6 +3168,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/schedule/assignments/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the assignment import
+         * @description `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker row, and one `#` example row. The file name is `template-penetapan-pola.csv`. No activity line.
+         */
+        get: operations["scheduleAssignmentImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the assignment import
+         * @description The limits are the Settings values `schedule.import.max_rows` and `schedule.import.max_file_bytes` at the call (BR45).
+         */
+        get: operations["scheduleAssignmentImportConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an assignment CSV and preview it
+         * @description Multipart body with the part `file` and no other part. The preview runs in the request under the row cap: the platform reader, the checks of BR42 on every row with batched reads, and the overlap check inside the file (A15). It writes no assignment. It stores a `previewed` run with the valid rows (kept 30 minutes); error rows are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route has a body limit and is rate limited (S06, S15).
+         */
+        post: operations["scheduleAssignmentImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed assignment import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity summary line is written. The body holds `import_id` and no mode: the import only creates (BR40). The job writes only the valid rows, checks each row again before its chunk, and skips and lists a row that the re-check refuses (BR43). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["scheduleAssignmentImportExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of an assignment import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `ScheduleAssignmentImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["scheduleAssignmentImportStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/announcement/announcements": {
         parameters: {
             query?: never;
@@ -4101,6 +4201,14 @@ export interface components {
         EntryImportIssueCode: "REQUIRED_MISSING" | "COMPANY_NOT_FOUND" | "CALENDAR_NOT_FOUND" | "LOCATION_NOT_FOUND" | "TARGET_MISMATCH" | "NO_CALENDAR" | "DATE_INVALID" | "DATE_BEGUN" | "EFFECT_INVALID" | "DAY_TYPE_INVALID" | "EMPLOYEE_TYPE_INVALID" | "NAME_INVALID" | "TIME_INVALID" | "TIME_REQUIRED" | "TIME_NOT_ALLOWED" | "TIME_ORDER" | "DUPLICATE_IN_FILE" | "ENTRY_EXISTS" | "ITEM_LIMIT" | "NO_APPROVAL_FLOW" | "LOCATION_SHARED_CALENDAR";
         /** @enum {string} */
         SourceImportIssueCode: "REQUIRED_MISSING" | "DATE_INVALID" | "YEAR_OUT_OF_RANGE" | "KIND_INVALID" | "NAME_INVALID" | "DUPLICATE_DATE" | "YEAR_TOO_MANY_DAYS";
+        /** @enum {string} */
+        ScheduleAssignmentImportHeader: "COMPANY_CODE" | "PATTERN_NAME" | "TARGET_LEVEL" | "TARGET" | "VALID_FROM" | "VALID_UNTIL";
+        /** @enum {string} */
+        ScheduleAssignmentImportIssueCode: "REQUIRED_MISSING" | "COMPANY_NOT_FOUND" | "PATTERN_NOT_FOUND" | "LEVEL_INVALID" | "TARGET_REQUIRED" | "TARGET_NOT_ALLOWED" | "TARGET_NOT_FOUND" | "TARGET_AMBIGUOUS" | "TARGET_COMPANY_MISMATCH" | "DATE_INVALID" | "DATE_BEGUN" | "PERIOD_INVALID" | "OVERLAP_LIVE" | "OVERLAP_IN_FILE";
+        ScheduleAssignmentImportResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The number of previous live assignments that the job closed (BR43). */
+            closed: number;
+        };
         /** @description Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
         RequestLogin: {
             /** @description The login email, the employee number, or the username. The API lower-cases it. */
@@ -6524,6 +6632,32 @@ export interface components {
             work_date: components["schemas"]["ScheduleDate"];
             value: components["schemas"]["ScheduleCellValue"];
             reason: components["schemas"]["ScheduleReason"];
+        };
+        ScheduleAssignmentImportColumn: {
+            name: components["schemas"]["ScheduleAssignmentImportHeader"];
+            required: boolean;
+        };
+        ResponseScheduleAssignmentImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["ScheduleAssignmentImportColumn"][];
+            /** @description The values that `TARGET_LEVEL` accepts. */
+            target_levels: components["schemas"]["ScheduleTargetLevel"][];
+            /** @description The Settings value `schedule.import.max_rows` at the call (BR45). */
+            max_rows: number;
+            /** @description The Settings value `schedule.import.max_file_bytes` at the call (BR45). */
+            max_file_bytes: number;
+        };
+        /** @description A multipart body with the CSV file and no other part. */
+        RequestScheduleAssignmentImportPreview: {
+            /** Format: binary */
+            file: string;
+        };
+        ScheduleAssignmentImportPreview: components["schemas"]["ImportPreview"] & {
+            /** @description The number of valid rows that close a live assignment of the same target at the new start (BR3). */
+            close_count: number;
+        };
+        RequestScheduleAssignmentImportExecute: {
+            import_id: components["schemas"]["Guid"];
         };
         /** @enum {string} */
         AnnouncementVersionStatus: "DRAFT" | "SCHEDULED" | "PUBLISHED" | "SUPERSEDED" | "EXPIRED" | "ARCHIVED";
@@ -14202,6 +14336,174 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignmentImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestScheduleAssignmentImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The preview with the counts and the issues. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ScheduleAssignmentImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

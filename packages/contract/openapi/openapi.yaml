@@ -358,6 +358,16 @@ paths:
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1revisions"
   "/api/app/schedule/rosters/{id}/corrections":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1corrections"
+  "/api/app/schedule/assignments/import/template":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1template"
+  "/api/app/schedule/assignments/import/config":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1config"
+  "/api/app/schedule/assignments/import/preview":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1preview"
+  "/api/app/schedule/assignments/import/execute":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1execute"
+  "/api/app/schedule/assignments/import/status/{import_id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1status~1{import_id}"
   "/api/app/announcement/announcements":
     $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements"
   "/api/app/announcement/announcements/{id}":
@@ -467,6 +477,13 @@ components:
       $ref: "./components/calendar.yaml#/EntryImportIssueCode"
     SourceImportIssueCode:
       $ref: "./components/calendar.yaml#/SourceImportIssueCode"
+    # Schedule assignment import schemas that no response names directly: the header list, the issue codes, the typed `result`.
+    ScheduleAssignmentImportHeader:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportHeader"
+    ScheduleAssignmentImportIssueCode:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportIssueCode"
+    ScheduleAssignmentImportResult:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportResult"
   securitySchemes:
     bearerAuth:
       type: http

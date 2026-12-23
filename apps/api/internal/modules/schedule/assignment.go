@@ -82,7 +82,7 @@ func (s *Service) CreateAssignment(ctx context.Context, in contract.RequestSched
 	var until *time.Time
 	if in.ValidUntil != nil {
 		u := dayOf(in.ValidUntil.Time)
-		if !u.After(from) {
+		if !untilAfterFrom(from, &u) {
 			return "", invalid("valid_until", "Tanggal akhir harus setelah tanggal mulai")
 		}
 		until = &u
