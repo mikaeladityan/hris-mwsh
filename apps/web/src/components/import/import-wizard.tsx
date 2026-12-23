@@ -33,6 +33,8 @@ interface Props {
   onRestart: () => void;
   /** A module text for the confirm dialog. The default is `importConfirmText`. */
   confirmText?: (valid: number, invalid: number) => string;
+  /** The module refuses to run while the preview has invalid rows (all-or-nothing imports). The default is false. */
+  executeBlocked?: boolean;
   // Run
   /** The id that execute returned (202). It keeps the wizard in the Jalankan step before the first status answer. */
   importId: string | null | undefined;
@@ -86,14 +88,14 @@ function SampleTable({ preview, labels }: { preview: ImportPreviewDTO; labels?: 
 
 type ReviewProps = Pick<
   Props,
-  "messages" | "columnLabels" | "onExecute" | "isExecuting" | "executeError" | "onRestart" | "previewSummary" | "sampleColumnLabels" | "confirmText"
+  "messages" | "columnLabels" | "onExecute" | "isExecuting" | "executeError" | "onRestart" | "previewSummary" | "sampleColumnLabels" | "confirmText" | "executeBlocked"
 > & {
   preview: ImportPreviewDTO;
 };
 
 /** The Pratinjau step (BR21): counts, sample, issues, then a separate and explicit execute behind a confirm dialog. */
-function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, executeError, onRestart, previewSummary, sampleColumnLabels, confirmText = importConfirmText }: ReviewProps) {
-  const noValidRows = preview.valid_rows <= 0;
+function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, executeError, onRestart, previewSummary, sampleColumnLabels, confirmText = importConfirmText, executeBlocked = false }: ReviewProps) {
+  const noValidRows = preview.valid_rows <= 0 || executeBlocked;
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-base font-bold text-foreground">Pratinjau</h2>
@@ -182,6 +184,7 @@ export function ImportWizard(props: Props) {
               previewSummary={props.previewSummary}
               sampleColumnLabels={props.sampleColumnLabels}
               confirmText={props.confirmText}
+              executeBlocked={props.executeBlocked}
             />
           ) : null}
           {(step === "executing" || step === "done") && (

@@ -268,6 +268,12 @@ describe("ImportWizard: the review cannot be skipped (AC23)", () => {
         expect(confirmText).toHaveBeenCalledWith(120, 0);
     });
 
+    it("(d) a module can block the execute while invalid rows exist (executeBlocked)", () => {
+        const { onExecute } = setup({ preview: preview(), executeBlocked: true });
+        expect((screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(onExecute).not.toHaveBeenCalled();
+    });
+
     it("(d) 0 valid rows disable 'Jalankan Impor' (AC19)", () => {
         const { onExecute } = setup({ preview: preview({ valid_rows: 0, error_rows: 120 }) });
         const button = screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement;
