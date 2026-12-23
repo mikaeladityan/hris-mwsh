@@ -22,6 +22,7 @@
 //	12       parity (route table test)
 //	13       modules/settings
 //	14       modules/employee
+//	17       modules/announcement
 //	15       modules/calendar
 //	18       modules/privacynotice (16 schedule and 17 announcement belong to other tracks)
 //

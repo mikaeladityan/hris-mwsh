@@ -25,6 +25,9 @@ const (
 	UserCreate                  = "user:create"
 	UserUpdate                  = "user:update"
 	UserDelete                  = "user:delete"
+	AnnouncementRead            = "announcement:read"
+	AnnouncementManage          = "announcement:manage"
+	AnnouncementPublish         = "announcement:publish"
 	CalendarRead                = "calendar:read"
 	CalendarManage              = "calendar:manage"
 	CalendarApprove             = "calendar:approve"
@@ -56,6 +59,9 @@ var Keys = []string{
 	UserCreate,
 	UserUpdate,
 	UserDelete,
+	AnnouncementRead,
+	AnnouncementManage,
+	AnnouncementPublish,
 	CalendarRead,
 	CalendarManage,
 	CalendarApprove,
@@ -97,6 +103,9 @@ var Catalog = []Entry{
 	{UserCreate, "user", "Tambah user baru", "manage", []string{UserRead}},
 	{UserUpdate, "user", "Edit profil, posisi, status, reset password, suspend user", "manage", []string{UserRead}},
 	{UserDelete, "user", "Hapus permanen user", "full", []string{UserRead}},
+	{AnnouncementRead, "announcement", "Lihat pengumuman, versi, penerima, dan status konfirmasi baca", "view", nil},
+	{AnnouncementManage, "announcement", "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf", "manage", []string{AnnouncementRead}},
+	{AnnouncementPublish, "announcement", "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman", "full", []string{AnnouncementManage}},
 	{CalendarRead, "calendar", "Lihat kalender, hari libur, penautan lokasi, dan permintaan perubahan", "view", nil},
 	{CalendarManage, "calendar", "Kelola kalender, ajukan perubahan, tautkan lokasi, dan jalankan sinkronisasi libur", "manage", []string{CalendarRead}},
 	{CalendarApprove, "calendar", "Setujui atau tolak permintaan perubahan kalender", "full", []string{CalendarRead}},
