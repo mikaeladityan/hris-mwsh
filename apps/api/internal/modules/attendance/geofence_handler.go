@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
-	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -51,14 +50,6 @@ func echoQuery(r *http.Request, page, take int, keys ...string) contract.QueryEc
 	return out
 }
 
-func parseDate(s string) (time.Time, error) {
-	t, err := time.Parse(time.DateOnly, s)
-	if err != nil {
-		return time.Time{}, errValidation("date_format", "Tanggal harus berformat YYYY-MM-DD")
-	}
-	return t, nil
-}
-
 // ── geofences ────────────────────────────────────────────────────────────────
 
 func (h handler) listGeofences(w http.ResponseWriter, r *http.Request) error {
@@ -89,27 +80,21 @@ func (h handler) getGeofence(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// versionBody is the body of POST /geofences/{locationId}/versions. The coordinates are float64 here, not the float32
-// of the generated type, so a point keeps the six decimals that the column stores.
-type versionBody struct {
-	ValidFrom string      `json:"valid_from"`
-	Zones     []zoneInput `json:"zones"`
-}
-
 func (h handler) createGeofenceVersion(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
 		return err
 	}
-	var body versionBody
+	var body contract.RequestAttendanceGeofenceVersionCreate
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
-	from, err := parseDate(body.ValidFrom)
-	if err != nil {
-		return err
+	zones := make([]zoneInput, len(body.Zones))
+	for i, z := range body.Zones {
+		// The coordinates are float64 in the contract, so a point keeps the six decimals that the column stores.
+		zones[i] = zoneInput{Name: z.Name, Latitude: z.Latitude, Longitude: z.Longitude, RadiusM: z.RadiusM}
 	}
-	out, err := h.svc.createVersion(r.Context(), user, r.PathValue("locationId"), versionInput{ValidFrom: from, Zones: body.Zones})
+	out, err := h.svc.createVersion(r.Context(), user, r.PathValue("locationId"), versionInput{ValidFrom: body.ValidFrom.Time, Zones: zones})
 	if err != nil {
 		return err
 	}
@@ -117,16 +102,12 @@ func (h handler) createGeofenceVersion(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
-type cancelVersionBody struct {
-	RowVersion int `json:"row_version"`
-}
-
 func (h handler) cancelGeofenceVersion(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
 		return err
 	}
-	var body cancelVersionBody
+	var body contract.RequestAttendanceGeofenceVersionCancel
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
@@ -156,31 +137,18 @@ func (h handler) listGeofenceExceptions(w http.ResponseWriter, r *http.Request) 
 	return nil
 }
 
-type exceptionBody struct {
-	EmployeeID string `json:"employee_id"`
-	ValidFrom  string `json:"valid_from"`
-	ValidUntil string `json:"valid_until"`
-	Reason     string `json:"reason"`
-}
-
 func (h handler) createGeofenceException(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
 		return err
 	}
-	var body exceptionBody
+	var body contract.RequestAttendanceGeofenceExceptionCreate
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
-	from, err := parseDate(body.ValidFrom)
-	if err != nil {
-		return err
-	}
-	until, err := parseDate(body.ValidUntil)
-	if err != nil {
-		return err
-	}
-	out, err := h.svc.createException(r.Context(), user, exceptionInput{EmployeeID: body.EmployeeID, ValidFrom: from, ValidUntil: until, Reason: body.Reason})
+	out, err := h.svc.createException(r.Context(), user, exceptionInput{
+		EmployeeID: body.EmployeeId, ValidFrom: body.ValidFrom.Time, ValidUntil: body.ValidUntil.Time, Reason: body.Reason,
+	})
 	if err != nil {
 		return err
 	}
@@ -188,16 +156,12 @@ func (h handler) createGeofenceException(w http.ResponseWriter, r *http.Request)
 	return nil
 }
 
-type cancelExceptionBody struct {
-	Reason string `json:"reason"`
-}
-
 func (h handler) cancelGeofenceException(w http.ResponseWriter, r *http.Request) error {
 	user, err := requestUser(r.Context())
 	if err != nil {
 		return err
 	}
-	var body cancelExceptionBody
+	var body contract.RequestAttendanceGeofenceExceptionCancel
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}

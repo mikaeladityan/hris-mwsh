@@ -156,7 +156,7 @@ func (s *service) versionsOf(ctx context.Context, q *store.Queries, locationID, 
 	byVersion := map[string][]contract.AttendanceZone{}
 	for _, z := range zones {
 		byVersion[z.VersionID] = append(byVersion[z.VersionID], contract.AttendanceZone{
-			Id: z.ID, Name: z.Name, Latitude: float32(z.Latitude), Longitude: float32(z.Longitude), RadiusM: int(z.RadiusM),
+			Id: z.ID, Name: z.Name, Latitude: z.Latitude, Longitude: z.Longitude, RadiusM: int(z.RadiusM),
 		})
 	}
 	out := make([]contract.AttendanceGeofenceVersion, len(rows))
