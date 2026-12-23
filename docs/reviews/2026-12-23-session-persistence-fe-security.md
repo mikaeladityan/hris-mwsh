@@ -42,17 +42,17 @@ Route-side items marked "verify after merge" (the `be` track is a separate branc
 - Idempotency and race conditions: two tabs refresh once (test SP-AC25); the lock has a TTL; a failed release does not hide the result.
 - N+1: none; the card makes one list call.
 
-## Findings
+Findings: 2 (F1 should fix, fixed; F2 nit, accepted). Details:
 
 1. `apps/web/src/features/auth/auth-session.server.ts` (`signIn`) and `apps/web/src/lib/session-call.server.ts` (`changePasswordAsSession`), FS02 / SP-BR23: when Redis could not store the new session, the API had already made a session that nobody held. Risk: a live API session (up to 90 days) that is not in the device list of any BFF session and is not used; it only lingers until its limits end it. Severity: should fix.
 2. `apps/web/src/features/auth/auth-session.server.ts` (`signOut`), FS02: when Redis is down, `store.read` throws before the cookie is cleared, so "Keluar" answers an error and the session stays. Risk: low. The person sees the failure and can retry; clearing the cookie while the Redis key stays alive would leave a live session that a copied cookie could still use. Severity: nit.
 
-## Remediation
+Remediation: F1 fixed test-first; F2 accepted as designed. Details:
 
 1. Accepted and fixed (test first, RED then GREEN): both sites now call `POST /api/auth/logout` with the new refresh token, best effort, and keep the 503 answer when that call fails. Tests: `auth-session.persistence.server` (two cases), `session-call.password.server` (one case).
 2. Accepted as designed, no change: fail closed is the rule (SP-BR23). A logout that cannot reach Redis must not pretend to succeed. Recorded for the whole-branch review.
 
-## Re-review
+Re-review: after the fix, details:
 
 After the fix: `bun run --cwd apps/web test:logic` on `src/test/lib`, `src/test/auth`, `src/test/me` green; `typecheck:heap`, `check:conventions`, `check:arch` green (see the ledger row `self-review FE`). The `check:security` scan output is recorded in the ledger row after the commit.
 
