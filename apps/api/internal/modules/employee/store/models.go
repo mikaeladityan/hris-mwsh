@@ -2055,6 +2055,7 @@ type AttendanceAttempt struct {
 	Ip         *netip.Addr
 	DeviceHash []byte
 	CreatedAt  pgtype.Timestamptz
+	WorkDate   pgtype.Date
 }
 
 type AttendanceBreak struct {

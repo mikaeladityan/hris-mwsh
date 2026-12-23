@@ -59,6 +59,8 @@ type refusal struct {
 	reason string // the enum attendance_attempt_reason
 	flag   string
 	err    *httpx.AppError
+	// workDate is the work date of the occurrence that the punch targeted. The attempt row keeps it (QA Q3).
+	workDate time.Time
 }
 
 func (r *refusal) Error() string { return r.err.Error() }
@@ -118,6 +120,7 @@ func (s *service) recordAttempt(ctx context.Context, emp employeeRow, in punchIn
 	err := store.New(s.pool).InsertAttempt(context.WithoutCancel(ctx), store.InsertAttemptParams{
 		EmployeeID: emp.id, Reason: store.AttendanceAttemptReason(ref.reason), Flag: pgtype.Text{String: ref.flag, Valid: ref.flag != ""},
 		Ip: pgtype.Text{String: in.ip, Valid: in.ip != ""}, DeviceHash: deviceHash(in.deviceID),
+		WorkDate: pgtype.Date{Time: ref.workDate, Valid: !ref.workDate.IsZero()},
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "attendance: could not write an attempt row", "reason", ref.reason, "error", err.Error())
@@ -199,14 +202,14 @@ func (s *service) punchTx(ctx context.Context, tx pgx.Tx, emp employeeRow, in pu
 
 	// The order of api.md: accuracy, then the challenge, then the flags.
 	if in.accuracy > cfg.MaxAccuracy {
-		return contract.ResponseAttendancePunch{}, &refusal{reason: "LOW_ACCURACY", err: domainError(CodeLowAccuracy, "Akurasi lokasi kurang baik. Coba lagi di tempat terbuka")}
+		return contract.ResponseAttendancePunch{}, &refusal{workDate: tgt.workDate, reason: "LOW_ACCURACY", err: domainError(CodeLowAccuracy, "Akurasi lokasi kurang baik. Coba lagi di tempat terbuka")}
 	}
 	issued, found, err := s.challengeIssuedAt(ctx, in.user.ID, in.challenge, now)
 	if err != nil {
 		return contract.ResponseAttendancePunch{}, err
 	}
 	if !found {
-		return contract.ResponseAttendancePunch{}, &refusal{reason: "CHALLENGE_INVALID", err: domainError(CodeChallengeInvalid, "Tantangan tidak berlaku. Ulangi absen")}
+		return contract.ResponseAttendancePunch{}, &refusal{workDate: tgt.workDate, reason: "CHALLENGE_INVALID", err: domainError(CodeChallengeInvalid, "Tantangan tidak berlaku. Ulangi absen")}
 	}
 
 	if tgt.locationID == "" {
@@ -225,7 +228,7 @@ func (s *service) punchTx(ctx context.Context, tx pgx.Tx, emp employeeRow, in pu
 	}
 	for _, f := range flagOrder {
 		if slicesContains(j.flags, f) && cfg.FlagAction[f] == actionRefuse {
-			return contract.ResponseAttendancePunch{}, &refusal{reason: "SUSPICIOUS_PUNCH", flag: f,
+			return contract.ResponseAttendancePunch{}, &refusal{workDate: tgt.workDate, reason: "SUSPICIOUS_PUNCH", flag: f,
 				err: domainError(CodeSuspiciousPunch, "Absen ditolak: "+f, map[string]string{"flag": f})}
 		}
 	}
@@ -279,7 +282,7 @@ func (s *service) punchTx(ctx context.Context, tx pgx.Tx, emp employeeRow, in pu
 		return contract.ResponseAttendancePunch{}, err
 	}
 	if !won {
-		return contract.ResponseAttendancePunch{}, &refusal{reason: "CHALLENGE_INVALID", err: domainError(CodeChallengeInvalid, "Tantangan tidak berlaku. Ulangi absen")}
+		return contract.ResponseAttendancePunch{}, &refusal{workDate: tgt.workDate, reason: "CHALLENGE_INVALID", err: domainError(CodeChallengeInvalid, "Tantangan tidak berlaku. Ulangi absen")}
 	}
 
 	if slicesContains(j.flags, "OUT_OF_ZONE") {
