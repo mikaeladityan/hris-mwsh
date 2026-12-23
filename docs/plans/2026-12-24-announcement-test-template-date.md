@@ -33,11 +33,12 @@ Modules: [announcement](../modules/announcement/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Main executor: claude:sonnet
+- Code reviewer: codex:gpt-6.1-sol high
+- GitHub tracking: tidak
 - Review cap: 5
 - Finish: stop before push
 - Team mode: solo
