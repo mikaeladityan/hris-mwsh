@@ -22,6 +22,19 @@ func registerContractTypeRoutes(mux *http.ServeMux, d deps.Deps, h handler) {
 	route("PATCH /api/app/organization/contract-types/{id}", h.updateContractType)
 	route("DELETE /api/app/organization/contract-types/{id}", h.deleteContractType)
 
+	// Contract type import (BR27 to BR30): the same key as the manual write; no company rule, a contract type is global.
+	// Only the preview takes a file, so only it raises the body cap. The static `import` segment has more segments than
+	// `/contract-types/{id}`, so it clashes with none of the three routes above.
+	importBody := middleware.BodyLimit(importBodyLimit, "Ukuran berkas impor melebihi batas")
+	mux.Handle("GET /api/app/organization/contract-types/import/template", httpx.Chain(httpx.Handler(h.importTemplate),
+		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+	mux.Handle("POST /api/app/organization/contract-types/import/preview", httpx.Chain(httpx.Handler(h.importPreview),
+		d.Guard.Authenticate, d.Guard.RequireActive, manage, importBody, d.Validate))
+	mux.Handle("POST /api/app/organization/contract-types/import/execute", httpx.Chain(httpx.Handler(h.importExecute),
+		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+	mux.Handle("GET /api/app/organization/contract-types/import/status/{import_id}", httpx.Chain(httpx.Handler(h.importStatus),
+		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+
 	mux.Handle("GET /api/app/organization/lookups/contract-types", httpx.Chain(httpx.Handler(h.lookupContractTypes),
 		d.Guard.Authenticate, d.Guard.RequireActive, d.Validate))
 }
