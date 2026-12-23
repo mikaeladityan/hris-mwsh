@@ -21,8 +21,8 @@ Empty values: an optional field that is empty is a missing key. `note` is a miss
 | POST | `/me/challenges` | One-time challenge for a punch (BR36). Consumer: punch flow | none (own rows) | 201 | 401, 429 | planned |
 | POST | `/me/clock-in` | Clock In. `multipart/form-data`: the photo and the fields. Consumer: punch flow | none (own rows) | 201 (200 for a replay of the same key) | 401, 409, 413, 422, 429 | planned |
 | POST | `/me/clock-out` | Clock Out. Same shape as Clock In | none (own rows) | 201 (200 for a replay) | 401, 409, 413, 422, 429 | planned |
-| POST | `/me/breaks/start` | Start Break. JSON body with the key only (A12) | none (own rows) | 201 | 401, 409, 422, 429 | planned |
-| POST | `/me/breaks/end` | End Break | none (own rows) | 200 | 401, 409, 422, 429 | planned |
+| POST | `/me/breaks/start` | Start Break. JSON body with the key only (A12). A replay of the same key and body returns the first result with the same status 201 and writes nothing; the same key with another body or another kind answers 409 `IDEMPOTENCY_CONFLICT` | none (own rows) | 201 (201 for a replay) | 401, 409, 422, 429 | planned |
+| POST | `/me/breaks/end` | End Break. A replay of the same key returns the first result with the same status 200 | none (own rows) | 200 (200 for a replay) | 401, 409, 422, 429 | planned |
 | GET | `/me/history` | Own month of days (`month`). Consumer: `/me/attendance/history` | none (own rows) | 200 | 401, 422 | planned |
 | GET | `/me/punches/{id}/evidence` | Own selfie (short presigned URL) and point. Another owner gives 404. Writes no activity line (AC38). Consumer: Sheet Rincian Hari | none (own rows) | 200 | 401, 404 | planned |
 | GET | `/records` | History for the manager in scope, HR, Admin. Paged (`page`, `take` ≤ 100, default 25). Filters `month`, `employee_id`, `division_id`, `work_mode`, `location_id`. Above 2,000 matches: 422 `FILTER_TOO_BROAD`. Consumer: `/attendance/records` | `attendance:read` | 200 | 401, 403, 422 | planned |
@@ -121,7 +121,7 @@ The `level` and `depends_on` values are the proposal for `packages/contract/perm
 
 ## Settings reads
 
-The service reads the nine keys of BR30 through the Settings reader (`platform/settings`, subject: the employee). No attendance endpoint returns a Settings value except the accuracy limit and the clock-in window text inside `GET /me/today`, because the phone screen needs them. HR changes the other values in Settings.
+The service reads the ten keys of BR30 through the Settings reader (`platform/settings`, subject: the employee). No attendance endpoint returns a Settings value except the accuracy limit and the clock-in window text inside `GET /me/today`, because the phone screen needs them. HR changes the other values in Settings.
 
 ## Contract changes
 

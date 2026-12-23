@@ -17,7 +17,7 @@ const (
 	actionRefuse = "REFUSE"
 )
 
-// attendanceSettings are the nine Settings values of BR30, read through the Settings reader for one employee on one date
+// attendanceSettings are the ten Settings values of BR30, read through the Settings reader for one employee on one date
 // (AC41: no other code reads them, and no first value lives here).
 type attendanceSettings struct {
 	WindowBefore      time.Duration
@@ -36,7 +36,7 @@ func (a attendanceSettings) cutoff() cutoffParams {
 	return cutoffParams{WindowBefore: a.WindowBefore, AfterEnd: a.CutoffAfterEnd}
 }
 
-// loadSettings reads the nine keys. A key with no value is an error: the reader never answers with a value from code.
+// loadSettings reads the ten keys. A key with no value is an error: the reader never answers with a value from code.
 func (s *service) loadSettings(ctx context.Context, db dbstore.DBTX, employeeID string, date time.Time) (attendanceSettings, error) {
 	subject, err := settings.SubjectOf(ctx, db, s.Placement, employeeID, date)
 	if err != nil {

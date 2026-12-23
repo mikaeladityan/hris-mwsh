@@ -18,7 +18,7 @@ import (
 
 // Rule names of AC41 (BR30).
 const (
-	ruleAttendanceNineKeys  = "attendance-nine-settings-keys"
+	ruleAttendanceKeys  = "attendance-settings-keys"
 	ruleAttendanceConstants = "attendance-constants-in-one-file"
 )
 
@@ -74,9 +74,9 @@ func attendanceKeyLiterals(dir string) ([]string, error) {
 	return found, nil
 }
 
-// checkAttendanceNineKeys fails when the catalog under dir declares a key of the "attendance." family that is not one
-// of the nine of BR30, or lacks one of the nine.
-func checkAttendanceNineKeys(dir string) ([]archtest.Violation, error) {
+// checkAttendanceKeys fails when the catalog under dir declares a key of the "attendance." family that is not one
+// of the ten of BR30, or lacks one of the ten.
+func checkAttendanceKeys(dir string) ([]archtest.Violation, error) {
 	found, err := attendanceKeyLiterals(dir)
 	if err != nil {
 		return nil, err
@@ -90,12 +90,12 @@ func checkAttendanceNineKeys(dir string) ([]archtest.Violation, error) {
 	for _, k := range found {
 		seen[k] = true
 		if !allowed[k] {
-			out = append(out, archtest.Violation{Rule: ruleAttendanceNineKeys, From: dir, To: "extra key " + k})
+			out = append(out, archtest.Violation{Rule: ruleAttendanceKeys, From: dir, To: "extra key " + k})
 		}
 	}
 	for _, k := range attendanceKeys {
 		if !seen[k] {
-			out = append(out, archtest.Violation{Rule: ruleAttendanceNineKeys, From: dir, To: "missing key " + k})
+			out = append(out, archtest.Violation{Rule: ruleAttendanceKeys, From: dir, To: "missing key " + k})
 		}
 	}
 	return out, nil
@@ -201,8 +201,8 @@ func nonTestGoFiles(dir string) ([]string, error) {
 func attendanceFixture(name string) string { return filepath.Join("testdata", "attendance", name) }
 
 // AC41: the real catalog holds exactly the ten attendance keys.
-func TestAttendanceCatalogHoldsExactlyTheNineKeys(t *testing.T) {
-	vs, err := checkAttendanceNineKeys("../platform/hrsettings")
+func TestAttendanceCatalogHoldsExactlyTheTenKeys(t *testing.T) {
+	vs, err := checkAttendanceKeys("../platform/hrsettings")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,19 +212,19 @@ func TestAttendanceCatalogHoldsExactlyTheNineKeys(t *testing.T) {
 }
 
 // AC41 negative control: a catalog with a tenth key fails and names the key.
-func TestAttendanceNineKeysFailsOnATenthKey(t *testing.T) {
-	vs, err := checkAttendanceNineKeys(attendanceFixture("tenthkey"))
+func TestAttendanceKeysFailsOnAnExtraKey(t *testing.T) {
+	vs, err := checkAttendanceKeys(attendanceFixture("tenthkey"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(vs) != 1 || vs[0].Rule != ruleAttendanceNineKeys || vs[0].To != "extra key attendance.tenth.knob" {
+	if len(vs) != 1 || vs[0].Rule != ruleAttendanceKeys || vs[0].To != "extra key attendance.tenth.knob" {
 		t.Fatalf("violations = %+v, want one for attendance.tenth.knob", vs)
 	}
 }
 
 // AC41 negative control: a catalog that lacks a key fails and names the key.
-func TestAttendanceNineKeysFailsOnAMissingKey(t *testing.T) {
-	vs, err := checkAttendanceNineKeys(attendanceFixture("eightkeys"))
+func TestAttendanceKeysFailsOnAMissingKey(t *testing.T) {
+	vs, err := checkAttendanceKeys(attendanceFixture("eightkeys"))
 	if err != nil {
 		t.Fatal(err)
 	}

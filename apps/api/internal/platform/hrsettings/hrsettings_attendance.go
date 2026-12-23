@@ -8,7 +8,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The nine attendance keys of BR30, category "Absensi". A tenth key needs the word of the user; the archtest
+// The ten attendance keys of BR30, category "Absensi". An eleventh key needs the word of the user; the archtest
 // (internal/archtest/attendance_test.go) fails on one. Each is declared in registerAttendance.
 var (
 	// KeyAttendanceNotClockedInAfterMinutes is how many minutes after the planned start a missing Clock In becomes the anomaly
@@ -71,7 +71,7 @@ func flagActionFirstValue() json.RawMessage {
 	return json.RawMessage(`{` + strings.Join(parts, ",") + `}`)
 }
 
-// registerAttendance adds the nine attendance parameters. Each has the global scope only: no business rule of the
+// registerAttendance adds the ten attendance parameters. Each has the global scope only: no business rule of the
 // module needs a finer level (data.md → Data rules, the scope levels that were TBD at the contract lock).
 func registerAttendance(reg *settings.Registry) error {
 	global := []settings.ScopeLevel{settings.LevelGlobal}
