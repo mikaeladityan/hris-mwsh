@@ -1,0 +1,1208 @@
+# Schemas of the Attendance module (docs/modules/attendance/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# A list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The lock is additive: a new response field is optional. Every request body refuses an unknown field (BR46).
+# No request body names a time, a zone result, an employee id of the caller, a flag, or a period number (BR2, BR5, BR35).
+# Times are UTC instants (RFC 3339) unless the name says local. A work date is a local date `YYYY-MM-DD` (BR2).
+
+# ----- Enums that also exist in the database -----
+AttendancePunchKind:
+  type: string
+  enum: [CLOCK_IN, CLOCK_OUT, BREAK_START, BREAK_END]
+
+# The work mode (WFO, WFA) is the schema `ScheduleWorkMode` of the schedule module, not a second enum. A second spec enum
+# with the same values makes oapi-codegen prefix the Go constants and breaks the schedule module (`contract.WFA`).
+# The database enum `attendance_work_mode` has the same members (data.md).
+
+AttendanceDailyStatus:
+  type: string
+  enum: [PLANNED, IN_PROGRESS, COMPLETE, MISSING_CLOCK_OUT, NOT_CLOCKED_IN, ABSENT]
+
+AttendanceZoneResult:
+  type: string
+  enum: [IN_ZONE, OUT_OF_ZONE, NOT_CHECKED]
+
+AttendanceAnomalyKind:
+  type: string
+  enum: [NOT_CLOCKED_IN, MISSING_CLOCK_OUT, OPEN_PAST_END, LATE, EARLY_LEAVE, OUT_OF_ZONE, BREAK_OVER, BREAK_OPEN, ABSENT]
+
+AttendanceCorrectionTarget:
+  type: string
+  enum: [IN, OUT, BREAK_START, BREAK_END, ABSENCE]
+
+AttendanceCorrectionSource:
+  type: string
+  enum: [HR, REQUEST]
+
+AttendanceRequestKind:
+  type: string
+  description: The kinds of the port `AttendanceRequestApplier` (README, Ports for Permohonan).
+  enum: [FORGOT_CLOCK_IN, FORGOT_CLOCK_OUT, DEVICE_OR_NETWORK_FAILURE, LATE_REASON, EARLY_LEAVE_REASON, OUT_OF_ZONE_REVIEW]
+
+AttendanceAttemptReason:
+  type: string
+  enum: [LOW_ACCURACY, CHALLENGE_INVALID, SUSPICIOUS_PUNCH]
+
+# ----- Enums that are not database enums -----
+AttendanceFlag:
+  type: string
+  description: >-
+    The flags of BR40. The database keeps them in a CHECK list of `attendance_punches.flags`. Only HR and the Atasan
+    in scope read the names (record detail). The employee never reads a flag name (BR48, AC70).
+  enum: [OUT_OF_ZONE, STALE_LOCATION, IMPLAUSIBLE_TRAVEL, DUPLICATE_PHOTO, NEW_DEVICE, SHARED_DEVICE, NON_MOBILE_AGENT]
+
+AttendanceCorrectableTarget:
+  type: string
+  description: The targets that `POST /records/{id}/corrections` accepts. An absence has its own endpoint.
+  enum: [IN, OUT, BREAK_START, BREAK_END]
+
+AttendancePeriodState:
+  type: string
+  description: >-
+    The state of one period of the date on the phone card: DONE, IN_PROGRESS, NEXT (the period that `next_action`
+    names), NOT_OPEN (the window has not opened), MISSING_CLOCK_OUT, or ABSENT.
+  enum: [DONE, IN_PROGRESS, NEXT, NOT_OPEN, MISSING_CLOCK_OUT, ABSENT]
+
+AttendanceNextActionKind:
+  type: string
+  enum: [CLOCK_IN, CLOCK_OUT, NONE]
+
+AttendanceNextActionReason:
+  type: string
+  description: Why the button is off (BR1, BR3, BR12, BR26). Null when the action is available.
+  enum: [NO_PLANNED_WORK, DAY_OFF, OUTSIDE_EMPLOYMENT, NO_GEOFENCE, WINDOW_NOT_OPEN, PRIVACY_NOT_ACKNOWLEDGED, DAY_COMPLETE, RECORD_CLOSED]
+
+AttendanceZoneState:
+  type: string
+  description: >-
+    The zone line of the status header: READY and NOT_CONFIGURED before a punch (WFO), FREE for WFA, and IN_ZONE or
+    OUT_OF_ZONE after a punch.
+  enum: [READY, NOT_CONFIGURED, FREE, IN_ZONE, OUT_OF_ZONE]
+
+AttendanceVersionState:
+  type: string
+  description: The state of a geofence version on today's date. The server computes it; it is not stored.
+  enum: [UPCOMING, ACTIVE, ENDED, CANCELLED]
+
+AttendanceExceptionStatus:
+  type: string
+  enum: [UPCOMING, ACTIVE, ENDED, CANCELLED]
+
+AttendanceExceptionMode:
+  type: string
+  description: One mode today (BR11).
+  enum: [NO_ZONE_CHECK]
+
+AttendanceRecordSort:
+  type: string
+  enum: [work_date, employee_number]
+
+AttendanceSortOrder:
+  type: string
+  enum: [asc, desc]
+
+# ----- Small shared shapes -----
+AttendanceMonth:
+  type: string
+  description: A month `YYYY-MM`.
+  pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+
+AttendanceDate:
+  type: string
+  format: date
+
+AttendanceInstant:
+  type: string
+  format: date-time
+
+AttendanceIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+AttendanceReason:
+  type: string
+  description: A reason of 10 to 1,000 characters (BR22).
+  minLength: 10
+  maxLength: 1000
+
+AttendanceNote:
+  type: string
+  description: The note of a punch, 10 to 500 characters (BR48). An empty note is a missing key.
+  minLength: 10
+  maxLength: 500
+
+AttendanceLatitude:
+  type: number
+  minimum: -90
+  maximum: 90
+
+AttendanceLongitude:
+  type: number
+  minimum: -180
+  maximum: 180
+
+AttendanceRadius:
+  type: integer
+  description: Whole meters, 1 to 10,000 (BR11).
+  minimum: 1
+  maximum: 10000
+
+AttendanceOccurrenceNo:
+  type: integer
+  description: The period of the date, 1 to 3 (A11, schedule BR62).
+  minimum: 1
+  maximum: 3
+
+AttendanceNamedRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+# ----- Employee: today -----
+AttendancePeriod:
+  type: object
+  description: One period of the date on the phone card (A11). A split day lists two or three.
+  required: [occurrence_no, planned_start_at, planned_end_at, state, break_minutes, late_minutes, early_leave_minutes]
+  properties:
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    planned_start_at:
+      $ref: "#/AttendanceInstant"
+    planned_end_at:
+      $ref: "#/AttendanceInstant"
+    window_opens_at:
+      description: When the Clock In window of this period opens (BR3).
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    state:
+      $ref: "#/AttendancePeriodState"
+    record_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    daily_status:
+      oneOf:
+        - $ref: "#/AttendanceDailyStatus"
+        - type: "null"
+    effective_in_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    effective_out_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    break_minutes:
+      type: integer
+      minimum: 0
+    late_minutes:
+      type: integer
+      minimum: 0
+    early_leave_minutes:
+      type: integer
+      minimum: 0
+
+AttendanceNextAction:
+  type: object
+  description: >-
+    The server picks the period (S10). The client never sends a period number. `opens_at` is the next window opening
+    when the reason is WINDOW_NOT_OPEN.
+  required: [kind]
+  properties:
+    kind:
+      $ref: "#/AttendanceNextActionKind"
+    occurrence_no:
+      oneOf:
+        - $ref: "#/AttendanceOccurrenceNo"
+        - type: "null"
+    reason:
+      oneOf:
+        - $ref: "#/AttendanceNextActionReason"
+        - type: "null"
+    opens_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+
+AttendanceBreakState:
+  type: object
+  description: The break section of the phone card (BR14). `allowance_minutes` is null when the answer holds none.
+  required: [open, total_minutes]
+  properties:
+    open:
+      type: boolean
+    started_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    total_minutes:
+      type: integer
+      minimum: 0
+    allowance_minutes:
+      oneOf:
+        - type: integer
+          minimum: 0
+        - type: "null"
+    over_minutes:
+      type: integer
+      minimum: 0
+
+ResponseAttendanceToday:
+  type: object
+  required: [work_date, periods, next_action]
+  properties:
+    work_date:
+      $ref: "#/AttendanceDate"
+    time_zone:
+      type: [string, "null"]
+    work_mode:
+      oneOf:
+        - $ref: "./schedule.yaml#/ScheduleWorkMode"
+        - type: "null"
+    wfa_area_name:
+      type: [string, "null"]
+    location_name:
+      type: [string, "null"]
+    zone_state:
+      oneOf:
+        - $ref: "#/AttendanceZoneState"
+        - type: "null"
+    periods:
+      type: array
+      maxItems: 3
+      items:
+        $ref: "#/AttendancePeriod"
+    next_action:
+      $ref: "#/AttendanceNextAction"
+    break:
+      $ref: "#/AttendanceBreakState"
+    max_accuracy_m:
+      type: number
+      description: The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it.
+    clock_in_window_before_minutes:
+      type: integer
+      minimum: 0
+    privacy_acknowledged:
+      type: boolean
+
+# ----- Employee: challenge, punch, break -----
+ResponseAttendanceChallenge:
+  type: object
+  required: [challenge, expires_at]
+  properties:
+    challenge:
+      type: string
+      minLength: 16
+      maxLength: 128
+    expires_at:
+      $ref: "#/AttendanceInstant"
+
+RequestAttendancePunch:
+  type: object
+  description: >-
+    Clock In or Clock Out as `multipart/form-data`. It holds the photo and the fields below and nothing else (BR2, BR5,
+    BR35, BR46). `position_at` is the time that the device reported for the position (BR36).
+  required: [photo, challenge, latitude, longitude, accuracy_m, position_at, device_id, idempotency_key]
+  additionalProperties: false
+  properties:
+    photo:
+      type: string
+      format: binary
+      description: A live camera photo, 2 MiB at most (BR6, BR45). The server checks the magic bytes.
+    challenge:
+      type: string
+      minLength: 16
+      maxLength: 128
+    latitude:
+      $ref: "#/AttendanceLatitude"
+    longitude:
+      $ref: "#/AttendanceLongitude"
+    accuracy_m:
+      type: number
+      minimum: 0
+      maximum: 100000
+    position_at:
+      $ref: "#/AttendanceInstant"
+    device_id:
+      type: string
+      description: The random id that the browser keeps. The server stores only its hash (BR38).
+      minLength: 16
+      maxLength: 128
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+    note:
+      $ref: "#/AttendanceNote"
+
+ResponseAttendancePunch:
+  type: object
+  description: >-
+    The stored punch. The flags appear only as the zone result (BR48, AC70). `replayed` is true for the replay of a key
+    (status 200).
+  required: [punch_id, record_id, kind, occurrence_no, server_at, zone_result, daily_status, late_minutes, early_leave_minutes, replayed]
+  properties:
+    punch_id:
+      $ref: "./common.yaml#/Guid"
+    record_id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/AttendancePunchKind"
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    server_at:
+      $ref: "#/AttendanceInstant"
+    local_time:
+      type: string
+      description: The time of the punch as `HH:MM` in the zone of the location.
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+    work_mode:
+      $ref: "./schedule.yaml#/ScheduleWorkMode"
+    zone_result:
+      $ref: "#/AttendanceZoneResult"
+    daily_status:
+      $ref: "#/AttendanceDailyStatus"
+    late_minutes:
+      type: integer
+      minimum: 0
+    early_leave_minutes:
+      type: integer
+      minimum: 0
+    replayed:
+      type: boolean
+
+RequestAttendanceBreak:
+  type: object
+  description: >-
+    A break punch is a light punch (A12). It holds the key only, and the server time is the time.
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+ResponseAttendanceBreak:
+  type: object
+  required: [record_id, kind, server_at, break_minutes, over_minutes]
+  properties:
+    record_id:
+      $ref: "./common.yaml#/Guid"
+    break_id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/AttendancePunchKind"
+    server_at:
+      $ref: "#/AttendanceInstant"
+    break_minutes:
+      type: integer
+      minimum: 0
+    over_minutes:
+      type: integer
+      minimum: 0
+
+# ----- Employee: own history and evidence -----
+AttendanceMyHistoryPeriod:
+  type: object
+  required: [record_id, occurrence_no, planned_start_at, planned_end_at, daily_status, late_minutes, early_leave_minutes, break_minutes, anomalies]
+  properties:
+    record_id:
+      $ref: "./common.yaml#/Guid"
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    planned_start_at:
+      $ref: "#/AttendanceInstant"
+    planned_end_at:
+      $ref: "#/AttendanceInstant"
+    daily_status:
+      $ref: "#/AttendanceDailyStatus"
+    original_in_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    original_out_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    effective_in_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    effective_out_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    late_minutes:
+      type: integer
+      minimum: 0
+    early_leave_minutes:
+      type: integer
+      minimum: 0
+    break_minutes:
+      type: integer
+      minimum: 0
+    note:
+      type: [string, "null"]
+    clock_in_punch_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    clock_out_punch_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    anomalies:
+      type: array
+      description: Only BREAK_OVER and MISSING_CLOCK_OUT show to the employee (ui.md).
+      items:
+        $ref: "#/AttendanceAnomalyKind"
+
+AttendanceMyHistoryDay:
+  type: object
+  description: One row per date. A date with several periods has one line for each period.
+  required: [work_date, periods]
+  properties:
+    work_date:
+      $ref: "#/AttendanceDate"
+    periods:
+      type: array
+      maxItems: 3
+      items:
+        $ref: "#/AttendanceMyHistoryPeriod"
+
+ResponseAttendanceMyHistory:
+  type: object
+  description: One month, no paging (D2). At most 62 rows.
+  required: [month, days]
+  properties:
+    month:
+      $ref: "#/AttendanceMonth"
+    days:
+      type: array
+      maxItems: 62
+      items:
+        $ref: "#/AttendanceMyHistoryDay"
+
+AttendanceEvidenceItem:
+  type: object
+  description: The selfie URL lives 60 seconds (BR47). The point is text for a link to an external map.
+  required: [punch_id, kind, selfie_url, selfie_url_expires_at, latitude, longitude, position_at]
+  properties:
+    punch_id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/AttendancePunchKind"
+    selfie_url:
+      type: string
+    selfie_url_expires_at:
+      $ref: "#/AttendanceInstant"
+    latitude:
+      $ref: "#/AttendanceLatitude"
+    longitude:
+      $ref: "#/AttendanceLongitude"
+    position_at:
+      $ref: "#/AttendanceInstant"
+
+ResponseAttendanceEvidence:
+  type: object
+  description: >-
+    An empty `items` with `removed` true means the retention job deleted the evidence (BR25). The screen shows "Bukti sudah dihapus
+    sesuai masa simpan."
+  required: [items, removed]
+  properties:
+    items:
+      type: array
+      maxItems: 2
+      items:
+        $ref: "#/AttendanceEvidenceItem"
+    removed:
+      type: boolean
+
+# ----- HR: records -----
+AttendanceRecordRow:
+  type: object
+  required:
+    - id
+    - employee_id
+    - employee_number
+    - employee_name
+    - work_date
+    - occurrence_no
+    - work_mode
+    - location_id
+    - location_name
+    - daily_status
+    - late_minutes
+    - early_leave_minutes
+    - break_minutes
+    - anomalies
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    work_date:
+      $ref: "#/AttendanceDate"
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    work_mode:
+      $ref: "./schedule.yaml#/ScheduleWorkMode"
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    location_name:
+      type: string
+    daily_status:
+      $ref: "#/AttendanceDailyStatus"
+    effective_in_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    effective_out_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    late_minutes:
+      type: integer
+      minimum: 0
+    early_leave_minutes:
+      type: integer
+      minimum: 0
+    break_minutes:
+      type: integer
+      minimum: 0
+    anomalies:
+      type: array
+      items:
+        $ref: "#/AttendanceAnomalyKind"
+
+ResponseAttendanceRecordList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AttendanceRecordRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+AttendancePunchView:
+  type: object
+  description: >-
+    A punch for HR. `effective_at` is the record time that a correction may have changed (BR21). Flags show to the
+    readers of `attendance:read` only; evidence needs `attendance:evidence:read`.
+  required: [id, kind, original_at, zone_result, flags, evidence_available]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/AttendancePunchKind"
+    original_at:
+      $ref: "#/AttendanceInstant"
+    effective_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    zone_result:
+      $ref: "#/AttendanceZoneResult"
+    accuracy_m:
+      type: [number, "null"]
+    distance_m:
+      type: [integer, "null"]
+    flags:
+      type: array
+      items:
+        $ref: "#/AttendanceFlag"
+    note:
+      type: [string, "null"]
+    evidence_available:
+      type: boolean
+
+AttendanceBreakView:
+  type: object
+  required: [id, effective_start_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    start_punch_id:
+      $ref: "./common.yaml#/Guid"
+    end_punch_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    effective_start_at:
+      $ref: "#/AttendanceInstant"
+    effective_end_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+
+AttendanceCorrectionView:
+  type: object
+  required: [id, target, reason, actor_account_id, source, created_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    target:
+      $ref: "#/AttendanceCorrectionTarget"
+    break_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    value_before:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    value_after:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    reason:
+      type: string
+    actor_account_id:
+      type: string
+    actor_name:
+      type: [string, "null"]
+    source:
+      $ref: "#/AttendanceCorrectionSource"
+    request_id:
+      type: [string, "null"]
+    request_kind:
+      oneOf:
+        - $ref: "#/AttendanceRequestKind"
+        - type: "null"
+    created_at:
+      $ref: "#/AttendanceInstant"
+
+AttendanceAnomalyView:
+  type: object
+  required: [id, kind, since]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/AttendanceAnomalyKind"
+    since:
+      $ref: "#/AttendanceInstant"
+    resolved_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+
+ResponseAttendanceRecordDetail:
+  type: object
+  description: >-
+    The record without evidence. A record out of scope and a missing record give the same 404 body (AC62).
+    `row_version` goes back in a correction (BR42). `own_record` is true when the reader is the employee of the record
+    (HR cannot correct own attendance, BR22).
+  required:
+    - id
+    - employee_id
+    - employee_number
+    - employee_name
+    - work_date
+    - occurrence_no
+    - work_mode
+    - location_id
+    - location_name
+    - time_zone
+    - planned_start_at
+    - planned_end_at
+    - daily_status
+    - late_minutes
+    - early_leave_minutes
+    - break_minutes
+    - row_version
+    - own_record
+    - refused_attempts
+    - punches
+    - breaks
+    - corrections
+    - anomalies
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    work_date:
+      $ref: "#/AttendanceDate"
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    work_mode:
+      $ref: "./schedule.yaml#/ScheduleWorkMode"
+    wfa_area_name:
+      type: [string, "null"]
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    location_name:
+      type: string
+    time_zone:
+      type: string
+    planned_start_at:
+      $ref: "#/AttendanceInstant"
+    planned_end_at:
+      $ref: "#/AttendanceInstant"
+    daily_status:
+      $ref: "#/AttendanceDailyStatus"
+    close_reason:
+      type: [string, "null"]
+    effective_in_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    effective_out_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    late_minutes:
+      type: integer
+      minimum: 0
+    early_leave_minutes:
+      type: integer
+      minimum: 0
+    break_minutes:
+      type: integer
+      minimum: 0
+    row_version:
+      type: integer
+      minimum: 1
+    own_record:
+      type: boolean
+    refused_attempts:
+      type: integer
+      description: The refused attempts of the employee on the work date (BR41).
+      minimum: 0
+    punches:
+      type: array
+      items:
+        $ref: "#/AttendancePunchView"
+    breaks:
+      type: array
+      items:
+        $ref: "#/AttendanceBreakView"
+    corrections:
+      type: array
+      items:
+        $ref: "#/AttendanceCorrectionView"
+    anomalies:
+      type: array
+      items:
+        $ref: "#/AttendanceAnomalyView"
+
+# ----- HR: correction and absence -----
+RequestAttendanceCorrection:
+  type: object
+  description: >-
+    Correct an effective time or close a break (BR22). `new_time` is not in the future, an out time is after the in
+    time, and a break lies between them. `break_id` is required for BREAK_START and BREAK_END and refused otherwise.
+    A stale `row_version` gives 409 `STALE_VERSION` (BR42).
+  required: [target, new_time, reason, row_version, idempotency_key]
+  additionalProperties: false
+  properties:
+    target:
+      $ref: "#/AttendanceCorrectableTarget"
+    break_id:
+      $ref: "./common.yaml#/Guid"
+    new_time:
+      $ref: "#/AttendanceInstant"
+    reason:
+      $ref: "#/AttendanceReason"
+    row_version:
+      type: integer
+      minimum: 1
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+RequestAttendanceAbsence:
+  type: object
+  description: Set ABSENT for an occurrence. It creates the record when none exists (BR20, BR22).
+  required: [employee_id, work_date, occurrence_no, reason, idempotency_key]
+  additionalProperties: false
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/AttendanceDate"
+    occurrence_no:
+      $ref: "#/AttendanceOccurrenceNo"
+    reason:
+      $ref: "#/AttendanceReason"
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+# ----- HR: anomaly queue and employee lookup -----
+AttendanceAnomalyRow:
+  type: object
+  required: [id, record_id, employee_id, employee_number, employee_name, work_date, kind, refused_attempts, since]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    record_id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    work_date:
+      $ref: "#/AttendanceDate"
+    kind:
+      $ref: "#/AttendanceAnomalyKind"
+    minutes:
+      type: [integer, "null"]
+      description: The late, early-leave, or break-over minutes when the kind has them.
+    refused_attempts:
+      type: integer
+      minimum: 0
+    since:
+      $ref: "#/AttendanceInstant"
+
+ResponseAttendanceAnomalyList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AttendanceAnomalyRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+AttendanceEmployeeOption:
+  type: object
+  description: >-
+    The picker row holds `id`, `employee_number`, and `name` only (api.md).
+  required: [id, employee_number, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    name:
+      type: string
+
+ResponseAttendanceEmployeeLookup:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "#/AttendanceEmployeeOption"
+
+# ----- HR: geofences -----
+AttendanceZone:
+  type: object
+  required: [id, name, latitude, longitude, radius_m]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    latitude:
+      $ref: "#/AttendanceLatitude"
+    longitude:
+      $ref: "#/AttendanceLongitude"
+    radius_m:
+      $ref: "#/AttendanceRadius"
+
+AttendanceZoneInput:
+  type: object
+  required: [name, latitude, longitude, radius_m]
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    latitude:
+      $ref: "#/AttendanceLatitude"
+    longitude:
+      $ref: "#/AttendanceLongitude"
+    radius_m:
+      $ref: "#/AttendanceRadius"
+
+AttendanceGeofenceVersion:
+  type: object
+  required: [id, valid_from, state, in_use, row_version, zones]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    valid_from:
+      $ref: "#/AttendanceDate"
+    valid_until:
+      description: Exclusive end date. Null for an open version (L482).
+      oneOf:
+        - $ref: "#/AttendanceDate"
+        - type: "null"
+    state:
+      $ref: "#/AttendanceVersionState"
+    in_use:
+      type: boolean
+      description: True when a punch used the version. A used version is locked (BR11, AC12).
+    row_version:
+      type: integer
+      minimum: 1
+    zones:
+      type: array
+      maxItems: 100
+      items:
+        $ref: "#/AttendanceZone"
+    created_at:
+      $ref: "#/AttendanceInstant"
+
+AttendanceGeofenceLocationRow:
+  type: object
+  required: [location_id, location_name, company_id, company_name, zone_count]
+  properties:
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    location_name:
+      type: string
+    company_id:
+      $ref: "./common.yaml#/Guid"
+    company_name:
+      type: string
+    active_version_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    active_valid_from:
+      oneOf:
+        - $ref: "#/AttendanceDate"
+        - type: "null"
+    zone_count:
+      type: integer
+      minimum: 0
+
+ResponseAttendanceGeofenceList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AttendanceGeofenceLocationRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseAttendanceGeofenceLocation:
+  type: object
+  required: [location_id, location_name, time_zone, versions]
+  properties:
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    location_name:
+      type: string
+    time_zone:
+      type: string
+    versions:
+      type: array
+      items:
+        $ref: "#/AttendanceGeofenceVersion"
+
+RequestAttendanceGeofenceVersionCreate:
+  type: object
+  description: >-
+    A new version with 1 to 100 zones. `valid_from` is today or later in the zone of the location. An overlap with a live
+    version gives 409. A used version is never edited (BR11).
+  required: [valid_from, zones, idempotency_key]
+  additionalProperties: false
+  properties:
+    valid_from:
+      $ref: "#/AttendanceDate"
+    zones:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: "#/AttendanceZoneInput"
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+RequestAttendanceGeofenceVersionCancel:
+  type: object
+  required: [row_version, idempotency_key]
+  additionalProperties: false
+  properties:
+    row_version:
+      type: integer
+      minimum: 1
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+# ----- HR: geofence exceptions -----
+AttendanceGeofenceExceptionRow:
+  type: object
+  required: [id, employee_id, employee_number, employee_name, mode, valid_from, valid_until, reason, status, created_by_account_id]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    mode:
+      $ref: "#/AttendanceExceptionMode"
+    valid_from:
+      $ref: "#/AttendanceDate"
+    valid_until:
+      description: Exclusive end date.
+      $ref: "#/AttendanceDate"
+    reason:
+      type: string
+    status:
+      $ref: "#/AttendanceExceptionStatus"
+    created_by_account_id:
+      type: string
+    created_by_name:
+      type: [string, "null"]
+    cancelled_at:
+      oneOf:
+        - $ref: "#/AttendanceInstant"
+        - type: "null"
+    cancel_reason:
+      type: [string, "null"]
+
+ResponseAttendanceGeofenceExceptionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AttendanceGeofenceExceptionRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestAttendanceGeofenceExceptionCreate:
+  type: object
+  description: >-
+    `valid_until` is exclusive and after `valid_from` (422 otherwise). An overlap with a live exception of the employee gives 409.
+  required: [employee_id, valid_from, valid_until, reason, idempotency_key]
+  additionalProperties: false
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    mode:
+      $ref: "#/AttendanceExceptionMode"
+    valid_from:
+      $ref: "#/AttendanceDate"
+    valid_until:
+      $ref: "#/AttendanceDate"
+    reason:
+      $ref: "#/AttendanceReason"
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+RequestAttendanceGeofenceExceptionCancel:
+  type: object
+  required: [reason, idempotency_key]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/AttendanceReason"
+    idempotency_key:
+      $ref: "#/AttendanceIdempotencyKey"
+
+# ----- HR: data pull -----
+AttendancePrintColumn:
+  type: object
+  required: [key, label]
+  properties:
+    key:
+      type: string
+    label:
+      type: string
+
+ResponseAttendancePrint:
+  type: object
+  description: >-
+    The same columns and rows as the CSV, for the print host (S18, DS-P01). It holds no selfie, no GPS, and no original
+    time (BR29). `rows` are objects keyed by the column keys, with text values.
+  required: [from, until, generated_at, columns, rows, total]
+  properties:
+    from:
+      $ref: "#/AttendanceDate"
+    until:
+      $ref: "#/AttendanceDate"
+    division_name:
+      type: [string, "null"]
+    generated_at:
+      $ref: "#/AttendanceInstant"
+    columns:
+      type: array
+      items:
+        $ref: "#/AttendancePrintColumn"
+    rows:
+      type: array
+      items:
+        type: object
+        additionalProperties:
+          type: string
+    total:
+      type: integer
+      minimum: 0
+
+# ----- Admin: correction report -----
+AttendanceCorrectionReportKind:
+  type: object
+  required: [target, count]
+  properties:
+    target:
+      $ref: "#/AttendanceCorrectionTarget"
+    count:
+      type: integer
+      minimum: 0
+
+AttendanceCorrectionReportRow:
+  type: object
+  required: [actor_account_id, month, count, kinds]
+  properties:
+    actor_account_id:
+      type: string
+    actor_name:
+      type: [string, "null"]
+    month:
+      $ref: "#/AttendanceMonth"
+    count:
+      type: integer
+      minimum: 0
+    kinds:
+      type: array
+      items:
+        $ref: "#/AttendanceCorrectionReportKind"
+
+ResponseAttendanceCorrectionReport:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/AttendanceCorrectionReportRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"

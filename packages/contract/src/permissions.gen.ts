@@ -36,6 +36,12 @@ export const PERMISSION_KEYS = [
   "privacy-notice:review:security",
   "privacy-notice:review:legal",
   "privacy-notice:approve",
+  "attendance:read",
+  "attendance:evidence:read",
+  "attendance:correct",
+  "attendance:geofence:manage",
+  "attendance:export",
+  "attendance:audit:read",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -296,6 +302,48 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     level: "full",
     dependsOn: ["privacy-notice:read"],
   },
+  {
+    key: "attendance:read",
+    group: "attendance",
+    description: "Lihat riwayat absensi, detail catatan, antrean anomali, dan pilihan karyawan dalam cakupan",
+    level: "view",
+    dependsOn: [],
+  },
+  {
+    key: "attendance:evidence:read",
+    group: "attendance",
+    description: "Buka bukti absen (foto selfie dan titik lokasi) karyawan dalam cakupan",
+    level: "view",
+    dependsOn: ["attendance:read"],
+  },
+  {
+    key: "attendance:correct",
+    group: "attendance",
+    description: "Koreksi waktu absen, tutup istirahat, dan tetapkan tidak hadir dengan alasan",
+    level: "manage",
+    dependsOn: ["attendance:read"],
+  },
+  {
+    key: "attendance:geofence:manage",
+    group: "attendance",
+    description: "Kelola versi dan zona Titik Absen per lokasi kerja dan pengecualian lokasi per karyawan",
+    level: "manage",
+    dependsOn: [],
+  },
+  {
+    key: "attendance:export",
+    group: "attendance",
+    description: "Unduh data absensi dalam CSV dan cetak PDF untuk rentang tanggal",
+    level: "view",
+    dependsOn: ["attendance:read"],
+  },
+  {
+    key: "attendance:audit:read",
+    group: "attendance",
+    description: "Lihat laporan koreksi absensi per pelaku dan bulan",
+    level: "view",
+    dependsOn: ["attendance:read"],
+  },
 ];
 
 export const PERMISSIONS = {
@@ -357,5 +405,13 @@ export const PERMISSIONS = {
     reviewSecurity: "privacy-notice:review:security",
     reviewLegal: "privacy-notice:review:legal",
     approve: "privacy-notice:approve",
+  },
+  attendance: {
+    read: "attendance:read",
+    evidenceRead: "attendance:evidence:read",
+    correct: "attendance:correct",
+    geofenceManage: "attendance:geofence:manage",
+    export: "attendance:export",
+    auditRead: "attendance:audit:read",
   },
 } as const;
