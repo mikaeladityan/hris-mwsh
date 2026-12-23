@@ -644,3 +644,5 @@ Lesson ids on staging differ from main for these lessons:
 | L604 | 2026-12-24 | backend | In a regression test, seed the failing state yourself and assert it before the act. | regression, precondition, UPDATE, zero-rows, test-order, fixture, vacuous | active |
 | L605 | 2026-12-24 | tooling | Restore an env var that was unset with delete; assigning undefined stores the string undefined. | env, TZ, undefined, restore, bun-test, leak | active |
 | L606 | 2026-12-24 | tooling | When the user says cli codex, run codex exec with CODEX_HOME=$HOME/.codex, never an Orca codex worker. | codex, cli, CODEX_HOME, orca, worker-start, usage-limit, account, reviewer | active |
+| L607 | 2026-12-24 | process | Before a lock tightens a response bound, grep ValidateResponses route tests and direct fixtures that write the old values. | ValidateResponses, respcheck, minimum, contract-lock, fixture, response, row_number, plan | active |
+| L608 | 2026-12-24 | process | When a lock widens a field to string, list each web type derived from it; a typecheck shows no error. | contract-lock, enum, string, Record, exhaustive, derived-type, typecheck, L566 | active |
