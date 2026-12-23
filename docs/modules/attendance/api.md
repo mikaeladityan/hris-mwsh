@@ -7,6 +7,8 @@ Every item is `planned ([plan](../../plans/2026-12-23-attendance.md))`.
 
 All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **Exception (ASSUMPTION A13):** the routes under `/me/` chain Authenticate, RequireActive, Validate and carry `x-permission: "-"`. Each handler reads the employee from the token and never from the request (BR35). The rule S01 and its check BSEC001 get this second exception in the plan task that changes them. Every mutating endpoint writes the activity log in the same transaction (BR34, S02): the actor, the target, the reason, the value before and after, and the result. This covers corrections, absences, geofence changes, exceptions, evidence openings, and exports (AC29, AC37, AC40). Every body refuses an unknown field with 422 (BR46). A mutation takes an `idempotency_key` (UUID) in the body (S11). A missing key gives 422.
 
+**Act-as (AB29, AC87).** Every writing `/me/` route (challenge, Clock In, Clock Out, Start Break, End Break), the correction route, and the absence route carry `x-guards: [forbid-act-as]`: an act-as token gets 403 `ACT_AS_BLOCKED` and nothing is written. Reads keep no guard. Every operation with a path parameter lists the 422 response (a malformed Guid). Coordinates and the accuracy are `number` with `format: double` (Go `float64`).
+
 Empty values: an optional field that is empty is a missing key. `note` is a missing key or a string of 10 to 500 characters; `""` gives 422. `valid_until` of a version is `null` for an open version (L482).
 
 ## Endpoints

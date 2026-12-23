@@ -39,6 +39,7 @@
 /api/app/attendance/me/challenges:
   post:
     operationId: attendanceMeCreateChallenge
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Ask a one-time challenge for a punch
     description: >-
@@ -69,6 +70,7 @@
 /api/app/attendance/me/clock-in:
   post:
     operationId: attendanceMeClockIn
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Clock In
     description: >-
@@ -119,6 +121,7 @@
 /api/app/attendance/me/clock-out:
   post:
     operationId: attendanceMeClockOut
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Clock Out
     description: >-
@@ -167,6 +170,7 @@
 /api/app/attendance/me/breaks/start:
   post:
     operationId: attendanceMeStartBreak
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Start Break
     description: >-
@@ -204,6 +208,7 @@
 /api/app/attendance/me/breaks/end:
   post:
     operationId: attendanceMeEndBreak
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: End Break
     description: >-
@@ -279,6 +284,7 @@
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "200":
         description: The evidence.
         content:
@@ -348,6 +354,7 @@
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "200":
         description: The record.
         content:
@@ -379,6 +386,7 @@
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "200":
         description: The evidence.
         content:
@@ -401,6 +409,7 @@
 /api/app/attendance/records/{id}/corrections:
   post:
     operationId: attendanceCorrectRecord
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Correct a time of a record
     description: >-
@@ -442,6 +451,7 @@
 /api/app/attendance/absences:
   post:
     operationId: attendanceSetAbsence
+    x-guards: [forbid-act-as]
     tags: [attendance]
     summary: Set an absence for an occurrence
     description: >-
@@ -584,6 +594,7 @@
     parameters:
       - { name: locationId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
     responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "200":
         description: The versions.
         content:
