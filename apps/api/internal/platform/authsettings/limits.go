@@ -62,7 +62,9 @@ func readDays(ctx context.Context, reader *settings.Reader, db store.DBTX, key s
 	}
 	var days int
 	if err := json.Unmarshal(resolved.Value, &days); err != nil {
-		return fallback, nil // the value schema forbids another shape: take the default, never fail a sign-in
+		// The value schema forbids another shape. The default is no safe guess: for the absolute limit it is the longest
+		// allowed value, so it could lengthen a session beyond the stored one. Fail closed (R1 s12-F1).
+		return 0, fmt.Errorf("authsettings: %s holds a value that is no integer: %w", key, err)
 	}
 	return days, nil
 }
