@@ -189,14 +189,15 @@ sequenceDiagram
   participant B as Browser
   participant W as Web server (BFF)
   participant S as Schedule service
-  participant P as platform csvimport
+  participant P as platform csvimport and importrun
   participant J as River worker
   participant DB as Postgres
   B->>W: upload file (BFF file route)
   W->>S: POST preview (multipart)
   S->>P: read file: limits, BOM, separator, header, formula check
   S->>DB: batched reads: companies, patterns, targets, live assignments
-  S-->>W: 201 import_id, counts, row errors (cached for the actor)
+  S->>P: importrun Store.Create (run previewed, owner = actor)
+  S-->>W: 201 import_id, counts, row errors
   B->>W: Mulai Impor
   W->>S: POST execute (import_id)
   S->>DB: InsertTx unique job by import_id, activity summary

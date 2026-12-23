@@ -259,7 +259,7 @@ Table @table
 
 ### Impor Penetapan `/schedule/assignments/import`
 
-Floorplan: object page (wizard). Title "Impor Penetapan Pola". Entry: `Impor CSV` on `/schedule/assignments` (`schedule:manage`, shown by `<Can>`). The route guard uses `schedule:manage`. The page uses the shared parts `CsvUploadPanel`, `TemplateDownloadButton`, `ImportRowErrors`, and `ImportProgress` (names from the platform brief, A16). This screen is unchanged by the UX delta.
+Floorplan: object page (wizard). Title "Impor Penetapan Pola". Entry: `Impor CSV` on `/schedule/assignments` (`schedule:manage`, shown by `<Can>`). The route guard uses `schedule:manage`. The page uses the shared parts of `apps/web/src/components/import/`: `ImportWizard` (the steps), `CsvUploadPanel`, `TemplateDownloadButton`, `ImportRowErrors`, and `ImportProgress` (real names on `staging`, A16 closed). The limits and the required headers come from `GET /assignments/import/config`. This screen is unchanged by the UX delta.
 
 ```wireframe
 Impor Penetapan Pola @primary
