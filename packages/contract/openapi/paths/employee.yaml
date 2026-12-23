@@ -373,8 +373,9 @@
     summary: Upload a CSV and stage it as a batch
     description: >-
       Multipart field `file`, read by the CSV import platform (BR60). The only other fields are `company_code` and
-      `work_arrangement`; an undeclared field, a repeated field, or a second file answers 400 `IMPORT_FILE_INVALID`.
-      The server checks, in this order: the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header
+      `work_arrangement`. An undeclared field, a missing `file` part, or a declared field over its length limit answers
+      422 `VALIDATION_ERROR` from the route validator. A repeated field or a second file answers 400
+      `IMPORT_FILE_INVALID`. The server checks, in this order: the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header
       bytes (400 `IMPORT_FILE_INVALID`), the columns (at most 100) and the cells (at most 4,096 bytes each, 413
       `IMPORT_FILE_TOO_LARGE`), the headers without case and edge spaces (400 `IMPORT_HEADER_INVALID`), and the row
       limit (413 `IMPORT_ROW_LIMIT`), before any row check. A refused file answers `details.detail` (the header names
