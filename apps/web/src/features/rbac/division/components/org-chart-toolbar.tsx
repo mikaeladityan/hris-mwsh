@@ -1,9 +1,46 @@
-import { ChevronsDownUp, ChevronsUpDown, Plus, Search, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ChevronDown, ChevronsDownUp, ChevronsUpDown, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { requireCompanyAll } from "@/features/rbac/rbac-access";
+
+const IMPORT_ITEMS = [
+    { key: PERMISSIONS.system.divisionManage, target: "divisions", label: "Impor Divisi" },
+    { key: PERMISSIONS.system.positionManage, target: "positions", label: "Impor Posisi" },
+] as const;
+
+/**
+ * The secondary action "Impor CSV" (`rbac/ui.md` → Import, BR12, AC17). It needs `company:access:all`, and each item needs
+ * its own manage key, so the menu holds only the lists the actor may import. UX only; the API decides.
+ */
+function ImportMenu() {
+    const { has } = usePermissions();
+    const items = IMPORT_ITEMS.filter((item) => has(item.key));
+    if (!has(PERMISSIONS.company.accessAll) || items.length === 0) return null;
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="h-9 text-xs">
+                    Impor CSV
+                    <ChevronDown className="size-4" aria-hidden />
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                {items.map((item) => (
+                    <DropdownMenuItem key={item.target} asChild>
+                        <Link to="/settings/import/$target" params={{ target: item.target }}>
+                            {item.label}
+                        </Link>
+                    </DropdownMenuItem>
+                ))}
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+}
 
 export function OrgChartToolbar({ search, onSearchChange, canSearchAccounts, allCollapsed, collapseDisabled, onToggleCollapseAll, onCreateRoot }: {
     search: string;
@@ -39,6 +76,7 @@ export function OrgChartToolbar({ search, onSearchChange, canSearchAccounts, all
                     {allCollapsed ? <ChevronsUpDown className="size-4" aria-hidden /> : <ChevronsDownUp className="size-4" aria-hidden />}
                     {allCollapsed ? "Buka semua" : "Lipat semua"}
                 </Button>
+                <ImportMenu />
                 <Can allOf={requireCompanyAll(PERMISSIONS.system.divisionManage)}>
                     <Button type="button" size="sm" className="h-9 text-xs" onClick={onCreateRoot}>
                         <Plus className="size-4" aria-hidden />

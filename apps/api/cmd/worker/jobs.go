@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
@@ -65,6 +66,10 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	calendarDeps.Jobs = insertClient
 	calendarPeriodic, err := calendar.RegisterJobs(workers, calendarDeps)
 	if err != nil {
+		return nil, nil, err
+	}
+	// Division and position import (master-data-import T13): one worker, no periodic job.
+	if err := rbac.RegisterJobs(workers, d); err != nil {
 		return nil, nil, err
 	}
 	// privacy-notice track (T28): two workers, no periodic job.

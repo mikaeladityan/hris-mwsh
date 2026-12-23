@@ -142,6 +142,22 @@ paths:
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1order"
   "/api/app/rbac/positions/{id}":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1{id}"
+  "/api/app/rbac/divisions/import/template":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1template"
+  "/api/app/rbac/divisions/import/preview":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1preview"
+  "/api/app/rbac/divisions/import/execute":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1execute"
+  "/api/app/rbac/divisions/import/status/{import_id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1status~1{import_id}"
+  "/api/app/rbac/positions/import/template":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1template"
+  "/api/app/rbac/positions/import/preview":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1preview"
+  "/api/app/rbac/positions/import/execute":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1execute"
+  "/api/app/rbac/positions/import/status/{import_id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1status~1{import_id}"
   "/api/app/rbac/roles":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1roles"
   "/api/app/rbac/roles/{id}":
@@ -204,6 +220,14 @@ paths:
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items"
   "/api/app/settings/reference-lists/{kind}/items/{id}":
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items~1{id}"
+  "/api/app/settings/master-data/import/{list}/template":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1template"
+  "/api/app/settings/master-data/import/{list}/preview":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1preview"
+  "/api/app/settings/master-data/import/{list}/execute":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1execute"
+  "/api/app/settings/master-data/import/{list}/status/{import_id}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1status~1{import_id}"
   "/api/app/settings/scope-targets":
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1scope-targets"
   "/api/app/settings/lookups/companies":
@@ -238,6 +262,14 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types"
   "/api/app/organization/contract-types/{id}":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1{id}"
+  "/api/app/organization/contract-types/import/template":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1template"
+  "/api/app/organization/contract-types/import/preview":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1preview"
+  "/api/app/organization/contract-types/import/execute":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1execute"
+  "/api/app/organization/contract-types/import/status/{import_id}":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1status~1{import_id}"
   "/api/app/organization/lookups/divisions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":

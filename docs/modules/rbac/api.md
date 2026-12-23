@@ -6,6 +6,34 @@
 | PUT | `/roles/:id/permissions` | `system:role:manage` | none (#111 is UX only) | implemented |
 | GET | `/permissions` | `requireAnyPerm(RBAC_READ_KEYS)` | Additive: `level`, `depends_on` on every item | implemented |
 
+## Import of divisions and positions — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR9–BR12 and `settings` BR41–BR59. Shape, error codes, and shared schemas: [`settings/api.md`](../settings/api.md) → Import (Data Master). All routes chain Authenticate → RequireActive → RequirePerm → RequirePerm(also) → Validate (S01); a mutating route writes the activity log (S02). Every route holds `x-permission` (the manage key of its list) and `x-permission-also: company:access:all`, like the manual write routes of divisions and positions (ADR 0035; user decision 2026-12-23: the import never allows what the manual form refuses). A holder of the manage key without `company:access:all` gets 403 on each route. The paths below sit under `/api/app/rbac`.
+
+| Method | Path | Permission | Consumer | Notes | AC |
+|---|---|---|---|---|---|
+| GET | `/divisions/import/template` | `system:division:manage` + `company:access:all` | "Impor Divisi" page | Header `name`, `parent_path`; one `#CONTOH` row | AC17 |
+| POST | `/divisions/import/preview` | `system:division:manage` + `company:access:all` | Upload step | Multipart `file`; 201 shared preview reply (review); valid-row actions `create` and `skip` only (no `update`) | AC12, AC13, AC14, AC16 |
+| POST | `/divisions/import/execute` | `system:division:manage` + `company:access:all` | "Jalankan Impor" | Body `import_id` (no `mode`); 202; error mapping as `settings/api.md` (404, 409, 400 expired, 400 no valid rows) | AC12 |
+| GET | `/divisions/import/status/{import_id}` | `system:division:manage` + `company:access:all` | Loader and result | Uploader only | AC17 |
+| GET | `/positions/import/template` | `system:position:manage` + `company:access:all` | "Impor Posisi" page | Header `name`, `is_cross_division`; one `#CONTOH` row | AC17 |
+| POST | `/positions/import/preview` | `system:position:manage` + `company:access:all` | Upload step | As above; key = `name` | AC15 |
+| POST | `/positions/import/execute` | `system:position:manage` + `company:access:all` | "Jalankan Impor" | Body `import_id`; 202; error mapping as `settings/api.md` | AC15 |
+| GET | `/positions/import/status/{import_id}` | `system:position:manage` + `company:access:all` | Loader and result | Uploader only | AC17 |
+
+Error codes (decision 2026-12-23): an expired preview answers 400 `IMPORT_PREVIEW_EXPIRED` and a run with no valid row 400 `IMPORT_NO_VALID_ROWS`, the shared codes `importrun.CodePreviewExpired` and `importrun.CodeNoValidRows`. The two lists have their own paths (`/divisions/import/…`, `/positions/import/…`), so there is no `{list}` value and no 422 of an unknown list; 404 stays for a foreign or unknown run. The write of a chunk is per row, for the reason in [`data.md`](data.md) → Import write.
+
+Route clash check: the new literal paths must not clash with `/divisions/{id}/visibility`, `/divisions/{id}/hard`, or `/positions/{id}` in the Go mux. The route registration test of the `be` task covers it.
+
+Import columns:
+
+| `list` | Key | Columns in order | Rule |
+|---|---|---|---|
+| divisions | `name` under `parent_path` (BR8) | `name` R, `parent_path` | `name` 1–100 characters with a letter or digit; `parent_path` per BR9 |
+| positions | `name` (without regard to case) | `name` R, `is_cross_division` | `name` 1–100; the flag per BR11 |
+
+Neither list has an update column: the import creates or skips (BR10). It has no `slug`, `rank`, `is_system`, or `deleted_at` column.
+
 Details of the Division list: `apps/api/docs/application/rbac/division/README.md` §3.4.
 
 ## Delta: company access scope (implemented, discovery and design 2026-12-22, branch `feature/company-access-scope`)
