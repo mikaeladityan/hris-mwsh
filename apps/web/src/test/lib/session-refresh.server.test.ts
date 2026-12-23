@@ -5,6 +5,7 @@ import {
   createSessionStore,
   requireSession,
   SessionError,
+  sessionEndedError,
   sessionKey,
   type RedisLike,
   type SessionData,
@@ -285,6 +286,13 @@ describe("Redis unavailable: fail closed (SP-BR23, SP-AC23, SP-AB17)", () => {
     expect(error).toBeInstanceOf(SessionError);
     expect(error).toMatchObject({ status: 503, code: "SESSION_UNAVAILABLE" });
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("sessionEndedError answers 503 SESSION_UNAVAILABLE when Redis cannot say why the session ended (R1 s30-F1)", async () => {
+    const store = createSessionStore(brokenRedis(), { now: () => NOW });
+    const error = await sessionEndedError(store, "a".repeat(64)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SessionError);
+    expect(error).toMatchObject({ status: 503, code: "SESSION_UNAVAILABLE" });
   });
 
   it("create (sign-in) answers 503 SESSION_UNAVAILABLE", async () => {

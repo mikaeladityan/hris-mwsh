@@ -318,9 +318,12 @@ export const tokensFromAuthSession = (session: AuthSessionTokens, now: number = 
  */
 export const cookieMaxAgeSeconds = (session: AuthSessionTokens): number => session.sessionExpiresIn ?? session.refreshTokenExpiresIn;
 
-/** The 401 of a session that no longer exists. It carries the reason when a rejected refresh ended it a moment ago. */
+/**
+ * The 401 of a session that no longer exists. It carries the reason when a rejected refresh ended it a moment ago.
+ * Redis down: the read throws 503 `SESSION_UNAVAILABLE` and fails closed, it is never read as an invalid session (SP-BR23).
+ */
 export async function sessionEndedError(store: SessionStore, sessionId: string): Promise<SessionError> {
-  const code = await store.endedReason(sessionId).catch(() => undefined);
+  const code = await store.endedReason(sessionId);
   return new SessionError(401, "Sesi berakhir", code ?? "UNAUTHORIZED");
 }
 
