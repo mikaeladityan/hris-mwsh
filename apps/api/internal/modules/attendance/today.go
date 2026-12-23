@@ -28,9 +28,24 @@ func (s *service) today(ctx context.Context, user auth.User) (contract.ResponseA
 	if err != nil {
 		return contract.ResponseAttendanceToday{}, err
 	}
-	q := store.New(s.pool)
 	now := s.now()
 	date := civil(now, s.zone)
+	out, err := s.todayOn(ctx, emp, now, date)
+	if err != nil || out.NextAction.Kind != contract.AttendanceNextActionKindNONE {
+		return out, err
+	}
+	// Q2: Clock In also accepts an occurrence of tomorrow whose window is open now (an early shift). When today offers no
+	// action, the card shows that occurrence if it is the one that Clock In would target (pickClockInTarget looks at +1 day).
+	tomorrow, err := s.todayOn(ctx, emp, now, date.AddDate(0, 0, 1))
+	if err == nil && tomorrow.NextAction.Kind == contract.AttendanceNextActionKindCLOCKIN {
+		return tomorrow, nil
+	}
+	return out, err
+}
+
+// todayOn builds the card of one local date.
+func (s *service) todayOn(ctx context.Context, emp employeeRow, now, date time.Time) (contract.ResponseAttendanceToday, error) {
+	q := store.New(s.pool)
 	cfg, err := s.loadSettings(ctx, s.pool, emp.id, date)
 	if err != nil {
 		return contract.ResponseAttendanceToday{}, err

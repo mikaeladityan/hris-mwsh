@@ -17,7 +17,7 @@ Empty values: an optional field that is empty is a missing key. `note` is a miss
 
 | Method | Path | Purpose and consumer | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/me/today` | Today: the list of periods of the date (A11) with their records, `next_action` (kind, period number, reason when off), the limits the screen needs (accuracy limit). Consumer: `/me/attendance` | none (own rows) | 200 | 401 | planned |
+| GET | `/me/today` | Today: the list of periods of the date (A11) with their records, `next_action` (kind, period number, reason when off), the limits the screen needs (accuracy limit). When the local date offers no action and the next date has an open Clock In window (an early shift), the card shows that date and its period: it is the period that Clock In targets (QA Q2). Consumer: `/me/attendance` | none (own rows) | 200 | 401 | planned |
 | POST | `/me/challenges` | One-time challenge for a punch (BR36). Consumer: punch flow | none (own rows) | 201 | 401, 429 | planned |
 | POST | `/me/clock-in` | Clock In. `multipart/form-data`: the photo and the fields. Consumer: punch flow | none (own rows) | 201 (200 for a replay of the same key) | 401, 409, 413, 422, 429 | planned |
 | POST | `/me/clock-out` | Clock Out. Same shape as Clock In | none (own rows) | 201 (200 for a replay) | 401, 409, 413, 422, 429 | planned |
