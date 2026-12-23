@@ -831,3 +831,31 @@ Status: discovery (branch `refactor/employee-import-platform`, tier Full: a back
 Ready: 2026-12-24, user (adoption delta). 9 rules (BR60 to BR68), 14 examples (AC137 to AC150), 4 abuse cases (AB38 to AB41), 1 ASSUMPTION (A-ADP1). Round 1 (Q1 to Q4) holds user decisions.
 
 SA hand-off: the adoption changes one screen (the upload step of the import wizard) and the issue lines of the review table ("Baris N"). `ui.md` gets the delta in the design phase (`feature-design` step 6 part A); PRD row `ready`, Next `SA`. Open points for `ARC`: the Talenta detection before `csvimport.Read` (finding 7); the read of a stored issue JSON without `row_number` (A-ADP1); the 201 reply of the employee upload through `handleCsvUpload`, which answers 200 on success (`lib/import-file-route.server.ts`).
+
+### Adoption: design
+
+Session scope: `module` (employee), with additive changes to the shared parts of `import-platform`. No design choice was open for the user after Ready: the choices below are technical (`ARC`).
+
+Talenta detection with `csvimport.ReadUpload` (finding 7). Talenta and HRIS share four header names without case (`Gender`, `Religion`, `Email`, `Grade`), so one `Spec` with both lists cannot name a canonical column.
+
+| Approach | Cost | Risk | Reversible |
+|---|---|---|---|
+| A (chosen). `ReadUpload` with `Spec{AllowUnknown: true}` and no column list. The module then matches the header: the 35 Talenta headers in order → Talenta; else the HRIS list without case (BR60), and an unknown, duplicate, or missing required header gives a `*csvimport.FileError` with code `IMPORT_HEADER_INVALID` | One module function (the header match moves from `import_parse.go`), no platform change | A file with a bad header and also too many rows or a wrong cell count answers 413 or 400 `IMPORT_FILE_INVALID` instead of 400 `IMPORT_HEADER_INVALID`: the platform checks the rows before the module sees the header. Both answers refuse the file | Yes |
+| B. A platform change: `Spec` gets a header chooser that picks one of several specs before the rows | Platform API change, docs and tests of `import-platform` | Other modules see a new field; one user only | Yes, but touches a shared API |
+
+A is chosen: it keeps the platform unchanged and the deviation is an order of two refusals.
+
+SOP decisions:
+
+| Decision | Rule IDs |
+|---|---|
+| The upload handler calls `csvimport.ReadUpload` with `Limits{MaxBytes: ImportMaxFileBytes, MaxRows: employee.import.max_rows}` and `UploadOptions{Fields: [company_code, work_arrangement]}`; the route keeps its body limit (`uploadPaths`) | S06, S19, BR60 |
+| A refused file answers `fe.AppError()` (fixed English message, `details.detail`, `details.line`); `details.header` goes away. The web never shows that message for the four codes (BR61) | E04, BR61 |
+| The stored issue JSON of a row keeps `{severity, column, code}`; the API adds `row_number` from its row when it answers `ImportRowIssue`. No migration, and a batch staged before the deploy still reads (A-ADP1) | H06, D11, BR64 |
+| `row_number` of a staged row is `csvimport.Row.Number` (the source line). The publish order (`company_id`, `row_number`) and the idempotency key (batch id and row number, BR35) keep their meaning: both need only a number that is unique in the batch | BR35, BR68 |
+| The template is sent with `csvimport.ServeTemplate` (BOM, CRLF), filename `template-impor-karyawan.csv` | BR62 |
+| The web maps the four file codes with `IMPORT_FILE_ERROR_MESSAGES` in `apps/web/src/components/import/import-error-messages.ts`; the texts equal the texts of schedule and calendar. Schedule and calendar keep their own maps in this branch (the new Data Master PRD row names the switch) | F-rules (DRY, Coding guidelines 3), BR61 |
+| `CsvUploadPanel` gets two optional props, `onSelect` and `blockReason`; without them it behaves as before (AC150) | BR65 |
+| The BFF upload route answers 200 on success (`handleCsvUpload`); the API keeps 201. The web reads the `BffResult`, not the status | BR66 |
+
+Docs touched: `ui.md`, `api.md`, `data.md`, `flow.md` (section "Platform adoption"), and `docs/modules/import-platform/ui.md` and `api.md` (the two new props and the shared code map).

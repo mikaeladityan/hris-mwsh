@@ -193,6 +193,14 @@ The shared create code for a position and a Jabatan (`CreatePosition`, `CreateRo
 
 **Normalization (r2).** The raw cell, the tidied value, and the mapped enum value of a staged row are three columns on purpose: the raw cell is the evidence (and the input of the content hash), the tidied and mapped values are what the preview showed and the publish writes, so a later change of the tidy function cannot change a previewed row (BR47). `new_position_count` and `new_jabatan_count` are derived and stored like the other counters.
 
+### Platform adoption (planned)
+
+Job `employee-import-platform` (README → Import platform adoption delta). No migration and no new table.
+
+- `employee_import_rows.row_number` holds `csvimport.Row.Number`, the source line of the file (BR68). It stays unique in the batch, so the key `(batch_id, row_number)`, the publish order, and the idempotency key of BR35 keep their meaning. A batch staged before the deploy keeps its data-row numbers until it ends (A-ADP1).
+- `employee_import_rows.issues` keeps its stored items `{severity, column, code}` and its CHECK (array, at most 30 items). The API adds `row_number` from the row when it answers `ImportRowIssue` (BR64). So a batch staged before the deploy reads without a change.
+- The staged cells are the trimmed cells of `csvimport.Read` (BR60). The stored values were trimmed before too, so `content_hash` (row number and cells, `api.md`) stays stable inside one batch; it is computed and recomputed from the stored rows.
+
 ## Queries
 
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |

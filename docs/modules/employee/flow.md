@@ -155,6 +155,27 @@ sequenceDiagram
 
 The validation functions are the ones that the create function calls (required fields of BR9, formats, the delegation rule), so a row that passes the staging passes the publish unless data changed in between (BR33). The staging reads no lock. A parse failure or a header error rolls nothing back because nothing was written yet.
 
+### Upload with the CSV import platform (planned)
+
+Job `employee-import-platform` (README → Import platform adoption delta). It replaces the first two steps of the upload and staging sequence above; the staging transaction does not change.
+
+```mermaid
+sequenceDiagram
+    participant U as Uploader (BFF handleCsvUpload)
+    participant H as POST /import/batches
+    participant C as csvimport.ReadUpload
+    participant S as StageImport
+    U->>H: multipart file, company_code, work_arrangement
+    H->>C: Spec{AllowUnknown}, Limits{5 MiB, max_rows}, Fields
+    C-->>H: Table (canonical as typed, trimmed cells, Row.Number = source line) or FileError
+    H->>H: FileError → fe.AppError() (400 or 413)
+    H->>S: Table and fields
+    S->>S: match header: 35 Talenta headers in order → TALENTA, else the HRIS list without case; bad header → FileError IMPORT_HEADER_INVALID
+    S->>S: map cells to the 27 columns, then the staging sequence above (BR28 checks, csvimport.CheckFormula with the BR48 phone rule)
+```
+
+The check order is size, text type, format, cells per row, row count, then the module header match (approach A). The order of the platform for the other modules does not change.
+
 ### Submit, approve, and publish sequence (BR31–BR35)
 
 ```mermaid

@@ -102,9 +102,10 @@ All in `apps/web/src/components/import/` unless noted. Details of each state: [u
 | Part | Props (summary) | Rule |
 |---|---|---|
 | `TemplateDownloadButton` | `href` (BFF download route), `filename`, `label?` | BR9, BR18 |
-| `CsvUploadPanel` | `rules {maxBytes, maxRows, requiredHeaders}`, `templateHref`, `templateFilename`, `onFile(file)`, `pending`, `error`. The panel checks the file on the client. The module hook uploads the file (it calls `uploadCsv`) and owns the preview mutation | BR18 |
+| `CsvUploadPanel` | `rules {maxBytes, maxRows, requiredHeaders}`, `templateHref`, `templateFilename`, `onFile(file)`, `pending`, `error`, `uploadExtra?`, and (planned, employee adoption) `onSelect?(file)` and `blockReason?`. The panel checks the file on the client. The module hook uploads the file (it calls `uploadCsv`) and owns the preview mutation | BR18 |
 | `ImportProgress` | `status` (`ImportRunStatus`), `isError`, `onRetryStatus`, `renderResult?` | BR12, BR19 |
 | `ImportRowErrors` | `issues`, `total`, `messages` (code to Indonesian text), `columnLabels?` | BR8 |
+| `IMPORT_FILE_ERROR_MESSAGES` in `import-error-messages.ts` (planned, employee adoption) | The Indonesian text of the four file codes of §1. A module upload error shows it instead of the English API message | BR4, BR5 |
 | `importConfirmText(valid, invalid)` in `import-messages.ts` | The one confirm text of the review step: "Impor {valid} baris valid? {invalid} baris tidak valid tidak akan diimpor." (no second clause when `invalid` is 0) | BR21 |
 | `ImportWizard` in `import-wizard.tsx` | The composed page body for Data Master, calendar, and schedule. It renders the title, "Kembali", `ImportSteps`, and one `Card` with the active step, built from `CsvUploadPanel` (with `TemplateDownloadButton`), the review step (counts card, sample table, `ImportRowErrors`, confirm dialog with `importConfirmText`), and `ImportProgress` (with the result). It calls `deriveImportStep`. See the props below | BR23 |
 | `deriveImportStep(input)` in `import-step.ts` | Pure function: `{file, preview, importId, status}` → `idle` ∣ `uploading` ∣ `previewing` ∣ `executing` ∣ `done` | FT05 |
@@ -119,7 +120,7 @@ All in `apps/web/src/components/import/` unless noted. Details of each state: [u
 | Run | `status` (`ImportRunStatus`, or none), `statusError`, `onRetryStatus()` | `ImportProgress` and the result |
 | Slots | `uploadExtra?` (above the file chooser: for example a company or location choice), `previewSummary?(preview)` (extra counts or the mode choice), `sampleColumnLabels?`, `renderResult?(result)` (module extras in the result) | Feature-specific columns and labels |
 
-The wizard holds no server state and owns the step logic: it has no `step` prop and no step callback, the step comes only from `deriveImportStep` of `preview` and `status`, and `onExecute` is called only by the confirm button of the dialog in the review step. A module cannot skip the review. The module hook owns the mutations and the status query (`importStatusPollInterval`) and invalidates its list keys once per `import_id`. A slot never changes the step. The employee import does not use the wizard until it adopts the platform (BR20).
+The wizard holds no server state and owns the step logic: it has no `step` prop and no step callback, the step comes only from `deriveImportStep` of `preview` and `status`, and `onExecute` is called only by the confirm button of the dialog in the review step. A module cannot skip the review. The module hook owns the mutations and the status query (`importStatusPollInterval`) and invalidates its list keys once per `import_id`. A slot never changes the step. The employee import does not use the wizard (BR20). Its adoption (employee README → Import platform adoption delta) uses `CsvUploadPanel`, `TemplateDownloadButton`, and the message helpers only.
 
 BFF helpers (new, FE track):
 

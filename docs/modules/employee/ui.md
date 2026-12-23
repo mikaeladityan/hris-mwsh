@@ -350,6 +350,37 @@ Kembali @muted | Ajukan @primary
 
 The page guards unsaved work (DS-O05): leaving a STAGED batch keeps it in the list (the user can continue from the batch page), so no discard dialog is needed. Message after Ajukan: toast "Batch diajukan untuk persetujuan".
 
+### Import wizard step 1, platform adoption (planned)
+
+Job `employee-import-platform` (README → Import platform adoption delta, BR61, BR65, BR68). Only step 1 changes its parts. Steps 2 and 3, the batch pages, and the dialogs keep their parts; their row number becomes the source line.
+
+Screen design decision: the floorplan stays (wizard, DS-F05). Step 1 keeps its two columns: the left column holds the rules and the upload; the right column holds "Nilai yang sah". The upload card becomes the shared `CsvUploadPanel` (`docs/modules/import-platform/ui.md` → CsvUploadPanel).
+
+```wireframe
+‹ Daftar Karyawan | Impor Karyawan @primary
+1 Unggah | 2 Periksa | 3 Ajukan @muted
+Kolom templat HRIS (27, berurutan) dan catatan Talenta @muted | Nilai yang sah @table
+Unggah berkas CSV: aturan, Kolom wajib, Maksimal 5 MB dan 1.000 baris @muted
+[Perusahaan] [Pola kerja] (hanya berkas Talenta) @muted
+Seret berkas CSV ke sini | Pilih Berkas @muted
+Unduh Templat CSV @muted | Unggah Berkas @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Column list alert | The 27 HRIS columns in order with the mark "wajib", and the note that a Talenta export (35 columns) is read by its header row. The limit line moves into the panel | `GET /api/app/employee/import/config` | `employee:import` | AC51 |
+| Sensitive note | "File memuat NIK dan alamat. File tidak disimpan; baris dihapus saat batch selesai atau kedaluwarsa." (unchanged) | – | `employee:import` | – (unchanged) |
+| `CsvUploadPanel` rules | `rules.requiredHeaders` = the required column keys of the config; `rules.maxBytes` = `max_file_bytes`; `rules.maxRows` = `max_rows` | `GET /api/app/employee/import/config` | `employee:import` | AC46 |
+| Talenta fields (`uploadExtra`) | "Perusahaan" and "Pola kerja" selects; shown when the first line of the chosen file equals the Talenta headers, or after a 400 `IMPORT_PARAMETERS_REQUIRED` | lookups (unchanged) | none (lookups) | AC93, AC146 |
+| Drop zone and "Pilih Berkas" | The chosen file name. `onSelect(file)` lets the page read the first line for the Talenta hint | – (UX only) | `employee:import` | AC146 |
+| "Unggah Berkas" | Disabled while `blockReason` is set: the existing text `IMPORT_TALENTA_PARAMS_REASON` ("Pilih perusahaan dan mode kerja untuk file Talenta sebelum mengunggah."), shown under the button | BFF `POST /api/files/employee-import` → `POST /api/app/employee/import/batches` (multipart `file`, `company_code`, `work_arrangement`); on success the URL gets `batch=<id>` | `employee:import` | AC140, AC146, AC147 |
+| "Unduh Templat CSV" (`TemplateDownloadButton`) | – | BFF `GET /api/files/employee-import-template` → `GET /api/app/employee/import/template` | `employee:import` | AC142 |
+| Error alert in the panel | The fixed text of the code from `IMPORT_FILE_ERROR_MESSAGES` for the four file codes; the employee texts for `IMPORT_PARAMETERS_REQUIRED` and 429; else the server message | – | – | AC141 |
+
+States: `idle`, `file chosen` (the first line is read; the button waits for it), `Talenta, fields missing` (button disabled with the reason), `uploading` ("Memproses…"), `error` (alert; the file stays chosen). Permission: without `employee:import` the panel is not shown (unchanged).
+
+Row number (BR68): the row table of steps 2 and 3 and of the batch page shows `row_number` as "Baris N", where N is the line of the file. The first data row of an unedited template is "Baris 4". The FAILED alert names `failed_row_number` the same way.
+
 ### Import issue messages (planned)
 
 One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCode`, BR28). The row table shows the column label and the message. A message never holds a cell value. The step 2 counts "Jadi INACTIVE" (`resign_count`) and, in step 3, "Nomor dari file" and "Nomor otomatis" (`file_number_count`, `auto_number_count`) come from the batch detail.

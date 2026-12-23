@@ -79,6 +79,10 @@ Wireframe: `[ ⬇ Unduh Templat CSV ]` (outline `Button asChild` around an `<a h
 
 States: `idle` (button disabled until a file is chosen), `file chosen`, `uploading` (button text "Memproses…", disabled), `error` (alert, file kept).
 
+Optional props (planned, job `employee-import-platform`, employee README BR65): `onSelect?(file: File | null)` is called when the chosen file changes, after the client check (null when the check refuses it). `blockReason?: string | null` keeps "Unggah Berkas" disabled and shows the text under the button. A module that passes neither sees the panel as before (employee AC150). The employee import uses both for its Talenta hint.
+
+Upload error text (planned, same job): `IMPORT_FILE_ERROR_MESSAGES` in `import-error-messages.ts` maps `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_FILE_TOO_LARGE`, and `IMPORT_ROW_LIMIT` to the Indonesian texts that schedule and calendar use today. The API message of these codes is English (`csvimport.FileError.AppError`), so a module shows the mapped text. The Data Master screens still show the API message; a PRD row records it.
+
 ### Pratinjau step (module composes `ImportRowErrors` and `ImportPreview` data)
 
 ```
