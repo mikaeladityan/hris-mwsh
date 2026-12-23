@@ -118,8 +118,8 @@ The files of the employee shell (`apps/web/src/app/(employee)/layout`, the botto
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (`inline` | `cli` | `orca`)
+- Execution mode: `1` (Full execution; start bundle approved 2026-12-23 by the user standing instruction: build everything, merge when CI is green, plus the full local verify of this module)
+- Transport: `orca` (`inline` | `cli` | `orca`)
 - Orchestrator: `PENDING`
 - Doc author: `PENDING`
 - Doc reviewer: `PENDING` (another model family; required for T5 and the DESIGN+PLAN review)
@@ -159,3 +159,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:sonnet | – | `feature-design` step 6 part A | 0 | Every user answer of 2026-12-23 is in the docs (Ready answers, A9 changed, A10 accepted, the phone-only UI rule). Every screen has a Screen flow entry and an `Elements` table. The Screen design decisions table comes before `Elements`. No permission matrix cell is empty. Every AC that has a screen names it. New assumptions A11 to A14 are rows in Clarifications. Gaps: AC rows for the HR geofence and exception screens use AC12 and AC13 only |
 | self-review ARC | – | PENDING | – | `feature-design` step 6 part B, `feature-plan` checklist | – | PENDING (written before the start bundle) |
+| start bundle | – | claude:sonnet (worker) | `205eadea` (merge of `origin/staging`) | `git merge --no-ff origin/staging` | 0 | Start bundle recorded 2026-12-23: mode 1 (Full execution). DESIGN and PLAN reviewed by Codex rounds 1 to 4 (inline), round 4 APPROVED. Security and QA are mandatory (BR, AC, and AB rows with tests; QA final review and full local verify before the merge). Merge of `origin/staging` conflicted only in `docs/prd/README.md`; resolved: attendance rows keep the attendance design, schedule and calendar rows take staging. T4 gate: reader `ResolveWork` with `Occurrences`, `NextPlannedStart`, `LockEmployeeShared`, `LockEmployeeExclusive`, `LockEmployeesExclusive` (namespace `7_311_001`) and `platform/privacynotice` exist; names match the attendance docs. PRD rows set to `planned` |
