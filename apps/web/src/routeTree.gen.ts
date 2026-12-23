@@ -42,6 +42,8 @@ import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/cale
 import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
 import { Route as ApiFilesCalendarSourceImportRouteImport } from './app/api/files/calendar-source-import'
 import { Route as ApiFilesCalendarSourceTemplateRouteImport } from './app/api/files/calendar-source-template'
+import { Route as ApiFilesScheduleAssignmentImportRouteImport } from './app/api/files/schedule-assignment-import'
+import { Route as ApiFilesScheduleAssignmentImportTemplateRouteImport } from './app/api/files/schedule-assignment-import-template'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
 import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
@@ -259,6 +261,18 @@ const ApiFilesCalendarSourceTemplateRoute =
   ApiFilesCalendarSourceTemplateRouteImport.update({
     id: '/api/files/calendar-source-template',
     path: '/api/files/calendar-source-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesScheduleAssignmentImportRoute =
+  ApiFilesScheduleAssignmentImportRouteImport.update({
+    id: '/api/files/schedule-assignment-import',
+    path: '/api/files/schedule-assignment-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesScheduleAssignmentImportTemplateRoute =
+  ApiFilesScheduleAssignmentImportTemplateRouteImport.update({
+    id: '/api/files/schedule-assignment-import-template',
+    path: '/api/files/schedule-assignment-import-template',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
@@ -501,6 +515,8 @@ export interface FileRoutesByFullPath {
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
   '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/account/': typeof applicationAccountIndexRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -569,6 +585,8 @@ export interface FileRoutesByTo {
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
   '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/account': typeof applicationAccountIndexRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -641,6 +659,8 @@ export interface FileRoutesById {
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
   '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
   '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/account/': typeof applicationAccountIndexRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -712,6 +732,8 @@ export interface FileRouteTypes {
     | '/api/files/calendar-import-template'
     | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/signature'
     | '/account/'
     | '/activity-log/'
@@ -780,6 +802,8 @@ export interface FileRouteTypes {
     | '/api/files/calendar-import-template'
     | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/signature'
     | '/account'
     | '/activity-log'
@@ -851,6 +875,8 @@ export interface FileRouteTypes {
     | '/api/files/calendar-import-template'
     | '/api/files/calendar-source-import'
     | '/api/files/calendar-source-template'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
     | '/api/files/signature'
     | '/(application)/account/'
     | '/(application)/activity-log/'
@@ -908,6 +934,8 @@ export interface RootRouteChildren {
   ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
   ApiFilesCalendarSourceImportRoute: typeof ApiFilesCalendarSourceImportRoute
   ApiFilesCalendarSourceTemplateRoute: typeof ApiFilesCalendarSourceTemplateRoute
+  ApiFilesScheduleAssignmentImportRoute: typeof ApiFilesScheduleAssignmentImportRoute
+  ApiFilesScheduleAssignmentImportTemplateRoute: typeof ApiFilesScheduleAssignmentImportTemplateRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
@@ -1142,6 +1170,20 @@ declare module '@tanstack/react-router' {
       path: '/api/files/calendar-source-template'
       fullPath: '/api/files/calendar-source-template'
       preLoaderRoute: typeof ApiFilesCalendarSourceTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/schedule-assignment-import': {
+      id: '/api/files/schedule-assignment-import'
+      path: '/api/files/schedule-assignment-import'
+      fullPath: '/api/files/schedule-assignment-import'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/schedule-assignment-import-template': {
+      id: '/api/files/schedule-assignment-import-template'
+      path: '/api/files/schedule-assignment-import-template'
+      fullPath: '/api/files/schedule-assignment-import-template'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportTemplateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/signature': {
@@ -1578,6 +1620,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,
   ApiFilesCalendarSourceImportRoute: ApiFilesCalendarSourceImportRoute,
   ApiFilesCalendarSourceTemplateRoute: ApiFilesCalendarSourceTemplateRoute,
+  ApiFilesScheduleAssignmentImportRoute: ApiFilesScheduleAssignmentImportRoute,
+  ApiFilesScheduleAssignmentImportTemplateRoute:
+    ApiFilesScheduleAssignmentImportTemplateRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport
