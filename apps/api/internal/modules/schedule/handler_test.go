@@ -44,7 +44,9 @@ func newHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
 }
 
 // newHTTPEnvWith mounts the module with the options of schedule.Register.
-func newHTTPEnvWith(t *testing.T, opts ...schedule.Option) *httpEnv { return newHTTPEnvOpts(t, nil, opts...) }
+func newHTTPEnvWith(t *testing.T, opts ...schedule.Option) *httpEnv {
+	return newHTTPEnvOpts(t, nil, opts...)
+}
 
 func newHTTPEnvOpts(t *testing.T, tweak []func(*deps.Deps), opts ...schedule.Option) *httpEnv {
 	t.Helper()
