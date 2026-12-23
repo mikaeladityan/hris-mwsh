@@ -70,7 +70,7 @@ export function UsernameForm({ username, nextChangeAt }: Props) {
                 control={control}
                 name="username"
                 label="Username"
-                maxLength={30}
+                maxLength={3}
                 autoComplete="off"
                 disabled={waiting}
                 error={formState.errors.username}

@@ -47,21 +47,21 @@ afterEach(() => {
 
 describe("UsernameForm (BR58, BR59)", () => {
     it("AC131 UI: shows the current username and the format helper", () => {
-        renderForm({ username: "budisantoso", nextChangeAt: null });
-        expect(field().value).toBe("budisantoso");
-        expect(screen.getByText("3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.")).toBeTruthy();
+        renderForm({ username: "bud", nextChangeAt: null });
+        expect(field().value).toBe("bud");
+        expect(screen.getByText("Tepat 3 huruf kecil, a sampai z.")).toBeTruthy();
     });
 
     it("AC129 UI: Ubah Username sends the new username once and sets the toast", async () => {
-        renderForm({ username: "budisantoso", nextChangeAt: PAST });
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        renderForm({ username: "bud", nextChangeAt: PAST });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
-        await waitFor(() => expect(mocks.setUsername.mock.calls).toEqual([[{ username: "budi01" }]]));
+        await waitFor(() => expect(mocks.setUsername.mock.calls).toEqual([[{ username: "bux" }]]));
         await waitFor(() => expect(store.get(notificationAtom)?.message).toBe("Username disimpan; masuk berikutnya memakai username baru"));
     });
 
     it("AC129 UI: while the next change date is in the future the field and the button are disabled and the helper shows the date", () => {
-        renderForm({ username: "budisantoso", nextChangeAt: FUTURE });
+        renderForm({ username: "bud", nextChangeAt: FUTURE });
         expect(field().disabled).toBe(true);
         expect((screen.getByRole("button", { name: "Ubah Username" }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Username dapat diubah lagi pada 15 Januari 2027.")).toBeTruthy();
@@ -72,8 +72,8 @@ describe("UsernameForm (BR58, BR59)", () => {
         mocks.setUsername.mockRejectedValue(
             new ApiClientError(409, "Terlalu cepat", { success: false, code: "USERNAME_CHANGE_TOO_SOON", details: { next_allowed_at: FUTURE } }),
         );
-        renderForm({ username: "budisantoso", nextChangeAt: null });
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        renderForm({ username: "bud", nextChangeAt: null });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
         expect((await screen.findAllByText("Username dapat diubah lagi pada 15 Januari 2027.")).length).toBeGreaterThan(0);
         // The field shows the answer; the error channel stays empty (DS-M).
@@ -82,32 +82,32 @@ describe("UsernameForm (BR58, BR59)", () => {
 
     it("a 409 taken shows 'Username sudah dipakai.' on the field", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(409, "Taken", { success: false, code: "USERNAME_TAKEN" }));
-        renderForm({ username: "budisantoso" });
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        renderForm({ username: "bud" });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
         expect(await screen.findByText("Username sudah dipakai.")).toBeTruthy();
     });
 
     it("a 422 shows 'Username tidak valid.' on the field", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(422, "Invalid"));
-        renderForm({ username: "budisantoso" });
-        fireEvent.change(field(), { target: { value: "mdl202612220001" } });
+        renderForm({ username: "bud" });
+        fireEvent.change(field(), { target: { value: "mdl" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
         expect(await screen.findByText("Username tidak valid.")).toBeTruthy();
     });
 
     it("a format error stops in the browser and sends nothing", async () => {
         renderForm({ username: "" });
-        fireEvent.change(field(), { target: { value: "1budi" } });
+        fireEvent.change(field(), { target: { value: "bu1" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
-        expect(await screen.findByText("Username 3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.")).toBeTruthy();
+        expect(await screen.findByText("Username tepat 3 huruf kecil, a sampai z.")).toBeTruthy();
         expect(mocks.setUsername).not.toHaveBeenCalled();
     });
 
     it("a 500 shows the message in the error channel, not on the field", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(500, "Terjadi kesalahan"));
-        renderForm({ username: "budisantoso" });
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        renderForm({ username: "bud" });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
         await waitFor(() => expect(store.get(errorAtom)?.message).toBe("Terjadi kesalahan"));
     });

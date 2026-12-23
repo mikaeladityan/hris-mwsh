@@ -138,6 +138,7 @@ export const IMPORT_ISSUE_MESSAGES: Readonly<Record<ImportIssueCode, string>> = 
     VALUE_UNMAPPED: "Nilai tidak dikenali dan dikosongkan",
     MANAGER_NOT_FOUND: "Atasan tidak ditemukan; dikosongkan",
     POSSIBLE_DUPLICATE_PERSON: "Nama dan tanggal lahir sama dengan karyawan yang ada",
+    USERNAME_NOT_GENERATED: "Nama kurang dari 3 huruf; username tidak dibuat dan perlu diatur manual",
 };
 
 /** "Kolom: pesan" for one issue. The text holds the column label and the fixed message, never the cell (AC54, AC55). */

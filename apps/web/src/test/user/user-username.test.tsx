@@ -15,7 +15,7 @@ vi.mock("@/features/user/user.service", () => ({ setUsername: mocks.setUsername 
 
 import { canSetUserUsername, UserUsernameDialog } from "@/features/user/components/dialogs/user-username-dialog";
 
-const USER = { id: "user-1", email: "budi@example.test", username: "budisantoso" };
+const USER = { id: "user-1", email: "budi@example.test", username: "bud" };
 
 let store = createStore();
 function renderDialog(onClose = vi.fn()) {
@@ -51,15 +51,15 @@ describe("canSetUserUsername (AC130 UI)", () => {
 describe("UserUsernameDialog (BR59)", () => {
     it("AC131 UI: shows the current username and the format helper", () => {
         renderDialog();
-        expect(field().value).toBe("budisantoso");
-        expect(screen.getByText("3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.")).toBeTruthy();
+        expect(field().value).toBe("bud");
+        expect(screen.getByText("Tepat 3 huruf kecil, a sampai z.")).toBeTruthy();
     });
 
     it("AC130 UI: Simpan sends the id and the new username once, closes, and sets the toast", async () => {
         const onClose = renderDialog();
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        await waitFor(() => expect(mocks.setUsername.mock.calls).toEqual([["user-1", { username: "budi01" }]]));
+        await waitFor(() => expect(mocks.setUsername.mock.calls).toEqual([["user-1", { username: "bux" }]]));
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
         expect(store.get(notificationAtom)?.message).toBe("Username disimpan");
     });
@@ -67,7 +67,7 @@ describe("UserUsernameDialog (BR59)", () => {
     it("AC130 UI: a 409 shows 'Username sudah dipakai.' on the field and keeps the dialog open", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(409, "Taken"));
         const onClose = renderDialog();
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         expect(await screen.findByText("Username sudah dipakai.")).toBeTruthy();
         expect(onClose).not.toHaveBeenCalled();
@@ -76,7 +76,7 @@ describe("UserUsernameDialog (BR59)", () => {
     it("AC130 UI: a 422 shows 'Username tidak valid.' on the field", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(422, "Invalid"));
         renderDialog();
-        fireEvent.change(field(), { target: { value: "mdl202612220001" } });
+        fireEvent.change(field(), { target: { value: "mdl" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         expect(await screen.findByText("Username tidak valid.")).toBeTruthy();
     });
@@ -84,7 +84,7 @@ describe("UserUsernameDialog (BR59)", () => {
     it("a 403 shows the API message in the error channel", async () => {
         mocks.setUsername.mockRejectedValue(new ApiClientError(403, "Tidak boleh"));
         renderDialog();
-        fireEvent.change(field(), { target: { value: "budi01" } });
+        fireEvent.change(field(), { target: { value: "bux" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(store.get(errorAtom)?.message).toBe("Tidak boleh"));
     });
@@ -93,7 +93,7 @@ describe("UserUsernameDialog (BR59)", () => {
         renderDialog();
         fireEvent.change(field(), { target: { value: "Budi" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        expect(await screen.findByText("Username 3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.")).toBeTruthy();
+        expect(await screen.findByText("Username tepat 3 huruf kecil, a sampai z.")).toBeTruthy();
         expect(mocks.setUsername).not.toHaveBeenCalled();
     });
 });

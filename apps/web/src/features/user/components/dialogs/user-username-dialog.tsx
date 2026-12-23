@@ -60,7 +60,7 @@ function UserUsernameBody({ user, onClose }: Omit<Props, "open">) {
                 <DialogDescription>{user.email ?? "Akun ini"}. Karyawan masuk dengan username baru mulai sekarang.</DialogDescription>
             </DialogHeader>
             <div className="space-y-2 py-4">
-                <InputForm control={control} name="username" label="Username" required maxLength={30} autoComplete="off" error={formState.errors.username} />
+                <InputForm control={control} name="username" label="Username" required maxLength={3} autoComplete="off" error={formState.errors.username} />
                 <p className="text-xs text-muted-foreground">{USERNAME_HELPER_TEXT}</p>
             </div>
             <DialogFooter>
