@@ -34,13 +34,14 @@ Cause: commit `40f88c54` (2026-12-21) imported act-as, auth, and activity-log do
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5; pointers fixed, dated records noted, no full rewrite)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (optional: the branch edits only `docs/modules/`, flow §2.0)
+- Main executor: claude:sonnet (chosen by the user at the Plan stop; Agent subagent of this session)
+- Code reviewer: codex CLI, model gpt-6.1-sol, effort high (optional for `docs/modules/`, chosen by the user)
 - Review cap: 2
 - Finish: stop before push
+- GitHub tracking: no
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
