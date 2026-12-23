@@ -52,6 +52,8 @@ const (
 	KindCalendarEntryImport = "calendar_entry_import"
 	// KindCalendarSourceCSVImport stores a previewed source CSV as the snapshot and reconciles the calendars (calendar BR51).
 	KindCalendarSourceCSVImport = "calendar_source_csv_import"
+	// KindScheduleAssignmentImport writes the valid rows of a previewed assignment CSV import (schedule BR43).
+	KindScheduleAssignmentImport = "schedule_assignment_import"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

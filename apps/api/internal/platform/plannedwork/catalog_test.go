@@ -45,6 +45,9 @@ func wantParameters() []wantParameter {
 		{plannedwork.KeyPatternDefaultBreak, settings.ValueObject, "", wide, `{"minutes":60,"paid":false}`},
 		{plannedwork.KeyWorkModeByArrangement, settings.ValueObject, "", wide, `{}`},
 		{plannedwork.KeyCycleMaxWeeks, settings.ValueInteger, "weeks", wide, `8`},
+		// BR45, N17: the limits of the assignment CSV import.
+		{plannedwork.KeyImportMaxRows, settings.ValueInteger, "rows", wide, `2000`},
+		{plannedwork.KeyImportMaxFileBytes, settings.ValueInteger, "bytes", wide, `1048576`},
 	}
 }
 
@@ -62,14 +65,14 @@ func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\
 // AC29, AC127, BR20, BR59, N5: the catalog holds ten keys of T8, the three keys of T57 (thirteen), and no
 // schedule.attendance.window (S1). The two import keys of T44 bring the total to the fifteen of AC127. Each key
 // has its type, unit, scope levels, and first value, is not sensitive, and belongs to the owner module "schedule".
-func TestRegisterCatalogHoldsTheThirteenScheduleKeysWithTheirDefaults(t *testing.T) {
+func TestRegisterCatalogHoldsTheFifteenScheduleKeysWithTheirDefaults(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
 	}
 	want := wantParameters()
-	if len(got) != len(want) || len(want) != 13 {
-		t.Fatalf("parameters = %d, want %d (thirteen keys)", len(got), len(want))
+	if len(got) != len(want) || len(want) != 15 {
+		t.Fatalf("parameters = %d, want %d (fifteen keys)", len(got), len(want))
 	}
 	if _, ok := got["schedule.attendance.window"]; ok {
 		t.Fatal("schedule.attendance.window must not be in the catalog (S1)")
@@ -151,6 +154,8 @@ func TestValueSchemasHoldTheLimitsOfTheSettingsDelta(t *testing.T) {
 		{plannedwork.KeyRestWeeklyDaysOff, []string{`0`, `7`}, []string{`-1`, `8`}},
 		{plannedwork.KeyRosterBulkMaxPeriods, []string{`1`, `52`}, []string{`0`, `53`}},
 		{plannedwork.KeyCycleMaxWeeks, []string{`1`, `52`}, []string{`0`, `53`}},
+		{plannedwork.KeyImportMaxRows, []string{`1`, `5000`}, []string{`0`, `5001`, `1.5`}},
+		{plannedwork.KeyImportMaxFileBytes, []string{`1024`, `5242880`}, []string{`1023`, `5242881`, `"1024"`}},
 		{plannedwork.KeyPatternDefaultBreak,
 			[]string{`{"minutes":0,"paid":true}`, `{"minutes":480,"paid":false}`},
 			[]string{`{"minutes":-1,"paid":true}`, `{"minutes":481,"paid":true}`, `{"minutes":60}`, `{"minutes":60,"paid":"no"}`}},
