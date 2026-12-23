@@ -1080,6 +1080,42 @@ func (q *Queries) InsertSyncChange(ctx context.Context, arg InsertSyncChangePara
 	return id, err
 }
 
+const listActiveCalendarsOfCompanies = `-- name: ListActiveCalendarsOfCompanies :many
+SELECT id, company_id, name, is_default FROM calendars WHERE active AND company_id = ANY($1::text[]) ORDER BY company_id ASC, id ASC
+`
+
+type ListActiveCalendarsOfCompaniesRow struct {
+	ID        string
+	CompanyID string
+	Name      string
+	IsDefault bool
+}
+
+func (q *Queries) ListActiveCalendarsOfCompanies(ctx context.Context, companyIds []string) ([]ListActiveCalendarsOfCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listActiveCalendarsOfCompanies, companyIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveCalendarsOfCompaniesRow{}
+	for rows.Next() {
+		var i ListActiveCalendarsOfCompaniesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.Name,
+			&i.IsDefault,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveListItemIDs = `-- name: ListActiveListItemIDs :many
 SELECT id FROM reference_list_items WHERE kind = $1 AND active AND id = ANY($2::text[]) ORDER BY id ASC
 `
@@ -1110,6 +1146,41 @@ func (q *Queries) ListActiveListItemIDs(ctx context.Context, arg ListActiveListI
 	return items, nil
 }
 
+const listActiveListItemsByCode = `-- name: ListActiveListItemsByCode :many
+SELECT code, id FROM reference_list_items WHERE kind = $1 AND active AND code = ANY($2::text[]) ORDER BY code ASC
+`
+
+type ListActiveListItemsByCodeParams struct {
+	Kind  string
+	Codes []string
+}
+
+type ListActiveListItemsByCodeRow struct {
+	Code string
+	ID   string
+}
+
+// The active items of one reference list kind that have one of the codes.
+func (q *Queries) ListActiveListItemsByCode(ctx context.Context, arg ListActiveListItemsByCodeParams) ([]ListActiveListItemsByCodeRow, error) {
+	rows, err := q.db.Query(ctx, listActiveListItemsByCode, arg.Kind, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveListItemsByCodeRow{}
+	for rows.Next() {
+		var i ListActiveListItemsByCodeRow
+		if err := rows.Scan(&i.Code, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveLocationZones = `-- name: ListActiveLocationZones :many
 SELECT DISTINCT time_zone FROM locations WHERE company_id = $1 AND active ORDER BY time_zone ASC
 `
@@ -1128,6 +1199,36 @@ func (q *Queries) ListActiveLocationZones(ctx context.Context, companyID string)
 			return nil, err
 		}
 		items = append(items, time_zone)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveLocationZonesOfCompanies = `-- name: ListActiveLocationZonesOfCompanies :many
+SELECT DISTINCT company_id, time_zone FROM locations WHERE active AND company_id = ANY($1::text[]) ORDER BY company_id ASC, time_zone ASC
+`
+
+type ListActiveLocationZonesOfCompaniesRow struct {
+	CompanyID string
+	TimeZone  string
+}
+
+// The time zones of the active locations of the companies (BR8), one row for each company and zone.
+func (q *Queries) ListActiveLocationZonesOfCompanies(ctx context.Context, companyIds []string) ([]ListActiveLocationZonesOfCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listActiveLocationZonesOfCompanies, companyIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveLocationZonesOfCompaniesRow{}
+	for rows.Next() {
+		var i ListActiveLocationZonesOfCompaniesRow
+		if err := rows.Scan(&i.CompanyID, &i.TimeZone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1632,6 +1733,39 @@ func (q *Queries) ListChangeWorklist(ctx context.Context, arg ListChangeWorklist
 	return items, nil
 }
 
+const listCompaniesByCode = `-- name: ListCompaniesByCode :many
+
+SELECT id, code FROM companies WHERE code = ANY($1::text[])
+`
+
+type ListCompaniesByCodeRow struct {
+	ID   string
+	Code string
+}
+
+// Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
+// The companies named by the file. The codes are upper case (companies_code_format_check); the caller sends them in
+// upper case. The access list is applied in the service (ADR 0035).
+func (q *Queries) ListCompaniesByCode(ctx context.Context, codes []string) ([]ListCompaniesByCodeRow, error) {
+	rows, err := q.db.Query(ctx, listCompaniesByCode, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompaniesByCodeRow{}
+	for rows.Next() {
+		var i ListCompaniesByCodeRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDayTypeIDsByCode = `-- name: ListDayTypeIDsByCode :many
 
 SELECT code, id FROM reference_list_items WHERE kind = 'day_type' AND active AND code = ANY($1::text[]) ORDER BY code ASC
@@ -1867,6 +2001,52 @@ func (q *Queries) ListLiveEntryScopes(ctx context.Context, arg ListLiveEntryScop
 	return items, nil
 }
 
+const listLiveEntryScopesOfCalendars = `-- name: ListLiveEntryScopesOfCalendars :many
+SELECT e.calendar_id, e.id AS entry_id, e.entry_date, s.scope_key
+FROM calendar_entries e
+JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+WHERE e.calendar_id = ANY($1::text[]) AND e.status = 'LIVE' AND e.entry_date = ANY($2::date[])
+ORDER BY e.calendar_id ASC, e.entry_date ASC, e.id ASC, s.scope_key ASC
+`
+
+type ListLiveEntryScopesOfCalendarsParams struct {
+	CalendarIds []string
+	Dates       []pgtype.Date
+}
+
+type ListLiveEntryScopesOfCalendarsRow struct {
+	CalendarID string
+	EntryID    string
+	EntryDate  pgtype.Date
+	ScopeKey   string
+}
+
+// One row per live scope of the live entries of the calendars on the dates (BR10, BR43). The service groups the rows.
+func (q *Queries) ListLiveEntryScopesOfCalendars(ctx context.Context, arg ListLiveEntryScopesOfCalendarsParams) ([]ListLiveEntryScopesOfCalendarsRow, error) {
+	rows, err := q.db.Query(ctx, listLiveEntryScopesOfCalendars, arg.CalendarIds, arg.Dates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveEntryScopesOfCalendarsRow{}
+	for rows.Next() {
+		var i ListLiveEntryScopesOfCalendarsRow
+		if err := rows.Scan(
+			&i.CalendarID,
+			&i.EntryID,
+			&i.EntryDate,
+			&i.ScopeKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLiveSourceEntries = `-- name: ListLiveSourceEntries :many
 SELECT id, entry_date, name, source_day_kind
 FROM calendar_entries
@@ -1903,6 +2083,84 @@ func (q *Queries) ListLiveSourceEntries(ctx context.Context, arg ListLiveSourceE
 			&i.EntryDate,
 			&i.Name,
 			&i.SourceDayKind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLocationsOfCompanies = `-- name: ListLocationsOfCompanies :many
+SELECT id, company_id, code FROM locations WHERE company_id = ANY($1::text[]) ORDER BY company_id ASC, id ASC
+`
+
+type ListLocationsOfCompaniesRow struct {
+	ID        string
+	CompanyID string
+	Code      string
+}
+
+func (q *Queries) ListLocationsOfCompanies(ctx context.Context, companyIds []string) ([]ListLocationsOfCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listLocationsOfCompanies, companyIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLocationsOfCompaniesRow{}
+	for rows.Next() {
+		var i ListLocationsOfCompaniesRow
+		if err := rows.Scan(&i.ID, &i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenAssignmentsOfCompanies = `-- name: ListOpenAssignmentsOfCompanies :many
+SELECT location_id, calendar_id, company_id, lower(period)::date AS start_date, upper(period)::date AS end_date
+FROM calendar_location_assignments
+WHERE company_id = ANY($1::text[]) AND (upper_inf(period) OR upper(period) > $2::date)
+ORDER BY location_id ASC, lower(period) ASC
+`
+
+type ListOpenAssignmentsOfCompaniesParams struct {
+	CompanyIds []string
+	FromDate   pgtype.Date
+}
+
+type ListOpenAssignmentsOfCompaniesRow struct {
+	LocationID string
+	CalendarID string
+	CompanyID  string
+	StartDate  pgtype.Date
+	EndDate    pgtype.Date
+}
+
+// The assignments that still apply on or after `from_date`: the period is unbounded or ends after it. The service
+// picks the one that covers the date of a row (BR12) and counts the locations that a calendar serves.
+func (q *Queries) ListOpenAssignmentsOfCompanies(ctx context.Context, arg ListOpenAssignmentsOfCompaniesParams) ([]ListOpenAssignmentsOfCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listOpenAssignmentsOfCompanies, arg.CompanyIds, arg.FromDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenAssignmentsOfCompaniesRow{}
+	for rows.Next() {
+		var i ListOpenAssignmentsOfCompaniesRow
+		if err := rows.Scan(
+			&i.LocationID,
+			&i.CalendarID,
+			&i.CompanyID,
+			&i.StartDate,
+			&i.EndDate,
 		); err != nil {
 			return nil, err
 		}
