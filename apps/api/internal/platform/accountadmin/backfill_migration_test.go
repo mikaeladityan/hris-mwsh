@@ -319,7 +319,7 @@ func TestTheRegisteredVersionsEqualTheMigrationFiles(t *testing.T) {
 			t.Fatalf("version %d (%s) is not registered", version, kind)
 		}
 	}
-	if registered[14] != "go" {
-		t.Fatalf("version 14 type = %q, want go", registered[14])
+	if registered[36] != "go" {
+		t.Fatalf("version 36 type = %q, want go", registered[36])
 	}
 }
