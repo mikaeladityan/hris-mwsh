@@ -173,6 +173,59 @@ func TestAcknowledgeCreatesTheRowAndTheEmployeeBecomesCompliant_PAC37_PAC30_PAC4
 	}
 }
 
+// setGraceDays gives the parameter `privacy_notice.ack_grace_days` one global version of D days in this test database.
+func setGraceDays(t testing.TB, e *env, days int) {
+	t.Helper()
+	key := "privacy_notice.ack_grace_days"
+	mustExec(t, e.pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, sensitive, scope_levels, updated_at)
+		VALUES ($1, 'privacy-notice', $1, 'integer', '{"type":"integer"}'::jsonb, false, '{global}'::settings_scope_level[], now())
+		ON CONFLICT (key) DO NOTHING`, key)
+	mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, key)
+	mustExec(t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, 'global', to_jsonb($2::int), '2026-01-01', now())`, key, days)
+	// A direct insert does not raise the counter that the settings reader cache follows.
+	mustExec(t, e.pool, `UPDATE settings_revision SET revision = revision + 1 WHERE id = 1`)
+	t.Cleanup(func() {
+		mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, key)
+		mustExec(t, e.pool, `DELETE FROM settings_parameters WHERE key = $1`, key)
+		mustExec(t, e.pool, `UPDATE settings_revision SET revision = revision + 1 WHERE id = 1`)
+	})
+}
+
+// P-AC16, P-AC38 (screen part): inside the grace the page names the first date with compliant false, the published
+// business date plus D. With D = 0, after the acknowledgement, and for an account with no employee the field is null.
+func TestPageNamesTheGraceEndOnlyInsideTheGrace_PAC16_PAC38_PAC39(t *testing.T) {
+	e := newEnv(t)
+	fx := newNoticeFx(e)
+	v2 := fx.publish(2, true, 20)
+	v4 := fx.publish(4, true, 1)
+	e.account("emp")
+	fx.employee("emp")
+	token := e.token("emp")
+	mustExec(t, e.pool, `INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
+		SELECT e.id, $1, $2, 'emp' FROM employees e WHERE e.account_id = 'emp'`, v2, hashOfNo(2))
+	wantEnd := scanOne[string](t, e.pool, `SELECT to_char((published_at AT TIME ZONE 'Asia/Jakarta')::date + 7, 'YYYY-MM-DD')
+		FROM privacy_notice_versions WHERE id = $1`, v4)
+
+	setGraceDays(t, e, 0)
+	page := objectOf(t, e.as(token, http.MethodGet, noticePath, nil))
+	if v, ok := page["grace_ends_on"]; !ok || v != nil || page["compliant"] != false {
+		t.Fatalf("D = 0: page = %v, want grace_ends_on null and not compliant", page)
+	}
+
+	setGraceDays(t, e, 7)
+	page = objectOf(t, e.as(token, http.MethodGet, noticePath, nil))
+	if page["compliant"] != true || page["grace_ends_on"] != wantEnd {
+		t.Fatalf("D = 7: page = %v, want compliant with grace_ends_on %s", page, wantEnd)
+	}
+
+	wantStatus(t, e.as(token, http.MethodPost, ackPath, ackBody(v4, 4)), http.StatusCreated)
+	page = objectOf(t, e.as(token, http.MethodGet, noticePath, nil))
+	if v, ok := page["grace_ends_on"]; !ok || v != nil {
+		t.Fatalf("acknowledged: page = %v, want grace_ends_on null", page)
+	}
+}
+
 // P-AC23: the same request again answers 200 with the same row; the row count stays 1 and no second log line.
 func TestAcknowledgeAgainReturnsTheSameRow_PAC23(t *testing.T) {
 	e := newEnv(t)

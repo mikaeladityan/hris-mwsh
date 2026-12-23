@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -48,9 +49,30 @@ const (
 	defaultBodyLimit = 1 << 20
 )
 
+// masterDataImportUploadPaths are the Data Master import preview routes. Each entry is an exact literal path:
+// DefaultBodyLimit does not match a pattern such as {list} (master-data-import N5, S06, S19).
+var masterDataImportUploadPaths = []string{
+	// The seven settings lists.
+	"/api/app/settings/master-data/import/companies/preview",
+	"/api/app/settings/master-data/import/locations/preview",
+	"/api/app/settings/master-data/import/location-types/preview",
+	"/api/app/settings/master-data/import/employee-types/preview",
+	"/api/app/settings/master-data/import/work-arrangements/preview",
+	"/api/app/settings/master-data/import/assignment-types/preview",
+	"/api/app/settings/master-data/import/status-change-reasons/preview",
+	// Contract types, divisions, positions.
+	"/api/app/organization/contract-types/import/preview",
+	"/api/app/rbac/divisions/import/preview",
+	"/api/app/rbac/positions/import/preview",
+}
+
 // uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go, calendar/routes.go,
-// employee/import_routes.go).
-var uploadPaths = append([]string{"/api/app/me/photo", "/api/app/me/signature", "/api/app/employee/import/batches"}, calendar.UploadPaths()...)
+// the Data Master import previews, and employee/import_routes.go).
+var uploadPaths = slices.Concat(
+	[]string{"/api/app/me/photo", "/api/app/me/signature", "/api/app/employee/import/batches"},
+	calendar.UploadPaths(),
+	masterDataImportUploadPaths,
+)
 
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.

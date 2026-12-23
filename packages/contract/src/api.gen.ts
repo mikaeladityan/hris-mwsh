@@ -975,6 +975,166 @@ export interface paths {
         patch: operations["rbacUpdatePosition"];
         trace?: never;
     };
+    "/api/app/rbac/divisions/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of divisions
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `parent_path`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of divisions (ADR 0035): the import never allows what the manual form refuses.
+         */
+        get: operations["rbacImportDivisionTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of divisions
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no division. It stores the valid rows as a run in `import_runs` for 30 minutes. The parent is a `parent_path` of names (BR9). An existing division is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["rbacImportDivisionPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed divisions
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, parents before children. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.
+         */
+        post: operations["rbacImportDivisionExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a division import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+         */
+        get: operations["rbacImportDivisionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of positions
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `is_cross_division`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of positions (ADR 0035).
+         */
+        get: operations["rbacImportPositionTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of positions
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no position. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case. An existing position is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["rbacImportPositionPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed positions
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, after the existing positions in rank order. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.
+         */
+        post: operations["rbacImportPositionExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a position import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+         */
+        get: operations["rbacImportPositionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/rbac/roles": {
         parameters: {
             query?: never;
@@ -1622,6 +1782,86 @@ export interface paths {
         patch: operations["settingsUpdateReferenceItem"];
         trace?: never;
     };
+    "/api/app/settings/master-data/import/{list}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of a Data Master list
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header row of the list, and one `#CONTOH` note row. It writes no activity line. For `companies` the service also needs `company:access:all` and answers 403 without it (BR27). An unknown `{list}` answers 404.
+         */
+        get: operations["settingsImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of a Data Master list
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no master data row. It stores the valid rows as a run in `import_runs` for 30 minutes (BR50). The issues hold the first 200 rows with the exact total; an existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID` for a bad file or header. 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT` over the limits (BR43). For `companies` the service also needs `company:access:all` and answers 403 without it. The columns of each list are in `docs/modules/settings/api.md` → Import columns.
+         */
+        post: operations["settingsImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of a reviewed file
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction (BR52, BR55). Only the valid rows are written (BR51). Replies in check order (BR59): 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed` (a second execute); 400 `IMPORT_PREVIEW_EXPIRED` when the preview is older than 30 minutes; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. For `companies` the service also needs `company:access:all` and answers 403 without it.
+         */
+        post: operations["settingsImportExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of an import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404 (BR54). A finished run stays readable for 7 days. For `companies` the service also needs `company:access:all` and answers 403 without it.
+         */
+        get: operations["settingsImportStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/settings/scope-targets": {
         parameters: {
             query?: never;
@@ -2244,6 +2484,86 @@ export interface paths {
          * @description A category change of a type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`. A duplicate name answers 409.
          */
         patch: operations["organizationUpdateContractType"];
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of contract types
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `category`, `default_months`, and one `#CONTOH` note row. It writes no activity line.
+         */
+        get: operations["organizationImportContractTypeTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of contract types
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no contract type. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case (BR27). An existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["organizationImportContractTypePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed contract types
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails.
+         */
+        post: operations["organizationImportContractTypeExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a contract type import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days.
+         */
+        get: operations["organizationImportContractTypeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/organization/lookups/divisions": {
@@ -4169,6 +4489,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        PrivacyNoticeDate: string;
         /** @description The SHA-256 of the title and the body, 64 lower-case hexadecimal characters. */
         PrivacyNoticeContentHash: string;
         PrivacyNoticeCurrentVersion: {
@@ -4185,6 +4510,8 @@ export interface components {
             applicable: boolean;
             required: boolean;
             compliant: boolean;
+            /** @description The first business date with `compliant` false: the published date of the required version plus the grace days (BR11). It is set only while the grace makes the employee compliant (required, no acknowledgement of the required version, an older acknowledgement, and the business date inside the grace). It is null in every other case, so a grace of 0 days never has a date. */
+            grace_ends_on: components["schemas"]["PrivacyNoticeDate"] | null;
             required_version_id: components["schemas"]["Guid"] | null;
             version: components["schemas"]["PrivacyNoticeCurrentVersion"] | null;
             /** Format: date-time */
@@ -4387,6 +4714,38 @@ export interface components {
         RequestPositionUpdate: {
             name?: components["schemas"]["EntityName"];
             is_cross_division?: boolean;
+        };
+        RequestRbacImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file. Divisions have `name`, `parent_path`. Positions have `name`, `is_cross_division`.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseRbacImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                skip: number;
+            };
+        };
+        RequestRbacImportExecute: {
+            import_id: components["schemas"]["Guid"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected. */
+        ResponseRbacImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseRbacImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseRbacImportRunResult"] | null;
         };
         ResponseRole: {
             id: components["schemas"]["Guid"];
@@ -4867,6 +5226,52 @@ export interface components {
             name?: string;
             sort_order?: number;
             active?: boolean;
+        };
+        /**
+         * @description The Data Master list of an import. The values are the `MASTER_DATA_LISTS` of the web app.
+         * @enum {string}
+         */
+        SettingsImportList: "companies" | "locations" | "location-types" | "employee-types" | "work-arrangements" | "assignment-types" | "status-change-reasons";
+        RequestSettingsImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file. The size and row limits are in `docs/modules/settings/api.md` → Import.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseSettingsImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                /** @description Valid rows that mode `update` would change. Mode `skip` changes none. */
+                update: number;
+                skip: number;
+            };
+        };
+        /**
+         * @description `skip` leaves an existing record as it is. `update` changes the update columns of an existing record when the cell is not empty (BR45, BR46).
+         * @enum {string}
+         */
+        SettingsImportMode: "skip" | "update";
+        RequestSettingsImportExecute: {
+            import_id: components["schemas"]["Guid"];
+            /** @default skip */
+            mode: components["schemas"]["SettingsImportMode"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected (BR51). */
+        ResponseSettingsImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseSettingsImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseSettingsImportRunResult"] | null;
         };
         ResponseSettingsScopeTarget: {
             id: components["schemas"]["Guid"];
@@ -5387,6 +5792,47 @@ export interface components {
             category?: components["schemas"]["ContractCategory"];
             default_months?: number | null;
             active?: boolean;
+        };
+        RequestOrganizationImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file with the columns `name`, `category`, `default_months`.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseOrganizationImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                /** @description Valid rows that mode `update` would change. Mode `skip` changes none. */
+                update: number;
+                skip: number;
+            };
+        };
+        /**
+         * @description `skip` leaves an existing contract type as it is. `update` changes `default_months`, and `category` of an unused type, when the cell is not empty (BR29).
+         * @enum {string}
+         */
+        OrganizationImportMode: "skip" | "update";
+        RequestOrganizationImportExecute: {
+            import_id: components["schemas"]["Guid"];
+            /** @default skip */
+            mode: components["schemas"]["OrganizationImportMode"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected. */
+        ResponseOrganizationImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseOrganizationImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseOrganizationImportRunResult"] | null;
         };
         /** @description Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data. */
         ResponseOrganizationLookupItem: {
@@ -9079,6 +9525,270 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    rbacImportDivisionTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestRbacImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRbacImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestRbacImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRbacImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     rbacListRoles: {
         parameters: {
             query?: {
@@ -10637,6 +11347,148 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    settingsImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestSettingsImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     settingsListScopeTargets: {
         parameters: {
             query: {
@@ -11901,6 +12753,138 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypeTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestOrganizationImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypeExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOrganizationImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

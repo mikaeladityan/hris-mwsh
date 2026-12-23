@@ -8,6 +8,10 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock("@/features/schedule/use.schedule", () => ({ useMySchedule: () => state.result }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+// The card slot holds the announcement card (BR29). It has its own tests; here it reads no pending row.
+vi.mock("@/features/me/announcement/use.announcement", () => ({
+    useRequiredAnnouncements: () => ({ data: { items: [], next_cursor: null }, isLoading: false, isError: false }),
+}));
 
 import { MySchedulePage } from "@/features/schedule/components/my-schedule-page";
 import { dayOf, emptyDayOf } from "./my-schedule.fixtures";
@@ -121,6 +125,9 @@ describe("AC60: the page is a read-only own-row list", () => {
         state.result = { ...state.result, data: week };
         render(<MySchedulePage />);
         expect(screen.queryAllByRole("button")).toHaveLength(0);
-        expect(screen.queryByTestId("employee-card-slot")).toBeNull();
+        // The announcement card is mounted and has no pending row, so the slot holds no content and takes no space:
+        // either it is absent, or it is an empty section that the class `empty:hidden` hides.
+        const slot = screen.queryByTestId("employee-card-slot");
+        expect(slot === null || (slot.childElementCount === 0 && slot.className.includes("empty:hidden"))).toBe(true);
     });
 });

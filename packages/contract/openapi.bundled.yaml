@@ -3076,6 +3076,358 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/divisions/import/template:
+    get:
+      operationId: rbacImportDivisionTemplate
+      tags:
+        - rbac
+      summary: Download the CSV template of divisions
+      description: 'The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `parent_path`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of divisions (ADR 0035): the import never allows what the manual form refuses.'
+      x-permission: system:division:manage
+      x-permission-also: company:access:all
+      responses:
+        '200':
+          description: The template file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: '`attachment` with the file name.'
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/divisions/import/preview:
+    post:
+      operationId: rbacImportDivisionPreview
+      tags:
+        - rbac
+      summary: Review a CSV file of divisions
+      description: Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no division. It stores the valid rows as a run in `import_runs` for 30 minutes. The parent is a `parent_path` of names (BR9). An existing division is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+      x-permission: system:division:manage
+      x-permission-also: company:access:all
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestRbacImportPreview'
+      responses:
+        '201':
+          description: The review of the file.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/divisions/import/execute:
+    post:
+      operationId: rbacImportDivisionExecute
+      tags:
+        - rbac
+      summary: Run the import of reviewed divisions
+      description: 'Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, parents before children. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.'
+      x-permission: system:division:manage
+      x-permission-also: company:access:all
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRbacImportExecute'
+      responses:
+        '202':
+          description: The run is queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/divisions/import/status/{import_id}:
+    get:
+      operationId: rbacImportDivisionStatus
+      tags:
+        - rbac
+      summary: Read the progress and the result of a division import
+      description: Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+      x-permission: system:division:manage
+      x-permission-also: company:access:all
+      parameters:
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The state of the run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacImportStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/positions/import/template:
+    get:
+      operationId: rbacImportPositionTemplate
+      tags:
+        - rbac
+      summary: Download the CSV template of positions
+      description: 'The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `is_cross_division`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of positions (ADR 0035).'
+      x-permission: system:position:manage
+      x-permission-also: company:access:all
+      responses:
+        '200':
+          description: The template file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: '`attachment` with the file name.'
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/positions/import/preview:
+    post:
+      operationId: rbacImportPositionPreview
+      tags:
+        - rbac
+      summary: Review a CSV file of positions
+      description: Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no position. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case. An existing position is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+      x-permission: system:position:manage
+      x-permission-also: company:access:all
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestRbacImportPreview'
+      responses:
+        '201':
+          description: The review of the file.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/positions/import/execute:
+    post:
+      operationId: rbacImportPositionExecute
+      tags:
+        - rbac
+      summary: Run the import of reviewed positions
+      description: 'Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, after the existing positions in rank order. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.'
+      x-permission: system:position:manage
+      x-permission-also: company:access:all
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRbacImportExecute'
+      responses:
+        '202':
+          description: The run is queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/positions/import/status/{import_id}:
+    get:
+      operationId: rbacImportPositionStatus
+      tags:
+        - rbac
+      summary: Read the progress and the result of a position import
+      description: Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+      x-permission: system:position:manage
+      x-permission-also: company:access:all
+      parameters:
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The state of the run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacImportStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/rbac/roles:
     get:
       operationId: rbacListRoles
@@ -5414,6 +5766,207 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/master-data/import/{list}/template:
+    get:
+      operationId: settingsImportTemplate
+      tags:
+        - settings
+      summary: Download the CSV template of a Data Master list
+      description: 'The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header row of the list, and one `#CONTOH` note row. It writes no activity line. For `companies` the service also needs `company:access:all` and answers 403 without it (BR27). An unknown `{list}` answers 404.'
+      x-permission: master-data:manage
+      parameters:
+        - name: list
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsImportList'
+      responses:
+        '200':
+          description: The template file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: '`attachment` with the file name.'
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/master-data/import/{list}/preview:
+    post:
+      operationId: settingsImportPreview
+      tags:
+        - settings
+      summary: Review a CSV file of a Data Master list
+      description: Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no master data row. It stores the valid rows as a run in `import_runs` for 30 minutes (BR50). The issues hold the first 200 rows with the exact total; an existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID` for a bad file or header. 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT` over the limits (BR43). For `companies` the service also needs `company:access:all` and answers 403 without it. The columns of each list are in `docs/modules/settings/api.md` → Import columns.
+      x-permission: master-data:manage
+      parameters:
+        - name: list
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsImportList'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsImportPreview'
+      responses:
+        '201':
+          description: The review of the file.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/master-data/import/{list}/execute:
+    post:
+      operationId: settingsImportExecute
+      tags:
+        - settings
+      summary: Run the import of a reviewed file
+      description: 'Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction (BR52, BR55). Only the valid rows are written (BR51). Replies in check order (BR59): 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed` (a second execute); 400 `IMPORT_PREVIEW_EXPIRED` when the preview is older than 30 minutes; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. For `companies` the service also needs `company:access:all` and answers 403 without it.'
+      x-permission: master-data:manage
+      parameters:
+        - name: list
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsImportList'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsImportExecute'
+      responses:
+        '202':
+          description: The run is queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/master-data/import/{list}/status/{import_id}:
+    get:
+      operationId: settingsImportStatus
+      tags:
+        - settings
+      summary: Read the progress and the result of an import
+      description: Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404 (BR54). A finished run stays readable for 7 days. For `companies` the service also needs `company:access:all` and answers 403 without it.
+      x-permission: master-data:manage
+      parameters:
+        - name: list
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsImportList'
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The state of the run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsImportStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/settings/scope-targets:
     get:
       operationId: settingsListScopeTargets
@@ -7266,6 +7819,178 @@ paths:
           $ref: '#/components/responses/Conflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types/import/template:
+    get:
+      operationId: organizationImportContractTypeTemplate
+      tags:
+        - organization
+      summary: Download the CSV template of contract types
+      description: 'The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `category`, `default_months`, and one `#CONTOH` note row. It writes no activity line.'
+      x-permission: master-data:manage
+      responses:
+        '200':
+          description: The template file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: '`attachment` with the file name.'
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types/import/preview:
+    post:
+      operationId: organizationImportContractTypePreview
+      tags:
+        - organization
+      summary: Review a CSV file of contract types
+      description: Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no contract type. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case (BR27). An existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestOrganizationImportPreview'
+      responses:
+        '201':
+          description: The review of the file.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOrganizationImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types/import/execute:
+    post:
+      operationId: organizationImportContractTypeExecute
+      tags:
+        - organization
+      summary: Run the import of reviewed contract types
+      description: 'Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails.'
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestOrganizationImportExecute'
+      responses:
+        '202':
+          description: The run is queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types/import/status/{import_id}:
+    get:
+      operationId: organizationImportContractTypeStatus
+      tags:
+        - organization
+      summary: Read the progress and the result of a contract type import
+      description: Only the account that uploaded the file reads the run; any other account, an unknown id, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days.
+      x-permission: master-data:manage
+      parameters:
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The state of the run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOrganizationImportStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -12868,6 +13593,10 @@ components:
         created_at:
           type: string
           format: date-time
+    PrivacyNoticeDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
     PrivacyNoticeContentHash:
       type: string
       pattern: ^[0-9a-f]{64}$
@@ -12903,6 +13632,7 @@ components:
         - applicable
         - required
         - compliant
+        - grace_ends_on
         - required_version_id
         - version
         - acknowledged_at
@@ -12913,6 +13643,11 @@ components:
           type: boolean
         compliant:
           type: boolean
+        grace_ends_on:
+          description: 'The first business date with `compliant` false: the published date of the required version plus the grace days (BR11). It is set only while the grace makes the employee compliant (required, no acknowledgement of the required version, an older acknowledgement, and the business date inside the grace). It is null in every other case, so a grace of 0 days never has a date.'
+          oneOf:
+            - $ref: '#/components/schemas/PrivacyNoticeDate'
+            - type: 'null'
         required_version_id:
           oneOf:
             - $ref: '#/components/schemas/Guid'
@@ -13458,6 +14193,86 @@ components:
           $ref: '#/components/schemas/EntityName'
         is_cross_division:
           type: boolean
+    RequestRbacImportPreview:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: One CSV file. Divisions have `name`, `parent_path`. Positions have `name`, `is_cross_division`.
+    ResponseRbacImportPreview:
+      description: The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows.
+      allOf:
+        - $ref: '#/components/schemas/ImportPreview'
+        - type: object
+          required:
+            - actions
+          properties:
+            actions:
+              type: object
+              required:
+                - create
+                - skip
+              properties:
+                create:
+                  type: integer
+                  minimum: 0
+                skip:
+                  type: integer
+                  minimum: 0
+    RequestRbacImportExecute:
+      type: object
+      required:
+        - import_id
+      additionalProperties: false
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+    ResponseRbacImportRunResult:
+      description: The shared result (`ImportRunResult`) with the count of rows that the review rejected.
+      allOf:
+        - $ref: '#/components/schemas/ImportRunResult'
+        - type: object
+          required:
+            - rejected
+          properties:
+            rejected:
+              type: integer
+              minimum: 0
+              description: The `error_rows` of the review. These rows were never written.
+    ResponseRbacImportStatus:
+      type: object
+      required:
+        - import_id
+        - state
+        - progress
+        - total_rows
+        - failed_code
+        - result
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total_rows:
+          type: integer
+          minimum: 0
+        failed_code:
+          type:
+            - string
+            - 'null'
+          description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ResponseRbacImportRunResult'
+            - type: 'null'
+          description: The result of a finished run. It is null while the run is queued or active.
     ResponseRole:
       type: object
       required:
@@ -14895,6 +15710,111 @@ components:
           maximum: 9999
         active:
           type: boolean
+    SettingsImportList:
+      type: string
+      description: The Data Master list of an import. The values are the `MASTER_DATA_LISTS` of the web app.
+      enum:
+        - companies
+        - locations
+        - location-types
+        - employee-types
+        - work-arrangements
+        - assignment-types
+        - status-change-reasons
+    RequestSettingsImportPreview:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: One CSV file. The size and row limits are in `docs/modules/settings/api.md` → Import.
+    ResponseSettingsImportPreview:
+      description: The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows.
+      allOf:
+        - $ref: '#/components/schemas/ImportPreview'
+        - type: object
+          required:
+            - actions
+          properties:
+            actions:
+              type: object
+              required:
+                - create
+                - update
+                - skip
+              properties:
+                create:
+                  type: integer
+                  minimum: 0
+                update:
+                  type: integer
+                  minimum: 0
+                  description: Valid rows that mode `update` would change. Mode `skip` changes none.
+                skip:
+                  type: integer
+                  minimum: 0
+    SettingsImportMode:
+      type: string
+      description: '`skip` leaves an existing record as it is. `update` changes the update columns of an existing record when the cell is not empty (BR45, BR46).'
+      enum:
+        - skip
+        - update
+    RequestSettingsImportExecute:
+      type: object
+      required:
+        - import_id
+      additionalProperties: false
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        mode:
+          $ref: '#/components/schemas/SettingsImportMode'
+          default: skip
+    ResponseSettingsImportRunResult:
+      description: The shared result (`ImportRunResult`) with the count of rows that the review rejected (BR51).
+      allOf:
+        - $ref: '#/components/schemas/ImportRunResult'
+        - type: object
+          required:
+            - rejected
+          properties:
+            rejected:
+              type: integer
+              minimum: 0
+              description: The `error_rows` of the review. These rows were never written.
+    ResponseSettingsImportStatus:
+      type: object
+      required:
+        - import_id
+        - state
+        - progress
+        - total_rows
+        - failed_code
+        - result
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total_rows:
+          type: integer
+          minimum: 0
+        failed_code:
+          type:
+            - string
+            - 'null'
+          description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ResponseSettingsImportRunResult'
+            - type: 'null'
+          description: The result of a finished run. It is null while the run is queued or active.
     ResponseSettingsScopeTarget:
       type: object
       required:
@@ -16472,6 +17392,100 @@ components:
           maximum: 1200
         active:
           type: boolean
+    RequestOrganizationImportPreview:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+          description: One CSV file with the columns `name`, `category`, `default_months`.
+    ResponseOrganizationImportPreview:
+      description: The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows.
+      allOf:
+        - $ref: '#/components/schemas/ImportPreview'
+        - type: object
+          required:
+            - actions
+          properties:
+            actions:
+              type: object
+              required:
+                - create
+                - update
+                - skip
+              properties:
+                create:
+                  type: integer
+                  minimum: 0
+                update:
+                  type: integer
+                  minimum: 0
+                  description: Valid rows that mode `update` would change. Mode `skip` changes none.
+                skip:
+                  type: integer
+                  minimum: 0
+    OrganizationImportMode:
+      type: string
+      description: '`skip` leaves an existing contract type as it is. `update` changes `default_months`, and `category` of an unused type, when the cell is not empty (BR29).'
+      enum:
+        - skip
+        - update
+    RequestOrganizationImportExecute:
+      type: object
+      required:
+        - import_id
+      additionalProperties: false
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        mode:
+          $ref: '#/components/schemas/OrganizationImportMode'
+          default: skip
+    ResponseOrganizationImportRunResult:
+      description: The shared result (`ImportRunResult`) with the count of rows that the review rejected.
+      allOf:
+        - $ref: '#/components/schemas/ImportRunResult'
+        - type: object
+          required:
+            - rejected
+          properties:
+            rejected:
+              type: integer
+              minimum: 0
+              description: The `error_rows` of the review. These rows were never written.
+    ResponseOrganizationImportStatus:
+      type: object
+      required:
+        - import_id
+        - state
+        - progress
+        - total_rows
+        - failed_code
+        - result
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total_rows:
+          type: integer
+          minimum: 0
+        failed_code:
+          type:
+            - string
+            - 'null'
+          description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ResponseOrganizationImportRunResult'
+            - type: 'null'
+          description: The result of a finished run. It is null while the run is queued or active.
     ResponseOrganizationLookupItem:
       type: object
       description: Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data.

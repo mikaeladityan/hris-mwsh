@@ -388,6 +388,35 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// SavePartialTx keeps the counters of the chunks done in the chunk transaction. A retry reads them with Get and goes
+// on from them. Fail clears them, so a failed run has an empty result; a non-active run keeps what it has.
+func TestSavePartialTxKeepsCountersForARetryAndFailClearsThem(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	run := activeRun(t, s, 2, 2)
+
+	if err := s.SavePartialTx(ctx, pool, run.ID, json.RawMessage(`{"created":5}`)); err != nil {
+		t.Fatalf("SavePartialTx: %v", err)
+	}
+	got, err := s.Get(ctx, pool, scopeA, run.ID)
+	if err != nil || string(got.Result) != `{"created": 5}` {
+		t.Fatalf("result = %s (%v), want the partial counters", got.Result, err)
+	}
+
+	if err := s.Fail(ctx, run.ID, importrun.FailedInternal); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Get(ctx, pool, scopeA, run.ID)
+	if err != nil || len(got.Result) != 0 {
+		t.Fatalf("result after Fail = %s (%v), want empty", got.Result, err)
+	}
+	if err := s.SavePartialTx(ctx, pool, run.ID, json.RawMessage(`{"created":9}`)); !errors.Is(err, importrun.ErrNotActive) {
+		t.Fatalf("SavePartialTx on a failed run = %v, want ErrNotActive", err)
+	}
+}
+
 func TestFail(t *testing.T) {
 	seedOwners(t)
 	s, _ := newStore(t)

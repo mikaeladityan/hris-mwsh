@@ -391,6 +391,140 @@
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
+/api/app/organization/contract-types/import/template:
+  get:
+    operationId: organizationImportContractTypeTemplate
+    tags: [organization]
+    summary: Download the CSV template of contract types
+    description: >-
+      The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `category`, `default_months`, and
+      one `#CONTOH` note row. It writes no activity line.
+    x-permission: "master-data:manage"
+    responses:
+      "200":
+        description: The template file.
+        headers:
+          Content-Disposition: { schema: { type: string }, description: "`attachment` with the file name." }
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contract-types/import/preview:
+  post:
+    operationId: organizationImportContractTypePreview
+    tags: [organization]
+    summary: Review a CSV file of contract types
+    description: >-
+      Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no
+      contract type. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without
+      regard to case (BR27). An existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400
+      `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/organization.yaml#/RequestOrganizationImportPreview" }
+    responses:
+      "201":
+        description: The review of the file.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseOrganizationImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contract-types/import/execute:
+  post:
+    operationId: organizationImportContractTypeExecute
+    tags: [organization]
+    summary: Run the import of reviewed contract types
+    description: >-
+      Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one
+      transaction. Only the valid rows are written. Replies in check order: 404 for an unknown, foreign, or
+      other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with
+      no valid row; 500 with the run still `previewed` when the enqueue fails.
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestOrganizationImportExecute" }
+    responses:
+      "202":
+        description: The run is queued.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contract-types/import/status/{import_id}:
+  get:
+    operationId: organizationImportContractTypeStatus
+    tags: [organization]
+    summary: Read the progress and the result of a contract type import
+    description: >-
+      Only the account that uploaded the file reads the run; any other account, an unknown id, and a run that is
+      still `previewed` answer 404. A finished run stays readable for 7 days.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The state of the run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseOrganizationImportStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
 /api/app/organization/lookups/divisions:
   get:
     operationId: organizationLookupDivisions

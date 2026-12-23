@@ -114,6 +114,15 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PATCH "+basePath+"/reference-lists/{kind}/items/{id}", h.updateReferenceItem, masterData)
 	route("DELETE "+basePath+"/reference-lists/{kind}/items/{id}", h.deleteReferenceItem, masterData)
 
+	// Data Master import (BR41 to BR59). The same key as the manual write of the lists (BR53); the companies lists
+	// also need `company:access:all`, which the service checks. Only the preview takes a file, so only it raises the
+	// body cap. A static `import` segment beside the `{kind}` and `{id}` paths clashes with none of them.
+	importBody := middleware.BodyLimit(importBodyLimit, "Ukuran berkas impor melebihi batas")
+	route("GET "+basePath+"/master-data/import/{list}/template", h.importTemplate, masterData)
+	route("POST "+basePath+"/master-data/import/{list}/preview", h.importPreview, masterData, importBody)
+	route("POST "+basePath+"/master-data/import/{list}/execute", h.importExecute, masterData)
+	route("GET "+basePath+"/master-data/import/{list}/status/{import_id}", h.importStatus, masterData)
+
 	// Lookups (ADR 0036 decision 8, BR32): the one named exception to S01 and BSEC001. These routes need
 	// an active session and no permission key. Each is registered directly, so no helper can hide the
 	// missing RequirePerm: the chain is authenticate, requireActive, then the request validator.

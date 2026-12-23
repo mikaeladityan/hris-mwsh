@@ -122,6 +122,9 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 	if err := river.AddWorkerSafely(workers, NewExpireChangesWorker(d)); err != nil {
 		return nil, fmt.Errorf("settings: register expiry worker: %w", err)
 	}
+	if err := river.AddWorkerSafely(workers, NewImportWorker(d)); err != nil {
+		return nil, fmt.Errorf("settings: register import worker: %w", err)
+	}
 	job := river.NewPeriodicJob(
 		ExpireSchedule(),
 		func() (river.JobArgs, *river.InsertOpts) { return ExpireChangesArgs{}, nil },

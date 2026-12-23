@@ -2,6 +2,7 @@ import { AlertTriangle, CalendarX } from "lucide-react";
 import { EmployeeCardSlot } from "@/components/employee-shell/card-slot";
 import { InstallCard } from "@/components/employee-shell/install-card";
 import { usePageTitle } from "@/components/providers/page-title";
+import { RequiredCard } from "@/features/me/announcement/components/required-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -103,7 +104,9 @@ export function MySchedulePage() {
     return (
         <div className="flex flex-col gap-3">
             <InstallCard />
-            <EmployeeCardSlot />
+            <EmployeeCardSlot>
+                <RequiredCard />
+            </EmployeeCardSlot>
             <ul className="flex flex-col gap-3">
                 {data.days.map((day, index) => (
                     <DayCard key={day.planned.work_date} day={day} isToday={index === 0} />
