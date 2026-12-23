@@ -43,6 +43,26 @@ func (t *TestService) History(ctx context.Context, account, month string) (contr
 	return t.s.history(ctx, user, month)
 }
 
+// RebuildStatus runs the status job once and returns what it did.
+func (t *TestService) RebuildStatus(ctx context.Context) (RebuildResult, error) {
+	return t.s.rebuildStatus(ctx)
+}
+
+// RetainEvidence runs the retention job once.
+func (t *TestService) RetainEvidence(ctx context.Context) (RetentionResult, error) {
+	return t.s.retainEvidence(ctx)
+}
+
+// CleanupAttempts runs the attempts job once and returns the number of deleted rows.
+func (t *TestService) CleanupAttempts(ctx context.Context) (int, error) {
+	return t.s.cleanupAttempts(ctx)
+}
+
+// NotifyRetentionFailure sends the alert of a retention job that failed on its last attempt (BR25).
+func (t *TestService) NotifyRetentionFailure(ctx context.Context) error {
+	return t.s.notifyRetentionFailure(ctx)
+}
+
 func (t *TestService) OwnEvidence(ctx context.Context, account, punchID string) (contract.ResponseAttendanceEvidence, error) {
 	ctx, user := as(ctx, account)
 	return t.s.ownEvidence(ctx, user, punchID)

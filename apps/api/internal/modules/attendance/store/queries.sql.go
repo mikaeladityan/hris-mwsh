@@ -359,6 +359,27 @@ func (q *Queries) CountRecords(ctx context.Context, arg CountRecordsParams) (int
 	return column_1, err
 }
 
+const deleteAttemptsOlderThan = `-- name: DeleteAttemptsOlderThan :execrows
+DELETE FROM attendance_attempts WHERE created_at < $1
+`
+
+func (q *Queries) DeleteAttemptsOlderThan(ctx context.Context, createdAt pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAttemptsOlderThan, createdAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteEvidenceRow = `-- name: DeleteEvidenceRow :exec
+DELETE FROM attendance_punch_evidence WHERE punch_id = $1
+`
+
+func (q *Queries) DeleteEvidenceRow(ctx context.Context, punchID string) error {
+	_, err := q.db.Exec(ctx, deleteEvidenceRow, punchID)
+	return err
+}
+
 const endOpenGeofenceVersion = `-- name: EndOpenGeofenceVersion :execrows
 UPDATE attendance_geofence_versions
 SET valid_until = $1::date, row_version = row_version + 1, updated_at = now()
@@ -921,6 +942,23 @@ func (q *Queries) GetRecordKey(ctx context.Context, arg GetRecordKeyParams) (Get
 	return i, err
 }
 
+const insertAnomalyIfAbsent = `-- name: InsertAnomalyIfAbsent :exec
+INSERT INTO attendance_anomalies (record_id, kind, since, updated_at) VALUES ($1, $2::attendance_anomaly_kind, $3, now())
+ON CONFLICT (record_id, kind) DO NOTHING
+`
+
+type InsertAnomalyIfAbsentParams struct {
+	RecordID string
+	Kind     AttendanceAnomalyKind
+	Since    pgtype.Timestamptz
+}
+
+// A rebuild never reopens an anomaly that a correction or a request closed (BR20).
+func (q *Queries) InsertAnomalyIfAbsent(ctx context.Context, arg InsertAnomalyIfAbsentParams) error {
+	_, err := q.db.Exec(ctx, insertAnomalyIfAbsent, arg.RecordID, arg.Kind, arg.Since)
+	return err
+}
+
 const insertAttempt = `-- name: InsertAttempt :exec
 INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
 VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5)
@@ -1292,6 +1330,37 @@ func (q *Queries) ListAccountsWithPermission(ctx context.Context, permission str
 	return items, nil
 }
 
+const listActiveEmployeeIDs = `-- name: ListActiveEmployeeIDs :many
+
+SELECT id FROM employees WHERE status = 'ACTIVE' AND id > $1 ORDER BY id LIMIT $2
+`
+
+type ListActiveEmployeeIDsParams struct {
+	After string
+	Take  int32
+}
+
+// ───────────────────────── Jobs: status rebuild, retention, attempts (T17) ─────────────────────────
+func (q *Queries) ListActiveEmployeeIDs(ctx context.Context, arg ListActiveEmployeeIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveEmployeeIDs, arg.After, arg.Take)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnomalies = `-- name: ListAnomalies :many
 SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
        r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
@@ -1627,6 +1696,49 @@ func (q *Queries) ListCorrectionsOfRecord(ctx context.Context, recordID string) 
 			&i.RequestKind,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEvidenceDue = `-- name: ListEvidenceDue :many
+SELECT ev.punch_id, ev.selfie_key
+FROM attendance_punch_evidence ev
+JOIN attendance_punches p ON p.id = ev.punch_id
+JOIN attendance_records r ON r.id = p.record_id
+WHERE r.work_date < $1::date AND ev.punch_id > $2
+ORDER BY ev.punch_id
+LIMIT $3
+FOR UPDATE OF ev SKIP LOCKED
+`
+
+type ListEvidenceDueParams struct {
+	Before pgtype.Date
+	After  string
+	Take   int32
+}
+
+type ListEvidenceDueRow struct {
+	PunchID   string
+	SelfieKey string
+}
+
+// Flow.md → Locks step 6: the evidence rows of punches whose work date is before the date, with SKIP LOCKED.
+func (q *Queries) ListEvidenceDue(ctx context.Context, arg ListEvidenceDueParams) ([]ListEvidenceDueRow, error) {
+	rows, err := q.db.Query(ctx, listEvidenceDue, arg.Before, arg.After, arg.Take)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEvidenceDueRow{}
+	for rows.Next() {
+		var i ListEvidenceDueRow
+		if err := rows.Scan(&i.PunchID, &i.SelfieKey); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2129,6 +2241,31 @@ func (q *Queries) ListPunchesOfRecord(ctx context.Context, recordID string) ([]L
 	return items, nil
 }
 
+const listRecordIDsToRebuild = `-- name: ListRecordIDsToRebuild :many
+SELECT id FROM attendance_records WHERE work_date >= $1::date AND daily_status <> 'ABSENT' ORDER BY work_date, id
+`
+
+// The records of the last days. An absence is set by hand and stays (BR20).
+func (q *Queries) ListRecordIDsToRebuild(ctx context.Context, fromDate pgtype.Date) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRecordIDsToRebuild, fromDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecords = `-- name: ListRecords :many
 SELECT r.id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
        r.location_id, l.name AS location_name, r.time_zone, r.daily_status::text AS daily_status, r.effective_in_at, r.effective_out_at,
@@ -2572,6 +2709,64 @@ func (q *Queries) LockRecordForCorrection(ctx context.Context, id string) (LockR
 	return i, err
 }
 
+const lockRecordForRebuild = `-- name: LockRecordForRebuild :one
+SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+       r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
+       EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
+FROM attendance_records r WHERE r.id = $1
+FOR UPDATE OF r SKIP LOCKED
+`
+
+type LockRecordForRebuildRow struct {
+	ID                  string
+	EmployeeID          string
+	WorkDate            pgtype.Date
+	TimeZone            string
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	LatestStartAt       pgtype.Timestamptz
+	RequiredMinutes     pgtype.Int4
+	PlannedBreakMinutes pgtype.Int4
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	DailyStatus         string
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	HasOpenBreak        bool
+	OutOfZone           bool
+}
+
+// Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
+func (q *Queries) LockRecordForRebuild(ctx context.Context, id string) (LockRecordForRebuildRow, error) {
+	row := q.db.QueryRow(ctx, lockRecordForRebuild, id)
+	var i LockRecordForRebuildRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.TimeZone,
+		&i.PlannedStartAt,
+		&i.PlannedEndAt,
+		&i.LatestStartAt,
+		&i.RequiredMinutes,
+		&i.PlannedBreakMinutes,
+		&i.EffectiveInAt,
+		&i.EffectiveOutAt,
+		&i.CloseReason,
+		&i.DailyStatus,
+		&i.LateMinutes,
+		&i.EarlyLeaveMinutes,
+		&i.BreakMinutes,
+		&i.HasOpenBreak,
+		&i.OutOfZone,
+	)
+	return i, err
+}
+
 const lookupEmployees = `-- name: LookupEmployees :many
 SELECT e.id, e.employee_number, e.full_name FROM employees e
 WHERE e.status <> 'CANCELLED'
@@ -2620,6 +2815,20 @@ func (q *Queries) LookupEmployees(ctx context.Context, arg LookupEmployeesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const markEvidenceRemoved = `-- name: MarkEvidenceRemoved :exec
+UPDATE attendance_punches SET evidence_removed_at = $1 WHERE id = $2 AND evidence_removed_at IS NULL
+`
+
+type MarkEvidenceRemovedParams struct {
+	RemovedAt pgtype.Timestamptz
+	ID        string
+}
+
+func (q *Queries) MarkEvidenceRemoved(ctx context.Context, arg MarkEvidenceRemovedParams) error {
+	_, err := q.db.Exec(ctx, markEvidenceRemoved, arg.RemovedAt, arg.ID)
+	return err
 }
 
 const reopenGeofencePredecessor = `-- name: ReopenGeofencePredecessor :execrows
@@ -2720,6 +2929,21 @@ type SetRecordBreakMinutesParams struct {
 
 func (q *Queries) SetRecordBreakMinutes(ctx context.Context, arg SetRecordBreakMinutesParams) error {
 	_, err := q.db.Exec(ctx, setRecordBreakMinutes, arg.BreakMinutes, arg.ID)
+	return err
+}
+
+const setRecordStatus = `-- name: SetRecordStatus :exec
+UPDATE attendance_records SET daily_status = $1::attendance_daily_status, updated_at = now()
+WHERE id = $2 AND daily_status <> $1::attendance_daily_status
+`
+
+type SetRecordStatusParams struct {
+	Status AttendanceDailyStatus
+	ID     string
+}
+
+func (q *Queries) SetRecordStatus(ctx context.Context, arg SetRecordStatusParams) error {
+	_, err := q.db.Exec(ctx, setRecordStatus, arg.Status, arg.ID)
 	return err
 }
 

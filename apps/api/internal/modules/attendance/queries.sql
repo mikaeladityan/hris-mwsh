@@ -604,6 +604,54 @@ WHERE c.actor_account_id = ANY(sqlc.arg(actors)::text[])
 GROUP BY c.actor_account_id, 2, c.target
 ORDER BY c.actor_account_id, 2, c.target;
 
+-- ───────────────────────── Jobs: status rebuild, retention, attempts (T17) ─────────────────────────
+
+-- name: ListActiveEmployeeIDs :many
+SELECT id FROM employees WHERE status = 'ACTIVE' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(take);
+
+-- name: ListRecordIDsToRebuild :many
+-- The records of the last days. An absence is set by hand and stays (BR20).
+SELECT id FROM attendance_records WHERE work_date >= sqlc.arg(from_date)::date AND daily_status <> 'ABSENT' ORDER BY work_date, id;
+
+-- name: LockRecordForRebuild :one
+-- Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
+SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+       r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
+       EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
+FROM attendance_records r WHERE r.id = $1
+FOR UPDATE OF r SKIP LOCKED;
+
+-- name: SetRecordStatus :exec
+UPDATE attendance_records SET daily_status = sqlc.arg(status)::attendance_daily_status, updated_at = now()
+WHERE id = sqlc.arg(id) AND daily_status <> sqlc.arg(status)::attendance_daily_status;
+
+-- name: InsertAnomalyIfAbsent :exec
+-- A rebuild never reopens an anomaly that a correction or a request closed (BR20).
+INSERT INTO attendance_anomalies (record_id, kind, since, updated_at) VALUES (sqlc.arg(record_id), sqlc.arg(kind)::attendance_anomaly_kind, sqlc.arg(since), now())
+ON CONFLICT (record_id, kind) DO NOTHING;
+
+-- name: ListEvidenceDue :many
+-- Flow.md → Locks step 6: the evidence rows of punches whose work date is before the date, with SKIP LOCKED.
+SELECT ev.punch_id, ev.selfie_key
+FROM attendance_punch_evidence ev
+JOIN attendance_punches p ON p.id = ev.punch_id
+JOIN attendance_records r ON r.id = p.record_id
+WHERE r.work_date < sqlc.arg(before)::date AND ev.punch_id > sqlc.arg(after)
+ORDER BY ev.punch_id
+LIMIT sqlc.arg(take)
+FOR UPDATE OF ev SKIP LOCKED;
+
+-- name: DeleteEvidenceRow :exec
+DELETE FROM attendance_punch_evidence WHERE punch_id = $1;
+
+-- name: MarkEvidenceRemoved :exec
+UPDATE attendance_punches SET evidence_removed_at = sqlc.arg(removed_at) WHERE id = sqlc.arg(id) AND evidence_removed_at IS NULL;
+
+-- name: DeleteAttemptsOlderThan :execrows
+DELETE FROM attendance_attempts WHERE created_at < $1;
+
 -- name: GetOwnPunchEvidence :one
 -- The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
 SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at

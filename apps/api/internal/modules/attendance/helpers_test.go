@@ -141,6 +141,30 @@ func (c *countingOpener) OpenRequest(_ context.Context, _ attendanceports.DBTX, 
 	return fmt.Sprintf("req-%d", len(c.calls)), nil
 }
 
+// fakeOpenRequests answers the punches that an open request names (BR25).
+type fakeOpenRequests struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+func (f *fakeOpenRequests) OpenRequestPunchIDs(_ context.Context, _ attendanceports.DBTX, punchIDs []string) (map[string]bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]bool{}
+	for _, id := range punchIDs {
+		if f.ids[id] {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeOpenRequests) set(id string, open bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ids[id] = open
+}
+
 // fakeOvertime answers the approved orders by local date.
 type fakeOvertime struct {
 	orders map[string]attendanceports.OvertimeOrder
@@ -165,6 +189,7 @@ type env struct {
 	privacy             *fakePrivacy
 	storage             *fakeStorage
 	opener              *countingOpener
+	openReqs            *fakeOpenRequests
 	overtime            fakeOvertime
 	redis               *goredis.Client
 	deps                deps.Deps
@@ -210,7 +235,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{
 		t: t, pool: pool, issued: map[string]string{}, now: fixedNow,
 		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
-		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{},
+		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{}, openReqs: &fakeOpenRequests{ids: map[string]bool{}},
 		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
 	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
@@ -246,7 +271,7 @@ func newEnv(t *testing.T) *env {
 		Planned:   e.planned,
 		Privacy:   e.privacy,
 		Placement: fakePlacement{company: e.company, location: e.location},
-		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: attendanceports.NoOpenRequests{}, Opener: e.opener},
+		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: e.openReqs, Opener: e.opener},
 	}
 	attendance.Register(mux, e.deps, e.services)
 	e.tokens = tk

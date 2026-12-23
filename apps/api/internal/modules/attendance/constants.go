@@ -55,6 +55,23 @@ const (
 	// statusJobEvery is the interval of the status rebuild job. An operational interval (BR19, legacy §7.6).
 	statusJobEvery = 15 * time.Minute
 
+	// dailyJobEvery is the interval of the daily jobs (retention of evidence, cleanup of attempts) (BR25, BR41).
+	dailyJobEvery = 24 * time.Hour
+	// notClockedInGrace is how long after the planned start a missing Clock In becomes NOT_CLOCKED_IN: AC23 gives 10:01 for
+	// a 09:00 start and none at 10:00.
+	notClockedInGrace = 60 * time.Minute
+	// openPastEndAfter is how long after the planned end an open record shows OPEN_PAST_END (A10, a soft anomaly).
+	openPastEndAfter = 2 * time.Hour
+	// rebuildLookbackDays is how many local days, today included, the status job rebuilds (flow.md → Daily status).
+	rebuildLookbackDays = 3
+	// jobBatchSize bounds the employees and the punches of one step of a job. The rest waits for the next step (S22).
+	jobBatchSize = 200
+	// statusJobMaxAttempts and retentionJobMaxAttempts are the retry limits of the jobs (flow.md → Daily status and the job).
+	statusJobMaxAttempts    = 3
+	retentionJobMaxAttempts = 5
+	// jobActorEmail names a job in the activity log when no account is behind the line.
+	jobActorEmail = "system@system.local"
+
 	// historyCapRows is the most rows that one filtered history may match, or the answer is 422 (BR28).
 	historyCapRows = 2000
 	// exportMaxDays is the longest range of a data pull (BR29).
