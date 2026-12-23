@@ -76,7 +76,9 @@ export function TodayTimes({ today }: TodayTimesProps) {
           </Button>
         )}
         <Button asChild variant="ghost" size="sm">
-          <Link to="/me/attendance/history">Riwayat</Link>
+          <Link to="/me/attendance/history" search={{ month: undefined }}>
+            Riwayat
+          </Link>
         </Button>
       </div>
     </section>
