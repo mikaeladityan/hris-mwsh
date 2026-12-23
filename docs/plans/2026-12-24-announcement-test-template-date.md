@@ -56,18 +56,20 @@ its hand-off.
 | self-review BE | T2 | claude:opus-5-5 | `5199a7d4` | diff read against Design | 0 | Fix at the fixture that owns the dates; the regression test fails on the old `clean` (UPDATE survives, `syncTemplates` skips, no version on 2026-12-23); no `t.Parallel` in the package, so the DELETE races no test |
 | review CODE r1 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `fcc2a557` | `codex exec -s read-only`, 48 diff lines | 0 | APPROVED, F1 low; `docs/reviews/2026-12-24-announcement-test-template-date-code-branch-r1.md` |
 | fix F1 | T1 | claude:opus-5-5 | `fcc2a557` → `94dfcc0b` | `gofmt -l`; `go vet ./internal/modules/announcement/...`; `bun run --cwd apps/api typecheck` | 0 | The regression test seeds its own future versions with `SyncCatalog` on 2026-12-24 and asserts them; lesson L604 |
+| review CODE r2 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `9a2a31ed` | `codex exec -s read-only`, delta of 27 lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-announcement-test-template-date-code-branch-r2.md` |
+| self-review ARC | T2 | claude:opus-5-5 | `9a2a31ed` → this commit | diff read against the bug report | 0 | Test-only fix at the fixture that owns the dates; regression test owns its precondition; production code unchanged |
 
 ## Record
 
 Bug: `backend-integration` on `staging` fails since 2026-12-23 17:00Z: `TestNotifyWritesOneNotificationForEachRecipientInChunks`, "the template announcement.published_notice has no version".
 Root cause: `cmd/migrate/main.go:99` seeds template versions with the WIB migrate day (`internal/app/catalog.go:363`); `newSEnv` re-seeds only parameter versions, and `syncTemplates` skips a template with a version (`catalog.go:359`). A migrate on or after 2026-12-24 WIB gives no version on the clock date 2026-12-23 (`queries.sql:177`) — evidence: push runs 51393106976, 51395695513, 51402305884; last pass 51380916555 at 16:23Z (23:23 WIB).
-Fix: `clean` in `newSEnv` also deletes the `announcement.%` template versions, so the sync at 2026-12-01 seeds them (`5199a7d4`).
-Test: `TestNewSEnvSeedsTheTemplateVersionsBeforeTheClock` — on the old fixture it fails (the shifted versions survive); it passes after. RED evidence is the three staging push runs; GREEN evidence is CI on the PR head.
-Verification: gofmt, `go vet`, and `bun run --cwd apps/api typecheck` exit 0 on `5199a7d4`. `go test` not run locally (no `.env.test`); CI `backend-integration` on the PR head is PENDING.
+Fix: `clean` in `newSEnv` also deletes the `announcement.%` template versions, so the sync at 2026-12-01 seeds them (`5199a7d4`). Review F1: the regression test seeds its own future versions (`94dfcc0b`).
+Test: `TestNewSEnvSeedsTheTemplateVersionsBeforeTheClock` — it seeds the versions on 2026-12-24 and asserts them; on the old fixture `syncTemplates` skips them, so it fails; it passes after. RED evidence is the three staging push runs; GREEN evidence is CI on the PR head.
+Verification: gofmt, `go vet`, and `bun run --cwd apps/api typecheck` exit 0 on `5199a7d4` and on `94dfcc0b`. `go test` not run locally (no `.env.test`); CI `backend-integration` on the PR head is PENDING.
 Security: none — checked: the diff touches only a `_test.go` fixture; no production source, route, query, or permission. No evidence file needed (`check:security` scope excludes `*_test.go`).
-Review: PENDING
+Review: `docs/reviews/2026-12-24-announcement-test-template-date-code-branch-r1.md` (APPROVED, F1 low fixed), `docs/reviews/2026-12-24-announcement-test-template-date-code-branch-r2.md` (APPROVED at `9a2a31ed`)
 Related risks: other modules whose fixtures pin a clock and read migrate-dated catalog rows; the CI runs show no other failure today.
 
 QA report: n/a — a test fixture change; no endpoint, screen, or form changes.
 
-Lessons: L602, L603
+Lessons: L602, L603, L604. These ids collide with L602 of open PR #114; whichever PR merges second renumbers its lessons.
