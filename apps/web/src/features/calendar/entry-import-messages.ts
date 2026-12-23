@@ -1,6 +1,7 @@
 import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 import { apiErrorCode, ApiClientError } from "@/lib/api-error";
 import type { EntryImportIssueCodeDTO } from "@/lib/contract-types";
+import { formatNumber } from "@/lib/utils";
 
 /** The platform issue code that the contract enum of the module leaves out (`FORMULA_CHARACTER`). */
 type EntryIssueCode = EntryImportIssueCodeDTO | "FORMULA_CHARACTER";
@@ -45,6 +46,10 @@ export const ENTRY_IMPORT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 };
 
 export const ENTRY_IMPORT_ALREADY_RUN_MESSAGE = "Impor ini sudah dijalankan.";
+
+/** The text of the confirm dialog (DS-M03, DS-W04). It always names both counts, also when the error count is 0 (C-AC76). */
+export const entryImportConfirmText = (valid: number, invalid: number): string =>
+    `${formatNumber(valid)} baris valid akan diajukan sebagai permintaan perubahan kalender. ${formatNumber(invalid)} baris galat tidak ikut.`;
 
 /** The text of a failed upload or execute: by the error code, then by the status, then the API message (DS-W09). */
 export function entryImportErrorText(error: unknown): string | null {

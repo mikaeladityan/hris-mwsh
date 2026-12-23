@@ -2,7 +2,8 @@
 // T59: the entry import wizard, steps 1 to 3 (calendar/ui.md → Page `/calendar/changes/import`; C-AC70 to C-AC77, C-AC83, C-AC86).
 // The real wizard, the platform `ImportWizard` parts, the form wrappers, and the shared reason schema; fakes only for the
 // import hooks, the router, and the page title.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import type { EntryImportPreviewDTO, ImportRunStatusDTO } from "@/lib/contract-types";
@@ -22,6 +23,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  Link: ({ to, params, children, ...rest }: { to: string; params?: Record<string, string>; children: ReactNode }) =>
+    createElement("a", { ...rest, href: to.replace("$id", params?.id ?? "") }, children),
   useNavigate: () => mocks.navigate,
   useSearch: () => mocks.search,
 }));
@@ -186,6 +189,110 @@ describe("step 2: Pratinjau (C-AC69, C-AC76, C-AC77, C-AC78)", () => {
     mocks.preview.data = undefined;
     render(<EntryImportWizard />);
     expect(screen.getByRole("button", { name: "Unggah Berkas" })).toBeTruthy();
+  });
+});
+
+describe("confirm dialog and execute errors (C-AC76, C-AC80, C-AC81)", () => {
+  beforeEach(() => {
+    mocks.preview.data = PREVIEW;
+  });
+
+  const openDialog = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Jalankan Impor" }));
+    return screen.findByRole("dialog");
+  };
+
+  it("names both counts, for example 9 valid and 3 error", async () => {
+    render(<EntryImportWizard />);
+    const dialog = await openDialog();
+    expect(within(dialog).getByText("9 baris valid akan diajukan sebagai permintaan perubahan kalender. 3 baris galat tidak ikut.")).toBeTruthy();
+  });
+
+  it("names the error count also when it is 0", async () => {
+    mocks.preview.data = { ...PREVIEW, error_rows: 0, issues: [], issues_total: 0 };
+    render(<EntryImportWizard />);
+    const dialog = await openDialog();
+    expect(within(dialog).getByText(/0 baris galat tidak ikut\./)).toBeTruthy();
+  });
+
+  it("the confirm button sends the import_id of the preview", async () => {
+    render(<EntryImportWizard />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Impor" }));
+    await waitFor(() => expect(mocks.execute.mutate).toHaveBeenCalledTimes(1));
+    expect(mocks.execute.mutate.mock.calls[0]?.[0]).toBe(ID);
+  });
+
+  it("a 202 puts the import_id in the URL", async () => {
+    render(<EntryImportWizard />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Impor" }));
+    await waitFor(() => expect(mocks.execute.mutate).toHaveBeenCalled());
+    const options = mocks.execute.mutate.mock.calls[0]?.[1] as { onSuccess: (data: { import_id: string }) => void };
+    options.onSuccess({ import_id: ID });
+    expect(mocks.navigate).toHaveBeenCalledWith({ search: { import_id: ID }, replace: true });
+  });
+
+  it("400 IMPORT_PREVIEW_EXPIRED returns to step 1 with its message", async () => {
+    const { rerender } = render(<EntryImportWizard />);
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Impor" }));
+    await waitFor(() => expect(mocks.execute.mutate).toHaveBeenCalled());
+    const options = mocks.execute.mutate.mock.calls[0]?.[1] as { onError: (error: unknown) => void };
+    mocks.preview.data = undefined;
+    options.onError(new ApiClientError(400, "x", { code: "IMPORT_PREVIEW_EXPIRED" }));
+    expect(mocks.preview.reset).toHaveBeenCalled();
+    rerender(<EntryImportWizard />);
+    await waitFor(() => expect(screen.getByText("Pratinjau kedaluwarsa. Unggah berkas lagi.")).toBeTruthy());
+  });
+
+  it.each([
+    [new ApiClientError(400, "x", { code: "IMPORT_NO_VALID_ROWS" }), "Tidak ada baris valid. Perbaiki berkas, lalu unggah ulang."],
+    [new ApiClientError(409, "Conflict", { code: "CONFLICT" }), "Impor ini sudah dijalankan."],
+  ])("shows the execute error %#", (error, text) => {
+    mocks.execute.isError = true;
+    mocks.execute.error = error;
+    render(<EntryImportWizard />);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
+describe("step 4: Hasil (C-AC69, C-AC79, C-AC82)", () => {
+  const entryResult = {
+    created: 9,
+    updated: 0,
+    skipped: 1,
+    failed: 0,
+    issues: [{ row_number: 4, column: "DATE", code: "ENTRY_EXISTS", severity: "ERROR" }],
+    issues_total: 1,
+    requests: [{ change_id: "44444444-4444-4444-8444-444444444444", calendar: { id: CAL, name: "Kalender Kantor MDL" }, item_count: 9 }],
+  };
+
+  it("shows the counters, one row for each request with its link, and the skipped rows", () => {
+    mocks.search.import_id = ID;
+    mocks.status.data = runStatus({ state: "completed", progress: 100, result: entryResult as never });
+    render(<EntryImportWizard />);
+    expect(screen.getByText("Impor selesai.")).toBeTruthy();
+    expect(screen.getByText("Kalender Kantor MDL")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Lihat Permintaan" });
+    expect(link.getAttribute("href")).toBe("/calendar/changes/44444444-4444-4444-8444-444444444444");
+    expect(screen.getByText("Tanggal ini sudah punya hari aktif untuk tipe karyawan yang sama.")).toBeTruthy();
+  });
+
+  it("a failed run says that the created requests stay", () => {
+    mocks.search.import_id = ID;
+    mocks.status.data = runStatus({ state: "failed", failed_code: "INTERNAL" });
+    render(<EntryImportWizard />);
+    expect(screen.getByText("Impor tidak dapat diselesaikan.")).toBeTruthy();
+    expect(screen.getByText(/Permintaan perubahan yang sudah dibuat tetap ada/)).toBeTruthy();
+  });
+
+  it("Impor Berkas Baru returns to step 1", () => {
+    mocks.search.import_id = ID;
+    mocks.status.data = runStatus({ state: "completed", progress: 100, result: entryResult as never });
+    render(<EntryImportWizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Impor Berkas Baru" }));
+    expect(mocks.navigate).toHaveBeenCalledWith({ search: {}, replace: true });
   });
 });
 

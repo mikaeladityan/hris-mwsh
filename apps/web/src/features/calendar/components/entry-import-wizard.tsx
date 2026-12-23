@@ -9,9 +9,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError, apiErrorCode } from "@/lib/api-error";
 import { RequestCalendarEntryImportBaseSchema } from "@hris/shared/calendar/entry-import.schema";
 import { ENTRY_IMPORT_TEMPLATE_FILENAME, ENTRY_IMPORT_TEMPLATE_PATH } from "../entry-import.rules";
-import { ENTRY_IMPORT_ERROR_MESSAGES, ENTRY_IMPORT_MESSAGES, entryImportErrorText } from "../entry-import-messages";
+import { entryResultOf } from "../entry-import.service";
+import { ENTRY_IMPORT_ERROR_MESSAGES, ENTRY_IMPORT_MESSAGES, entryImportConfirmText, entryImportErrorText } from "../entry-import-messages";
 import { useActionEntryImportExecute, useEntryImportConfig, useEntryImportStatus, useFormEntryImportPreview } from "../use.entry-import";
 import { EntryImportGroups } from "./entry-import-preview-step";
+import { EntryImportFailedNote, EntryImportRequests } from "./entry-import-result-step";
 import { EntryImportReasonField } from "./entry-import-upload-step";
 
 const ROUTE_ID = "/(application)/calendar/changes/import";
@@ -91,6 +93,7 @@ export function EntryImportWizard() {
     const executeError = execute.isError && apiErrorCode(execute.error) !== "IMPORT_PREVIEW_EXPIRED" ? entryImportErrorText(execute.error) : null;
 
     return (
+        <div className="flex w-full flex-col gap-4">
         <ImportWizard
             title="Impor Hari Kalender"
             onBack={() => void navigate({ to: "/calendar/changes", search: { scope: "mine" } })}
@@ -111,6 +114,13 @@ export function EntryImportWizard() {
             onRetryStatus={() => void status.refetch()}
             uploadExtra={<EntryImportReasonField control={form.control} error={form.formState.errors.reason} />}
             previewSummary={() => (preview ? <EntryImportGroups preview={preview} /> : null)}
+            confirmText={entryImportConfirmText}
+            renderResult={(result) => {
+                const entryResult = entryResultOf(result);
+                return entryResult ? <EntryImportRequests result={entryResult} /> : null;
+            }}
         />
+            {status.data?.state === "failed" ? <EntryImportFailedNote /> : null}
+        </div>
     );
 }
