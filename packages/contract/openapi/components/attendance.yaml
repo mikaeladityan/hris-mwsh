@@ -1106,6 +1106,8 @@ RequestAttendanceGeofenceExceptionCreate:
     employee_id:
       $ref: "./common.yaml#/Guid"
     mode:
+      description: Optional. A missing `mode` means NO_ZONE_CHECK, the only mode today (BR11).
+      default: NO_ZONE_CHECK
       $ref: "#/AttendanceExceptionMode"
     valid_from:
       $ref: "#/AttendanceDate"

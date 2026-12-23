@@ -21431,6 +21431,8 @@ components:
         employee_id:
           $ref: '#/components/schemas/Guid'
         mode:
+          description: Optional. A missing `mode` means NO_ZONE_CHECK, the only mode today (BR11).
+          default: NO_ZONE_CHECK
           $ref: '#/components/schemas/AttendanceExceptionMode'
         valid_from:
           $ref: '#/components/schemas/AttendanceDate'
