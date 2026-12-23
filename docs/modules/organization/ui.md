@@ -111,7 +111,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The pa
 |---|---|
 | Entry | Button "Impor CSV" in the title row of the tab `Jenis Kontrak`, left of "+ Tambah Jenis Kontrak". Shown with `master-data:manage` (AC48) |
 | Route | `/master-data/import/contract-types`, a static file route beside `/master-data/import/$list`; the same guard `master-data:manage` |
-| Title and back link | "Impor Jenis Kontrak"; "Kembali ke Jenis Kontrak" |
+| Title and back link | "Impor Jenis Kontrak"; the back button "Kembali" (platform text) goes to the Jenis Kontrak tab |
 | Hint | none |
 | Template columns | `name`, `category`, `default_months` (BR28) |
 | Review (Pratinjau) | The shared review of `settings/ui.md`: counts, sample rows (columns `Nama`, `Kategori`, `Bulan Standar`), and the issue table `Baris`, `Kolom`, `Pesan`, `Tingkat` (20 per page). Execute needs the confirm with the valid and invalid counts (BR59) |
