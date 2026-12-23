@@ -5,7 +5,8 @@
     tags: [auth]
     summary: Log in with email and password
     description: >-
-      Public. Sets the refresh token in the refresh cookie and returns the tokens.
+      Public. Sets the refresh token in the refresh cookie and returns the tokens. It starts a device session
+      with an absolute end (`sessionExpiresIn`). The BFF sends the browser user agent in `X-Client-User-Agent`.
       A login limiter refuses repeated attempts with 429.
     security: []
     x-permission: "-"
@@ -58,6 +59,9 @@
     description: >-
       Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the
       refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+      The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same
+      token and the same `attemptId` within 60 s gets the same replacement (SP-BR6). A 401 carries a stable `code` that names why
+      the session ended (see the 401 response).
     security: []
     x-permission: "-"
     x-guards: [origin]

@@ -13,6 +13,8 @@ export type OperationQuery<P extends keyof paths, M extends keyof paths[P]> =
 // ── Auth ──
 export type RequestLoginDTO = Schema<"RequestLogin">;
 export type ResponseAuthMeDTO = Schema<"ResponseAuthMe">;
+export type RequestRefreshDTO = Schema<"RequestRefresh">;
+export type AuthSessionDTO = Schema<"AuthSession">;
 
 // ── Activity log ──
 export type LogActivity = Schema<"LogActivity">;
@@ -27,6 +29,11 @@ export type QueryMasterUserDTO = OperationQuery<"/api/app/master/users", "get">;
 export type ResponseMeProfileDTO = Schema<"ResponseMeProfile">;
 export type RequestMeProfileDTO = Schema<"RequestMeProfile">;
 export type RequestMePasswordDTO = Schema<"RequestMePassword">;
+export type RequestMeReauthDTO = Schema<"RequestMeReauth">;
+export type ResponseMeReauthDTO = Schema<"ResponseMeReauth">;
+export type ResponseMeSessionDTO = Schema<"ResponseMeSession">;
+export type ResponseMeSessionListDTO = Schema<"ResponseMeSessionList">;
+export type ResponseMeSessionsEndedDTO = Schema<"ResponseMeSessionsEnded">;
 export type ResponsePhotoDTO = Schema<"ResponsePhoto">;
 export type ResponseOkDTO = Schema<"OkResult">;
 export type ResponseActAsStatusDTO = Schema<"ResponseActAsStatus">;

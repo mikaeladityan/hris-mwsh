@@ -32,3 +32,13 @@ export const toRequestMePassword = (values: z.output<typeof RequestMePasswordSch
     current_password: values.current_password,
     new_password: values.new_password,
   }) satisfies ContractSchema<"RequestMePassword">;
+
+// Form of the step-up password field (sessions card and act-as start). The password is sent as typed.
+export const RequestMeReauthSchema = z.object({
+  password: z.string({ message: 'Password wajib diisi' }).min(1, 'Password tidak boleh kosong').max(128, 'Password maksimal 128 karakter'),
+});
+export type RequestMeReauthFormValues = z.input<typeof RequestMeReauthSchema>;
+
+/** Form value → the generated request. A contract change that the form cannot build fails type check here. */
+export const toRequestMeReauth = (values: z.output<typeof RequestMeReauthSchema>) =>
+  ({ password: values.password }) satisfies ContractSchema<"RequestMeReauth">;
