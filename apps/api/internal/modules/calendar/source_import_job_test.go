@@ -291,7 +291,7 @@ func TestSourceJobRetryAfterTheCommitMakesNoSecondRun(t *testing.T) {
 	if err := s.runJob(id, 1); err != nil {
 		t.Fatalf("job: %v", err)
 	}
-	mustExec(t, s.pool, `UPDATE import_runs SET state = 'active', result = NULL WHERE id = $1`, id)
+	s.reopenAsAfterCommit(id)
 	runs := queryInt(t, s.pool, `SELECT count(*)::int FROM calendar_source_runs`)
 
 	if err := s.runJob(id, 2); err != nil {
@@ -308,6 +308,45 @@ func TestSourceJobRetryAfterTheCommitMakesNoSecondRun(t *testing.T) {
 	raw := queryString(t, s.pool, `SELECT result::text FROM import_runs WHERE id = $1`, id)
 	if err := json.Unmarshal([]byte(raw), &res); err != nil || res.RequestsCreated != 1 || res.Created != 1 || res.RunId == "" {
 		t.Fatalf("result = %s, %v; want the counts of the first run", raw, err)
+	}
+}
+
+// reopenAsAfterCommit puts a completed run back to the state of a crash after the chunk commit: active, with the
+// partial result that the chunk transaction stored (the id of its source run), and no final result.
+func (s *srcFx) reopenAsAfterCommit(importID string) {
+	s.t.Helper()
+	var res contract.SourceImportResult
+	raw := queryString(s.t, s.pool, `SELECT result::text FROM import_runs WHERE id = $1`, importID)
+	if err := json.Unmarshal([]byte(raw), &res); err != nil || res.RunId == "" {
+		s.t.Fatalf("result = %s, %v; want the source run id", raw, err)
+	}
+	mustExec(s.t, s.pool, `UPDATE import_runs SET state = 'active', result = jsonb_build_object('source_run_id', $2::text) WHERE id = $1`, importID, res.RunId)
+}
+
+// J03, BR37: two previews of one actor run one after the other. A retry of the first after its commit reads the counts of
+// its own source run, not the newer run of the second.
+func TestSourceJobRetryAfterTheCommitReadsItsOwnRun(t *testing.T) {
+	s := newSrcFx(t)
+	first := s.queued(goodSource)
+	second := s.queued("2027-05-01,NATIONAL_HOLIDAY,Hari Buruh", "2027-05-02,COLLECTIVE_LEAVE,Cuti Bersama")
+	if err := s.runJob(first, 1); err != nil {
+		t.Fatalf("first job: %v", err)
+	}
+	if err := s.runJob(second, 1); err != nil {
+		t.Fatalf("second job: %v", err)
+	}
+	// The test clock is fixed: make the second source run clearly the newer one.
+	mustExec(t, s.pool, `UPDATE calendar_source_runs SET started_at = now() + interval '2 days' WHERE rows_fetched = 2`)
+	s.reopenAsAfterCommit(first)
+
+	if err := s.runJob(first, 2); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+
+	var res contract.SourceImportResult
+	raw := queryString(t, s.pool, `SELECT result::text FROM import_runs WHERE id = $1`, first)
+	if err := json.Unmarshal([]byte(raw), &res); err != nil || res.Created != 1 {
+		t.Fatalf("result = %s, %v; want the 1 day of the first run, not the 2 of the second", raw, err)
 	}
 }
 

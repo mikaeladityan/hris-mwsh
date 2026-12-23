@@ -530,15 +530,6 @@ ORDER BY i.seq ASC;
 -- True while a source run is QUEUED or RUNNING (BR33): the source CSV execute answers 409 SYNC_RUNNING then.
 SELECT EXISTS (SELECT 1 FROM calendar_source_runs WHERE status IN ('QUEUED', 'RUNNING'));
 
--- name: GetLatestUploadRun :one
--- The CSV run that an import job made for its owner after the import started: a retry after the commit reads the
--- counts from it (BR37, AC89).
-SELECT id, rows_fetched, requests_created, skipped_overrides, skipped_past
-FROM calendar_source_runs
-WHERE kind = 'CSV' AND trigger = 'UPLOAD' AND status = 'SUCCEEDED' AND started_by = @started_by AND started_at >= @since
-ORDER BY started_at DESC
-LIMIT 1;
-
 -- name: GetAccountEmail :one
 -- The name of the actor in the activity log of a job that has no request user.
 SELECT email FROM accounts WHERE id = @id;

@@ -617,42 +617,6 @@ func (q *Queries) GetLastSourceSuccess(ctx context.Context) (pgtype.Timestamptz,
 	return finished_at, err
 }
 
-const getLatestUploadRun = `-- name: GetLatestUploadRun :one
-SELECT id, rows_fetched, requests_created, skipped_overrides, skipped_past
-FROM calendar_source_runs
-WHERE kind = 'CSV' AND trigger = 'UPLOAD' AND status = 'SUCCEEDED' AND started_by = $1 AND started_at >= $2
-ORDER BY started_at DESC
-LIMIT 1
-`
-
-type GetLatestUploadRunParams struct {
-	StartedBy pgtype.Text
-	Since     pgtype.Timestamptz
-}
-
-type GetLatestUploadRunRow struct {
-	ID               string
-	RowsFetched      int32
-	RequestsCreated  int32
-	SkippedOverrides int32
-	SkippedPast      int32
-}
-
-// The CSV run that an import job made for its owner after the import started: a retry after the commit reads the
-// counts from it (BR37, AC89).
-func (q *Queries) GetLatestUploadRun(ctx context.Context, arg GetLatestUploadRunParams) (GetLatestUploadRunRow, error) {
-	row := q.db.QueryRow(ctx, getLatestUploadRun, arg.StartedBy, arg.Since)
-	var i GetLatestUploadRunRow
-	err := row.Scan(
-		&i.ID,
-		&i.RowsFetched,
-		&i.RequestsCreated,
-		&i.SkippedOverrides,
-		&i.SkippedPast,
-	)
-	return i, err
-}
-
 const getLocationRow = `-- name: GetLocationRow :one
 
 SELECT id, company_id, name, time_zone FROM locations WHERE id = $1

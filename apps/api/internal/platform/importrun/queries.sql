@@ -61,6 +61,13 @@ WHERE id = sqlc.arg(id)::uuid
   AND state = 'active'
   AND chunks_done = sqlc.arg(chunks_done)::int - 1;
 
+-- name: SavePartialImportRun :execrows
+-- A partial result of an active run, in the chunk transaction: a module keeps there what a retry after the commit
+-- needs (for example the id of a row that the chunk made). Complete replaces it with the final result.
+UPDATE import_runs
+SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = sqlc.arg(id)::uuid AND state = 'active';
+
 -- name: CompleteImportRun :execrows
 -- active to completed. The payload goes away (BR15).
 UPDATE import_runs

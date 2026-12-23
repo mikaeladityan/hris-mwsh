@@ -108,7 +108,8 @@ func writeImportStatus[R any](w http.ResponseWriter, run importrun.Run, normaliz
 	body := importStatusBody[R]{
 		FailedCode: status.FailedCode, ImportId: status.ImportId, Progress: status.Progress, State: status.State, TotalRows: status.TotalRows,
 	}
-	if len(run.Result) > 0 {
+	// An active run may hold a partial result for its retry: only a completed run shows a result.
+	if run.State == importrun.StateCompleted && len(run.Result) > 0 {
 		var result R
 		if err := json.Unmarshal(run.Result, &result); err != nil {
 			return err

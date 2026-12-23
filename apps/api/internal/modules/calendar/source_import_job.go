@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -84,7 +83,7 @@ func (s *Service) runSourceImport(ctx context.Context, importID, ownerID string)
 
 	var result contract.SourceImportResult
 	if run.ChunksDone >= run.ChunkTotal {
-		if result, err = s.committedSourceResult(ctx, ownerID, run.CreatedAt); err != nil {
+		if result, err = s.committedSourceResult(ctx, run.Result); err != nil {
 			return err
 		}
 	} else {
@@ -100,6 +99,14 @@ func (s *Service) runSourceImport(ctx context.Context, importID, ownerID string)
 					// No retry can fix these: the flow or the day types are not set (BR23, BR6).
 					return fmt.Errorf("%w: %s", importrun.ErrInvalidPayload, SyncErrorCode(err))
 				}
+				return err
+			}
+			partial, err := json.Marshal(sourceImportPartial{SourceRunID: res.RunID})
+			if err != nil {
+				return err
+			}
+			// The id of the source run commits with the chunk, so a retry after the commit reads its own run (BR37).
+			if err := runs.SavePartialTx(ctx, tx, importID, partial); err != nil {
 				return err
 			}
 			result = sourceResultOf(res)
@@ -147,11 +154,20 @@ func sourceResultOf(res PromoteResult) contract.SourceImportResult {
 	}
 }
 
-// committedSourceResult reads the counts of the upload run that an earlier attempt committed (BR37, AC89).
-func (s *Service) committedSourceResult(ctx context.Context, ownerID string, since time.Time) (contract.SourceImportResult, error) {
-	row, err := store.New(s.pool).GetLatestUploadRun(ctx, store.GetLatestUploadRunParams{
-		StartedBy: pgtype.Text{String: ownerID, Valid: true}, Since: pgtype.Timestamptz{Time: since, Valid: true},
-	})
+// sourceImportPartial is the partial result of a source run: the chunk transaction stores the id of the source run that
+// it made. The status route shows `result` only for a completed run.
+type sourceImportPartial struct {
+	SourceRunID string `json:"source_run_id"`
+}
+
+// committedSourceResult reads the counts of the source run that an earlier attempt committed. The partial result of
+// the import run holds its id, so two imports of one actor never read each other's run (BR37, AC89).
+func (s *Service) committedSourceResult(ctx context.Context, partial json.RawMessage) (contract.SourceImportResult, error) {
+	var p sourceImportPartial
+	if err := json.Unmarshal(partial, &p); err != nil || p.SourceRunID == "" {
+		return contract.SourceImportResult{}, fmt.Errorf("%w: the partial result holds no source run", importrun.ErrInvalidPayload)
+	}
+	row, err := store.New(s.pool).GetSourceRun(ctx, p.SourceRunID)
 	if err != nil {
 		return contract.SourceImportResult{}, fmt.Errorf("read the committed upload run: %w", err)
 	}
