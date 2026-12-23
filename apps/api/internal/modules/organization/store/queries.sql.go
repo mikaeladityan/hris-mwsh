@@ -348,6 +348,180 @@ func (q *Queries) GetOrganizationRequest(ctx context.Context, arg GetOrganizatio
 	return i, err
 }
 
+const importContractTypesByName = `-- name: ImportContractTypesByName :many
+
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months,
+       EXISTS (SELECT 1 FROM employee_contracts c WHERE c.contract_type_id = t.id) AS used
+FROM contract_types t
+WHERE lower(t.name) = ANY($1::text[])
+`
+
+type ImportContractTypesByNameRow struct {
+	ID            string
+	Key           string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Used          bool
+}
+
+// ── contract type import (BR27 to BR30, docs/modules/organization/api.md → Import) ────────────
+// The types of a lower-case name list, with the flag that a contract uses the type. One read for the whole file (D09).
+func (q *Queries) ImportContractTypesByName(ctx context.Context, names []string) ([]ImportContractTypesByNameRow, error) {
+	rows, err := q.db.Query(ctx, importContractTypesByName, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportContractTypesByNameRow{}
+	for rows.Next() {
+		var i ImportContractTypesByNameRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Category,
+			&i.DefaultMonths,
+			&i.Used,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importContractTypesByNameForUpdate = `-- name: ImportContractTypesByNameForUpdate :many
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months,
+       EXISTS (SELECT 1 FROM employee_contracts c WHERE c.contract_type_id = t.id) AS used
+FROM contract_types t
+WHERE lower(t.name) = ANY($1::text[])
+FOR UPDATE OF t
+`
+
+type ImportContractTypesByNameForUpdateRow struct {
+	ID            string
+	Key           string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Used          bool
+}
+
+// The job reads the types with a row lock inside the chunk transaction. A contract insert takes a key-share lock on
+// the type row, so a contract cannot appear between the used check and the category change (BR29).
+func (q *Queries) ImportContractTypesByNameForUpdate(ctx context.Context, names []string) ([]ImportContractTypesByNameForUpdateRow, error) {
+	rows, err := q.db.Query(ctx, importContractTypesByNameForUpdate, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportContractTypesByNameForUpdateRow{}
+	for rows.Next() {
+		var i ImportContractTypesByNameForUpdateRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Category,
+			&i.DefaultMonths,
+			&i.Used,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importInsertContractTypes = `-- name: ImportInsertContractTypes :many
+INSERT INTO contract_types (name, category, default_months, updated_at, updated_by)
+SELECT t.name, t.category, NULLIF(t.default_months, '')::int, now(), $1::text
+FROM (SELECT unnest($2::text[]) AS name, unnest($3::text[]) AS category,
+             unnest($4::text[]) AS default_months) AS t
+ON CONFLICT ((lower(name))) DO NOTHING
+RETURNING lower(name)::text AS key
+`
+
+type ImportInsertContractTypesParams struct {
+	UpdatedBy     string
+	Names         []string
+	Categories    []string
+	DefaultMonths []string
+}
+
+// A name that another writer made in the meantime returns no row and counts as skipped (BR51).
+func (q *Queries) ImportInsertContractTypes(ctx context.Context, arg ImportInsertContractTypesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importInsertContractTypes,
+		arg.UpdatedBy,
+		arg.Names,
+		arg.Categories,
+		arg.DefaultMonths,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUpdateContractTypes = `-- name: ImportUpdateContractTypes :many
+UPDATE contract_types c
+SET category = t.category, default_months = COALESCE(NULLIF(t.default_months, '')::int, c.default_months),
+    updated_at = now(), updated_by = $1::text
+FROM (SELECT unnest($2::text[]) AS name, unnest($3::text[]) AS category,
+             unnest($4::text[]) AS default_months) AS t
+WHERE lower(c.name) = lower(t.name)
+RETURNING lower(c.name)::text AS key
+`
+
+type ImportUpdateContractTypesParams struct {
+	UpdatedBy     string
+	Names         []string
+	Categories    []string
+	DefaultMonths []string
+}
+
+// Only category and default_months change. An empty default_months keeps the stored value (BR29). `active` and the
+// name never change (settings BR47).
+func (q *Queries) ImportUpdateContractTypes(ctx context.Context, arg ImportUpdateContractTypesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importUpdateContractTypes,
+		arg.UpdatedBy,
+		arg.Names,
+		arg.Categories,
+		arg.DefaultMonths,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertContract = `-- name: InsertContract :one
 INSERT INTO employee_contracts (employee_id, contract_type_id, category, contract_number, period, updated_at)
 VALUES ($1, $2, $3, $4,

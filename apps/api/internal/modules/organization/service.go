@@ -9,7 +9,9 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -39,6 +41,8 @@ type Service struct {
 	now func() time.Time
 	// zone is the zone of the business date of a read that sends no date (BUSINESS_TIME_ZONE).
 	zone *time.Location
+	// jobs is the insert-only River client of the contract type import (WithJobs); nil in a process that executes none.
+	jobs *river.Client[pgx.Tx]
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
