@@ -73,8 +73,8 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 			recordID = rec.ID
 		} else {
 			var open store.GetOpenBreakForUpdateRow
-				open, err = q.GetOpenBreakForUpdate(ctx, emp.id)
-				recordID, breakID = open.RecordID, open.ID
+			open, err = q.GetOpenBreakForUpdate(ctx, emp.id)
+			recordID, breakID = open.RecordID, open.ID
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domainError(CodeNoOpenBreak, "Tidak ada istirahat yang sedang berjalan")
 			}
