@@ -96,11 +96,11 @@ func (s *Service) fillRoster(ctx context.Context, q *store.Queries, head store.G
 		}
 		switch {
 		case info.Arrangement == plannedwork.WorkModeWFO:
-			item.ArrangementRule = ptr(contract.ALWAYSWFO)
+			item.ArrangementRule = ptr(contract.ScheduleArrangementRuleALWAYSWFO)
 		case info.Arrangement == plannedwork.WorkModeWFA:
-			item.ArrangementRule = ptr(contract.ALWAYSWFA)
+			item.ArrangementRule = ptr(contract.ScheduleArrangementRuleALWAYSWFA)
 		case info.Scheduled:
-			item.ArrangementRule = ptr(contract.SCHEDULED)
+			item.ArrangementRule = ptr(contract.ScheduleArrangementRuleSCHEDULED)
 		}
 		out.Employees = append(out.Employees, item)
 	}
