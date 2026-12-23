@@ -28,7 +28,7 @@ export function EmployeeShell({ children, navItems, bell, banner }: EmployeeShel
             >
                 <EmployeeTopBar title={title} bell={bell} />
                 {banner ? (
-                    <div data-testid="employee-banner-slot" className="shrink-0 border-b border-border px-4 py-3">
+                    <div data-testid="employee-banner-slot" className="shrink-0 border-b border-border px-4 py-3 empty:hidden">
                         {banner}
                     </div>
                 ) : null}

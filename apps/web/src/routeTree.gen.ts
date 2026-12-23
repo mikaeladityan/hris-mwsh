@@ -36,6 +36,7 @@ import { Route as employeeMeIndexRouteImport } from './app/(employee)/me/index'
 import { Route as employeeMeAddressRouteImport } from './app/(employee)/me/address'
 import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/me/change-password'
 import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
+import { Route as employeeMePrivacyNoticeRouteImport } from './app/(employee)/me/privacy-notice'
 import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
@@ -77,6 +78,8 @@ import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from '
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
+import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
+import { Route as employeeMeAnnouncementsIdRouteImport } from './app/(employee)/me/announcements/$id'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
@@ -235,6 +238,11 @@ const employeeMeChangePasswordRoute =
 const employeeMeNotificationsRoute = employeeMeNotificationsRouteImport.update({
   id: '/me/notifications',
   path: '/me/notifications',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMePrivacyNoticeRoute = employeeMePrivacyNoticeRouteImport.update({
+  id: '/me/privacy-notice',
+  path: '/me/privacy-notice',
   getParentRoute: () => employeeRouteRoute,
 } as any)
 const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
@@ -478,6 +486,18 @@ const applicationSystemSettingsWorkflowsIndexRoute =
     path: '/workflows/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const employeeMeAnnouncementsIndexRoute =
+  employeeMeAnnouncementsIndexRouteImport.update({
+    id: '/me/announcements/',
+    path: '/me/announcements/',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const employeeMeAnnouncementsIdRoute =
+  employeeMeAnnouncementsIdRouteImport.update({
+    id: '/me/announcements/$id',
+    path: '/me/announcements/$id',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
 const applicationEmployeeIdAssignmentsNewRoute =
   applicationEmployeeIdAssignmentsNewRouteImport.update({
     id: '/employee/$id/assignments/new',
@@ -557,6 +577,7 @@ export interface FileRoutesByFullPath {
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -596,6 +617,7 @@ export interface FileRoutesByFullPath {
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
@@ -608,6 +630,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -634,6 +657,7 @@ export interface FileRoutesByTo {
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -673,6 +697,7 @@ export interface FileRoutesByTo {
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
@@ -685,6 +710,7 @@ export interface FileRoutesByTo {
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -715,6 +741,7 @@ export interface FileRoutesById {
   '/(employee)/me/address': typeof employeeMeAddressRoute
   '/(employee)/me/change-password': typeof employeeMeChangePasswordRoute
   '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
+  '/(employee)/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/(employee)/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -754,6 +781,7 @@ export interface FileRoutesById {
   '/(application)/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/(application)/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/(employee)/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
@@ -766,6 +794,7 @@ export interface FileRoutesById {
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -795,6 +824,7 @@ export interface FileRouteTypes {
     | '/me/address'
     | '/me/change-password'
     | '/me/notifications'
+    | '/me/privacy-notice'
     | '/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -834,6 +864,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/week'
     | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id/'
     | '/calendar/changes/'
     | '/calendar/source/'
@@ -846,6 +877,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters/'
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
+    | '/me/announcements/'
     | '/employee/$id/assignments/new'
     | '/schedule/patterns/$id/'
     | '/system-settings/parameters/$key/'
@@ -872,6 +904,7 @@ export interface FileRouteTypes {
     | '/me/address'
     | '/me/change-password'
     | '/me/notifications'
+    | '/me/privacy-notice'
     | '/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -911,6 +944,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/week'
     | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id'
     | '/calendar/changes'
     | '/calendar/source'
@@ -923,6 +957,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters'
     | '/system-settings/templates'
     | '/system-settings/workflows'
+    | '/me/announcements'
     | '/employee/$id/assignments/new'
     | '/schedule/patterns/$id'
     | '/system-settings/parameters/$key'
@@ -952,6 +987,7 @@ export interface FileRouteTypes {
     | '/(employee)/me/address'
     | '/(employee)/me/change-password'
     | '/(employee)/me/notifications'
+    | '/(employee)/me/privacy-notice'
     | '/(employee)/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -991,6 +1027,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/rosters/week'
     | '/(application)/settings/import/$target'
     | '/(application)/system-settings/approvals/$changeId'
+    | '/(employee)/me/announcements/$id'
     | '/(application)/announcement/$id/'
     | '/(application)/calendar/changes/'
     | '/(application)/calendar/source/'
@@ -1003,6 +1040,7 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/parameters/'
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
+    | '/(employee)/me/announcements/'
     | '/(application)/employee/$id/assignments/new'
     | '/(application)/schedule/patterns/$id/'
     | '/(application)/system-settings/parameters/$key/'
@@ -1221,6 +1259,13 @@ declare module '@tanstack/react-router' {
       path: '/me/notifications'
       fullPath: '/me/notifications'
       preLoaderRoute: typeof employeeMeNotificationsRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/privacy-notice': {
+      id: '/(employee)/me/privacy-notice'
+      path: '/me/privacy-notice'
+      fullPath: '/me/privacy-notice'
+      preLoaderRoute: typeof employeeMePrivacyNoticeRouteImport
       parentRoute: typeof employeeRouteRoute
     }
     '/(employee)/me/schedule': {
@@ -1510,6 +1555,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(employee)/me/announcements/': {
+      id: '/(employee)/me/announcements/'
+      path: '/me/announcements'
+      fullPath: '/me/announcements/'
+      preLoaderRoute: typeof employeeMeAnnouncementsIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/announcements/$id': {
+      id: '/(employee)/me/announcements/$id'
+      path: '/me/announcements/$id'
+      fullPath: '/me/announcements/$id'
+      preLoaderRoute: typeof employeeMeAnnouncementsIdRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(application)/employee/$id/assignments/new': {
       id: '/(application)/employee/$id/assignments/new'
       path: '/employee/$id/assignments/new'
@@ -1747,16 +1806,22 @@ interface employeeRouteRouteChildren {
   employeeMeAddressRoute: typeof employeeMeAddressRoute
   employeeMeChangePasswordRoute: typeof employeeMeChangePasswordRoute
   employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
+  employeeMePrivacyNoticeRoute: typeof employeeMePrivacyNoticeRoute
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
+  employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
+  employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
 }
 
 const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeAddressRoute: employeeMeAddressRoute,
   employeeMeChangePasswordRoute: employeeMeChangePasswordRoute,
   employeeMeNotificationsRoute: employeeMeNotificationsRoute,
+  employeeMePrivacyNoticeRoute: employeeMePrivacyNoticeRoute,
   employeeMeScheduleRoute: employeeMeScheduleRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
+  employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
+  employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
 }
 
 const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
