@@ -90,7 +90,7 @@ func TestAC123_CreateWritesTheIdentifierRowsInTheCanonicalForm(t *testing.T) {
 	}
 	got := identifiersOf(t, pool, id)
 	want := []identifierRow{
-		{"budi@example.test", "EMAIL"}, {"mdl202612220001", "EMPLOYEE_NUMBER"}, {"budis", "USERNAME"},
+		{"budi@example.test", "EMAIL"}, {"mdl202612220001", "EMPLOYEE_NUMBER"}, {"bus", "USERNAME"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("rows = %v, want %v", got, want)

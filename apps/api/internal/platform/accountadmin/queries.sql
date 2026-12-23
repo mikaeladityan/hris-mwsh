@@ -116,10 +116,10 @@ VALUES (sqlc.arg(identifier)::text, 'USERNAME', sqlc.arg(account_id)::text)
 ON CONFLICT (identifier) DO NOTHING;
 
 -- name: ListTakenIdentifiers :many
--- d11b-F2: every kind, because the primary key is shared. The prefix is [a-z0-9] only (UsernameBase guards it), so the
--- LIKE needs no escape. The text_pattern_ops index serves the prefix; the shape is an anchored regex of the same prefix.
+-- Every kind, because the primary key is shared. The candidates are 3 letters (UsernameCandidates guards the shape).
+-- The read is a lookup by the primary key, at most a few hundred values.
 SELECT identifier FROM login_identifiers
-WHERE identifier LIKE sqlc.arg(prefix)::text || '%' AND identifier ~ sqlc.arg(shape)::text;
+WHERE identifier = ANY(sqlc.arg(candidates)::text[]);
 
 -- name: GetActiveUsername :one
 -- The active username of an account (BR59). No row: the account has none (left out by the backfill, BR58 item 8).

@@ -37,13 +37,13 @@ func TestAC89_EverySpellingOfAnIdentifierReachesOneAccount(t *testing.T) {
 	e := newEnv(t)
 	email := e.account("idacc") // idacc@example.test
 	e.addIdentifier("mdl202612220001", "EMPLOYEE_NUMBER", "idacc")
-	e.addIdentifier("budi01", "USERNAME", "idacc")
+	e.addIdentifier("bux", "USERNAME", "idacc")
 	other := e.account("otheracc")
 
 	spellings := []string{
 		email, strings.ToUpper(email), "IdAcc@Example.Test", " " + email + " ",
 		"mdl202612220001", "MDL202612220001", "Mdl202612220001",
-		"budi01", "BUDI01", "BuDi01",
+		"bux", "BUX", "BuX",
 	}
 	for _, s := range spellings {
 		if got := userIDOf(t, e.loginBy(s, password)); got != "idacc" {
@@ -87,10 +87,10 @@ func asPgError(err error, target **pgconn.PgError) bool {
 func TestAC89_UnknownAndWrongPasswordAreIndistinguishable(t *testing.T) {
 	e := newEnv(t)
 	e.account("known")
-	e.addIdentifier("budi01", "USERNAME", "known")
+	e.addIdentifier("bux", "USERNAME", "known")
 
 	var replies []*httptest.ResponseRecorder
-	for _, c := range [][2]string{{"nobody", password}, {"nobody@example.test", password}, {"budi01", "WrongPass2@"}, {"known@example.test", "WrongPass2@"}} {
+	for _, c := range [][2]string{{"nobody", password}, {"nobody@example.test", password}, {"bux", "WrongPass2@"}, {"known@example.test", "WrongPass2@"}} {
 		e.checks.Store(0)
 		rec := e.loginBy(c[0], c[1], withIP("10.89.0.1"))
 		if got := e.checks.Load(); got != 1 {
@@ -157,12 +157,12 @@ func TestAC108_ImportedAccountLogsInByNumberWithItsOwnPassword(t *testing.T) {
 func TestAC89_ARetiredUsernameIsIgnored(t *testing.T) {
 	e := newEnv(t)
 	e.account("renamed")
-	e.addIdentifier("oldname", "USERNAME", "renamed")
-	mustExec(t, e.pool, `UPDATE login_identifiers SET retired_at = now() WHERE identifier = 'oldname'`)
-	e.addIdentifier("newname", "USERNAME", "renamed")
+	e.addIdentifier("old", "USERNAME", "renamed")
+	mustExec(t, e.pool, `UPDATE login_identifiers SET retired_at = now() WHERE identifier = 'old'`)
+	e.addIdentifier("nwn", "USERNAME", "renamed")
 
-	wantError(t, e.loginBy("oldname", password), 401, "UnauthorizedError", "", "Invalid credentials")
-	if got := userIDOf(t, e.loginBy("NewName", password)); got != "renamed" {
+	wantError(t, e.loginBy("old", password), 401, "UnauthorizedError", "", "Invalid credentials")
+	if got := userIDOf(t, e.loginBy("NwN", password)); got != "renamed" {
 		t.Fatalf("new name reached %q", got)
 	}
 }
@@ -171,7 +171,7 @@ func TestAC89_ARetiredUsernameIsIgnored(t *testing.T) {
 func TestAC89_ASuspendedAccountDoesNotLogIn(t *testing.T) {
 	e := newEnv(t)
 	e.account("gone")
-	e.addIdentifier("gone01", "USERNAME", "gone")
+	e.addIdentifier("gon", "USERNAME", "gone")
 	mustExec(t, e.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = 'gone'`)
-	wantError(t, e.loginBy("gone01", password), 401, "UnauthorizedError", "", "Invalid credentials")
+	wantError(t, e.loginBy("gon", password), 401, "UnauthorizedError", "", "Invalid credentials")
 }

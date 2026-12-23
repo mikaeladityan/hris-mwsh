@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,61 +15,101 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-var usernameShape = regexp.MustCompile(`^[a-z][a-z0-9]{2,29}$`)
+// usernameShape is the rule of BR58: exactly 3 lowercase letters.
+var usernameShape = regexp.MustCompile(`^[a-z]{3}$`)
 
-// AC124 and AC132 (BR58 items 2 and 3): the generator.
-func TestAC124_AC132_UsernameBase(t *testing.T) {
+// The generator (BR58 item 2): the initials of the first three words; with fewer than 3 words the smallest unused
+// positions of the name letters fill the gap, so the result keeps the left-to-right order of the letters.
+func TestUsernameCandidatesFirstIsTheBase(t *testing.T) {
 	for name, want := range map[string]string{
-		"Mikael Aditya N":    "mikaelan",
-		"Siti":               "siti",
-		"Dewi Sri-Lestari":   "dewis",
-		"Éric O'Neil":        "erico",
-		"Li":                 "li0",
-		"Éric Çelik":         "ericc",
-		"Ana_Maria 100%":     "anamaria",
-		"Bo\\ Li.":           "bol",
-		"D'Arc_x%y":          "darcxy",
-		"_%":                 "user",
-		"":                   "user",
-		"   ":                "user",
-		"100 200":            "user",
-		"A":                  "a00",
-		"  Budi   Santoso  ": "budis",
+		"Mikael Aditya N":   "man",
+		"Ragel Listyino":    "ral",
+		"Kujang":            "kuj",
+		"Éric Çelik":        "erc", // accents fold; e and c are the initials, r is the next letter of the first word
+		"  Budi   Santoso ": "bus",
+		"Ana_Maria 100%":    "ana", // one word: the word "100%" has no letter and is skipped
+		"A Bob":             "abo", // the first word has no more letters: the next word gives o
+		"Mikael Aditya N B": "man", // only the first three words give initials
+		"Dewi Sri-Lestari":  "des", // the hyphen is not a split: two words, initials d and s, then e
 	} {
-		got, err := accountadmin.UsernameBase(name)
-		if err != nil || got != want {
-			t.Fatalf("UsernameBase(%q) = %q, %v; want %q", name, got, err, want)
+		got := accountadmin.UsernameCandidates(name)
+		if len(got) == 0 {
+			t.Fatalf("UsernameCandidates(%q) is empty, want a base", name)
 		}
-	}
-
-	// A name of 40 letters in one word: 30 letters.
-	long, err := accountadmin.UsernameBase(strings.Repeat("a", 40))
-	if err != nil || long != strings.Repeat("a", 30) {
-		t.Fatalf("40 letters = %q, %v; want 30 letters", long, err)
-	}
-	// The initials at the end go first when the base is over 30.
-	cut, err := accountadmin.UsernameBase(strings.Repeat("b", 29) + " Cc Dd")
-	if err != nil || cut != strings.Repeat("b", 29)+"c" {
-		t.Fatalf("cut = %q, %v; want 29 letters and one initial", cut, err)
+		if got[0] != want {
+			t.Fatalf("UsernameCandidates(%q)[0] = %q, want %q", name, got[0], want)
+		}
 	}
 }
 
-// AC132: names with wildcard characters, quotes, emoji, and Arabic or Chinese text give a value of the database shape.
-func TestAC132_UsernameBaseAlwaysHasTheDatabaseShape(t *testing.T) {
+// A name with fewer than 3 letters has no candidate: the account gets no username (BR58 item 6).
+func TestUsernameCandidatesOfAShortNameAreEmpty(t *testing.T) {
+	for _, name := range []string{"", "   ", "Al", "A B", "100 200", "_%", "😀 😀", "李小龍", "A1 B2"} {
+		if got := accountadmin.UsernameCandidates(name); len(got) != 0 {
+			t.Fatalf("UsernameCandidates(%q) = %v, want none", name, got)
+		}
+	}
+}
+
+// The order after the base: three-letter subsequences of the name letters with the first letter fixed. Candidates
+// whose second letter is a word initial come first, then those whose third letter is a word initial and whose
+// second is not, then the rest. Inside a group the positions of the second and the third letter ascend. The same
+// string is listed once.
+func TestUsernameCandidatesOrder(t *testing.T) {
+	got := accountadmin.UsernameCandidates("Mikael Aditya N")
+	// Letters: m i k a e l | a d i t y a | n. Initials: m, a (word 2), n.
+	want := []string{"man", "mad", "mai", "mat", "may", "maa", "mia", "min", "mka", "mkn"}
+	if len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("first candidates = %v, want %v", got[:min(len(got), len(want))], want)
+	}
+	// The group with no initial in the second and third place comes last: its first member is letters 2 and 3.
+	if i := slices.Index(got, "mik"); i < 0 || i < slices.Index(got, "mln") {
+		t.Fatalf("mik is at %d, want after every candidate with an initial in the second or third place", i)
+	}
+	seen := map[string]bool{}
+	for _, c := range got {
+		if !usernameShape.MatchString(c) {
+			t.Fatalf("candidate %q is outside the shape", c)
+		}
+		if c[0] != 'm' {
+			t.Fatalf("candidate %q does not start with the first letter of the name", c)
+		}
+		if seen[c] {
+			t.Fatalf("candidate %q is listed twice", c)
+		}
+		seen[c] = true
+	}
+	// The same call gives the same list.
+	if again := accountadmin.UsernameCandidates("Mikael Aditya N"); !slices.Equal(got, again) {
+		t.Fatal("the candidate list is not deterministic")
+	}
+}
+
+// "Abc" has one candidate only.
+func TestUsernameCandidatesOfThreeLettersIsOne(t *testing.T) {
+	if got := accountadmin.UsernameCandidates("Abc"); !slices.Equal(got, []string{"abc"}) {
+		t.Fatalf("got %v, want [abc]", got)
+	}
+}
+
+// A name made of unusual input always gives values of the shape, never an error or a wrong value.
+func TestUsernameCandidatesAlwaysHaveTheShape(t *testing.T) {
 	for _, name := range []string{
-		"Ana_Maria 100%", "Bo\\ Li.", "D'Arc_x%y", "_%", "O'Reilly; DROP TABLE accounts;--", "😀 😀", "محمد علي", "李小龍",
-		"\x00\x01", "Zoë Müller-Åström", strings.Repeat("ab ", 40), "ǅ ǈ", "%", "_", "\\", "'",
+		"Ana_Maria 100%", "Bo\\ Li.", "D'Arc_x%y", "O'Reilly; DROP TABLE accounts;--", "محمد علي", "\x00\x01",
+		"Zoë Müller-Åström", strings.Repeat("ab ", 40), "ǅ ǈ", "%", "_", "\\", "'", strings.Repeat("a", 200),
 	} {
-		got, err := accountadmin.UsernameBase(name)
-		if err != nil || !usernameShape.MatchString(got) {
-			t.Fatalf("UsernameBase(%q) = %q, %v; want a value of the shape ^[a-z][a-z0-9]{2,29}$", name, got, err)
+		for _, c := range accountadmin.UsernameCandidates(name) {
+			if !usernameShape.MatchString(c) {
+				t.Fatalf("UsernameCandidates(%q) holds %q, want the shape ^[a-z]{3}$", name, c)
+			}
 		}
 	}
 }
 
-// fakeStore is the allocator store in memory. It filters by the prefix and the regex as the SQL does.
+// fakeStore is the allocator store in memory.
 type fakeStore struct {
 	names []string
 	// lose is the number of inserts that fail as a lost race; each lost race adds the candidate to the taken names,
@@ -76,11 +118,10 @@ type fakeStore struct {
 	attempts int
 }
 
-func (f *fakeStore) TakenIdentifiers(_ context.Context, prefix, shape string) ([]string, error) {
-	re := regexp.MustCompile(shape)
+func (f *fakeStore) TakenIdentifiers(_ context.Context, candidates []string) ([]string, error) {
 	var out []string
 	for _, n := range f.names {
-		if strings.HasPrefix(n, prefix) && re.MatchString(n) {
+		if slices.Contains(candidates, n) {
 			out = append(out, n)
 		}
 	}
@@ -100,129 +141,89 @@ func (f *fakeStore) InsertUsername(_ context.Context, username, _ string) (bool,
 
 func allocate(t *testing.T, f *fakeStore, name string) string {
 	t.Helper()
-	base, err := accountadmin.UsernameBase(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := accountadmin.AllocateUsername(context.Background(), f, "acc", base)
+	got, err := accountadmin.AllocateUsername(context.Background(), f, "acc", accountadmin.UsernameCandidates(name))
 	if err != nil {
 		t.Fatalf("AllocateUsername(%q): %v", name, err)
 	}
 	return got
 }
 
-// AC124: ten accounts with one name get the base and 2 to 10; the eleventh gets 11 (no cap of 10 candidates).
-func TestAC124_TheAllocatorNumbersSameNamesFromTwoWithoutACap(t *testing.T) {
+// BR58 item 2: the first account gets the base; a taken base moves to the next candidate (mad for Mikael Aditya N).
+func TestAllocatorTakesTheBaseThenTheNextCandidate(t *testing.T) {
 	f := &fakeStore{}
-	want := []string{"mikaelan", "mikaelan2", "mikaelan3", "mikaelan4", "mikaelan5", "mikaelan6", "mikaelan7", "mikaelan8", "mikaelan9", "mikaelan10", "mikaelan11"}
-	for i, w := range want {
+	for i, w := range []string{"man", "mad", "mai", "mat"} {
 		if got := allocate(t, f, "Mikael Aditya N"); got != w {
 			t.Fatalf("account %d got %q, want %q", i+1, got, w)
 		}
 	}
-}
-
-// AC124: a gap is filled; a longer name is not a number suffix.
-func TestAC124_TheAllocatorFillsAGapAndIgnoresALongerName(t *testing.T) {
-	f := &fakeStore{names: []string{"mikaelan", "mikaelan2", "mikaelan4", "mikaelanx"}}
-	if got := allocate(t, f, "Mikael Aditya N"); got != "mikaelan3" {
-		t.Fatalf("got %q, want mikaelan3", got)
+	g := &fakeStore{names: []string{"man"}}
+	if got := allocate(t, g, "Mikael Aditya N"); got != "mad" {
+		t.Fatalf("with man taken got %q, want mad", got)
 	}
-	g := &fakeStore{names: []string{"mikaelanx"}}
-	if got := allocate(t, g, "Mikael Aditya N"); got != "mikaelan" {
-		t.Fatalf("got %q, want mikaelan: mikaelanx is not a suffix", got)
+	// A name of another person that holds the string is not special: the identifier is taken, of any kind.
+	h := &fakeStore{names: []string{"ral", "rag"}}
+	if got := allocate(t, h, "Ragel Listyino"); got == "ral" || got == "rag" {
+		t.Fatalf("got a taken name %q", got)
 	}
 }
 
-// AC124: the base is cut so that base and number stay at 30 characters.
-func TestAC124_ThePrefixOfALongBaseIsCutByTheNumber(t *testing.T) {
-	base := strings.Repeat("a", 30)
-	f := &fakeStore{}
-	if got := allocate(t, f, base); got != base {
-		t.Fatalf("first = %q", got)
+// BR58 item 3: the taken names of every kind block a candidate, and a retired or other-kind name counts the same.
+func TestAllocatorSkipsEveryTakenIdentifier(t *testing.T) {
+	f := &fakeStore{names: []string{"abc"}} // abc may be an employee number of one deployment
+	if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", accountadmin.UsernameCandidates("Abc")); !errors.Is(err, accountadmin.ErrUsernameExhausted) {
+		t.Fatalf("err = %v, want ErrUsernameExhausted", err)
 	}
-	if got := allocate(t, f, base); got != strings.Repeat("a", 29)+"2" {
-		t.Fatalf("second = %q, want 29 letters and 2", got)
-	}
-	f.names = append(f.names, strings.Repeat("a", 29)+"3")
-	if got := allocate(t, f, base); got != strings.Repeat("a", 29)+"4" {
-		t.Fatalf("fourth = %q, want 29 letters and 4", got)
+	if f.attempts != 0 {
+		t.Fatalf("%d inserts, want none", f.attempts)
 	}
 }
 
-// AC132: the names anamaria, anamaria2, and anamariab are taken: the account gets anamaria3.
-func TestAC132_TheAllocatorReadsOnlyTheSuffixesOfTheBase(t *testing.T) {
-	f := &fakeStore{names: []string{"anamaria", "anamaria2", "anamariab"}}
-	if got := allocate(t, f, "Ana_Maria 100%"); got != "anamaria3" {
-		t.Fatalf("got %q, want anamaria3", got)
-	}
-}
-
-// AC134 (d11b-F2): the number ABC2 is an identifier of another kind. The allocator reads every kind.
-func TestAC134_TheAllocatorSkipsTheIdentifiersOfEveryKind(t *testing.T) {
-	f := &fakeStore{names: []string{"abc", "abc2", "abc3"}} // abc2 is the employee number ABC2
-	if got := allocate(t, f, "Abc"); got != "abc4" {
-		t.Fatalf("got %q, want abc4", got)
-	}
-	if f.attempts != 1 {
-		t.Fatalf("%d insert attempts, want 1: no lost race", f.attempts)
-	}
-	g := &fakeStore{names: []string{"abc", "abc2"}}
-	if got := allocate(t, g, "Abc"); got != "abc3" {
-		t.Fatalf("got %q, want abc3", got)
-	}
-}
-
-// AC125 (BR58 item 7): a forced loss of the first candidate makes the allocator read again and take the next number.
-func TestAC125_ALostRaceMakesTheAllocatorReadAgain(t *testing.T) {
+// BR58 item 7: a lost race makes the allocator read again and take the next candidate.
+func TestAllocatorALostRaceTakesTheNextCandidate(t *testing.T) {
 	f := &fakeStore{lose: 1}
-	if got := allocate(t, f, "Mikael Aditya N"); got != "mikaelan2" {
-		t.Fatalf("got %q, want mikaelan2 after the loss of mikaelan", got)
+	if got := allocate(t, f, "Mikael Aditya N"); got != "mad" {
+		t.Fatalf("got %q, want mad after the loss of man", got)
 	}
 }
 
-// AC125: 10 lost races give ErrUsernameAllocationFailed and the same request later succeeds.
-func TestAC125_TenLostRacesFailTheAllocationAndALaterRetrySucceeds(t *testing.T) {
+// Ten lost races give ErrUsernameAllocationFailed; nine still succeed.
+func TestAllocatorTenLostRacesFail(t *testing.T) {
 	f := &fakeStore{lose: 10}
-	base, _ := accountadmin.UsernameBase("Mikael Aditya N")
-	if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", base); !errors.Is(err, accountadmin.ErrUsernameAllocationFailed) {
+	if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", accountadmin.UsernameCandidates("Mikael Aditya N")); !errors.Is(err, accountadmin.ErrUsernameAllocationFailed) {
 		t.Fatalf("err = %v, want ErrUsernameAllocationFailed", err)
 	}
 	if f.attempts != 10 {
 		t.Fatalf("%d insert attempts, want 10", f.attempts)
 	}
-	// 9 losses still succeed (positive control of the boundary).
 	g := &fakeStore{lose: 9}
-	if got := allocate(t, g, "Mikael Aditya N"); got != "mikaelan10" {
-		t.Fatalf("after 9 losses got %q, want mikaelan10", got)
-	}
-	// The retry on the same store: the losers hold the names, the next call takes the next free one.
-	if got := allocate(t, f, "Mikael Aditya N"); got != "mikaelan11" {
-		t.Fatalf("retry got %q, want mikaelan11", got)
+	if got := allocate(t, g, "Mikael Aditya N"); got != accountadmin.UsernameCandidates("Mikael Aditya N")[9] {
+		t.Fatalf("after 9 losses got %q, want the tenth candidate", got)
 	}
 }
 
-// BR58 item 4: no number from 2 to 9999 is free.
-func TestAC133_AFullNumberSpaceFailsTheAllocation(t *testing.T) {
-	f := &fakeStore{names: []string{"zed"}}
-	for n := 2; n <= 9999; n++ {
-		f.names = append(f.names, fmt.Sprintf("zed%d", n))
-	}
-	base, _ := accountadmin.UsernameBase("Zed")
-	if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", base); !errors.Is(err, accountadmin.ErrUsernameAllocationFailed) {
-		t.Fatalf("err = %v, want ErrUsernameAllocationFailed", err)
+// An exhausted name: every candidate is taken. The allocator returns ErrUsernameExhausted and writes nothing.
+func TestAllocatorAnExhaustedNameGetsNoUsername(t *testing.T) {
+	candidates := accountadmin.UsernameCandidates("Kujang")
+	f := &fakeStore{names: slices.Clone(candidates)}
+	_, err := accountadmin.AllocateUsername(context.Background(), f, "acc", candidates)
+	if !errors.Is(err, accountadmin.ErrUsernameExhausted) {
+		t.Fatalf("err = %v, want ErrUsernameExhausted", err)
 	}
 	if f.attempts != 0 {
 		t.Fatalf("%d inserts, want none", f.attempts)
 	}
+	// A name with no candidate is exhausted at once.
+	if _, err := accountadmin.AllocateUsername(context.Background(), &fakeStore{}, "acc", nil); !errors.Is(err, accountadmin.ErrUsernameExhausted) {
+		t.Fatalf("no candidate: err = %v, want ErrUsernameExhausted", err)
+	}
 }
 
-// AC132: the guard. A base outside the shape is refused before any read or write.
-func TestAC132_AllocateRefusesABaseOutsideTheShape(t *testing.T) {
+// The guard: a candidate outside the shape is refused before any read or write.
+func TestAllocatorRefusesACandidateOutsideTheShape(t *testing.T) {
 	f := &fakeStore{}
-	for _, base := range []string{"", "ab", "1abc", "Abc", "a_c", "a%c", "ab c", strings.Repeat("a", 31)} {
-		if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", base); !errors.Is(err, accountadmin.ErrUsernameShape) {
-			t.Fatalf("base %q: err = %v, want ErrUsernameShape", base, err)
+	for _, c := range []string{"", "ab", "abcd", "1ab", "Abc", "a_c", "a%c", "ab "} {
+		if _, err := accountadmin.AllocateUsername(context.Background(), f, "acc", []string{c}); !errors.Is(err, accountadmin.ErrUsernameShape) {
+			t.Fatalf("candidate %q: err = %v, want ErrUsernameShape", c, err)
 		}
 	}
 	if f.attempts != 0 {
@@ -230,8 +231,21 @@ func TestAC132_AllocateRefusesABaseOutsideTheShape(t *testing.T) {
 	}
 }
 
-// AC126 allocator part: 3 creates with one name in one transaction get the base, 2, and 3 in order.
-func TestAC126_ThreeSameNamesGetTheBaseTwoAndThree(t *testing.T) {
+func usernameOf(t *testing.T, tx pgx.Tx, id string) string {
+	t.Helper()
+	var name string
+	err := tx.QueryRow(context.Background(), `SELECT identifier FROM login_identifiers WHERE account_id = $1 AND kind = 'USERNAME'`, id).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ""
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+// Three creates with one name in one transaction get man, mad, and mai in order.
+func TestCreateThreeSameNamesGetTheBaseAndTheNextCandidates(t *testing.T) {
 	pool := seed(t)
 	var got []string
 	err := inTx(t, pool, func(tx pgx.Tx) error {
@@ -243,36 +257,57 @@ func TestAC126_ThreeSameNamesGetTheBaseTwoAndThree(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			var name string
-			if err := tx.QueryRow(context.Background(), `SELECT identifier FROM login_identifiers WHERE account_id = $1 AND kind = 'USERNAME'`, id).Scan(&name); err != nil {
-				return err
-			}
-			got = append(got, name)
+			got = append(got, usernameOf(t, tx, id))
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(got, ",") != "mikaelan,mikaelan2,mikaelan3" {
+	if strings.Join(got, ",") != "man,mad,mai" {
 		t.Fatalf("usernames = %v", got)
 	}
 }
 
-// AC125: parallel creates of one name all succeed with different usernames and no 500. Each transaction waits for
-// the commit of the name it lost, reads again, and takes the next number.
-func TestAC125_ParallelCreatesOfOneNameGetDifferentUsernames(t *testing.T) {
+// BR58 item 6: an exhausted name (here a name of 2 letters) creates the account with no USERNAME row. The create
+// does not fail.
+func TestCreateAnExhaustedNameMakesTheAccountWithoutAUsername(t *testing.T) {
 	pool := seed(t)
-	const workers = 6
+	err := inTx(t, pool, func(tx pgx.Tx) error {
+		id, err := accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "short@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Al",
+		})
+		if err != nil {
+			return err
+		}
+		if name := usernameOf(t, tx, id); name != "" {
+			t.Fatalf("username = %q, want none", name)
+		}
+		var n int
+		if err := tx.QueryRow(context.Background(), `SELECT count(*)::int FROM login_identifiers WHERE account_id = $1 AND kind = 'EMAIL'`, id).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("email identifier rows = %d, err = %v; want 1", n, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A race of two accounts on one candidate: one gets man, the other the next. All succeed with different names.
+func TestCreateParallelCreatesOfOneNameGetDifferentUsernames(t *testing.T) {
+	pool := seed(t)
+	const workers = 2
 	var wg sync.WaitGroup
 	errs := make([]error, workers)
+	ids := make([]string, workers)
 	for i := 0; i < workers; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = createAccount(t, pool, accountadmin.CreateInput{
+			ids[i], errs[i] = createAccount(t, pool, accountadmin.CreateInput{
 				Email: fmt.Sprintf("par%d@example.test", i), PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive,
-				FullName: "Parallel Person",
+				FullName: "Mikael Aditya N",
 			})
 		}(i)
 	}
@@ -282,12 +317,86 @@ func TestAC125_ParallelCreatesOfOneNameGetDifferentUsernames(t *testing.T) {
 			t.Fatalf("create %d: %v", i, err)
 		}
 	}
-	var distinct, total int
-	if err := pool.QueryRow(context.Background(), `SELECT count(DISTINCT identifier), count(*) FROM login_identifiers WHERE kind = 'USERNAME' AND identifier ~ '^parallelp[0-9]*$'`).Scan(&distinct, &total); err != nil {
+	rows, err := pool.Query(context.Background(), `SELECT identifier FROM login_identifiers WHERE kind = 'USERNAME' ORDER BY identifier`)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if distinct != workers || total != workers {
-		t.Fatalf("%d distinct of %d username rows, want %d", distinct, total, workers)
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, s)
+	}
+	if strings.Join(got, ",") != "mad,man" {
+		t.Fatalf("usernames = %v, want mad and man (one each)", got)
+	}
+}
+
+// The manual change (BR59): exactly 3 letters a-z, lower-cased and trimmed; 2 or 4 letters and any digit answer 422.
+func TestSetUsernameRefusesAValueOutsideThreeLetters(t *testing.T) {
+	pool := seed(t)
+	var id string
+	if err := inTx(t, pool, func(tx pgx.Tx) (err error) {
+		id, err = accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "set@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Set Person",
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"ab", "abcd", "ab1", "a1c", "123", "ab_", "a-c", "", "   ", "ab c", "éab"} {
+		err := inTx(t, pool, func(tx pgx.Tx) error {
+			_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{AccountID: id, Username: bad})
+			return err
+		})
+		var appErr *httpx.AppError
+		if !errors.As(err, &appErr) || appErr.Status != http.StatusUnprocessableEntity {
+			t.Fatalf("value %q: err = %v, want 422", bad, err)
+		}
+	}
+	// Positive control: 3 letters, any case and edge space, is accepted and stored in lower case.
+	var res accountadmin.SetUsernameResult
+	if err := inTx(t, pool, func(tx pgx.Tx) (err error) {
+		res, err = accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{AccountID: id, Username: "  QwE "})
+		return err
+	}); err != nil || res.Username != "qwe" || !res.Changed {
+		t.Fatalf("result = %+v, err = %v; want qwe, changed", res, err)
+	}
+}
+
+// An account with no username (an exhausted name) gets its first one by hand; a taken value answers 409.
+func TestSetUsernameGivesAnAccountWithoutOneItsFirstAndRefusesATakenValue(t *testing.T) {
+	pool := seed(t)
+	var a, b string
+	if err := inTx(t, pool, func(tx pgx.Tx) (err error) {
+		if a, err = accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "a@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Al",
+		}); err != nil {
+			return err
+		}
+		b, err = accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "b@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Bo",
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{AccountID: a, Username: "xyz"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{AccountID: b, Username: "XYZ"})
+		return err
+	})
+	var appErr *httpx.AppError
+	if !errors.As(err, &appErr) || appErr.Status != http.StatusConflict {
+		t.Fatalf("err = %v, want 409 USERNAME_TAKEN", err)
 	}
 }
 
@@ -303,8 +412,8 @@ func (c *capture) Query(ctx context.Context, sql string, args ...any) (pgx.Rows,
 	return c.DBTX.Query(ctx, sql, args...)
 }
 
-// AC134 and AC124 (d11b-F2): with 100,000 identifier rows the read of the allocator does not scan the table.
-func TestAC134_TheAllocatorReadUsesTheIndexOn100000Rows(t *testing.T) {
+// With 100,000 identifier rows the read of the allocator does not scan the table: it is a lookup by the primary key.
+func TestAllocatorReadUsesTheIndexOn100000Rows(t *testing.T) {
 	ctx := context.Background()
 	pool := seed(t)
 	if _, err := pool.Exec(ctx, `INSERT INTO login_identifiers (identifier, kind, account_id)
@@ -317,7 +426,7 @@ func TestAC134_TheAllocatorReadUsesTheIndexOn100000Rows(t *testing.T) {
 	}
 
 	c := &capture{DBTX: pool}
-	if _, err := accountadmin.NewUsernameStore(c).TakenIdentifiers(ctx, "mikaelan", "^mikaelan[0-9]*$"); err != nil {
+	if _, err := accountadmin.NewUsernameStore(c).TakenIdentifiers(ctx, accountadmin.UsernameCandidates("Mikael Aditya N")); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := pool.Query(ctx, "EXPLAIN "+c.sql, c.args...)

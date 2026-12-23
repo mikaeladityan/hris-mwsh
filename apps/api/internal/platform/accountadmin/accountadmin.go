@@ -81,7 +81,7 @@ type CreateInput struct {
 	RoleID             string
 	Status             Status
 	MustChangePassword bool
-	// FullName is the name that the generated username comes from (employee BR58). An empty name gives "user".
+	// FullName is the name that the generated username comes from (employee BR58). A name of fewer than 3 letters gives no username.
 	FullName string
 	// EmployeeNumber is the number of the employee of the account, or "" for an account with no employee (the
 	// User menu). It becomes the EMPLOYEE_NUMBER identifier (BR43, BR57).
@@ -91,8 +91,9 @@ type CreateInput struct {
 // Create inserts an account and its login identifier rows, and returns its id. It is the one writer of those
 // rows (BR43, BR57, BR58): an EMAIL row for a real email (none for a placeholder or an empty email), an
 // EMPLOYEE_NUMBER row when the number is given, and a generated USERNAME row. A taken email answers 409; a taken
-// number answers 409 NUMBER_TAKEN; a username that cannot be allocated answers 409 USERNAME_ALLOCATION_FAILED and
-// the caller's transaction rolls back, so nothing is written. The form and the import call this one function.
+// number answers 409 NUMBER_TAKEN; a username that loses 10 races answers 409 USERNAME_ALLOCATION_FAILED and
+// the caller's transaction rolls back, so nothing is written. A name with no free candidate makes the account
+// with no USERNAME row. The form and the import call this one function.
 func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
 	queries := store.New(d)
 	email := LoginIdentifier(KindEmail, in.Email)
@@ -127,13 +128,11 @@ func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
 			return "", fmt.Errorf("accountadmin: insert number identifier: %w", err)
 		}
 	}
-	base, err := UsernameBase(in.FullName)
-	if err != nil {
-		return "", err
-	}
-	if _, err := AllocateUsername(ctx, NewUsernameStore(d), id, base); errors.Is(err, ErrUsernameAllocationFailed) {
+	// An exhausted name (every candidate taken, or fewer than 3 letters) gives the account no USERNAME row: it logs
+	// in with the email or the number, and HR or the employee sets a username by hand (BR58 item 6).
+	if _, err := AllocateUsername(ctx, NewUsernameStore(d), id, UsernameCandidates(in.FullName)); errors.Is(err, ErrUsernameAllocationFailed) {
 		return "", httpx.Conflict("Username tidak dapat dibuat, coba lagi", "USERNAME_ALLOCATION_FAILED", nil)
-	} else if err != nil {
+	} else if err != nil && !errors.Is(err, ErrUsernameExhausted) {
 		return "", err
 	}
 	return id, nil

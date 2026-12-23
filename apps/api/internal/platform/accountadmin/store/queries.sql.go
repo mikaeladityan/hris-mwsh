@@ -329,18 +329,13 @@ func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
 
 const listTakenIdentifiers = `-- name: ListTakenIdentifiers :many
 SELECT identifier FROM login_identifiers
-WHERE identifier LIKE $1::text || '%' AND identifier ~ $2::text
+WHERE identifier = ANY($1::text[])
 `
 
-type ListTakenIdentifiersParams struct {
-	Prefix string
-	Shape  string
-}
-
-// d11b-F2: every kind, because the primary key is shared. The prefix is [a-z0-9] only (UsernameBase guards it), so the
-// LIKE needs no escape. The text_pattern_ops index serves the prefix; the shape is an anchored regex of the same prefix.
-func (q *Queries) ListTakenIdentifiers(ctx context.Context, arg ListTakenIdentifiersParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listTakenIdentifiers, arg.Prefix, arg.Shape)
+// Every kind, because the primary key is shared. The candidates are 3 letters (UsernameCandidates guards the shape).
+// The read is a lookup by the primary key, at most a few hundred values.
+func (q *Queries) ListTakenIdentifiers(ctx context.Context, candidates []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenIdentifiers, candidates)
 	if err != nil {
 		return nil, err
 	}

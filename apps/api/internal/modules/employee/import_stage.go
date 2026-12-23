@@ -17,6 +17,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -179,6 +180,12 @@ func evaluateImportRow(row ImportRow, env *importEnv, seen *importSeen) *stagedR
 		if r.arrangementID = lk.workArrangements.find(row.Value(contract.EmployeeImportColumnWorkArrangement)); r.arrangementID == "" {
 			r.add(fail, contract.EmployeeImportColumnWorkArrangement, contract.EmployeeImportIssueCodeWORKARRANGEMENTNOTFOUND)
 		}
+	}
+
+	// A name of fewer than 3 letters gives no username (BR58 item 6): a warning. A taken candidate is not known before
+	// the publish, so only a name with no candidate at all is warned about here.
+	if r.tidy.FullName != "" && len(accountadmin.UsernameCandidates(r.tidy.FullName)) == 0 {
+		r.add(warn, contract.EmployeeImportColumnFullName, contract.EmployeeImportIssueCodeUSERNAMENOTGENERATED)
 	}
 
 	// The same name and birth date in the company, with another number or none (BR34): a warning to acknowledge.

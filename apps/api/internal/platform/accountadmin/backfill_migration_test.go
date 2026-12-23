@@ -94,9 +94,10 @@ func runBackfill(t *testing.T, pool *pgxpool.Pool) migrations.BackfillResult {
 	return result
 }
 
-// AC133 and AC128: the names of AC124 and AC132, an accented name, an empty name, a symbol-only name, and a 40-letter
-// one-word name. Each account gets the output of the live UsernameBase and allocator, numbered from 2 in
-// created_at order. An account without an employee takes the name of its profile. A second run changes nothing.
+// AC133 and AC128: Mikael Aditya N three times, accented names, a 2-letter name, a symbol-only name, no name at all,
+// and a 40-letter one-word name. Each account gets the output of the live UsernameCandidates and allocator, the next
+// candidate in created_at order for a repeated name; an account with no candidate gets no row. An account without an
+// employee takes the name of its profile. A second run changes nothing.
 func TestAC133_AC128_TheBackfillGivesEveryAccountItsUsernameInCreationOrder(t *testing.T) {
 	pool := backfillFixture(t)
 	last := "Aditya N"
@@ -118,14 +119,13 @@ func TestAC133_AC128_TheBackfillGivesEveryAccountItsUsernameInCreationOrder(t *t
 
 	result := runBackfill(t, pool)
 
-	if result.Assigned != 11 || result.LeftWithout != 0 {
-		t.Fatalf("result = %+v, want 11 assigned and none left", result)
+	if result.Assigned != 8 || result.LeftWithout != 3 {
+		t.Fatalf("result = %+v, want 8 assigned and 3 left without (Li, _%%, and no name)", result)
 	}
 	want := map[string]string{
-		"a01": "mikaelan", "a10": "mikaelan2", "a02": "mikaelan3",
-		"a03": "dewis", "a04": "erico", "a05": "li0", "a06": "ericc",
-		"a09": strings.Repeat("a", 30), "a11": "anamaria",
-		"a07": "user", "a08": "user2",
+		"a01": "man", "a10": "mad", "a02": "mai",
+		"a03": "des", "a04": "ero", "a06": "erc",
+		"a09": "aaa", "a11": "ana",
 	}
 	got := usernamesByAccount(t, pool)
 	for account, name := range want {
@@ -136,13 +136,18 @@ func TestAC133_AC128_TheBackfillGivesEveryAccountItsUsernameInCreationOrder(t *t
 			t.Fatalf("%q breaks the database shape", name)
 		}
 	}
+	for _, account := range []string{"a05", "a07", "a08"} {
+		if name, has := got[account]; has {
+			t.Fatalf("account %s got %q, want no row", account, name)
+		}
+	}
 	if len(got) != len(want) {
 		t.Fatalf("%d active usernames, want %d", len(got), len(want))
 	}
 
-	// A second run changes nothing.
-	if again := runBackfill(t, pool); again.Assigned != 0 || again.LeftWithout != 0 {
-		t.Fatalf("second run = %+v, want nothing", again)
+	// A second run changes nothing: it reads again only the three accounts that have no row, and they stay without one.
+	if again := runBackfill(t, pool); again.Assigned != 0 || again.LeftWithout != 3 {
+		t.Fatalf("second run = %+v, want nothing assigned and the same 3 left without", again)
 	}
 	after := usernamesByAccount(t, pool)
 	for account, name := range want {
@@ -153,32 +158,29 @@ func TestAC133_AC128_TheBackfillGivesEveryAccountItsUsernameInCreationOrder(t *t
 }
 
 // AC128: three colliding names created at different times; the oldest has the base. Identifiers of other kinds
-// count as taken (d11b-F2).
-func TestAC128_ThreeCollidingNamesAreNumberedByCreationOrderAndSkipOtherKinds(t *testing.T) {
+// count as taken (d11b-F2): the employee number MAD of another account blocks mad.
+func TestAC128_ThreeCollidingNamesTakeTheNextCandidatesByCreationOrderAndSkipOtherKinds(t *testing.T) {
 	pool := backfillFixture(t)
 	for i, id := range []string{"c1", "c2", "c3"} {
 		insertAccount(t, pool, id, i)
-		insertEmployee(t, pool, id, "Abc")
+		insertEmployee(t, pool, id, "Mikael Aditya N")
 	}
-	// The employee number ABC2 of another account is an identifier, so abc2 is not free.
 	insertAccount(t, pool, "holder", 50)
-	mustExec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ('abc2', 'EMPLOYEE_NUMBER', 'holder'), ('holder0', 'USERNAME', 'holder')`)
+	mustExec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ('mad', 'EMPLOYEE_NUMBER', 'holder'), ('hld', 'USERNAME', 'holder')`)
 
 	runBackfill(t, pool)
 
 	got := usernamesByAccount(t, pool)
-	if got["c1"] != "abc" || got["c2"] != "abc3" || got["c3"] != "abc4" {
-		t.Fatalf("usernames = %v, want c1=abc, c2=abc3, c3=abc4", got)
+	if got["c1"] != "man" || got["c2"] != "mai" || got["c3"] != "mat" {
+		t.Fatalf("usernames = %v, want c1=man, c2=mai, c3=mat", got)
 	}
 }
 
-// AC133: an account for which no number from 2 to 9999 is free gets no row; the run does not fail and still counts.
-func TestAC133_AnAccountWithNoFreeNumberIsLeftWithoutARow(t *testing.T) {
+// AC133: an account for which no candidate is free gets no row; the run does not fail and still counts.
+func TestAC133_AnAccountWithNoFreeCandidateIsLeftWithoutARow(t *testing.T) {
 	pool := backfillFixture(t)
 	insertAccount(t, pool, "holder", 0)
-	mustExec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ('holder0', 'USERNAME', 'holder')`)
-	mustExec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id)
-		SELECT 'zed' || CASE WHEN n = 1 THEN '' ELSE n::text END, 'EMPLOYEE_NUMBER', 'holder' FROM generate_series(1, 9999) AS n`)
+	mustExec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ('hld', 'USERNAME', 'holder'), ('zed', 'EMPLOYEE_NUMBER', 'holder')`)
 	insertAccount(t, pool, "full", 1)
 	insertEmployee(t, pool, "full", "Zed")
 	insertAccount(t, pool, "free", 2)

@@ -616,6 +616,22 @@ func TestStageImportNewPositions(t *testing.T) {
 	e.wantRow(rows, 5, "READY", "position", "WARNING:NEW_POSITION")
 }
 
+// BR58 item 6 (rule of 2026-12-23): a name with fewer than 3 letters gets no username. The row stays READY and gets
+// the warning USERNAME_NOT_GENERATED on the name column; a name of 3 letters or more gets none.
+func TestStageImportAShortNameWarnsThatNoUsernameIsMade(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	batch := e.mustStage(ctx,
+		e.goodRow(csvRow{"full_name": "Al"}),
+		e.goodRow(csvRow{"full_name": "Budi Santoso"}),
+		e.goodRow(csvRow{"full_name": "A 1 B"}),
+	)
+	rows := e.stagedRows(batch.Id)
+	e.wantRow(rows, 1, "READY", "full_name", "WARNING:USERNAME_NOT_GENERATED")
+	e.wantRow(rows, 2, "READY", "", "")
+	e.wantRow(rows, 3, "READY", "full_name", "WARNING:USERNAME_NOT_GENERATED")
+}
+
 // AC102: the manager is found by the number of an employee of the company; a miss and a manager of the same file are
 // warnings and the manager stays empty.
 func TestStageImportManager(t *testing.T) {

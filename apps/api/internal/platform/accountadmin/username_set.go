@@ -78,14 +78,7 @@ func SetUsername(ctx context.Context, d DBTX, in SetUsernameInput) (SetUsernameR
 	queries := store.New(d)
 	name := LoginIdentifier(KindUsername, in.Username)
 	if !usernameShape.MatchString(name) {
-		return SetUsernameResult{}, invalidUsername("Username harus 3 sampai 30 karakter: huruf kecil dan angka, diawali huruf")
-	}
-	codes, err := queries.ListCompanyCodes(ctx)
-	if err != nil {
-		return SetUsernameResult{}, fmt.Errorf("accountadmin: read company codes: %w", err)
-	}
-	if HasGeneratedNumberShape(name, codes) {
-		return SetUsernameResult{}, invalidUsername("Format username dipakai untuk nomor karyawan otomatis")
+		return SetUsernameResult{}, invalidUsername("Username harus 3 huruf a sampai z")
 	}
 
 	if err := LockSessions(ctx, d, in.AccountID); err != nil {

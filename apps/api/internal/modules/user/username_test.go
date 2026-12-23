@@ -29,19 +29,19 @@ func TestAC130_HRChangesAUsernameWithNoLimit(t *testing.T) {
 	e := newEnv(t)
 	e.seedWorld()
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
-	e.addUsername(acc, "budi")
+	e.addUsername(acc, "bud")
 	e.refreshToken(acc, "fam-b")
 	e.exec(`UPDATE accounts SET username_changed_at = now() - interval '1 hour' WHERE id = $1`, acc)
 	before := queryOne[string](e, `SELECT username_changed_at::text FROM accounts WHERE id = $1`, acc)
 
-	d := data(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": " Budi01 "}), 200)
+	d := data(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "qwe"}), 200)
 	if d["success"] != true || len(d) != 1 {
 		t.Fatalf("data = %v, want only success:true", d)
 	}
 	// A second change at once is allowed: HR has no interval.
-	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "budi02"}), 200)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "xyz"}), 200)
 
-	if e.activeUsername(acc) != "budi02" {
+	if e.activeUsername(acc) != "xyz" {
 		t.Fatalf("active username = %q, want budi02", e.activeUsername(acc))
 	}
 	if got := queryOne[int](e, `SELECT count(*)::int FROM login_identifiers WHERE account_id = $1 AND kind = 'USERNAME' AND retired_at IS NOT NULL`, acc); got != 2 {
@@ -57,7 +57,7 @@ func TestAC130_HRChangesAUsernameWithNoLimit(t *testing.T) {
 	if len(rows) != 2 || rows[0] != email(accSuper)+"|UPDATE|User username changed (hr): "+acc {
 		t.Fatalf("activity = %q", rows)
 	}
-	if strings.Contains(strings.Join(rows, " "), "budi0") {
+	if strings.Contains(strings.Join(rows, " "), "xyz") {
 		t.Fatal("the activity log holds a username")
 	}
 }
@@ -67,9 +67,9 @@ func TestAC130_TheSameValueChangesNothing(t *testing.T) {
 	e := newEnv(t)
 	e.seedWorld()
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
-	e.addUsername(acc, "budi")
+	e.addUsername(acc, "bud")
 	e.refreshToken(acc, "fam-b")
-	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "BUDI"}), 200)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "bud"}), 200)
 	if len(e.activityRows()) != 0 || e.liveTokens(acc) != 1 {
 		t.Fatal("an unchanged name wrote a line or revoked a session")
 	}
@@ -80,8 +80,8 @@ func TestAC130_AnAccountWithNoUsernameGetsItsFirstOne(t *testing.T) {
 	e := newEnv(t)
 	e.seedWorld()
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
-	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "budi"}), 200)
-	if e.activeUsername(acc) != "budi" {
+	wantStatus(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": "bud"}), 200)
+	if e.activeUsername(acc) != "bud" {
 		t.Fatalf("active username = %q, want budi", e.activeUsername(acc))
 	}
 }
@@ -91,14 +91,14 @@ func TestAC130_OwnAccountActAsAndUnknownAccount(t *testing.T) {
 	e := newEnv(t)
 	tok := e.actAsWorld()
 	other := e.account(1, "ACTIVE", roleRegular, "Other")
-	e.addUsername(other, "other")
+	e.addUsername(other, "oth")
 
-	wantError(t, e.do(http.MethodPost, usernamePath(accSuper), e.superToken(), map[string]any{"username": "abc01"}), 403, "ForbiddenError", "FORBIDDEN", "Tidak dapat mengelola akun sendiri")
-	wantError(t, e.do(http.MethodPost, usernamePath(other), tok, map[string]any{"username": "other01"}), 403, "ForbiddenError", "ACT_AS_BLOCKED", "")
-	if e.activeUsername(other) != "other" {
+	wantError(t, e.do(http.MethodPost, usernamePath(accSuper), e.superToken(), map[string]any{"username": "abc"}), 403, "ForbiddenError", "FORBIDDEN", "Tidak dapat mengelola akun sendiri")
+	wantError(t, e.do(http.MethodPost, usernamePath(other), tok, map[string]any{"username": "ots"}), 403, "ForbiddenError", "ACT_AS_BLOCKED", "")
+	if e.activeUsername(other) != "oth" {
 		t.Fatal("an act-as token changed the username")
 	}
-	wantError(t, e.do(http.MethodPost, usernamePath(missing), e.superToken(), map[string]any{"username": "abc01"}), 404, "NotFoundError", "NOT_FOUND", "")
+	wantError(t, e.do(http.MethodPost, usernamePath(missing), e.superToken(), map[string]any{"username": "abc"}), 404, "NotFoundError", "NOT_FOUND", "")
 }
 
 // AC130, AB36: a name that another account holds or retired, in any case, answers 409; a wrong format answers 422.
@@ -107,17 +107,17 @@ func TestAC130_TakenRetiredAndWrongFormat(t *testing.T) {
 	e.seedWorld()
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
 	other := e.account(2, "ACTIVE", roleRegular, "Andi")
-	e.addUsername(acc, "budi")
-	e.addUsername(other, "andi")
-	e.exec(`INSERT INTO login_identifiers (identifier, kind, account_id, retired_at) VALUES ('oldandi', 'USERNAME', $1, now())`, other)
+	e.addUsername(acc, "bud")
+	e.addUsername(other, "and")
+	e.exec(`INSERT INTO login_identifiers (identifier, kind, account_id, retired_at) VALUES ('old', 'USERNAME', $1, now())`, other)
 
-	for _, name := range []string{"andi", "ANDI", "OldAndi"} {
+	for _, name := range []string{"and", "old"} {
 		wantError(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": name}), 409, "ConflictError", "USERNAME_TAKEN", "")
 	}
-	for _, bad := range []string{"a@b", "ab", "9abc", "abc def", "a-b-c", strings.Repeat("a", 31)} {
+	for _, bad := range []string{"a@b", "ab", "abcd", "ab1", "123", "abc def", "a-b", "ABC", " abc ", strings.Repeat("a", 31)} {
 		wantError(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": bad}), 422, "ValidationError", "VALIDATION_ERROR", "")
 	}
-	if e.activeUsername(acc) != "budi" || len(e.activityRows()) != 0 {
+	if e.activeUsername(acc) != "bud" || len(e.activityRows()) != 0 {
 		t.Fatal("a refused change left a trace")
 	}
 }
@@ -128,11 +128,11 @@ func TestAC127_AGeneratedNumberShapeIsRefused(t *testing.T) {
 	e.seedWorld()
 	e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ('co-shape', 'MDL', 'Company', now()) ON CONFLICT (id) DO NOTHING`)
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
-	e.addUsername(acc, "budi")
+	e.addUsername(acc, "bud")
 	for _, name := range []string{"mdl202612220001", "MDL202612220001"} {
 		wantError(t, e.do(http.MethodPost, usernamePath(acc), e.superToken(), map[string]any{"username": name}), 422, "ValidationError", "VALIDATION_ERROR", "")
 	}
-	if e.activeUsername(acc) != "budi" {
+	if e.activeUsername(acc) != "bud" {
 		t.Fatal("a refused change moved the username")
 	}
 }
@@ -147,21 +147,21 @@ func TestAC130_CompanyScopeAnswers404(t *testing.T) {
 		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $2::text, 'Company', now()) ON CONFLICT (id) DO NOTHING`, id, code)
 	}
 	linked := e.account(1, "ACTIVE", roleRegular, "Linked")
-	e.addUsername(linked, "linked")
+	e.addUsername(linked, "lnk")
 	free := e.account(2, "ACTIVE", roleRegular, "Free")
-	e.addUsername(free, "free")
+	e.addUsername(free, "fre")
 	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-other')`, linked)
 	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-managed')`, accActor)
 	scoped := e.scopedToken(accActor, false, rbac.UserRead, rbac.UserCreate, rbac.UserUpdate)
 
-	wantError(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "linked01"}), 404, "NotFoundError", "NOT_FOUND", "")
-	wantError(t, e.do(http.MethodPost, usernamePath(free), scoped, map[string]any{"username": "free01"}), 404, "NotFoundError", "NOT_FOUND", "")
-	if e.activeUsername(linked) != "linked" || e.activeUsername(free) != "free" {
+	wantError(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "lnx"}), 404, "NotFoundError", "NOT_FOUND", "")
+	wantError(t, e.do(http.MethodPost, usernamePath(free), scoped, map[string]any{"username": "frx"}), 404, "NotFoundError", "NOT_FOUND", "")
+	if e.activeUsername(linked) != "lnk" || e.activeUsername(free) != "fre" {
 		t.Fatal("an out-of-scope change moved the username")
 	}
 	e.exec(`INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'co-managed')`, linked)
-	wantStatus(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "linked01"}), 200)
-	wantStatus(t, e.do(http.MethodPost, usernamePath(free), e.superToken(), map[string]any{"username": "free01"}), 200)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(linked), scoped, map[string]any{"username": "lnx"}), 200)
+	wantStatus(t, e.do(http.MethodPost, usernamePath(free), e.superToken(), map[string]any{"username": "frx"}), 200)
 }
 
 // AB37: two accounts get one name at once from HR. One call answers 200, the other 409, and one row exists.
@@ -170,8 +170,8 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 	e.seedWorld()
 	first := e.account(1, "ACTIVE", roleRegular, "Budi")
 	second := e.account(2, "ACTIVE", roleRegular, "Andi")
-	e.addUsername(first, "budi")
-	e.addUsername(second, "andi")
+	e.addUsername(first, "bud")
+	e.addUsername(second, "and")
 
 	var wg sync.WaitGroup
 	codes := make(chan int, 2)
@@ -179,7 +179,7 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes <- e.do(http.MethodPost, usernamePath(id), e.superToken(), map[string]any{"username": "samename"}).Code
+			codes <- e.do(http.MethodPost, usernamePath(id), e.superToken(), map[string]any{"username": "sam"}).Code
 		}()
 	}
 	wg.Wait()
@@ -198,7 +198,7 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 	if ok != 1 || conflict != 1 {
 		t.Fatalf("200s = %d, 409s = %d, want one of each", ok, conflict)
 	}
-	if got := queryOne[int](e, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'samename'`); got != 1 {
+	if got := queryOne[int](e, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'sam'`); got != 1 {
 		t.Fatalf("rows of the name = %d, want 1", got)
 	}
 }
@@ -208,9 +208,9 @@ func TestAC130_TheRepliesHoldTheUsername(t *testing.T) {
 	e := newEnv(t)
 	e.seedWorld()
 	acc := e.account(1, "ACTIVE", roleRegular, "Budi")
-	e.addUsername(acc, "budi")
+	e.addUsername(acc, "bud")
 	d := data(t, e.do(http.MethodGet, base+"/"+acc, e.superToken(), nil), 200)
-	if d["username"] != "budi" {
+	if d["username"] != "bud" {
 		t.Fatalf("detail username = %v, want budi", d["username"])
 	}
 	list := data(t, e.do(http.MethodGet, base+"?search=Budi", e.superToken(), nil), 200)
@@ -218,7 +218,7 @@ func TestAC130_TheRepliesHoldTheUsername(t *testing.T) {
 	if len(items) == 0 {
 		t.Fatalf("list = %v", list)
 	}
-	if first, _ := items[0].(map[string]any); first["username"] != "budi" {
+	if first, _ := items[0].(map[string]any); first["username"] != "bud" {
 		t.Fatalf("list username = %v, want budi", first["username"])
 	}
 }

@@ -10,7 +10,7 @@
 -- columns, the canonical email CHECK and unique index, the placeholder CHECK).
 -- Backfill (SQL only, BR57): the email canonical form, one EMAIL identifier per real email, one
 -- EMPLOYEE_NUMBER identifier per employee with an account. The USERNAME backfill is the Go migration
--- 00014_username_backfill.go (plan task T37): it calls UsernameBase and the allocator that do not exist yet.
+-- 00014_username_backfill.go (plan task T37): it calls UsernameCandidates and the allocator of accountadmin.
 -- Seeds no row (the Settings parameters come from the catalog sync). "updated_at" keeps no database
 -- default, as in 00001, 00003, and 00006: a query sets it. Ids are TEXT with a UUID default.
 -- Times are TIMESTAMPTZ(3).
@@ -115,9 +115,9 @@ CREATE TABLE "login_identifiers" (
     -- Only an email holds "@" (an employee number and a username never do).
     CONSTRAINT "login_identifiers_email_shape_check" CHECK (("kind" = 'EMAIL') = (position('@' in "identifier") > 0)),
     CONSTRAINT "login_identifiers_retired_check" CHECK ("retired_at" IS NULL OR "kind" = 'USERNAME'),
-    -- BR58: 3 to 30 characters, a letter first, then letters and digits. The refusal of the generated-number
-    -- shape (BR42 item 3) is service code, because the shape depends on the company codes in master data.
-    CONSTRAINT "login_identifiers_username_format_check" CHECK ("kind" <> 'USERNAME' OR "identifier" ~ '^[a-z][a-z0-9]{2,29}$')
+    -- BR58 (rule of 2026-12-23): exactly 3 lowercase letters, generated or typed. A 3-letter name never has the
+    -- shape of a generated employee number (BR42 item 3), so no service check is left for it.
+    CONSTRAINT "login_identifiers_username_format_check" CHECK ("kind" <> 'USERNAME' OR "identifier" ~ '^[a-z]{3}$')
 );
 -- The FK column (D02) and the cascade of an account delete.
 CREATE INDEX "login_identifiers_account_id_idx" ON "login_identifiers" ("account_id");

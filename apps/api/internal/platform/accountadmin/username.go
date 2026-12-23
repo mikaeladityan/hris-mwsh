@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -15,62 +15,113 @@ import (
 )
 
 // The username rules of employee BR58. This file is the one place of the rule: the live create and the Go
-// migration 00014 both call UsernameBase and AllocateUsername.
+// migration 00014 both call UsernameCandidates and AllocateUsername. A username is exactly 3 lowercase letters.
 const (
-	usernameMinLength = 3
-	usernameMaxLength = 30
-	// usernameMaxNumber is the largest suffix: past it the create answers 409 USERNAME_ALLOCATION_FAILED.
-	usernameMaxNumber = 9999
+	usernameLength = 3
 	// usernameMaxLostRaces is the number of lost races (not of candidates) that one allocation accepts.
 	usernameMaxLostRaces = 10
-	// usernameFallback is the base of a name with no letter at all.
-	usernameFallback = "user"
-	// usernamePrefixLength is the longest base prefix that every candidate of the base shares: the longest suffix
-	// has 4 digits, so a base over 26 characters is cut by the suffix and only 26 characters stay common.
-	usernamePrefixLength = usernameMaxLength - len("9999")
 )
 
-// usernameShape is the database CHECK of a username (00013): the base and every candidate hold only [a-z0-9].
-var usernameShape = regexp.MustCompile(`^[a-z][a-z0-9]{2,29}$`)
+// usernameShape is the database CHECK of a username (00013): exactly 3 letters a to z.
+var usernameShape = regexp.MustCompile(`^[a-z]{3}$`)
 
-// ErrUsernameShape means that UsernameBase made a value outside the shape. It is a code defect, never user input:
-// the create answers 500 and writes nothing (AC132).
-var ErrUsernameShape = errors.New("accountadmin: the generated username base has a wrong shape")
+// ErrUsernameShape means that a candidate is outside the shape. It is a code defect, never user input.
+var ErrUsernameShape = errors.New("accountadmin: a username candidate has a wrong shape")
 
-// ErrUsernameAllocationFailed means that no username was written: 10 races were lost, or no number from 2 to 9999
-// is free. The create maps it to 409 USERNAME_ALLOCATION_FAILED; the migration leaves the account without a row.
+// ErrUsernameExhausted means that every candidate of the name is taken, or that the name has fewer than 3 letters.
+// The account gets no USERNAME row; HR or the employee sets one by hand (BR58 item 6).
+var ErrUsernameExhausted = errors.New("accountadmin: every username candidate of the name is taken")
+
+// ErrUsernameAllocationFailed means that 10 races were lost. The create maps it to 409 USERNAME_ALLOCATION_FAILED;
+// the same request later succeeds.
 var ErrUsernameAllocationFailed = errors.New("accountadmin: no username could be allocated")
 
-// UsernameBase makes the base of the username from a full name (BR58 items 2 and 3). Only white space splits the
-// name into words. Inside a word, accents fold to ASCII, the letters go to lower case, and every character that is
-// not a to z goes. A word with no letter left is skipped. The base is the whole first word plus the first letter of
-// each later word, cut at 30, padded with 0 to 3, or "user" for a name with no letter.
-func UsernameBase(fullName string) (string, error) {
-	var words []string
+// UsernameCandidates returns the usernames of a full name in the order that the allocator tries them (BR58 items 2
+// and 3). Only white space splits the name into words. Inside a word, accents fold to ASCII, the letters go to lower
+// case, and every character that is not a to z goes. A word with no letter left is skipped. A name of fewer than 3
+// letters has no candidate.
+//
+// The first candidate (the base) holds the initials of the first three words. A name of fewer than 3 words fills
+// the gap with the smallest unused letter positions, so the first word gives its next letters first, then the
+// next word. The base keeps the left-to-right order of the letters: Mikael Aditya N is man, Ragel Listyino is ral,
+// and Kujang is kuj.
+//
+// The other candidates are every three-letter subsequence of the name letters with the first letter fixed at the
+// first letter of the first word, left to right. Three groups, in this order: the second letter is a word initial;
+// the second is not and the third is; neither is. Inside a group the position of the second letter ascends, then
+// the position of the third. A string that two position sets give is listed once. The list is the same for the
+// same name.
+func UsernameCandidates(fullName string) []string {
+	var letters []byte
+	var isInitial []bool
+	var wordStarts []int
 	for _, field := range strings.Fields(fullName) {
-		if word := lettersOnly(field); word != "" {
-			words = append(words, word)
+		word := lettersOnly(field)
+		if word == "" {
+			continue
+		}
+		wordStarts = append(wordStarts, len(letters))
+		for i := 0; i < len(word); i++ {
+			letters = append(letters, word[i])
+			isInitial = append(isInitial, i == 0)
 		}
 	}
-	base := usernameFallback
-	if len(words) > 0 {
-		var b strings.Builder
-		b.WriteString(words[0])
-		for _, word := range words[1:] {
-			b.WriteByte(word[0])
+	n := len(letters)
+	if n < usernameLength {
+		return nil
+	}
+
+	// The base positions: the initials of the first three words, then the smallest unused positions.
+	chosen := map[int]bool{}
+	for i := 0; i < len(wordStarts) && i < usernameLength; i++ {
+		chosen[wordStarts[i]] = true
+	}
+	for pos := 0; len(chosen) < usernameLength; pos++ {
+		chosen[pos] = true
+	}
+	basePositions := make([]int, 0, usernameLength)
+	for pos := range chosen {
+		basePositions = append(basePositions, pos)
+	}
+	sort.Ints(basePositions)
+	text := func(a, b, c int) string { return string([]byte{letters[a], letters[b], letters[c]}) }
+	base := text(basePositions[0], basePositions[1], basePositions[2])
+
+	type triple struct{ second, third, group int }
+	var others []triple
+	for second := 1; second < n-1; second++ {
+		for third := second + 1; third < n; third++ {
+			group := 2
+			switch {
+			case isInitial[second]:
+				group = 0
+			case isInitial[third]:
+				group = 1
+			}
+			others = append(others, triple{second, third, group})
 		}
-		base = b.String()
 	}
-	if len(base) > usernameMaxLength {
-		base = base[:usernameMaxLength]
+	sort.SliceStable(others, func(i, j int) bool {
+		a, b := others[i], others[j]
+		if a.group != b.group {
+			return a.group < b.group
+		}
+		if a.second != b.second {
+			return a.second < b.second
+		}
+		return a.third < b.third
+	})
+
+	out := []string{base}
+	seen := map[string]bool{base: true}
+	for _, t := range others {
+		c := text(0, t.second, t.third)
+		if !seen[c] {
+			seen[c] = true
+			out = append(out, c)
+		}
 	}
-	for len(base) < usernameMinLength {
-		base += "0"
-	}
-	if !usernameShape.MatchString(base) {
-		return "", ErrUsernameShape
-	}
-	return base, nil
+	return out
 }
 
 // lettersOnly folds accents and keeps the letters a to z in lower case.
@@ -92,8 +143,8 @@ func lettersOnly(word string) string {
 // migration uses the same adapter on its own connection, so the rule exists once. A test passes a fake that forces
 // a lost race.
 type UsernameStore interface {
-	// TakenIdentifiers returns every identifier of every kind that starts with prefix and matches the anchored regex shape.
-	TakenIdentifiers(ctx context.Context, prefix, shape string) ([]string, error)
+	// TakenIdentifiers returns the identifiers of every kind that equal one of the candidates (a primary key lookup).
+	TakenIdentifiers(ctx context.Context, candidates []string) ([]string, error)
 	// InsertUsername writes one USERNAME row. It returns false when the name was taken in the meantime.
 	InsertUsername(ctx context.Context, username, accountID string) (bool, error)
 }
@@ -103,8 +154,8 @@ type queriesUsernameStore struct{ q *store.Queries }
 // NewUsernameStore returns the live adapter on a pool or a transaction.
 func NewUsernameStore(d DBTX) UsernameStore { return queriesUsernameStore{q: store.New(d)} }
 
-func (s queriesUsernameStore) TakenIdentifiers(ctx context.Context, prefix, shape string) ([]string, error) {
-	return s.q.ListTakenIdentifiers(ctx, store.ListTakenIdentifiersParams{Prefix: prefix, Shape: shape})
+func (s queriesUsernameStore) TakenIdentifiers(ctx context.Context, candidates []string) ([]string, error) {
+	return s.q.ListTakenIdentifiers(ctx, candidates)
 }
 
 func (s queriesUsernameStore) InsertUsername(ctx context.Context, username, accountID string) (bool, error) {
@@ -112,36 +163,22 @@ func (s queriesUsernameStore) InsertUsername(ctx context.Context, username, acco
 	return n == 1, err
 }
 
-// usernameCandidate is the name for number n: n = 1 is the base, a later number is appended and the base is cut so
-// that the result stays at 30 characters or less.
-func usernameCandidate(base string, n int) string {
-	if n == 1 {
-		return base
+// AllocateUsername writes the first free candidate for the account and returns it (BR58 items 3 and 7). One query
+// reads which candidates are taken, of every identifier kind. The first free one wins. The insert has ON CONFLICT
+// DO NOTHING; 0 rows means a concurrent writer won, and the loop reads again, so the retry takes the next free
+// candidate. When no candidate is free it returns ErrUsernameExhausted and writes nothing. After the 10th lost
+// race it returns ErrUsernameAllocationFailed.
+func AllocateUsername(ctx context.Context, s UsernameStore, accountID string, candidates []string) (string, error) {
+	for _, c := range candidates {
+		if !usernameShape.MatchString(c) {
+			return "", ErrUsernameShape
+		}
 	}
-	suffix := strconv.Itoa(n)
-	stem := base
-	if len(stem)+len(suffix) > usernameMaxLength {
-		stem = stem[:usernameMaxLength-len(suffix)]
-	}
-	return stem + suffix
-}
-
-// AllocateUsername writes the first free username of a base for the account and returns it (BR58 items 4 and 7).
-// One query reads every taken name of the base, of every identifier kind. The smallest free number from 1 (the base
-// itself) to 9999 wins. The insert has ON CONFLICT DO NOTHING; 0 rows means a concurrent writer won, and the loop
-// reads again, so each retry starts after the number just taken. After the 10th lost race it returns
-// ErrUsernameAllocationFailed, as it does when no number is free.
-func AllocateUsername(ctx context.Context, s UsernameStore, accountID, base string) (string, error) {
-	if !usernameShape.MatchString(base) {
-		return "", ErrUsernameShape
-	}
-	prefix, shape := base, "^"+base+"[0-9]*$"
-	if len(base) > usernamePrefixLength {
-		prefix = base[:usernamePrefixLength]
-		shape = "^" + prefix + "[a-z0-9]*$"
+	if len(candidates) == 0 {
+		return "", ErrUsernameExhausted
 	}
 	for lost := 0; lost < usernameMaxLostRaces; {
-		taken, err := s.TakenIdentifiers(ctx, prefix, shape)
+		taken, err := s.TakenIdentifiers(ctx, candidates)
 		if err != nil {
 			return "", fmt.Errorf("accountadmin: read taken identifiers: %w", err)
 		}
@@ -150,14 +187,14 @@ func AllocateUsername(ctx context.Context, s UsernameStore, accountID, base stri
 			set[name] = struct{}{}
 		}
 		candidate := ""
-		for n := 1; n <= usernameMaxNumber; n++ {
-			if c := usernameCandidate(base, n); !contains(set, c) {
+		for _, c := range candidates {
+			if _, isTaken := set[c]; !isTaken {
 				candidate = c
 				break
 			}
 		}
 		if candidate == "" {
-			return "", ErrUsernameAllocationFailed
+			return "", ErrUsernameExhausted
 		}
 		inserted, err := s.InsertUsername(ctx, candidate, accountID)
 		if err != nil {
@@ -169,9 +206,4 @@ func AllocateUsername(ctx context.Context, s UsernameStore, accountID, base stri
 		lost++
 	}
 	return "", ErrUsernameAllocationFailed
-}
-
-func contains(set map[string]struct{}, name string) bool {
-	_, ok := set[name]
-	return ok
 }

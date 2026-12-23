@@ -18,14 +18,14 @@ import (
 type BackfillResult struct {
 	// Assigned is the number of accounts that got a USERNAME row.
 	Assigned int
-	// LeftWithout is the number of accounts for which no number from 1 to 9999 was free: they get no row and keep
-	// logging in with the email. HR gives them a username with the BR59 call.
+	// LeftWithout is the number of accounts for which no candidate was free (or the name has fewer than 3 letters):
+	// they get no row and keep logging in with the email. HR or the employee sets a username by hand (BR59).
 	LeftWithout int
 }
 
 // BackfillUsernames gives every account that has no active username its first one (employee BR58 item 8). It
-// reads the accounts oldest first, so a name that collides is numbered by creation order, and it calls the same
-// UsernameBase and AllocateUsername as the live create, so the rule exists once. A second run finds only the
+// reads the accounts oldest first, so a name that collides takes the next candidate by creation order, and it calls
+// the same UsernameCandidates and AllocateUsername as the live create, so the rule exists once. A second run finds only the
 // accounts that were left without a row. The caller owns the transaction.
 func BackfillUsernames(ctx context.Context, tx pgx.Tx) (BackfillResult, error) {
 	var result BackfillResult
@@ -35,12 +35,10 @@ func BackfillUsernames(ctx context.Context, tx pgx.Tx) (BackfillResult, error) {
 	}
 	usernames := accountadmin.NewUsernameStore(tx)
 	for _, a := range accounts {
-		base, err := accountadmin.UsernameBase(a.FullName)
-		if err != nil {
-			return result, fmt.Errorf("username backfill: %w", err)
-		}
-		if _, err := accountadmin.AllocateUsername(ctx, usernames, a.ID, base); err != nil {
-			if errors.Is(err, accountadmin.ErrUsernameAllocationFailed) {
+		if _, err := accountadmin.AllocateUsername(ctx, usernames, a.ID, accountadmin.UsernameCandidates(a.FullName)); err != nil {
+			if errors.Is(err, accountadmin.ErrUsernameExhausted) || errors.Is(err, accountadmin.ErrUsernameAllocationFailed) {
+				// One log line for the account: the id only, never the name (S03).
+				slog.WarnContext(ctx, "username backfill: no free username for the account", "account_id", a.ID)
 				result.LeftWithout++
 				continue
 			}

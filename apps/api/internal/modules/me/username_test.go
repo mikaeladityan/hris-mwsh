@@ -77,23 +77,23 @@ func TestAC129_SelfChangeRetiresTheOldNameAndLimitsTheNext(t *testing.T) {
 	seedUsernameInterval(t, e, "90")
 	e = e.pushEnv(nil)
 	e.account("budi")
-	e.addUsername("budi", "budi")
+	e.addUsername("budi", "bud")
 	tok := e.sessionToken("budi")
 
-	rec := e.putUsername(tok, " BUDI01 ")
+	rec := e.putUsername(tok, "bux")
 	wantStatus(t, rec, http.StatusOK)
 	// BR59 item 4: the session of the caller stays, every other session of the account ends.
 	if e.familyRevoked("mine-budi") || !e.familyRevoked("other-budi") {
 		t.Fatalf("sessions: own family revoked = %v, other family revoked = %v; want false and true", e.familyRevoked("mine-budi"), e.familyRevoked("other-budi"))
 	}
 	account := get[map[string]any](t, objectOf(t, rec), "account")
-	if account["username"] != "budi01" {
+	if account["username"] != "bux" {
 		t.Fatalf("reply username = %v, want budi01", account["username"])
 	}
-	if e.activeUsername("budi") != "budi01" {
+	if e.activeUsername("budi") != "bux" {
 		t.Fatalf("active username = %q", e.activeUsername("budi"))
 	}
-	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'budi' AND retired_at IS NOT NULL`) != 1 {
+	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'bud' AND retired_at IS NOT NULL`) != 1 {
 		t.Fatal("the old username was not retired")
 	}
 	lines := scanOne[int](t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Changed own username%'`)
@@ -108,26 +108,26 @@ func TestAC129_SelfChangeRetiresTheOldNameAndLimitsTheNext(t *testing.T) {
 	profile := e.as(tok, http.MethodGet, "/api/app/me", nil)
 	wantStatus(t, profile, http.StatusOK)
 	shown := get[map[string]any](t, objectOf(t, profile), "account")
-	if shown["username"] != "budi01" || shown["username_next_change_at"] == nil {
+	if shown["username"] != "bux" || shown["username_next_change_at"] == nil {
 		t.Fatalf("profile = %v, want the username and username_next_change_at", shown)
 	}
 
 	// Inside the interval.
-	rec = e.putUsername(tok, "budi02")
+	rec = e.putUsername(tok, "buy")
 	wantError(t, rec, http.StatusConflict, "ConflictError", "USERNAME_CHANGE_TOO_SOON")
 	details := get[map[string]any](t, decode(t, rec), "details")
 	if next, _ := details["next_allowed_at"].(string); next == "" {
 		t.Fatalf("details = %v, want next_allowed_at", details)
 	}
-	if e.activeUsername("budi") != "budi01" {
+	if e.activeUsername("budi") != "bux" {
 		t.Fatal("a refused change moved the username")
 	}
 
 	// The interval 0 turns the limit off.
 	seedUsernameInterval(t, e, "0")
 	e = e.pushEnv(nil)
-	wantStatus(t, e.putUsername(tok, "budi02"), http.StatusOK)
-	if e.activeUsername("budi") != "budi02" {
+	wantStatus(t, e.putUsername(tok, "buy"), http.StatusOK)
+	if e.activeUsername("budi") != "buy" {
 		t.Fatalf("active username = %q, want budi02", e.activeUsername("budi"))
 	}
 }
@@ -138,11 +138,11 @@ func TestAC129_ARetiredNameCannotBeTakenAgain(t *testing.T) {
 	seedUsernameInterval(t, e, "0")
 	e = e.pushEnv(nil)
 	e.account("budi")
-	e.addUsername("budi", "budi")
+	e.addUsername("budi", "bud")
 	tok := e.sessionToken("budi")
-	wantStatus(t, e.putUsername(tok, "budi01"), http.StatusOK)
-	wantError(t, e.putUsername(tok, "budi"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
-	if e.activeUsername("budi") != "budi01" {
+	wantStatus(t, e.putUsername(tok, "bux"), http.StatusOK)
+	wantError(t, e.putUsername(tok, "bud"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
+	if e.activeUsername("budi") != "bux" {
 		t.Fatal("a refused change moved the username")
 	}
 }
@@ -153,8 +153,8 @@ func TestAC129_TheSameValueChangesNothing(t *testing.T) {
 	seedUsernameInterval(t, e, "90")
 	e = e.pushEnv(nil)
 	e.account("budi")
-	e.addUsername("budi", "budi")
-	wantStatus(t, e.putUsername(e.token("budi"), "BUDI"), http.StatusOK)
+	e.addUsername("budi", "bud")
+	wantStatus(t, e.putUsername(e.token("budi"), "bud"), http.StatusOK)
 	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Changed own username%'`) != 0 {
 		t.Fatal("an unchanged name wrote an activity line")
 	}
@@ -169,36 +169,38 @@ func TestAC129_RefusalsLeaveNothingBehind(t *testing.T) {
 	seedUsernameInterval(t, e, "90")
 	e = e.pushEnv(nil)
 	e.account("budi")
-	e.addUsername("budi", "budi")
+	e.addUsername("budi", "bud")
 	e.account("andi")
-	e.addUsername("andi", "andi")
+	e.addUsername("andi", "and")
 	tok := e.token("budi")
 
-	wantError(t, e.putUsername(tok, "ANDI"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
-	for _, bad := range []string{"ab", "9abc", "a@b", "a_b_c", "abc def", strings.Repeat("a", 31)} {
+	wantError(t, e.putUsername(tok, "and"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
+	for _, bad := range []string{"ab", "abcd", "9ab", "ab1", "a@b", "a_b", "abc def", strings.Repeat("a", 31)} {
 		wantError(t, e.putUsername(tok, bad), http.StatusUnprocessableEntity, "ValidationError", "VALIDATION_ERROR")
 	}
 	if scanOne[bool](t, e.pool, `SELECT username_changed_at IS NULL FROM accounts WHERE id = 'budi'`) != true {
 		t.Fatal("a refused change moved username_changed_at")
 	}
-	if e.activeUsername("budi") != "budi" {
+	if e.activeUsername("budi") != "bud" {
 		t.Fatal("a refused change moved the username")
 	}
-	wantError(t, e.do(http.MethodPut, usernamePath, map[string]string{"username": "budi01"}), http.StatusUnauthorized, "UnauthorizedError", "")
+	wantError(t, e.do(http.MethodPut, usernamePath, map[string]string{"username": "bux"}), http.StatusUnauthorized, "UnauthorizedError", "")
 }
 
-// A name that has the shape of a generated employee number is refused with 422 (AC127).
-func TestAC127_AGeneratedNumberShapeIsRefused(t *testing.T) {
+// BR58 (rule of 2026-12-23): exactly 3 letters. A value with 2 or 4 letters, or with a digit, is refused with 422,
+// an uppercase letter, or a space, so a generated employee number can never be a username. Three lowercase letters pass.
+func TestAC127_OnlyThreeLettersAreAccepted(t *testing.T) {
 	e := newEnv(t)
 	seedUsernameInterval(t, e, "0")
 	e = e.pushEnv(nil)
-	mustExec(t, e.pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('MDL', 'Mandalika', now()) ON CONFLICT (code) DO NOTHING`)
 	e.account("budi")
-	for _, shape := range []string{"mdl202612220001", "MDL202612220001", "mdl20261222" + "1"} {
-		wantError(t, e.putUsername(e.token("budi"), shape), http.StatusUnprocessableEntity, "ValidationError", "VALIDATION_ERROR")
+	for _, bad := range []string{"mdl202612220001", "MDL202612220001", "md", "mdla", "md1", "123", "MdL", " mdl "} {
+		wantError(t, e.putUsername(e.token("budi"), bad), http.StatusUnprocessableEntity, "ValidationError", "VALIDATION_ERROR")
 	}
-	// Month 13 is no date: the value is not a generated shape and passes.
-	wantStatus(t, e.putUsername(e.token("budi"), "mdl202613220001"), http.StatusOK)
+	wantStatus(t, e.putUsername(e.token("budi"), "mdl"), http.StatusOK)
+	if e.activeUsername("budi") != "mdl" {
+		t.Fatalf("active username = %q, want mdl", e.activeUsername("budi"))
+	}
 }
 
 // AC130 self part: an act-as token answers 403 ACT_AS_BLOCKED and changes nothing.
@@ -207,10 +209,10 @@ func TestAC130_AnActAsTokenCannotChangeTheTargetUsername(t *testing.T) {
 	seedUsernameInterval(t, e, "0")
 	e = e.pushEnv(nil)
 	actAsFixture(e)
-	e.addUsername(aid("sari"), "sari")
+	e.addUsername(aid("sari"), "sar")
 	token := actAsTokenOf(t, e.startAs("budi", "sari"))
-	wantError(t, e.putUsername(token, "sari01"), http.StatusForbidden, "ForbiddenError", "ACT_AS_BLOCKED")
-	if e.activeUsername(aid("sari")) != "sari" {
+	wantError(t, e.putUsername(token, "sax"), http.StatusForbidden, "ForbiddenError", "ACT_AS_BLOCKED")
+	if e.activeUsername(aid("sari")) != "sar" {
 		t.Fatal("an act-as token changed the username")
 	}
 }
@@ -221,14 +223,14 @@ func TestAC129_OnlyTheTokenAccountChanges(t *testing.T) {
 	seedUsernameInterval(t, e, "0")
 	e = e.pushEnv(nil)
 	e.account("budi")
-	e.addUsername("budi", "budi")
+	e.addUsername("budi", "bud")
 	e.account("andi")
-	e.addUsername("andi", "andi")
-	rec := e.as(e.token("budi"), http.MethodPut, usernamePath, map[string]any{"username": "budi01", "account_id": "andi"})
+	e.addUsername("andi", "and")
+	rec := e.as(e.token("budi"), http.MethodPut, usernamePath, map[string]any{"username": "bux", "account_id": "andi"})
 	if rec.Code != http.StatusOK && rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
-	if e.activeUsername("andi") != "andi" {
+	if e.activeUsername("andi") != "and" {
 		t.Fatal("the change reached another account")
 	}
 }
@@ -248,7 +250,7 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes <- e.putUsername(tokens[id], "samename").Code
+			codes <- e.putUsername(tokens[id], "sam").Code
 		}()
 	}
 	wg.Wait()
@@ -267,7 +269,7 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 	if ok != 1 || conflict != 1 {
 		t.Fatalf("200s = %d, 409s = %d, want one of each", ok, conflict)
 	}
-	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'samename'`) != 1 {
+	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM login_identifiers WHERE identifier = 'sam'`) != 1 {
 		t.Fatal("the name has more than one row")
 	}
 }
