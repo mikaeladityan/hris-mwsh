@@ -285,16 +285,16 @@ func (s *Store) AdvanceTx(ctx context.Context, tx store.DBTX, id string, done, t
 	return nil
 }
 
-// SavePartialTx stores the counters of the chunks done. A module calls it in the chunk transaction, before AdvanceTx,
-// so a retry reads them with Get and goes on from them; the platform keeps no counter of its own. Fail clears them,
-// and Complete replaces them. It returns ErrNotActive for a run in another state.
-func (s *Store) SavePartialTx(ctx context.Context, tx store.DBTX, id string, result json.RawMessage) error {
+// SavePartialTx stores a partial result on an active run. It runs in the chunk transaction, so the partial result and
+// the chunk commit together. A retry after the commit reads it with Get. Fail clears it, Complete replaces it, and a
+// status reader shows `result` only for a completed run. It returns ErrNotActive for a run in another state.
+func (s *Store) SavePartialTx(ctx context.Context, tx store.DBTX, id string, partial json.RawMessage) error {
 	pgID, ok := parseID(id)
 	if !ok {
 		return ErrNotFound
 	}
-	n, err := store.New(tx).SaveImportRunPartial(ctx, store.SaveImportRunPartialParams{
-		Result: result, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ID: pgID,
+	n, err := store.New(tx).SavePartialImportRun(ctx, store.SavePartialImportRunParams{
+		Result: partial, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ID: pgID,
 	})
 	if err != nil {
 		return err

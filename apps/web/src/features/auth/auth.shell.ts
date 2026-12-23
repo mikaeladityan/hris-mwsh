@@ -2,19 +2,24 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api-error";
 import type { jotaiStore } from "@/lib/store";
 import { authQueries } from "./auth.queries";
+import { ACCOUNT_CHANGE_PASSWORD_PATH, CHANGE_PASSWORD_PATH, changePasswordPathFor, EMPLOYEE_LANDING_PATH, landingPathFor } from "./auth.landing";
 import type { ResponseAuthMeDTO } from "./auth.schema";
 import * as authService from "./auth.service";
 import { actAsSessionAtom, applyMeAnswerAtom, applyMeUnauthorizedAtom, currentUserAtom, startMeRequestAtom } from "./auth.store";
 
 export { USER_DATA_CACHE_CONTROL, userDataHeaders } from "./auth.cache";
+// The change-password page of the employee shell (BR23, BR26). The path of an account without an `employee_id` is in `auth.landing`.
+export { CHANGE_PASSWORD_PATH } from "./auth.landing";
 
 type Store = typeof jotaiStore;
 
-/** What the protected shell must do after its guard. */
-export type ShellOutcome = "ready" | "login" | "inactive" | "change-password";
-
-/** The only route a session with `must_change_password` may use (BR23). A fixed path: the guard never copies a request path. */
-export const CHANGE_PASSWORD_PATH = "/me/change-password";
+/**
+ * What the protected shell must do after its guard.
+ * - `change-password`: the employee shell page (account with an `employee_id`).
+ * - `account-change-password`: the backoffice page (account without one) (BR26, AC59).
+ * - `employee-landing`: an employee-only account on `/` goes to the employee shell (BR26, AC50).
+ */
+export type ShellOutcome = "ready" | "login" | "inactive" | "change-password" | "account-change-password" | "employee-landing";
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me` lempar 401 "Invalid credentials",
@@ -37,10 +42,13 @@ export function isInactiveSessionError(err: unknown): boolean {
  * A 401 is "no session" (login) or "inactive account". Another error is not a session answer: it is rethrown, so
  * the route error page shows instead of a silent logout.
  *
- * A session with `must_change_password` gets `change-password` on every path except `/me/change-password` (BR23). The
- * flag of the own account only counts: an act-as target with the flag does not trap the administrator. This is UX; the API
- * answers 403 `PASSWORD_CHANGE_REQUIRED` for every other route and stays the authority. `pathname` is only compared
- * with the fixed path, never used as a redirect target.
+ * A session with `must_change_password` gets `change-password` (account with an `employee_id`) or `account-change-password`
+ * (account without one) on every path except its own change-password page (BR23, BR26, AC59). The flag of the own account
+ * only counts: an act-as target with the flag does not trap the administrator. This is UX; the API answers 403
+ * `PASSWORD_CHANGE_REQUIRED` for every other route and stays the authority. `pathname` is only compared with the fixed
+ * paths, never used as a redirect target.
+ *
+ * An own session on `/` with an `employee_id` and no backoffice destination gets `employee-landing` (BR26, AC50).
  */
 export async function resolveShell(store: Store, queryClient: QueryClient, pathname?: string): Promise<ShellOutcome> {
   // The request gets its number when it starts (N6), so a later refetch can order the answers.
@@ -52,8 +60,16 @@ export async function resolveShell(store: Store, queryClient: QueryClient, pathn
     // Hydrate the store: `currentUserAtom` is otherwise set only at sign-in, so on a reload it stays null and every
     // permission-gated surface would be hidden from authorized users. The store of a server request is per request.
     store.set(applyMeAnswerAtom, { ticket, account: me.account, replaceUser: true });
-    const mustChange = actAsTargetId === null && me.account.must_change_password === true;
-    return mustChange && pathname !== CHANGE_PASSWORD_PATH ? "change-password" : "ready";
+    const own = actAsTargetId === null;
+    if (own && me.account.must_change_password === true) {
+      // The page depends on the kind of account (BR26): the employee shell with an `employee_id`, else the backoffice layout.
+      const path = changePasswordPathFor(me.account);
+      if (pathname === path) return "ready";
+      return path === CHANGE_PASSWORD_PATH ? "change-password" : "account-change-password";
+    }
+    // The landing rule (BR26) applies to `/` only, so a deep link and the sign-in route (no path) keep their target.
+    if (own && pathname === "/" && landingPathFor(me.account) === EMPLOYEE_LANDING_PATH) return "employee-landing";
+    return "ready";
   } catch (err) {
     if (!(err instanceof ApiClientError) || err.status !== 401) throw err;
     // Only the request that is still current ends the session: a late 401 must not clear a newer sign-in (N6).
@@ -65,6 +81,8 @@ export async function resolveShell(store: Store, queryClient: QueryClient, pathn
 /** Target of the redirect for an outcome that stops the shell. `next` holds only a relative href (FS04). */
 export function shellRedirect(outcome: Exclude<ShellOutcome, "ready">, href: string) {
   if (outcome === "change-password") return { to: CHANGE_PASSWORD_PATH } as const;
+  if (outcome === "account-change-password") return { to: ACCOUNT_CHANGE_PASSWORD_PATH } as const;
+  if (outcome === "employee-landing") return { to: EMPLOYEE_LANDING_PATH } as const;
   return outcome === "inactive"
     ? ({ to: "/login", search: { notice: "inactive" as const } } as const)
     : ({ to: "/login", search: { next: href } } as const);

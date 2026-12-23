@@ -78,6 +78,8 @@ type PromoteInput struct {
 	RunID string
 	Years []int
 	Days  []SourceDay
+	// StartedBy is the account of an upload that runs with no request user, the import job. The request user wins.
+	StartedBy string
 }
 
 // PromoteResult holds the counts that the run row stores (BR33).
@@ -97,17 +99,35 @@ type PromoteResult struct {
 // The worker (T20) sets the run FAILED with SyncErrorCode in its own transaction after an error. A running run makes an
 // upload answer 409 SYNC_RUNNING. No outbound call happens here (BR24).
 func (s *Service) PromoteSnapshot(ctx context.Context, in PromoteInput) (PromoteResult, error) {
+	var res PromoteResult
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		res, err = s.promoteInTx(ctx, tx, in)
+		return err
+	})
+	if err != nil {
+		return PromoteResult{}, err
+	}
+	return res, nil
+}
+
+// promoteInTx is PromoteSnapshot in the transaction of the caller. The CSV import job calls it inside its chunk
+// transaction, so the snapshot and the progress of the import run commit together (BR37, BR49).
+func (s *Service) promoteInTx(ctx context.Context, tx pgx.Tx, in PromoteInput) (PromoteResult, error) {
 	days, years, err := normalizeSnapshot(in)
 	if err != nil {
 		return PromoteResult{}, err
 	}
 	var starter pgtype.Text
-	if user, ok := auth.UserFrom(ctx); ok {
+	switch user, ok := auth.UserFrom(ctx); {
+	case ok:
 		starter = pgtype.Text{String: user.ID, Valid: true}
+	case in.StartedBy != "":
+		starter = pgtype.Text{String: in.StartedBy, Valid: true}
 	}
 
 	res := PromoteResult{RunID: in.RunID, DaysRead: len(days)}
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = func() error {
 		q := store.New(tx)
 		now := s.now()
 		if res.RunID == "" {
@@ -158,7 +178,7 @@ func (s *Service) PromoteSnapshot(ctx context.Context, in PromoteInput) (Promote
 		}
 		return s.logActivity(ctx, tx, fmt.Sprintf("Calendar source run %s succeeded (%d days, %d requests created, %d dates kept for an override, %d dates already begun)",
 			res.RunID, res.DaysRead, res.RequestsCreated, res.SkippedOverrides, res.SkippedPast))
-	})
+	}()
 	if err != nil {
 		return PromoteResult{}, err
 	}

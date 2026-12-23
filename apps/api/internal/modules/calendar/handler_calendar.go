@@ -107,34 +107,42 @@ func (h handler) updateCalendar(w http.ResponseWriter, r *http.Request) error {
 	return h.writeDetail(w, r, http.StatusOK, updated.ID)
 }
 
+// approvalFlowBody is the wire form of a flow. A nil flow gives empty lists and no version. The calendar detail and the
+// entry import preview both use it.
+func approvalFlowBody(f *ApprovalFlow) contract.CalendarApprovalFlow {
+	flow := contract.CalendarApprovalFlow{Steps: []contract.CalendarApprovalStep{}, Warnings: []contract.CalendarApprovalWarning{}}
+	if f == nil {
+		return flow
+	}
+	version := f.WorkflowVersionID
+	flow.WorkflowVersionId = &version
+	for _, s := range f.Steps {
+		step := contract.CalendarApprovalStep{ApproverPermission: s.ApproverPermission, StepOrder: s.Order}
+		if s.EscalationPermission != "" {
+			escalation := s.EscalationPermission
+			step.EscalationPermission = &escalation
+		}
+		if s.TimeLimitHours > 0 {
+			hours := s.TimeLimitHours
+			step.TimeLimitHours = &hours
+		}
+		flow.Steps = append(flow.Steps, step)
+	}
+	for _, warn := range f.Warnings {
+		flow.Warnings = append(flow.Warnings, contract.CalendarApprovalWarning{
+			Code: contract.CalendarApprovalWarningCode(warn.Code), StepOrder: warn.StepOrder,
+		})
+	}
+	return flow
+}
+
 // writeDetail reads the detail of the calendar and writes it. Create and patch answer with the full detail.
 func (h handler) writeDetail(w http.ResponseWriter, r *http.Request, status int, id string) error {
 	detail, err := h.svc.GetCalendar(r.Context(), id)
 	if err != nil {
 		return err
 	}
-	flow := contract.CalendarApprovalFlow{Steps: []contract.CalendarApprovalStep{}, Warnings: []contract.CalendarApprovalWarning{}}
-	if f := detail.ApprovalFlow; f != nil {
-		version := f.WorkflowVersionID
-		flow.WorkflowVersionId = &version
-		for _, s := range f.Steps {
-			step := contract.CalendarApprovalStep{ApproverPermission: s.ApproverPermission, StepOrder: s.Order}
-			if s.EscalationPermission != "" {
-				escalation := s.EscalationPermission
-				step.EscalationPermission = &escalation
-			}
-			if s.TimeLimitHours > 0 {
-				hours := s.TimeLimitHours
-				step.TimeLimitHours = &hours
-			}
-			flow.Steps = append(flow.Steps, step)
-		}
-		for _, warn := range f.Warnings {
-			flow.Warnings = append(flow.Warnings, contract.CalendarApprovalWarning{
-				Code: contract.CalendarApprovalWarningCode(warn.Code), StepOrder: warn.StepOrder,
-			})
-		}
-	}
+	flow := approvalFlowBody(detail.ApprovalFlow)
 	out := contract.ResponseCalendar{
 		Active: detail.Active, ApprovalFlow: flow, Company: contract.CalendarNamedRef{Id: detail.CompanyID, Name: detail.CompanyName},
 		FollowsSource: detail.FollowsSource, Id: detail.ID, IsDefault: detail.IsDefault, LocationCount: detail.LocationCount,

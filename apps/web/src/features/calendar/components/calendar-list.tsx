@@ -23,6 +23,7 @@ import { errorAtom } from "@/shared/store";
 import { CALENDAR_ACTIVE_LABELS, CALENDAR_ACTIVE_STYLES, CALENDAR_IN_USE_MESSAGE } from "../calendar.labels";
 import { CALENDAR_LIST_TAKE, useCalendarList, useCalendarTableState, useFormCalendar } from "../use.calendar";
 import { CalendarPanel } from "./calendar-panel";
+import { EntryImportMenu } from "./entry-import-menu";
 
 const STATUS_OPTIONS: Option[] = [
     { value: "true", label: "Aktif" },
@@ -169,7 +170,10 @@ export function CalendarList() {
         <div className="flex w-full flex-col gap-6">
             <div className="flex items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Kalender</h1>
-                <AddCalendarButton onClick={() => setPanel({ mode: "create" })} />
+                <div className="flex items-center gap-2">
+                    <EntryImportMenu />
+                    <AddCalendarButton onClick={() => setPanel({ mode: "create" })} />
+                </div>
             </div>
 
             <Card className="rounded-md border-border shadow-none">

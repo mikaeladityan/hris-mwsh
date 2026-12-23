@@ -30,6 +30,15 @@ describe("CheckboxForm accessibility", () => {
         expect(error.textContent).toBe("Wajib diisi");
     });
 
+    test("draws a square box, never a circle that looks like a radio button", () => {
+        render(<CheckboxHarness />);
+
+        const checkbox = screen.getByRole("checkbox", { name: "Aktif" });
+
+        expect(checkbox.className).not.toMatch(/rounded-(lg|xl|2xl|3xl|full)\b/);
+        expect(checkbox.className).toMatch(/\brounded-(sm|md|\[\d+px\])/);
+    });
+
     test("does not describe the checkbox when the error has no message", () => {
         render(<CheckboxHarness error={{}} />);
 

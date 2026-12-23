@@ -398,11 +398,14 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "calendar", "privacy-notice", "settings"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, calendar, privacy-notice, or settings", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, or settings", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
+		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
+		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
+		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.number.format", "employee.required_fields",
 		"master_data.import.max_rows",
@@ -410,6 +413,12 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
+		// The schedule keys of platform/plannedwork (plan N5, T57).
+		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
+		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
+		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
+		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
@@ -431,9 +440,11 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9, and the source day type map of calendar BR23), and the Data Master import row cap (BR43).
-	if got.SeededParameterVersions != 14 {
-		t.Fatalf("seeded parameter versions = %d, want 14 (types, TTL, the six hr-core keys, the five calendar and privacy-notice keys, and the import row cap)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
+	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
+	// thirteen schedule values (plan N5, T57), and the Data Master import row cap (settings BR43).
+	if got.SeededParameterVersions != 36 {
+		t.Fatalf("seeded parameter versions = %d, want 36 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys, and the import row cap)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

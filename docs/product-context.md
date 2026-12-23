@@ -36,6 +36,11 @@ deployment tetap belum dirancang.
 | Session cookie | Cookie `__Host-hris_session` (HttpOnly) yang hanya membawa ID sesi acak. Token API tersimpan di Redis, tidak di browser. |
 | Act-as | Sesi ketika satu Account bertindak sebagai Account lain dalam divisi yang diizinkan (`ActAsGrantDivision`). |
 | Activity log | Jejak audit aktivitas user (CREATE, UPDATE, DELETE, CLEAN, LOGIN, LOGOUT). |
+| Pola Kerja (work pattern) | Jam kerja mingguan bernama dan berversi: tetap, fleksibel, atau shift. Dipakai banyak karyawan lewat Penetapan Pola (`schedule`). |
+| Jadwal Mingguan (roster) | Grid karyawan × hari milik satu lokasi per periode. Sel berisi shift, libur, atau Tempat Kerja (WFO/WFA). Alur: Konsep, Diajukan, Disetujui, Terkunci (`schedule`). Istilah kode: roster. |
+| Siklus (cycle) | Templat N minggu yang berulang dan mengisi Jadwal Mingguan. Perubahan jadwal tetap lewat persetujuan Jadwal Mingguan (`schedule`). |
+| Tempat Kerja (work mode) | Rencana tempat kerja satu hari: WFO (kantor) atau WFA (di luar kantor). Beda dari Mode Kerja karyawan, yaitu data `work_arrangement` pada penempatan. |
+| Area WFA | Daftar Data Master untuk batas lokasi hari WFA. Hanya referensi di jadwal; absensi memakainya nanti (`schedule`). |
 | Notifikasi | Pesan in-app per Account: judul, pesan, dan link opsional. |
 | Web Push | Pesan yang dikirim ke perangkat Account lewat layanan push browser. Pelengkap Notifikasi in-app: baris Notifikasi tetap ada, apa pun hasil push. |
 | Subscription (Web Push) | Pendaftaran satu browser untuk satu Account agar menerima Web Push. Satu endpoint punya satu pemilik. Satu Account memegang paling banyak 3 Subscription. |

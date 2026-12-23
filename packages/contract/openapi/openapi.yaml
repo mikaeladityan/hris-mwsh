@@ -37,10 +37,14 @@ tags:
     description: Employee records, account creation, and the employment state.
   - name: organization
     description: Assignments, contracts, contract types, and the division and position lookups.
+  - name: announcement
+    description: Announcements with versions, an audience, and the acknowledgement of the exact version.
   - name: calendar
     description: Calendars, entries, location assignments, change requests, and the holiday source.
   - name: privacy-notice
     description: Privacy notice versions, their review steps, and the publication.
+  - name: schedule
+    description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
 security:
   - bearerAuth: []
 paths:
@@ -92,6 +96,12 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions"
   "/api/app/me/push/subscriptions/{endpoint_hash}":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions~1{endpoint_hash}"
+  "/api/app/me/announcements":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements"
+  "/api/app/me/announcements/{id}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements~1{id}"
+  "/api/app/me/announcements/{id}/acknowledgements":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements~1{id}~1acknowledgements"
   "/api/app/me/signature":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1signature"
   "/api/app/me/privacy-notice":
@@ -264,6 +274,86 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
+  "/api/app/me/schedule":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1schedule"
+  "/api/app/schedule/patterns":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns"
+  "/api/app/schedule/patterns/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}"
+  "/api/app/schedule/patterns/{id}/versions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}~1cancel"
+  "/api/app/schedule/assignments":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments"
+  "/api/app/schedule/assignments/{id}/end":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1end"
+  "/api/app/schedule/assignments/{id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
+  "/api/app/schedule/lookups/start-date":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
+  "/api/app/schedule/lookups/pattern-defaults":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1pattern-defaults"
+  "/api/app/schedule/lookups/employees":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
+  "/api/app/schedule/rosters":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters"
+  "/api/app/schedule/rosters/board":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1board"
+  "/api/app/schedule/cycles":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles"
+  "/api/app/schedule/cycles/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles~1{id}"
+  "/api/app/schedule/rosters/bulk-fill":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1bulk-fill"
+  "/api/app/schedule/rosters/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}"
+  "/api/app/schedule/rosters/{id}/entries":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1entries"
+  "/api/app/schedule/rosters/{id}/copy-previous":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1copy-previous"
+  "/api/app/schedule/rosters/{id}/candidates":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1candidates"
+  "/api/app/schedule/rosters/{id}/submit":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1submit"
+  "/api/app/schedule/rosters/{id}/return":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1return"
+  "/api/app/schedule/rosters/{id}/approve":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1approve"
+  "/api/app/schedule/rosters/{id}/lock":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1lock"
+  "/api/app/schedule/rosters/{id}/revisions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1revisions"
+  "/api/app/schedule/rosters/{id}/corrections":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1corrections"
+  "/api/app/announcement/announcements":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements"
+  "/api/app/announcement/announcements/{id}":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}"
+  "/api/app/announcement/announcements/{id}/versions":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions"
+  "/api/app/announcement/announcements/{id}/versions/{number}":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}"
+  "/api/app/announcement/announcements/{id}/versions/{number}/publish":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1publish"
+  "/api/app/announcement/announcements/{id}/versions/{number}/schedule":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1schedule"
+  "/api/app/announcement/announcements/{id}/versions/{number}/cancel-schedule":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1cancel-schedule"
+  "/api/app/announcement/announcements/{id}/versions/{number}/expire":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1expire"
+  "/api/app/announcement/announcements/{id}/versions/{number}/archive":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1archive"
+  "/api/app/announcement/announcements/{id}/versions/{number}/recipients":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1recipients"
+  "/api/app/announcement/audience-count":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1audience-count"
+  "/api/app/announcement/employee-lookup":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1employee-lookup"
+  "/api/app/announcement/form-config":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1form-config"
   "/api/app/calendar/calendars":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1calendars"
   "/api/app/calendar/calendars/{id}":
@@ -290,8 +380,26 @@ paths:
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1runs"
   "/api/app/calendar/source/days":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1days"
-  "/api/app/calendar/source/csv":
-    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1csv"
+  "/api/app/calendar/import/source/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1template"
+  "/api/app/calendar/import/source/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1config"
+  "/api/app/calendar/import/source/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1preview"
+  "/api/app/calendar/import/source/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1execute"
+  "/api/app/calendar/import/source/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1status~1{import_id}"
+  "/api/app/calendar/import/entries/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1template"
+  "/api/app/calendar/import/entries/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1config"
+  "/api/app/calendar/import/entries/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1preview"
+  "/api/app/calendar/import/entries/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1execute"
+  "/api/app/calendar/import/entries/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1status~1{import_id}"
   "/api/app/privacy-notice/versions":
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions"
   "/api/app/privacy-notice/versions/{id}":
@@ -320,6 +428,15 @@ components:
       $ref: "./components/import.yaml#/ImportRunResult"
     ImportRunStatus:
       $ref: "./components/import.yaml#/ImportRunStatus"
+    # Calendar import schemas that no response names directly: the typed `result` of a status and the issue codes.
+    EntryImportResult:
+      $ref: "./components/calendar.yaml#/EntryImportResult"
+    SourceImportResult:
+      $ref: "./components/calendar.yaml#/SourceImportResult"
+    EntryImportIssueCode:
+      $ref: "./components/calendar.yaml#/EntryImportIssueCode"
+    SourceImportIssueCode:
+      $ref: "./components/calendar.yaml#/SourceImportIssueCode"
   securitySchemes:
     bearerAuth:
       type: http

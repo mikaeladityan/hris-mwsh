@@ -2,6 +2,10 @@
 -- The first read of a login: the password hash and the status. The session row is read again under the lock.
 SELECT id, password, status FROM accounts WHERE email = $1;
 
+-- name: GetEmployeeIDOfAccount :one
+-- schedule BR26: the employee that owns the account. No row means none does; /auth/me answers null.
+SELECT id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
+
 -- name: GetSessionAccount :one
 -- The account with its Role, Position, Division, and profile: what login, refresh, and me answer. A user row
 -- may be absent. The caller reads it under the account session lock when the result mints a token.

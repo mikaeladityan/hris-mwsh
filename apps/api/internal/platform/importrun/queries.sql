@@ -61,6 +61,13 @@ WHERE id = sqlc.arg(id)::uuid
   AND state = 'active'
   AND chunks_done = sqlc.arg(chunks_done)::int - 1;
 
+-- name: SavePartialImportRun :execrows
+-- A partial result of an active run, in the chunk transaction: a module keeps there what a retry after the commit
+-- needs (for example the id of a row that the chunk made). Complete replaces it with the final result.
+UPDATE import_runs
+SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = sqlc.arg(id)::uuid AND state = 'active';
+
 -- name: CompleteImportRun :execrows
 -- active to completed. The payload goes away (BR15).
 UPDATE import_runs
@@ -72,13 +79,6 @@ WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 UPDATE import_runs
 SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL, result = NULL, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::uuid AND state IN ('queued', 'active');
-
--- name: SaveImportRunPartial :execrows
--- The counters of the chunks done, written in the chunk transaction beside the progress. A retry reads them from the
--- run and goes on. Complete replaces them; Fail clears them. It matches an active run only.
-UPDATE import_runs
-SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
-WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 
 -- name: DeleteExpiredImportPreviews :execrows
 -- Cleanup (BR16): one batch of previews that passed expires_at.

@@ -22,7 +22,6 @@ import type {
     ResponseCalendarAssignmentDTO,
     ResponseCalendarChangeDTO,
     ResponseCalendarDTO,
-    ResponseCalendarSourceCsvDTO,
     ResponseCalendarSourceRunDTO,
 } from "@/lib/contract-types";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -151,8 +150,8 @@ export function useCalendarChangeTableState() {
     };
 }
 
-const SOURCE_ROUTE_ID = "/(application)/calendar/source";
-const SOURCE_ROUTE_PATH = "/calendar/source";
+const SOURCE_ROUTE_ID = "/(application)/calendar/source/";
+const SOURCE_ROUTE_PATH = "/calendar/source/";
 
 /** URL state of `/calendar/source` (FD04): the tab and the year of "Data Sumber". Defaults: `status`, the current year. */
 export function useCalendarSourceTableState() {
@@ -272,25 +271,4 @@ export function useActionSourceRun() {
         onSettled: () => void qc.invalidateQueries({ queryKey: [...CALENDAR_KEY], type: "all" }),
     });
     return { start };
-}
-
-/**
- * "Unggah" of the CSV panel (endpoint 18, C-AC49). The panel shows 422 (line numbers), 413, and 409 itself; every other
- * error goes to the toast. A saved file makes every calendar read stale.
- */
-export function useActionSourceCsv() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const qc = useQueryClient();
-    const upload = useMutation<ResponseCalendarSourceCsvDTO, ApiClientError, string>({
-        mutationFn: (csvText) => calendarService.uploadSourceCsv(csvText),
-        onSuccess: (data) => {
-            setNotif({ title: "Unggah CSV", message: `CSV diproses: ${data.requests_created} permintaan perubahan dibuat` });
-            void qc.invalidateQueries({ queryKey: [...CALENDAR_KEY], type: "all" });
-        },
-        onError: (err) => {
-            if (![409, 413, 422].includes(err.status)) setError({ message: err.message || "Gagal mengunggah CSV" });
-        },
-    });
-    return { upload };
 }
