@@ -142,8 +142,10 @@ erDiagram
 
 One goose file, additive: `CREATE TABLE auth_sessions`, `ALTER TABLE refresh_tokens ADD COLUMN rotation_attempt_hash` (nullable, no default; rollback `DROP COLUMN`), its indexes, and a backfill that inserts one row per existing live family from
 `refresh_tokens` (`started_at` = the earliest row of the family, `absolute_expires_at` = `started_at` + the absolute limit of the day, `last_seen_at` = the
-latest row, `device_label` from the stored `user_agent`). A family with no live row gets no row. The migration changes no existing table, so the previous
-deployment still works against the new schema, and rollback is `DROP TABLE auth_sessions`. Production runs only `migrate deploy`.
+latest row, `device_label` from the stored `user_agent`). A family with no live row gets no row. The migration is additive (a new table and a nullable column), so an old API instance still **runs** against the new schema. It does **not** keep the new guarantees:
+an old instance rotates a refresh token without writing `rotation_attempt_hash` and without an `auth_sessions` row update, so a lost refresh answer rotated by an old instance has no grace and
+is reuse (the behavior of today, not a new loss). Rollout therefore has a fixed order (plan N1): migration, then **every** API instance replaced before the BFF starts to send `attemptId`; no old and new API
+instances serve `/api/auth/refresh` at the same time after the cut-over. Rollback is `DROP COLUMN` and `DROP TABLE` after the new instances are stopped. Production runs only `migrate deploy`.
 
 A session without an `auth_sessions` row (a token issued before the migration that the backfill skipped) is refused at refresh with 401 `SESSION_ENDED`
 after the deploy window. The backfill makes this case empty for live families.

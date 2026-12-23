@@ -59,15 +59,22 @@ The full gate runs once on the final commit in `branch-finish` §2.
 | T12 | fe | FE | ui | `apps/web/src/app/(application)/me/sessions/` (thin route), `features/me/sessions/components/`, the step-up dialog, `/login?notice=` texts, the five new `notice` enum values in `app/(auth)/login.tsx`; the card hidden under act-as; `docs/DESIGN.md` + `docs/design.rules.json` in one commit: glossary rows Sesi, Perangkat, Perangkat Aktif, Akhiri Sesi, Masuk/Keluar and the verb "Akhiri" in DS-W01 (`ui.md` → Glossary additions; `frontend-design` → Change a rule) | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-route` | DS-N01–N04, DS-W | `test:ui` for the list, the dialog, and the notices; SP-AC19; before-and-after screenshots only if a redesign track | T1b, T11 |
 | T13 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; evidence file; no token in browser code, no user text in the `notice` URL, redirect list fixed | T12 |
 | T14 | fe | FE | hand-off | – | none (hand-off) | – | Track PR `<branch>-fe` → `<branch>`; merged | T13 |
-| T15 | docs | ARC | records | `docs/modules/auth/` (status `implemented`; fix the stale Prisma and BullMQ wording that this change touches), `docs/prd/README.md` row to `implemented`, `docs/architecture/0039-device-sessions.md` (ADR: device sessions, grace rule, absolute limit, supersedes the session lifetime of ADR 0033 §3), `docs/testing/` Redis durability note, `apps/api/.env.example` if a variable is added, the OpenAPI check | `module-documentation` | – | links resolve; `bun run --cwd packages/contract gate`; committed before the CODE branch review | T10, T14 |
+| T15 | docs | ARC | records | `docs/modules/auth/` (status `implemented`; fix the stale Prisma and BullMQ wording that this change touches), `docs/prd/README.md` row to `implemented`, `docs/architecture/0039-device-sessions.md` (ADR: device sessions, grace rule, absolute limit, supersedes the session lifetime of ADR 0033 §3), `docs/testing/` Redis durability note, `apps/api/.env.example` if a variable is added, the release checklist with the N1 rollout steps and the Redis `CONFIG GET` check, the OpenAPI check | `module-documentation` | – | links resolve; `bun run --cwd packages/contract gate`; committed before the CODE branch review | T10, T14 |
 | T16 | qa | QA | black box | `docs/qa/2026-12-23-session-persistence.md` → Black box: one case per SP-AC; **real iPhone (iOS 17+) and Android Chrome PWA: return after 6 days with one use on day 3 stays signed in, return after 8 days shows the `idle` notice (SP-AC20)**; Redis restart and the `CONFIG GET` values (SP-AC21); Redis down (SP-AC23); the 429 case (SP-AC16); two BFF instances (SP-AB12) | `frontend-testing`, `backend-testing` | – | Every row PASS or a recorded finding | T15 |
 | T17 | qa | QA | white box | `docs/qa/2026-12-23-session-persistence.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One row per SP-BR; no open high or medium finding | T16 |
 | T18 | qa | QA | self-review | – | none (QA checklist) | – | Ledger row `self-review QA`; CODE review by another model family `APPROVED` | T17 |
 | T19 | qa | QA | hand-off | `docs/qa/2026-12-23-session-persistence.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; end stop to the user | T18 |
 
 Notes:
-- N1 (rollout order): deploy the API first. The new login answer field `sessionExpiresIn` is additive, and the BFF falls back to `refreshTokenExpiresIn` when it is absent.
-  Deploy the BFF second. The password route answer change needs both sides in one release: BE and FE merge together (contract lock, flow §6.2).
+- N1 (rollout order, review d2-F1). Steps, in this order, recorded as the release checklist in T15:
+  1. Run `migrate deploy` (additive: table, nullable column, backfill). The running old API keeps working.
+  2. Replace **every** API instance with the new build in one step (stop the old instances, start the new ones; no rolling mix for `/api/auth/refresh`). A mixed window would let an old instance rotate without
+     `rotation_attempt_hash`: a refresh answer lost in that window has no grace and ends the session (today's behavior). A short single-step cut-over keeps that window to seconds.
+  3. Check the new API (`/api/auth/login` returns `sessionExpiresIn`; one refresh writes a hash).
+  4. Only then deploy the BFF. The BFF sends `attemptId` and a new refresh body field that an old API may refuse (the request validator is strict, [Likely]); the BFF falls back to
+     `refreshTokenExpiresIn` when `sessionExpiresIn` is absent, and sends `attemptId` only after step 3.
+  5. The password route answer change needs both sides in one release: BE and FE merge together (contract lock, flow §6.2), and steps 2 and 4 run back to back.
+  Rollback after step 4: deploy the old BFF first, then the old API; `DROP COLUMN` and `DROP TABLE` last.
 - N2 (existing sessions): the backfill gives every live family a row with `absolute_expires_at` = `started_at` + the current limit. A family older than the limit ends at its next refresh.
   Announce this to the employees of the first deployment: sessions older than 90 days sign in once.
 - N3 (deployment requirement, ARC decision O1): the session Redis runs with AOF `everysec` and `maxmemory-policy noeviction` (SP-BR18). T15 writes it into
@@ -119,5 +126,6 @@ Notes:
 | discovery | T1 | claude:sonnet-5-5 | `b7bc70d9` → `c5e2c147` | docs only | – | README `SP` sections |
 | design | – (flow, data, api) | claude:sonnet-5-5 | `c5e2c147` → `4f96e59e` | docs only | – | flow.md, data.md, api.md |
 | design | T1b (ui.md) | claude:sonnet-5-5 | `62d3bc1b` → `f1862d10` | docs only | – | ui.md |
+| review | DESIGN+PLAN round 2 | codex (reviewer); fix by claude:sonnet-5-5 | `76cdd8a7` → this commit | `/tmp/next/f5-sess.md`: d2-F1 | – | fixed (N1, data.md Migration) |
 | review | DESIGN+PLAN round 1 | codex (reviewer); fixes by claude:sonnet-5-5 | `11c67df6` → this commit | `/tmp/next/f-sess.md`: dq0-F1, dq1-F1–F4, dq2-F1–F3 | – | all 8 fixed |
 | discovery | T1 (Ready) | claude:sonnet-5-5 | `f1862d10` → this commit | docs only | – | README `SP Ready`, answers Q1–Q5, O1 |
