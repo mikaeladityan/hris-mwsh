@@ -58,6 +58,11 @@ them through the platform settings reader (ADR 0036). It reads at sign-in (absol
 is the stored value, so a lowered key applies to new sign-ins and a lowered idle key applies at the next refresh).
 If the stored `absolute_expires_at` is later than `started_at + the current limit`, the earlier value wins (SP-BR3: a change applies at the next refresh).
 
+The settings module checks the pair of limits at save and at approval (SP-AC5). A pair that breaks the rule gets 422 `VALIDATION_ERROR` with the issue
+`session_idle_exceeds_absolute` (idle above absolute) or `session_absolute_below_idle` (absolute below idle) on field `value`.
+
+`RequireRecentAuth` accepts a step-up that is at most 5 minutes old. An older or missing step-up fails closed with 403 `REAUTH_REQUIRED`. It guards the two end routes and the act-as start route.
+
 ## Permission keys
 
 None. No `permissions.yaml` change. The two Settings keys use `settings:manage` of the settings module.
