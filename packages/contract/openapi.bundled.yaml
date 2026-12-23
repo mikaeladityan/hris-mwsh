@@ -20571,6 +20571,9 @@ components:
       type: string
       description: A month `YYYY-MM`.
       pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+    AttendanceTimeZone:
+      type: string
+      description: The IANA name of the time zone of the work location, for example `Asia/Jakarta`. The screen shows a local time from an instant with it. In a list or a history day the field is optional on the wire, and the server always fills it.
     AttendanceAnomalyKind:
       type: string
       enum:
@@ -20657,6 +20660,8 @@ components:
       properties:
         work_date:
           $ref: '#/components/schemas/AttendanceDate'
+        time_zone:
+          $ref: '#/components/schemas/AttendanceTimeZone'
         periods:
           type: array
           maxItems: 3
@@ -20762,6 +20767,8 @@ components:
           $ref: '#/components/schemas/Guid'
         location_name:
           type: string
+        time_zone:
+          $ref: '#/components/schemas/AttendanceTimeZone'
         daily_status:
           $ref: '#/components/schemas/AttendanceDailyStatus'
         effective_in_at:
@@ -21009,7 +21016,7 @@ components:
         location_name:
           type: string
         time_zone:
-          type: string
+          $ref: '#/components/schemas/AttendanceTimeZone'
         planned_start_at:
           $ref: '#/components/schemas/AttendanceInstant'
         planned_end_at:
