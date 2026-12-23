@@ -47,6 +47,12 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| docs | T1 | claude:sonnet (Agent subagent) | `7c5de438` → `764615c9` | `bun run check:skills` | 0 | `frontend-testing/SKILL.md:82` in command form; `MakeQueryClient`, the server-hydrated condition, the reason, and `(L600)` kept |
+| docs | T2 | claude:sonnet (Agent subagent) | `764615c9` → `83f805f2` | `bash /tmp/dead-links/scan.sh` | 0 | 20 dead links in 8 files replaced; only the `announcement` XSS sample links remain (positive control: 20 hits at the base) |
+| review DESIGN r1 | T1, T2 | codex:gpt-6.1-sol high (cli, read-only) | `83f805f2` | `codex exec -s read-only`, one inline slice of 167 lines | 0 | APPROVED with F1 low (passive voice), accepted; `docs/reviews/2026-12-24-followup-dead-links-f7-design-r1.md` |
+| fix r1 | T2 | claude:opus-5-5 | `83f805f2` → `5c7988c0` | `bash /tmp/dead-links/scan.sh` | 0 | The import note uses active voice in the four READMEs; no lesson (a one-step wording slip) |
+| review DESIGN r2 | T1, T2 | codex:gpt-6.1-sol high (cli, read-only) | `5c7988c0` | `codex exec -s read-only`, delta of 36 lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-followup-dead-links-f7-design-r2.md` |
+| self-review ARC | T3 | claude:opus-5-5 | `5c7988c0` → this commit | read every changed line of the diff against the plan Design | 0 | Scope kept: 9 files; no live link removed. Out of scope, noted for a later docs job: stale `apps/api/src/...` owner paths (act-as, auth, activity-log) and old-repo issue numbers in `rbac/README.md`. Lessons: none |
 
 ## Record
 
