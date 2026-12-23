@@ -157,10 +157,3 @@ export const SOURCE_RUN_ERRORS: Record<string, string> = {
     SYNC_DISABLED: SOURCE_DISABLED_ALERT,
     SYNC_RUNNING: "Sinkronisasi sedang berjalan. Tunggu sampai selesai.",
 };
-
-/** The text of a refused CSV upload, by the 409 code of endpoint 18 (C-AC49). */
-export const SOURCE_CSV_ERRORS: Record<string, string> = {
-    SYNC_RUNNING: "Sinkronisasi sedang berjalan. Unggah lagi setelah selesai.",
-};
-
-export const SOURCE_CSV_TOO_LARGE_MESSAGE = "Berkas CSV maksimal 64 KB.";

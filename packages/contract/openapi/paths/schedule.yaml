@@ -1,0 +1,1415 @@
+# Paths of the Schedule module (docs/modules/schedule/api.md). Company scope: ADR 0035 (BR21).
+# A row of a company outside the access list answers 404, and a list leaves it out. There is no edit or delete
+# route for a begun pattern version, a live assignment, a roster entry (no PATCH or DELETE), or a revision.
+# The web server calls these paths with the BFF credential. The self-service route is in `me.yaml`.
+
+/api/app/schedule/patterns:
+  get:
+    operationId: scheduleListPatterns
+    tags: [schedule]
+    summary: List the work patterns
+    description: >-
+      `page × take` stays at or below 10,000. The default order is `name`, then `id`. `search` matches the name.
+    x-permission: "schedule:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: pattern_type, in: query, schema: { $ref: "../components/schedule.yaml#/SchedulePatternType" } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - name: sortBy
+        in: query
+        schema:
+          type: string
+          enum: [name, created_at]
+          x-enum-varnames: [SchedulePatternSortByName, SchedulePatternSortByCreatedAt]
+          default: name
+      - name: sortOrder
+        in: query
+        schema:
+          type: string
+          enum: [asc, desc]
+          x-enum-varnames: [SchedulePatternSortOrderAsc, SchedulePatternSortOrderDesc]
+          default: asc
+    responses:
+      "200":
+        description: A page of patterns.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePatternList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: scheduleCreatePattern
+    tags: [schedule]
+    summary: Create a work pattern with its first version
+    description: >-
+      One transaction. A replay of the same `idempotency_key` and payload answers the first result; another payload
+      answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`,
+      `VALIDATION_ERROR`.
+    x-permission: "schedule:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestSchedulePatternCreate" }
+    responses:
+      "201":
+        description: The new pattern.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/patterns/{id}:
+  get:
+    operationId: scheduleGetPattern
+    tags: [schedule]
+    summary: Get a work pattern with all versions
+    x-permission: "schedule:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The pattern, its versions, and their days or shifts.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: scheduleUpdatePattern
+    tags: [schedule]
+    summary: Rename or deactivate a work pattern
+    description: >-
+      The type and the company never change (BR1). Rule error: 409 `PATTERN_NAME_TAKEN`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestSchedulePatternUpdate" }
+    responses:
+      "200":
+        description: The updated pattern.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/patterns/{id}/versions:
+  post:
+    operationId: scheduleCreatePatternVersion
+    tags: [schedule]
+    summary: Add a version to a work pattern
+    description: >-
+      It closes the open version at `valid_from` (BR2). Idempotent by `idempotency_key`. Rule errors: 422
+      `START_BEGUN`, `VALIDATION_ERROR`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleVersionCreate" }
+    responses:
+      "201":
+        description: The pattern with the new version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/patterns/{id}/versions/{version_id}:
+  patch:
+    operationId: scheduleUpdatePatternVersion
+    tags: [schedule]
+    summary: Edit an unbegun version in place
+    description: >-
+      A full replace guarded by `row_version` (D12). It writes one activity line with the values before and after.
+      Errors: 409 `STALE_VERSION`; 422 `VERSION_BEGUN`, `SHIFT_IN_USE` (BR38), `START_BEGUN`, `VALIDATION_ERROR`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: version_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleVersionUpdate" }
+    responses:
+      "200":
+        description: The pattern with the edited version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/patterns/{id}/versions/{version_id}/cancel:
+  post:
+    operationId: scheduleCancelPatternVersion
+    tags: [schedule]
+    summary: Cancel an unbegun version
+    description: >-
+      The previous version is open-ended again (BR2). A begun version answers 422 `VERSION_BEGUN`. A repeat finds
+      the version cancelled and answers 409 `INVALID_STATE`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: version_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleVersionCancel" }
+    responses:
+      "200":
+        description: The pattern with the cancelled version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePattern" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments:
+  get:
+    operationId: scheduleListAssignments
+    tags: [schedule]
+    summary: List the pattern assignments
+    description: >-
+      `page × take` stays at or below 10,000. The default order is the start date, newest first, then `id`.
+      `search` matches the pattern name. `status` is computed on today's date.
+    x-permission: "schedule:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: pattern_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: target_level, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleTargetLevel" } }
+      - { name: status, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleValidityStatus" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: A page of assignments.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleAssignmentList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: scheduleCreateAssignment
+    tags: [schedule]
+    summary: Assign a pattern to a target
+    description: >-
+      It closes the previous live row of the same target at `valid_from` (BR3). Idempotent by `idempotency_key`.
+      Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+    x-permission: "schedule:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleAssignmentCreate" }
+    responses:
+      "201":
+        description: The new assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/{id}/end:
+  post:
+    operationId: scheduleEndAssignment
+    tags: [schedule]
+    summary: End an assignment
+    description: A date that has not begun (422 `START_BEGUN`). A cancelled or ended row answers 409 `INVALID_STATE`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleAssignmentEnd" }
+    responses:
+      "200":
+        description: The ended assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/{id}/cancel:
+  post:
+    operationId: scheduleCancelAssignment
+    tags: [schedule]
+    summary: Cancel an assignment that has not begun
+    description: A begun row answers 422 `START_BEGUN`. A repeat answers 409 `INVALID_STATE`.
+    x-permission: "schedule:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleAssignmentCancel" }
+    responses:
+      "200":
+        description: The cancelled assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/lookups/start-date:
+  get:
+    operationId: scheduleLookupStartDate
+    tags: [schedule]
+    summary: Look up the earliest start date and the own primary location
+    description: >-
+      `earliest_valid_from` is the day after the latest local date among the active locations of the company (BR57,
+      BR2). It also answers the own primary placement location of the actor (`own_location_id`,
+      `own_location_name`), which the menu "Jadwal Mingguan" uses to open the next week of the own location (BR55).
+      Both fields are null for an account with no employee or no primary placement. `company_id` is optional: when it
+      is absent the company is the company of the own primary placement, and when there is none either,
+      `earliest_valid_from` is null. A lookup: it chains Authenticate and RequireActive and needs no key; the company
+      stays inside the company access list, and the own location is the actor's own data only.
+    x-permission: "-"
+    parameters:
+      - { name: company_id, in: query, required: false, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The earliest start date.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleStartDate" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/lookups/pattern-defaults:
+  get:
+    operationId: scheduleLookupPatternDefaults
+    tags: [schedule]
+    summary: Look up the Settings defaults of the form "Atur Jam Kerja"
+    description: >-
+      The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A
+      lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no
+      `settings:read` key of the actor.
+    x-permission: "schedule:manage"
+    responses:
+      "200":
+        description: The defaults.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePatternDefaults" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/lookups/employees:
+  get:
+    operationId: scheduleLookupEmployees
+    tags: [schedule]
+    summary: Look up employees for an assignment target
+    description: >-
+      It returns the fields `id`, `employee_number`, `name`, and `company_id` only, inside the company access list.
+      `search` matches the name or the number.
+    x-permission: "schedule:manage"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+    responses:
+      "200":
+        description: A page of employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleEmployeeLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters:
+  get:
+    operationId: scheduleListRosters
+    tags: [schedule]
+    summary: List the rosters
+    description: >-
+      `page × take` stays at or below 10,000. The default order is the period start, newest first, then `id`. A
+      holder of `schedule:roster:manage` without a wider key sees the roster of its own location only (BR24).
+    x-permission: "schedule:read"
+    parameters:
+      - { name: location_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: status, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleRosterStatus" } }
+      - { name: period_from, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleDate" } }
+      - { name: period_to, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleDate" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: A page of rosters.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: scheduleCreateRoster
+    tags: [schedule]
+    summary: Create revision 1 of a roster
+    description: >-
+      Idempotent by `idempotency_key`. Errors: 404 (another location or an account with no employee, BR24); 409
+      `ROSTER_EXISTS`; 422 `EMPLOYEE_COMPANY`, `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterCreate" }
+    responses:
+      "201":
+        description: The new DRAFT roster.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRoster" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/board:
+  get:
+    operationId: scheduleGetRosterBoard
+    tags: [schedule]
+    summary: Get the board of a location and a period start
+    description: >-
+      The current roster of the chain with its entries and findings, or a blank board when the chain has no roster
+      (BR54). It writes nothing. A Store Head or team lead gets its own location only (BR24), else 404.
+    x-permission: "schedule:read"
+    parameters:
+      - { name: location_id, in: query, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: period_start, in: query, required: true, schema: { $ref: "../components/schedule.yaml#/ScheduleDate" } }
+    responses:
+      "200":
+        description: The board.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleBoard" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/cycles:
+  get:
+    operationId: scheduleListCycles
+    tags: [schedule]
+    summary: List the Siklus
+    description: >-
+      `page × take` stays at or below 10,000. The default order is the name, then `id`. A team lead sees its own
+      location only (BR24).
+    x-permission: "schedule:read"
+    parameters:
+      - { name: location_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: A page of Siklus.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleCycleList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: scheduleCreateCycle
+    tags: [schedule]
+    summary: Create a Siklus
+    description: >-
+      Idempotent by `idempotency_key`. Errors: 404 (another location, BR24); 409 `CYCLE_NAME_TAKEN`,
+      `IDEMPOTENCY_KEY_REUSED`; 422 `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleCycleCreate" }
+    responses:
+      "201":
+        description: The new Siklus.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleCycle" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/cycles/{id}:
+  get:
+    operationId: scheduleGetCycle
+    tags: [schedule]
+    summary: Get a Siklus with its members and cells
+    x-permission: "schedule:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The Siklus.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleCycle" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  put:
+    operationId: scheduleReplaceCycle
+    tags: [schedule]
+    summary: Replace the header, members, and cells of a Siklus
+    description: >-
+      A full replace guarded by `row_version` (D12); it takes no idempotency key. Errors: 404; 409 `STALE_VERSION`,
+      `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleCycleReplace" }
+    responses:
+      "200":
+        description: The Siklus after the replace.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleCycle" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: scheduleUpdateCycle
+    tags: [schedule]
+    summary: Activate or deactivate a Siklus
+    description: >-
+      Only `active` changes (BR52, AC129). There is no delete route for a Siklus. A repeat finds the same state and
+      answers 200.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleCycleUpdate" }
+    responses:
+      "200":
+        description: The Siklus after the change.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleCycle" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/bulk-fill:
+  post:
+    operationId: scheduleBulkFillRosters
+    tags: [schedule]
+    summary: Fill many cells over many periods
+    description: >-
+      With `dry_run` it answers 200 and saves nothing. Otherwise it answers 201 and runs in one transaction under
+      ascending chain locks. Idempotent by `idempotency_key` (not for a dry run). Errors: 404; 409
+      `IDEMPOTENCY_KEY_REUSED`, `STALE_SCOPE`; 422 `EMPLOYEE_NOT_ON_BOARD`, `RANGE_TOO_LONG`, `CYCLE_INACTIVE`,
+      `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleBulkFill" }
+    responses:
+      "200":
+        description: The counts of a dry run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleBulkFill" }
+      "201":
+        description: The rosters created or filled.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleBulkFill" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}:
+  get:
+    operationId: scheduleGetRoster
+    tags: [schedule]
+    summary: Get a roster with its board data
+    description: >-
+      The roster, its shifts, the board employees, the entries, the calendar day entries per date, the findings,
+      and the revision list. `revision` selects another revision of the same chain.
+    x-permission: "schedule:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: revision, in: query, schema: { type: integer, minimum: 1 } }
+    responses:
+      "200":
+        description: The roster.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRoster" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/entries:
+  put:
+    operationId: scheduleSaveRosterEntries
+    tags: [schedule]
+    summary: Replace all entries of a DRAFT roster
+    description: >-
+      Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of
+      a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`,
+      `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`,
+      `OUT_OF_SCOPE`, `PERIOD_OVERLAP` (two periods of one employee and date overlap, BR62), `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleEntriesSave" }
+    responses:
+      "200":
+        description: The new row version and the findings.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleEntriesSaved" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/copy-previous:
+  post:
+    operationId: scheduleCopyPreviousRoster
+    tags: [schedule]
+    summary: Replace the entries of a DRAFT with those of the previous period
+    description: >-
+      A DRAFT only (BR11). Copies every entry kind (BR56). Rule errors: 409 `STALE_VERSION`, `STALE_SCOPE`,
+      `INVALID_STATE`, `DOUBLE_ASSIGNMENT`; 422 `ATTENDANCE_EXISTS`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterCopyPrevious" }
+    responses:
+      "200":
+        description: The roster after the copy.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRoster" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/candidates:
+  get:
+    operationId: scheduleListRosterCandidates
+    tags: [schedule]
+    summary: Search employees to add to the board
+    description: >-
+      Employees of the company of the roster location that are not yet on the board. It returns the fields `id`,
+      `employee_number`, and `name` only.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+    responses:
+      "200":
+        description: A page of candidates.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleEmployeeCandidateList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/submit:
+  post:
+    operationId: scheduleSubmitRoster
+    tags: [schedule]
+    summary: Submit a DRAFT roster (DRAFT to SUBMITTED)
+    description: >-
+      One atomic update that checks the old state (BR13). Errors: 404; 409 `STALE_VERSION`, `INVALID_STATE`; 422
+      `BLOCK_FINDINGS` (`details` lists them), `WARN_REASON_REQUIRED`, `ATTENDANCE_EXISTS`.
+    x-permission: "schedule:roster:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterSubmit" }
+    responses:
+      "200":
+        description: The roster state.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/return:
+  post:
+    operationId: scheduleReturnRoster
+    tags: [schedule]
+    summary: Return a SUBMITTED roster to DRAFT
+    description: A transition from another state answers 409 `INVALID_STATE`.
+    x-permission: "schedule:roster:approve"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterReturn" }
+    responses:
+      "200":
+        description: The roster state.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/approve:
+  post:
+    operationId: scheduleApproveRoster
+    tags: [schedule]
+    summary: Approve a SUBMITTED roster (SUBMITTED to APPROVED)
+    description: >-
+      The submitter may approve (BR17). Two parallel approvals: one answers 200 and the other 409 `INVALID_STATE`.
+      A DRAFT answers 409 `INVALID_STATE`.
+    x-permission: "schedule:roster:approve"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The roster state.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/lock:
+  post:
+    operationId: scheduleLockRoster
+    tags: [schedule]
+    summary: Lock an APPROVED roster (APPROVED to LOCKED)
+    description: >-
+      It notifies each employee once (BR23). A DRAFT answers 409 `INVALID_STATE` and the status stays DRAFT.
+      422 `ATTENDANCE_EXISTS` when the lock of a revision changes a date with attendance (BR34).
+    x-permission: "schedule:roster:lock"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The roster state.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/revisions:
+  post:
+    operationId: scheduleCreateRosterRevision
+    tags: [schedule]
+    summary: Start a revision of a LOCKED roster
+    description: >-
+      It copies the current LOCKED revision into a DRAFT with the next revision number (BR16). Idempotent by
+      `idempotency_key`. Errors: 409 `INVALID_STATE` (no current LOCKED revision), `REVISION_OPEN`.
+    x-permission: "schedule:roster:lock"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterRevision" }
+    responses:
+      "201":
+        description: The new DRAFT revision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/rosters/{id}/corrections:
+  post:
+    operationId: scheduleCorrectRosterEntry
+    tags: [schedule]
+    summary: Correct one entry of a LOCKED roster on a date that has begun
+    description: >-
+      It creates a LOCKED revision of kind CORRECTION under the chain lock (BR18, BR33). Idempotent by
+      `idempotency_key`. Errors: 409 `REVISION_OPEN`, `INVALID_STATE`; 422 `CORRECTION_WINDOW`,
+      `ATTENDANCE_EXISTS`, `VALIDATION_ERROR`.
+    x-permission: "schedule:roster:lock"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleRosterCorrection" }
+    responses:
+      "201":
+        description: The new LOCKED correction revision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleRosterState" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+# ----- CSV import of assignments (BR40 to BR45, docs/modules/schedule/api.md → CSV import) -----
+# Every operation needs `schedule:manage` (Q-I3 option 1). A run of another account, another module, or another import
+# type answers 404 (BR43). The row issue is the platform `ImportRowIssue`. Error codes: IMPORT_FILE_INVALID,
+# IMPORT_HEADER_INVALID, IMPORT_FILE_TOO_LARGE, IMPORT_ROW_LIMIT, IMPORT_NO_VALID_ROWS, IMPORT_PREVIEW_EXPIRED.
+# The literal segment `import` does not collide with `/assignments/{id}/end` on the router.
+
+/api/app/schedule/assignments/import/template:
+  get:
+    operationId: scheduleAssignmentImportTemplate
+    tags: [schedule]
+    summary: Download the CSV template of the assignment import
+    description: >-
+      `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker
+      row, and one `#` example row. The file name is `template-penetapan-pola.csv`. No activity line.
+    x-permission: "schedule:manage"
+    responses:
+      "200":
+        description: The template file.
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/import/config:
+  get:
+    operationId: scheduleAssignmentImportConfig
+    tags: [schedule]
+    summary: Get the columns and the limits of the assignment import
+    description: The limits are the Settings values `schedule.import.max_rows` and `schedule.import.max_file_bytes` at the call (BR45).
+    x-permission: "schedule:manage"
+    responses:
+      "200":
+        description: The columns and the limits.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseScheduleAssignmentImportConfig" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/import/preview:
+  post:
+    operationId: scheduleAssignmentImportPreview
+    tags: [schedule]
+    summary: Upload an assignment CSV and preview it
+    description: >-
+      Multipart body with the part `file` and no other part. The preview runs in the request under the row cap: the
+      platform reader, the checks of BR42 on every row with batched reads, and the overlap check inside the file (A15).
+      It writes no assignment. It stores a `previewed` run with the valid rows (kept 30 minutes); error rows are not
+      stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413
+      `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route has a
+      body limit and is rate limited (S06, S15).
+    x-permission: "schedule:manage"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleAssignmentImportPreview" }
+    responses:
+      "201":
+        description: The preview with the counts and the issues.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ScheduleAssignmentImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/import/execute:
+  post:
+    operationId: scheduleAssignmentImportExecute
+    tags: [schedule]
+    summary: Run a previewed assignment import
+    description: >-
+      One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`),
+      and the activity summary line is written. The body holds `import_id` and no mode: the import only creates (BR40).
+      The job writes only the valid rows, checks each row again before its chunk, and skips and lists a row that the
+      re-check refuses (BR43). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30
+      minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An
+      unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+    x-permission: "schedule:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/schedule.yaml#/RequestScheduleAssignmentImportExecute" }
+    responses:
+      "202":
+        description: The queued run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/schedule/assignments/import/status/{import_id}:
+  get:
+    operationId: scheduleAssignmentImportStatus
+    tags: [schedule]
+    summary: Get the status of an assignment import
+    description: >-
+      The platform `ImportRunStatus`. The `result` of a finished run is `ScheduleAssignmentImportResult`. A `previewed`
+      run answers 404. Owner only. The status is kept 7 days.
+    x-permission: "schedule:manage"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The status.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportRunStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

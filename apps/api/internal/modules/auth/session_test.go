@@ -29,21 +29,50 @@ func TestLoginReturnsTokensAndRefreshCookie(t *testing.T) {
 	if !strings.HasPrefix(str(t, data, "accessToken"), "v3.local.") || !strings.HasPrefix(str(t, data, "refreshToken"), "v3.local.") {
 		t.Fatalf("tokens = %v", data)
 	}
-	// The expiry values are the config values, in seconds.
-	if data["accessTokenExpiresIn"] != float64(900) || data["refreshTokenExpiresIn"] != float64(2592000) {
-		t.Fatalf("expires = %v / %v", data["accessTokenExpiresIn"], data["refreshTokenExpiresIn"])
+	// The access token lives the config value. The refresh token lives the idle limit (7 days) and the session the
+	// absolute limit (90 days): the code defaults while the Settings keys have no version (SP-BR1, SP-BR2).
+	if data["accessTokenExpiresIn"] != float64(900) || data["refreshTokenExpiresIn"] != float64(604800) || data["sessionExpiresIn"] != float64(7776000) {
+		t.Fatalf("expires = %v / %v / %v", data["accessTokenExpiresIn"], data["refreshTokenExpiresIn"], data["sessionExpiresIn"])
 	}
 	user := data["user"].(map[string]any)
 	if user["email"] != email || user["status"] != "ACTIVE" {
 		t.Fatalf("user = %v", user)
 	}
 	c := cookieOf(rec, "REFRESH-TOKEN")
-	if c == nil || c.Value != data["refreshToken"] || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/api/auth" || c.MaxAge != 2592000 {
+	if c == nil || c.Value != data["refreshToken"] || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/api/auth" || c.MaxAge != 604800 {
 		t.Fatalf("cookie = %+v", c)
 	}
 	if c.Secure {
 		t.Fatal("the cookie is Secure outside production")
 	}
+}
+
+// T49 (N13): the body holds `identifier` and no `email`; the reader takes `identifier` first.
+func TestLoginAcceptsAnIdentifierWithoutEmail(t *testing.T) {
+	e := newEnv(t)
+	email := e.account("acc")
+
+	rec := e.post("/api/auth/login", map[string]string{"identifier": email, "password": password})
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	user := dataOf(t, rec)["user"].(map[string]any)
+	if user["email"] != email {
+		t.Fatalf("user = %v", user)
+	}
+}
+
+// T49 (N13): exactly one of `identifier` and `email`; the service answers 422 for none or both.
+func TestLoginNeedsExactlyOneOfIdentifierAndEmail(t *testing.T) {
+	e := newEnv(t)
+	email := e.account("acc")
+
+	none := e.post("/api/auth/login", map[string]string{"password": password})
+	wantError(t, none, 422, "ValidationError", "VALIDATION_ERROR", "")
+
+	both := e.post("/api/auth/login", map[string]string{"identifier": email, "email": email, "password": password})
+	wantError(t, both, 422, "ValidationError", "VALIDATION_ERROR", "")
 }
 
 // A form-style request must not be accepted as login input (CSRF-shaped login).
@@ -114,7 +143,11 @@ func TestLoginLowerCasesTheEmail(t *testing.T) {
 func TestLoginValidatesTheBody(t *testing.T) {
 	e := newEnv(t)
 	wantError(t, e.post("/api/auth/login", map[string]string{}), 422, "ValidationError", "VALIDATION_ERROR", "")
-	wantError(t, e.post("/api/auth/login", map[string]string{"email": "bad", "password": "x"}), 422, "ValidationError", "", "")
+	// T49 removed the email format check: "bad" is a valid identifier (a username shape), so it passes the
+	// request check and gets the same 401 as any unknown identifier.
+	wantError(t, e.post("/api/auth/login", map[string]string{"email": "bad", "password": "x"}), 401, "UnauthorizedError", "UNAUTHORIZED", "Invalid credentials")
+	wantError(t, e.post("/api/auth/login", map[string]string{"identifier": "", "password": "x"}), 422, "ValidationError", "", "")
+	wantError(t, e.post("/api/auth/login", map[string]string{"identifier": "a", "email": "b", "password": "x"}), 422, "ValidationError", "", "")
 	wantError(t, e.post("/api/auth/login", map[string]string{"email": "a@example.test", "password": ""}), 422, "ValidationError", "", "")
 }
 
@@ -178,7 +211,7 @@ func TestRefreshAnswersExactlyAuthSession(t *testing.T) {
 
 	data := dataOf(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}))
 
-	allowed := map[string]bool{"user": true, "accessToken": true, "refreshToken": true, "accessTokenExpiresIn": true, "refreshTokenExpiresIn": true}
+	allowed := map[string]bool{"user": true, "accessToken": true, "refreshToken": true, "accessTokenExpiresIn": true, "refreshTokenExpiresIn": true, "sessionExpiresIn": true}
 	for key := range data {
 		if !allowed[key] {
 			t.Fatalf("key %q is outside AuthSession: %v", key, data)

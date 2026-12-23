@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -54,19 +56,35 @@ func LockSessions(ctx context.Context, d DBTX, accountID string) error {
 	return nil
 }
 
-// RevokeSessions revokes every refresh token of the account and writes the revocation time (BR3). The caller
-// holds the session lock. It returns ErrNotFound for an unknown account.
+// RevokeSessions ends every session of the account because it is no longer active (suspend, deactivate): it revokes
+// every refresh token, marks every session row `ACCOUNT_INACTIVE`, and writes the revocation time (BR3, SP-BR11). The
+// caller holds the session lock. It returns ErrNotFound for an unknown account.
 func RevokeSessions(ctx context.Context, d DBTX, accountID string) error {
-	queries := store.New(d)
-	if err := queries.RevokeRefreshTokens(ctx, accountID); err != nil {
-		return fmt.Errorf("accountadmin: revoke refresh tokens: %w", err)
+	return endSessions(ctx, d, accountID, devicesession.ReasonAccountInactive)
+}
+
+// ResetSessions is RevokeSessions for an administrator password reset: the end reason is `ADMIN_RESET` (SP-BR11).
+func ResetSessions(ctx context.Context, d DBTX, accountID string) error {
+	return endSessions(ctx, d, accountID, devicesession.ReasonAdminReset)
+}
+
+func endSessions(ctx context.Context, d DBTX, accountID, reason string) error {
+	if err := devicesession.EndAll(ctx, d, accountID, reason, time.Now()); err != nil {
+		return err
 	}
-	n, err := queries.StampAccountRevocation(ctx, accountID)
-	if err != nil {
-		return fmt.Errorf("accountadmin: stamp revocation: %w", err)
-	}
-	if n == 0 {
-		return ErrNotFound
+	return StampSessions(ctx, d, accountID)
+}
+
+// StampSessions writes the revocation time of the account and revokes nothing: every access token issued before it
+// answers 401, and the BFF refreshes once with the live refresh token, so the new Role applies on the next request
+// (SP-BR12, user answer Q3). A Role change or assignment calls it. The caller holds the session lock. It returns
+// ErrNotFound for an unknown account.
+func StampSessions(ctx context.Context, d DBTX, accountID string) error {
+	if err := devicesession.Stamp(ctx, d, accountID); err != nil {
+		if errors.Is(err, devicesession.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
 	}
 	return nil
 }
@@ -81,21 +99,92 @@ type CreateInput struct {
 	RoleID             string
 	Status             Status
 	MustChangePassword bool
+	// FullName is the name that the generated username comes from (employee BR58). A name of fewer than 3 letters gives no username.
+	FullName string
+	// EmployeeNumber is the number of the employee of the account, or "" for an account with no employee (the
+	// User menu). It becomes the EMPLOYEE_NUMBER identifier (BR43, BR57).
+	EmployeeNumber string
 }
 
-// Create inserts an account and returns its id. A taken email answers 409. The form and a later import (#18)
-// call this one function.
+// Create inserts an account and its login identifier rows, and returns its id. It is the one writer of those
+// rows (BR43, BR57, BR58): an EMAIL row for a real email (none for a placeholder or an empty email), an
+// EMPLOYEE_NUMBER row when the number is given, and a generated USERNAME row. A taken email answers 409; a taken
+// number answers 409 NUMBER_TAKEN; a username that loses 10 races answers 409 USERNAME_ALLOCATION_FAILED and
+// the caller's transaction rolls back, so nothing is written. A name with no free candidate makes the account
+// with no USERNAME row. The form and the import call this one function.
 func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
-	id, err := store.New(d).InsertAccount(ctx, store.InsertAccountParams{
-		Email: in.Email, Password: in.PasswordHash, Status: store.STATUS(in.Status), RoleID: in.RoleID, MustChangePassword: in.MustChangePassword,
+	queries := store.New(d)
+	email := LoginIdentifier(KindEmail, in.Email)
+	id, err := queries.InsertAccount(ctx, store.InsertAccountParams{
+		Email: email, Password: in.PasswordHash, Status: store.STATUS(in.Status), RoleID: in.RoleID, MustChangePassword: in.MustChangePassword,
 	})
 	if db.ErrorCode(err) == pgUniqueViolation {
+		// A placeholder derives from the unique employee number, so its clash is a taken number (BR43, L381).
+		if IsPlaceholderEmail(email) {
+			return "", httpx.Conflict("Nomor karyawan sudah digunakan", "NUMBER_TAKEN", nil)
+		}
 		return "", httpx.Conflict("Email sudah digunakan", "", nil)
 	}
 	if err != nil {
 		return "", fmt.Errorf("accountadmin: insert account: %w", err)
 	}
+	if email != "" && !IsPlaceholderEmail(email) {
+		err := queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: email, Kind: store.LoginIdentifierKindEMAIL, AccountID: id})
+		if db.ErrorCode(err) == pgUniqueViolation {
+			return "", httpx.Conflict("Email sudah digunakan", "", nil)
+		}
+		if err != nil {
+			return "", fmt.Errorf("accountadmin: insert email identifier: %w", err)
+		}
+	}
+	if number := LoginIdentifier(KindEmployeeNumber, in.EmployeeNumber); number != "" {
+		err := queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: number, Kind: store.LoginIdentifierKindEMPLOYEENUMBER, AccountID: id})
+		if db.ErrorCode(err) == pgUniqueViolation {
+			return "", httpx.Conflict("Nomor karyawan sudah digunakan", "NUMBER_TAKEN", nil)
+		}
+		if err != nil {
+			return "", fmt.Errorf("accountadmin: insert number identifier: %w", err)
+		}
+	}
+	// An exhausted name (every candidate taken, or fewer than 3 letters) gives the account no USERNAME row: it logs
+	// in with the email or the number, and HR or the employee sets a username by hand (BR58 item 6).
+	if _, err := AllocateUsername(ctx, NewUsernameStore(d), id, UsernameCandidates(in.FullName)); errors.Is(err, ErrUsernameAllocationFailed) {
+		return "", httpx.Conflict("Username tidak dapat dibuat, coba lagi", "USERNAME_ALLOCATION_FAILED", nil)
+	} else if err != nil && !errors.Is(err, ErrUsernameExhausted) {
+		return "", err
+	}
 	return id, nil
+}
+
+// ErrNotPlaceholder means that the account email is not a placeholder (or the account is unknown): a real
+// email is never changed here (employee BR56).
+var ErrNotPlaceholder = errors.New("accountadmin: the account email is not a placeholder")
+
+// SetPlaceholderEmail gives a placeholder account its real login email and writes the EMAIL identifier row
+// (BR56). The statement is conditional on the placeholder (D12), so no check-then-act race exists. A taken email
+// answers 409 (the unique index of accounts and the identifier key are the guards, D03). The caller holds the
+// session lock, revokes the sessions, and writes the activity line.
+func SetPlaceholderEmail(ctx context.Context, d DBTX, accountID, email string) error {
+	email = LoginIdentifier(KindEmail, email)
+	queries := store.New(d)
+	n, err := queries.SetPlaceholderAccountEmail(ctx, store.SetPlaceholderAccountEmailParams{Email: email, ID: accountID})
+	if db.ErrorCode(err) == pgUniqueViolation {
+		return httpx.Conflict("Email sudah digunakan", "", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("accountadmin: set email: %w", err)
+	}
+	if n == 0 {
+		return ErrNotPlaceholder
+	}
+	err = queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: email, Kind: store.LoginIdentifierKindEMAIL, AccountID: accountID})
+	if db.ErrorCode(err) == pgUniqueViolation {
+		return httpx.Conflict("Email sudah digunakan", "", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("accountadmin: insert email identifier: %w", err)
+	}
+	return nil
 }
 
 // SetStatus sets the status of an account. It does not revoke sessions: the caller does, under the session

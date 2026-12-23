@@ -24,6 +24,23 @@ func TestKindNamesAreStableAndDistinct(t *testing.T) {
 	}
 }
 
+// The three Data Master import kinds are stored in river_job: the names never change, and no two kinds share one.
+func TestDataMasterImportKindNamesAreStableAndDistinct(t *testing.T) {
+	want := map[string]string{
+		jobs.KindSettingsMasterDataImport:       "settings_master_data_import",
+		jobs.KindOrganizationContractTypeImport: "organization_contract_type_import",
+		jobs.KindRBACStructureImport:            "rbac_structure_import",
+	}
+	if len(want) != 3 {
+		t.Fatalf("two import kinds share one name: %v", want)
+	}
+	for got, name := range want {
+		if got != name {
+			t.Fatalf("kind = %q, want %q", got, name)
+		}
+	}
+}
+
 // ADR 0034 §2: one migrate run sets up River's tables too.
 func TestMigrateCreatesRiverTablesAndIsRepeatable(t *testing.T) {
 	ctx := context.Background()

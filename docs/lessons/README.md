@@ -635,4 +635,6 @@ Lesson ids on staging differ from main for these lessons:
 | L595 | 2026-12-23 | shell | Edit files only with Edit or Write; never use sed -i, heredoc, python, or piped commands. | sed, heredoc, python, pipe, worker, edit, write, spec-rule | active |
 | L596 | 2026-12-23 | frontend | Load `frontend-design` before `frontend-ui` for every `apps/web` task that renders UI; skip only pure logic tasks. | frontend-design, SAP Fiori, floorplan, UI, skill, plan, REQUIRED SKILL | active |
 | L597 | 2026-12-23 | review | Paste each review slice of at most 400 diff lines into the prompt; never tell the reviewer to read ranges. | review, slice, excerpt, inline, blocked, codex, sed, fold, parallel, range | active |
-| L598 | 2026-12-22 | frontend | Remove a server-hydrated query with no observer; do not refetch it with invalidateQueries type all. | invalidateQueries, removeQueries, hydrate, queryFn, login | active |
+| L598 | 2026-12-23 | process | Never make a test worker wait for a clock time; create the data through the app, or mark NOT RUN. | qa, worker, sleep, clock, wait, mail, not-run | active |
+| L599 | 2026-12-23 | database | At the final staging merge, renumber branch migrations above the staging maximum and recreate the local databases. | goose, migration, renumber, staging, version, parallel, merge | active |
+| L600 | 2026-12-22 | frontend | Remove a server-hydrated query with no observer; do not refetch it with invalidateQueries type all. | invalidateQueries, removeQueries, hydrate, queryFn, login | active |

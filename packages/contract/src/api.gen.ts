@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Log in with email and password
-         * @description Public. Sets the refresh token in the refresh cookie and returns the tokens. A login limiter refuses repeated attempts with 429.
+         * @description Public. Sets the refresh token in the refresh cookie and returns the tokens. It starts a device session with an absolute end (`sessionExpiresIn`). The BFF sends the browser user agent in `X-Client-User-Agent`. A login limiter refuses repeated attempts with 429.
          */
         post: operations["authLogin"];
         delete?: never;
@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token
-         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live. A 401 carries a stable `code` that names why the session ended (see the 401 response). Reuse detection (`SESSION_REUSE`) ends the whole session and answers 401: the request that triggers it gets no replacement refresh token, and the answer sets no cookie.
          */
         post: operations["authRefresh"];
         delete?: never;
@@ -209,9 +209,93 @@ export interface paths {
         head?: never;
         /**
          * Change the password of the token account
-         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password` and revokes the other sessions. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
+         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`. It ends every other session of the account and every old refresh token, and keeps the device that changed the password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh token of the caller answers 401 afterwards, so the BFF must store the new tokens. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
          */
         patch: operations["meChangePassword"];
+        trace?: never;
+    };
+    "/api/app/me/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the username of the token account
+         * @description Own account only (BR59). 409 `USERNAME_TAKEN` when the username is taken, a retired username included. 409 `USERNAME_CHANGE_TOO_SOON` when the change interval of the Settings parameter `employee.username.self_change_interval_days` has not passed; `details` holds `next_allowed_at`. 422 for a wrong format or the shape of a generated employee number. During act-as it answers 403 `ACT_AS_BLOCKED`. One activity line. The reply is the profile with the new `username`.
+         */
+        put: operations["meSetUsername"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/reauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the password again (step-up)
+         * @description Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 and the BFF keeps the session. A rate limiter (`auth-reauth`, 5 per 300 s per session) answers 429.
+         */
+        post: operations["meReauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the live sessions of the token account
+         * @description The devices that are signed in: a session is live when it has not ended, its absolute end is in the future, and its family has a live refresh token. Sorted by `last_seen_at`, newest first. No paging. The API shortens the last block of an IPv4 address in `ip` and `last_ip`. An act-as token answers 403 `ACT_AS_BLOCKED`.
+         */
+        get: operations["meListSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * End every other live session of the token account
+         * @description Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). The current session stays. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+         */
+        delete: operations["meEndOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End one other session of the token account
+         * @description Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). A session that does not exist, has ended, belongs to another account, or is the current session answers 404. The current session ends through `POST /api/auth/logout`. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+         */
+        delete: operations["meEndSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/me/act-as": {
@@ -265,7 +349,7 @@ export interface paths {
         put?: never;
         /**
          * Start an act-as session
-         * @description Needs the act-as capability. An unknown target answers 404.
+         * @description Needs the act-as capability and a password entry in the last 5 minutes (step-up, session persistence Q4): without it the route answers 403 `REAUTH_REQUIRED` and has no side effect. An unknown target answers 404.
          */
         post: operations["meActAsStartSession"];
         /**
@@ -729,6 +813,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/users/{id}/username": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the username of a user
+         * @description HR sets the username without the change interval (BR59). 403 for the own account and during act-as. 404 outside the company scope. 409 `USERNAME_TAKEN`. 422 for a wrong format. One activity line.
+         */
+        post: operations["userSetUsername"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/users/{id}/hard": {
         parameters: {
             query?: never;
@@ -933,6 +1037,166 @@ export interface paths {
          * @description A system Position answers 403.
          */
         patch: operations["rbacUpdatePosition"];
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of divisions
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `parent_path`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of divisions (ADR 0035): the import never allows what the manual form refuses.
+         */
+        get: operations["rbacImportDivisionTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of divisions
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no division. It stores the valid rows as a run in `import_runs` for 30 minutes. The parent is a `parent_path` of names (BR9). An existing division is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["rbacImportDivisionPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed divisions
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, parents before children. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.
+         */
+        post: operations["rbacImportDivisionExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/divisions/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a division import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+         */
+        get: operations["rbacImportDivisionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of positions
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `is_cross_division`, and one `#CONTOH` note row. It writes no activity line. The route needs `company:access:all` like the manual write routes of positions (ADR 0035).
+         */
+        get: operations["rbacImportPositionTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of positions
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no position. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case. An existing position is a `WARNING` `KEY_EXISTS` and counts as valid (it is skipped). The route needs `company:access:all` (ADR 0035). 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["rbacImportPositionPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed positions
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written, after the existing positions in rank order. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. The route needs `company:access:all`.
+         */
+        post: operations["rbacImportPositionExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/rbac/positions/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a position import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days. The route needs `company:access:all`.
+         */
+        get: operations["rbacImportPositionStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/rbac/roles": {
@@ -1582,6 +1846,86 @@ export interface paths {
         patch: operations["settingsUpdateReferenceItem"];
         trace?: never;
     };
+    "/api/app/settings/master-data/import/{list}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of a Data Master list
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header row of the list, and one `#CONTOH` note row. It writes no activity line. For `companies` the service also needs `company:access:all` and answers 403 without it (BR27). An unknown `{list}` answers 404.
+         */
+        get: operations["settingsImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of a Data Master list
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no master data row. It stores the valid rows as a run in `import_runs` for 30 minutes (BR50). The issues hold the first 200 rows with the exact total; an existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID` for a bad file or header. 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT` over the limits (BR43). For `companies` the service also needs `company:access:all` and answers 403 without it. The columns of each list are in `docs/modules/settings/api.md` → Import columns.
+         */
+        post: operations["settingsImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of a reviewed file
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction (BR52, BR55). Only the valid rows are written (BR51). Replies in check order (BR59): 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed` (a second execute); 400 `IMPORT_PREVIEW_EXPIRED` when the preview is older than 30 minutes; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails. For `companies` the service also needs `company:access:all` and answers 403 without it.
+         */
+        post: operations["settingsImportExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/master-data/import/{list}/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of an import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a run that is still `previewed` answer 404 (BR54). A finished run stays readable for 7 days. For `companies` the service also needs `company:access:all` and answers 403 without it.
+         */
+        get: operations["settingsImportStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/settings/scope-targets": {
         parameters: {
             query?: never;
@@ -1770,6 +2114,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/employee/import/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the import column list and limits
+         * @description The ordered column list with the required marks (the always-required fields plus `employee.required_fields`), `template_version`, the file limit, and `max_rows`. The web keeps no copy of the list (BR26).
+         */
+        get: operations["employeeImportGetConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template
+         * @description A `text/csv` file: the header row of BR26, a `#WAJIB/OPSIONAL` mark row, and a `#CONTOH` example row (BR27). It holds no row data and writes no activity line.
+         */
+        get: operations["employeeImportDownloadTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the import batches in scope
+         * @description Every batch whose resolved companies are all in the company access list of the actor. `uploader=me` narrows to the own batches. `page × take` stays at or below 10,000. The default order is `created_at` descending, then `id`.
+         */
+        get: operations["employeeImportList"];
+        put?: never;
+        /**
+         * Upload a CSV and stage it as a batch
+         * @description Multipart field `file`. The server checks the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. A Talenta file also needs the fields `company_code` and `work_arrangement` (400 `IMPORT_PARAMETERS_REQUIRED`; BR45). Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.
+         */
+        post: operations["employeeImportUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one import batch
+         * @description State, counts, companies, `content_hash`, decision and result fields, and `uploaded_by_me`. The screen polls it (BR40). A batch outside the company scope answers 404.
+         */
+        get: operations["employeeImportGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the staged rows of a batch
+         * @description Paged, one status tab at a time. The list is empty after the retention purge (BR36). `page × take` stays at or below 10,000. The only sort key is `row_number`.
+         */
+        get: operations["employeeImportListRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a staged batch for approval
+         * @description STAGED to SUBMITTED. Only the uploader (403 `FORBIDDEN` for another account). A changed content hash answers 409 `IMPORT_CONTENT_CHANGED`; a batch with error rows or no creatable row answers 422 `IMPORT_NOT_SUBMITTABLE`; warning rows without `warnings_acknowledged` answer 422 `IMPORT_WARNINGS_NOT_ACKNOWLEDGED` (BR31, BR34).
+         */
+        post: operations["employeeImportSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a submitted batch
+         * @description SUBMITTED to APPROVED and the publish job in one transaction. The reply is 202 with the state `APPROVED` (queued; the worker then moves it to PUBLISHING). A repeated approve answers 409, never a second job (BR35). The approver holds access to every company of the batch (404 otherwise). The uploader may approve when it holds the key (Q3).
+         */
+        post: operations["employeeImportApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a submitted batch
+         * @description SUBMITTED to REJECTED. The `reason` is required, at most 500 characters (BR31).
+         */
+        post: operations["employeeImportReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a staged or submitted batch
+         * @description STAGED or SUBMITTED to CANCELLED. Only the uploader (403 `FORBIDDEN` for another account). No body.
+         */
+        post: operations["employeeImportCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the credential file of a published batch, one time
+         * @description A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.
+         */
+        get: operations["employeeImportDownloadCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/sensitive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reveal the NIK and the addresses of an employee
+         * @description Returns `nik`, `address_id_card`, and `address_residential` (BR44). It writes one activity line with the employee id and number and the field names, never a value. An employee outside the company scope answers 404. A caller without the key answers 403.
+         */
+        get: operations["employeeGetSensitive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/account/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set the login email of a placeholder account
+         * @description Works only when the account email is a placeholder (BR56). It sets `accounts.email`, writes one EMAIL identifier row, and revokes the sessions of the account. Password, flag, status, and period do not change. The activity line holds no email. 403 for the own employee. 409 when the email is not a placeholder or the email is taken (any case). 422 for an invalid email or the domain `no-email.invalid`. An employee outside the company scope answers 404.
+         */
+        post: operations["employeeSetAccountEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/account/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable again an account that the password deadline disabled
+         * @description Works only when the employee is ACTIVE and the account carries the mark of BR37. It sets the account ACTIVE, keeps the flag and the password, starts a new period, and writes one activity line. Any other case answers 409 (BR39). An employee outside the company scope answers 404. No body.
+         */
+        post: operations["employeeReactivateAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/organization/employees/{id}/assignments": {
         parameters: {
             query?: never;
@@ -1942,6 +2550,86 @@ export interface paths {
         patch: operations["organizationUpdateContractType"];
         trace?: never;
     };
+    "/api/app/organization/contract-types/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of contract types
+         * @description The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header `name`, `category`, `default_months`, and one `#CONTOH` note row. It writes no activity line.
+         */
+        get: operations["organizationImportContractTypeTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a CSV file of contract types
+         * @description Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no contract type. It stores the valid rows as a run in `import_runs` for 30 minutes. The key is `name` without regard to case (BR27). An existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`; 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`.
+         */
+        post: operations["organizationImportContractTypePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run the import of reviewed contract types
+         * @description Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one transaction. Only the valid rows are written. Replies in check order: 404 for an unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 for a run with no valid row; 500 with the run still `previewed` when the enqueue fails.
+         */
+        post: operations["organizationImportContractTypeExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the progress and the result of a contract type import
+         * @description Only the account that uploaded the file reads the run; any other account, an unknown id, and a run that is still `previewed` answer 404. A finished run stays readable for 7 days.
+         */
+        get: operations["organizationImportContractTypeStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/organization/lookups/divisions": {
         parameters: {
             query?: never;
@@ -1974,6 +2662,668 @@ export interface paths {
          * @description It needs an active session and no permission key. It returns `id`, `name`, and `active` only; no rank, no permission data.
          */
         get: operations["organizationLookupPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the own planned work for 14 days ("Jadwal Saya")
+         * @description Always the employee of the token account; there is no employee id parameter (BR22, AB10). Only APPROVED or LOCKED rosters count. `from` defaults to today and is at most 60 days away. An account without an employee gets an empty `days` list and 200. The route has no `RequirePerm` (S01 exception of `modules/me`).
+         */
+        get: operations["meGetSchedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the work patterns
+         * @description `page × take` stays at or below 10,000. The default order is `name`, then `id`. `search` matches the name.
+         */
+        get: operations["scheduleListPatterns"];
+        put?: never;
+        /**
+         * Create a work pattern with its first version
+         * @description One transaction. A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreatePattern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a work pattern with all versions */
+        get: operations["scheduleGetPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or deactivate a work pattern
+         * @description The type and the company never change (BR1). Rule error: 409 `PATTERN_NAME_TAKEN`.
+         */
+        patch: operations["scheduleUpdatePattern"];
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a version to a work pattern
+         * @description It closes the open version at `valid_from` (BR2). Idempotent by `idempotency_key`. Rule errors: 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreatePatternVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit an unbegun version in place
+         * @description A full replace guarded by `row_version` (D12). It writes one activity line with the values before and after. Errors: 409 `STALE_VERSION`; 422 `VERSION_BEGUN`, `SHIFT_IN_USE` (BR38), `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        patch: operations["scheduleUpdatePatternVersion"];
+        trace?: never;
+    };
+    "/api/app/schedule/patterns/{id}/versions/{version_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an unbegun version
+         * @description The previous version is open-ended again (BR2). A begun version answers 422 `VERSION_BEGUN`. A repeat finds the version cancelled and answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleCancelPatternVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the pattern assignments
+         * @description `page × take` stays at or below 10,000. The default order is the start date, newest first, then `id`. `search` matches the pattern name. `status` is computed on today's date.
+         */
+        get: operations["scheduleListAssignments"];
+        put?: never;
+        /**
+         * Assign a pattern to a target
+         * @description It closes the previous live row of the same target at `valid_from` (BR3). Idempotent by `idempotency_key`. Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End an assignment
+         * @description A date that has not begun (422 `START_BEGUN`). A cancelled or ended row answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleEndAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an assignment that has not begun
+         * @description A begun row answers 422 `START_BEGUN`. A repeat answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleCancelAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/start-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the earliest start date and the own primary location
+         * @description `earliest_valid_from` is the day after the latest local date among the active locations of the company (BR57, BR2). It also answers the own primary placement location of the actor (`own_location_id`, `own_location_name`), which the menu "Jadwal Mingguan" uses to open the next week of the own location (BR55). Both fields are null for an account with no employee or no primary placement. `company_id` is optional: when it is absent the company is the company of the own primary placement, and when there is none either, `earliest_valid_from` is null. A lookup: it chains Authenticate and RequireActive and needs no key; the company stays inside the company access list, and the own location is the actor's own data only.
+         */
+        get: operations["scheduleLookupStartDate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/pattern-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the Settings defaults of the form "Atur Jam Kerja"
+         * @description The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no `settings:read` key of the actor.
+         */
+        get: operations["scheduleLookupPatternDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up employees for an assignment target
+         * @description It returns the fields `id`, `employee_number`, `name`, and `company_id` only, inside the company access list. `search` matches the name or the number.
+         */
+        get: operations["scheduleLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the rosters
+         * @description `page × take` stays at or below 10,000. The default order is the period start, newest first, then `id`. A holder of `schedule:roster:manage` without a wider key sees the roster of its own location only (BR24).
+         */
+        get: operations["scheduleListRosters"];
+        put?: never;
+        /**
+         * Create revision 1 of a roster
+         * @description Idempotent by `idempotency_key`. Errors: 404 (another location or an account with no employee, BR24); 409 `ROSTER_EXISTS`; 422 `EMPLOYEE_COMPANY`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the board of a location and a period start
+         * @description The current roster of the chain with its entries and findings, or a blank board when the chain has no roster (BR54). It writes nothing. A Store Head or team lead gets its own location only (BR24), else 404.
+         */
+        get: operations["scheduleGetRosterBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/cycles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Siklus
+         * @description `page × take` stays at or below 10,000. The default order is the name, then `id`. A team lead sees its own location only (BR24).
+         */
+        get: operations["scheduleListCycles"];
+        put?: never;
+        /**
+         * Create a Siklus
+         * @description Idempotent by `idempotency_key`. Errors: 404 (another location, BR24); 409 `CYCLE_NAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`; 422 `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCreateCycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/cycles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a Siklus with its members and cells */
+        get: operations["scheduleGetCycle"];
+        /**
+         * Replace the header, members, and cells of a Siklus
+         * @description A full replace guarded by `row_version` (D12); it takes no idempotency key. Errors: 404; 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR`.
+         */
+        put: operations["scheduleReplaceCycle"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Activate or deactivate a Siklus
+         * @description Only `active` changes (BR52, AC129). There is no delete route for a Siklus. A repeat finds the same state and answers 200.
+         */
+        patch: operations["scheduleUpdateCycle"];
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/bulk-fill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fill many cells over many periods
+         * @description With `dry_run` it answers 200 and saves nothing. Otherwise it answers 201 and runs in one transaction under ascending chain locks. Idempotent by `idempotency_key` (not for a dry run). Errors: 404; 409 `IDEMPOTENCY_KEY_REUSED`, `STALE_SCOPE`; 422 `EMPLOYEE_NOT_ON_BOARD`, `RANGE_TOO_LONG`, `CYCLE_INACTIVE`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleBulkFillRosters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a roster with its board data
+         * @description The roster, its shifts, the board employees, the entries, the calendar day entries per date, the findings, and the revision list. `revision` selects another revision of the same chain.
+         */
+        get: operations["scheduleGetRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace all entries of a DRAFT roster
+         * @description Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`, `PERIOD_OVERLAP` (two periods of one employee and date overlap, BR62), `VALIDATION_ERROR`.
+         */
+        put: operations["scheduleSaveRosterEntries"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/copy-previous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the entries of a DRAFT with those of the previous period
+         * @description A DRAFT only (BR11). Copies every entry kind (BR56). Rule errors: 409 `STALE_VERSION`, `STALE_SCOPE`, `INVALID_STATE`, `DOUBLE_ASSIGNMENT`; 422 `ATTENDANCE_EXISTS`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCopyPreviousRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search employees to add to the board
+         * @description Employees of the company of the roster location that are not yet on the board. It returns the fields `id`, `employee_number`, and `name` only.
+         */
+        get: operations["scheduleListRosterCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a DRAFT roster (DRAFT to SUBMITTED)
+         * @description One atomic update that checks the old state (BR13). Errors: 404; 409 `STALE_VERSION`, `INVALID_STATE`; 422 `BLOCK_FINDINGS` (`details` lists them), `WARN_REASON_REQUIRED`, `ATTENDANCE_EXISTS`.
+         */
+        post: operations["scheduleSubmitRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a SUBMITTED roster to DRAFT
+         * @description A transition from another state answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleReturnRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a SUBMITTED roster (SUBMITTED to APPROVED)
+         * @description The submitter may approve (BR17). Two parallel approvals: one answers 200 and the other 409 `INVALID_STATE`. A DRAFT answers 409 `INVALID_STATE`.
+         */
+        post: operations["scheduleApproveRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lock an APPROVED roster (APPROVED to LOCKED)
+         * @description It notifies each employee once (BR23). A DRAFT answers 409 `INVALID_STATE` and the status stays DRAFT. 422 `ATTENDANCE_EXISTS` when the lock of a revision changes a date with attendance (BR34).
+         */
+        post: operations["scheduleLockRoster"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a revision of a LOCKED roster
+         * @description It copies the current LOCKED revision into a DRAFT with the next revision number (BR16). Idempotent by `idempotency_key`. Errors: 409 `INVALID_STATE` (no current LOCKED revision), `REVISION_OPEN`.
+         */
+        post: operations["scheduleCreateRosterRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/rosters/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct one entry of a LOCKED roster on a date that has begun
+         * @description It creates a LOCKED revision of kind CORRECTION under the chain lock (BR18, BR33). Idempotent by `idempotency_key`. Errors: 409 `REVISION_OPEN`, `INVALID_STATE`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`, `VALIDATION_ERROR`.
+         */
+        post: operations["scheduleCorrectRosterEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the assignment import
+         * @description `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker row, and one `#` example row. The file name is `template-penetapan-pola.csv`. No activity line.
+         */
+        get: operations["scheduleAssignmentImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the assignment import
+         * @description The limits are the Settings values `schedule.import.max_rows` and `schedule.import.max_file_bytes` at the call (BR45).
+         */
+        get: operations["scheduleAssignmentImportConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an assignment CSV and preview it
+         * @description Multipart body with the part `file` and no other part. The preview runs in the request under the row cap: the platform reader, the checks of BR42 on every row with batched reads, and the overlap check inside the file (A15). It writes no assignment. It stores a `previewed` run with the valid rows (kept 30 minutes); error rows are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route has a body limit and is rate limited (S06, S15).
+         */
+        post: operations["scheduleAssignmentImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed assignment import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity summary line is written. The body holds `import_id` and no mode: the import only creates (BR40). The job writes only the valid rows, checks each row again before its chunk, and skips and lists a row that the re-check refuses (BR43). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["scheduleAssignmentImportExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/schedule/assignments/import/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of an assignment import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `ScheduleAssignmentImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["scheduleAssignmentImportStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2524,7 +3874,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/calendar/source/csv": {
+    "/api/app/calendar/import/source/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the source import
+         * @description `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME`, a `#` marker row, and one `#` example row. The file name is `template-sumber-hari-libur.csv`. No activity log line.
+         */
+        get: operations["calendarImportSourceTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the source import
+         * @description The limits are fixed by BR30, not Settings parameters. The screen shows the rules from this answer.
+         */
+        get: operations["calendarImportSourceConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -2534,10 +3924,150 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload a holiday CSV
-         * @description Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.
+         * Upload a source CSV and preview it
+         * @description Multipart body with the part `file` and no other part. The preview runs in the request: the platform reader, the checks of BR30, and the mapping of BR23 on every row. It stores a `previewed` run (kept 30 minutes). A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate limited (S15).
          */
-        post: operations["calendarUploadSourceCsv"];
+        post: operations["calendarImportSourcePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed source import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity line is written. A preview with an error row answers 422 `IMPORT_HAS_ERRORS` (BR54). A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["calendarImportSourceExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of a source import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `SourceImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["calendarImportSourceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the entry import
+         * @description `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker row, and one `#` example row. The file name is `template-hari-kalender.csv`. No activity line.
+         */
+        get: operations["calendarImportEntriesTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the entry import
+         * @description The limits are the Settings values `calendar.import.max_rows`, `max_items`, and `max_file_kib` at the call (BR45).
+         */
+        get: operations["calendarImportEntriesConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an entry CSV and preview it
+         * @description Multipart body with the part `file` and the text part `reason` (1 to 500). The preview runs in the request under the row cap. It stores a `previewed` run with the valid rows grouped by calendar (kept 30 minutes); error rows are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate limited (S15).
+         */
+        post: operations["calendarImportEntriesPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed entry import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity line is written. The job makes one change request for each calendar group, with the same approval as a manual change (BR42). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["calendarImportEntriesExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of an entry import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `EntryImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["calendarImportEntriesStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2722,12 +4252,33 @@ export interface components {
             /** @description The result of a finished run. It is null while the run is queued or active. */
             result: components["schemas"]["ImportRunResult"] | null;
         };
+        EntryImportResult: components["schemas"]["ImportRunResult"] & {
+            requests: components["schemas"]["EntryImportRequest"][];
+        };
+        SourceImportResult: components["schemas"]["ImportRunResult"] & {
+            run_id: components["schemas"]["Guid"];
+            requests_created: number;
+            skipped_overrides: number;
+            skipped_past: number;
+        };
+        /** @enum {string} */
+        EntryImportIssueCode: "REQUIRED_MISSING" | "COMPANY_NOT_FOUND" | "CALENDAR_NOT_FOUND" | "LOCATION_NOT_FOUND" | "TARGET_MISMATCH" | "NO_CALENDAR" | "DATE_INVALID" | "DATE_BEGUN" | "EFFECT_INVALID" | "DAY_TYPE_INVALID" | "EMPLOYEE_TYPE_INVALID" | "NAME_INVALID" | "TIME_INVALID" | "TIME_REQUIRED" | "TIME_NOT_ALLOWED" | "TIME_ORDER" | "DUPLICATE_IN_FILE" | "ENTRY_EXISTS" | "ITEM_LIMIT" | "NO_APPROVAL_FLOW" | "LOCATION_SHARED_CALENDAR";
+        /** @enum {string} */
+        SourceImportIssueCode: "REQUIRED_MISSING" | "DATE_INVALID" | "YEAR_OUT_OF_RANGE" | "KIND_INVALID" | "NAME_INVALID" | "DUPLICATE_DATE" | "YEAR_TOO_MANY_DAYS";
+        /** @enum {string} */
+        ScheduleAssignmentImportHeader: "COMPANY_CODE" | "PATTERN_NAME" | "TARGET_LEVEL" | "TARGET" | "VALID_FROM" | "VALID_UNTIL";
+        /** @enum {string} */
+        ScheduleAssignmentImportIssueCode: "REQUIRED_MISSING" | "COMPANY_NOT_FOUND" | "PATTERN_NOT_FOUND" | "LEVEL_INVALID" | "TARGET_REQUIRED" | "TARGET_NOT_ALLOWED" | "TARGET_NOT_FOUND" | "TARGET_AMBIGUOUS" | "TARGET_COMPANY_MISMATCH" | "DATE_INVALID" | "DATE_BEGUN" | "PERIOD_INVALID" | "OVERLAP_LIVE" | "OVERLAP_IN_FILE";
+        ScheduleAssignmentImportResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The number of previous live assignments that the job closed (BR43). */
+            closed: number;
+        };
+        /** @description Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
         RequestLogin: {
-            /**
-             * Format: email
-             * @description The API lower-cases it.
-             */
-            email: string;
+            /** @description The login email, the employee number, or the username. The API lower-cases it. */
+            identifier?: string;
+            /** @description The API lower-cases it. Deprecated alias of `identifier`; it has no email format check. */
+            email?: string;
             password: string;
         };
         /** @description Envelope of every success body. Each operation narrows `data` with `allOf`. A paged list puts the page fields inside `data`. */
@@ -2749,7 +4300,8 @@ export interface components {
         };
         AuthSessionUser: {
             id: string;
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
             status: components["schemas"]["Status"];
             /** @description Slug of the account Role. Same value as the token claim `role`. */
             role: string;
@@ -2761,15 +4313,17 @@ export interface components {
             /** @description True while the account must change its default password (employee BR23). */
             must_change_password?: boolean;
         };
-        /** @description Data of a login or a refresh. The refresh token is also set in the refresh cookie. */
+        /** @description Data of a login, a refresh, or a password change. The refresh token is also set in the refresh cookie. The password change answers it for the new session of the device that changed the password (SP-BR10). */
         AuthSession: {
             user: components["schemas"]["AuthSessionUser"];
             accessToken: string;
             refreshToken: string;
             /** @description Seconds. */
             accessTokenExpiresIn: number;
-            /** @description Seconds. */
+            /** @description Seconds. The life of this refresh token: the earlier of the idle limit (`auth.session_idle_days`) and the absolute end. */
             refreshTokenExpiresIn: number;
+            /** @description Seconds to the absolute end of the session (`auth.session_absolute_days` from the sign-in). The BFF sets the cookie `Max-Age` from it. It never grows on a refresh. A BFF that meets an API without this field falls back to `refreshTokenExpiresIn` (rollout order, plan N1). */
+            sessionExpiresIn: number;
         };
         /** @description Body of every error response (`errorHandler`). `error` is the error class name, `code` is the stable machine code. `details` is present for a validation error (an array of `{ code, path, message }` issues) and for some conflicts. */
         ErrorBody: {
@@ -2786,7 +4340,11 @@ export interface components {
         /** @description The refresh token comes from the body or from the refresh cookie. */
         RequestRefresh: {
             refreshToken?: string;
+            /** @description Optional, refresh only (logout ignores it). 32 lower-case hexadecimal characters that the BFF makes once per refresh attempt and repeats on a retry of the same attempt. The API stores `sha256(attemptId)` on the replacement token. A retry with the same refresh token and the same `attemptId` inside the 60 s grace gets the same replacement (SP-BR6). An absent value means no grace. An old API may refuse this field with 422, so the BFF sends it only after the new API is live. */
+            attemptId?: string;
         };
+        /** @description A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule). */
+        Guid: string;
         ResponseAuthMe: {
             account: {
                 id: string;
@@ -2801,6 +4359,8 @@ export interface components {
                 profile: components["schemas"]["AuthProfile"];
                 /** @description True while the account must change its default password (employee BR23). */
                 must_change_password?: boolean;
+                /** @description The employee that owns the account, or null when none does. Additive and optional (schedule BR26): the web guard picks the landing shell by it. It is not a permission. */
+                employee_id?: components["schemas"]["Guid"] | null;
                 created_at: string;
                 /** @description Feature flags by name. HRIS has no flag yet; the API omits the field. */
                 features?: {
@@ -2851,8 +4411,6 @@ export interface components {
             /** @description Rows deleted. Present when the job completed. */
             deleted?: number;
         };
-        /** @description A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule). */
-        Guid: string;
         ResponseMasterUser: {
             id: components["schemas"]["Guid"];
             email: string;
@@ -2866,8 +4424,15 @@ export interface components {
         ResponseMeProfile: {
             account: {
                 id: string;
-                /** Format: email */
-                email: string;
+                /** @description The login email, or null for a placeholder account (BR43). */
+                email: string | null;
+                /** @description The current username, or null when the account has none (BR58). The field is optional and absent on an older reply. */
+                username?: string | null;
+                /**
+                 * Format: date-time
+                 * @description The time from which the account may change its username again, or null (BR59). The field is optional and absent on an older reply.
+                 */
+                username_next_change_at?: string | null;
                 status: components["schemas"]["Status"];
                 role: {
                     slug: string;
@@ -2907,6 +4472,57 @@ export interface components {
         RequestMePassword: {
             current_password: string;
             new_password: string;
+        };
+        RequestMeUsername: {
+            /** @description Exactly 3 lowercase letters `a-z` (BR58, rule of 2026-12-23). A value of 2 or 4 letters, with a digit, with an uppercase letter, or with a space answers 422. A taken or retired value answers 409. */
+            username: string;
+        };
+        /** @description The step-up entry (SP-BR12). One shared bound with `RequestLogin.password`. */
+        RequestMeReauth: {
+            password: string;
+        };
+        ResponseMeReauth: {
+            /**
+             * Format: date-time
+             * @description The end of the 5-minute step-up window.
+             */
+            valid_until: string;
+        };
+        /** @description One live device session of the token account (SP-BR8). */
+        ResponseMeSession: {
+            id: components["schemas"]["Guid"];
+            /** @description Made once at sign-in from the browser user agent, for example "Chrome di Android". No user text. */
+            device_label: string;
+            /** @description The IP at sign-in. The API shortens the last block of an IPv4 address (`103.10.x.x`). */
+            ip: string | null;
+            /** @description The IP of the latest refresh, shortened as `ip`. */
+            last_ip: string | null;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Changes at most once per access token life (15 minutes).
+             */
+            last_seen_at: string;
+            /**
+             * Format: date-time
+             * @description The absolute end of the session.
+             */
+            expires_at: string;
+            /** @description True for the session of the token. The list hides "Akhiri Sesi" on this row. */
+            current: boolean;
+        };
+        ResponseMeSessionList: {
+            items: components["schemas"]["ResponseMeSession"][];
+            /**
+             * Format: date-time
+             * @description The end of the step-up window of the current session, or null when it was never opened or has passed. The screen shows the password field only when it is null or in the past.
+             */
+            step_up_valid_until: string | null;
+        };
+        ResponseMeSessionsEnded: {
+            /** @description The number of other sessions that ended. */
+            ended: number;
         };
         ActAsTargetIdentity: {
             id: components["schemas"]["Guid"];
@@ -3096,6 +4712,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        PrivacyNoticeDate: string;
         /** @description The SHA-256 of the title and the body, 64 lower-case hexadecimal characters. */
         PrivacyNoticeContentHash: string;
         PrivacyNoticeCurrentVersion: {
@@ -3112,6 +4733,8 @@ export interface components {
             applicable: boolean;
             required: boolean;
             compliant: boolean;
+            /** @description The first business date with `compliant` false: the published date of the required version plus the grace days (BR11). It is set only while the grace makes the employee compliant (required, no acknowledgement of the required version, an older acknowledgement, and the business date inside the grace). It is null in every other case, so a grace of 0 days never has a date. */
+            grace_ends_on: components["schemas"]["PrivacyNoticeDate"] | null;
             required_version_id: components["schemas"]["Guid"] | null;
             version: components["schemas"]["PrivacyNoticeCurrentVersion"] | null;
             /** Format: date-time */
@@ -3131,7 +4754,10 @@ export interface components {
         };
         ResponseUser: {
             id: components["schemas"]["Guid"];
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
+            /** @description The current username, or null (BR58). The field is optional and absent on an older reply. */
+            username?: string | null;
             status: components["schemas"]["Status"];
             is_restricted: boolean;
             role: {
@@ -3209,6 +4835,10 @@ export interface components {
         ResponseSuccessFlag: {
             /** @enum {boolean} */
             success: true;
+        };
+        RequestUserUsername: {
+            /** @description Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`. */
+            username: string;
         };
         MessageResult: {
             message: string;
@@ -3307,6 +4937,38 @@ export interface components {
         RequestPositionUpdate: {
             name?: components["schemas"]["EntityName"];
             is_cross_division?: boolean;
+        };
+        RequestRbacImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file. Divisions have `name`, `parent_path`. Positions have `name`, `is_cross_division`.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseRbacImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                skip: number;
+            };
+        };
+        RequestRbacImportExecute: {
+            import_id: components["schemas"]["Guid"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected. */
+        ResponseRbacImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseRbacImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseRbacImportRunResult"] | null;
         };
         ResponseRole: {
             id: components["schemas"]["Guid"];
@@ -3788,6 +5450,52 @@ export interface components {
             sort_order?: number;
             active?: boolean;
         };
+        /**
+         * @description The Data Master list of an import. The values are the `MASTER_DATA_LISTS` of the web app.
+         * @enum {string}
+         */
+        SettingsImportList: "companies" | "locations" | "location-types" | "employee-types" | "work-arrangements" | "assignment-types" | "status-change-reasons";
+        RequestSettingsImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file. The size and row limits are in `docs/modules/settings/api.md` → Import.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseSettingsImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                /** @description Valid rows that mode `update` would change. Mode `skip` changes none. */
+                update: number;
+                skip: number;
+            };
+        };
+        /**
+         * @description `skip` leaves an existing record as it is. `update` changes the update columns of an existing record when the cell is not empty (BR45, BR46).
+         * @enum {string}
+         */
+        SettingsImportMode: "skip" | "update";
+        RequestSettingsImportExecute: {
+            import_id: components["schemas"]["Guid"];
+            /** @default skip */
+            mode: components["schemas"]["SettingsImportMode"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected (BR51). */
+        ResponseSettingsImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseSettingsImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseSettingsImportRunResult"] | null;
+        };
         ResponseSettingsScopeTarget: {
             id: components["schemas"]["Guid"];
             name: string;
@@ -3843,6 +5551,12 @@ export interface components {
         };
         /** @enum {string} */
         Gender: "MALE" | "FEMALE";
+        /** @enum {string} */
+        Religion: "ISLAM" | "CHRISTIAN" | "CATHOLIC" | "HINDU" | "BUDDHIST" | "CONFUCIAN" | "OTHERS";
+        /** @enum {string} */
+        MaritalStatus: "SINGLE" | "MARRIED" | "DIVORCED" | "WIDOWED";
+        /** @enum {string} */
+        BloodType: "A" | "B" | "AB" | "O";
         /** @description It creates the employee, the profile, the account, the company access row, and the first primary assignment in one transaction. A key that is not listed here answers 422. A required field that the Settings list `employee.required_fields` adds answers 422 with the field names in `details`. */
         RequestEmployeeCreate: {
             company_id: components["schemas"]["Guid"];
@@ -3856,9 +5570,13 @@ export interface components {
             join_date: components["schemas"]["EmployeeDate"];
             /**
              * Format: email
-             * @description The login email of the new account.
+             * @description The login email of the new account. It is optional: a missing value makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.
              */
-            email: string;
+            email?: string;
+            birth_place?: string | null;
+            religion?: components["schemas"]["Religion"] | null;
+            marital_status?: components["schemas"]["MaritalStatus"] | null;
+            blood_type?: components["schemas"]["BloodType"] | null;
             division_id: components["schemas"]["Guid"];
             position_id: components["schemas"]["Guid"];
             location_id: components["schemas"]["Guid"];
@@ -3870,9 +5588,15 @@ export interface components {
         /** @description The account of the employee. It is null for a CANCELLED employee. */
         EmployeeAccountSummary: {
             id: components["schemas"]["Guid"];
-            /** Format: email */
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
+            /** @description The current username, or null when the account has none (BR58). The field is optional and absent on an older reply. */
+            username?: string | null;
             status: components["schemas"]["Status"];
+            /** @description True when the password deadline job disabled the account and HR has not enabled it again (BR37, BR39). The field is optional and absent on an older reply. */
+            locked_for_default_password?: boolean;
+            /** @description The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply. */
+            password_change_due_at?: components["schemas"]["EmployeeDate"] | null;
         };
         EmployeeManagerRef: {
             id: components["schemas"]["Guid"];
@@ -3903,6 +5627,16 @@ export interface components {
             phone: string | null;
             personal_email: string | null;
             join_date: components["schemas"]["EmployeeDate"];
+            birth_place?: string | null;
+            religion?: components["schemas"]["Religion"] | null;
+            marital_status?: components["schemas"]["MaritalStatus"] | null;
+            blood_type?: components["schemas"]["BloodType"] | null;
+            grade?: string | null;
+            employee_class?: string | null;
+            job_level?: string | null;
+            resign_date?: components["schemas"]["EmployeeDate"] | null;
+            /** @description The NIK with every digit but the last 4 replaced by `*` (BR44). The detail never holds the full NIK or an address. */
+            nik_masked?: string | null;
             account: components["schemas"]["EmployeeAccountSummary"] | null;
             primary_assignment: components["schemas"]["EmployeePrimaryAssignment"] | null;
             /** Format: date-time */
@@ -3919,6 +5653,19 @@ export interface components {
             phone?: string | null;
             /** Format: email */
             personal_email?: string | null;
+            birth_place?: string | null;
+            religion?: components["schemas"]["Religion"] | null;
+            marital_status?: components["schemas"]["MaritalStatus"] | null;
+            blood_type?: components["schemas"]["BloodType"] | null;
+            grade?: string | null;
+            employee_class?: string | null;
+            job_level?: string | null;
+            /** @description Needs `employee:sensitive:read` (BR44). A value that is not 16 digits answers 422 without the value. */
+            nik?: string | null;
+            /** @description Needs `employee:sensitive:read` (BR44). */
+            address_id_card?: string | null;
+            /** @description Needs `employee:sensitive:read` (BR44). */
+            address_residential?: string | null;
         };
         RequestEmployeeStatusChange: {
             to_status: components["schemas"]["EmployeeStatus"];
@@ -3942,6 +5689,201 @@ export interface components {
         /** @description The names of the fields that the create form requires (BR9). */
         ResponseEmployeeFormConfig: {
             required_fields: string[];
+        };
+        /**
+         * @description The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the template header. It has no password, id, state, or account column. The columns `nik`, `address_id_card`, and `address_residential` hold personal data; no reply returns their cells (BR44).
+         * @enum {string}
+         */
+        EmployeeImportColumn: "company_code" | "employee_number" | "full_name" | "preferred_name" | "email" | "join_date" | "resign_date" | "birth_date" | "birth_place" | "gender" | "religion" | "marital_status" | "blood_type" | "nik" | "phone" | "personal_email" | "address_id_card" | "address_residential" | "division" | "position" | "location_code" | "employee_type" | "work_arrangement" | "manager_number" | "grade" | "employee_class" | "job_level";
+        ResponseEmployeeImportConfigColumn: {
+            key: components["schemas"]["EmployeeImportColumn"];
+            /** @description True for the always-required fields and the fields of `employee.required_fields` (BR9, BR27). */
+            required: boolean;
+        };
+        ResponseEmployeeImportConfig: {
+            columns: components["schemas"]["ResponseEmployeeImportConfigColumn"][];
+            /** @description 2 for the 27-column template. */
+            template_version: number;
+            /** @description The file limit in bytes (5 MiB). */
+            max_file_bytes: number;
+            /** @description The Settings parameter `employee.import.max_rows`. */
+            max_rows: number;
+            /** @description The Settings parameter `employee.import.max_new_positions`. The field is optional and absent on an older reply. */
+            max_new_positions?: number;
+            /** @description The 35 headers of a Talenta file, in order, so that the screen says which format it will read (BR45). The field is optional and absent on an older reply. */
+            talenta_headers?: string[];
+        };
+        /** @enum {string} */
+        EmployeeImportStatus: "STAGED" | "SUBMITTED" | "APPROVED" | "PUBLISHING" | "PUBLISHED" | "REJECTED" | "CANCELLED" | "FAILED" | "EXPIRED";
+        /**
+         * @description The fixed reason of a FAILED batch (BR32, BR33, flow.md rule 7). ROW_INVALID: a row no longer passes the required fields, the formats, or the master data. EMAIL_TAKEN: a login email now belongs to an account. LOCATION_INVALID: a location is no longer valid for its company. JABATAN_NOT_ASSIGNABLE: the Jabatan of a row is missing or the uploader lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock wait passed its limit. INTERNAL: an unexpected error on the last attempt. NUMBER_TAKEN: an employee number of a row now belongs to an employee. JABATAN_CREATE_FORBIDDEN: the uploader lacks a right that the new position or Jabatan needs (BR50).
+         * @enum {string}
+         */
+        EmployeeImportFailure: "ROW_INVALID" | "EMAIL_TAKEN" | "LOCATION_INVALID" | "JABATAN_NOT_ASSIGNABLE" | "UPLOADER_UNAVAILABLE" | "SCOPE_LOST" | "CONTENT_CHANGED" | "ROW_LIMIT" | "TIMEOUT" | "LOCK_TIMEOUT" | "INTERNAL" | "NUMBER_TAKEN" | "JABATAN_CREATE_FORBIDDEN";
+        /**
+         * @description The format of the uploaded file. TALENTA is the 35-column export of the legacy system (BR45).
+         * @enum {string}
+         */
+        EmployeeImportSource: "HRIS_TEMPLATE" | "TALENTA";
+        /** @enum {string} */
+        EmployeeImportNewObjectKind: "POSITION" | "JABATAN";
+        ResponseEmployeeImportNewObject: {
+            kind: components["schemas"]["EmployeeImportNewObjectKind"];
+            name: string;
+            division_name: string;
+            row_count: number;
+        };
+        ResponseEmployeeImportBatch: {
+            id: components["schemas"]["Guid"];
+            status: components["schemas"]["EmployeeImportStatus"];
+            uploader_name: string;
+            /** @description True when the account of the request uploaded the batch. Only the uploader continues, submits, or cancels (BR30, D-G). */
+            uploaded_by_me: boolean;
+            /** @description The label of the batch, for example `IMP-3F9A12BC`. The server makes it; no request carries it. The screens and the credential file name show it. */
+            reference: string;
+            template_version: number;
+            content_hash: string;
+            total_rows: number;
+            ready_rows: number;
+            duplicate_rows: number;
+            warning_rows: number;
+            error_rows: number;
+            created_count: number;
+            /** @description The companies that the rows resolved to. */
+            companies: components["schemas"]["EmployeeCompanyRef"][];
+            /** Format: date-time */
+            warnings_acknowledged_at: string | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            decided_by_name: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            decision_reason: string | null;
+            /** Format: date-time */
+            publish_started_at: string | null;
+            /** Format: date-time */
+            publish_finished_at: string | null;
+            failed_row_number: number | null;
+            failed_code: components["schemas"]["EmployeeImportFailure"] | null;
+            /** Format: date-time */
+            rows_purged_at: string | null;
+            source_format?: components["schemas"]["EmployeeImportSource"];
+            /** @description The positions that the publish creates (BR50). */
+            new_position_count?: number;
+            /** @description The creatable rows with a `resign_date`; each becomes an INACTIVE employee (BR46). For wizard steps 2 and 3. */
+            resign_count: number;
+            /** @description The creatable rows that bring their own employee number (BR42). */
+            file_number_count: number;
+            /** @description The creatable rows that get a generated employee number (BR42). */
+            auto_number_count: number;
+            /** @description The Jabatan that the publish creates (BR50). */
+            new_jabatan_count?: number;
+            /** @description The positions and Jabatan that the publish creates, one item per name and division, for the section "Posisi dan jabatan baru" of the review step (BR50). */
+            new_objects?: components["schemas"]["ResponseEmployeeImportNewObject"][];
+            /** @description True when the credential file exists and has not expired. It never holds a password (BR55). */
+            credentials_available?: boolean;
+            /** @description The Settings parameter `employee.import.expiry_days`, for the expiry line of the screen. */
+            expiry_days?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ResponseEmployeeImportBatchList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseEmployeeImportBatch"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description One CSV file in the multipart field `file`. The limit is 5 MiB (BR24). A Talenta file also needs `company_code` and `work_arrangement`; without them the call answers 400 `IMPORT_PARAMETERS_REQUIRED` (BR45). */
+        RequestEmployeeImportUpload: {
+            /** Format: binary */
+            file: string;
+            /** @description A company of the uploader's list. Used for a Talenta file only. */
+            company_code?: string;
+            /** @description A code or a name of the reference list `work_arrangement`. Used for a Talenta file only. */
+            work_arrangement?: string;
+        };
+        /**
+         * @description The status tab of the row list.
+         * @enum {string}
+         */
+        EmployeeImportRowFilter: "all" | "error" | "warning" | "duplicate" | "ready";
+        /** @enum {string} */
+        EmployeeImportRowState: "READY" | "DUPLICATE" | "ERROR";
+        /** @enum {string} */
+        EmployeeImportIssueSeverity: "ERROR" | "WARNING";
+        /**
+         * @description The fixed code of a row problem (BR28). The screen maps each code to one Indonesian message (`ui.md` → Import issue messages) and never shows a cell value. ERROR codes: REQUIRED (a required cell is empty, BR9, BR46), FORMULA_CHARACTER (a text cell starts with `=`, `+`, `-`, `@`, tab, or carriage return, BR28, BR48), TOO_LONG, INVALID_VALUE (a fixed list or a format check fails: gender, religion, marital status, blood type, grade), INVALID_EMAIL, EMAIL_RESERVED_DOMAIN (the domain `no-email.invalid`, BR43), EMAIL_TAKEN (BR34), INVALID_DATE, RESIGN_BEFORE_JOIN (BR46), INVALID_PHONE (BR48), INVALID_NIK (BR44), INVALID_NUMBER_FORMAT (BR42 item 1), NUMBER_GENERATED_SHAPE (BR42 item 3), NUMBER_REPEATED_IN_FILE (BR34), COMPANY_NOT_FOUND (also a company outside the uploader's list, BR25), DIVISION_NOT_FOUND (BR50), LOCATION_NOT_FOUND, LOCATION_COMPANY_MISMATCH, EMPLOYEE_TYPE_NOT_FOUND, WORK_ARRANGEMENT_NOT_FOUND, JABATAN_NOT_ASSIGNABLE (BR28), JABATAN_CREATE_FORBIDDEN (BR50), and NEW_POSITION_LIMIT (more new positions than `employee.import.max_new_positions`, BR50). WARNING codes: NEW_POSITION and NEW_JABATAN (BR50), VALUE_UNMAPPED (a Talenta text matches no list entry and the field stays empty, BR45), MANAGER_NOT_FOUND (BR51), POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34), and USERNAME_NOT_GENERATED (the full name has fewer than 3 letters, so the account gets no username, BR58).
+         * @enum {string}
+         */
+        EmployeeImportIssueCode: "REQUIRED" | "FORMULA_CHARACTER" | "TOO_LONG" | "INVALID_VALUE" | "INVALID_EMAIL" | "EMAIL_RESERVED_DOMAIN" | "EMAIL_TAKEN" | "INVALID_DATE" | "RESIGN_BEFORE_JOIN" | "INVALID_PHONE" | "INVALID_NIK" | "INVALID_NUMBER_FORMAT" | "NUMBER_GENERATED_SHAPE" | "NUMBER_REPEATED_IN_FILE" | "COMPANY_NOT_FOUND" | "DIVISION_NOT_FOUND" | "LOCATION_NOT_FOUND" | "LOCATION_COMPANY_MISMATCH" | "EMPLOYEE_TYPE_NOT_FOUND" | "WORK_ARRANGEMENT_NOT_FOUND" | "JABATAN_NOT_ASSIGNABLE" | "JABATAN_CREATE_FORBIDDEN" | "NEW_POSITION_LIMIT" | "NEW_POSITION" | "NEW_JABATAN" | "VALUE_UNMAPPED" | "MANAGER_NOT_FOUND" | "POSSIBLE_DUPLICATE_PERSON" | "USERNAME_NOT_GENERATED";
+        /** @description One problem of a row. It holds the column and a fixed code, never the cell value (BR28). */
+        ResponseEmployeeImportIssue: {
+            severity: components["schemas"]["EmployeeImportIssueSeverity"];
+            column: components["schemas"]["EmployeeImportColumn"];
+            code: components["schemas"]["EmployeeImportIssueCode"];
+        };
+        /** @description The cells of the row, trimmed, with the tidied name and position (BR47). A cell that was empty is null. It has no address and no full NIK (BR44). */
+        ResponseEmployeeImportRowValues: {
+            company_code: string | null;
+            full_name: string | null;
+            preferred_name: string | null;
+            email: string | null;
+            join_date: string | null;
+            birth_date: string | null;
+            gender: string | null;
+            phone: string | null;
+            personal_email: string | null;
+            division: string | null;
+            position: string | null;
+            location_code: string | null;
+            employee_type: string | null;
+            work_arrangement: string | null;
+            manager_number: string | null;
+            /** @description The employee number of the row, or null when the publish generates it (BR42). The field is optional and absent on an older reply. */
+            employee_number?: string | null;
+            resign_date?: string | null;
+            birth_place?: string | null;
+            religion?: string | null;
+            marital_status?: string | null;
+            blood_type?: string | null;
+            /** @description The NIK with every digit but the last 4 replaced by `*`. A row never returns a full NIK or an address (BR44). */
+            nik_masked?: string | null;
+            grade?: string | null;
+            employee_class?: string | null;
+            job_level?: string | null;
+        };
+        ResponseEmployeeImportRow: {
+            row_number: number;
+            state: components["schemas"]["EmployeeImportRowState"];
+            has_warning: boolean;
+            issues: components["schemas"]["ResponseEmployeeImportIssue"][];
+            values: components["schemas"]["ResponseEmployeeImportRowValues"];
+        };
+        ResponseEmployeeImportRowList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseEmployeeImportRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestEmployeeImportSubmit: {
+            /** @description The hash that the screen read from the batch (BR31). */
+            content_hash: string;
+            warnings_acknowledged: boolean;
+        };
+        RequestEmployeeImportApprove: {
+            content_hash: string;
+        };
+        RequestEmployeeImportReject: {
+            reason: string;
+        };
+        /** @description The reveal reply (BR44). Needs `employee:sensitive:read`. One activity line, no value in it. */
+        ResponseEmployeeSensitive: {
+            nik: string | null;
+            address_id_card: string | null;
+            address_residential: string | null;
+        };
+        /** @description Sets the login email of an account that has the placeholder email (BR56). */
+        RequestEmployeeAccountEmail: {
+            /** @description The service checks the shape and refuses the domain `no-email.invalid` with 422. */
+            email: string;
         };
         /**
          * Format: date
@@ -4074,6 +6016,47 @@ export interface components {
             default_months?: number | null;
             active?: boolean;
         };
+        RequestOrganizationImportPreview: {
+            /**
+             * Format: binary
+             * @description One CSV file with the columns `name`, `category`, `default_months`.
+             */
+            file: string;
+        };
+        /** @description The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows. */
+        ResponseOrganizationImportPreview: components["schemas"]["ImportPreview"] & {
+            actions: {
+                create: number;
+                /** @description Valid rows that mode `update` would change. Mode `skip` changes none. */
+                update: number;
+                skip: number;
+            };
+        };
+        /**
+         * @description `skip` leaves an existing contract type as it is. `update` changes `default_months`, and `category` of an unused type, when the cell is not empty (BR29).
+         * @enum {string}
+         */
+        OrganizationImportMode: "skip" | "update";
+        RequestOrganizationImportExecute: {
+            import_id: components["schemas"]["Guid"];
+            /** @default skip */
+            mode: components["schemas"]["OrganizationImportMode"];
+        };
+        /** @description The shared result (`ImportRunResult`) with the count of rows that the review rejected. */
+        ResponseOrganizationImportRunResult: components["schemas"]["ImportRunResult"] & {
+            /** @description The `error_rows` of the review. These rows were never written. */
+            rejected: number;
+        };
+        ResponseOrganizationImportStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ResponseOrganizationImportRunResult"] | null;
+        };
         /** @description Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data. */
         ResponseOrganizationLookupItem: {
             id: components["schemas"]["Guid"];
@@ -4083,6 +6066,713 @@ export interface components {
         ResponseOrganizationLookupList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseOrganizationLookupItem"][];
             query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        ScheduleDate: string;
+        /** @enum {string} */
+        SchedulePlanStatus: "PLANNED" | "DAY_OFF" | "NO_SCHEDULE_MATCH" | "SCHEDULE_AMBIGUOUS" | "SUBSTITUTE_UNDEFINED";
+        /**
+         * @description The reason of NO_SCHEDULE_MATCH (BR6) or, for HALF_DAY_NO_OVERLAP, of DAY_OFF (BR10, AC15).
+         * @enum {string}
+         */
+        SchedulePlanReason: "NO_ASSIGNMENT" | "NO_ROSTER_ENTRY" | "NO_PATTERN_VERSION" | "OUTSIDE_EMPLOYMENT" | "HALF_DAY_NO_OVERLAP" | "NO_HOURS_FOR_MODE";
+        /** @description A local time, `HH:MM` (24 hours), with no zone. */
+        ScheduleTime: string;
+        /**
+         * @description The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePeriodNo: number;
+        /** @enum {string} */
+        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
+        /**
+         * @description The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
+         * @enum {string}
+         */
+        ScheduleWorkMode: "WFO" | "WFA";
+        /**
+         * @description Where the planned work place came from (BR47): the roster entry, the work arrangement of the employee (Mode Kerja), or nothing.
+         * @enum {string}
+         */
+        ScheduleWorkModeSource: "ROSTER_ENTRY" | "ARRANGEMENT" | "NONE";
+        ScheduleNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`. */
+        SchedulePlannedWork: {
+            work_date: components["schemas"]["ScheduleDate"];
+            status: components["schemas"]["SchedulePlanStatus"];
+            reason: components["schemas"]["SchedulePlanReason"] | null;
+            time_zone: string | null;
+            local_start: components["schemas"]["ScheduleTime"] | null;
+            local_end: components["schemas"]["ScheduleTime"] | null;
+            starts_at: string | null;
+            ends_at: string | null;
+            planned_minutes: number | null;
+            break_minutes: number | null;
+            break_paid: boolean | null;
+            holiday_work: boolean;
+            occurrence_no?: components["schemas"]["SchedulePeriodNo"];
+            /** @description The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance). */
+            pattern_type?: components["schemas"]["SchedulePatternType"] | null;
+            /** @description FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered. */
+            start_window_earliest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise. */
+            start_window_latest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise. */
+            required_minutes?: number | null;
+            assignment_id: components["schemas"]["Guid"] | null;
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            roster_entry_id: components["schemas"]["Guid"] | null;
+            roster_id: components["schemas"]["Guid"] | null;
+            revision_no: number | null;
+            calendar_entry_ids: components["schemas"]["Guid"][];
+            settings_version_ids: components["schemas"]["Guid"][];
+            /** @description The week of the pattern cycle that gave the hours (BR61). Null when no pattern day answered. */
+            cycle_week?: number | null;
+            /** @description The planned work place (BR46, BR47). Null when none is planned. */
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            work_mode_source?: components["schemas"]["ScheduleWorkModeSource"];
+            /** @description The Area WFA of the entry, with its name (BR49). Null when none. */
+            wfa_area?: components["schemas"]["ScheduleNamedRef"] | null;
+            /** @description The Mode Kerja item that gave the work place when `work_mode_source` is ARRANGEMENT. */
+            arrangement_item_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @enum {string} */
+        ScheduleRosterStatus: "DRAFT" | "SUBMITTED" | "APPROVED" | "LOCKED";
+        /** @enum {string} */
+        ScheduleCalendarEffect: "OFF" | "WORK" | "HALF";
+        /** @description A calendar day entry of the date for the location (BR8, BR22). The calendar module is not on this base: the default reader answers none until `calendar` registers. */
+        ScheduleCalendarDay: {
+            work_date: components["schemas"]["ScheduleDate"];
+            calendar_entry_id: components["schemas"]["Guid"];
+            day_type_name: string;
+            effect: components["schemas"]["ScheduleCalendarEffect"];
+            work_from: components["schemas"]["ScheduleTime"] | null;
+            work_until: components["schemas"]["ScheduleTime"] | null;
+        };
+        /** @description `planned` is the first occurrence of the day. `occurrences` lists every occurrence in time order, one for each period of the date (BR62); it holds one item for a day without split shifts. */
+        ResponseMeScheduleDay: {
+            planned: components["schemas"]["SchedulePlannedWork"];
+            occurrences?: components["schemas"]["SchedulePlannedWork"][];
+            /** @description The state of the roster that gave the entry of the day, or null when the pattern answered. */
+            roster_status: components["schemas"]["ScheduleRosterStatus"] | null;
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+        };
+        /** @description The own planned work for 14 days from `from` (BR22). An account without an employee gets an empty `days` list and 200. */
+        ResponseMeSchedule: {
+            from: components["schemas"]["ScheduleDate"];
+            days: components["schemas"]["ResponseMeScheduleDay"][];
+        };
+        ResponseSchedulePatternListItem: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            active: boolean;
+            current_version_start: components["schemas"]["ScheduleDate"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ResponseSchedulePatternList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSchedulePatternListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description One weekday row of a FIXED or FLEXIBLE version (BR1). Weekday 1 is Monday and 7 is Sunday. A day off holds no time and no break. A FIXED working day holds `start_time` and `end_time`. A FLEXIBLE working day holds the start range (`earliest_start`, `latest_start`), the core hours, and `min_work_minutes`. */
+        ScheduleDay: {
+            weekday: number;
+            /** @description The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks` of the version (422 `VALIDATION_ERROR`). */
+            week_no?: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            is_day_off: boolean;
+            start_time: components["schemas"]["ScheduleTime"] | null;
+            end_time: components["schemas"]["ScheduleTime"] | null;
+            earliest_start: components["schemas"]["ScheduleTime"] | null;
+            latest_start: components["schemas"]["ScheduleTime"] | null;
+            core_start: components["schemas"]["ScheduleTime"] | null;
+            core_end: components["schemas"]["ScheduleTime"] | null;
+            min_work_minutes: number | null;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        /**
+         * @description The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePatternCycleWeeks: number;
+        /** @description A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor. */
+        SchedulePatternCycleAnchor: components["schemas"]["ScheduleDate"] | null;
+        /** @description One shift of a SHIFT version (BR1). The code is unique in the version. A version edit matches a stored shift by its code; a used shift never changes (BR38, 422 `SHIFT_IN_USE`). A shift that ends on the next day sets `ends_next_day` and ends before it starts. */
+        ScheduleShiftInput: {
+            code: string;
+            name: string;
+            start_time: components["schemas"]["ScheduleTime"];
+            end_time: components["schemas"]["ScheduleTime"];
+            ends_next_day: boolean;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        /** @description It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven `days` for each week of the cycle (BR61; `cycle_weeks` 1 is seven rows); a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2). Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
+        RequestSchedulePatternCreate: {
+            name: string;
+            company_id: components["schemas"]["Guid"];
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /**
+         * @description The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED. The server computes it; it is not stored.
+         * @enum {string}
+         */
+        ScheduleValidityStatus: "UPCOMING" | "ACTIVE" | "ENDED" | "CANCELLED";
+        /** @description The optimistic guard (D12). A different value answers 409 `STALE_VERSION`. */
+        ScheduleRowVersion: number;
+        /** @description A stored shift: every field of `ScheduleShiftInput` plus `id` and `used`. It is a flat object, not an `allOf` of the input, because the input has `additionalProperties: false` and the response validator would then reject `id` and `used`. */
+        ScheduleShift: {
+            id: components["schemas"]["Guid"];
+            /** @description True when the version has begun or an entry in any roster state refers to the shift (BR38). */
+            used: boolean;
+            code: string;
+            name: string;
+            start_time: components["schemas"]["ScheduleTime"];
+            end_time: components["schemas"]["ScheduleTime"];
+            ends_next_day: boolean;
+            break_minutes: number;
+            break_paid: boolean;
+        };
+        ScheduleVersion: {
+            id: components["schemas"]["Guid"];
+            version_no: number;
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until: components["schemas"]["ScheduleDate"] | null;
+            status: components["schemas"]["ScheduleValidityStatus"];
+            substitute_start: components["schemas"]["ScheduleTime"] | null;
+            substitute_end: components["schemas"]["ScheduleTime"] | null;
+            cancelled_at: string | null;
+            cancel_reason: string | null;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            days: components["schemas"]["ScheduleDay"][];
+            shifts: components["schemas"]["ScheduleShift"][];
+        };
+        ResponseSchedulePattern: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            pattern_type: components["schemas"]["SchedulePatternType"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            active: boolean;
+            /** @description Every version, newest first, with its days or shifts. */
+            versions: components["schemas"]["ScheduleVersion"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description The name and the active flag. The type and the company never change (BR1). */
+        RequestSchedulePatternUpdate: {
+            name?: string;
+            active?: boolean;
+        };
+        /** @description It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of every active location of the company and after the start of the previous live version. */
+        RequestScheduleVersionCreate: {
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description A full replace of an unbegun version (BR2, AC74). `row_version` guards it (D12), so it has no idempotency key. The end of the previous live version moves with `valid_from`. */
+        RequestScheduleVersionUpdate: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
+            shifts?: components["schemas"]["ScheduleShiftInput"][];
+            substitute_start?: components["schemas"]["ScheduleTime"] | null;
+            substitute_end?: components["schemas"]["ScheduleTime"] | null;
+        };
+        ScheduleReason: string;
+        RequestScheduleVersionCancel: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @enum {string} */
+        ScheduleTargetLevel: "COMPANY" | "LOCATION" | "DIVISION" | "POSITION" | "EMPLOYEE_TYPE" | "EMPLOYEE";
+        ResponseScheduleAssignment: {
+            id: components["schemas"]["Guid"];
+            pattern: {
+                id: components["schemas"]["Guid"];
+                name: string;
+                pattern_type: components["schemas"]["SchedulePatternType"];
+            };
+            company: components["schemas"]["ScheduleNamedRef"];
+            target_level: components["schemas"]["ScheduleTargetLevel"];
+            target: components["schemas"]["ScheduleNamedRef"];
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until: components["schemas"]["ScheduleDate"] | null;
+            status: components["schemas"]["ScheduleValidityStatus"];
+            cancelled_at: string | null;
+            cancel_reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ResponseScheduleAssignmentList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleAssignment"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description It assigns a pattern to one target for a period and closes the previous live row of the same target (BR3). `target_id` is null for the level COMPANY (the company of the pattern); otherwise it is the id of the location, division, position, employee type, or employee. `valid_from` has not begun (no backdate). Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
+        RequestScheduleAssignmentCreate: {
+            pattern_id: components["schemas"]["Guid"];
+            target_level: components["schemas"]["ScheduleTargetLevel"];
+            target_id?: components["schemas"]["Guid"] | null;
+            valid_from: components["schemas"]["ScheduleDate"];
+            valid_until?: components["schemas"]["ScheduleDate"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description The first day that the assignment no longer applies. It has not begun. */
+        RequestScheduleAssignmentEnd: {
+            valid_until: components["schemas"]["ScheduleDate"];
+        };
+        RequestScheduleAssignmentCancel: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @description The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2), or null when no company applies. It also holds the own primary placement location of the actor (BR55), null for an account with no employee or no primary placement. */
+        ResponseScheduleStartDate: {
+            earliest_valid_from: components["schemas"]["ScheduleDate"] | null;
+            own_location_id: components["schemas"]["Guid"] | null;
+            own_location_name: string | null;
+        };
+        ScheduleBreakMinutes: number;
+        /** @description The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key. */
+        ResponseSchedulePatternDefaults: {
+            default_break_minutes: components["schemas"]["ScheduleBreakMinutes"];
+            default_break_paid: boolean;
+        };
+        ResponseScheduleEmployeeLookupItem: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+            company_id: components["schemas"]["Guid"];
+        };
+        ResponseScheduleEmployeeLookupList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleEmployeeLookupItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ScheduleLocationRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+            /** @description IANA zone of the location (`locations.time_zone`). */
+            time_zone: string;
+            company_id: components["schemas"]["Guid"];
+        };
+        /** @enum {string} */
+        ScheduleRevisionKind: "NORMAL" | "CORRECTION";
+        ResponseScheduleRosterListItem: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            employee_count: number;
+        };
+        ResponseScheduleRosterList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleRosterListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11), or of `source_period_start` when it is set (BR56). The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists). */
+        RequestScheduleRosterCreate: {
+            location_id: components["schemas"]["Guid"];
+            period_start: components["schemas"]["ScheduleDate"];
+            /** @default false */
+            copy_previous: boolean;
+            source_period_start?: components["schemas"]["ScheduleDate"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /**
+         * @description The rule that the Mode Kerja of an employee maps to through Settings (BR48). Null on the wire means no mapping.
+         * @enum {string}
+         */
+        ScheduleArrangementRule: "SCHEDULED" | "ALWAYS_WFO" | "ALWAYS_WFA";
+        /** @description An employee of the board with the data that the filter and the paint need: the Divisi (BR60), the pattern type resolved on the first day of the period (A-U11; null when no pattern applies), and the arrangement rule of the Mode Kerja (BR48; null when no mapping applies). */
+        ScheduleBoardEmployee: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+            division: components["schemas"]["ScheduleNamedRef"] | null;
+            pattern_type: components["schemas"]["SchedulePatternType"] | null;
+            arrangement_rule: components["schemas"]["ScheduleArrangementRule"] | null;
+        };
+        /** @description The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string. */
+        ScheduleScopeVersion: string;
+        /** @description The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy. */
+        ScheduleEmployeeVersions: {
+            [key: string]: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49). `period_no` is the period of the date (BR62; absent means 1); a date with split shifts has one entry for each period. */
+        ScheduleEntry: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_id: components["schemas"]["Guid"] | null;
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+            wfa_area_name?: string | null;
+        };
+        /**
+         * @description The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+         * @enum {string}
+         */
+        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE";
+        /** @enum {string} */
+        ScheduleSeverity: "BLOCK" | "WARN";
+        /** @description A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then `week_start` is the first day of the counted week. */
+        ScheduleFinding: {
+            rule_code: components["schemas"]["ScheduleRuleCode"];
+            severity: components["schemas"]["ScheduleSeverity"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"] | null;
+            week_start: components["schemas"]["ScheduleDate"] | null;
+            message: string;
+        };
+        ScheduleWarnReason: {
+            rule_code: components["schemas"]["ScheduleRuleCode"];
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        ScheduleRevisionItem: {
+            id: components["schemas"]["Guid"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            locked_by_name: string | null;
+            locked_at: string | null;
+            correction_reason: string | null;
+        };
+        /**
+         * @description Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+         * @enum {string}
+         */
+        ScheduleSkipReason: "SHIFT_NOT_IN_VERSION" | "ATTENDANCE_EXISTS";
+        ScheduleSkippedEntry: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            reason: components["schemas"]["ScheduleSkipReason"];
+        };
+        ResponseScheduleRoster: {
+            id: components["schemas"]["Guid"];
+            company: components["schemas"]["ScheduleNamedRef"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no: number;
+            revision_kind: components["schemas"]["ScheduleRevisionKind"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            is_current: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            /** @description Null when the location has no SHIFT assignment, so the roster has no shift list (BR50). */
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            /** @description The shift list of the SHIFT version of the roster. Empty when `pattern_version_id` is null. */
+            shifts: components["schemas"]["ScheduleShift"][];
+            /** @description The employees of the board (placement at the location in the period, plus the added ones). */
+            employees: components["schemas"]["ScheduleBoardEmployee"][];
+            employee_versions?: components["schemas"]["ScheduleEmployeeVersions"];
+            /** @description The active Area WFA items for the paint (BR49). */
+            wfa_areas?: components["schemas"]["ScheduleNamedRef"][];
+            entries: components["schemas"]["ScheduleEntry"][];
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+            findings: components["schemas"]["ScheduleFinding"][];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+            /** @description Every revision of the chain, newest first. */
+            revisions: components["schemas"]["ScheduleRevisionItem"][];
+            return_reason: string | null;
+            correction_reason: string | null;
+            updated_by_name: string | null;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read. */
+            skipped?: components["schemas"]["ScheduleSkippedEntry"][];
+        };
+        /** @description The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50). */
+        ResponseScheduleBoard: {
+            id: components["schemas"]["Guid"] | null;
+            company: components["schemas"]["ScheduleNamedRef"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            period_start: components["schemas"]["ScheduleDate"];
+            period_end: components["schemas"]["ScheduleDate"];
+            revision_no?: number | null;
+            revision_kind?: components["schemas"]["ScheduleRevisionKind"] | null;
+            status: components["schemas"]["ScheduleRosterStatus"] | null;
+            is_current?: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"] | null;
+            pattern_version_id: components["schemas"]["Guid"] | null;
+            shifts: components["schemas"]["ScheduleShift"][];
+            employees: components["schemas"]["ScheduleBoardEmployee"][];
+            employee_versions: components["schemas"]["ScheduleEmployeeVersions"];
+            wfa_areas: components["schemas"]["ScheduleNamedRef"][];
+            entries: components["schemas"]["ScheduleEntry"][];
+            calendar_days: components["schemas"]["ScheduleCalendarDay"][];
+            findings: components["schemas"]["ScheduleFinding"][];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+            revisions: components["schemas"]["ScheduleRevisionItem"][];
+            return_reason?: string | null;
+            correction_reason?: string | null;
+            updated_by_name?: string | null;
+            updated_at?: string | null;
+        };
+        ResponseScheduleCycleListItem: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            name: string;
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            active: boolean;
+            member_count: number;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+        };
+        ResponseScheduleCycleList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseScheduleCycleListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ScheduleCycleName: string;
+        /** @description One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". A day number holds up to 3 cells, one for each period (`period_no`, BR62; a day off is one cell). Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions. */
+        ScheduleCycleCell: {
+            employee_id: components["schemas"]["Guid"];
+            day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @description A Siklus of `weeks` weeks for the members at one location (BR52). 409 `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR` (a day number above 7 times `weeks`, weeks above the Settings maximum, a member of another company, a cell of a non-member). */
+        RequestScheduleCycleCreate: {
+            idempotency_key: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            name: components["schemas"]["ScheduleCycleName"];
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            members: components["schemas"]["Guid"][];
+            cells: components["schemas"]["ScheduleCycleCell"][];
+        };
+        ScheduleEmployeeRef: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+        };
+        ResponseScheduleCycleCell: {
+            employee_id: components["schemas"]["Guid"];
+            day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            is_day_off: boolean;
+            work_mode: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id: components["schemas"]["Guid"] | null;
+            wfa_area_name: string | null;
+        };
+        ResponseScheduleCycle: {
+            id: components["schemas"]["Guid"];
+            location: components["schemas"]["ScheduleLocationRef"];
+            name: string;
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            active: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            members: components["schemas"]["ScheduleEmployeeRef"][];
+            cells: components["schemas"]["ResponseScheduleCycleCell"][];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A full replace of the header, the members, and the cells (D12). The location never changes. 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`. */
+        RequestScheduleCycleReplace: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            name: components["schemas"]["ScheduleCycleName"];
+            weeks: number;
+            anchor_date: components["schemas"]["ScheduleDate"];
+            members: components["schemas"]["Guid"][];
+            cells: components["schemas"]["ScheduleCycleCell"][];
+        };
+        /** @description Activate or deactivate a Siklus (AC129). There is no delete route. */
+        RequestScheduleCycleUpdate: {
+            active: boolean;
+        };
+        /**
+         * @description The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37). WORK_MODE is a Tempat Kerja (BR46).
+         * @enum {string}
+         */
+        ScheduleCellKind: "SHIFT" | "DAY_OFF" | "FOLLOW_PATTERN" | "WORK_MODE";
+        /** @description The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1. */
+        ScheduleCellValue: {
+            kind: components["schemas"]["ScheduleCellKind"];
+            shift_code: string | null;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+        };
+        /** @description The version of one `(period, employee)` pair that a bulk fill reads, changes, or removes (BR60). A period with no roster, or an employee with no entry, has the hash of the empty string. */
+        ScheduleScopePeriodVersion: {
+            period_start: components["schemas"]["ScheduleDate"];
+            employee_id: components["schemas"]["Guid"];
+            version: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description BR36, BR53. With `dry_run` it saves nothing and answers 200 with the counts and the version pairs. Otherwise it creates or fills one DRAFT roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`). There are two sources that exclude each other: the value source (`employee_ids`, `weekdays`, `value`) or the Siklus source (`cycle_id`, with an optional `scope_employee_ids` that limits the members). A request with both, or with neither, answers 422 `VALIDATION_ERROR`. A real request (not a dry run) needs `scope_versions`: one entry for every `(period_start, employee_id)` pair that the fill reads, changes, or removes (BR60). A missing pair answers 422 `VALIDATION_ERROR`. A stale pair answers 409 `STALE_SCOPE` and nothing is saved. A Siklus that is not active answers 422 `CYCLE_INACTIVE`. */
+        RequestScheduleBulkFill: {
+            idempotency_key: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            from_period_start: components["schemas"]["ScheduleDate"];
+            until_date: components["schemas"]["ScheduleDate"];
+            employee_ids?: components["schemas"]["Guid"][];
+            weekdays?: number[];
+            value?: components["schemas"]["ScheduleCellValue"];
+            cycle_id?: components["schemas"]["Guid"];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopePeriodVersion"][];
+            dry_run: boolean;
+        };
+        ScheduleSkippedPeriod: {
+            period_start: components["schemas"]["ScheduleDate"];
+            status: components["schemas"]["ScheduleRosterStatus"] | null;
+            /** @description True when the chain holds an open revision. */
+            open_revision?: boolean;
+        };
+        /**
+         * @description Why a cell of a bulk fill was not written (api.md). CALENDAR_OFF is a calendar OFF date (UX2-Q1). NOT_ON_BOARD and NOT_ACTIVE name an employee of the Siklus that is not on the board or not active. PERIOD_NOT_DRAFT is a period whose chain is not a DRAFT.
+         * @enum {string}
+         */
+        ScheduleBulkSkipReason: "ATTENDANCE_EXISTS" | "SHIFT_NOT_IN_VERSION" | "CALENDAR_OFF" | "NOT_ON_BOARD" | "NOT_ACTIVE" | "PERIOD_NOT_DRAFT";
+        ScheduleBulkSkippedCell: {
+            period_start: components["schemas"]["ScheduleDate"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"] | null;
+            reason: components["schemas"]["ScheduleBulkSkipReason"];
+        };
+        ResponseScheduleBulkFill: {
+            dry_run: boolean;
+            cells_to_change: number;
+            rosters_to_create: number;
+            skipped_attendance: number;
+            skipped_missing_shift: number;
+            skipped_periods: components["schemas"]["ScheduleSkippedPeriod"][];
+            /** @description The rosters created or filled. Empty for a dry run. */
+            roster_ids: components["schemas"]["Guid"][];
+            /** @description The cells that the fill did not write, each with its reason (BR53, BR36). */
+            skipped_cells?: components["schemas"]["ScheduleBulkSkippedCell"][];
+            /** @description Only for a dry run (BR60): the version of every `(period_start, employee_id)` pair that the fill reads, changes, or removes. The real request sends them back. */
+            scope_versions?: components["schemas"]["ScheduleScopePeriodVersion"][];
+        };
+        /** @description One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). Split shifts (BR62): a date may hold up to 3 entries of one employee, one for each period (`period_no`, absent means 1), numbered in time order with no overlap (422 `PERIOD_OVERLAP`). A day off is one entry with period 1 and no other entry on that date. */
+        ScheduleEntryInput: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
+            shift_code: string | null;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_id?: components["schemas"]["Guid"] | null;
+        };
+        /** @description The base version of one scoped employee in the target roster (BR60). */
+        ScheduleScopeEmployeeVersion: {
+            employee_id: components["schemas"]["Guid"];
+            version: components["schemas"]["ScheduleScopeVersion"];
+        };
+        /** @description It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result. Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`. With `scope_employee_ids` (BR60) the save replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee (422 `VALIDATION_ERROR` otherwise), compares those versions instead of `row_version` (409 `STALE_SCOPE`), and answers 422 `OUT_OF_SCOPE` for an entry of another employee. */
+        RequestScheduleEntriesSave: {
+            idempotency_key: components["schemas"]["Guid"];
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            entries: components["schemas"]["ScheduleEntryInput"][];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopeEmployeeVersion"][];
+        };
+        /** @description The stored result of a save, replayed for a retry (BR32). */
+        ResponseScheduleEntriesSaved: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            findings: components["schemas"]["ScheduleFinding"][];
+        };
+        /** @description `source_period_start` selects the period to copy (BR56); the default is the previous period. With `scope_employee_ids` (BR60) the copy replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee, compares those versions instead of `row_version` (409 `STALE_SCOPE`), and copies nothing when one is stale. */
+        RequestScheduleRosterCopyPrevious: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            source_period_start?: components["schemas"]["ScheduleDate"];
+            scope_employee_ids?: components["schemas"]["Guid"][];
+            scope_versions?: components["schemas"]["ScheduleScopeEmployeeVersion"][];
+        };
+        ResponseScheduleEmployeeCandidateList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ScheduleEmployeeRef"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description A reason for each fired WARN rule (BR15). 422 `BLOCK_FINDINGS` or `WARN_REASON_REQUIRED` refuses. */
+        RequestScheduleRosterSubmit: {
+            row_version: components["schemas"]["ScheduleRowVersion"];
+            warn_reasons: components["schemas"]["ScheduleWarnReason"][];
+        };
+        /** @description The roster after a state transition, a revision, or a correction. */
+        ResponseScheduleRosterState: {
+            id: components["schemas"]["Guid"];
+            status: components["schemas"]["ScheduleRosterStatus"];
+            revision_no: number;
+            is_current: boolean;
+            row_version: components["schemas"]["ScheduleRowVersion"];
+        };
+        RequestScheduleRosterReturn: {
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        /** @description It copies the current LOCKED revision into a DRAFT revision (BR16). 409 `INVALID_STATE` without a current LOCKED revision, 409 `REVISION_OPEN` with an open one. */
+        RequestScheduleRosterRevision: {
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description It corrects one entry of a date that has begun, at most N days back (Settings), with a reason (BR18). The new revision is LOCKED at once. Errors: 409 `REVISION_OPEN`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`. */
+        RequestScheduleRosterCorrection: {
+            idempotency_key: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            value: components["schemas"]["ScheduleCellValue"];
+            reason: components["schemas"]["ScheduleReason"];
+        };
+        ScheduleAssignmentImportColumn: {
+            name: components["schemas"]["ScheduleAssignmentImportHeader"];
+            required: boolean;
+        };
+        ResponseScheduleAssignmentImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["ScheduleAssignmentImportColumn"][];
+            /** @description The values that `TARGET_LEVEL` accepts. */
+            target_levels: components["schemas"]["ScheduleTargetLevel"][];
+            /** @description The Settings value `schedule.import.max_rows` at the call (BR45). */
+            max_rows: number;
+            /** @description The Settings value `schedule.import.max_file_bytes` at the call (BR45). */
+            max_file_bytes: number;
+        };
+        /** @description A multipart body with the CSV file and no other part. */
+        RequestScheduleAssignmentImportPreview: {
+            /** Format: binary */
+            file: string;
+        };
+        ScheduleAssignmentImportPreview: components["schemas"]["ImportPreview"] & {
+            /** @description The number of valid rows that close a live assignment of the same target at the new start (BR3). */
+            close_count: number;
+        };
+        RequestScheduleAssignmentImportExecute: {
+            import_id: components["schemas"]["Guid"];
         };
         /** @enum {string} */
         AnnouncementVersionStatus: "DRAFT" | "SCHEDULED" | "PUBLISHED" | "SUPERSEDED" | "EXPIRED" | "ARCHIVED";
@@ -4560,16 +7250,74 @@ export interface components {
         ResponseCalendarSourceDayList: {
             items: components["schemas"]["ResponseCalendarSourceDay"][];
         };
-        /** @description A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). */
-        RequestCalendarSourceCsv: string;
-        ResponseCalendarSourceCsv: {
-            run_id: components["schemas"]["Guid"];
-            /** @enum {string} */
-            status: "SUCCEEDED";
-            rows_fetched: number;
-            requests_created: number;
-            skipped_overrides: number;
-            skipped_past: number;
+        /** @description One column of the import file. The screen reads the columns from the config and keeps no copy. */
+        CalendarImportColumn: {
+            name: string;
+            required: boolean;
+            /** @description A description code for the screen. Optional. */
+            description?: string;
+        };
+        ResponseCalendarSourceImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["CalendarImportColumn"][];
+            /** @description Fixed at 64 by BR30. It is not a Settings parameter. */
+            max_file_kib: number;
+            /** @description Fixed at 100 by BR30. */
+            max_days_per_year: number;
+            /** @description The largest file that fits the byte cap. */
+            max_rows: number;
+        };
+        /** @description A multipart body with the CSV file and no other part. */
+        RequestCalendarSourceImportPreview: {
+            /** Format: binary */
+            file: string;
+        };
+        SourceImportYear: {
+            year: number;
+            day_count: number;
+        };
+        SourceImportPreview: components["schemas"]["ImportPreview"] & {
+            years: components["schemas"]["SourceImportYear"][];
+            /** @description The number of valid days in the file. */
+            day_count: number;
+        };
+        RequestCalendarImportExecute: {
+            import_id: components["schemas"]["Guid"];
+        };
+        ResponseCalendarEntryImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["CalendarImportColumn"][];
+            /** @description The Settings value `calendar.import.max_rows` at the call. */
+            max_rows: number;
+            /** @description The Settings value `calendar.import.max_items` at the call. Rows of one calendar above it are `ITEM_LIMIT`. */
+            max_items: number;
+            /** @description The Settings value `calendar.import.max_file_kib` at the call. */
+            max_file_kib: number;
+            /** @description The separator inside the cell `EMPLOYEE_TYPE_CODES`. */
+            list_separator: string;
+        };
+        /** @description A multipart body. The file is CSV and the `reason` is the text of the change requests (BR46). */
+        RequestCalendarEntryImportPreview: {
+            /** Format: binary */
+            file: string;
+            reason: components["schemas"]["CalendarReason"];
+        };
+        /** @description The valid rows of one target calendar. The execute makes one change request for each group (BR42). */
+        EntryImportGroup: {
+            calendar: {
+                id: components["schemas"]["Guid"];
+                name: string;
+            };
+            company: {
+                id: components["schemas"]["Guid"];
+                code: string;
+            };
+            /** @description The number of valid rows of this calendar. */
+            item_count: number;
+            flow: components["schemas"]["CalendarApprovalFlow"];
+        };
+        EntryImportPreview: components["schemas"]["ImportPreview"] & {
+            groups: components["schemas"]["EntryImportGroup"][];
         };
         /** @enum {string} */
         PrivacyNoticeScope: "all" | "waiting_me";
@@ -4693,6 +7441,15 @@ export interface components {
         RequestPrivacyNoticeReject: {
             reason: string;
         };
+        /** @description One change request that the job made. */
+        EntryImportRequest: {
+            change_id: components["schemas"]["Guid"];
+            calendar: {
+                id: components["schemas"]["Guid"];
+                name: string;
+            };
+            item_count: number;
+        };
     };
     responses: {
         /** @description A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`. */
@@ -4704,7 +7461,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. */
+        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). The messages keep their text. */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -4767,7 +7524,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23). */
+        /** @description The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`, `REAUTH_REQUIRED` for the guard `step-up`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23). */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -5236,7 +7993,168 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password changed. */
+            /** @description The password changed. The new session of this device. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AuthSession"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meSetUsername: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMeUsername"];
+            };
+        };
+        responses: {
+            /** @description The profile with the new username. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeProfile"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meReauth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMeReauth"];
+            };
+        };
+        responses: {
+            /** @description The step-up window is open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeReauth"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meListSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live sessions and the end of the step-up window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSessionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meEndOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of sessions that ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSessionsEnded"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meEndSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session ended. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5250,8 +8168,8 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
-            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
@@ -6385,6 +9303,45 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    userSetUsername: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestUserUsername"];
+            };
+        };
+        responses: {
+            /** @description The username changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSuccessFlag"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     userHardDelete: {
         parameters: {
             query?: never;
@@ -6936,6 +9893,270 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestRbacImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRbacImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportDivisionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestRbacImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRbacImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacImportPositionStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
@@ -8500,6 +11721,148 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    settingsImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestSettingsImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsImportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                list: components["schemas"]["SettingsImportList"];
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     settingsListScopeTargets: {
         parameters: {
             query: {
@@ -8878,6 +12241,495 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportGetConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportDownloadTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportList: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["EmployeeImportStatus"];
+                uploader?: "me";
+                page?: number;
+                take?: number;
+                sortBy?: "created_at" | "status" | "total_rows";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of batches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatchList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestEmployeeImportUpload"];
+            };
+        };
+        responses: {
+            /** @description The new batch in STAGED. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportListRows: {
+        parameters: {
+            query?: {
+                /** @description The status tab. The default is `all`. */
+                state?: components["schemas"]["EmployeeImportRowFilter"];
+                page?: number;
+                take?: number;
+                sortBy?: "row_number";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportRowList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportSubmit"];
+            };
+        };
+        responses: {
+            /** @description The batch in SUBMITTED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportApprove"];
+            };
+        };
+        responses: {
+            /** @description The batch in APPROVED, queued for publish. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportReject"];
+            };
+        };
+        responses: {
+            /** @description The batch in REJECTED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batch in CANCELLED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportDownloadCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential file. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    /** @description An attachment named `kredensial-<reference>.csv`. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeGetSensitive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sensitive fields. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeSensitive"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeSetAccountEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeAccountEmail"];
+            };
+        };
+        responses: {
+            /** @description The employee detail. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployee"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeReactivateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is active again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["OkResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -9281,6 +13133,138 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    organizationImportContractTypeTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    /** @description `attachment` with the file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestOrganizationImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The review of the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypeExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOrganizationImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The run is queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationImportContractTypeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of the run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationImportStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     organizationLookupDivisions: {
         parameters: {
             query?: {
@@ -9341,6 +13325,1425 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meGetSchedule: {
+        parameters: {
+            query?: {
+                from?: components["schemas"]["ScheduleDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The planned work of 14 days. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSchedule"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListPatterns: {
+        parameters: {
+            query?: {
+                search?: string;
+                pattern_type?: components["schemas"]["SchedulePatternType"];
+                company_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                page?: number;
+                take?: number;
+                sortBy?: "name" | "created_at";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePatternList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreatePattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSchedulePatternCreate"];
+            };
+        };
+        responses: {
+            /** @description The new pattern. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pattern, its versions, and their days or shifts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdatePattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSchedulePatternUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated pattern. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreatePatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdatePatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                version_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionUpdate"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the edited version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCancelPatternVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                version_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleVersionCancel"];
+            };
+        };
+        responses: {
+            /** @description The pattern with the cancelled version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePattern"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListAssignments: {
+        parameters: {
+            query?: {
+                search?: string;
+                pattern_id?: components["schemas"]["Guid"];
+                target_level?: components["schemas"]["ScheduleTargetLevel"];
+                status?: components["schemas"]["ScheduleValidityStatus"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of assignments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignmentList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description The new assignment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleEndAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentEnd"];
+            };
+        };
+        responses: {
+            /** @description The ended assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCancelAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupStartDate: {
+        parameters: {
+            query?: {
+                company_id?: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earliest start date. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleStartDate"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupPatternDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The defaults. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePatternDefaults"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupEmployees: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEmployeeLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListRosters: {
+        parameters: {
+            query?: {
+                location_id?: components["schemas"]["Guid"];
+                company_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["ScheduleRosterStatus"];
+                period_from?: components["schemas"]["ScheduleDate"];
+                period_to?: components["schemas"]["ScheduleDate"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rosters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCreate"];
+            };
+        };
+        responses: {
+            /** @description The new DRAFT roster. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetRosterBoard: {
+        parameters: {
+            query: {
+                location_id: components["schemas"]["Guid"];
+                period_start: components["schemas"]["ScheduleDate"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The board. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBoard"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListCycles: {
+        parameters: {
+            query?: {
+                location_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of Siklus. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycleList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleCreate"];
+            };
+        };
+        responses: {
+            /** @description The new Siklus. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Siklus. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleReplaceCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleReplace"];
+            };
+        };
+        responses: {
+            /** @description The Siklus after the replace. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleUpdateCycle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleCycleUpdate"];
+            };
+        };
+        responses: {
+            /** @description The Siklus after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleCycle"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleBulkFillRosters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleBulkFill"];
+            };
+        };
+        responses: {
+            /** @description The counts of a dry run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBulkFill"];
+                    };
+                };
+            };
+            /** @description The rosters created or filled. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleBulkFill"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleGetRoster: {
+        parameters: {
+            query?: {
+                revision?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleSaveRosterEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleEntriesSave"];
+            };
+        };
+        responses: {
+            /** @description The new row version and the findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEntriesSaved"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCopyPreviousRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCopyPrevious"];
+            };
+        };
+        responses: {
+            /** @description The roster after the copy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRoster"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleListRosterCandidates: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleEmployeeCandidateList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleSubmitRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterSubmit"];
+            };
+        };
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleReturnRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterReturn"];
+            };
+        };
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleApproveRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLockRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roster state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCreateRosterRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterRevision"];
+            };
+        };
+        responses: {
+            /** @description The new DRAFT revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleCorrectRosterEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleRosterCorrection"];
+            };
+        };
+        responses: {
+            /** @description The new LOCKED correction revision. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleRosterState"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseScheduleAssignmentImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestScheduleAssignmentImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The preview with the counts and the issues. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ScheduleAssignmentImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestScheduleAssignmentImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleAssignmentImportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
@@ -10502,7 +15905,61 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
-    calendarUploadSourceCsv: {
+    calendarImportSourceTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourcePreview: {
         parameters: {
             query?: never;
             header?: never;
@@ -10511,27 +15968,253 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "text/csv": components["schemas"]["RequestCalendarSourceCsv"];
+                "multipart/form-data": components["schemas"]["RequestCalendarSourceImportPreview"];
             };
         };
         responses: {
-            /** @description The run and its counts. */
+            /** @description The preview with the counts, the issues, and the years. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ResponseCalendarSourceCsv"];
+                        data: components["schemas"]["SourceImportPreview"];
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarEntryImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestCalendarEntryImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The preview with the counts, the issues, and one group for each target calendar. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["EntryImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

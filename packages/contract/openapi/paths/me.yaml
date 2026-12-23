@@ -166,8 +166,11 @@
     tags: [me]
     summary: Change the password of the token account
     description: >-
-      A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`
-      and revokes the other sessions. The new password must differ from the default password (employee BR23).
+      A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`.
+      It ends every other session of the account and every old refresh token, and keeps the device that changed the
+      password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh
+      token of the caller answers 401 afterwards, so the BFF must store the new tokens.
+      The new password must differ from the default password (employee BR23).
       This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers
       while the flag is true.
     x-permission: "-"
@@ -180,7 +183,174 @@
             $ref: "../components/me.yaml#/RequestMePassword"
     responses:
       "200":
-        description: The password changed.
+        description: The password changed. The new session of this device.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/auth.yaml#/AuthSession"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/reauth:
+  post:
+    operationId: meReauth
+    tags: [me]
+    summary: Enter the password again (step-up)
+    description: >-
+      Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard
+      `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 and the BFF keeps the session. A rate limiter
+      (`auth-reauth`, 5 per 300 s per session) answers 429.
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/me.yaml#/RequestMeReauth"
+    responses:
+      "200":
+        description: The step-up window is open.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponseMeReauth"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/sessions:
+  get:
+    operationId: meListSessions
+    tags: [me]
+    summary: List the live sessions of the token account
+    description: >-
+      The devices that are signed in: a session is live when it has not ended, its absolute end is in the future, and its
+      family has a live refresh token. Sorted by `last_seen_at`, newest first. No paging. The API shortens the last block
+      of an IPv4 address in `ip` and `last_ip`. An act-as token answers 403 `ACT_AS_BLOCKED`.
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    responses:
+      "200":
+        description: The live sessions and the end of the step-up window.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponseMeSessionList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+  delete:
+    operationId: meEndOtherSessions
+    tags: [me]
+    summary: End every other live session of the token account
+    description: >-
+      Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). The current session
+      stays. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+    x-permission: "-"
+    x-guards: [forbid-act-as, step-up]
+    responses:
+      "200":
+        description: The number of sessions that ended.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponseMeSessionsEnded"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/sessions/{id}:
+  delete:
+    operationId: meEndSession
+    tags: [me]
+    summary: End one other session of the token account
+    description: >-
+      Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). A session that does
+      not exist, has ended, belongs to another account, or is the current session answers 404. The current session ends
+      through `POST /api/auth/logout`. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+    x-permission: "-"
+    x-guards: [forbid-act-as, step-up]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The session ended.
         content:
           application/json:
             schema:
@@ -197,6 +367,59 @@
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/username:
+  put:
+    operationId: meSetUsername
+    tags: [me]
+    summary: Set the username of the token account
+    description: >-
+      Own account only (BR59). 409 `USERNAME_TAKEN` when the username is taken, a retired username included. 409
+      `USERNAME_CHANGE_TOO_SOON` when the change interval of the Settings parameter
+      `employee.username.self_change_interval_days` has not passed; `details` holds `next_allowed_at`. 422 for a wrong
+      format or the shape of a generated employee number. During act-as it answers 403 `ACT_AS_BLOCKED`. One activity
+      line. The reply is the profile with the new `username`.
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/me.yaml#/RequestMeUsername"
+    responses:
+      "200":
+        description: The profile with the new username.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponseMeProfile"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
       "415":
@@ -303,9 +526,11 @@
     operationId: meActAsStartSession
     tags: [me]
     summary: Start an act-as session
-    description: Needs the act-as capability. An unknown target answers 404.
+    description: >-
+      Needs the act-as capability and a password entry in the last 5 minutes (step-up, session persistence Q4):
+      without it the route answers 403 `REAUTH_REQUIRED` and has no side effect. An unknown target answers 404.
     x-permission: "-"
-    x-guards: [act-as-capability]
+    x-guards: [act-as-capability, step-up]
     requestBody:
       required: true
       content:
@@ -629,6 +854,38 @@
         $ref: "../components/responses.yaml#/InternalError"
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/schedule:
+  get:
+    operationId: meGetSchedule
+    tags: [me]
+    summary: Read the own planned work for 14 days ("Jadwal Saya")
+    description: >-
+      Always the employee of the token account; there is no employee id parameter (BR22, AB10). Only APPROVED or
+      LOCKED rosters count. `from` defaults to today and is at most 60 days away. An account without an employee
+      gets an empty `days` list and 200. The route has no `RequirePerm` (S01 exception of `modules/me`).
+    x-permission: "-"
+    parameters:
+      - { name: from, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleDate" } }
+    responses:
+      "200":
+        description: The planned work of 14 days.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseMeSchedule" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
 /api/app/me/notifications:
   get:

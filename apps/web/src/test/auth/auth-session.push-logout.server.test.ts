@@ -116,7 +116,8 @@ describe("signOut refreshes an expired own token once (AC60, AC61, AC76)", () =>
       `api:delete ${PUSH_PATH}`,
       ...LOGOUT_AND_CLEANUP,
     ]);
-    expect(calls[0]?.body).toEqual({ refreshToken: "REFRESH-TOKEN-SECRET" });
+    // The refresh body also carries the attemptId of the attempt (SP-BR6).
+    expect(calls[0]?.body).toEqual({ refreshToken: "REFRESH-TOKEN-SECRET", attemptId: expect.stringMatching(/^[0-9a-f]{32}$/) });
     expect(calls.find((c) => c.path === PUSH_PATH)?.accessToken).toBe("NEW-ACCESS-SECRET");
     expect(calls.find((c) => c.path === "/api/auth/logout")?.body).toEqual({ refreshToken: "NEW-REFRESH-SECRET" });
   });
@@ -133,9 +134,11 @@ describe("signOut refreshes an expired own token once (AC60, AC61, AC76)", () =>
 
     await signOut(deps, { pushEndpointHash: HASH });
 
+    // The refresh after the 401 takes the per-session lock like every refresh (SP-BR24): the lock is released after it.
     expect(ops).toEqual([
       `api:delete ${PUSH_PATH}`,
       `api:post ${REFRESH_PATH}`,
+      "redis.del:lock",
       `api:delete ${PUSH_PATH}`,
       ...LOGOUT_AND_CLEANUP,
     ]);

@@ -14,7 +14,14 @@ info:
     checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`.
     `x-guards` lists extra guards of the route: `origin` (refuses a
     request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller),
-    `forbid-act-as`, `act-as-capability`, `system-only`.
+    `forbid-act-as`, `act-as-capability`, `system-only`, `step-up` (needs a password entry in the last 5 minutes;
+    403 `REAUTH_REQUIRED` otherwise, no side effect).
+
+    BFF request headers (not operation parameters): `X-BFF-Secret` authenticates the BFF. `X-Client-IP` carries the IP
+    that the BFF saw. `X-Client-User-Agent` carries the user agent of the browser (at most 500 characters; session
+    persistence OI3). The API trusts the last two only on a request that passed the BFF credential. It uses
+    `X-Client-User-Agent` for the device label and the stored user agent of a session. Without it, the API
+    stores the user agent of its caller.
 servers:
   - url: /
     description: The API origin. Every path in this file starts with `/api`.
@@ -43,6 +50,8 @@ tags:
     description: Calendars, entries, location assignments, change requests, and the holiday source.
   - name: privacy-notice
     description: Privacy notice versions, their review steps, and the publication.
+  - name: schedule
+    description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
 security:
   - bearerAuth: []
 paths:
@@ -68,6 +77,14 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1photo"
   "/api/app/me/password":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1password"
+  "/api/app/me/username":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1username"
+  "/api/app/me/reauth":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1reauth"
+  "/api/app/me/sessions":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1sessions"
+  "/api/app/me/sessions/{id}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1sessions~1{id}"
   "/api/app/me/act-as":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as"
   "/api/app/me/act-as/targets":
@@ -120,6 +137,8 @@ paths:
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
   "/api/app/users/{id}/reset-password":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
+  "/api/app/users/{id}/username":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1username"
   "/api/app/users/{id}/hard":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1hard"
   "/api/app/users/{id}/act-as-grant":
@@ -140,6 +159,22 @@ paths:
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1order"
   "/api/app/rbac/positions/{id}":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1{id}"
+  "/api/app/rbac/divisions/import/template":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1template"
+  "/api/app/rbac/divisions/import/preview":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1preview"
+  "/api/app/rbac/divisions/import/execute":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1execute"
+  "/api/app/rbac/divisions/import/status/{import_id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1import~1status~1{import_id}"
+  "/api/app/rbac/positions/import/template":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1template"
+  "/api/app/rbac/positions/import/preview":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1preview"
+  "/api/app/rbac/positions/import/execute":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1execute"
+  "/api/app/rbac/positions/import/status/{import_id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1import~1status~1{import_id}"
   "/api/app/rbac/roles":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1roles"
   "/api/app/rbac/roles/{id}":
@@ -202,6 +237,14 @@ paths:
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items"
   "/api/app/settings/reference-lists/{kind}/items/{id}":
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items~1{id}"
+  "/api/app/settings/master-data/import/{list}/template":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1template"
+  "/api/app/settings/master-data/import/{list}/preview":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1preview"
+  "/api/app/settings/master-data/import/{list}/execute":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1execute"
+  "/api/app/settings/master-data/import/{list}/status/{import_id}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1master-data~1import~1{list}~1status~1{import_id}"
   "/api/app/settings/scope-targets":
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1scope-targets"
   "/api/app/settings/lookups/companies":
@@ -220,6 +263,32 @@ paths:
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status-history"
   "/api/app/employee/form-config":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1form-config"
+  "/api/app/employee/import/config":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1config"
+  "/api/app/employee/import/template":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1template"
+  "/api/app/employee/import/batches":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches"
+  "/api/app/employee/import/batches/{id}":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}"
+  "/api/app/employee/import/batches/{id}/rows":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1rows"
+  "/api/app/employee/import/batches/{id}/submit":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1submit"
+  "/api/app/employee/import/batches/{id}/approve":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1approve"
+  "/api/app/employee/import/batches/{id}/reject":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1reject"
+  "/api/app/employee/import/batches/{id}/cancel":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1cancel"
+  "/api/app/employee/import/batches/{id}/credentials":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1credentials"
+  "/api/app/employee/employees/{id}/sensitive":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1sensitive"
+  "/api/app/employee/employees/{id}/account/email":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1email"
+  "/api/app/employee/employees/{id}/account/reactivate":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1reactivate"
   "/api/app/organization/employees/{id}/assignments":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1assignments"
   "/api/app/organization/assignments/{id}/cancel":
@@ -236,10 +305,82 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types"
   "/api/app/organization/contract-types/{id}":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1{id}"
+  "/api/app/organization/contract-types/import/template":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1template"
+  "/api/app/organization/contract-types/import/preview":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1preview"
+  "/api/app/organization/contract-types/import/execute":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1execute"
+  "/api/app/organization/contract-types/import/status/{import_id}":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1import~1status~1{import_id}"
   "/api/app/organization/lookups/divisions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
+  "/api/app/me/schedule":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1schedule"
+  "/api/app/schedule/patterns":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns"
+  "/api/app/schedule/patterns/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}"
+  "/api/app/schedule/patterns/{id}/versions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}~1cancel"
+  "/api/app/schedule/assignments":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments"
+  "/api/app/schedule/assignments/{id}/end":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1end"
+  "/api/app/schedule/assignments/{id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
+  "/api/app/schedule/lookups/start-date":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
+  "/api/app/schedule/lookups/pattern-defaults":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1pattern-defaults"
+  "/api/app/schedule/lookups/employees":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
+  "/api/app/schedule/rosters":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters"
+  "/api/app/schedule/rosters/board":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1board"
+  "/api/app/schedule/cycles":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles"
+  "/api/app/schedule/cycles/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles~1{id}"
+  "/api/app/schedule/rosters/bulk-fill":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1bulk-fill"
+  "/api/app/schedule/rosters/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}"
+  "/api/app/schedule/rosters/{id}/entries":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1entries"
+  "/api/app/schedule/rosters/{id}/copy-previous":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1copy-previous"
+  "/api/app/schedule/rosters/{id}/candidates":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1candidates"
+  "/api/app/schedule/rosters/{id}/submit":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1submit"
+  "/api/app/schedule/rosters/{id}/return":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1return"
+  "/api/app/schedule/rosters/{id}/approve":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1approve"
+  "/api/app/schedule/rosters/{id}/lock":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1lock"
+  "/api/app/schedule/rosters/{id}/revisions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1revisions"
+  "/api/app/schedule/rosters/{id}/corrections":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1corrections"
+  "/api/app/schedule/assignments/import/template":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1template"
+  "/api/app/schedule/assignments/import/config":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1config"
+  "/api/app/schedule/assignments/import/preview":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1preview"
+  "/api/app/schedule/assignments/import/execute":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1execute"
+  "/api/app/schedule/assignments/import/status/{import_id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1import~1status~1{import_id}"
   "/api/app/announcement/announcements":
     $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements"
   "/api/app/announcement/announcements/{id}":
@@ -292,8 +433,26 @@ paths:
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1runs"
   "/api/app/calendar/source/days":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1days"
-  "/api/app/calendar/source/csv":
-    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1csv"
+  "/api/app/calendar/import/source/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1template"
+  "/api/app/calendar/import/source/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1config"
+  "/api/app/calendar/import/source/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1preview"
+  "/api/app/calendar/import/source/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1execute"
+  "/api/app/calendar/import/source/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1status~1{import_id}"
+  "/api/app/calendar/import/entries/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1template"
+  "/api/app/calendar/import/entries/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1config"
+  "/api/app/calendar/import/entries/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1preview"
+  "/api/app/calendar/import/entries/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1execute"
+  "/api/app/calendar/import/entries/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1status~1{import_id}"
   "/api/app/privacy-notice/versions":
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions"
   "/api/app/privacy-notice/versions/{id}":
@@ -322,6 +481,22 @@ components:
       $ref: "./components/import.yaml#/ImportRunResult"
     ImportRunStatus:
       $ref: "./components/import.yaml#/ImportRunStatus"
+    # Calendar import schemas that no response names directly: the typed `result` of a status and the issue codes.
+    EntryImportResult:
+      $ref: "./components/calendar.yaml#/EntryImportResult"
+    SourceImportResult:
+      $ref: "./components/calendar.yaml#/SourceImportResult"
+    EntryImportIssueCode:
+      $ref: "./components/calendar.yaml#/EntryImportIssueCode"
+    SourceImportIssueCode:
+      $ref: "./components/calendar.yaml#/SourceImportIssueCode"
+    # Schedule assignment import schemas that no response names directly: the header list, the issue codes, the typed `result`.
+    ScheduleAssignmentImportHeader:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportHeader"
+    ScheduleAssignmentImportIssueCode:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportIssueCode"
+    ScheduleAssignmentImportResult:
+      $ref: "./components/schedule.yaml#/ScheduleAssignmentImportResult"
   securitySchemes:
     bearerAuth:
       type: http

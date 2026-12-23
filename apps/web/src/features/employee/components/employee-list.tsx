@@ -1,11 +1,13 @@
 import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -22,6 +24,35 @@ const AddEmployeeLink = () => (
         </Button>
     </Can>
 );
+
+/** The menu "Lainnya" (employee/ui.md): the entry to the import. Each item shows only for the holder of its key; no item hides the menu. */
+function MoreMenu() {
+    const { has, hasAny } = usePermissions();
+    const canImport = has(PERMISSIONS.employee.import);
+    const canSeeBatches = hasAny([PERMISSIONS.employee.import, PERMISSIONS.employee.importApprove]);
+    if (!canImport && !canSeeBatches) return null;
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button variant="outline" aria-label="Lainnya">
+                    <Ellipsis aria-hidden className="size-4" /> Lainnya
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" aria-label="Aksi Lainnya" className="grid w-52 gap-1 p-2">
+                {canImport && (
+                    <Button asChild variant="ghost" size="sm" className="justify-start">
+                        <Link to="/employee/import">Impor Karyawan</Link>
+                    </Button>
+                )}
+                {canSeeBatches && (
+                    <Button asChild variant="ghost" size="sm" className="justify-start">
+                        <Link to="/employee/import/batches">Riwayat Impor</Link>
+                    </Button>
+                )}
+            </PopoverContent>
+        </Popover>
+    );
+}
 
 /**
  * `/employee`: list report, paged, 25 rows (employee/ui.md; DS-F02). Title with the primary action, the filter row,
@@ -53,7 +84,10 @@ export function EmployeeList() {
         <div className="flex w-full flex-col gap-6">
             <div className="flex items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Daftar Karyawan</h1>
-                <AddEmployeeLink />
+                <div className="flex items-center gap-2">
+                    <MoreMenu />
+                    <AddEmployeeLink />
+                </div>
             </div>
 
             <Card className="rounded-md border-border shadow-none">

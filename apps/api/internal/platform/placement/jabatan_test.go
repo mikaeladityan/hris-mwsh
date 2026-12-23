@@ -70,8 +70,9 @@ func (e *env) primaryTo(employeeID, division, position, start string) placement.
 	return in
 }
 
-// O-AC16 (BR12): an effective primary change to the pair of Jabatan J2 gives the account J2 in the same request, and revokes its sessions.
-func TestO_AC16_AnEffectivePrimaryChangeSetsTheJabatanAndRevokesSessions(t *testing.T) {
+// O-AC16 (BR12): an effective primary change to the pair of Jabatan J2 gives the account J2 in the same request. The sessions
+// stay (SP-BR12): the stamp ends the access tokens only, so the next request refreshes and carries J2.
+func TestO_AC16_AnEffectivePrimaryChangeSetsTheJabatanAndKeepsSessions(t *testing.T) {
 	e := newEnv(t)
 	e.seedJabatan()
 	emp := e.employee(e.companyA)
@@ -86,8 +87,11 @@ func TestO_AC16_AnEffectivePrimaryChangeSetsTheJabatanAndRevokesSessions(t *test
 	if got := e.roleOf(account); got != "role2" {
 		t.Fatalf("role = %s, want role2", got)
 	}
-	if n := e.revokedTokens(account); n != 1 {
-		t.Fatalf("revoked tokens = %d, want 1", n)
+	if n := e.revokedTokens(account); n != 0 {
+		t.Fatalf("revoked tokens = %d, want 0 (a Role change keeps the session)", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND sessions_revoked_at IS NOT NULL`, account); n != 1 {
+		t.Fatal("the revocation time is not stamped")
 	}
 }
 

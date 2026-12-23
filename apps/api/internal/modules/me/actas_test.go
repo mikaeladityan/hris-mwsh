@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -90,7 +91,32 @@ func actAsFixture(e *env) {
 
 func (e *env) tokenOf(key string) string { return e.token(aid(key)) }
 
+// recentAuthTokenOf is the token of a device session whose password was entered just now (step-up, SP-BR13): starting
+// act-as needs it. The session rows are written once for each account (the call may repeat).
+func (e *env) recentAuthTokenOf(key string, issued ...time.Time) string {
+	e.t.Helper()
+	family := "fam-" + key
+	mustExec(e.t, e.pool, `INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at)
+		VALUES ('rt-' || $2::text, 'rt-' || $2::text, $2, $1, (now() AT TIME ZONE 'UTC') + interval '1 day') ON CONFLICT DO NOTHING`, aid(key), family)
+	mustExec(e.t, e.pool, `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label, reauth_at)
+		VALUES ('s-' || $2::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji', now())
+		ON CONFLICT (family_id) DO UPDATE SET reauth_at = now()`, aid(key), family)
+	opt := platformauth.IssueOptions{}
+	if len(issued) > 0 {
+		opt.IssuedAt = issued[0]
+	}
+	tok, err := e.tokens.EncryptAccess(platformauth.AccessClaims{Sub: aid(key), Role: "staffrole", Email: aemail(key), Fid: family}, opt)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return tok
+}
+
 func (e *env) callAs(key, method, path string, body any) *httptest.ResponseRecorder {
+	// The start route needs a step-up; the other routes take the plain token of the account.
+	if method == http.MethodPost && path == "/session" {
+		return e.as(e.recentAuthTokenOf(key), method, actAsPath+path, body)
+	}
 	return e.as(e.tokenOf(key), method, actAsPath+path, body)
 }
 
@@ -238,7 +264,7 @@ func TestStartTokenCarriesTheIssueTimeOfTheAuthenticatingToken(t *testing.T) {
 	e := newEnv(t)
 	actAsFixture(e)
 	issued := time.Now().Add(-2 * time.Minute).Truncate(time.Millisecond)
-	authenticating := e.token(aid("budi"), issued)
+	authenticating := e.recentAuthTokenOf("budi", issued)
 
 	token := actAsTokenOf(t, e.as(authenticating, http.MethodPost, actAsPath+"/session", map[string]any{"target_account_id": aid("sari")}))
 

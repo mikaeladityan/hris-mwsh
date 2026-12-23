@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ContractSchema } from "../lib/contract.ts";
+import { UsernameSchema } from "../lib/username.js";
 
 // Form of the own-profile screen.
 export const RequestMeProfileSchema = z.object({
@@ -19,6 +20,13 @@ export const toRequestMeProfile = (values: z.output<typeof RequestMeProfileSchem
     whatsapp: values.whatsapp,
   }) satisfies ContractSchema<"RequestMeProfile">;
 
+// Form of the own username (BR58, BR59).
+export const RequestMeUsernameSchema = z.object({ username: UsernameSchema }).strict();
+export type RequestMeUsernameFormValues = z.input<typeof RequestMeUsernameSchema>;
+
+export const toRequestMeUsername = (values: z.output<typeof RequestMeUsernameSchema>) =>
+  ({ username: values.username }) satisfies ContractSchema<"RequestMeUsername">;
+
 // Form of the change-password dialog.
 export const RequestMePasswordSchema = z.object({
   current_password: z.string({ message: 'Password saat ini wajib diisi' }).min(1, 'Password saat ini tidak boleh kosong').max(128, 'Password maksimal 128 karakter'),
@@ -32,3 +40,13 @@ export const toRequestMePassword = (values: z.output<typeof RequestMePasswordSch
     current_password: values.current_password,
     new_password: values.new_password,
   }) satisfies ContractSchema<"RequestMePassword">;
+
+// Form of the step-up password field (sessions card and act-as start). The password is sent as typed.
+export const RequestMeReauthSchema = z.object({
+  password: z.string({ message: 'Password wajib diisi' }).min(1, 'Password tidak boleh kosong').max(128, 'Password maksimal 128 karakter'),
+});
+export type RequestMeReauthFormValues = z.input<typeof RequestMeReauthSchema>;
+
+/** Form value → the generated request. A contract change that the form cannot build fails type check here. */
+export const toRequestMeReauth = (values: z.output<typeof RequestMeReauthSchema>) =>
+  ({ password: values.password }) satisfies ContractSchema<"RequestMeReauth">;

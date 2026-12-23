@@ -33,6 +33,8 @@ vi.mock("@/features/me/notification/components/push-device-control", () => ({
     PushDeviceControl: () => null,
     PushShellSync: () => null,
 }));
+// The roster badge sync needs a QueryClient; it has its own test (src/test/schedule/roster-badge.test.tsx).
+vi.mock("@/features/schedule/components/roster-badge-sync", () => ({ RosterBadgeSync: () => null }));
 vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div> }));
 // The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
 vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -27,7 +28,7 @@ func revokedAt(e *env, id string) *time.Time {
 	return scanOne[*time.Time](e.t, e.pool, `SELECT sessions_revoked_at FROM accounts WHERE id = $1`, id)
 }
 
-func TestChangePasswordUpdatesTheHashAndRevokesTheRefreshTokens(t *testing.T) {
+func TestChangePasswordUpdatesTheHashAndRevokesTheOldRefreshTokens(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")
 	e.setPassword("a1")
@@ -36,16 +37,99 @@ func TestChangePasswordUpdatesTheHashAndRevokesTheRefreshTokens(t *testing.T) {
 	rec := e.as(e.token("a1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"})
 
 	wantStatus(t, rec, 200)
-	if got := objectOf(t, rec); got["ok"] != true {
-		t.Fatalf("data = %v, want ok true", got)
+	// SP-BR10: the answer is the new session of this device (AuthSession), not `{ok: true}`.
+	got := objectOf(t, rec)
+	for _, key := range []string{"accessToken", "refreshToken", "accessTokenExpiresIn", "refreshTokenExpiresIn", "sessionExpiresIn", "user"} {
+		if _, has := got[key]; !has {
+			t.Fatalf("data = %v, want AuthSession key %q", got, key)
+		}
 	}
 	if ok, err := platformauth.VerifyPassword(hashOf(e, "a1"), "NewPassword2@"); err != nil || !ok {
 		t.Fatalf("the new password does not verify: %v", err)
 	}
-	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'a1' AND revoked_at IS NULL`); n != 0 {
-		t.Fatalf("%d refresh tokens of the account are still live", n)
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'a1' AND revoked_at IS NULL AND family_id IN ('fam1', 'fam2')`); n != 0 {
+		t.Fatalf("%d old refresh tokens of the account are still live", n)
 	}
 	e.wantActivity("a1@example.test", "UPDATE", "Changed account password")
+}
+
+// seedSession makes one live device session of the account: a live refresh row and its auth_sessions row.
+func (e *env) seedSession(account, family string) {
+	e.t.Helper()
+	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+family, account, family, time.Hour, false)
+	mustExec(e.t, e.pool, `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label)
+		VALUES (gen_random_uuid()::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji')`, account, family)
+}
+
+// SP-AC10, SP-BR10, review dq2-F1: with sessions A, B, and C, the change on A ends all three with PASSWORD_CHANGED,
+// revokes every old refresh row, and opens one new session for A. The account then has exactly one live session. The
+// old path `RevokeAccountRefreshTokens` alone would leave the caller with no session at all.
+func TestChangePasswordKeepsCurrentDevice(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	e.setPassword("a1")
+	e.account("b1")
+	for _, family := range []string{"famA", "famB", "famC"} {
+		e.seedSession("a1", family)
+	}
+	e.seedSession("b1", "famOther")
+	old := e.token("a1")
+
+	rec := e.do(http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"},
+		withBearer(old), withHeader("X-Client-User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"))
+
+	wantStatus(t, rec, 200)
+	data := objectOf(t, rec)
+	fresh, err := e.tokens.DecryptRefresh(data["refreshToken"].(string))
+	if err != nil {
+		t.Fatalf("the new refresh token: %v", err)
+	}
+	// Exactly one live session for A: the new one, with a new family.
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE account_id = 'a1' AND ended_at IS NULL`); n != 1 {
+		t.Fatalf("live sessions of the account = %d, want exactly 1", n)
+	}
+	if live := scanOne[string](t, e.pool, `SELECT family_id FROM auth_sessions WHERE account_id = 'a1' AND ended_at IS NULL`); live != fresh.FID {
+		t.Fatalf("the live session is family %s, want the new family %s", live, fresh.FID)
+	}
+	for _, family := range []string{"famA", "famB", "famC"} {
+		reason := scanOne[*string](t, e.pool, `SELECT end_reason FROM auth_sessions WHERE family_id = $1`, family)
+		if reason == nil || *reason != "PASSWORD_CHANGED" {
+			t.Fatalf("session %s end_reason = %v, want PASSWORD_CHANGED", family, reason)
+		}
+		if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE family_id = $1 AND revoked_at IS NULL`, family); n != 0 {
+			t.Fatalf("the old refresh token of %s still answers (%d live rows)", family, n)
+		}
+	}
+	// One live refresh row of the account: the new device. SP-AC10: the caller's old refresh token is dead.
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'a1' AND revoked_at IS NULL`); n != 1 {
+		t.Fatalf("live refresh rows = %d, want 1", n)
+	}
+	// The new session counts as a reauthentication: its absolute end starts now, and the label follows the user agent.
+	var started, absolute time.Time
+	var label string
+	if err := e.pool.QueryRow(t.Context(), `SELECT started_at, absolute_expires_at, device_label FROM auth_sessions WHERE family_id = $1`, fresh.FID).
+		Scan(&started, &absolute, &label); err != nil {
+		t.Fatal(err)
+	}
+	if d := absolute.Sub(started); d != 90*24*time.Hour {
+		t.Fatalf("absolute end is %v after the start, want 90 days", d)
+	}
+	if time.Since(started) > time.Minute || label != "Safari di iPhone" {
+		t.Fatalf("started %v ago, label %q", time.Since(started), label)
+	}
+	if data["sessionExpiresIn"].(float64) < 90*24*3600-60 || data["refreshTokenExpiresIn"] != float64(7*24*3600) {
+		t.Fatalf("sessionExpiresIn = %v, refreshTokenExpiresIn = %v", data["sessionExpiresIn"], data["refreshTokenExpiresIn"])
+	}
+	// The access token of the old device ends; the new one works at once.
+	wantError(t, e.as(old, http.MethodGet, "/api/app/me", nil), 401, "UnauthorizedError", "")
+	wantStatus(t, e.as(data["accessToken"].(string), http.MethodGet, "/api/app/me", nil), 200)
+	// Another account is untouched.
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE account_id = 'b1' AND ended_at IS NULL`); n != 1 {
+		t.Fatalf("the session of another account changed: %d live", n)
+	}
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'b1' AND revoked_at IS NULL`); n != 1 {
+		t.Fatalf("the refresh row of another account changed: %d live", n)
+	}
 }
 
 func TestChangePasswordLeavesOtherAccountsTokensAlone(t *testing.T) {
@@ -213,8 +297,8 @@ func TestE_AC37_FirstLoginChangeClearsTheFlag(t *testing.T) {
 	if flagOf(e, "f1") {
 		t.Fatal("the flag stays true")
 	}
-	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'f1' AND revoked_at IS NULL`); n != 0 {
-		t.Fatalf("%d refresh tokens stay live", n)
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'f1' AND revoked_at IS NULL AND family_id = 'fam-f1'`); n != 0 {
+		t.Fatalf("%d old refresh tokens stay live", n)
 	}
 	e.wantActivity("f1@example.test", "UPDATE", "password changed at first login")
 	time.Sleep(10 * time.Millisecond)
@@ -300,6 +384,30 @@ func TestChangePasswordWaitsOnTheAccountSessionLock(t *testing.T) {
 	}
 	if flagOf(e, "f1") {
 		t.Fatal("the flag stays true")
+	}
+}
+
+// AC77 password part (BR37): the first-login change ends the password period together with the flag, so the
+// deadline job does not lock the account later. A refused change keeps the period.
+func TestAC77_PasswordChangeEndsThePasswordPeriod(t *testing.T) {
+	e := flaggedEnv(t)
+	mustExec(t, e.pool, `UPDATE accounts SET default_password_since = now() - interval '5 days' WHERE id = 'f1'`)
+	periodSet := func() bool {
+		return scanOne[bool](t, e.pool, `SELECT default_password_since IS NOT NULL FROM accounts WHERE id = 'f1'`)
+	}
+
+	wantStatus(t, e.as(e.token("f1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": defaultPassword}), 422)
+	if !periodSet() || !flagOf(e, "f1") {
+		t.Fatal("a refused change ended the period or cleared the flag")
+	}
+
+	wantStatus(t, e.as(e.token("f1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}), 200)
+	if periodSet() || flagOf(e, "f1") {
+		t.Fatalf("after the change: period set = %v, flag = %v; want neither", periodSet(), flagOf(e, "f1"))
+	}
+	locked, err := accountadmin.LockForDeadline(t.Context(), e.pool, "f1", time.Now().AddDate(0, 0, 1))
+	if err != nil || locked {
+		t.Fatalf("LockForDeadline after the change = %v, %v; want false", locked, err)
 	}
 }
 

@@ -41,7 +41,8 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { useActAsTargets } from "@/features/me/act-as/use.act-as";
 import { useActAsSession } from "@/features/me/act-as/use.act-as-session";
 
-const OWN_USER: AuthUser = {
+// The `/me` account of the contract keeps a plain string email; only the sign-in user may hold null (BR43).
+const OWN_USER: AuthUser & { email: string } = {
     id: "own", email: "budi@example.test", status: "ACTIVE", role: "manager", permissions: [],
     profile: { first_name: "Budi", last_name: null, photo: null },
 };

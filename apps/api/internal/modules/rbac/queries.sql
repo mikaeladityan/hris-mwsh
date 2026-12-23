@@ -68,6 +68,15 @@ INSERT INTO divisions (id, name, slug, parent_id, created_at, updated_at)
 VALUES (gen_random_uuid()::text, @name, @slug, sqlc.narg(parent_id), now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id, name, slug, parent_id, created_at, updated_at, deleted_at;
 
+-- name: ImportAllDivisions :many
+-- Every division, also a hidden one, for the review and for a chunk of the import job: one read for the whole tree
+-- (D09). A hidden sibling counts for the name check (BR10), so the flag is part of the row.
+SELECT id, name, slug, parent_id, (deleted_at IS NOT NULL)::boolean AS hidden FROM divisions;
+
+-- name: ImportAllPositions :many
+-- Every position, also a system one: the name is unique without regard to case across all of them (BR10).
+SELECT id, name, slug FROM positions;
+
 -- name: ListVisibleDivisionBasics :one
 SELECT id, name, slug, parent_id FROM divisions WHERE id = $1 AND deleted_at IS NULL;
 
@@ -364,11 +373,6 @@ WHERE a.id = $1;
 UPDATE accounts
 SET role_id = @role_id, updated_at = now() AT TIME ZONE 'UTC'
 WHERE id = @id;
-
--- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = now() AT TIME ZONE 'UTC'
-WHERE account_id = $1 AND revoked_at IS NULL;
 
 -- name: StampAccountRevocation :execrows
 -- BR3: the revocation time comes from the Postgres clock, in the transaction that holds the account lock.

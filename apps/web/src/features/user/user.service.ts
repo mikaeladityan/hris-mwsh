@@ -5,6 +5,7 @@ import type {
     RequestUserProfileDTO,
     RequestUserRoleDTO,
     RequestUserStatusDTO,
+    RequestUserUsernameDTO,
     ResponseRoleOptionDTO,
     ResponseUserDTO,
     ResponseUserListDTO,
@@ -19,6 +20,7 @@ import {
     userListFn,
     userResetPasswordFn,
     userRoleOptionsFn,
+    userSetUsernameFn,
     userUpdateProfileFn,
 } from "./user.functions";
 
@@ -43,7 +45,11 @@ export const changeStatus = async (id: string, body: RequestUserStatusDTO): Prom
 export const resetPassword = async (id: string, password: string): Promise<{ success: true }> =>
     unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } }));
 
-export const hardDelete = async (id: string): Promise<{ message: string }> =>
+/** HR sets the username of a user without the change interval (BR59). */
+export const setUsername = async (id: string, body: RequestUserUsernameDTO): Promise<{ success: true }> =>
+    unwrapBff(await userSetUsernameFn({ data: { params: { id }, body } }));
+
+export const hardDelete =async (id: string): Promise<{ message: string }> =>
     unwrapBff(await userHardDeleteFn({ data: { params: { id } } }));
 
 /** Role choices for the user screens (`GET /users/role-options`). */

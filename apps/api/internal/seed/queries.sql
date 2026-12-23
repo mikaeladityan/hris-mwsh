@@ -65,6 +65,13 @@ ON CONFLICT (email) DO UPDATE
 SET password = EXCLUDED.password, status = 'ACTIVE', role_id = EXCLUDED.role_id, updated_at = now() AT TIME ZONE 'UTC'
 RETURNING id;
 
+-- name: InsertSeedEmailIdentifier :exec
+-- The login reads login_identifiers (employee BR43): the seeded email is an identifier of the account. A rerun
+-- keeps the row.
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES (sqlc.arg(identifier)::text, 'EMAIL', sqlc.arg(account_id)::text)
+ON CONFLICT (identifier) DO NOTHING;
+
 -- name: InsertSeedProfile :exec
 -- One profile per account. An existing profile stays as it is.
 INSERT INTO users (id, account_id, first_name, updated_at)

@@ -10,53 +10,99 @@
 
 import { Route as rootRouteImport } from './app/__root'
 import { Route as applicationRouteRouteImport } from './app/(application)/route'
+import { Route as employeeRouteRouteImport } from './app/(employee)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
+import { Route as applicationAccountIndexRouteImport } from './app/(application)/account/index'
+import { Route as applicationAccountAddressRouteImport } from './app/(application)/account/address'
+import { Route as applicationAccountChangePasswordRouteImport } from './app/(application)/account/change-password'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationAnnouncementIndexRouteImport } from './app/(application)/announcement/index'
 import { Route as applicationAnnouncementNewRouteImport } from './app/(application)/announcement/new'
 import { Route as applicationCalendarIndexRouteImport } from './app/(application)/calendar/index'
 import { Route as applicationCalendarIdRouteImport } from './app/(application)/calendar/$id'
-import { Route as applicationCalendarSourceRouteImport } from './app/(application)/calendar/source'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
 import { Route as applicationMasterDataContractTypesRouteImport } from './app/(application)/master-data/contract-types'
-import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationPrivacyNoticeIndexRouteImport } from './app/(application)/privacy-notice/index'
 import { Route as applicationPrivacyNoticeIdRouteImport } from './app/(application)/privacy-notice/$id'
 import { Route as applicationPrivacyNoticeNewRouteImport } from './app/(application)/privacy-notice/new'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
-import { Route as ApiCalendarSourceCsvRouteImport } from './app/api/calendar/source-csv'
+import { Route as employeeMeIndexRouteImport } from './app/(employee)/me/index'
+import { Route as employeeMeAddressRouteImport } from './app/(employee)/me/address'
+import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/me/change-password'
+import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
+import { Route as employeeMePrivacyNoticeRouteImport } from './app/(employee)/me/privacy-notice'
+import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
+import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
+import { Route as ApiFilesCalendarSourceImportRouteImport } from './app/api/files/calendar-source-import'
+import { Route as ApiFilesCalendarSourceTemplateRouteImport } from './app/api/files/calendar-source-template'
+import { Route as ApiFilesEmployeeImportRouteImport } from './app/api/files/employee-import'
+import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api/files/employee-import-credentials'
+import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
+import { Route as ApiFilesOrganizationContractTypeImportRouteImport } from './app/api/files/organization-contract-type-import'
+import { Route as ApiFilesRbacImportRouteImport } from './app/api/files/rbac-import'
+import { Route as ApiFilesScheduleAssignmentImportRouteImport } from './app/api/files/schedule-assignment-import'
+import { Route as ApiFilesScheduleAssignmentImportTemplateRouteImport } from './app/api/files/schedule-assignment-import-template'
+import { Route as ApiFilesSettingsMasterDataImportRouteImport } from './app/api/files/settings-master-data-import'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
 import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
 import { Route as applicationCalendarChangesIdRouteImport } from './app/(application)/calendar/changes/$id'
+import { Route as applicationCalendarChangesImportRouteImport } from './app/(application)/calendar/changes/import'
 import { Route as applicationCalendarChangesNewRouteImport } from './app/(application)/calendar/changes/new'
+import { Route as applicationCalendarSourceIndexRouteImport } from './app/(application)/calendar/source/index'
+import { Route as applicationCalendarSourceImportRouteImport } from './app/(application)/calendar/source/import'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
-import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
-import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(application)/me/change-password/index'
+import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
+import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
+import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
+import { Route as applicationScheduleAssignmentsIndexRouteImport } from './app/(application)/schedule/assignments/index'
+import { Route as applicationScheduleAssignmentsImportRouteImport } from './app/(application)/schedule/assignments/import'
+import { Route as applicationScheduleCyclesIndexRouteImport } from './app/(application)/schedule/cycles/index'
+import { Route as applicationScheduleCyclesIdRouteImport } from './app/(application)/schedule/cycles/$id'
+import { Route as applicationScheduleCyclesNewRouteImport } from './app/(application)/schedule/cycles/new'
+import { Route as applicationSchedulePatternsIndexRouteImport } from './app/(application)/schedule/patterns/index'
+import { Route as applicationSchedulePatternsNewRouteImport } from './app/(application)/schedule/patterns/new'
+import { Route as applicationScheduleRostersIndexRouteImport } from './app/(application)/schedule/rosters/index'
+import { Route as applicationScheduleRostersIdRouteImport } from './app/(application)/schedule/rosters/$id'
+import { Route as applicationScheduleRostersEntryRouteImport } from './app/(application)/schedule/rosters/entry'
+import { Route as applicationScheduleRostersWeekRouteImport } from './app/(application)/schedule/rosters/week'
+import { Route as applicationSettingsImportTargetRouteImport } from './app/(application)/settings/import/$target'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
+import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
+import { Route as employeeMeAnnouncementsIdRouteImport } from './app/(employee)/me/announcements/$id'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
+import { Route as applicationEmployeeImportBatchesIndexRouteImport } from './app/(application)/employee/import/batches/index'
+import { Route as applicationEmployeeImportBatchesIdRouteImport } from './app/(application)/employee/import/batches/$id'
+import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
 import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
 import { Route as applicationSystemSettingsWorkflowsKeyIndexRouteImport } from './app/(application)/system-settings/workflows/$key/index'
+import { Route as applicationSchedulePatternsIdVersionsNewRouteImport } from './app/(application)/schedule/patterns/$id/versions/new'
 import { Route as applicationSystemSettingsParametersKeyVersionsNewRouteImport } from './app/(application)/system-settings/parameters/$key/versions/new'
 import { Route as applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport } from './app/(application)/system-settings/workflows/$key/versions/new'
+import { Route as applicationSchedulePatternsIdVersionsVersionIdEditRouteImport } from './app/(application)/schedule/patterns/$id/versions/$versionId/edit'
 import { Route as applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport } from './app/(application)/system-settings/parameters/$key/versions/$versionId/edit'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const employeeRouteRoute = employeeRouteRouteImport.update({
+  id: '/(employee)',
   getParentRoute: () => rootRouteImport,
 } as any)
 const applicationIndexRoute = applicationIndexRouteImport.update({
@@ -75,6 +121,23 @@ const authLoginRoute = authLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const applicationAccountIndexRoute = applicationAccountIndexRouteImport.update({
+  id: '/account/',
+  path: '/account/',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationAccountAddressRoute =
+  applicationAccountAddressRouteImport.update({
+    id: '/account/address',
+    path: '/account/address',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAccountChangePasswordRoute =
+  applicationAccountChangePasswordRouteImport.update({
+    id: '/account/change-password',
+    path: '/account/change-password',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationActivityLogIndexRoute =
   applicationActivityLogIndexRouteImport.update({
     id: '/activity-log/',
@@ -104,12 +167,6 @@ const applicationCalendarIdRoute = applicationCalendarIdRouteImport.update({
   path: '/calendar/$id',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const applicationCalendarSourceRoute =
-  applicationCalendarSourceRouteImport.update({
-    id: '/calendar/source',
-    path: '/calendar/source',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationEmployeeIndexRoute =
   applicationEmployeeIndexRouteImport.update({
     id: '/employee/',
@@ -133,11 +190,6 @@ const applicationMasterDataContractTypesRoute =
     path: '/master-data/contract-types',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
-  id: '/me/',
-  path: '/me/',
-  getParentRoute: () => applicationRouteRoute,
-} as any)
 const applicationPrivacyNoticeIndexRoute =
   applicationPrivacyNoticeIndexRouteImport.update({
     id: '/privacy-notice/',
@@ -173,16 +225,111 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const ApiCalendarSourceCsvRoute = ApiCalendarSourceCsvRouteImport.update({
-  id: '/api/calendar/source-csv',
-  path: '/api/calendar/source-csv',
-  getParentRoute: () => rootRouteImport,
+const employeeMeIndexRoute = employeeMeIndexRouteImport.update({
+  id: '/me/',
+  path: '/me/',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMeAddressRoute = employeeMeAddressRouteImport.update({
+  id: '/me/address',
+  path: '/me/address',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMeChangePasswordRoute =
+  employeeMeChangePasswordRouteImport.update({
+    id: '/me/change-password',
+    path: '/me/change-password',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const employeeMeNotificationsRoute = employeeMeNotificationsRouteImport.update({
+  id: '/me/notifications',
+  path: '/me/notifications',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMePrivacyNoticeRoute = employeeMePrivacyNoticeRouteImport.update({
+  id: '/me/privacy-notice',
+  path: '/me/privacy-notice',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
+  id: '/me/schedule',
+  path: '/me/schedule',
+  getParentRoute: () => employeeRouteRoute,
 } as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
   path: '/api/files/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesCalendarImportRoute = ApiFilesCalendarImportRouteImport.update({
+  id: '/api/files/calendar-import',
+  path: '/api/files/calendar-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesCalendarImportTemplateRoute =
+  ApiFilesCalendarImportTemplateRouteImport.update({
+    id: '/api/files/calendar-import-template',
+    path: '/api/files/calendar-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesCalendarSourceImportRoute =
+  ApiFilesCalendarSourceImportRouteImport.update({
+    id: '/api/files/calendar-source-import',
+    path: '/api/files/calendar-source-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesCalendarSourceTemplateRoute =
+  ApiFilesCalendarSourceTemplateRouteImport.update({
+    id: '/api/files/calendar-source-template',
+    path: '/api/files/calendar-source-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesEmployeeImportRoute = ApiFilesEmployeeImportRouteImport.update({
+  id: '/api/files/employee-import',
+  path: '/api/files/employee-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesEmployeeImportCredentialsRoute =
+  ApiFilesEmployeeImportCredentialsRouteImport.update({
+    id: '/api/files/employee-import-credentials',
+    path: '/api/files/employee-import-credentials',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesEmployeeImportTemplateRoute =
+  ApiFilesEmployeeImportTemplateRouteImport.update({
+    id: '/api/files/employee-import-template',
+    path: '/api/files/employee-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesOrganizationContractTypeImportRoute =
+  ApiFilesOrganizationContractTypeImportRouteImport.update({
+    id: '/api/files/organization-contract-type-import',
+    path: '/api/files/organization-contract-type-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesRbacImportRoute = ApiFilesRbacImportRouteImport.update({
+  id: '/api/files/rbac-import',
+  path: '/api/files/rbac-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesScheduleAssignmentImportRoute =
+  ApiFilesScheduleAssignmentImportRouteImport.update({
+    id: '/api/files/schedule-assignment-import',
+    path: '/api/files/schedule-assignment-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesScheduleAssignmentImportTemplateRoute =
+  ApiFilesScheduleAssignmentImportTemplateRouteImport.update({
+    id: '/api/files/schedule-assignment-import-template',
+    path: '/api/files/schedule-assignment-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesSettingsMasterDataImportRoute =
+  ApiFilesSettingsMasterDataImportRouteImport.update({
+    id: '/api/files/settings-master-data-import',
+    path: '/api/files/settings-master-data-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   id: '/api/files/signature',
   path: '/api/files/signature',
@@ -212,10 +359,28 @@ const applicationCalendarChangesIdRoute =
     path: '/calendar/changes/$id',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationCalendarChangesImportRoute =
+  applicationCalendarChangesImportRouteImport.update({
+    id: '/calendar/changes/import',
+    path: '/calendar/changes/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationCalendarChangesNewRoute =
   applicationCalendarChangesNewRouteImport.update({
     id: '/calendar/changes/new',
     path: '/calendar/changes/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCalendarSourceIndexRoute =
+  applicationCalendarSourceIndexRouteImport.update({
+    id: '/calendar/source/',
+    path: '/calendar/source/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCalendarSourceImportRoute =
+  applicationCalendarSourceImportRouteImport.update({
+    id: '/calendar/source/import',
+    path: '/calendar/source/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationEmployeeIdIndexRoute =
@@ -224,22 +389,100 @@ const applicationEmployeeIdIndexRoute =
     path: '/employee/$id/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationMeAddressIndexRoute =
-  applicationMeAddressIndexRouteImport.update({
-    id: '/me/address/',
-    path: '/me/address/',
+const applicationEmployeeImportIndexRoute =
+  applicationEmployeeImportIndexRouteImport.update({
+    id: '/employee/import/',
+    path: '/employee/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationMeChangePasswordIndexRoute =
-  applicationMeChangePasswordIndexRouteImport.update({
-    id: '/me/change-password/',
-    path: '/me/change-password/',
+const applicationMasterDataImportListRoute =
+  applicationMasterDataImportListRouteImport.update({
+    id: '/master-data/import/$list',
+    path: '/master-data/import/$list',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataImportContractTypesRoute =
+  applicationMasterDataImportContractTypesRouteImport.update({
+    id: '/master-data/import/contract-types',
+    path: '/master-data/import/contract-types',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOrganizationContractsExpiringRoute =
   applicationOrganizationContractsExpiringRouteImport.update({
     id: '/organization/contracts/expiring',
     path: '/organization/contracts/expiring',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleAssignmentsIndexRoute =
+  applicationScheduleAssignmentsIndexRouteImport.update({
+    id: '/schedule/assignments/',
+    path: '/schedule/assignments/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleAssignmentsImportRoute =
+  applicationScheduleAssignmentsImportRouteImport.update({
+    id: '/schedule/assignments/import',
+    path: '/schedule/assignments/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleCyclesIndexRoute =
+  applicationScheduleCyclesIndexRouteImport.update({
+    id: '/schedule/cycles/',
+    path: '/schedule/cycles/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleCyclesIdRoute =
+  applicationScheduleCyclesIdRouteImport.update({
+    id: '/schedule/cycles/$id',
+    path: '/schedule/cycles/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleCyclesNewRoute =
+  applicationScheduleCyclesNewRouteImport.update({
+    id: '/schedule/cycles/new',
+    path: '/schedule/cycles/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSchedulePatternsIndexRoute =
+  applicationSchedulePatternsIndexRouteImport.update({
+    id: '/schedule/patterns/',
+    path: '/schedule/patterns/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSchedulePatternsNewRoute =
+  applicationSchedulePatternsNewRouteImport.update({
+    id: '/schedule/patterns/new',
+    path: '/schedule/patterns/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleRostersIndexRoute =
+  applicationScheduleRostersIndexRouteImport.update({
+    id: '/schedule/rosters/',
+    path: '/schedule/rosters/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleRostersIdRoute =
+  applicationScheduleRostersIdRouteImport.update({
+    id: '/schedule/rosters/$id',
+    path: '/schedule/rosters/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleRostersEntryRoute =
+  applicationScheduleRostersEntryRouteImport.update({
+    id: '/schedule/rosters/entry',
+    path: '/schedule/rosters/entry',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationScheduleRostersWeekRoute =
+  applicationScheduleRostersWeekRouteImport.update({
+    id: '/schedule/rosters/week',
+    path: '/schedule/rosters/week',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSettingsImportTargetRoute =
+  applicationSettingsImportTargetRouteImport.update({
+    id: '/settings/import/$target',
+    path: '/settings/import/$target',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSystemSettingsApprovalsIndexRoute =
@@ -272,10 +515,40 @@ const applicationSystemSettingsWorkflowsIndexRoute =
     path: '/workflows/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const employeeMeAnnouncementsIndexRoute =
+  employeeMeAnnouncementsIndexRouteImport.update({
+    id: '/me/announcements/',
+    path: '/me/announcements/',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const employeeMeAnnouncementsIdRoute =
+  employeeMeAnnouncementsIdRouteImport.update({
+    id: '/me/announcements/$id',
+    path: '/me/announcements/$id',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
 const applicationEmployeeIdAssignmentsNewRoute =
   applicationEmployeeIdAssignmentsNewRouteImport.update({
     id: '/employee/$id/assignments/new',
     path: '/employee/$id/assignments/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationEmployeeImportBatchesIndexRoute =
+  applicationEmployeeImportBatchesIndexRouteImport.update({
+    id: '/employee/import/batches/',
+    path: '/employee/import/batches/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationEmployeeImportBatchesIdRoute =
+  applicationEmployeeImportBatchesIdRouteImport.update({
+    id: '/employee/import/batches/$id',
+    path: '/employee/import/batches/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSchedulePatternsIdIndexRoute =
+  applicationSchedulePatternsIdIndexRouteImport.update({
+    id: '/schedule/patterns/$id/',
+    path: '/schedule/patterns/$id/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSystemSettingsParametersKeyIndexRoute =
@@ -296,6 +569,12 @@ const applicationSystemSettingsWorkflowsKeyIndexRoute =
     path: '/workflows/$key/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const applicationSchedulePatternsIdVersionsNewRoute =
+  applicationSchedulePatternsIdVersionsNewRouteImport.update({
+    id: '/schedule/patterns/$id/versions/new',
+    path: '/schedule/patterns/$id/versions/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSystemSettingsParametersKeyVersionsNewRoute =
   applicationSystemSettingsParametersKeyVersionsNewRouteImport.update({
     id: '/parameters/$key/versions/new',
@@ -307,6 +586,12 @@ const applicationSystemSettingsWorkflowsKeyVersionsNewRoute =
     id: '/workflows/$key/versions/new',
     path: '/workflows/$key/versions/new',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSchedulePatternsIdVersionsVersionIdEditRoute =
+  applicationSchedulePatternsIdVersionsVersionIdEditRouteImport.update({
+    id: '/schedule/patterns/$id/versions/$versionId/edit',
+    path: '/schedule/patterns/$id/versions/$versionId/edit',
+    getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
   applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport.update(
@@ -321,139 +606,263 @@ export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/account/address': typeof applicationAccountAddressRoute
+  '/account/change-password': typeof applicationAccountChangePasswordRoute
   '/announcement/new': typeof applicationAnnouncementNewRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
-  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
+  '/me/address': typeof employeeMeAddressRoute
+  '/me/change-password': typeof employeeMeChangePasswordRoute
+  '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/account/': typeof applicationAccountIndexRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/announcement/': typeof applicationAnnouncementIndexRoute
   '/calendar/': typeof applicationCalendarIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
-  '/me/': typeof applicationMeIndexRoute
   '/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
+  '/me/': typeof employeeMeIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
+  '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
+  '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
+  '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
+  '/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
+  '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
+  '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
+  '/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
-  '/me/address/': typeof applicationMeAddressIndexRoute
-  '/me/change-password/': typeof applicationMeChangePasswordIndexRoute
+  '/employee/import/': typeof applicationEmployeeImportIndexRoute
+  '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
+  '/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
+  '/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
+  '/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
+  '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/account/address': typeof applicationAccountAddressRoute
+  '/account/change-password': typeof applicationAccountChangePasswordRoute
   '/announcement/new': typeof applicationAnnouncementNewRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
-  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
+  '/me/address': typeof employeeMeAddressRoute
+  '/me/change-password': typeof employeeMeChangePasswordRoute
+  '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/account': typeof applicationAccountIndexRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/announcement': typeof applicationAnnouncementIndexRoute
   '/calendar': typeof applicationCalendarIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
-  '/me': typeof applicationMeIndexRoute
   '/privacy-notice': typeof applicationPrivacyNoticeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
+  '/me': typeof employeeMeIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
+  '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
+  '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
+  '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
+  '/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
+  '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
+  '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
+  '/calendar/source': typeof applicationCalendarSourceIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
-  '/me/address': typeof applicationMeAddressIndexRoute
-  '/me/change-password': typeof applicationMeChangePasswordIndexRoute
+  '/employee/import': typeof applicationEmployeeImportIndexRoute
+  '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
+  '/schedule/cycles': typeof applicationScheduleCyclesIndexRoute
+  '/schedule/patterns': typeof applicationSchedulePatternsIndexRoute
+  '/schedule/rosters': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/employee/import/batches': typeof applicationEmployeeImportBatchesIndexRoute
+  '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(application)': typeof applicationRouteRouteWithChildren
+  '/(employee)': typeof employeeRouteRouteWithChildren
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
+  '/(application)/account/address': typeof applicationAccountAddressRoute
+  '/(application)/account/change-password': typeof applicationAccountChangePasswordRoute
   '/(application)/announcement/new': typeof applicationAnnouncementNewRoute
   '/(application)/calendar/$id': typeof applicationCalendarIdRoute
-  '/(application)/calendar/source': typeof applicationCalendarSourceRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/(application)/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
-  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
+  '/(employee)/me/address': typeof employeeMeAddressRoute
+  '/(employee)/me/change-password': typeof employeeMeChangePasswordRoute
+  '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
+  '/(employee)/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/(employee)/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
+  '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
+  '/api/files/calendar-source-import': typeof ApiFilesCalendarSourceImportRoute
+  '/api/files/calendar-source-template': typeof ApiFilesCalendarSourceTemplateRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/schedule-assignment-import': typeof ApiFilesScheduleAssignmentImportRoute
+  '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/(application)/account/': typeof applicationAccountIndexRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/announcement/': typeof applicationAnnouncementIndexRoute
   '/(application)/calendar/': typeof applicationCalendarIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
-  '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
+  '/(employee)/me/': typeof employeeMeIndexRoute
   '/(application)/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/(application)/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
+  '/(application)/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
+  '/(application)/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
+  '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
+  '/(application)/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/(application)/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
+  '/(application)/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
+  '/(application)/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/(employee)/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
+  '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
-  '/(application)/me/address/': typeof applicationMeAddressIndexRoute
-  '/(application)/me/change-password/': typeof applicationMeChangePasswordIndexRoute
+  '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
+  '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
+  '/(application)/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
+  '/(application)/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
+  '/(application)/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/(application)/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/(application)/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
+  '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/(application)/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/(application)/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/(application)/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/(application)/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/(application)/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/(application)/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/(application)/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRouteTypes {
@@ -462,146 +871,282 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/login'
     | '/'
+    | '/account/address'
+    | '/account/change-password'
     | '/announcement/new'
     | '/calendar/$id'
-    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
+    | '/me/address'
+    | '/me/change-password'
+    | '/me/notifications'
+    | '/me/privacy-notice'
+    | '/me/schedule'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/account/'
     | '/activity-log/'
     | '/announcement/'
     | '/calendar/'
     | '/employee/'
-    | '/me/'
     | '/privacy-notice/'
     | '/settings/'
     | '/system-settings/'
     | '/user/'
+    | '/me/'
     | '/announcement/$id/edit'
     | '/calendar/changes/$id'
+    | '/calendar/changes/import'
     | '/calendar/changes/new'
+    | '/calendar/source/import'
+    | '/master-data/import/$list'
+    | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
+    | '/schedule/cycles/$id'
+    | '/schedule/cycles/new'
+    | '/schedule/patterns/new'
+    | '/schedule/rosters/$id'
+    | '/schedule/rosters/entry'
+    | '/schedule/rosters/week'
+    | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id/'
     | '/calendar/changes/'
+    | '/calendar/source/'
     | '/employee/$id/'
-    | '/me/address/'
-    | '/me/change-password/'
+    | '/employee/import/'
+    | '/schedule/assignments/'
+    | '/schedule/cycles/'
+    | '/schedule/patterns/'
+    | '/schedule/rosters/'
     | '/system-settings/approvals/'
     | '/system-settings/parameters/'
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
+    | '/me/announcements/'
     | '/employee/$id/assignments/new'
+    | '/employee/import/batches/$id'
+    | '/employee/import/batches/'
+    | '/schedule/patterns/$id/'
     | '/system-settings/parameters/$key/'
     | '/system-settings/templates/$key/'
     | '/system-settings/workflows/$key/'
+    | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
+    | '/schedule/patterns/$id/versions/$versionId/edit'
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
     | '/'
+    | '/account/address'
+    | '/account/change-password'
     | '/announcement/new'
     | '/calendar/$id'
-    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
-    | '/api/calendar/source-csv'
+    | '/me/address'
+    | '/me/change-password'
+    | '/me/notifications'
+    | '/me/privacy-notice'
+    | '/me/schedule'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/account'
     | '/activity-log'
     | '/announcement'
     | '/calendar'
     | '/employee'
-    | '/me'
     | '/privacy-notice'
     | '/settings'
     | '/system-settings'
     | '/user'
+    | '/me'
     | '/announcement/$id/edit'
     | '/calendar/changes/$id'
+    | '/calendar/changes/import'
     | '/calendar/changes/new'
+    | '/calendar/source/import'
+    | '/master-data/import/$list'
+    | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
+    | '/schedule/cycles/$id'
+    | '/schedule/cycles/new'
+    | '/schedule/patterns/new'
+    | '/schedule/rosters/$id'
+    | '/schedule/rosters/entry'
+    | '/schedule/rosters/week'
+    | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id'
     | '/calendar/changes'
+    | '/calendar/source'
     | '/employee/$id'
-    | '/me/address'
-    | '/me/change-password'
+    | '/employee/import'
+    | '/schedule/assignments'
+    | '/schedule/cycles'
+    | '/schedule/patterns'
+    | '/schedule/rosters'
     | '/system-settings/approvals'
     | '/system-settings/parameters'
     | '/system-settings/templates'
     | '/system-settings/workflows'
+    | '/me/announcements'
     | '/employee/$id/assignments/new'
+    | '/employee/import/batches/$id'
+    | '/employee/import/batches'
+    | '/schedule/patterns/$id'
     | '/system-settings/parameters/$key'
     | '/system-settings/templates/$key'
     | '/system-settings/workflows/$key'
+    | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
+    | '/schedule/patterns/$id/versions/$versionId/edit'
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   id:
     | '__root__'
     | '/(application)'
+    | '/(employee)'
     | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
+    | '/(application)/account/address'
+    | '/(application)/account/change-password'
     | '/(application)/announcement/new'
     | '/(application)/calendar/$id'
-    | '/(application)/calendar/source'
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
     | '/(application)/privacy-notice/$id'
     | '/(application)/privacy-notice/new'
-    | '/api/calendar/source-csv'
+    | '/(employee)/me/address'
+    | '/(employee)/me/change-password'
+    | '/(employee)/me/notifications'
+    | '/(employee)/me/privacy-notice'
+    | '/(employee)/me/schedule'
     | '/api/files/avatar'
+    | '/api/files/calendar-import'
+    | '/api/files/calendar-import-template'
+    | '/api/files/calendar-source-import'
+    | '/api/files/calendar-source-template'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/schedule-assignment-import'
+    | '/api/files/schedule-assignment-import-template'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/(application)/account/'
     | '/(application)/activity-log/'
     | '/(application)/announcement/'
     | '/(application)/calendar/'
     | '/(application)/employee/'
-    | '/(application)/me/'
     | '/(application)/privacy-notice/'
     | '/(application)/settings/'
     | '/(application)/system-settings/'
     | '/(application)/user/'
+    | '/(employee)/me/'
     | '/(application)/announcement/$id/edit'
     | '/(application)/calendar/changes/$id'
+    | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
+    | '/(application)/calendar/source/import'
+    | '/(application)/master-data/import/$list'
+    | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/schedule/assignments/import'
+    | '/(application)/schedule/cycles/$id'
+    | '/(application)/schedule/cycles/new'
+    | '/(application)/schedule/patterns/new'
+    | '/(application)/schedule/rosters/$id'
+    | '/(application)/schedule/rosters/entry'
+    | '/(application)/schedule/rosters/week'
+    | '/(application)/settings/import/$target'
     | '/(application)/system-settings/approvals/$changeId'
+    | '/(employee)/me/announcements/$id'
     | '/(application)/announcement/$id/'
     | '/(application)/calendar/changes/'
+    | '/(application)/calendar/source/'
     | '/(application)/employee/$id/'
-    | '/(application)/me/address/'
-    | '/(application)/me/change-password/'
+    | '/(application)/employee/import/'
+    | '/(application)/schedule/assignments/'
+    | '/(application)/schedule/cycles/'
+    | '/(application)/schedule/patterns/'
+    | '/(application)/schedule/rosters/'
     | '/(application)/system-settings/approvals/'
     | '/(application)/system-settings/parameters/'
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
+    | '/(employee)/me/announcements/'
     | '/(application)/employee/$id/assignments/new'
+    | '/(application)/employee/import/batches/$id'
+    | '/(application)/employee/import/batches/'
+    | '/(application)/schedule/patterns/$id/'
     | '/(application)/system-settings/parameters/$key/'
     | '/(application)/system-settings/templates/$key/'
     | '/(application)/system-settings/workflows/$key/'
+    | '/(application)/schedule/patterns/$id/versions/new'
     | '/(application)/system-settings/parameters/$key/versions/new'
     | '/(application)/system-settings/workflows/$key/versions/new'
+    | '/(application)/schedule/patterns/$id/versions/$versionId/edit'
     | '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
+  employeeRouteRoute: typeof employeeRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
-  ApiCalendarSourceCsvRoute: typeof ApiCalendarSourceCsvRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesCalendarImportRoute: typeof ApiFilesCalendarImportRoute
+  ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
+  ApiFilesCalendarSourceImportRoute: typeof ApiFilesCalendarSourceImportRoute
+  ApiFilesCalendarSourceTemplateRoute: typeof ApiFilesCalendarSourceTemplateRoute
+  ApiFilesEmployeeImportRoute: typeof ApiFilesEmployeeImportRoute
+  ApiFilesEmployeeImportCredentialsRoute: typeof ApiFilesEmployeeImportCredentialsRoute
+  ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
+  ApiFilesOrganizationContractTypeImportRoute: typeof ApiFilesOrganizationContractTypeImportRoute
+  ApiFilesRbacImportRoute: typeof ApiFilesRbacImportRoute
+  ApiFilesScheduleAssignmentImportRoute: typeof ApiFilesScheduleAssignmentImportRoute
+  ApiFilesScheduleAssignmentImportTemplateRoute: typeof ApiFilesScheduleAssignmentImportTemplateRoute
+  ApiFilesSettingsMasterDataImportRoute: typeof ApiFilesSettingsMasterDataImportRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
@@ -612,6 +1157,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: ''
       preLoaderRoute: typeof applicationRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(employee)': {
+      id: '/(employee)'
+      path: ''
+      fullPath: ''
+      preLoaderRoute: typeof employeeRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(application)/': {
@@ -634,6 +1186,27 @@ declare module '@tanstack/react-router' {
       fullPath: '/login'
       preLoaderRoute: typeof authLoginRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(application)/account/': {
+      id: '/(application)/account/'
+      path: '/account'
+      fullPath: '/account/'
+      preLoaderRoute: typeof applicationAccountIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/account/address': {
+      id: '/(application)/account/address'
+      path: '/account/address'
+      fullPath: '/account/address'
+      preLoaderRoute: typeof applicationAccountAddressRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/account/change-password': {
+      id: '/(application)/account/change-password'
+      path: '/account/change-password'
+      fullPath: '/account/change-password'
+      preLoaderRoute: typeof applicationAccountChangePasswordRouteImport
+      parentRoute: typeof applicationRouteRoute
     }
     '/(application)/activity-log/': {
       id: '/(application)/activity-log/'
@@ -670,13 +1243,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationCalendarIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/calendar/source': {
-      id: '/(application)/calendar/source'
-      path: '/calendar/source'
-      fullPath: '/calendar/source'
-      preLoaderRoute: typeof applicationCalendarSourceRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/employee/': {
       id: '/(application)/employee/'
       path: '/employee'
@@ -703,13 +1269,6 @@ declare module '@tanstack/react-router' {
       path: '/master-data/contract-types'
       fullPath: '/master-data/contract-types'
       preLoaderRoute: typeof applicationMasterDataContractTypesRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/me/': {
-      id: '/(application)/me/'
-      path: '/me'
-      fullPath: '/me/'
-      preLoaderRoute: typeof applicationMeIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/privacy-notice/': {
@@ -754,18 +1313,137 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/api/calendar/source-csv': {
-      id: '/api/calendar/source-csv'
-      path: '/api/calendar/source-csv'
-      fullPath: '/api/calendar/source-csv'
-      preLoaderRoute: typeof ApiCalendarSourceCsvRouteImport
-      parentRoute: typeof rootRouteImport
+    '/(employee)/me/': {
+      id: '/(employee)/me/'
+      path: '/me'
+      fullPath: '/me/'
+      preLoaderRoute: typeof employeeMeIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/address': {
+      id: '/(employee)/me/address'
+      path: '/me/address'
+      fullPath: '/me/address'
+      preLoaderRoute: typeof employeeMeAddressRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/change-password': {
+      id: '/(employee)/me/change-password'
+      path: '/me/change-password'
+      fullPath: '/me/change-password'
+      preLoaderRoute: typeof employeeMeChangePasswordRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/notifications': {
+      id: '/(employee)/me/notifications'
+      path: '/me/notifications'
+      fullPath: '/me/notifications'
+      preLoaderRoute: typeof employeeMeNotificationsRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/privacy-notice': {
+      id: '/(employee)/me/privacy-notice'
+      path: '/me/privacy-notice'
+      fullPath: '/me/privacy-notice'
+      preLoaderRoute: typeof employeeMePrivacyNoticeRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/schedule': {
+      id: '/(employee)/me/schedule'
+      path: '/me/schedule'
+      fullPath: '/me/schedule'
+      preLoaderRoute: typeof employeeMeScheduleRouteImport
+      parentRoute: typeof employeeRouteRoute
     }
     '/api/files/avatar': {
       id: '/api/files/avatar'
       path: '/api/files/avatar'
       fullPath: '/api/files/avatar'
       preLoaderRoute: typeof ApiFilesAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-import': {
+      id: '/api/files/calendar-import'
+      path: '/api/files/calendar-import'
+      fullPath: '/api/files/calendar-import'
+      preLoaderRoute: typeof ApiFilesCalendarImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-import-template': {
+      id: '/api/files/calendar-import-template'
+      path: '/api/files/calendar-import-template'
+      fullPath: '/api/files/calendar-import-template'
+      preLoaderRoute: typeof ApiFilesCalendarImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-source-import': {
+      id: '/api/files/calendar-source-import'
+      path: '/api/files/calendar-source-import'
+      fullPath: '/api/files/calendar-source-import'
+      preLoaderRoute: typeof ApiFilesCalendarSourceImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/calendar-source-template': {
+      id: '/api/files/calendar-source-template'
+      path: '/api/files/calendar-source-template'
+      fullPath: '/api/files/calendar-source-template'
+      preLoaderRoute: typeof ApiFilesCalendarSourceTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import': {
+      id: '/api/files/employee-import'
+      path: '/api/files/employee-import'
+      fullPath: '/api/files/employee-import'
+      preLoaderRoute: typeof ApiFilesEmployeeImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-credentials': {
+      id: '/api/files/employee-import-credentials'
+      path: '/api/files/employee-import-credentials'
+      fullPath: '/api/files/employee-import-credentials'
+      preLoaderRoute: typeof ApiFilesEmployeeImportCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-template': {
+      id: '/api/files/employee-import-template'
+      path: '/api/files/employee-import-template'
+      fullPath: '/api/files/employee-import-template'
+      preLoaderRoute: typeof ApiFilesEmployeeImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/organization-contract-type-import': {
+      id: '/api/files/organization-contract-type-import'
+      path: '/api/files/organization-contract-type-import'
+      fullPath: '/api/files/organization-contract-type-import'
+      preLoaderRoute: typeof ApiFilesOrganizationContractTypeImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/rbac-import': {
+      id: '/api/files/rbac-import'
+      path: '/api/files/rbac-import'
+      fullPath: '/api/files/rbac-import'
+      preLoaderRoute: typeof ApiFilesRbacImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/schedule-assignment-import': {
+      id: '/api/files/schedule-assignment-import'
+      path: '/api/files/schedule-assignment-import'
+      fullPath: '/api/files/schedule-assignment-import'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/schedule-assignment-import-template': {
+      id: '/api/files/schedule-assignment-import-template'
+      path: '/api/files/schedule-assignment-import-template'
+      fullPath: '/api/files/schedule-assignment-import-template'
+      preLoaderRoute: typeof ApiFilesScheduleAssignmentImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/settings-master-data-import': {
+      id: '/api/files/settings-master-data-import'
+      path: '/api/files/settings-master-data-import'
+      fullPath: '/api/files/settings-master-data-import'
+      preLoaderRoute: typeof ApiFilesSettingsMasterDataImportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/signature': {
@@ -803,11 +1481,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationCalendarChangesIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/calendar/changes/import': {
+      id: '/(application)/calendar/changes/import'
+      path: '/calendar/changes/import'
+      fullPath: '/calendar/changes/import'
+      preLoaderRoute: typeof applicationCalendarChangesImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/calendar/changes/new': {
       id: '/(application)/calendar/changes/new'
       path: '/calendar/changes/new'
       fullPath: '/calendar/changes/new'
       preLoaderRoute: typeof applicationCalendarChangesNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/source/': {
+      id: '/(application)/calendar/source/'
+      path: '/calendar/source'
+      fullPath: '/calendar/source/'
+      preLoaderRoute: typeof applicationCalendarSourceIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/source/import': {
+      id: '/(application)/calendar/source/import'
+      path: '/calendar/source/import'
+      fullPath: '/calendar/source/import'
+      preLoaderRoute: typeof applicationCalendarSourceImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/$id/': {
@@ -817,18 +1516,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeIdIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/me/address/': {
-      id: '/(application)/me/address/'
-      path: '/me/address'
-      fullPath: '/me/address/'
-      preLoaderRoute: typeof applicationMeAddressIndexRouteImport
+    '/(application)/employee/import/': {
+      id: '/(application)/employee/import/'
+      path: '/employee/import'
+      fullPath: '/employee/import/'
+      preLoaderRoute: typeof applicationEmployeeImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/me/change-password/': {
-      id: '/(application)/me/change-password/'
-      path: '/me/change-password'
-      fullPath: '/me/change-password/'
-      preLoaderRoute: typeof applicationMeChangePasswordIndexRouteImport
+    '/(application)/master-data/import/$list': {
+      id: '/(application)/master-data/import/$list'
+      path: '/master-data/import/$list'
+      fullPath: '/master-data/import/$list'
+      preLoaderRoute: typeof applicationMasterDataImportListRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/import/contract-types': {
+      id: '/(application)/master-data/import/contract-types'
+      path: '/master-data/import/contract-types'
+      fullPath: '/master-data/import/contract-types'
+      preLoaderRoute: typeof applicationMasterDataImportContractTypesRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/organization/contracts/expiring': {
@@ -836,6 +1542,90 @@ declare module '@tanstack/react-router' {
       path: '/organization/contracts/expiring'
       fullPath: '/organization/contracts/expiring'
       preLoaderRoute: typeof applicationOrganizationContractsExpiringRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/assignments/': {
+      id: '/(application)/schedule/assignments/'
+      path: '/schedule/assignments'
+      fullPath: '/schedule/assignments/'
+      preLoaderRoute: typeof applicationScheduleAssignmentsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/assignments/import': {
+      id: '/(application)/schedule/assignments/import'
+      path: '/schedule/assignments/import'
+      fullPath: '/schedule/assignments/import'
+      preLoaderRoute: typeof applicationScheduleAssignmentsImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/cycles/': {
+      id: '/(application)/schedule/cycles/'
+      path: '/schedule/cycles'
+      fullPath: '/schedule/cycles/'
+      preLoaderRoute: typeof applicationScheduleCyclesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/cycles/$id': {
+      id: '/(application)/schedule/cycles/$id'
+      path: '/schedule/cycles/$id'
+      fullPath: '/schedule/cycles/$id'
+      preLoaderRoute: typeof applicationScheduleCyclesIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/cycles/new': {
+      id: '/(application)/schedule/cycles/new'
+      path: '/schedule/cycles/new'
+      fullPath: '/schedule/cycles/new'
+      preLoaderRoute: typeof applicationScheduleCyclesNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/patterns/': {
+      id: '/(application)/schedule/patterns/'
+      path: '/schedule/patterns'
+      fullPath: '/schedule/patterns/'
+      preLoaderRoute: typeof applicationSchedulePatternsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/patterns/new': {
+      id: '/(application)/schedule/patterns/new'
+      path: '/schedule/patterns/new'
+      fullPath: '/schedule/patterns/new'
+      preLoaderRoute: typeof applicationSchedulePatternsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/rosters/': {
+      id: '/(application)/schedule/rosters/'
+      path: '/schedule/rosters'
+      fullPath: '/schedule/rosters/'
+      preLoaderRoute: typeof applicationScheduleRostersIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/rosters/$id': {
+      id: '/(application)/schedule/rosters/$id'
+      path: '/schedule/rosters/$id'
+      fullPath: '/schedule/rosters/$id'
+      preLoaderRoute: typeof applicationScheduleRostersIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/rosters/entry': {
+      id: '/(application)/schedule/rosters/entry'
+      path: '/schedule/rosters/entry'
+      fullPath: '/schedule/rosters/entry'
+      preLoaderRoute: typeof applicationScheduleRostersEntryRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/rosters/week': {
+      id: '/(application)/schedule/rosters/week'
+      path: '/schedule/rosters/week'
+      fullPath: '/schedule/rosters/week'
+      preLoaderRoute: typeof applicationScheduleRostersWeekRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/settings/import/$target': {
+      id: '/(application)/settings/import/$target'
+      path: '/settings/import/$target'
+      fullPath: '/settings/import/$target'
+      preLoaderRoute: typeof applicationSettingsImportTargetRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/approvals/': {
@@ -873,11 +1663,46 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(employee)/me/announcements/': {
+      id: '/(employee)/me/announcements/'
+      path: '/me/announcements'
+      fullPath: '/me/announcements/'
+      preLoaderRoute: typeof employeeMeAnnouncementsIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/announcements/$id': {
+      id: '/(employee)/me/announcements/$id'
+      path: '/me/announcements/$id'
+      fullPath: '/me/announcements/$id'
+      preLoaderRoute: typeof employeeMeAnnouncementsIdRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(application)/employee/$id/assignments/new': {
       id: '/(application)/employee/$id/assignments/new'
       path: '/employee/$id/assignments/new'
       fullPath: '/employee/$id/assignments/new'
       preLoaderRoute: typeof applicationEmployeeIdAssignmentsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/employee/import/batches/': {
+      id: '/(application)/employee/import/batches/'
+      path: '/employee/import/batches'
+      fullPath: '/employee/import/batches/'
+      preLoaderRoute: typeof applicationEmployeeImportBatchesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/employee/import/batches/$id': {
+      id: '/(application)/employee/import/batches/$id'
+      path: '/employee/import/batches/$id'
+      fullPath: '/employee/import/batches/$id'
+      preLoaderRoute: typeof applicationEmployeeImportBatchesIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/patterns/$id/': {
+      id: '/(application)/schedule/patterns/$id/'
+      path: '/schedule/patterns/$id'
+      fullPath: '/schedule/patterns/$id/'
+      preLoaderRoute: typeof applicationSchedulePatternsIdIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/parameters/$key/': {
@@ -901,6 +1726,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(application)/schedule/patterns/$id/versions/new': {
+      id: '/(application)/schedule/patterns/$id/versions/new'
+      path: '/schedule/patterns/$id/versions/new'
+      fullPath: '/schedule/patterns/$id/versions/new'
+      preLoaderRoute: typeof applicationSchedulePatternsIdVersionsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/system-settings/parameters/$key/versions/new': {
       id: '/(application)/system-settings/parameters/$key/versions/new'
       path: '/parameters/$key/versions/new'
@@ -914,6 +1746,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings/workflows/$key/versions/new'
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/schedule/patterns/$id/versions/$versionId/edit': {
+      id: '/(application)/schedule/patterns/$id/versions/$versionId/edit'
+      path: '/schedule/patterns/$id/versions/$versionId/edit'
+      fullPath: '/schedule/patterns/$id/versions/$versionId/edit'
+      preLoaderRoute: typeof applicationSchedulePatternsIdVersionsVersionIdEditRouteImport
+      parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/parameters/$key/versions/$versionId/edit': {
       id: '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
@@ -975,77 +1814,170 @@ const applicationSystemSettingsRouteRouteWithChildren =
 interface applicationRouteRouteChildren {
   applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
+  applicationAccountAddressRoute: typeof applicationAccountAddressRoute
+  applicationAccountChangePasswordRoute: typeof applicationAccountChangePasswordRoute
   applicationAnnouncementNewRoute: typeof applicationAnnouncementNewRoute
   applicationCalendarIdRoute: typeof applicationCalendarIdRoute
-  applicationCalendarSourceRoute: typeof applicationCalendarSourceRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
   applicationPrivacyNoticeIdRoute: typeof applicationPrivacyNoticeIdRoute
   applicationPrivacyNoticeNewRoute: typeof applicationPrivacyNoticeNewRoute
+  applicationAccountIndexRoute: typeof applicationAccountIndexRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationAnnouncementIndexRoute: typeof applicationAnnouncementIndexRoute
   applicationCalendarIndexRoute: typeof applicationCalendarIndexRoute
   applicationEmployeeIndexRoute: typeof applicationEmployeeIndexRoute
-  applicationMeIndexRoute: typeof applicationMeIndexRoute
   applicationPrivacyNoticeIndexRoute: typeof applicationPrivacyNoticeIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationAnnouncementIdEditRoute: typeof applicationAnnouncementIdEditRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
+  applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
+  applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
+  applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
+  applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationScheduleAssignmentsImportRoute: typeof applicationScheduleAssignmentsImportRoute
+  applicationScheduleCyclesIdRoute: typeof applicationScheduleCyclesIdRoute
+  applicationScheduleCyclesNewRoute: typeof applicationScheduleCyclesNewRoute
+  applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
+  applicationScheduleRostersIdRoute: typeof applicationScheduleRostersIdRoute
+  applicationScheduleRostersEntryRoute: typeof applicationScheduleRostersEntryRoute
+  applicationScheduleRostersWeekRoute: typeof applicationScheduleRostersWeekRoute
+  applicationSettingsImportTargetRoute: typeof applicationSettingsImportTargetRoute
   applicationAnnouncementIdIndexRoute: typeof applicationAnnouncementIdIndexRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
+  applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
-  applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
-  applicationMeChangePasswordIndexRoute: typeof applicationMeChangePasswordIndexRoute
+  applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
+  applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
+  applicationScheduleCyclesIndexRoute: typeof applicationScheduleCyclesIndexRoute
+  applicationSchedulePatternsIndexRoute: typeof applicationSchedulePatternsIndexRoute
+  applicationScheduleRostersIndexRoute: typeof applicationScheduleRostersIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
+  applicationEmployeeImportBatchesIdRoute: typeof applicationEmployeeImportBatchesIdRoute
+  applicationEmployeeImportBatchesIndexRoute: typeof applicationEmployeeImportBatchesIndexRoute
+  applicationSchedulePatternsIdIndexRoute: typeof applicationSchedulePatternsIdIndexRoute
+  applicationSchedulePatternsIdVersionsNewRoute: typeof applicationSchedulePatternsIdVersionsNewRoute
+  applicationSchedulePatternsIdVersionsVersionIdEditRoute: typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSystemSettingsRouteRoute:
     applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
+  applicationAccountAddressRoute: applicationAccountAddressRoute,
+  applicationAccountChangePasswordRoute: applicationAccountChangePasswordRoute,
   applicationAnnouncementNewRoute: applicationAnnouncementNewRoute,
   applicationCalendarIdRoute: applicationCalendarIdRoute,
-  applicationCalendarSourceRoute: applicationCalendarSourceRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
     applicationMasterDataContractTypesRoute,
   applicationPrivacyNoticeIdRoute: applicationPrivacyNoticeIdRoute,
   applicationPrivacyNoticeNewRoute: applicationPrivacyNoticeNewRoute,
+  applicationAccountIndexRoute: applicationAccountIndexRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationAnnouncementIndexRoute: applicationAnnouncementIndexRoute,
   applicationCalendarIndexRoute: applicationCalendarIndexRoute,
   applicationEmployeeIndexRoute: applicationEmployeeIndexRoute,
-  applicationMeIndexRoute: applicationMeIndexRoute,
   applicationPrivacyNoticeIndexRoute: applicationPrivacyNoticeIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationAnnouncementIdEditRoute: applicationAnnouncementIdEditRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,
+  applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
+  applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
+  applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
+  applicationMasterDataImportContractTypesRoute:
+    applicationMasterDataImportContractTypesRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationScheduleAssignmentsImportRoute:
+    applicationScheduleAssignmentsImportRoute,
+  applicationScheduleCyclesIdRoute: applicationScheduleCyclesIdRoute,
+  applicationScheduleCyclesNewRoute: applicationScheduleCyclesNewRoute,
+  applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
+  applicationScheduleRostersIdRoute: applicationScheduleRostersIdRoute,
+  applicationScheduleRostersEntryRoute: applicationScheduleRostersEntryRoute,
+  applicationScheduleRostersWeekRoute: applicationScheduleRostersWeekRoute,
+  applicationSettingsImportTargetRoute: applicationSettingsImportTargetRoute,
   applicationAnnouncementIdIndexRoute: applicationAnnouncementIdIndexRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
+  applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
-  applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
-  applicationMeChangePasswordIndexRoute: applicationMeChangePasswordIndexRoute,
+  applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
+  applicationScheduleAssignmentsIndexRoute:
+    applicationScheduleAssignmentsIndexRoute,
+  applicationScheduleCyclesIndexRoute: applicationScheduleCyclesIndexRoute,
+  applicationSchedulePatternsIndexRoute: applicationSchedulePatternsIndexRoute,
+  applicationScheduleRostersIndexRoute: applicationScheduleRostersIndexRoute,
   applicationEmployeeIdAssignmentsNewRoute:
     applicationEmployeeIdAssignmentsNewRoute,
+  applicationEmployeeImportBatchesIdRoute:
+    applicationEmployeeImportBatchesIdRoute,
+  applicationEmployeeImportBatchesIndexRoute:
+    applicationEmployeeImportBatchesIndexRoute,
+  applicationSchedulePatternsIdIndexRoute:
+    applicationSchedulePatternsIdIndexRoute,
+  applicationSchedulePatternsIdVersionsNewRoute:
+    applicationSchedulePatternsIdVersionsNewRoute,
+  applicationSchedulePatternsIdVersionsVersionIdEditRoute:
+    applicationSchedulePatternsIdVersionsVersionIdEditRoute,
 }
 
 const applicationRouteRouteWithChildren =
   applicationRouteRoute._addFileChildren(applicationRouteRouteChildren)
 
+interface employeeRouteRouteChildren {
+  employeeMeAddressRoute: typeof employeeMeAddressRoute
+  employeeMeChangePasswordRoute: typeof employeeMeChangePasswordRoute
+  employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
+  employeeMePrivacyNoticeRoute: typeof employeeMePrivacyNoticeRoute
+  employeeMeScheduleRoute: typeof employeeMeScheduleRoute
+  employeeMeIndexRoute: typeof employeeMeIndexRoute
+  employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
+  employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
+}
+
+const employeeRouteRouteChildren: employeeRouteRouteChildren = {
+  employeeMeAddressRoute: employeeMeAddressRoute,
+  employeeMeChangePasswordRoute: employeeMeChangePasswordRoute,
+  employeeMeNotificationsRoute: employeeMeNotificationsRoute,
+  employeeMePrivacyNoticeRoute: employeeMePrivacyNoticeRoute,
+  employeeMeScheduleRoute: employeeMeScheduleRoute,
+  employeeMeIndexRoute: employeeMeIndexRoute,
+  employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
+  employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
+}
+
+const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
+  employeeRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
+  employeeRouteRoute: employeeRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
-  ApiCalendarSourceCsvRoute: ApiCalendarSourceCsvRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesCalendarImportRoute: ApiFilesCalendarImportRoute,
+  ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,
+  ApiFilesCalendarSourceImportRoute: ApiFilesCalendarSourceImportRoute,
+  ApiFilesCalendarSourceTemplateRoute: ApiFilesCalendarSourceTemplateRoute,
+  ApiFilesEmployeeImportRoute: ApiFilesEmployeeImportRoute,
+  ApiFilesEmployeeImportCredentialsRoute:
+    ApiFilesEmployeeImportCredentialsRoute,
+  ApiFilesEmployeeImportTemplateRoute: ApiFilesEmployeeImportTemplateRoute,
+  ApiFilesOrganizationContractTypeImportRoute:
+    ApiFilesOrganizationContractTypeImportRoute,
+  ApiFilesRbacImportRoute: ApiFilesRbacImportRoute,
+  ApiFilesScheduleAssignmentImportRoute: ApiFilesScheduleAssignmentImportRoute,
+  ApiFilesScheduleAssignmentImportTemplateRoute:
+    ApiFilesScheduleAssignmentImportTemplateRoute,
+  ApiFilesSettingsMasterDataImportRoute: ApiFilesSettingsMasterDataImportRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport

@@ -26,7 +26,7 @@ import { RequestActAsGrantSchema, type RequestActAsGrantFormValues as RequestAct
 import { useActAsGrant, useActionActAsGrant, useFormActAsGrant } from "../use.act-as-grant";
 
 type Props = {
-    user: { id: string; email: string; profile: { first_name: string; last_name: string | null } };
+    user: { id: string; email: string | null; profile: { first_name: string; last_name: string | null } };
     open: boolean;
     onClose: () => void;
 };

@@ -98,6 +98,14 @@ func (e *env) refreshToken(accountID, family string) {
 	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+accountID, accountID, family, 24*time.Hour, false)
 }
 
+// deviceSession makes one live device session: a live refresh row and its auth_sessions row (the family is the key).
+func (e *env) deviceSession(accountID, family string) {
+	e.t.Helper()
+	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+family, accountID, family, 24*time.Hour, false)
+	e.exec(`INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label)
+		VALUES ('s-' || $2::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji')`, accountID, family)
+}
+
 func (e *env) liveTokens(accountID string) int {
 	e.t.Helper()
 	return queryOne[int](e, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = $1 AND revoked_at IS NULL`, accountID)

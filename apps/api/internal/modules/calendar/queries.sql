@@ -523,3 +523,53 @@ LEFT JOIN calendar_entries e ON e.id = i.entry_id
 LEFT JOIN reference_list_items ei ON ei.kind = e.day_type_kind AND ei.id = e.day_type_id
 WHERE i.change_id = @change_id
 ORDER BY i.seq ASC;
+
+-- Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
+
+-- name: HasActiveSourceRun :one
+-- True while a source run is QUEUED or RUNNING (BR33): the source CSV execute answers 409 SYNC_RUNNING then.
+SELECT EXISTS (SELECT 1 FROM calendar_source_runs WHERE status IN ('QUEUED', 'RUNNING'));
+
+-- name: GetAccountEmail :one
+-- The name of the actor in the activity log of a job that has no request user.
+SELECT email FROM accounts WHERE id = @id;
+
+-- name: ListChangeItemKeys :many
+-- The date, the name, and the effect of the items of a request: the job matches them with the rows of its payload
+-- when a retry finds a request that an earlier attempt made.
+SELECT entry_date, name, effect FROM calendar_change_items WHERE change_id = @change_id ORDER BY seq ASC;
+
+-- name: ListCompaniesByCode :many
+-- The companies named by the file. The codes are upper case (companies_code_format_check); the caller sends them in
+-- upper case. The access list is applied in the service (ADR 0035).
+SELECT id, code FROM companies WHERE code = ANY(@codes::text[]);
+
+-- name: ListActiveCalendarsOfCompanies :many
+SELECT id, company_id, name, is_default FROM calendars WHERE active AND company_id = ANY(@company_ids::text[]) ORDER BY company_id ASC, id ASC;
+
+-- name: ListLocationsOfCompanies :many
+SELECT id, company_id, code FROM locations WHERE company_id = ANY(@company_ids::text[]) ORDER BY company_id ASC, id ASC;
+
+-- name: ListOpenAssignmentsOfCompanies :many
+-- The assignments that still apply on or after `from_date`: the period is unbounded or ends after it. The service
+-- picks the one that covers the date of a row (BR12) and counts the locations that a calendar serves.
+SELECT location_id, calendar_id, company_id, lower(period)::date AS start_date, upper(period)::date AS end_date
+FROM calendar_location_assignments
+WHERE company_id = ANY(@company_ids::text[]) AND (upper_inf(period) OR upper(period) > @from_date::date)
+ORDER BY location_id ASC, lower(period) ASC;
+
+-- name: ListActiveListItemsByCode :many
+-- The active items of one reference list kind that have one of the codes.
+SELECT code, id FROM reference_list_items WHERE kind = @kind AND active AND code = ANY(@codes::text[]) ORDER BY code ASC;
+
+-- name: ListActiveLocationZonesOfCompanies :many
+-- The time zones of the active locations of the companies (BR8), one row for each company and zone.
+SELECT DISTINCT company_id, time_zone FROM locations WHERE active AND company_id = ANY(@company_ids::text[]) ORDER BY company_id ASC, time_zone ASC;
+
+-- name: ListLiveEntryScopesOfCalendars :many
+-- One row per live scope of the live entries of the calendars on the dates (BR10, BR43). The service groups the rows.
+SELECT e.calendar_id, e.id AS entry_id, e.entry_date, s.scope_key
+FROM calendar_entries e
+JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+WHERE e.calendar_id = ANY(@calendar_ids::text[]) AND e.status = 'LIVE' AND e.entry_date = ANY(@dates::date[])
+ORDER BY e.calendar_id ASC, e.entry_date ASC, e.id ASC, s.scope_key ASC;

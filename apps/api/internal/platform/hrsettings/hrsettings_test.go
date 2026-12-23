@@ -3,9 +3,11 @@ package hrsettings_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -24,20 +26,31 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "hrsettings"))
 }
 
-// The eleven keys and their first values: the six of plan N8 (start bundle of 2026-12-22) and the five of the
-// calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21).
+// The twenty keys and their first values: the six of plan N8 (start bundle of 2026-12-22), the five of the
+// calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21),
+// and the six of the employee-import plan (T8 rework, r2 of 2026-12-23).
 var wantSeeds = map[string]string{
-	"employee.number.format":                     `{"width":4}`,
-	"employee.required_fields":                   `{"fields":["birth_date","phone","personal_email"]}`,
-	"organization.assignment.priority":           `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}`,
-	"organization.contract.expiry_window_days":   `30`,
-	"organization.assignment.backdate_max_days":  `90`,
-	"organization.contract.fixed_term_max_years": `5`,
-	"calendar.source_day_types":                  `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`,
-	"calendar.sync.enabled":                      `true`,
-	"calendar.sync.years_ahead":                  `1`,
-	"privacy_notice.material_categories":         `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,
-	"privacy_notice.ack_grace_days":              `0`,
+	"master_data.import.max_rows":                 `1000`,
+	"calendar.import.max_rows":                    `500`,
+	"calendar.import.max_items":                   `100`,
+	"calendar.import.max_file_kib":                `256`,
+	"employee.import.max_rows":                    `1000`,
+	"employee.import.expiry_days":                 `7`,
+	"employee.import.max_new_positions":           `20`,
+	"employee.import.credential_ttl_hours":        `24`,
+	"employee.password_change.deadline_days":      `30`,
+	"employee.username.self_change_interval_days": `90`,
+	"employee.number.format":                      `{"width":4}`,
+	"employee.required_fields":                    `{"fields":["birth_date","phone"]}`,
+	"organization.assignment.priority":            `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}`,
+	"organization.contract.expiry_window_days":    `30`,
+	"organization.assignment.backdate_max_days":   `90`,
+	"organization.contract.fixed_term_max_years":  `5`,
+	"calendar.source_day_types":                   `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`,
+	"calendar.sync.enabled":                       `true`,
+	"calendar.sync.years_ahead":                   `1`,
+	"privacy_notice.material_categories":          `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,
+	"privacy_notice.ack_grace_days":               `0`,
 }
 
 func registry(t *testing.T) *settings.Registry {
@@ -51,8 +64,9 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// BR19, BR25: the catalog holds exactly the ten keys, each with its seed, a global scope, and no approval flow.
-func TestRegisterCatalogHoldsTheTenKeysWithTheirSeeds(t *testing.T) {
+// BR19, BR25: the catalog holds exactly the twenty keys, each with its seed, a global scope, and no approval flow.
+// The key of r1, employee.import.retention_days, is gone (BR36 r2: no retention window).
+func TestRegisterCatalogHoldsTheTwentyKeysWithTheirSeeds(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
@@ -171,7 +185,7 @@ func TestPolicyReadsTheEmployeeNumberWidthAndTheRequiredFields(t *testing.T) {
 		t.Fatalf("number width = %d, err = %v; want 4", got, err)
 	}
 	fields, err := p.RequiredFields(ctx, pool, on)
-	if err != nil || strings.Join(fields, ",") != "birth_date,phone,personal_email" {
+	if err != nil || strings.Join(fields, ",") != "birth_date,phone" {
 		t.Fatalf("required fields = %v, err = %v; want the seed list", fields, err)
 	}
 
@@ -241,6 +255,64 @@ func accepts(t *testing.T, p settings.Parameter, value string) bool {
 	return compiled.Validate(instance) == nil
 }
 
+// C-BR45, C-AC77 (Settings part): the three import caps are global integers owned by the calendar module with
+// their range, and a value out of range is refused.
+func TestTheCalendarImportCapsHaveTheirRange(t *testing.T) {
+	for _, c := range []struct {
+		key      string
+		unit     string
+		limits   string
+		accept   []string
+		refuse   []string
+		firstVal string
+	}{
+		{"calendar.import.max_rows", "rows", `{"min":1,"max":2000}`, []string{`1`, `500`, `2000`}, []string{`0`, `2001`, `-1`, `"500"`, `1.5`}, `500`},
+		{"calendar.import.max_items", "items", `{"min":1,"max":100}`, []string{`1`, `100`}, []string{`0`, `101`, `-1`, `"100"`}, `100`},
+		{"calendar.import.max_file_kib", "KiB", `{"min":16,"max":2048}`, []string{`16`, `256`, `2048`}, []string{`15`, `2049`, `0`, `"256"`}, `256`},
+	} {
+		p := parameter(t, c.key)
+		if p.OwnerModule != "calendar" || p.ValueType != settings.ValueInteger || p.Unit != c.unit || compact(string(p.Limits)) != c.limits {
+			t.Fatalf("%s: owner %q type %q unit %q limits %s", c.key, p.OwnerModule, p.ValueType, p.Unit, p.Limits)
+		}
+		if compact(string(p.FirstValue)) != c.firstVal {
+			t.Fatalf("%s first value = %s, want %s", c.key, p.FirstValue, c.firstVal)
+		}
+		for _, v := range c.accept {
+			if !accepts(t, p, v) {
+				t.Errorf("%s refuses %s, want accepted", c.key, v)
+			}
+		}
+		for _, v := range c.refuse {
+			if accepts(t, p, v) {
+				t.Errorf("%s accepts %s, want refused", c.key, v)
+			}
+		}
+	}
+}
+
+// C-BR45: the sync of the production catalog seeds the three import caps, so a reader returns the seed.
+func TestTheCalendarImportCapsAreSeeded(t *testing.T) {
+	pool := dbtest.Pool(t)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), pool, reg, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"calendar.import.max_rows":     "500",
+		"calendar.import.max_items":    "100",
+		"calendar.import.max_file_kib": "256",
+	} {
+		var value string
+		if err := pool.QueryRow(context.Background(),
+			`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global'`, key).Scan(&value); err != nil || value != want {
+			t.Fatalf("%s value = %q, err = %v; want %s", key, value, err, want)
+		}
+	}
+}
+
 // C-BR29, P-BR11, P-BR21: type, unit, range, owner, and the schema limits of the four new keys.
 func TestTheFourNewKeysHaveTheirTypeUnitOwnerAndRange(t *testing.T) {
 	enabled := parameter(t, "calendar.sync.enabled")
@@ -280,6 +352,26 @@ func TestTheFourNewKeysHaveTheirTypeUnitOwnerAndRange(t *testing.T) {
 	for _, p := range []settings.Parameter{enabled, years, material, grace} {
 		if p.Sensitive {
 			t.Errorf("%s is sensitive; BR14 forbids a first value on a sensitive key", p.Key)
+		}
+	}
+}
+
+// BR43 (AC64): the row cap of a Data Master import is an integer of rows, 1 to 5,000, owned by settings,
+// not sensitive, with the global scope only. The seed (1,000) is checked in wantSeeds.
+func TestMasterDataImportMaxRowsHasItsTypeUnitOwnerAndRange(t *testing.T) { // AC64, BR43
+	p := parameter(t, "master_data.import.max_rows")
+
+	if p.OwnerModule != "settings" || p.ValueType != settings.ValueInteger || p.Unit != "rows" || compact(string(p.Limits)) != `{"min":1,"max":5000}` {
+		t.Fatalf("master_data.import.max_rows: owner %q type %q unit %q limits %s", p.OwnerModule, p.ValueType, p.Unit, p.Limits)
+	}
+	if p.Sensitive {
+		t.Error("master_data.import.max_rows is sensitive; BR14 forbids a first value on a sensitive key")
+	}
+	for value, want := range map[string]bool{
+		`1`: true, `1000`: true, `5000`: true, `0`: false, `-1`: false, `5001`: false, `1.5`: false, `"1000"`: false,
+	} {
+		if got := accepts(t, p, value); got != want {
+			t.Errorf("master_data.import.max_rows accepts %s = %v, want %v", value, got, want)
 		}
 	}
 }
@@ -466,6 +558,129 @@ func TestC_AC32_P_AC32_NoDayTypeOrCategoryCodeIsInProductionCode(t *testing.T) {
 		})
 		if err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// The bounds of settings/README.md: max_rows 1 to 2000, expiry_days 1 to 30, max_new_positions 0 to 200,
+// credential_ttl_hours 1 to 72, deadline_days 1 to 365, username interval 0 to 365.
+// The catalog refuses a first value outside them, so a deployment cannot start with a wrong seed, and the
+// value schema that Settings uses for every later write is the same schema.
+func TestImportParametersRefuseAValueOutsideTheirBounds(t *testing.T) {
+	byKey := map[string]settings.Parameter{}
+	for _, p := range registry(t).Parameters() {
+		byKey[p.Key.String()] = p
+	}
+	for _, c := range []struct {
+		key      string
+		min, max int
+	}{
+		{"employee.import.max_rows", 1, 2000},
+		{"employee.import.expiry_days", 1, 30},
+		{"employee.import.max_new_positions", 0, 200},
+		{"employee.import.credential_ttl_hours", 1, 72},
+		{"employee.password_change.deadline_days", 1, 365},
+		{"employee.username.self_change_interval_days", 0, 365},
+	} {
+		p, ok := byKey[c.key]
+		if !ok {
+			t.Fatalf("key %s is missing", c.key)
+		}
+		if compact(string(p.Limits)) != `{"min":`+strconv.Itoa(c.min)+`,"max":`+strconv.Itoa(c.max)+`}` {
+			t.Fatalf("%s limits = %s, want min %d and max %d", c.key, p.Limits, c.min, c.max)
+		}
+		for _, value := range []int{c.min - 1, c.max + 1, -5} {
+			candidate := p
+			candidate.FirstValue = json.RawMessage(strconv.Itoa(value))
+			if err := settings.NewRegistry().AddParameter(candidate); err == nil {
+				t.Fatalf("%s: value %d accepted, want a refusal", c.key, value)
+			}
+		}
+		for _, value := range []int{c.min, c.max} { // positive control: the bounds themselves pass
+			candidate := p
+			candidate.FirstValue = json.RawMessage(strconv.Itoa(value))
+			if err := settings.NewRegistry().AddParameter(candidate); err != nil {
+				t.Fatalf("%s: value %d refused: %v", c.key, value, err)
+			}
+		}
+		candidate := p
+		candidate.FirstValue = json.RawMessage(`"500"`) // a text value is not an integer
+		if err := settings.NewRegistry().AddParameter(candidate); err == nil {
+			t.Fatalf("%s: a text value was accepted", c.key)
+		}
+	}
+}
+
+// A second run of the catalog sync writes no second version of the six keys: the first value is written once.
+func TestImportParametersGetOneVersionAndASecondSyncWritesNoMore(t *testing.T) {
+	_, pool := policyFixture(t) // the fixture ran the first sync
+	ctx := context.Background()
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := app.SyncCatalog(ctx, pool, reg, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.SeededParameterVersions != 0 {
+		t.Fatalf("second sync seeded %d versions, want 0", got.SeededParameterVersions)
+	}
+	for _, key := range []string{
+		"employee.import.max_rows", "employee.import.expiry_days", "employee.import.max_new_positions",
+		"employee.import.credential_ttl_hours", "employee.password_change.deadline_days",
+		"employee.username.self_change_interval_days",
+	} {
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM settings_parameter_versions WHERE parameter_key = $1`, key).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Fatalf("%s has %d versions after two syncs, want 1", key, n)
+		}
+	}
+}
+
+// BR19 pattern: the Policy reads the six numbers from Settings and holds no default. With no version, each read is an error.
+func TestPolicyReadsTheImportAndDeadlineNumbersAndFailsClosed(t *testing.T) {
+	p, pool := policyFixture(t)
+	ctx := context.Background()
+	on := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
+	for _, c := range []struct {
+		name string
+		read func(*hrsettings.Policy) (int, error)
+		want int
+	}{
+		{"import max rows", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxRows(ctx, pool, on) }, 1000},
+		{"import expiry days", func(p *hrsettings.Policy) (int, error) { return p.ImportExpiryDays(ctx, pool, on) }, 7},
+		{"import max new positions", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxNewPositions(ctx, pool, on) }, 20},
+		{"import credential ttl hours", func(p *hrsettings.Policy) (int, error) { return p.ImportCredentialTTLHours(ctx, pool, on) }, 24},
+		{"password deadline days", func(p *hrsettings.Policy) (int, error) { return p.PasswordDeadlineDays(ctx, pool, on) }, 30},
+		{"username self change interval days", func(p *hrsettings.Policy) (int, error) { return p.UsernameSelfChangeIntervalDays(ctx, pool, on) }, 90},
+	} {
+		if got, err := c.read(p); err != nil || got != c.want {
+			t.Fatalf("%s = %d, err = %v; want %d", c.name, got, err, c.want)
+		}
+	}
+
+	if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key LIKE 'employee.%'`); err != nil {
+		t.Fatal(err)
+	}
+	fresh := hrsettings.NewPolicy(settings.NewReader())
+	for _, c := range []struct {
+		name string
+		read func(*hrsettings.Policy) (int, error)
+	}{
+		{"import max rows", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxRows(ctx, pool, on) }},
+		{"import expiry days", func(p *hrsettings.Policy) (int, error) { return p.ImportExpiryDays(ctx, pool, on) }},
+		{"import max new positions", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxNewPositions(ctx, pool, on) }},
+		{"import credential ttl hours", func(p *hrsettings.Policy) (int, error) { return p.ImportCredentialTTLHours(ctx, pool, on) }},
+		{"password deadline days", func(p *hrsettings.Policy) (int, error) { return p.PasswordDeadlineDays(ctx, pool, on) }},
+		{"username self change interval days", func(p *hrsettings.Policy) (int, error) { return p.UsernameSelfChangeIntervalDays(ctx, pool, on) }},
+	} {
+		if _, err := c.read(fresh); err == nil {
+			t.Fatalf("%s: want an error when no value exists", c.name)
 		}
 	}
 }

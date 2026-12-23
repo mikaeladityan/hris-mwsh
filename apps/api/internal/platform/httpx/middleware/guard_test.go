@@ -194,6 +194,61 @@ func TestAuthenticateRefusesADeadFamily(t *testing.T) {
 	}
 }
 
+// SP-BR13, SP-AC15: RequireRecentAuth passes only for a device session with a password entry in the last 5 minutes,
+// inclusive. Every other case fails closed with 403 REAUTH_REQUIRED, before the handler runs.
+func TestRequireRecentAuth(t *testing.T) {
+	f := newFixture(t)
+	pool := dbtest.Pool(t)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	clock := at
+	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: f.tokens, ActAs: f.actAs, Now: func() time.Time { return clock }})
+	h := httpx.Chain(whoami(), guard.Authenticate, guard.RequireRecentAuth)
+	session := func(family, account string, reauth *time.Time, ended bool) {
+		t.Helper()
+		var endedAt, reason any
+		if ended {
+			endedAt, reason = at, "REMOTE"
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label, reauth_at, ended_at, end_reason)
+			VALUES (gen_random_uuid()::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji', $3, $4, $5)`, account, family, reauth, endedAt, reason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session("fam-midacc", "midacc", &at, false)
+	dbtest.SeedRefreshToken(t, pool, "rt-null", "midacc", "fam-null", time.Hour, false)
+	session("fam-null", "midacc", nil, false)
+	dbtest.SeedRefreshToken(t, pool, "rt-ended", "midacc", "fam-ended", time.Hour, false)
+	session("fam-ended", "midacc", &at, true)
+	dbtest.SeedRefreshToken(t, pool, "rt-norow", "midacc", "fam-norow", time.Hour, false)
+	family := func(fam string) func(*auth.AccessClaims) { return func(c *auth.AccessClaims) { c.Fid = fam } }
+
+	for name, c := range map[string]struct {
+		mutate func(*auth.AccessClaims)
+		after  time.Duration
+		want   int
+	}{
+		"inside the window":                      {family("fam-midacc"), 4*time.Minute + 59*time.Second, 200},
+		"at exactly 5 minutes":                   {family("fam-midacc"), 5 * time.Minute, 200},
+		"1 ms past the window":                   {family("fam-midacc"), 5*time.Minute + time.Millisecond, 403},
+		"never entered":                          {family("fam-null"), 0, 403},
+		"session ended":                          {family("fam-ended"), 0, 403},
+		"family with no session row":             {family("fam-norow"), 0, 403},
+		"token with no family":                   {family(""), 0, 403},
+		"entry of the family of another account": {family("fam-otheracc"), 0, 401},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock = at.Add(c.after)
+			rec := serve(h, get("/x", bearer(f.access(t, "midacc", c.mutate))...))
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, c.want, rec.Body.String())
+			}
+			if c.want == 403 {
+				wantError(t, rec, 403, "ForbiddenError", "REAUTH_REQUIRED", "")
+			}
+		})
+	}
+}
+
 func TestAuthenticateRefusesATokenIssuedBeforeTheAccountRevocation(t *testing.T) {
 	f := newFixture(t)
 	pool := dbtest.Pool(t)
@@ -568,6 +623,35 @@ func TestE_AC36_AccountWithoutTheFlagIsNotRefused(t *testing.T) {
 	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
 		t.Fatalf("cleared status = %d, want 200", code)
 	}
+}
+
+// AC112, AB33, L381: a flag set after the token was issued refuses the next call, once the update commits. The
+// guard reads the flag from the database on each request: a transaction that holds the account row with an
+// uncommitted flag does not change the answer, and the commit does.
+func TestAC112_AFlagSetAfterTheTokenRefusesTheNextCall(t *testing.T) {
+	f := newFixture(t)
+	tok := f.access(t, "midacc")
+	h := f.mustChangeMux("GET /api/app/employee/employees")
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("before the flag = %d, want 200", code)
+	}
+
+	tx, err := dbtest.Pool(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE accounts SET must_change_password = true WHERE id = 'midacc'`); err != nil {
+		t.Fatal(err)
+	}
+	// The account row is locked by the open transaction. The read of the guard is not blocked and sees the committed value.
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("with an uncommitted flag = %d, want 200", code)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, serve(h, request(http.MethodGet, "/api/app/employee/employees", "", bearer(tok)...)), 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED", "")
 }
 
 // seedGuardCompanies adds companies CA and CB to the fixture and links accounts to them.

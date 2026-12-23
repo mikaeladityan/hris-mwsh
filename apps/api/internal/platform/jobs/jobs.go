@@ -30,7 +30,13 @@ const (
 	KindSettingsExpireChanges = "settings_expire_changes"
 	// KindEmployeeStart moves the PRE_ONBOARDING employees whose join date came to ACTIVE (employee BR5, BR12).
 	KindEmployeeStart = "employee_start"
-	// KindOrganizationJabatanSync gives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
+	// KindEmployeePasswordDeadline disables the accounts that kept the default password past the deadline (employee BR37, BR38).
+	KindEmployeePasswordDeadline = "employee_password_deadline"
+	// KindEmployeeImportPublish creates the employees of one approved import batch in one transaction (employee BR32).
+	KindEmployeeImportPublish = "employee_import_publish"
+	// KindEmployeeImportCleanup expires the idle import batches and deletes the stale credential files (employee BR36, BR55).
+	KindEmployeeImportCleanup = "employee_import_cleanup"
+	// KindOrganizationJabatanSyncgives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
 	KindOrganizationJabatanSync = "organization_jabatan_sync"
 	// KindOrganizationContractExpiry warns the HR accounts about contracts that end soon (organization BR22).
 	KindOrganizationContractExpiry = "organization_contract_expiry"
@@ -48,6 +54,18 @@ const (
 	KindAnnouncementRemind = "announcement_remind"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
+	// KindSettingsMasterDataImport writes the valid rows of a Data Master import of the settings module (settings BR42, BR51).
+	KindSettingsMasterDataImport = "settings_master_data_import"
+	// KindOrganizationContractTypeImport writes the valid rows of a contract type import (organization BR27).
+	KindOrganizationContractTypeImport = "organization_contract_type_import"
+	// KindRBACStructureImport writes the valid rows of a division or position import (rbac BR9).
+	KindRBACStructureImport = "rbac_structure_import"
+	// KindCalendarEntryImport makes the change requests of a previewed entry CSV import (calendar BR48, BR49).
+	KindCalendarEntryImport = "calendar_entry_import"
+	// KindCalendarSourceCSVImport stores a previewed source CSV as the snapshot and reconciles the calendars (calendar BR51).
+	KindCalendarSourceCSVImport = "calendar_source_csv_import"
+	// KindScheduleAssignmentImport writes the valid rows of a previewed assignment CSV import (schedule BR43).
+	KindScheduleAssignmentImport = "schedule_assignment_import"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

@@ -36,6 +36,8 @@ type AccessClaims struct {
 	Act *ActClaim
 	// IssuedAt is nil when the token has no `iat`: the revocation check then counts it as issued at the epoch.
 	IssuedAt *time.Time
+	// ExpiresAt is the `exp` claim of a token that was read. EncryptAccess ignores it: IssueOptions sets the expiry.
+	ExpiresAt *time.Time
 }
 
 // RefreshClaims are the claims of a refresh token.
@@ -43,6 +45,9 @@ type RefreshClaims struct {
 	Sub string
 	JTI string
 	FID string
+	// ExpiresAt is the `exp` of the token. EncryptRefresh uses it; a zero value takes now plus the default
+	// refresh lifetime. A device session sets it to the earlier of the idle limit and the absolute end (SP-BR4).
+	ExpiresAt time.Time
 }
 
 // IssueOptions override the defaults of EncryptAccess. A zero field keeps the default.
@@ -113,14 +118,18 @@ func (t *Tokens) EncryptAccess(c AccessClaims, o IssueOptions) (string, error) {
 	return tok.V3Encrypt(t.key, nil), nil
 }
 
-// EncryptRefresh issues a refresh token.
+// EncryptRefresh issues a refresh token. The expiry is c.ExpiresAt, or now plus the default lifetime when it is zero.
 func (t *Tokens) EncryptRefresh(c RefreshClaims) (string, error) {
+	expires := c.ExpiresAt
+	if expires.IsZero() {
+		expires = t.now().Add(t.refreshTTL)
+	}
 	tok := paseto.NewToken()
 	tok.SetString("sub", c.Sub)
 	tok.SetString("jti", c.JTI)
 	tok.SetString("fid", c.FID)
 	tok.SetString("type", "refresh")
-	tok.SetString("exp", iso(t.now().Add(t.refreshTTL)))
+	tok.SetString("exp", iso(expires))
 	return tok.V3Encrypt(t.key, nil), nil
 }
 
@@ -165,6 +174,9 @@ func readAccess(tok *paseto.Token) (AccessClaims, error) {
 		}
 		c.IssuedAt = &issued
 	}
+	if exp, err := tok.GetExpiration(); err == nil {
+		c.ExpiresAt = &exp
+	}
 	return c, nil
 }
 
@@ -201,7 +213,17 @@ func (t *Tokens) DecryptExpiredActAs(raw string) (AccessClaims, error) {
 
 // DecryptRefresh reads a live refresh token.
 func (t *Tokens) DecryptRefresh(raw string) (RefreshClaims, error) {
-	tok, err := t.parse(raw, true)
+	return t.readRefresh(raw, true)
+}
+
+// ReadRefresh reads an authentic refresh token whatever its `exp`. The refresh route uses it: the database row, not
+// the clock inside the token, decides the idle and absolute end, so the answer can name the reason (SP-BR1, SP-BR2).
+func (t *Tokens) ReadRefresh(raw string) (RefreshClaims, error) {
+	return t.readRefresh(raw, false)
+}
+
+func (t *Tokens) readRefresh(raw string, checkExpiry bool) (RefreshClaims, error) {
+	tok, err := t.parse(raw, checkExpiry)
 	if err != nil {
 		return RefreshClaims{}, err
 	}
@@ -215,6 +237,9 @@ func (t *Tokens) DecryptRefresh(raw string) (RefreshClaims, error) {
 	c.FID, errFID = tok.GetString("fid")
 	if err := errors.Join(errSub, errJTI, errFID); err != nil {
 		return RefreshClaims{}, fmt.Errorf("auth: refresh claims: %w", err)
+	}
+	if exp, err := tok.GetExpiration(); err == nil {
+		c.ExpiresAt = exp
 	}
 	return c, nil
 }

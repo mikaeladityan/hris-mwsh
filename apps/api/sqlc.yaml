@@ -31,6 +31,28 @@ sql:
         emit_json_tags: false
   - engine: postgresql
     schema: migrations
+    queries: internal/platform/rbacadmin/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/rbacadmin/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/devicesession/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/devicesession/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
     queries: internal/platform/placement/queries.sql
     gen:
       go:
@@ -201,6 +223,28 @@ sql:
       go:
         package: store
         out: internal/platform/importrun/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/schedule/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/schedule/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/plannedwork/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/plannedwork/store
         sql_package: pgx/v5
         emit_interface: false
         emit_empty_slices: true

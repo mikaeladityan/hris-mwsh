@@ -16,9 +16,13 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
 )
 
@@ -36,12 +40,27 @@ type service struct {
 	log      *slog.Logger
 	actAs    *rbac.ActAsStore
 	activity *activity.Writer
+	// planned reads the own planned work (BR22); calendar lists the calendar entries of a date. The default
+	// calendar answers none until the calendar module is wired (schedule plan N6).
+	planned  *plannedwork.Reader
+	calendar plannedwork.Calendar
+	zone     *time.Location
 	// defaultPassword is the password of every new account. It is compared with a new password and never
 	// stored, logged, or returned (S25).
 	defaultPassword string
+	// policy reads the Settings parameter of the username change interval (BR59); zone (above) is the business
+	// time zone of its business date.
+	policy *hrsettings.Policy
+	// reader resolves the Settings keys, and issuer mints the session that a password change opens (SP-BR10).
+	reader *settings.Reader
+	issuer devicesession.Issuer
 }
 
 func newService(d deps.Deps) *service {
+	reader := settings.NewReader()
+	if d.Pusher != nil && d.Pusher.Reader != nil {
+		reader = d.Pusher.Reader
+	}
 	s := &service{
 		pool:    d.Pool,
 		tokens:  d.Tokens,
@@ -52,6 +71,8 @@ func newService(d deps.Deps) *service {
 		actAs:   rbac.NewActAsStore(d.Redis),
 
 		defaultPassword: d.Config.NewAccountDefaultPassword,
+		policy:          hrsettings.NewPolicy(reader),
+		zone:            pushZone(d.Config.BusinessTimeZone),
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -60,6 +81,11 @@ func newService(d deps.Deps) *service {
 		s.log = slog.Default()
 	}
 	s.activity = activity.New(d.Pool, s.log)
+	s.calendar = plannedwork.NoCalendar{}
+	s.reader = settings.NewReader()
+	s.issuer = devicesession.Issuer{Tokens: d.Tokens, AccessTTL: time.Duration(d.Config.AccessTokenTTLSec) * time.Second}
+	s.planned = plannedwork.NewReader(plannedwork.WithSettings(s.reader), plannedwork.WithCalendar(s.calendar))
+	s.zone = pushZone(d.Config.BusinessTimeZone)
 	return s
 }
 

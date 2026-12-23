@@ -276,8 +276,16 @@ func TestJ07_TheStartJobIsRegisteredWithAFixedPeriodicJobAndTheKindIsStable(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 1 {
-		t.Fatalf("periodic jobs = %d, want 1", len(periodic))
+	// The start job, the import cleanup job (plan T17), and the password deadline job (plan T20) each have one fixed
+	// periodic entry.
+	if len(periodic) != 3 {
+		t.Fatalf("periodic jobs = %d, want 3", len(periodic))
+	}
+	if (employee.PasswordDeadlineArgs{}).Kind() != jobs.KindEmployeePasswordDeadline || jobs.KindEmployeePasswordDeadline != "employee_password_deadline" {
+		t.Fatalf("deadline kind = %q, want employee_password_deadline", employee.PasswordDeadlineArgs{}.Kind())
+	}
+	if (employee.ImportCleanupArgs{}).Kind() != jobs.KindEmployeeImportCleanup || jobs.KindEmployeeImportCleanup != "employee_import_cleanup" {
+		t.Fatalf("cleanup kind = %q, want employee_import_cleanup", employee.ImportCleanupArgs{}.Kind())
 	}
 	if _, err := jobs.NewWorkerClient(e.pool, workers, periodic); err != nil {
 		t.Fatalf("worker client with the start job: %v", err)

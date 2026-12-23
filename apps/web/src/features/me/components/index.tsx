@@ -9,9 +9,10 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
-import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
+import { SessionsCard } from "../sessions/components/sessions-card";
 import { SignatureCard } from "../signature/components/signature-card";
+import { UsernameForm } from "./username-form";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
@@ -24,11 +25,18 @@ import type {
     RequestMePasswordFormValues as RequestChangePasswordDTO,
 } from "@hris/shared/me/me.schema";
 
-export function MeProfilePage() {
-    usePageTitle("Profil Saya");
+interface MeProfilePageProps {
+    /**
+     * One column and no page heading, for the employee shell (ADR 0039): its column is narrow at every viewport width, and its
+     * top bar shows the title. The backoffice `/account` page keeps the wide layout (BR30: one component set).
+     */
+    compact?: boolean;
+}
+
+export function MeProfilePage({ compact = false }: MeProfilePageProps = {}) {
+    usePageTitle(compact ? "Akun" : "Profil Saya");
     const { data: me, isLoading } = useMe();
     const { updateProfile, changePassword, uploadPhoto, deletePhoto } = useFormMe();
-    const { logout } = useActionAuth();
 
     if (isLoading || !me) {
         return (
@@ -50,9 +58,11 @@ export function MeProfilePage() {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-                    Pengaturan Akun
-                </h1>
+                {!compact && (
+                    <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                        Pengaturan Akun
+                    </h1>
+                )}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span className="font-mono">{me.account.email}</span>
                     <span className="text-border">•</span>
@@ -73,8 +83,8 @@ export function MeProfilePage() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <Card className="md:col-span-2 border-border rounded-md shadow-none">
+            <div className={compact ? "grid grid-cols-1 gap-6" : "grid grid-cols-1 md:grid-cols-3 gap-6"}>
+                <Card className={compact ? "border-border rounded-md shadow-none" : "md:col-span-2 border-border rounded-md shadow-none"}>
                     <CardHeader className="flex flex-row items-center gap-3">
                         <div className="p-2.5 bg-primary/10 rounded-md">
                             <User className="w-5 h-5 text-primary" />
@@ -101,6 +111,9 @@ export function MeProfilePage() {
                             }}
                             isPending={updateProfile.isPending}
                         />
+                        <div className="mt-6 border-t border-border pt-6">
+                            <UsernameForm username={me.account.username} nextChangeAt={me.account.username_next_change_at} />
+                        </div>
                     </CardContent>
                 </Card>
 
@@ -183,16 +196,18 @@ export function MeProfilePage() {
                         <CardContent>
                             <PasswordForm
                                 onSubmit={async (data) => {
+                                    // The API ends every other session and answers a new session for this device: the BFF
+                                    // stores it, so this device stays signed in (SP-BR10).
                                     await changePassword.mutateAsync(data);
-                                    // BE revokes all refresh tokens → force re-login.
-                                    logout.mutate();
                                 }}
-                                isPending={changePassword.isPending || logout.isPending}
+                                isPending={changePassword.isPending}
                             />
                         </CardContent>
                     </Card>
                 </div>
             </div>
+
+            <SessionsCard />
         </div>
     );
 }

@@ -11,6 +11,7 @@ import type {
     ResponsePhotoDTO,
 } from "@/lib/contract-types";
 import { ME_KEY } from "./me.queries";
+import { SESSIONS_KEY } from "./sessions/sessions.queries";
 
 export function useMe() {
     return useQuery(meQueries.profile());
@@ -35,6 +36,8 @@ export function useFormMe() {
         mutationFn: (body) => meService.changePassword(body),
         onSuccess: () => {
             setNotif({ title: "Ganti Password", message: "Berhasil mengganti password" });
+            // Every other session ended: the cached device list is stale (SP-BR10).
+            queryClient.invalidateQueries({ queryKey: [SESSIONS_KEY], type: "all" });
         },
     });
 

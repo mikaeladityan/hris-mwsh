@@ -27,8 +27,8 @@ export const ACT_AS_ENDED_CODE = "ACT_AS_ENDED";
 
 /** What the browser does for a failure that concerns the whole session. The auth feature registers them once. */
 export type BffHandlers = {
-  /** The session is gone on the server (a 401 for the own token). */
-  onSessionEnded: () => void;
+  /** The session is gone on the server (a 401 for the own token). `code` is the reason code of the API, when the answer has one (SP-BR17). */
+  onSessionEnded: (code?: string) => void;
   /** The account is not active any more (403 `requireActive`). */
   onAccountInactive: () => void;
   /** An act-as session blocks this action (403 `ACT_AS_BLOCKED`). The session stays. */
@@ -64,7 +64,7 @@ export function unwrapBff<T>(result: BffResult<T>): T {
     if (result.sessionKept) {
       // A refused business action: the session is alive, so no handler runs.
     } else if (code === ACT_AS_ENDED_CODE) handlers.onActAsEnded();
-    else handlers.onSessionEnded();
+    else handlers.onSessionEnded(code);
   } else if (result.status === 403 && message === ACCOUNT_INACTIVE_MESSAGE) {
     handlers.onAccountInactive();
   } else if (result.status === 403 && code === "ACT_AS_BLOCKED") {

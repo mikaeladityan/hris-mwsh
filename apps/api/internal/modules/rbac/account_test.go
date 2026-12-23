@@ -152,10 +152,15 @@ func TestAccountAssignValidationAndNotFound(t *testing.T) {
 	wantMessageContains(t, wantError(t, rec, 404, "NotFoundError", "NOT_FOUND"), "Akun tidak ditemukan")
 }
 
-func TestAccountAssignAssignsRoleAndRevokesTokens(t *testing.T) {
+// SP-AC12, SP-BR12, SP-AB15: a Role assignment keeps the session. The refresh row stays live and the session row keeps
+// `ended_at` null, so the person stays signed in. Only the access tokens end (the stamp): the next request answers 401,
+// the BFF refreshes once, and the new token carries the new Role.
+func TestAccountAssignAssignsRoleAndKeepsTheSession(t *testing.T) {
 	s := newAccountSetup(t)
 	id := s.target(s.start.RoleID)
 	dbtest.SeedRefreshToken(t, s.e.pool, "rt-target", id, "fam-target", time.Hour, false)
+	mustExec(t, s.e.pool, `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label)
+		VALUES ('s-target', $1, 'fam-target', now(), now(), now() + interval '90 days', 'Perangkat uji')`, id)
 
 	rec := s.e.do("PATCH", accountBase+"/"+id+"/role", s.assign, map[string]any{"role_id": s.plain.RoleID})
 	wantStatus(t, rec, 200)
@@ -167,8 +172,11 @@ func TestAccountAssignAssignsRoleAndRevokesTokens(t *testing.T) {
 	if got := s.roleOf(id); got != s.plain.RoleID {
 		t.Fatalf("role = %s", got)
 	}
-	if got := queryInt(t, s.e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = $1 AND revoked_at IS NULL`, id); got != 0 {
-		t.Fatalf("%d refresh tokens stay live", got)
+	if got := queryInt(t, s.e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = $1 AND revoked_at IS NULL`, id); got != 1 {
+		t.Fatalf("%d refresh tokens are live, want 1: a Role assignment keeps the session", got)
+	}
+	if got := queryInt(t, s.e.pool, `SELECT count(*)::int FROM auth_sessions WHERE family_id = 'fam-target' AND ended_at IS NULL AND end_reason IS NULL`); got != 1 {
+		t.Fatal("the session row ended on a Role assignment")
 	}
 	// BR3: the revocation time is stamped in the same transaction.
 	if got := queryInt(t, s.e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND sessions_revoked_at IS NOT NULL`, id); got != 1 {

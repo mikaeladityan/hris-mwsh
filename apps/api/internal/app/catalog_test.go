@@ -386,7 +386,7 @@ func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
 }
 
 // BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The parameters
-// are the three Web Push keys of module me (BR35), owned by "notification", and the six hr-core keys of
+// are the three Web Push keys of module me (BR35), owned by "notification", and the twelve hr-core and import keys of
 // platform/hrsettings, owned by "employee" and "organization" (plan N8). The invariants of issue #11 stay in
 // code and have no entry.
 func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { // AC43, BR35
@@ -398,19 +398,33 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, or privacy-notice", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "auth"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, or auth", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
 		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
 		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
+		// The two sensitive session keys of platform/authsettings (session persistence SP-BR2, SP-BR3).
+		"auth.session_absolute_days", "auth.session_idle_days",
+		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
-		"employee.number.format", "employee.required_fields",
+		"employee.import.credential_ttl_hours", "employee.import.expiry_days", "employee.import.max_new_positions",
+		"employee.import.max_rows",
+		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
+		"employee.username.self_change_interval_days",
+		"master_data.import.max_rows",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
+		// The schedule keys of platform/plannedwork (plan N5, T57).
+		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits",
+		"schedule.import.max_file_bytes", "schedule.import.max_rows", "schedule.pattern.default_break",
+		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
+		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
+		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
@@ -433,9 +447,16 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	}
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
-	// and the source day type map of calendar BR23), and six announcement values.
-	if got.SeededParameterVersions != 19 {
-		t.Fatalf("seeded parameter versions = %d, want 19 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys)", got.SeededParameterVersions)
+	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
+	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
+	// (settings BR43), and six employee-import values.
+	if got.SeededParameterVersions != 44 {
+		t.Fatalf("seeded parameter versions = %d, want 44 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, and six employee import keys)", got.SeededParameterVersions)
+	}
+	var rowCap string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = 'master_data.import.max_rows' AND scope_level = 'global'`).Scan(&rowCap); err != nil || rowCap != "1000" {
+		t.Fatalf("master_data.import.max_rows first value = %q (%v), want 1000 (BR43)", rowCap, err)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
@@ -551,6 +572,34 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 	}
 	if second, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil || second.Changed() {
 		t.Fatalf("second run = %+v, %v; want no change", second, err)
+	}
+}
+
+// N5, S06, S19: the preview routes of the Data Master imports carry a file above the 1 MiB default, so each is an
+// exact literal in uploadPaths. DefaultBodyLimit compares with slices.Contains, so a pattern would not match.
+func TestUploadPathsHoldTheTenImportPreviewPaths(t *testing.T) { // N5
+	lists := []string{"companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons"}
+	var want []string
+	for _, list := range lists {
+		want = append(want, "/api/app/settings/master-data/import/"+list+"/preview")
+	}
+	want = append(want,
+		"/api/app/organization/contract-types/import/preview",
+		"/api/app/rbac/divisions/import/preview",
+		"/api/app/rbac/positions/import/preview")
+
+	for _, path := range want {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lacks %s", path)
+		}
+		if strings.ContainsAny(path, "{}*") {
+			t.Errorf("%s is a pattern; uploadPaths needs a literal path", path)
+		}
+	}
+	for _, path := range []string{"/api/app/me/photo", "/api/app/me/signature"} {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lost %s", path)
+		}
 	}
 }
 

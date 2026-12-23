@@ -9,8 +9,10 @@ const GUARDS: Array<[string, string]> = [
     ["/src/app/(application)/calendar/$id.tsx", "PERMISSIONS.calendar.read"],
     ["/src/app/(application)/calendar/changes/index.tsx", "PERMISSIONS.calendar.read"],
     ["/src/app/(application)/calendar/changes/new.tsx", "PERMISSIONS.calendar.manage"],
+    ["/src/app/(application)/calendar/changes/import.tsx", "PERMISSIONS.calendar.manage"],
     ["/src/app/(application)/calendar/changes/$id.tsx", "PERMISSIONS.calendar.read"],
-    ["/src/app/(application)/calendar/source.tsx", "PERMISSIONS.calendar.read"],
+    ["/src/app/(application)/calendar/source/index.tsx", "PERMISSIONS.calendar.read"],
+    ["/src/app/(application)/calendar/source/import.tsx", "PERMISSIONS.calendar.manage"],
 ];
 
 describe("calendar route guards (ui.md Screens)", () => {

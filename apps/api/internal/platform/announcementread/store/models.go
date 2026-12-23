@@ -99,6 +99,50 @@ func (ns NullAnnouncementVersionStatus) Value() (driver.Value, error) {
 	return string(ns.AnnouncementVersionStatus), nil
 }
 
+type BloodType string
+
+const (
+	BloodTypeA  BloodType = "A"
+	BloodTypeB  BloodType = "B"
+	BloodTypeAB BloodType = "AB"
+	BloodTypeO  BloodType = "O"
+)
+
+func (e *BloodType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = BloodType(s)
+	case string:
+		*e = BloodType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for BloodType: %T", src)
+	}
+	return nil
+}
+
+type NullBloodType struct {
+	BloodType BloodType
+	Valid     bool // Valid is true if BloodType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullBloodType) Scan(value interface{}) error {
+	if value == nil {
+		ns.BloodType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.BloodType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullBloodType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.BloodType), nil
+}
+
 type CalendarChangeAction string
 
 const (
@@ -575,6 +619,140 @@ func (ns NullCalendarStepStatus) Value() (driver.Value, error) {
 	return string(ns.CalendarStepStatus), nil
 }
 
+type EmployeeImportRowState string
+
+const (
+	EmployeeImportRowStateREADY     EmployeeImportRowState = "READY"
+	EmployeeImportRowStateDUPLICATE EmployeeImportRowState = "DUPLICATE"
+	EmployeeImportRowStateERROR     EmployeeImportRowState = "ERROR"
+)
+
+func (e *EmployeeImportRowState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportRowState(s)
+	case string:
+		*e = EmployeeImportRowState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportRowState: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportRowState struct {
+	EmployeeImportRowState EmployeeImportRowState
+	Valid                  bool // Valid is true if EmployeeImportRowState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportRowState) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportRowState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportRowState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportRowState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportRowState), nil
+}
+
+type EmployeeImportSource string
+
+const (
+	EmployeeImportSourceHRISTEMPLATE EmployeeImportSource = "HRIS_TEMPLATE"
+	EmployeeImportSourceTALENTA      EmployeeImportSource = "TALENTA"
+)
+
+func (e *EmployeeImportSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportSource(s)
+	case string:
+		*e = EmployeeImportSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportSource: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportSource struct {
+	EmployeeImportSource EmployeeImportSource
+	Valid                bool // Valid is true if EmployeeImportSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportSource), nil
+}
+
+type EmployeeImportStatus string
+
+const (
+	EmployeeImportStatusSTAGED     EmployeeImportStatus = "STAGED"
+	EmployeeImportStatusSUBMITTED  EmployeeImportStatus = "SUBMITTED"
+	EmployeeImportStatusAPPROVED   EmployeeImportStatus = "APPROVED"
+	EmployeeImportStatusPUBLISHING EmployeeImportStatus = "PUBLISHING"
+	EmployeeImportStatusPUBLISHED  EmployeeImportStatus = "PUBLISHED"
+	EmployeeImportStatusREJECTED   EmployeeImportStatus = "REJECTED"
+	EmployeeImportStatusCANCELLED  EmployeeImportStatus = "CANCELLED"
+	EmployeeImportStatusFAILED     EmployeeImportStatus = "FAILED"
+	EmployeeImportStatusEXPIRED    EmployeeImportStatus = "EXPIRED"
+)
+
+func (e *EmployeeImportStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportStatus(s)
+	case string:
+		*e = EmployeeImportStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportStatus: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportStatus struct {
+	EmployeeImportStatus EmployeeImportStatus
+	Valid                bool // Valid is true if EmployeeImportStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportStatus), nil
+}
+
 type EmployeeStatus string
 
 const (
@@ -708,6 +886,93 @@ func (ns NullLogActivities) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.LogActivities), nil
+}
+
+type LoginIdentifierKind string
+
+const (
+	LoginIdentifierKindEMAIL          LoginIdentifierKind = "EMAIL"
+	LoginIdentifierKindEMPLOYEENUMBER LoginIdentifierKind = "EMPLOYEE_NUMBER"
+	LoginIdentifierKindUSERNAME       LoginIdentifierKind = "USERNAME"
+)
+
+func (e *LoginIdentifierKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LoginIdentifierKind(s)
+	case string:
+		*e = LoginIdentifierKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LoginIdentifierKind: %T", src)
+	}
+	return nil
+}
+
+type NullLoginIdentifierKind struct {
+	LoginIdentifierKind LoginIdentifierKind
+	Valid               bool // Valid is true if LoginIdentifierKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLoginIdentifierKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.LoginIdentifierKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LoginIdentifierKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLoginIdentifierKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LoginIdentifierKind), nil
+}
+
+type MaritalStatus string
+
+const (
+	MaritalStatusSINGLE   MaritalStatus = "SINGLE"
+	MaritalStatusMARRIED  MaritalStatus = "MARRIED"
+	MaritalStatusDIVORCED MaritalStatus = "DIVORCED"
+	MaritalStatusWIDOWED  MaritalStatus = "WIDOWED"
+)
+
+func (e *MaritalStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MaritalStatus(s)
+	case string:
+		*e = MaritalStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MaritalStatus: %T", src)
+	}
+	return nil
+}
+
+type NullMaritalStatus struct {
+	MaritalStatus MaritalStatus
+	Valid         bool // Valid is true if MaritalStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMaritalStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.MaritalStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MaritalStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMaritalStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MaritalStatus), nil
 }
 
 type NotificationType string
@@ -880,6 +1145,53 @@ func (ns NullPrivacyNoticeStepStatus) Value() (driver.Value, error) {
 	return string(ns.PrivacyNoticeStepStatus), nil
 }
 
+type Religion string
+
+const (
+	ReligionISLAM     Religion = "ISLAM"
+	ReligionCHRISTIAN Religion = "CHRISTIAN"
+	ReligionCATHOLIC  Religion = "CATHOLIC"
+	ReligionHINDU     Religion = "HINDU"
+	ReligionBUDDHIST  Religion = "BUDDHIST"
+	ReligionCONFUCIAN Religion = "CONFUCIAN"
+	ReligionOTHERS    Religion = "OTHERS"
+)
+
+func (e *Religion) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Religion(s)
+	case string:
+		*e = Religion(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Religion: %T", src)
+	}
+	return nil
+}
+
+type NullReligion struct {
+	Religion Religion
+	Valid    bool // Valid is true if Religion is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReligion) Scan(value interface{}) error {
+	if value == nil {
+		ns.Religion, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Religion.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReligion) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Religion), nil
+}
+
 type STATUS string
 
 const (
@@ -921,6 +1233,275 @@ func (ns NullSTATUS) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.STATUS), nil
+}
+
+type SchedulePatternType string
+
+const (
+	SchedulePatternTypeFIXED    SchedulePatternType = "FIXED"
+	SchedulePatternTypeFLEXIBLE SchedulePatternType = "FLEXIBLE"
+	SchedulePatternTypeSHIFT    SchedulePatternType = "SHIFT"
+)
+
+func (e *SchedulePatternType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SchedulePatternType(s)
+	case string:
+		*e = SchedulePatternType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SchedulePatternType: %T", src)
+	}
+	return nil
+}
+
+type NullSchedulePatternType struct {
+	SchedulePatternType SchedulePatternType
+	Valid               bool // Valid is true if SchedulePatternType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSchedulePatternType) Scan(value interface{}) error {
+	if value == nil {
+		ns.SchedulePatternType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SchedulePatternType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSchedulePatternType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SchedulePatternType), nil
+}
+
+type ScheduleRevisionKind string
+
+const (
+	ScheduleRevisionKindNORMAL     ScheduleRevisionKind = "NORMAL"
+	ScheduleRevisionKindCORRECTION ScheduleRevisionKind = "CORRECTION"
+)
+
+func (e *ScheduleRevisionKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleRevisionKind(s)
+	case string:
+		*e = ScheduleRevisionKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleRevisionKind: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleRevisionKind struct {
+	ScheduleRevisionKind ScheduleRevisionKind
+	Valid                bool // Valid is true if ScheduleRevisionKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleRevisionKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleRevisionKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleRevisionKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleRevisionKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleRevisionKind), nil
+}
+
+type ScheduleRosterStatus string
+
+const (
+	ScheduleRosterStatusDRAFT     ScheduleRosterStatus = "DRAFT"
+	ScheduleRosterStatusSUBMITTED ScheduleRosterStatus = "SUBMITTED"
+	ScheduleRosterStatusAPPROVED  ScheduleRosterStatus = "APPROVED"
+	ScheduleRosterStatusLOCKED    ScheduleRosterStatus = "LOCKED"
+)
+
+func (e *ScheduleRosterStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleRosterStatus(s)
+	case string:
+		*e = ScheduleRosterStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleRosterStatus: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleRosterStatus struct {
+	ScheduleRosterStatus ScheduleRosterStatus
+	Valid                bool // Valid is true if ScheduleRosterStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleRosterStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleRosterStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleRosterStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleRosterStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleRosterStatus), nil
+}
+
+type ScheduleRuleCode string
+
+const (
+	ScheduleRuleCodeEMPTYSHIFT              ScheduleRuleCode = "EMPTY_SHIFT"
+	ScheduleRuleCodeDOUBLEASSIGNMENT        ScheduleRuleCode = "DOUBLE_ASSIGNMENT"
+	ScheduleRuleCodeOVERLAP                 ScheduleRuleCode = "OVERLAP"
+	ScheduleRuleCodeINACTIVEEMPLOYEE        ScheduleRuleCode = "INACTIVE_EMPLOYEE"
+	ScheduleRuleCodeWEEKLYOFFCOUNT          ScheduleRuleCode = "WEEKLY_OFF_COUNT"
+	ScheduleRuleCodeMINREST                 ScheduleRuleCode = "MIN_REST"
+	ScheduleRuleCodeTIMEZONE                ScheduleRuleCode = "TIME_ZONE"
+	ScheduleRuleCodePLACEMENTMISMATCH       ScheduleRuleCode = "PLACEMENT_MISMATCH"
+	ScheduleRuleCodeMODEWITHOUTHOURS        ScheduleRuleCode = "MODE_WITHOUT_HOURS"
+	ScheduleRuleCodeMODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
+	ScheduleRuleCodeMODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
+	ScheduleRuleCodeEMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
+)
+
+func (e *ScheduleRuleCode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleRuleCode(s)
+	case string:
+		*e = ScheduleRuleCode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleRuleCode: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleRuleCode struct {
+	ScheduleRuleCode ScheduleRuleCode
+	Valid            bool // Valid is true if ScheduleRuleCode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleRuleCode) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleRuleCode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleRuleCode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleRuleCode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleRuleCode), nil
+}
+
+type ScheduleTargetLevel string
+
+const (
+	ScheduleTargetLevelCOMPANY      ScheduleTargetLevel = "COMPANY"
+	ScheduleTargetLevelLOCATION     ScheduleTargetLevel = "LOCATION"
+	ScheduleTargetLevelDIVISION     ScheduleTargetLevel = "DIVISION"
+	ScheduleTargetLevelPOSITION     ScheduleTargetLevel = "POSITION"
+	ScheduleTargetLevelEMPLOYEETYPE ScheduleTargetLevel = "EMPLOYEE_TYPE"
+	ScheduleTargetLevelEMPLOYEE     ScheduleTargetLevel = "EMPLOYEE"
+)
+
+func (e *ScheduleTargetLevel) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleTargetLevel(s)
+	case string:
+		*e = ScheduleTargetLevel(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleTargetLevel: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleTargetLevel struct {
+	ScheduleTargetLevel ScheduleTargetLevel
+	Valid               bool // Valid is true if ScheduleTargetLevel is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleTargetLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleTargetLevel, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleTargetLevel.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleTargetLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleTargetLevel), nil
+}
+
+type ScheduleWorkMode string
+
+const (
+	ScheduleWorkModeWFO ScheduleWorkMode = "WFO"
+	ScheduleWorkModeWFA ScheduleWorkMode = "WFA"
+)
+
+func (e *ScheduleWorkMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleWorkMode(s)
+	case string:
+		*e = ScheduleWorkMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleWorkMode: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleWorkMode struct {
+	ScheduleWorkMode ScheduleWorkMode
+	Valid            bool // Valid is true if ScheduleWorkMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleWorkMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleWorkMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleWorkMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleWorkMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleWorkMode), nil
 }
 
 type SettingsChangeAction string
@@ -1232,15 +1813,18 @@ func (ns NullTemplateKind) Value() (driver.Value, error) {
 }
 
 type Account struct {
-	ID                 string
-	Email              string
-	Password           string
-	Status             STATUS
-	RoleID             string
-	CreatedAt          pgtype.Timestamp
-	UpdatedAt          pgtype.Timestamp
-	SessionsRevokedAt  pgtype.Timestamptz
-	MustChangePassword bool
+	ID                         string
+	Email                      string
+	Password                   string
+	Status                     STATUS
+	RoleID                     string
+	CreatedAt                  pgtype.Timestamp
+	UpdatedAt                  pgtype.Timestamp
+	SessionsRevokedAt          pgtype.Timestamptz
+	MustChangePassword         bool
+	DefaultPasswordSince       pgtype.Timestamptz
+	LockedForDefaultPasswordAt pgtype.Timestamptz
+	UsernameChangedAt          pgtype.Timestamptz
 }
 
 type AccountCompany struct {
@@ -1364,6 +1948,22 @@ type AnnouncementVersion struct {
 	EndedAt          pgtype.Timestamptz
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+}
+
+type AuthSession struct {
+	ID                string
+	AccountID         string
+	FamilyID          string
+	StartedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	ReauthAt          pgtype.Timestamptz
+	DeviceLabel       string
+	UserAgent         pgtype.Text
+	Ip                pgtype.Text
+	LastIp            pgtype.Text
+	EndedAt           pgtype.Timestamptz
+	EndReason         pgtype.Text
 }
 
 type Calendar struct {
@@ -1542,20 +2142,31 @@ type Division struct {
 }
 
 type Employee struct {
-	ID             string
-	EmployeeNumber string
-	CompanyID      string
-	AccountID      pgtype.Text
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
+	ID                 string
+	EmployeeNumber     string
+	CompanyID          string
+	AccountID          pgtype.Text
+	Status             EmployeeStatus
+	FullName           string
+	PreferredName      pgtype.Text
+	BirthDate          pgtype.Date
+	Gender             NullGender
+	Phone              pgtype.Text
+	PersonalEmail      pgtype.Text
+	JoinDate           pgtype.Date
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	BirthPlace         pgtype.Text
+	Religion           NullReligion
+	MaritalStatus      NullMaritalStatus
+	BloodType          NullBloodType
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+	Grade              pgtype.Text
+	EmployeeClass      pgtype.Text
+	JobLevel           pgtype.Text
+	ResignDate         pgtype.Date
 }
 
 type EmployeeAssignment struct {
@@ -1602,6 +2213,114 @@ type EmployeeCreateRequest struct {
 	RequestHash    []byte
 	EmployeeID     string
 	CreatedAt      pgtype.Timestamptz
+}
+
+type EmployeeImportBatch struct {
+	ID                       string
+	Reference                string
+	Status                   EmployeeImportStatus
+	UploaderAccountID        string
+	UploaderName             string
+	TemplateVersion          int32
+	SourceFormat             EmployeeImportSource
+	BatchCompanyID           pgtype.Text
+	DefaultWorkArrangementID pgtype.Text
+	ContentHash              string
+	TotalRows                int32
+	ReadyRows                int32
+	DuplicateRows            int32
+	WarningRows              int32
+	ErrorRows                int32
+	CreatedCount             int32
+	NewPositionCount         int32
+	NewJabatanCount          int32
+	ResignCount              int32
+	FileNumberCount          int32
+	AutoNumberCount          int32
+	WarningsAckAt            pgtype.Timestamptz
+	WarningsAckBy            pgtype.Text
+	SubmittedAt              pgtype.Timestamptz
+	SubmittedBy              pgtype.Text
+	DecidedByAccountID       pgtype.Text
+	DecidedByName            pgtype.Text
+	DecidedAt                pgtype.Timestamptz
+	DecisionReason           pgtype.Text
+	ApprovedContentHash      pgtype.Text
+	PublishStartedAt         pgtype.Timestamptz
+	PublishFinishedAt        pgtype.Timestamptz
+	FailedRowNumber          pgtype.Int4
+	FailedCode               pgtype.Text
+	RowsPurgedAt             pgtype.Timestamptz
+	CreatedAt                pgtype.Timestamptz
+	UpdatedAt                pgtype.Timestamptz
+}
+
+type EmployeeImportBatchCompany struct {
+	BatchID   string
+	CompanyID string
+}
+
+type EmployeeImportCredential struct {
+	BatchID      string
+	Ciphertext   []byte
+	AccountCount int32
+	CreatedAt    pgtype.Timestamptz
+}
+
+type EmployeeImportRow struct {
+	ID                  string
+	BatchID             string
+	RowNumber           int32
+	State               EmployeeImportRowState
+	HasWarning          bool
+	Issues              []byte
+	CompanyCode         pgtype.Text
+	EmployeeNumber      pgtype.Text
+	FullName            pgtype.Text
+	PreferredName       pgtype.Text
+	Email               pgtype.Text
+	JoinDate            pgtype.Text
+	ResignDate          pgtype.Text
+	BirthDate           pgtype.Text
+	BirthPlace          pgtype.Text
+	Gender              pgtype.Text
+	Religion            pgtype.Text
+	MaritalStatus       pgtype.Text
+	BloodType           pgtype.Text
+	Nik                 pgtype.Text
+	Phone               pgtype.Text
+	PersonalEmail       pgtype.Text
+	AddressIDCard       pgtype.Text
+	AddressResidential  pgtype.Text
+	DivisionName        pgtype.Text
+	PositionName        pgtype.Text
+	LocationCode        pgtype.Text
+	EmployeeType        pgtype.Text
+	WorkArrangement     pgtype.Text
+	ManagerNumber       pgtype.Text
+	Grade               pgtype.Text
+	EmployeeClass       pgtype.Text
+	JobLevel            pgtype.Text
+	FullNameTidy        pgtype.Text
+	PreferredNameTidy   pgtype.Text
+	BirthPlaceTidy      pgtype.Text
+	PositionTidy        pgtype.Text
+	GenderValue         NullGender
+	ReligionValue       NullReligion
+	MaritalStatusValue  NullMaritalStatus
+	BloodTypeValue      NullBloodType
+	EmployeeNumberValue pgtype.Text
+	CreatesPosition     bool
+	CreatesJabatan      bool
+	IsResigned          bool
+	CompanyID           pgtype.Text
+	DivisionID          pgtype.Text
+	PositionID          pgtype.Text
+	LocationID          pgtype.Text
+	EmployeeTypeID      pgtype.Text
+	WorkArrangementID   pgtype.Text
+	ManagerID           pgtype.Text
+	EmployeeID          pgtype.Text
 }
 
 type EmployeeNumberCounter struct {
@@ -1664,6 +2383,14 @@ type LoggingActivity struct {
 	Description string
 	CreatedAt   pgtype.Timestamp
 	CompanyID   pgtype.Text
+}
+
+type LoginIdentifier struct {
+	Identifier string
+	Kind       LoginIdentifierKind
+	AccountID  string
+	CreatedAt  pgtype.Timestamptz
+	RetiredAt  pgtype.Timestamptz
 }
 
 type Notification struct {
@@ -1817,16 +2544,17 @@ type ReferenceListKind struct {
 }
 
 type RefreshToken struct {
-	ID           string
-	Jti          string
-	FamilyID     string
-	AccountID    string
-	ExpiresAt    pgtype.Timestamp
-	RevokedAt    pgtype.Timestamp
-	ReplacedByID pgtype.Text
-	UserAgent    pgtype.Text
-	Ip           pgtype.Text
-	CreatedAt    pgtype.Timestamp
+	ID                  string
+	Jti                 string
+	FamilyID            string
+	AccountID           string
+	ExpiresAt           pgtype.Timestamp
+	RevokedAt           pgtype.Timestamp
+	ReplacedByID        pgtype.Text
+	UserAgent           pgtype.Text
+	Ip                  pgtype.Text
+	CreatedAt           pgtype.Timestamp
+	RotationAttemptHash pgtype.Text
 }
 
 type Role struct {
@@ -1837,6 +2565,188 @@ type Role struct {
 	Permissions []string
 	CreatedAt   pgtype.Timestamp
 	UpdatedAt   pgtype.Timestamp
+}
+
+type ScheduleAssignment struct {
+	ID                   string
+	CompanyID            string
+	PatternID            string
+	TargetLevel          ScheduleTargetLevel
+	LocationID           pgtype.Text
+	DivisionID           pgtype.Text
+	PositionID           pgtype.Text
+	EmployeeTypeKind     string
+	EmployeeTypeID       pgtype.Text
+	EmployeeID           pgtype.Text
+	TargetKey            pgtype.Text
+	Period               pgtype.Range[pgtype.Date]
+	CancelledAt          pgtype.Timestamptz
+	CancelReason         pgtype.Text
+	CancelledByAccountID pgtype.Text
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type ScheduleCycle struct {
+	ID                 string
+	LocationID         string
+	Name               string
+	Weeks              int32
+	AnchorDate         pgtype.Date
+	Active             bool
+	RowVersion         int32
+	CreatedByAccountID string
+	UpdatedByAccountID string
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type ScheduleCycleCell struct {
+	CycleID     string
+	EmployeeID  string
+	DayNo       int32
+	PeriodNo    int16
+	ShiftCode   pgtype.Text
+	IsDayOff    bool
+	WorkMode    NullScheduleWorkMode
+	WfaAreaID   pgtype.Text
+	WfaAreaKind pgtype.Text
+}
+
+type ScheduleCycleMember struct {
+	CycleID    string
+	EmployeeID string
+}
+
+type SchedulePattern struct {
+	ID          string
+	CompanyID   string
+	Name        string
+	PatternType SchedulePatternType
+	Active      bool
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type SchedulePatternDay struct {
+	VersionID      string
+	PatternType    SchedulePatternType
+	Weekday        int16
+	IsDayOff       bool
+	StartTime      pgtype.Time
+	EndTime        pgtype.Time
+	EarliestStart  pgtype.Time
+	LatestStart    pgtype.Time
+	CoreStart      pgtype.Time
+	CoreEnd        pgtype.Time
+	MinWorkMinutes pgtype.Int4
+	BreakMinutes   int32
+	BreakPaid      bool
+	WeekNo         int16
+	CycleWeeks     int16
+	PeriodNo       int16
+	Span           pgtype.Range[pgtype.Int4]
+}
+
+type SchedulePatternVersion struct {
+	ID                   string
+	PatternID            string
+	PatternType          SchedulePatternType
+	VersionNo            int32
+	Period               pgtype.Range[pgtype.Date]
+	SubstituteStart      pgtype.Time
+	SubstituteEnd        pgtype.Time
+	CancelledAt          pgtype.Timestamptz
+	CancelReason         pgtype.Text
+	CancelledByAccountID pgtype.Text
+	RowVersion           int32
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	CycleWeeks           int16
+	CycleAnchor          pgtype.Date
+}
+
+type ScheduleRequest struct {
+	ActorAccountID string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultType     string
+	ResultID       string
+	Result         []byte
+	CreatedAt      pgtype.Timestamptz
+}
+
+type ScheduleRoster struct {
+	ID                   string
+	LocationID           string
+	PeriodStart          pgtype.Date
+	PeriodEnd            pgtype.Date
+	RevisionNo           int32
+	RevisionKind         ScheduleRevisionKind
+	Status               ScheduleRosterStatus
+	PreviousRevisionID   pgtype.Text
+	IsCurrent            bool
+	PatternVersionID     pgtype.Text
+	PatternType          NullSchedulePatternType
+	CorrectionReason     pgtype.Text
+	ReturnReason         pgtype.Text
+	SettingsUsed         []byte
+	RowVersion           int32
+	CreatedByAccountID   string
+	UpdatedByAccountID   string
+	SubmittedAt          pgtype.Timestamptz
+	SubmittedByAccountID pgtype.Text
+	ApprovedAt           pgtype.Timestamptz
+	ApprovedByAccountID  pgtype.Text
+	LockedAt             pgtype.Timestamptz
+	LockedByAccountID    pgtype.Text
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type ScheduleRosterEntry struct {
+	ID               string
+	RosterID         string
+	EmployeeID       string
+	WorkDate         pgtype.Date
+	ShiftID          pgtype.Text
+	PatternVersionID pgtype.Text
+	IsDayOff         bool
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	WorkMode         NullScheduleWorkMode
+	WfaAreaID        pgtype.Text
+	WfaAreaKind      pgtype.Text
+	PeriodNo         int16
+}
+
+type ScheduleRosterNotice struct {
+	RosterID   string
+	EmployeeID string
+	NotifiedAt pgtype.Timestamptz
+}
+
+type ScheduleRosterWarnReason struct {
+	RosterID           string
+	RuleCode           ScheduleRuleCode
+	Reason             string
+	CreatedByAccountID string
+	CreatedAt          pgtype.Timestamptz
+}
+
+type ScheduleShift struct {
+	ID           string
+	VersionID    string
+	PatternType  SchedulePatternType
+	Code         string
+	Name         string
+	StartTime    pgtype.Time
+	EndTime      pgtype.Time
+	EndsNextDay  bool
+	BreakMinutes int32
+	BreakPaid    bool
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
 }
 
 type SettingsChange struct {

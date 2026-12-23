@@ -19,6 +19,35 @@ permissions:
     level: full
     depends_on:
       - "settings:read"
+  - key: "schedule:read"
+    group: schedule
+    description: "Lihat pola kerja, penetapan pola, jadwal mingguan, dan siklus"
+    level: view
+    depends_on: []
+  - key: "schedule:manage"
+    group: schedule
+    description: "Kelola pola kerja dan penetapan pola"
+    level: manage
+    depends_on:
+      - "schedule:read"
+  - key: "schedule:roster:manage"
+    group: schedule
+    description: "Susun, ubah, dan ajukan jadwal mingguan lokasi sendiri, serta kelola siklus"
+    level: manage
+    depends_on:
+      - "schedule:read"
+  - key: "schedule:roster:approve"
+    group: schedule
+    description: "Setujui atau kembalikan jadwal mingguan"
+    level: full
+    depends_on:
+      - "schedule:read"
+  - key: "schedule:roster:lock"
+    group: schedule
+    description: "Kunci jadwal mingguan, buat revisi, dan ubah satu hari pada jadwal terkunci"
+    level: full
+    depends_on:
+      - "schedule:read"
   - key: "employee:read"
     group: employee
     description: "Lihat daftar, detail, penempatan, dan kontrak karyawan"
@@ -34,6 +63,24 @@ permissions:
     group: employee
     description: "Ubah status kepegawaian karyawan"
     level: manage
+    depends_on:
+      - "employee:read"
+  - key: "employee:import"
+    group: employee
+    description: "Unduh template, unggah, ajukan, dan batalkan impor karyawan; baca semua batch impor di perusahaan yang diakses"
+    level: manage
+    depends_on:
+      - "employee:read"
+  - key: "employee:import:approve"
+    group: employee
+    description: "Setujui atau tolak impor karyawan; baca semua batch impor di perusahaan yang diakses"
+    level: manage
+    depends_on:
+      - "employee:read"
+  - key: "employee:sensitive:read"
+    group: employee
+    description: "Lihat dan ubah NIK dan alamat karyawan (data sensitif)"
+    level: view
     depends_on:
       - "employee:read"
   - key: "master-data:manage"

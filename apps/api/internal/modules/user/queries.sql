@@ -21,6 +21,8 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
        e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
@@ -102,6 +104,8 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
        e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
