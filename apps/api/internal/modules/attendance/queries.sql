@@ -299,8 +299,8 @@ WHERE id = sqlc.arg(id) AND effective_in_at IS NOT NULL AND effective_out_at IS 
 
 -- name: InsertAttempt :exec
 -- BR41: a refused punch. It holds no selfie and no GPS.
-INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
-VALUES (sqlc.arg(employee_id), sqlc.arg(reason)::attendance_attempt_reason, sqlc.narg(flag), sqlc.narg(ip)::text::inet, sqlc.narg(device_hash));
+INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash, work_date)
+VALUES (sqlc.arg(employee_id), sqlc.arg(reason)::attendance_attempt_reason, sqlc.narg(flag), sqlc.narg(ip)::text::inet, sqlc.narg(device_hash), sqlc.narg(work_date)::date);
 
 -- ───────────────────────── Breaks, today, history, own evidence (T13) ─────────────────────────
 
@@ -465,9 +465,11 @@ WHERE c.record_id = $1 ORDER BY c.created_at, c.id;
 SELECT id, kind::text AS kind, since, resolved_at FROM attendance_anomalies WHERE record_id = $1 ORDER BY since, id;
 
 -- name: CountAttemptsOnDate :one
--- BR41: the refused attempts of the employee on the work date, in the zone of the record.
+-- BR41: the refused attempts of the employee for the work date. An attempt keeps the work date of its occurrence (Q3); a row
+-- with no work date falls back to the local date of the attempt in the zone of the record.
 SELECT count(*)::int FROM attendance_attempts
-WHERE employee_id = sqlc.arg(employee_id) AND (created_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(work_date)::date;
+WHERE employee_id = sqlc.arg(employee_id)
+  AND COALESCE(work_date, (created_at AT TIME ZONE sqlc.arg(time_zone)::text)::date) = sqlc.arg(work_date)::date;
 
 -- name: ListEvidenceOfRecord :many
 SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, ev.selfie_key, COALESCE(ev.latitude, 0)::float8 AS latitude,
@@ -480,7 +482,7 @@ ORDER BY p.server_at, p.id;
 -- name: ListAnomalies :many
 SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
        r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
-       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND (t.created_at AT TIME ZONE r.time_zone)::date = r.work_date)::int AS refused_attempts
+       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND COALESCE(t.work_date, (t.created_at AT TIME ZONE r.time_zone)::date) = r.work_date)::int AS refused_attempts
 FROM attendance_anomalies a
 JOIN attendance_records r ON r.id = a.record_id
 JOIN employees e ON e.id = r.employee_id

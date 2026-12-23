@@ -342,6 +342,36 @@ func TestTodayReasons(t *testing.T) {
 
 // AC84, A11: three periods. Period 1 is done, period 2 is next once its window opened, and after period 2 the button
 // is off until the window of period 3 opens.
+// QA Q2: /me/today shows the occurrence that Clock In would target, also the one of the next date. An early shift of 00:30
+// opens at 21:30 the day before (window 180 minutes). The screen then shows that period and a Clock In action, not "no plan".
+func TestTodayShowsTheNextDayOccurrenceThatClockInTargetsQ2(t *testing.T) {
+	e := newEnv(t)
+	e.setSetting("attendance.clock_in.window_before_minutes", "180")
+	e.plan("2027-01-06", "WFO", [2]string{"2027-01-06 00:30:00", "2027-01-06 08:30:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	ctx := context.Background()
+
+	e.setNow(local(t, "2027-01-05 21:00:00")) // the window is not open yet
+	today, err := e.svc().Today(ctx, w.acc)
+	if err != nil || today.NextAction.Kind != contract.AttendanceNextActionKindNONE {
+		t.Fatalf("before the window: %+v, err = %v, want no action", today.NextAction, err)
+	}
+
+	e.setNow(local(t, "2027-01-05 22:00:00"))
+	today, err = e.svc().Today(ctx, w.acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if today.WorkDate.Format(time.DateOnly) != "2027-01-06" || len(today.Periods) != 1 ||
+		today.NextAction.Kind != contract.AttendanceNextActionKindCLOCKIN || today.NextAction.OccurrenceNo == nil || *today.NextAction.OccurrenceNo != 1 {
+		t.Fatalf("today = work date %v, periods %d, next %+v; want 2027-01-06 with CLOCK_IN for period 1", today.WorkDate, len(today.Periods), today.NextAction)
+	}
+	if res := e.mustIn(withNote(e.newPunch(w))); res.OccurrenceNo != 1 {
+		t.Fatalf("clock in = %+v", res)
+	}
+}
+
 func TestTodayThreePeriodsAC84(t *testing.T) {
 	e := newEnv(t)
 	e.setSetting("attendance.clock_in.window_before_minutes", "60")

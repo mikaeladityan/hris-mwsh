@@ -42,7 +42,7 @@ var wantSeeds = map[string]string{
 	"privacy_notice.material_categories":         `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,
 	"privacy_notice.ack_grace_days":              `0`,
 
-	// The nine keys of attendance BR30 (data.md → Data rules). Each first value is the one of the README.
+	// The ten keys of attendance BR30 (data.md → Data rules). Each first value is the one of the README.
 	"attendance.anomaly.not_clocked_in_after_minutes": `60`,
 	"attendance.clock_in.window_before_minutes":       `180`,
 	"attendance.late.tolerance_minutes":               `0`,

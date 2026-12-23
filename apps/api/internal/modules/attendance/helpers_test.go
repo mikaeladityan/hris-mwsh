@@ -53,6 +53,8 @@ const attendanceTables = `attendance_geofence_versions, attendance_geofence_exce
 type fakePlanned struct {
 	answers map[string]plannedwork.Answer
 	starts  []time.Time
+	// nextErr, when set, makes NextPlannedStart fail. A Clock In reads it only in the rebuild of its own record.
+	nextErr error
 }
 
 func (f *fakePlanned) ResolveWork(_ context.Context, _ plannedwork.DBTX, _ string, workDate time.Time) (plannedwork.Answer, error) {
@@ -63,6 +65,9 @@ func (f *fakePlanned) ResolveWork(_ context.Context, _ plannedwork.DBTX, _ strin
 }
 
 func (f *fakePlanned) NextPlannedStart(_ context.Context, _ plannedwork.DBTX, _ string, after time.Time) (time.Time, bool, error) {
+	if f.nextErr != nil {
+		return time.Time{}, false, f.nextErr
+	}
 	var best time.Time
 	for _, s := range f.starts {
 		if s.After(after) && (best.IsZero() || s.Before(best)) {

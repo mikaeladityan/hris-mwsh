@@ -190,7 +190,8 @@ func (q *Queries) CountAnomalies(ctx context.Context, arg CountAnomaliesParams) 
 
 const countAttemptsOnDate = `-- name: CountAttemptsOnDate :one
 SELECT count(*)::int FROM attendance_attempts
-WHERE employee_id = $1 AND (created_at AT TIME ZONE $2::text)::date = $3::date
+WHERE employee_id = $1
+  AND COALESCE(work_date, (created_at AT TIME ZONE $2::text)::date) = $3::date
 `
 
 type CountAttemptsOnDateParams struct {
@@ -199,7 +200,8 @@ type CountAttemptsOnDateParams struct {
 	WorkDate   pgtype.Date
 }
 
-// BR41: the refused attempts of the employee on the work date, in the zone of the record.
+// BR41: the refused attempts of the employee for the work date. An attempt keeps the work date of its occurrence (Q3); a row
+// with no work date falls back to the local date of the attempt in the zone of the record.
 func (q *Queries) CountAttemptsOnDate(ctx context.Context, arg CountAttemptsOnDateParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAttemptsOnDate, arg.EmployeeID, arg.TimeZone, arg.WorkDate)
 	var column_1 int32
@@ -979,8 +981,8 @@ func (q *Queries) InsertAnomalyIfAbsent(ctx context.Context, arg InsertAnomalyIf
 }
 
 const insertAttempt = `-- name: InsertAttempt :exec
-INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
-VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5)
+INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash, work_date)
+VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5, $6::date)
 `
 
 type InsertAttemptParams struct {
@@ -989,6 +991,7 @@ type InsertAttemptParams struct {
 	Flag       pgtype.Text
 	Ip         pgtype.Text
 	DeviceHash []byte
+	WorkDate   pgtype.Date
 }
 
 // BR41: a refused punch. It holds no selfie and no GPS.
@@ -999,6 +1002,7 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) er
 		arg.Flag,
 		arg.Ip,
 		arg.DeviceHash,
+		arg.WorkDate,
 	)
 	return err
 }
@@ -1383,7 +1387,7 @@ func (q *Queries) ListActiveEmployeeIDs(ctx context.Context, arg ListActiveEmplo
 const listAnomalies = `-- name: ListAnomalies :many
 SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
        r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
-       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND (t.created_at AT TIME ZONE r.time_zone)::date = r.work_date)::int AS refused_attempts
+       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND COALESCE(t.work_date, (t.created_at AT TIME ZONE r.time_zone)::date) = r.work_date)::int AS refused_attempts
 FROM attendance_anomalies a
 JOIN attendance_records r ON r.id = a.record_id
 JOIN employees e ON e.id = r.employee_id

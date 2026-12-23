@@ -299,6 +299,30 @@ func TestRecordEvidenceAC37(t *testing.T) {
 	wantStatus(t, e.do(http.MethodGet, apiBase+records+"/"+rOther, scoped, nil), http.StatusNotFound, "NOT_FOUND")
 }
 
+// QA Q3, BR41: a refusal before local midnight for an early shift (work date: the next day) counts for the record of that
+// work date. The attempt row keeps the work date of the occurrence that the punch targeted.
+func TestRefusedAttemptCountFollowsTheWorkDateQ3(t *testing.T) {
+	e := newEnv(t)
+	e.setSetting("attendance.clock_in.window_before_minutes", "180")
+	e.plan("2027-01-06", "WFO", [2]string{"2027-01-06 00:30:00", "2027-01-06 08:30:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	e.setNow(local(t, "2027-01-05 23:00:00"))
+	low := e.newPunch(w)
+	low.accuracy = 51
+	wantStatus(t, e.clockIn(low), http.StatusUnprocessableEntity, "LOW_ACCURACY")
+	e.setNow(local(t, "2027-01-06 00:40:00"))
+	in := e.mustIn(withNote(e.newPunch(w)))
+
+	res := e.do(http.MethodGet, apiBase+records+"/"+in.RecordID, e.readToken(), nil)
+	wantStatus(t, res, http.StatusOK, "")
+	var d contract.ResponseAttendanceRecordDetail
+	data(t, res, &d)
+	if d.RefusedAttempts != 1 {
+		t.Fatalf("refused attempts = %d, want 1 (the refusal of 23:00 the day before)", d.RefusedAttempts)
+	}
+}
+
 // BR20, BR22, BR41: the detail holds punches with flags, breaks, corrections, anomalies, the row version, the refused
 // attempts of the day, and own_record.
 func TestRecordDetail(t *testing.T) {
