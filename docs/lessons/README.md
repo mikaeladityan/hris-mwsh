@@ -641,3 +641,4 @@ Lesson ids on staging differ from main for these lessons:
 | L601 | 2026-12-24 | process | Never conclude that code lacks a symbol from output cut by head or tail; rerun the search uncut. | grep, head, truncated, absence, not-found, verify | active |
 | L602 | 2026-12-24 | backend | In a fixture with a fixed clock, delete and re-seed every catalog row dated by the migrate day. | SyncCatalog, template_versions, effective_from, fixed-clock, migrate, time-bomb, fixture | active |
 | L603 | 2026-12-24 | process | After a PR merges, read the push run on staging; PR runs skip the backend integration job. | ci, push-run, staging, backend-integration, skipped, ci-ok, merge | active |
+| L604 | 2026-12-24 | backend | In a regression test, seed the failing state yourself and assert it before the act. | regression, precondition, UPDATE, zero-rows, test-order, fixture, vacuous | active |
