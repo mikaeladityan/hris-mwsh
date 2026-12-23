@@ -48,20 +48,24 @@ func Cleanup(ctx context.Context, pool *pgxpool.Pool, now time.Time, retentionDa
 		return res, fmt.Errorf("auth: list accounts with expired sessions: %w", err)
 	}
 	for _, accountID := range accounts {
+		var ended int64
 		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 			tq := store.New(tx)
 			if err := tq.LockAccountSessions(ctx, accountID); err != nil {
 				return err
 			}
-			ended, err := tq.EndExpiredAuthSessions(ctx, store.EndExpiredAuthSessionsParams{
+			var err error
+			ended, err = tq.EndExpiredAuthSessions(ctx, store.EndExpiredAuthSessionsParams{
 				Now: pgtype.Timestamptz{Time: now, Valid: true}, AccountID: accountID,
 			})
-			res.SessionsEnded += int(ended)
 			return err
 		})
 		if err != nil {
 			return res, fmt.Errorf("auth: end expired sessions: %w", err)
 		}
+		// Count only a transaction that committed: a failed commit rolled the sessions back (R2 r2-00-F1).
+		res.SessionsEnded += int(ended)
+		// Count only a transaction that committed: a failed commit rolled the sessions back (R2 r2-00-F1).
 	}
 
 	deletedSessions, err := q.DeleteEndedAuthSessions(ctx, pgtype.Timestamptz{Time: cutoffTime, Valid: true})
