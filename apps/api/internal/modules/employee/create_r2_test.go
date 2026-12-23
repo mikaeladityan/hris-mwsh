@@ -256,13 +256,12 @@ func TestTwoCreatesOfTheSameFileNumberMakeOneEmployeeAndOne409(t *testing.T) {
 
 	ok, taken := 0, 0
 	for _, err := range errs {
-		switch {
-		case err == nil:
+		if err == nil {
 			ok++
-		default:
-			wantCode(t, err, http.StatusConflict, "NUMBER_TAKEN")
-			taken++
+			continue
 		}
+		wantCode(t, err, http.StatusConflict, "NUMBER_TAKEN")
+		taken++
 	}
 	if ok != 1 || taken != 1 {
 		t.Fatalf("results = %v, want one success and one 409 NUMBER_TAKEN", errs)

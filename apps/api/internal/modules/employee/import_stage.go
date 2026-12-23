@@ -452,7 +452,7 @@ type importSummary struct {
 }
 
 func summarizeStaged(rows []*stagedRow) importSummary {
-	s := importSummary{total: int32(len(rows))}
+	s := importSummary{total: int32(len(rows))} //nolint:gosec // the row count is at most max_rows (2000)
 	positions, jabatan := map[string]bool{}, map[string]bool{}
 	objects := map[string]*contract.ResponseEmployeeImportNewObject{}
 	object := func(kind contract.EmployeeImportNewObjectKind, r *stagedRow) {
@@ -492,7 +492,7 @@ func summarizeStaged(rows []*stagedRow) importSummary {
 			}
 		}
 	}
-	s.newPositions, s.newJabatan = int32(len(positions)), int32(len(jabatan))
+	s.newPositions, s.newJabatan = int32(len(positions)), int32(len(jabatan)) //nolint:gosec // at most one per row
 	for _, o := range objects {
 		s.newObjects = append(s.newObjects, *o)
 	}

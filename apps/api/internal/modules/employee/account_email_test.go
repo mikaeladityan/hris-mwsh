@@ -128,7 +128,7 @@ func TestAC120_TwoParallelCallsWithTheSameEmailGiveOne200AndOne409(t *testing.T)
 		}()
 	}
 	wg.Wait()
-	if !(codes[0] == 200 && codes[1] == 409) && !(codes[0] == 409 && codes[1] == 200) {
+	if (codes[0] != 200 || codes[1] != 409) && (codes[0] != 409 || codes[1] != 200) {
 		t.Fatalf("codes = %v, want one 200 and one 409", codes)
 	}
 	if n := queryInt(t, h.pool, `SELECT count(*)::int FROM accounts WHERE email = 'same@y.id'`); n != 1 {

@@ -121,7 +121,7 @@ func (s *Service) storeCredentials(ctx context.Context, q *store.Queries, batchI
 		return err
 	}
 	if err := q.InsertImportCredentials(ctx, store.InsertImportCredentialsParams{
-		BatchID: batchID, Ciphertext: sealed, AccountCount: int32(len(entries)),
+		BatchID: batchID, Ciphertext: sealed, AccountCount: int32(len(entries)), //nolint:gosec // one entry per row; max_rows is at most 2000
 	}); err != nil {
 		return fmt.Errorf("employee import: store the credential file: %w", err)
 	}

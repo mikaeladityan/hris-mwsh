@@ -17,7 +17,7 @@ import (
 // The one-time credential download (BR55, plan T45; api.md → GET /import/batches/{id}/credentials).
 
 // CodeImportCredentialKeyMissing is the 503 code of a deployment without IMPORT_CREDENTIAL_KEY (BR55).
-const CodeImportCredentialKeyMissing = "IMPORT_CREDENTIAL_KEY_MISSING"
+const CodeImportCredentialKeyMissing = "IMPORT_CREDENTIAL_KEY_MISSING" //nolint:gosec // an error code, not a secret
 
 // CredentialFile is the decrypted credential file and the name it is sent under.
 type CredentialFile struct {

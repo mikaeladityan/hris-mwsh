@@ -400,13 +400,12 @@ func TestImportDecideParallelApproves(t *testing.T) {
 	wg.Wait()
 	ok, conflict := 0, 0
 	for _, err := range errs {
-		switch {
-		case err == nil:
+		if err == nil {
 			ok++
-		default:
-			wantCode(t, err, 409, codeConflict)
-			conflict++
+			continue
 		}
+		wantCode(t, err, 409, codeConflict)
+		conflict++
 	}
 	if ok != 1 || conflict != 1 || e.jobCount(batch.Id) != 1 || e.batchStatus(batch.Id) != "APPROVED" {
 		t.Fatalf("%d ok, %d conflict, %d jobs, state %s; want 1, 1, 1, APPROVED", ok, conflict, e.jobCount(batch.Id), e.batchStatus(batch.Id))

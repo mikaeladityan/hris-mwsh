@@ -123,7 +123,7 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 		}
 		done, err := q.TransitionImportBatch(ctx, store.TransitionImportBatchParams{
 			ID: batchID, FromStatus: store.EmployeeImportStatusPUBLISHING, ToStatus: store.EmployeeImportStatusPUBLISHED,
-			CreatedCount: pgtype.Int4{Int32: int32(created), Valid: true},
+			CreatedCount: pgtype.Int4{Int32: int32(created), Valid: true}, //nolint:gosec // one per row; max_rows is at most 2000
 		})
 		if err != nil {
 			return fmt.Errorf("employee import: finish publishing: %w", err)
@@ -362,7 +362,7 @@ func (s *Service) failImportBatch(ctx context.Context, batchID string, failure *
 			FailedCode: pgtype.Text{String: string(failure.code), Valid: true},
 		}
 		if failure.rowNumber > 0 {
-			params.FailedRowNumber = pgtype.Int4{Int32: int32(failure.rowNumber), Valid: true}
+			params.FailedRowNumber = pgtype.Int4{Int32: int32(failure.rowNumber), Valid: true} //nolint:gosec // a row number; max_rows is at most 2000
 		}
 		if _, err := q.TransitionImportBatch(ctx, params); err != nil {
 			return fmt.Errorf("employee import: mark the batch failed: %w", err)

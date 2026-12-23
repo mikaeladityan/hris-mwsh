@@ -74,7 +74,7 @@ func cellIssue(row ImportRow, key contract.EmployeeImportColumn, raw string, req
 	const fail = contract.EmployeeImportIssueSeverityERROR
 	// The staged value is the trimmed cell (and the tidy name), so an edge space must not hide a formula start.
 	value := strings.TrimSpace(raw)
-	if (startsFormula(raw) || startsFormula(value)) && !(key == contract.EmployeeImportColumnPhone && strings.HasPrefix(value, "+")) {
+	if (startsFormula(raw) || startsFormula(value)) && (key != contract.EmployeeImportColumnPhone || !strings.HasPrefix(value, "+")) {
 		return contract.EmployeeImportIssueCodeFORMULACHARACTER, fail
 	}
 	if value == "" {

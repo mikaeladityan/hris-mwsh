@@ -155,7 +155,7 @@ func TestL381_TheReactivationWaitsForAHeldEmployeeRowAndTwoCallsLeaveOneWinner(t
 	wg.Wait()
 
 	codes := []int{recs[0].Code, recs[1].Code}
-	if !(codes[0] == http.StatusOK && codes[1] == http.StatusConflict) && !(codes[0] == http.StatusConflict && codes[1] == http.StatusOK) {
+	if (codes[0] != http.StatusOK || codes[1] != http.StatusConflict) && (codes[0] != http.StatusConflict || codes[1] != http.StatusOK) {
 		t.Fatalf("codes = %v, want one 200 and one 409", codes)
 	}
 	if got := h.accountStatus(e.Id); got != "ACTIVE" {
