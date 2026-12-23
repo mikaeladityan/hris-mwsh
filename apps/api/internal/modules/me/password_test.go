@@ -57,7 +57,7 @@ func (e *env) seedSession(account, family string) {
 	e.t.Helper()
 	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+family, account, family, time.Hour, false)
 	mustExec(e.t, e.pool, `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label)
-		VALUES ('s-' || $2::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji')`, account, family)
+		VALUES (gen_random_uuid()::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji')`, account, family)
 }
 
 // SP-AC10, SP-BR10, review dq2-F1: with sessions A, B, and C, the change on A ends all three with PASSWORD_CHANGED,

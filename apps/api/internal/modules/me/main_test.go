@@ -140,6 +140,29 @@ type env struct {
 	tokens *platformauth.Tokens
 	d      deps.Deps
 	store  *fakeStorage
+	clk    *testClock
+}
+
+// testClock is the clock of the service and of the guard. It follows the real time until a test sets it. The step-up
+// window (5 minutes, inclusive) is checked against it to the millisecond (SP-AC15).
+type testClock struct {
+	mu    sync.Mutex
+	fixed *time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fixed != nil {
+		return *c.fixed
+	}
+	return time.Now()
+}
+
+func (c *testClock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fixed = &t
 }
 
 // newEnv resets the access data, seeds the base division, position, and role, and mounts the module.
@@ -178,6 +201,7 @@ func newEnv(t *testing.T, pool ...*pgxpool.Pool) *env {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := newFakeStorage()
+	clk := &testClock{}
 	d := deps.Deps{
 		Pool:    p,
 		Redis:   rdb,
@@ -186,15 +210,15 @@ func newEnv(t *testing.T, pool ...*pgxpool.Pool) *env {
 		Storage: store,
 		Tokens:  tokens,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
-			DB: p, Tokens: tokens, ActAs: rbac.NewActAsStore(rdb), Activity: activity.New(p, log),
+			DB: p, Tokens: tokens, ActAs: rbac.NewActAsStore(rdb), Activity: activity.New(p, log), Now: clk.Now,
 		}),
 		Validate: validate,
-		Now:      time.Now,
+		Now:      clk.Now,
 	}
 	mux := httpx.NewRouter()
 	Register(mux, d)
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: p, rdb: rdb, tokens: tokens, d: d, store: store}
+	return &env{t: t, h: h, pool: p, rdb: rdb, tokens: tokens, d: d, store: store, clk: clk}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

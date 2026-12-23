@@ -22,6 +22,13 @@ SELECT a.status,
 FROM accounts a
 WHERE a.id = sqlc.arg(account_id);
 
+-- name: ReadSessionReauth :one
+-- SP-BR13: the step-up time of the device session of the token. No row (a family with no session row, an ended
+-- session, or a session of another account) answers no rows, and the guard fails closed. The browser sends no proof.
+SELECT reauth_at
+FROM auth_sessions
+WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL;
+
 -- name: GetAccountStatus :one
 -- requireActive for a user who is not the token account (act-as: the target).
 SELECT status, must_change_password FROM accounts WHERE id = $1;
