@@ -52,6 +52,11 @@ Modules: [auth](../modules/auth/README.md)
 | review-CODE | r2 | codex:gpt-6.3-astra high | 37b7564 | `codex exec -s read-only` | REVISE, 37b7564, 1 open high/medium | 3 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r2.md` |
 | review-CODE | r3 | codex:gpt-6.3-astra high | 004d6dd | `codex exec -s read-only` | APPROVED, 004d6dd, 0 open high/medium | `docs/reviews/2026-12-22-login-me-cache-code-branch-r3.md` |
 | verify | T1 | claude:opus-5.6 | 004d6dd | `bun run --cwd apps/web gate`; `test:ui` | 0 | logic 1251 passed; UI 755 passed |
+| self-review FE | T1 | claude:opus-5.6 | 004d6dd | `frontend-security-review` checklist | – | `docs/reviews/2026-12-22-login-me-cache-fe-security.md`, no finding |
+| verify | merge | claude:opus-5.6 | 62f8f628 | web gate steps, `test:ui`, `build`, `verify-greps.ts` | 0 | conventions 0 error, arch 15, logic 1730, UI 1383 passed; build and greps clean |
+| verify | merge | claude:opus-5.6 | 62f8f628 | `check:security`, parity, `check:bun`, `check:plan-gate`, `check:golden`, `test:scripts` | 0 | security PASS (16 files, 1 scope); parity 0 error; scripts 363 passed with Git 2.50 (Git 2.34 fails one `merge-tree` test) |
+| verify | merge | claude:opus-5.6 | 62f8f628 | `bun run --cwd apps/api test` | 1 | no single full run was green. Run 1: `announcement` and `calendar` failed, Redis with 16 databases. Run 2 (64 databases, as CI): `me` and `employee` hit the 10-minute limit on a loaded host. Both passed alone. Each of the 46 packages passed at least once. No lesson: L592 covers the Redis slots |
+| review-CODE | r4 | codex:gpt-6.3-astra high | 62f8f628 | `codex exec -s read-only` | 1 | PENDING: the Codex usage limit blocks the run until 2026-12-27. The merge changed only the lesson id in the reviewed diff |
 
 ## Record
 
