@@ -1,0 +1,28 @@
+import { apiErrorCode, type ApiClientError } from "@/lib/api-error";
+import { IMPORT_RATE_LIMIT_MESSAGE } from "./import-messages";
+
+// The texts of the upload and execute errors of a module import page (settings/ui.md → Import, States). One channel: the wizard shows them inline.
+
+export const IMPORT_EXECUTE_CONFLICT_MESSAGE = "Impor ini sudah dijalankan.";
+export const IMPORT_PREVIEW_EXPIRED_MESSAGE = "Pratinjau kedaluwarsa. Unggah berkas lagi.";
+export const IMPORT_RUN_GONE_MESSAGE = "Sesi impor tidak ditemukan atau sudah kedaluwarsa. Unggah berkas lagi.";
+
+/** The issue codes that every import can answer: the platform formula guard, and a key that exists (a warning). */
+export const COMMON_IMPORT_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
+  FORMULA_CHARACTER: "Sel diawali + atau -. Hapus karakter itu dari sel.",
+  KEY_EXISTS: "Data dengan kunci ini sudah ada. Baris dilewati atau diperbarui menurut mode.",
+};
+
+/** The text of an upload (preview) error. 400 and 413 carry a fixed Indonesian server message. */
+export function importUploadErrorMessage(error: ApiClientError): string {
+  return error.status === 429 ? IMPORT_RATE_LIMIT_MESSAGE : error.message;
+}
+
+/** The text of an execute error, by the check order of the API (BR59). */
+export function importExecuteErrorMessage(error: ApiClientError): string {
+  if (error.status === 409) return IMPORT_EXECUTE_CONFLICT_MESSAGE;
+  if (error.status === 400 && apiErrorCode(error) === "IMPORT_PREVIEW_EXPIRED") return IMPORT_PREVIEW_EXPIRED_MESSAGE;
+  if (error.status === 404) return IMPORT_RUN_GONE_MESSAGE;
+  if (error.status === 429) return IMPORT_RATE_LIMIT_MESSAGE;
+  return error.message;
+}

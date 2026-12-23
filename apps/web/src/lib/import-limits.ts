@@ -5,5 +5,10 @@ const KIB = 1024;
 
 /** The most bytes of the CSV file. */
 export const CSV_IMPORT_MAX_FILE_BYTES = 10 * MIB;
+/**
+ * The row limit that the upload panel shows. The real limit is the Settings parameter `master_data.import.max_rows` (seed 1,000),
+ * which the master data admin cannot read. The API answers 413 `IMPORT_ROW_LIMIT` over the real limit.
+ */
+export const CSV_IMPORT_DEFAULT_MAX_ROWS = 1000;
 /** The most bytes of the whole multipart request: the file plus the envelope. */
 export const CSV_IMPORT_BODY_LIMIT_BYTES = CSV_IMPORT_MAX_FILE_BYTES + 64 * KIB;
