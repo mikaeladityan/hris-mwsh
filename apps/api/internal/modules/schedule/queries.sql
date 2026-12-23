@@ -830,3 +830,38 @@ JOIN locations l ON l.id = ea.location_id
 WHERE e.account_id = sqlc.arg(account_id)::text
 ORDER BY ea.priority DESC, lower(ea.period) DESC, ea.id
 LIMIT 1;
+
+-- ── CSV import of assignments (BR40 to BR45): batched reads of the preview, one query for each kind of key (D09) ──
+
+-- name: ImportCompaniesByCode :many
+SELECT id, code FROM companies WHERE code = ANY(sqlc.arg(codes)::text[]);
+
+-- name: ImportPatternsByName :many
+-- Every pattern of the companies whose lower-case name is in the list. The caller matches the pair (company, name).
+SELECT id, company_id, lower(name)::text AS name_key
+FROM schedule_patterns
+WHERE company_id = ANY(sqlc.arg(company_ids)::text[]) AND lower(name) = ANY(sqlc.arg(names)::text[]);
+
+-- name: ImportLocationsByCode :many
+SELECT id, company_id, code FROM locations
+WHERE company_id = ANY(sqlc.arg(company_ids)::text[]) AND code = ANY(sqlc.arg(codes)::text[]);
+
+-- name: ImportEmployeesByNumber :many
+SELECT id, company_id, employee_number FROM employees WHERE employee_number = ANY(sqlc.arg(numbers)::text[]);
+
+-- name: ImportEmployeeTypesByCode :many
+SELECT id, code FROM reference_list_items WHERE kind = 'employee_type' AND code = ANY(sqlc.arg(codes)::text[]);
+
+-- name: ImportDivisionsByName :many
+-- A division name is unique only under one parent, so one name can match several rows (Q-I1: TARGET_AMBIGUOUS).
+SELECT id, lower(name)::text AS name_key FROM divisions
+WHERE deleted_at IS NULL AND lower(name) = ANY(sqlc.arg(names)::text[]);
+
+-- name: ImportPositionsByName :many
+SELECT id, lower(name)::text AS name_key FROM positions WHERE lower(name) = ANY(sqlc.arg(names)::text[]);
+
+-- name: ImportLiveAssignments :many
+-- The live periods of the resolved targets, for the overlap check of the preview and of the job.
+SELECT company_id, target_key, lower(period)::date AS valid_from, upper(period)::date AS valid_until
+FROM schedule_assignments
+WHERE cancelled_at IS NULL AND company_id = ANY(sqlc.arg(company_ids)::text[]) AND target_key = ANY(sqlc.arg(target_keys)::text[]);

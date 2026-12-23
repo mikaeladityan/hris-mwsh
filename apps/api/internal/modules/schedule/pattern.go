@@ -224,7 +224,7 @@ func (s *Service) requireUnbegun(ctx context.Context, q *store.Queries, companyI
 	if err != nil {
 		return err
 	}
-	if !from.After(today) {
+	if hasBegun(from, today) {
 		return unprocessable("Tanggal mulai harus setelah hari ini", codeStartBegun, []issue{{Field: "valid_from", Message: "Tanggal mulai sudah berjalan"}})
 	}
 	return nil

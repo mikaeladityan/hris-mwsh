@@ -583,6 +583,274 @@ func (q *Queries) GetRoster(ctx context.Context, id string) (GetRosterRow, error
 	return i, err
 }
 
+const importCompaniesByCode = `-- name: ImportCompaniesByCode :many
+
+SELECT id, code FROM companies WHERE code = ANY($1::text[])
+`
+
+type ImportCompaniesByCodeRow struct {
+	ID   string
+	Code string
+}
+
+// ── CSV import of assignments (BR40 to BR45): batched reads of the preview, one query for each kind of key (D09) ──
+func (q *Queries) ImportCompaniesByCode(ctx context.Context, codes []string) ([]ImportCompaniesByCodeRow, error) {
+	rows, err := q.db.Query(ctx, importCompaniesByCode, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportCompaniesByCodeRow{}
+	for rows.Next() {
+		var i ImportCompaniesByCodeRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importDivisionsByName = `-- name: ImportDivisionsByName :many
+SELECT id, lower(name)::text AS name_key FROM divisions
+WHERE deleted_at IS NULL AND lower(name) = ANY($1::text[])
+`
+
+type ImportDivisionsByNameRow struct {
+	ID      string
+	NameKey string
+}
+
+// A division name is unique only under one parent, so one name can match several rows (Q-I1: TARGET_AMBIGUOUS).
+func (q *Queries) ImportDivisionsByName(ctx context.Context, names []string) ([]ImportDivisionsByNameRow, error) {
+	rows, err := q.db.Query(ctx, importDivisionsByName, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportDivisionsByNameRow{}
+	for rows.Next() {
+		var i ImportDivisionsByNameRow
+		if err := rows.Scan(&i.ID, &i.NameKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importEmployeeTypesByCode = `-- name: ImportEmployeeTypesByCode :many
+SELECT id, code FROM reference_list_items WHERE kind = 'employee_type' AND code = ANY($1::text[])
+`
+
+type ImportEmployeeTypesByCodeRow struct {
+	ID   string
+	Code string
+}
+
+func (q *Queries) ImportEmployeeTypesByCode(ctx context.Context, codes []string) ([]ImportEmployeeTypesByCodeRow, error) {
+	rows, err := q.db.Query(ctx, importEmployeeTypesByCode, codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportEmployeeTypesByCodeRow{}
+	for rows.Next() {
+		var i ImportEmployeeTypesByCodeRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importEmployeesByNumber = `-- name: ImportEmployeesByNumber :many
+SELECT id, company_id, employee_number FROM employees WHERE employee_number = ANY($1::text[])
+`
+
+type ImportEmployeesByNumberRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+}
+
+func (q *Queries) ImportEmployeesByNumber(ctx context.Context, numbers []string) ([]ImportEmployeesByNumberRow, error) {
+	rows, err := q.db.Query(ctx, importEmployeesByNumber, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportEmployeesByNumberRow{}
+	for rows.Next() {
+		var i ImportEmployeesByNumberRow
+		if err := rows.Scan(&i.ID, &i.CompanyID, &i.EmployeeNumber); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importLiveAssignments = `-- name: ImportLiveAssignments :many
+SELECT company_id, target_key, lower(period)::date AS valid_from, upper(period)::date AS valid_until
+FROM schedule_assignments
+WHERE cancelled_at IS NULL AND company_id = ANY($1::text[]) AND target_key = ANY($2::text[])
+`
+
+type ImportLiveAssignmentsParams struct {
+	CompanyIds []string
+	TargetKeys []string
+}
+
+type ImportLiveAssignmentsRow struct {
+	CompanyID  string
+	TargetKey  pgtype.Text
+	ValidFrom  pgtype.Date
+	ValidUntil pgtype.Date
+}
+
+// The live periods of the resolved targets, for the overlap check of the preview and of the job.
+func (q *Queries) ImportLiveAssignments(ctx context.Context, arg ImportLiveAssignmentsParams) ([]ImportLiveAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, importLiveAssignments, arg.CompanyIds, arg.TargetKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportLiveAssignmentsRow{}
+	for rows.Next() {
+		var i ImportLiveAssignmentsRow
+		if err := rows.Scan(
+			&i.CompanyID,
+			&i.TargetKey,
+			&i.ValidFrom,
+			&i.ValidUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importLocationsByCode = `-- name: ImportLocationsByCode :many
+SELECT id, company_id, code FROM locations
+WHERE company_id = ANY($1::text[]) AND code = ANY($2::text[])
+`
+
+type ImportLocationsByCodeParams struct {
+	CompanyIds []string
+	Codes      []string
+}
+
+type ImportLocationsByCodeRow struct {
+	ID        string
+	CompanyID string
+	Code      string
+}
+
+func (q *Queries) ImportLocationsByCode(ctx context.Context, arg ImportLocationsByCodeParams) ([]ImportLocationsByCodeRow, error) {
+	rows, err := q.db.Query(ctx, importLocationsByCode, arg.CompanyIds, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportLocationsByCodeRow{}
+	for rows.Next() {
+		var i ImportLocationsByCodeRow
+		if err := rows.Scan(&i.ID, &i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importPatternsByName = `-- name: ImportPatternsByName :many
+SELECT id, company_id, lower(name)::text AS name_key
+FROM schedule_patterns
+WHERE company_id = ANY($1::text[]) AND lower(name) = ANY($2::text[])
+`
+
+type ImportPatternsByNameParams struct {
+	CompanyIds []string
+	Names      []string
+}
+
+type ImportPatternsByNameRow struct {
+	ID        string
+	CompanyID string
+	NameKey   string
+}
+
+// Every pattern of the companies whose lower-case name is in the list. The caller matches the pair (company, name).
+func (q *Queries) ImportPatternsByName(ctx context.Context, arg ImportPatternsByNameParams) ([]ImportPatternsByNameRow, error) {
+	rows, err := q.db.Query(ctx, importPatternsByName, arg.CompanyIds, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportPatternsByNameRow{}
+	for rows.Next() {
+		var i ImportPatternsByNameRow
+		if err := rows.Scan(&i.ID, &i.CompanyID, &i.NameKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importPositionsByName = `-- name: ImportPositionsByName :many
+SELECT id, lower(name)::text AS name_key FROM positions WHERE lower(name) = ANY($1::text[])
+`
+
+type ImportPositionsByNameRow struct {
+	ID      string
+	NameKey string
+}
+
+func (q *Queries) ImportPositionsByName(ctx context.Context, names []string) ([]ImportPositionsByNameRow, error) {
+	rows, err := q.db.Query(ctx, importPositionsByName, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportPositionsByNameRow{}
+	for rows.Next() {
+		var i ImportPositionsByNameRow
+		if err := rows.Scan(&i.ID, &i.NameKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAssignment = `-- name: InsertAssignment :one
 INSERT INTO schedule_assignments (company_id, pattern_id, target_level, location_id, division_id, position_id,
                                   employee_type_id, employee_id, period, updated_at)
