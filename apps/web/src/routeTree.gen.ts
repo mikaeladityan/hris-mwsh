@@ -37,6 +37,8 @@ import { Route as employeeMeAddressRouteImport } from './app/(employee)/me/addre
 import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/me/change-password'
 import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
 import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
+import { Route as ApiAttendanceClockInRouteImport } from './app/api/attendance/clock-in'
+import { Route as ApiAttendanceClockOutRouteImport } from './app/api/attendance/clock-out'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
 import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
@@ -243,6 +245,16 @@ const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
   id: '/me/schedule',
   path: '/me/schedule',
   getParentRoute: () => employeeRouteRoute,
+} as any)
+const ApiAttendanceClockInRoute = ApiAttendanceClockInRouteImport.update({
+  id: '/api/attendance/clock-in',
+  path: '/api/attendance/clock-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAttendanceClockOutRoute = ApiAttendanceClockOutRouteImport.update({
+  id: '/api/attendance/clock-out',
+  path: '/api/attendance/clock-out',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
@@ -573,6 +585,8 @@ export interface FileRoutesByFullPath {
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -652,6 +666,8 @@ export interface FileRoutesByTo {
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -735,6 +751,8 @@ export interface FileRoutesById {
   '/(employee)/me/change-password': typeof employeeMeChangePasswordRoute
   '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
   '/(employee)/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -817,6 +835,8 @@ export interface FileRouteTypes {
     | '/me/change-password'
     | '/me/notifications'
     | '/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -896,6 +916,8 @@ export interface FileRouteTypes {
     | '/me/change-password'
     | '/me/notifications'
     | '/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -978,6 +1000,8 @@ export interface FileRouteTypes {
     | '/(employee)/me/change-password'
     | '/(employee)/me/notifications'
     | '/(employee)/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -1046,6 +1070,8 @@ export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   employeeRouteRoute: typeof employeeRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
+  ApiAttendanceClockInRoute: typeof ApiAttendanceClockInRoute
+  ApiAttendanceClockOutRoute: typeof ApiAttendanceClockOutRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
   ApiFilesCalendarImportRoute: typeof ApiFilesCalendarImportRoute
   ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
@@ -1251,6 +1277,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/me/schedule'
       preLoaderRoute: typeof employeeMeScheduleRouteImport
       parentRoute: typeof employeeRouteRoute
+    }
+    '/api/attendance/clock-in': {
+      id: '/api/attendance/clock-in'
+      path: '/api/attendance/clock-in'
+      fullPath: '/api/attendance/clock-in'
+      preLoaderRoute: typeof ApiAttendanceClockInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/attendance/clock-out': {
+      id: '/api/attendance/clock-out'
+      path: '/api/attendance/clock-out'
+      fullPath: '/api/attendance/clock-out'
+      preLoaderRoute: typeof ApiAttendanceClockOutRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/files/avatar': {
       id: '/api/files/avatar'
@@ -1822,6 +1862,8 @@ const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   employeeRouteRoute: employeeRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
+  ApiAttendanceClockInRoute: ApiAttendanceClockInRoute,
+  ApiAttendanceClockOutRoute: ApiAttendanceClockOutRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
   ApiFilesCalendarImportRoute: ApiFilesCalendarImportRoute,
   ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,
