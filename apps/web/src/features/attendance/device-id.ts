@@ -1,6 +1,5 @@
 // The random id that this browser keeps for the attendance device check (BR38). It is not a person id and not a secret:
-// the server stores only its hash. It is the only value of the module that stays on the phone. Photos, positions, and
-// punches are never stored (BR31, BR49).
+// the server stores only its hash. It is the only value of the module that stays on the phone (BR31, BR49).
 const STORAGE_KEY = "hris.attendance.device";
 const MIN_LENGTH = 16;
 
