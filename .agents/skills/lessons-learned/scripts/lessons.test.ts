@@ -67,8 +67,11 @@ test("createLesson without a date stamps the local date, not the UTC date", () =
         expect(index).toContain("| L001 | 2026-12-24 | shell |");
     } finally {
         setSystemTime();
-        process.env.TZ = savedTz;
+        // An unset TZ must stay unset: assigning undefined stores the string "undefined".
+        if (savedTz === undefined) delete process.env.TZ;
+        else process.env.TZ = savedTz;
     }
+    expect(process.env.TZ).toBe(savedTz);
 });
 
 test("createLesson refuses an unknown area and a slug that is not kebab-case", () => {

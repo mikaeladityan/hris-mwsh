@@ -639,3 +639,4 @@ Lesson ids on staging differ from main for these lessons:
 | L599 | 2026-12-23 | database | At the final staging merge, renumber branch migrations above the staging maximum and recreate the local databases. | goose, migration, renumber, staging, version, parallel, merge | folded → .agents/skills/branch-finish/SKILL.md |
 | L600 | 2026-12-22 | frontend | Remove a server-hydrated query with no observer; do not refetch it with invalidateQueries type all. | invalidateQueries, removeQueries, hydrate, queryFn, login | folded → .agents/skills/frontend-dev-flow/references/rules.md |
 | L601 | 2026-12-24 | process | Never conclude that code lacks a symbol from output cut by head or tail; rerun the search uncut. | grep, head, truncated, absence, not-found, verify | active |
+| L602 | 2026-12-24 | tooling | Restore an env var that was unset with delete; assigning undefined stores the string undefined. | env, TZ, undefined, restore, bun-test, leak | active |
