@@ -11,14 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
-)
-
-// Error codes of the execute step that the platform leaves to the module (api.md → Import error cases).
-const (
-	importErrPreviewExpired = "IMPORT_PREVIEW_EXPIRED"
-	importErrNoValidRows    = "IMPORT_NO_VALID_ROWS"
 )
 
 // ExecuteImport starts the job of a reviewed import (BR59). `Enqueue` (previewed → queued), the job insert, and the
@@ -45,7 +38,7 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID, mode string
 	err = s.inTx(ctx, func(tx pgx.Tx, _ *store.Queries) error {
 		run, err := importrun.NewStore(s.pool).WithClock(s.now).Enqueue(ctx, tx, scope, importID, mode)
 		if err != nil {
-			return importExecuteError(err)
+			return importrun.EnqueueError(err)
 		}
 		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmail(user)}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
@@ -93,19 +86,4 @@ func (s *Service) ImportStatus(ctx context.Context, list, importID string) (cont
 		out.Result = &res
 	}
 	return out, nil
-}
-
-// importExecuteError maps the errors of Enqueue to the reply of BR59. Any other error stays a 500.
-func importExecuteError(err error) error {
-	switch {
-	case errors.Is(err, importrun.ErrNotFound):
-		return notFound("Impor tidak ditemukan")
-	case errors.Is(err, importrun.ErrNotPreviewed):
-		return conflict("Impor ini sudah dijalankan")
-	case errors.Is(err, importrun.ErrExpired):
-		return httpx.BadRequest("Pratinjau sudah kedaluwarsa. Unggah ulang berkas.", importErrPreviewExpired)
-	case errors.Is(err, importrun.ErrNoValidRows):
-		return httpx.BadRequest("Tidak ada baris valid untuk diimpor.", importErrNoValidRows)
-	}
-	return fmt.Errorf("enqueue import: %w", err)
 }

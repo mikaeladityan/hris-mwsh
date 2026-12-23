@@ -345,7 +345,7 @@ func checkImportSortOrder(raw string, fail func(column, code string, params map[
 func (s *Service) storeImportPreview(ctx context.Context, user auth.User, def importList, t *csvimport.Table, rv importReview) (contract.ResponseSettingsImportPreview, error) {
 	id := importrun.NewID()
 	out := contract.ResponseSettingsImportPreview{
-		ErrorRows: rv.issues.ErrorRows(), Headers: t.Headers, ImportId: id, Issues: importIssuesOf(rv.issues),
+		ErrorRows: rv.issues.ErrorRows(), Headers: t.Headers, ImportId: id, Issues: importrun.IssuesOf(rv.issues),
 		IssuesTotal: rv.issues.Total(), SampleRows: importSampleOf(rv.valid), TotalRows: len(t.Rows),
 		ValidRows: len(rv.valid), WarningRows: rv.issues.WarningRows(),
 	}
@@ -374,24 +374,6 @@ func (s *Service) storeImportPreview(ctx context.Context, user auth.User, def im
 	}
 	out.ExpiresAt = jsontime.Time(run.ExpiresAt)
 	return out, nil
-}
-
-func importIssuesOf(is *csvimport.Issues) []contract.ImportRowIssue {
-	items := is.Items()
-	out := make([]contract.ImportRowIssue, 0, len(items))
-	for _, it := range items {
-		issue := contract.ImportRowIssue{Code: it.Code, RowNumber: it.Row, Severity: contract.ImportIssueSeverity(it.Severity)}
-		if it.Column != "" {
-			col := it.Column
-			issue.Column = &col
-		}
-		if len(it.Params) > 0 {
-			params := it.Params
-			issue.Params = &params
-		}
-		out = append(out, issue)
-	}
-	return out
 }
 
 func importSampleOf(valid []importRow) []contract.ImportSampleRow {
