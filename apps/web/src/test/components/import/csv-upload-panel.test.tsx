@@ -116,3 +116,58 @@ describe("CsvUploadPanel (AC17)", () => {
         expect(extra.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });
+
+// AC146, AC150 (BR65): the two optional props. A panel without them behaves as before (the suite above is the proof).
+describe("CsvUploadPanel optional props onSelect and blockReason (AC146, AC150)", () => {
+    it("calls onSelect with the file when the file passes the client check", () => {
+        const onSelect = vi.fn();
+        const { input } = setup({ onSelect });
+        const file = csv();
+        choose(input, file);
+        expect(onSelect.mock.calls).toEqual([[file]]);
+    });
+
+    it("calls onSelect with null when the client check refuses the file", () => {
+        const onSelect = vi.fn();
+        const { input } = setup({ onSelect });
+        choose(input, new File(["x"], "data.xlsx"));
+        expect(onSelect.mock.calls).toEqual([[null]]);
+    });
+
+    it("calls onSelect with null when a dropped second file is refused after a file was chosen", () => {
+        const onSelect = vi.fn();
+        const { input } = setup({ onSelect });
+        const first = csv("a.csv");
+        choose(input, first);
+        fireEvent.drop(screen.getByTestId("csv-drop-zone"), { dataTransfer: { files: [csv("b.csv"), csv("c.csv")] } });
+        expect(onSelect.mock.calls).toEqual([[first], [null]]);
+    });
+
+    it("calls onSelect with the dropped file", () => {
+        const onSelect = vi.fn();
+        setup({ onSelect });
+        const file = csv("drop.csv");
+        fireEvent.drop(screen.getByTestId("csv-drop-zone"), { dataTransfer: { files: [file] } });
+        expect(onSelect.mock.calls).toEqual([[file]]);
+    });
+
+    it("keeps the upload button disabled and shows the reason under it while blockReason is set", () => {
+        const { input, onFile } = setup({ blockReason: "Membaca baris judul berkas…" });
+        choose(input, csv());
+        const upload = screen.getByRole("button", { name: "Unggah Berkas" }) as HTMLButtonElement;
+        expect(upload.disabled).toBe(true);
+        expect(screen.getByText("Membaca baris judul berkas…")).toBeTruthy();
+        fireEvent.click(upload);
+        expect(onFile).not.toHaveBeenCalled();
+    });
+
+    it("enables the upload button and hides the reason when blockReason is null or missing", () => {
+        const { input, rerender, onFile } = setup({ blockReason: "Alasan" });
+        choose(input, csv());
+        rerender(
+            <CsvUploadPanel rules={rules} templateHref="/h" templateFilename="f.csv" onFile={onFile} pending={false} error={null} blockReason={null} />,
+        );
+        expect(screen.queryByText("Alasan")).toBeNull();
+        expect((screen.getByRole("button", { name: "Unggah Berkas" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+});
