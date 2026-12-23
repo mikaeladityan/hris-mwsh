@@ -40,6 +40,8 @@ const (
 	KindNotificationPushSend = "notification_push_send"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
+	// KindCalendarEntryImport makes the change requests of a previewed entry CSV import (calendar BR48, BR49).
+	KindCalendarEntryImport = "calendar_entry_import"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

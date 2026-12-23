@@ -526,6 +526,15 @@ ORDER BY i.seq ASC;
 
 -- Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
 
+-- name: GetAccountEmail :one
+-- The name of the actor in the activity log of a job that has no request user.
+SELECT email FROM accounts WHERE id = @id;
+
+-- name: ListChangeItemKeys :many
+-- The date, the name, and the effect of the items of a request: the job matches them with the rows of its payload
+-- when a retry finds a request that an earlier attempt made.
+SELECT entry_date, name, effect FROM calendar_change_items WHERE change_id = @change_id ORDER BY seq ASC;
+
 -- name: ListCompaniesByCode :many
 -- The companies named by the file. The codes are upper case (companies_code_format_check); the caller sends them in
 -- upper case. The access list is applied in the service (ADR 0035).

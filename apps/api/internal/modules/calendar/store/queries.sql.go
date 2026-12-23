@@ -325,6 +325,20 @@ func (q *Queries) GetAccountDisplayName(ctx context.Context, id string) (string,
 	return name, err
 }
 
+const getAccountEmail = `-- name: GetAccountEmail :one
+
+SELECT email FROM accounts WHERE id = $1
+`
+
+// Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
+// The name of the actor in the activity log of a job that has no request user.
+func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountEmail, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const getCalendarDetailRow = `-- name: GetCalendarDetailRow :one
 SELECT c.id, c.company_id, co.legal_name AS company_name, c.name, c.is_default, c.follows_source, c.active,
        (SELECT count(*) FROM calendar_location_assignments a
@@ -1367,6 +1381,38 @@ func (q *Queries) ListCalendars(ctx context.Context, arg ListCalendarsParams) ([
 	return items, nil
 }
 
+const listChangeItemKeys = `-- name: ListChangeItemKeys :many
+SELECT entry_date, name, effect FROM calendar_change_items WHERE change_id = $1 ORDER BY seq ASC
+`
+
+type ListChangeItemKeysRow struct {
+	EntryDate pgtype.Date
+	Name      pgtype.Text
+	Effect    NullCalendarEffect
+}
+
+// The date, the name, and the effect of the items of a request: the job matches them with the rows of its payload
+// when a retry finds a request that an earlier attempt made.
+func (q *Queries) ListChangeItemKeys(ctx context.Context, changeID string) ([]ListChangeItemKeysRow, error) {
+	rows, err := q.db.Query(ctx, listChangeItemKeys, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeItemKeysRow{}
+	for rows.Next() {
+		var i ListChangeItemKeysRow
+		if err := rows.Scan(&i.EntryDate, &i.Name, &i.Effect); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChangeItemsDetail = `-- name: ListChangeItemsDetail :many
 SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.name, i.employee_type_ids,
        di.id AS day_type_id, di.code AS day_type_code, di.name AS day_type_name,
@@ -1734,7 +1780,6 @@ func (q *Queries) ListChangeWorklist(ctx context.Context, arg ListChangeWorklist
 }
 
 const listCompaniesByCode = `-- name: ListCompaniesByCode :many
-
 SELECT id, code FROM companies WHERE code = ANY($1::text[])
 `
 
@@ -1743,7 +1788,6 @@ type ListCompaniesByCodeRow struct {
 	Code string
 }
 
-// Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
 // The companies named by the file. The codes are upper case (companies_code_format_check); the caller sends them in
 // upper case. The access list is applied in the service (ADR 0035).
 func (q *Queries) ListCompaniesByCode(ctx context.Context, codes []string) ([]ListCompaniesByCodeRow, error) {

@@ -49,7 +49,12 @@ type importFx struct {
 
 func newImportFx(t *testing.T) *importFx {
 	t.Helper()
-	f := newFixtureAt(t, time.Date(2026, 12, 23, 16, 30, 0, 0, time.UTC))
+	return importFxOf(t, newFixtureAt(t, time.Date(2026, 12, 23, 16, 30, 0, 0, time.UTC)))
+}
+
+// importFxOf adds the calendars, the assignment, and the Settings of the import to a fixture that exists.
+func importFxOf(t *testing.T, f *fixture) *importFx {
+	t.Helper()
 	setImportLimits(t, f.env, 500, 100, 256)
 	fx := &importFx{fixture: f}
 	fx.branch = f.newCalendar(f.companyA, "Kalender Cabang", false)
