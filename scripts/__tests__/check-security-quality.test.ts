@@ -509,6 +509,63 @@ test("a lookup chain that really authenticates still passes when a comment trail
     expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([]);
 });
 
+// Plan attendance T5 (D1, A13): the self-service prefix `/api/app/attendance/me/` is a named exception.
+const ATTENDANCE_ROUTE = "apps/api/internal/modules/attendance/routes.go";
+
+test("an attendance /me/ registration without RequirePerm passes (positive control)", async () => {
+    const root = await fixture({
+        [ATTENDANCE_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/attendance/me/today", httpx.Chain(httpx.Handler(h.today),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("POST /api/app/attendance/me/clock-in", httpx.Chain(httpx.Handler(h.clockIn),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/attendance/records", httpx.Chain(httpx.Handler(h.records),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.AttendanceRead), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ATTENDANCE_ROUTE])).toEqual([]);
+});
+
+test("an attendance route outside /me/ still needs RequirePerm (negative control)", async () => {
+    const root = await fixture({
+        [ATTENDANCE_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/attendance/records", httpx.Chain(httpx.Handler(h.records),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.AttendanceRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ATTENDANCE_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("the attendance /me/ exception does not cover PUT or DELETE, a missing guard, or another module", async () => {
+    const root = await fixture({
+        [ATTENDANCE_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("DELETE /api/app/attendance/me/punches", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("POST /api/app/attendance/me/clock-in", httpx.Chain(httpx.Handler(h.clockIn), d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.AttendanceRead)\n' +
+            '}\n',
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/attendance/me/today", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ATTENDANCE_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 4 }),
+    ]);
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
 test("the settings route file still needs RequirePerm somewhere when it has lookups only", async () => {
     const root = await fixture({
         [SETTINGS_ROUTE]:

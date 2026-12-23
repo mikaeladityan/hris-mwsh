@@ -37,14 +37,20 @@ const isGeneratedGo = (file: string): boolean =>
 // a module route file and the GET prefix that it may register without a key: settings (ADR 0036 decision 8) and
 // organization (BR24). The chain must still authenticate and require an active account. Any other
 // registration, method, file, or module keeps the full check.
-const NAMED_LOOKUPS: readonly { file: RegExp; prefix: string }[] = [
-    { file: /^apps\/api\/internal\/modules\/settings\/routes\.go$/, prefix: "/api/app/settings/lookups/" },
-    { file: /^apps\/api\/internal\/modules\/organization\/[^/]*routes\.go$/, prefix: "/api/app/organization/lookups/" },
+// The second kind (plan attendance D1, assumption A13) is a self-service prefix outside `modules/me`: the attendance
+// routes under `/api/app/attendance/me/`. Their handlers read the employee from the token and never from the request
+// (BR35). A route of the module outside the prefix keeps the full check, and the route file must still call RequirePerm.
+const NAMED_LOOKUPS: readonly { file: RegExp; prefix: string; methods: readonly string[] }[] = [
+    { file: /^apps\/api\/internal\/modules\/settings\/routes\.go$/, prefix: "/api/app/settings/lookups/", methods: ["GET"] },
+    { file: /^apps\/api\/internal\/modules\/organization\/[^/]*routes\.go$/, prefix: "/api/app/organization/lookups/", methods: ["GET"] },
+    { file: /^apps\/api\/internal\/modules\/attendance\/[^/]*routes\.go$/, prefix: "/api/app/attendance/me/", methods: ["GET", "POST"] },
 ];
 const isNamedLookupException = (file: string, registration: string): boolean =>
-    NAMED_LOOKUPS.some(({ file: pattern, prefix }) =>
-        pattern.test(file) &&
-        /^\w+\.Handle(?:Func)?\s*\(\s*"GET (\S+)/.exec(registration)?.[1]?.startsWith(prefix) === true) &&
+    NAMED_LOOKUPS.some(({ file: pattern, prefix, methods }) => {
+        if (!pattern.test(file)) return false;
+        const found = /^\w+\.Handle(?:Func)?\s*\(\s*"([A-Z]+) (\S+)/.exec(registration);
+        return found !== null && methods.includes(found[1]!) && found[2]!.startsWith(prefix);
+    }) &&
     /\bAuthenticate\b/.test(registration) &&
     /\bRequireActive\b/.test(registration);
 
