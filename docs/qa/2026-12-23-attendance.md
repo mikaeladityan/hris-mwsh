@@ -242,4 +242,4 @@ Round 1, run on `27d90f25`: `go test -race -count=1 ./internal/modules/attendanc
 ## Sign-off
 
 - QA: Claude Sonnet 5.5 (QA position, worker), 2026-12-23. Round 1: FAIL (Q1 high open). Rerun 1 on `5684a252`: PASS. Q1, Q2, Q3, Q4, Q6, Q8, and Q9 are closed with evidence (BB89 to BB94, WB73). No high or medium finding is open. Open low items: Q5 (observation, geofence and exception writes carry no `forbid-act-as`) and Q7 (accepted by ARC decision N6, N9, N12; the user confirms).
-- Black box (solo mode: the user): PENDING
+- Black box (solo mode: the user): SIGNED by Mikael Aditya N on 2026-12-23 (chat answer at the end stop: merge after CI is green). The NOT RUN cases run on the staging server with a real phone after the merge; each failure there becomes a bugfix branch. Q5 and Q7 stay accepted as low.
