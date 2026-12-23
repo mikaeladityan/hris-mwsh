@@ -579,7 +579,7 @@ The page body `ImportWizard`, its parts (`TemplateDownloadButton`, `CsvUploadPan
 | Confirm | `ConfirmDialog` after "Jalankan Impor": "Jalankan impor {valid} baris valid? {invalid} baris bermasalah tidak diimpor." Buttons "Jalankan Impor" and "Batal". With 0 valid rows the primary button is disabled and the review says "Tidak ada baris valid. Perbaiki berkas, lalu unggah ulang." | BR59 |
 | Template | `TemplateDownloadButton` "Unduh Templat CSV" next to the file chooser | User requirement |
 | Mode choice | A radio group in the Pratinjau step: "Lewati data yang sudah ada" (default), "Perbarui data yang sudah ada". Divisi and Posisi show no radio | BR45 |
-| Loader | `ImportProgress`: a progress bar with `aria-live`, the label "Memproses impor… 40%", and the processed rows; the page can reload | User requirement; BR42 |
+| Loader | `ImportProgress`: a progress bar with `aria-live`, the label "Impor sedang berjalan.", the line "Diproses 480 dari 1.000 baris.", and the percent ("40%"), as the platform shows them; the page can reload | User requirement; BR42 |
 | Reload during the run | `import` (the `import_id`) is a URL search param after execute; a reload resumes the polling | A run must survive a reload |
 | Result | Counts "dibuat", "diperbarui", "dilewati", "ditolak", and "gagal" when above 0; the table of the issues of the failed rows (`ImportRowErrors`) | BR51 |
 | Message channel | The review and the result stay inline (alerts and tables). A toast only for "Impor dimulai" (DS-M) | `docs/DESIGN.md` message channel |
@@ -596,17 +596,17 @@ flowchart LR
     P -->|"Jalankan Impor + confirm"| R["Step 3 Jalankan (loader)"]
     R -->|"completed or failed"| D["Step 4 Hasil"]
     D -->|"Impor Berkas Baru"| U
-    D -->|"Kembali ke daftar"| L
+    D -->|"Kembali"| L
 ```
 
 Entry point: the master data administrator, from any tab of Data Master. The tab `Perusahaan` shows the button only with `company:access:all` too (BR53).
 
 ### Import page `/master-data/import/$list`
 
-Floorplan: wizard page. Title "Impor <Objek>" (for example "Impor Lokasi"), a back link "Kembali ke <Objek>", the four steps of `ImportSteps`.
+Floorplan: wizard page. Title "Impor <Objek>" (for example "Impor Lokasi"), a back button "Kembali" (the platform text; it goes to the list of the object), the four steps of `ImportSteps`.
 
 ```wireframe
-Impor Lokasi | Kembali ke Lokasi
+Impor Lokasi | Kembali @secondary
 Unggah > Pratinjau > Jalankan > Hasil
 Impor Perusahaan dan Tipe Lokasi lebih dulu. @muted
 Unduh Templat CSV @secondary
@@ -618,29 +618,31 @@ Unggah Berkas @primary
 ```wireframe
 Impor Lokasi | Jalankan Impor @primary
 Unggah > [Pratinjau] > Jalankan > Hasil
-Baris: 120 | Valid: 112 | Masalah: 8 | Peringatan: 3
-Valid: 90 dibuat | 15 diperbarui | 7 dilewati (menurut mode) @muted
+Baris: 120 | Valid: 112 | Tidak valid: 8
+Peringatan: 3 @muted
+Baris valid: 90 dibuat, 15 diperbarui, 7 dilewati (menurut mode) @muted
 ( ) Lewati data yang sudah ada   (x) Perbarui data yang sudah ada
 Sampel baris valid (10) @table
 Masalah baris: Baris | Kolom | Pesan | Tingkat @table
-Menampilkan 11 dari 11 masalah | < 1 2 > @muted
+45 masalah | Sebelumnya | Halaman 1 dari 3 | Berikutnya @muted
 Unggah Ulang @secondary
 ```
 
 ```wireframe
 Impor Lokasi
 Unggah > Pratinjau > [Jalankan] > Hasil
-Memproses impor… 40%
-Progress bar @primary
-480 dari 1.000 baris diproses @muted
+Impor sedang berjalan.
+Diproses 480 dari 1.000 baris. @muted
+Progress bar 40% @primary
 ```
 
 ```wireframe
 Impor Lokasi | Impor Berkas Baru @primary
 Unggah > Pratinjau > Jalankan > [Hasil]
-Selesai: 90 dibuat | 15 diperbarui | 7 dilewati | 8 ditolak | 0 gagal
+Impor selesai. Dibuat 90 | Diubah 15 | Dilewati 7 | Gagal 0
+Baris ditolak dan tidak diimpor: 8 @muted
 Masalah baris dari hasil: Baris | Kolom | Pesan | Tingkat @table
-Kembali ke daftar @secondary
+Kembali @secondary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -657,7 +659,7 @@ Kembali ke daftar @secondary
 | `ImportProgress` | `state`, `progress`, `total_rows` | `GET /api/app/settings/master-data/import/{list}/status/{import_id}` every 1 s until `completed` or `failed` | same | AC78 |
 | Result counts and `ImportRowErrors` | `created`, `updated`, `skipped`, `failed`, `rejected`; `result.issues` | from the status reply | same | AC72, AC73, AC79 |
 | Notice for `assignment-types` | text of BR58 | – | – | AC79 |
-| Buttons "Unggah Ulang", "Impor Berkas Baru", "Kembali ke daftar" | – | navigate or reset the wizard | – | – |
+| Buttons "Unggah Ulang", "Impor Berkas Baru", "Kembali" | – | navigate or reset the wizard | – | – |
 
 States: Unggah "Belum ada berkas."; uploading shows "Memproses…" on the button; an upload error (400, 413) shows an inline alert with the message and keeps the Unggah step; a 409 on execute shows "Impor ini sudah dijalankan."; a `failed` run shows the fixed reason (from `failed_code`) and says "Sebagian data mungkin sudah tersimpan. Unggah berkas lagi dengan mode Lewati." (the result is empty, so no counts show); an execute error 500 keeps the Pratinjau step and the button works again (AC86); an expired review (400) shows "Pratinjau kedaluwarsa. Unggah berkas lagi." A status error shows `RetryAlert` ("Status impor tidak dapat dimuat…") and polling stops on 401, 403, and 429.
 
