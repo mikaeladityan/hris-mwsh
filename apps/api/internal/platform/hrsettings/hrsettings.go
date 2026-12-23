@@ -1,7 +1,9 @@
 // Package hrsettings holds the six Settings parameters of the hr-core job (employee and organization) and the
-// Policy that reads them. It is a platform package, so the employee and organization modules both use it
-// with no module-to-module import (A02, A04, A08). The code holds no value (BR25): every number below is a
-// first value that the catalog sync writes once, and HR changes it in Settings.
+// Policy that reads them. It also holds the catalog entries of the calendar and privacy-notice modules
+// (hrsettings_calendar.go, hrsettings_privacy.go): four parameters, two workflow processes, and the
+// notification templates. It is a platform package, so the modules all use it with no module-to-module import
+// (A02, A04, A08). The code holds no value (BR25): every number below is a first value that the catalog sync
+// writes once, and HR changes it in Settings.
 package hrsettings
 
 import (
@@ -112,7 +114,10 @@ func RegisterCatalog(reg *settings.Registry) error {
 			return err
 		}
 	}
-	return nil
+	if err := registerCalendar(reg); err != nil {
+		return err
+	}
+	return registerPrivacy(reg)
 }
 
 // Policy reads the values of the parameters above through the Settings reader. It implements placement.Policy for

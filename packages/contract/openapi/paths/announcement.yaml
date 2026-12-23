@@ -1,0 +1,612 @@
+# Paths of the Announcement module (docs/modules/announcement/api.md, endpoints 1 to 16). Company scope: ADR 0035.
+# An announcement whose audience has a company outside the access list of the actor answers 404 and is left out of lists.
+# Every mutating route carries `forbid-act-as` (design decision DD5). The web server calls these paths with the BFF credential.
+# The three self-service paths are in `me.yaml`.
+
+/api/app/announcement/announcements:
+  get:
+    operationId: announcementList
+    tags: [announcement]
+    summary: List the announcements in scope
+    description: >-
+      `page × take` stays at or below 10,000 (ADR 0013, ADR 0026). The row holds the shown version, the audience summary,
+      and the counts. `ack_count` is null for a version that does not require acknowledgement. The default order is
+      `updated_at` descending, then the announcement id.
+    x-permission: "announcement:read"
+    parameters:
+      - name: status
+        in: query
+        description: The status of the shown version. SUPERSEDED is never the shown one.
+        schema:
+          type: string
+          enum: [DRAFT, SCHEDULED, PUBLISHED, EXPIRED, ARCHIVED]
+          x-enum-varnames: [ListStatusDraft, ListStatusScheduled, ListStatusPublished, ListStatusExpired, ListStatusArchived]
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 25 } }
+      - name: sortBy
+        in: query
+        schema:
+          type: string
+          enum: [updated_at, title, published_at]
+          x-enum-varnames: [SortByUpdatedAt, SortByTitle, SortByPublishedAt]
+          default: updated_at
+      - name: sortOrder
+        in: query
+        schema:
+          type: string
+          enum: [asc, desc]
+          x-enum-varnames: [SortOrderAsc, SortOrderDesc]
+          default: desc
+    responses:
+      "200":
+        description: A page of announcements.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: announcementCreate
+    tags: [announcement]
+    summary: Create an announcement with its first version as a DRAFT
+    description: >-
+      One transaction writes the announcement, its audience rows, and version 1 as a DRAFT (BR1, BR6). A company or an
+      employee outside the access list, and an unknown id, answer the same 404 (BR7, BR27). An audience of every company
+      needs `company:access:all` (404 without it). A body that breaks the Markdown rules of BR28 answers 422 on the field
+      `body`. A list of employees over `announcement.max_listed_employees` answers 422 `AUDIENCE_TOO_LARGE`.
+    x-permission: "announcement:manage"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementCreate" }
+    responses:
+      "201":
+        description: The new announcement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncement" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}:
+  get:
+    operationId: announcementGet
+    tags: [announcement]
+    summary: Get an announcement
+    description: >-
+      The detail holds the audience, the current version with its counts, an open DRAFT or SCHEDULED correction, and the
+      version history. An announcement out of company scope answers 404 (BR24).
+    x-permission: "announcement:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The announcement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncement" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions:
+  post:
+    operationId: announcementCreateCorrection
+    tags: [announcement]
+    summary: Create a correction as a new DRAFT version
+    description: >-
+      The request has no body. The new DRAFT copies the text and the flags of the current published version and keeps the
+      audience and the recipient snapshot (BR4, BR10). An announcement with no published version answers 409
+      `NO_PUBLISHED_VERSION`. An announcement that already holds a DRAFT or SCHEDULED version answers 409 `DRAFT_EXISTS`.
+    x-permission: "announcement:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "201":
+        description: The new DRAFT version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}:
+  get:
+    operationId: announcementGetVersion
+    tags: [announcement]
+    summary: Get one version with its counts
+    description: A `number` that does not exist for the announcement answers 404.
+    x-permission: "announcement:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    responses:
+      "200":
+        description: The version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: announcementUpdateVersion
+    tags: [announcement]
+    summary: Edit a DRAFT version
+    description: >-
+      A version that is not a DRAFT answers 409 `NOT_DRAFT`. An audience change after the first publish answers 409
+      `AUDIENCE_LOCKED`. The body is checked against the Markdown rules of BR28 at every save (422 on `body`).
+    x-permission: "announcement:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementUpdate" }
+    responses:
+      "200":
+        description: The edited version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: announcementDeleteVersion
+    tags: [announcement]
+    summary: Delete a DRAFT version
+    description: >-
+      A version that is not a DRAFT answers 409 `NOT_DRAFT`. Deleting version 1 removes the announcement and its audience
+      too (BR2).
+    x-permission: "announcement:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    responses:
+      "204":
+        description: The DRAFT is gone.
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/publish:
+  post:
+    operationId: announcementPublish
+    tags: [announcement]
+    summary: Publish a version now
+    description: >-
+      The first publish fixes the recipients once (BR8). A correction keeps the snapshot and supersedes the previous
+      PUBLISHED version in the same transaction (BR4). The same `idempotency_key` and body replay the first result (200). The
+      same key with another body answers 409 `IDEMPOTENCY_CONFLICT`. Another key for a version that already left the
+      status answers 409 `INVALID_TRANSITION`. An audience with no ACTIVE employee answers 422 `NO_RECIPIENTS`. A match
+      over `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE`. An audience of every company needs
+      `company:access:all` (404 without it).
+    x-permission: "announcement:publish"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementPublish" }
+    responses:
+      "200":
+        description: The published version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/schedule:
+  post:
+    operationId: announcementSchedule
+    tags: [announcement]
+    summary: Schedule the publish of a DRAFT version
+    description: >-
+      `publish_at` must be in the future, else 422. A River job publishes the version at that time (BR11). The replay and
+      conflict rules are the rules of the publish.
+    x-permission: "announcement:publish"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementSchedule" }
+    responses:
+      "200":
+        description: The scheduled version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/cancel-schedule:
+  post:
+    operationId: announcementCancelSchedule
+    tags: [announcement]
+    summary: Move a SCHEDULED version back to DRAFT
+    description: The request has no body. A version that is no longer SCHEDULED answers 409 `INVALID_TRANSITION`.
+    x-permission: "announcement:publish"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    responses:
+      "200":
+        description: The version, a DRAFT again.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/expire:
+  post:
+    operationId: announcementExpire
+    tags: [announcement]
+    summary: End a PUBLISHED version now
+    description: >-
+      The version becomes EXPIRED and `ended_at` is set (BR12). A version that is not PUBLISHED answers 409
+      `INVALID_TRANSITION`. The replay and conflict rules are the rules of the publish.
+    x-permission: "announcement:publish"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementExpire" }
+    responses:
+      "200":
+        description: The expired version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/archive:
+  post:
+    operationId: announcementArchive
+    tags: [announcement]
+    summary: Archive an EXPIRED version
+    description: >-
+      An archived version leaves the own list of the employee. HR still reads it with its acknowledgement history (BR13). A
+      version that is not EXPIRED answers 409 `INVALID_TRANSITION`. The replay and conflict rules are the rules of the publish.
+    x-permission: "announcement:publish"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementArchive" }
+    responses:
+      "200":
+        description: The archived version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/announcements/{id}/versions/{number}/recipients:
+  get:
+    operationId: announcementListRecipients
+    tags: [announcement]
+    summary: List the recipients of an announcement with their state for one version
+    description: >-
+      Sorted by employee number, then the recipient id. The route never returns the body of the announcement or a hash.
+      The `take` maximum of 500 follows ADR 0026; the plan runs `EXPLAIN` for this query at the ceiling of recipients.
+    x-permission: "announcement:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - $ref: "../components/announcement.yaml#/AnnouncementVersionNumberPath"
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [pending, acknowledged]
+          x-enum-varnames: [RecipientStatusPending, RecipientStatusAcknowledged]
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 25 } }
+    responses:
+      "200":
+        description: A page of recipients.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementRecipientList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/audience-count:
+  get:
+    operationId: announcementAudienceCount
+    tags: [announcement]
+    summary: Count the ACTIVE employees that match an audience today
+    description: >-
+      With `announcement_id` the answer is the stored recipient count of that announcement (`fixed` true). Without it, the
+      audience fields of the query give the count of today. An id outside the access list answers 404. A match over
+      `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE`. The same query keys as the create request, as arrays.
+    x-permission: "announcement:manage"
+    parameters:
+      - { name: announcement_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: audience_mode, in: query, schema: { $ref: "../components/announcement.yaml#/AnnouncementAudienceMode" } }
+      - { name: all_companies, in: query, schema: { type: boolean } }
+      - { name: company_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementCompanyIdList" } }
+      - { name: employee_type_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementEmployeeTypeIdList" } }
+      - { name: division_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementDivisionIdList" } }
+      - { name: position_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementPositionIdList" } }
+      - { name: location_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementLocationIdList" } }
+      - { name: employee_ids, in: query, style: form, explode: true, schema: { $ref: "../components/announcement.yaml#/AnnouncementEmployeeIdList" } }
+    responses:
+      "200":
+        description: The count.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementAudienceCount" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/employee-lookup:
+  get:
+    operationId: announcementEmployeeLookup
+    tags: [announcement]
+    summary: Search the employees in the company scope for the picker
+    description: >-
+      `search` matches the full name (trigram) or the employee number. An employee outside the company scope is never
+      returned. `take` is at most 20.
+    x-permission: "announcement:manage"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 20 } }
+    responses:
+      "200":
+        description: The matching employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementEmployeeLookup" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/announcement/form-config:
+  get:
+    operationId: announcementFormConfig
+    tags: [announcement]
+    summary: Read the Settings defaults of the form
+    description: >-
+      It reads `announcement.ack_required_default` and `announcement.default_display_days`. A parameter with no value fails
+      closed (no code default, Settings BR7).
+    x-permission: "announcement:manage"
+    responses:
+      "200":
+        description: The defaults.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementFormConfig" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

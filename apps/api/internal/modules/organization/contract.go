@@ -113,7 +113,7 @@ func (s *Service) AddContract(ctx context.Context, employeeID string, in Contrac
 		if closed != "" {
 			desc += fmt.Sprintf("; kontrak %s ditutup (kolom: tanggal selesai)", closed)
 		}
-		if err := s.activity.LogTx(ctx, tx, activity.Create, desc); err != nil {
+		if err := s.activity.LogTxCompanies(ctx, tx, []string{emp.CompanyID}, activity.Create, desc); err != nil {
 			return err
 		}
 		out, err = readContract(ctx, q, id)
@@ -298,7 +298,7 @@ func (s *Service) CancelContract(ctx context.Context, id, reason string) (contra
 			return httpx.Conflict("Kontrak sudah dibatalkan", "", nil)
 		}
 		desc := fmt.Sprintf("Kontrak %s karyawan %s dibatalkan (kolom: status, alasan)", id, owner.EmployeeNumber)
-		if err := s.activity.LogTx(ctx, tx, activity.Update, desc); err != nil {
+		if err := s.activity.LogTxCompanies(ctx, tx, []string{owner.CompanyID}, activity.Update, desc); err != nil {
 			return err
 		}
 		out, err = readContract(ctx, q, id)

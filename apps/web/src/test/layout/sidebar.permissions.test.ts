@@ -37,7 +37,7 @@ function titlesOf(groups: SidebarGroupConfig[]): Set<string> {
     return titles;
 }
 
-const GATED = ["Manajemen User", "Struktur Organisasi", "Pengaturan", "Log Aktivitas"] as const;
+const GATED = ["Manajemen User", "Struktur Organisasi", "Data Master", "Pengaturan", "Log Aktivitas"] as const;
 
 describe("SIDEBAR_GROUPS permission gating", () => {
     it("shows only the ungated Dashboard to a user without keys", () => {
@@ -56,7 +56,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         ["Struktur Organisasi", [PERMISSIONS.system.roleManage]],
         ["Struktur Organisasi", [PERMISSIONS.system.divisionManage]],
         ["Pengaturan", [PERMISSIONS.settings.read]],
-        ["Pengaturan", [PERMISSIONS.masterData.manage]],
+        ["Data Master", [PERMISSIONS.masterData.manage]],
         ["Log Aktivitas", [PERMISSIONS.activityLog.read]],
     ])("shows %s for its read key", (title, perms) => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms)));
@@ -65,6 +65,25 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             if (other === "Struktur Organisasi" && SYSTEM_ADMIN_PERMS.some((key) => (perms as string[]).includes(key))) continue;
             expect(titles.has(other)).toBe(false);
         }
+    });
+
+    it("shows Pengumuman for announcement:read only, and to a super-admin (T27)", () => {
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.read]))).has("Pengumuman")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.manage]))).has("Pengumuman")).toBe(false);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true))).has("Pengumuman")).toBe(true);
+    });
+
+    it("puts Data Master with its five submenus above Pengaturan (BR38, BR39, AC52)", () => {
+        const items = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).find((group) => group.label === "Administrasi")?.items ?? [];
+        const index = items.findIndex((item) => item.title === "Data Master");
+        expect(items[index + 1]?.title).toBe("Pengaturan");
+        expect(items[index]?.items?.map((item) => [item.title, item.url])).toEqual([
+            ["Perusahaan & Lokasi", "/master-data/companies"],
+            ["Penempatan", "/master-data/assignment-types"],
+            ["Kontrak & Status", "/master-data/contract-types"],
+            ["Kalender & Jadwal", "/master-data/day-types"],
+            ["Privasi", "/master-data/privacy-change-categories"],
+        ]);
     });
 
     it("keeps the Administrasi label only while one of its items is visible", () => {

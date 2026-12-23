@@ -1,0 +1,294 @@
+package csvimport
+
+import (
+	"bytes"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// File-level error codes. The whole request fails; there is no row list. The codes equal
+// the codes of the employee import design (docs/modules/import-platform/api.md §1).
+const (
+	CodeFileInvalid   = "IMPORT_FILE_INVALID"
+	CodeHeaderInvalid = "IMPORT_HEADER_INVALID"
+	CodeFileTooLarge  = "IMPORT_FILE_TOO_LARGE"
+	CodeRowLimit      = "IMPORT_ROW_LIMIT"
+)
+
+// FileError is a refused file. Status is 400 or 413. Detail names the header or the limit,
+// and never holds cell text. Line is the source line, or 0.
+type FileError struct {
+	Status int
+	Code   string
+	Detail string
+	Line   int
+}
+
+func (e *FileError) Error() string {
+	msg := fmt.Sprintf("csvimport: %s", e.Code)
+	if e.Detail != "" {
+		msg += ": " + e.Detail
+	}
+	if e.Line > 0 {
+		msg += fmt.Sprintf(" (line %d)", e.Line)
+	}
+	return msg
+}
+
+func fileInvalid(detail string, line int) *FileError {
+	return &FileError{Status: 400, Code: CodeFileInvalid, Detail: detail, Line: line}
+}
+
+func tooLarge(detail string, line int) *FileError {
+	return &FileError{Status: 413, Code: CodeFileTooLarge, Detail: detail, Line: line}
+}
+
+// Read parses a CSV source. The order of the checks is: size, text type, format, header,
+// row count (BR2). It strips a UTF-8 BOM, reads the separator from the header line (BR3),
+// matches the header to the Spec (BR4), skips blank rows and `#` comment rows, checks the
+// cell count of every row (BR5), and trims every cell (BR7). Row.Number is the source line (BR6).
+//
+// Read wraps src in a limit reader of MaxBytes+1, so a huge body never loads (AB4). An
+// invalid Limits is a programmer error and returns a plain error. A refused file returns *FileError.
+func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
+	if err := lim.Check(); err != nil {
+		return nil, err
+	}
+	if src == nil {
+		return nil, errNilSource
+	}
+
+	data, err := io.ReadAll(io.LimitReader(src, lim.MaxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("csvimport: read source: %w", err)
+	}
+	if int64(len(data)) > lim.MaxBytes {
+		return nil, tooLarge("file over the size limit", 0)
+	}
+	if bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+		return nil, fileInvalid("not a text file", 0)
+	}
+	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
+
+	sep := detectSeparator(data)
+	rd := csv.NewReader(bytes.NewReader(data))
+	rd.Comma = sep
+	rd.Comment = '#'
+	rd.FieldsPerRecord = -1
+	rd.TrimLeadingSpace = true
+
+	tbl := &Table{Separator: sep, signed: signedSet(spec)}
+	headerSeen := false
+
+	for {
+		rec, err := rd.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var pe *csv.ParseError
+			if errors.As(err, &pe) {
+				line := pe.StartLine
+				if line == 0 {
+					line = pe.Line
+				}
+				return nil, fileInvalid("cannot parse the file", line)
+			}
+			return nil, fmt.Errorf("csvimport: parse: %w", err)
+		}
+		line, _ := rd.FieldPos(0)
+
+		if len(rec) > MaxColumns {
+			return nil, tooLarge("too many columns", line)
+		}
+		for i := range rec {
+			if len(rec[i]) > MaxCellBytes {
+				return nil, tooLarge("cell over the size limit", line)
+			}
+			rec[i] = strings.TrimSpace(rec[i])
+		}
+		if skippable(rec) {
+			continue
+		}
+
+		if !headerSeen {
+			headers, herr := matchHeader(rec, spec)
+			if herr != nil {
+				herr.Line = line
+				return nil, herr
+			}
+			tbl.Headers = headers
+			headerSeen = true
+			continue
+		}
+
+		if len(rec) != len(tbl.Headers) {
+			return nil, fileInvalid("wrong number of cells", line)
+		}
+		if len(tbl.Rows) >= lim.MaxRows {
+			return nil, &FileError{Status: 413, Code: CodeRowLimit, Detail: "too many rows", Line: line}
+		}
+		tbl.Rows = append(tbl.Rows, Row{Number: line, Cells: rec})
+	}
+
+	if !headerSeen || len(tbl.Rows) == 0 {
+		return nil, fileInvalid("no data row", 0)
+	}
+	return tbl, nil
+}
+
+// skippable is true for a blank row and for a `#` comment row (BR5).
+func skippable(rec []string) bool {
+	if len(rec) == 0 {
+		return true
+	}
+	if strings.HasPrefix(rec[0], "#") {
+		return true
+	}
+	for _, c := range rec {
+		if c != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// detectSeparator reads the separator from the first line that is not blank and not a
+// comment, outside quotes. A line with neither, or with the same count of both, uses a comma (BR3).
+func detectSeparator(data []byte) rune {
+	i := 0
+	for i < len(data) {
+		for i < len(data) && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r') {
+			i++
+		}
+		if i >= len(data) {
+			break
+		}
+		if data[i] == '\n' {
+			i++
+			continue
+		}
+		if data[i] == '#' {
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		commas, semis := 0, 0
+		inQuote := false
+		for ; i < len(data); i++ {
+			c := data[i]
+			if c == '"' {
+				inQuote = !inQuote
+				continue
+			}
+			if inQuote {
+				continue
+			}
+			if c == '\n' {
+				break
+			}
+			switch c {
+			case ',':
+				commas++
+			case ';':
+				semis++
+			}
+		}
+		if semis > commas {
+			return ';'
+		}
+		return ','
+	}
+	return ','
+}
+
+func signedSet(spec Spec) map[string]bool {
+	set := make(map[string]bool, len(spec.SignedColumns))
+	for _, c := range spec.SignedColumns {
+		set[strings.ToUpper(strings.TrimSpace(c))] = true
+	}
+	return set
+}
+
+// matchHeader maps each header cell to its canonical name and checks BR4.
+func matchHeader(cells []string, spec Spec) ([]string, *FileError) {
+	canon := make(map[string]string, len(spec.Required)+len(spec.Optional))
+	for _, n := range spec.Required {
+		canon[strings.ToUpper(strings.TrimSpace(n))] = n
+	}
+	for _, n := range spec.Optional {
+		canon[strings.ToUpper(strings.TrimSpace(n))] = n
+	}
+
+	headers := make([]string, len(cells))
+	seen := make(map[string]bool, len(cells))
+	var bad []string
+	for i, cell := range cells {
+		key := strings.ToUpper(cell)
+		name, known := canon[key]
+		switch {
+		case cell == "":
+			bad = append(bad, "(empty header)")
+			continue
+		case !known && !spec.AllowUnknown:
+			bad = append(bad, shortName(cell))
+			continue
+		case !known:
+			name = cell
+		}
+		if seen[key] {
+			bad = append(bad, "duplicate "+shortName(name))
+			continue
+		}
+		seen[key] = true
+		headers[i] = name
+	}
+	if len(bad) > 0 {
+		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: joinNames(bad)}
+	}
+
+	var missing []string
+	for _, n := range spec.Required {
+		if !seen[strings.ToUpper(strings.TrimSpace(n))] {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: "missing " + joinNames(missing)}
+	}
+	return headers, nil
+}
+
+const (
+	maxDetailNames     = 10
+	maxDetailNameRunes = 64
+)
+
+// shortName makes a header name that is safe to put in an error detail. The name comes from
+// the file: it is cut to maxDetailNameRunes and loses its control characters (S22, S26).
+func shortName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(clean); len(r) > maxDetailNameRunes {
+		clean = string(r[:maxDetailNameRunes]) + "..."
+	}
+	return clean
+}
+
+// joinNames lists at most maxDetailNames names, so a file of 100 bad headers gives a short detail.
+func joinNames(names []string) string {
+	if len(names) <= maxDetailNames {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:maxDetailNames], ", ") + fmt.Sprintf(", and %d more", len(names)-maxDetailNames)
+}

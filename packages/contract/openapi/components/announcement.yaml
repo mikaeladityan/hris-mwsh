@@ -1,0 +1,769 @@
+# Schemas of the Announcement module (docs/modules/announcement/api.md, data.md). The wire contract of ADR 0032.
+# The enums use the database names (data.md → Enums); parity compares them.
+# Dates are `YYYY-MM-DD` strings and times are RFC 3339 strings. An empty optional value is `null`.
+# The `body` is Markdown text in the closed subset of BR28 (data.md → Text format). The responses return the raw text.
+
+# ----- Enums -----
+AnnouncementVersionStatus:
+  type: string
+  enum: [DRAFT, SCHEDULED, PUBLISHED, SUPERSEDED, EXPIRED, ARCHIVED]
+
+AnnouncementAudienceMode:
+  type: string
+  enum: [filters, employees]
+
+# ----- Small shared shapes -----
+AnnouncementDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+AnnouncementDateTime:
+  type: string
+  format: date-time
+  description: A point in time, RFC 3339.
+
+AnnouncementIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+AnnouncementContentHash:
+  type: string
+  description: The lower-case hex SHA-256 of the JSON array `[title, body]` (data.md → Text format).
+  pattern: "^[0-9a-f]{64}$"
+
+AnnouncementTitle:
+  type: string
+  minLength: 1
+  maxLength: 200
+
+AnnouncementBody:
+  type: string
+  minLength: 1
+  maxLength: 20000
+  description: >-
+    Markdown text in the closed subset of BR28: paragraphs, line breaks, one-level bullet lists with `- `, bold
+    `**text**`, and links `[text](https://…)`. A link target that is not `https://`, is over 2,048 characters, or holds
+    a space, and image syntax `![text](target)`, answer 422 `VALIDATION_ERROR` on the field `body`. Any other
+    character is literal text. The server checks the body at every draft save and again at the publish.
+
+AnnouncementVersionNumberPath:
+  name: number
+  in: path
+  required: true
+  schema:
+    type: integer
+    minimum: 1
+
+AnnouncementNamedRef:
+  type: object
+  description: The id and the name of a division, position, location, or reference list item.
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+AnnouncementCompanyRef:
+  type: object
+  required: [id, code, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+
+AnnouncementEmployeeRef:
+  type: object
+  required: [id, employee_number, full_name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+
+# ----- Audience (BR6, BR7, BR27) -----
+# The same eight fields appear in the create request, the update request, and the audience-count query.
+# The mode `filters` uses `company_ids` (empty plus `all_companies` true means every company, which needs
+# `company:access:all`, BR7) and the optional dimension lists. The mode `employees` uses `employee_ids` only; the
+# server derives the companies. The two modes never mix (BR6).
+AnnouncementCompanyIdList:
+  type: array
+  maxItems: 100
+  uniqueItems: true
+  items:
+    $ref: "./common.yaml#/Guid"
+
+AnnouncementEmployeeTypeIdList:
+  type: array
+  maxItems: 100
+  uniqueItems: true
+  items:
+    $ref: "./common.yaml#/Guid"
+
+AnnouncementDivisionIdList:
+  type: array
+  maxItems: 500
+  uniqueItems: true
+  items:
+    $ref: "./common.yaml#/Guid"
+
+AnnouncementPositionIdList:
+  type: array
+  maxItems: 500
+  uniqueItems: true
+  items:
+    $ref: "./common.yaml#/Guid"
+
+AnnouncementLocationIdList:
+  type: array
+  maxItems: 500
+  uniqueItems: true
+  items:
+    $ref: "./common.yaml#/Guid"
+
+AnnouncementEmployeeIdList:
+  type: array
+  maxItems: 1000
+  uniqueItems: true
+  description: >-
+    The listed employees of the mode `employees`. The hard ceiling is 1,000; the Settings value
+    `announcement.max_listed_employees` is lower or equal and answers 422 `AUDIENCE_TOO_LARGE` (BR27).
+  items:
+    $ref: "./common.yaml#/Guid"
+
+# ----- Requests -----
+RequestAnnouncementCreate:
+  type: object
+  description: >-
+    It creates the announcement, its audience, and its first version as a DRAFT (BR1, BR6). Every field is sent
+    explicitly: the server never fills `ack_required` or the display end from a Settings default (the form reads
+    `GET /form-config`). `due_date` needs `ack_required` true. A company or an employee outside the access list
+    of the actor answers 404, the same as an unknown id (BR7, BR27).
+  required: [title, body, ack_required, audience_mode]
+  additionalProperties: false
+  properties:
+    title:
+      $ref: "#/AnnouncementTitle"
+    body:
+      $ref: "#/AnnouncementBody"
+    ack_required:
+      type: boolean
+    due_date:
+      oneOf:
+        - $ref: "#/AnnouncementDate"
+        - type: "null"
+    display_ends_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    audience_mode:
+      $ref: "#/AnnouncementAudienceMode"
+    all_companies:
+      type: boolean
+    company_ids:
+      $ref: "#/AnnouncementCompanyIdList"
+    employee_type_ids:
+      $ref: "#/AnnouncementEmployeeTypeIdList"
+    division_ids:
+      $ref: "#/AnnouncementDivisionIdList"
+    position_ids:
+      $ref: "#/AnnouncementPositionIdList"
+    location_ids:
+      $ref: "#/AnnouncementLocationIdList"
+    employee_ids:
+      $ref: "#/AnnouncementEmployeeIdList"
+
+RequestAnnouncementUpdate:
+  type: object
+  description: >-
+    It edits a DRAFT version. A body has at least one key. A missing key keeps the value; `null` clears `due_date`
+    and `display_ends_at`. The audience fields change only before the first publish (409 `AUDIENCE_LOCKED` after it,
+    BR10). A version that is not a DRAFT answers 409 `NOT_DRAFT` (BR3).
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    title:
+      $ref: "#/AnnouncementTitle"
+    body:
+      $ref: "#/AnnouncementBody"
+    ack_required:
+      type: boolean
+    due_date:
+      oneOf:
+        - $ref: "#/AnnouncementDate"
+        - type: "null"
+    display_ends_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    audience_mode:
+      $ref: "#/AnnouncementAudienceMode"
+    all_companies:
+      type: boolean
+    company_ids:
+      $ref: "#/AnnouncementCompanyIdList"
+    employee_type_ids:
+      $ref: "#/AnnouncementEmployeeTypeIdList"
+    division_ids:
+      $ref: "#/AnnouncementDivisionIdList"
+    position_ids:
+      $ref: "#/AnnouncementPositionIdList"
+    location_ids:
+      $ref: "#/AnnouncementLocationIdList"
+    employee_ids:
+      $ref: "#/AnnouncementEmployeeIdList"
+
+RequestAnnouncementPublish:
+  type: object
+  description: The same key and body make one transition (BR14, S11). The same key with another body answers 409 `IDEMPOTENCY_CONFLICT`.
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/AnnouncementIdempotencyKey"
+
+RequestAnnouncementSchedule:
+  type: object
+  description: '`publish_at` must be in the future, else 422.'
+  required: [idempotency_key, publish_at]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/AnnouncementIdempotencyKey"
+    publish_at:
+      $ref: "#/AnnouncementDateTime"
+
+RequestAnnouncementExpire:
+  type: object
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/AnnouncementIdempotencyKey"
+
+RequestAnnouncementArchive:
+  type: object
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/AnnouncementIdempotencyKey"
+
+RequestAnnouncementAcknowledge:
+  type: object
+  description: >-
+    The body names the version and its hash only. It never holds an employee id or an account id: an extra key
+    answers 422 (BR17, AC30).
+  required: [version_id, content_hash]
+  additionalProperties: false
+  properties:
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    content_hash:
+      $ref: "#/AnnouncementContentHash"
+
+# ----- Responses: audience and versions -----
+ResponseAnnouncementAudience:
+  type: object
+  description: The audience as stored. The dimension lists are empty when the mode does not use them.
+  required:
+    - audience_mode
+    - all_companies
+    - companies
+    - employee_types
+    - divisions
+    - positions
+    - locations
+    - employees
+  properties:
+    audience_mode:
+      $ref: "#/AnnouncementAudienceMode"
+    all_companies:
+      type: boolean
+    companies:
+      type: array
+      items:
+        $ref: "#/AnnouncementCompanyRef"
+    employee_types:
+      type: array
+      items:
+        $ref: "#/AnnouncementNamedRef"
+    divisions:
+      type: array
+      items:
+        $ref: "#/AnnouncementNamedRef"
+    positions:
+      type: array
+      items:
+        $ref: "#/AnnouncementNamedRef"
+    locations:
+      type: array
+      items:
+        $ref: "#/AnnouncementNamedRef"
+    employees:
+      type: array
+      items:
+        $ref: "#/AnnouncementEmployeeRef"
+
+ResponseAnnouncementAudienceSummary:
+  type: object
+  description: The audience in short form for the list. It holds the mode, the companies, and the size of each dimension.
+  required:
+    - audience_mode
+    - all_companies
+    - companies
+    - employee_type_count
+    - division_count
+    - position_count
+    - location_count
+    - employee_count
+  properties:
+    audience_mode:
+      $ref: "#/AnnouncementAudienceMode"
+    all_companies:
+      type: boolean
+    companies:
+      type: array
+      items:
+        $ref: "#/AnnouncementCompanyRef"
+    employee_type_count:
+      type: integer
+      minimum: 0
+    division_count:
+      type: integer
+      minimum: 0
+    position_count:
+      type: integer
+      minimum: 0
+    location_count:
+      type: integer
+      minimum: 0
+    employee_count:
+      type: integer
+      minimum: 0
+
+ResponseAnnouncementVersion:
+  type: object
+  description: >-
+    One version. `content_hash` and `published_at` are null while the version is a DRAFT or SCHEDULED. The counts are
+    present on the version read (#4) and on the current version of the detail (#3); `ack_count` and `pending_count` are
+    null for a version that does not require acknowledgement (A5). `settings_versions` maps a parameter key to the
+    Settings version id that the publish read (BR23, AC43).
+  required:
+    - id
+    - number
+    - status
+    - title
+    - body
+    - ack_required
+    - due_date
+    - display_ends_at
+    - publish_at
+    - published_at
+    - content_hash
+    - settings_versions
+    - ended_at
+    - recipient_count
+    - ack_count
+    - pending_count
+    - created_at
+    - updated_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    number:
+      type: integer
+      minimum: 1
+    status:
+      $ref: "#/AnnouncementVersionStatus"
+    title:
+      type: string
+    body:
+      type: string
+    ack_required:
+      type: boolean
+    due_date:
+      oneOf:
+        - $ref: "#/AnnouncementDate"
+        - type: "null"
+    display_ends_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    publish_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    published_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    content_hash:
+      oneOf:
+        - $ref: "#/AnnouncementContentHash"
+        - type: "null"
+    settings_versions:
+      oneOf:
+        - type: object
+          additionalProperties:
+            type: string
+        - type: "null"
+    ended_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    recipient_count:
+      type: integer
+      minimum: 0
+    ack_count:
+      type: [integer, "null"]
+      minimum: 0
+    pending_count:
+      type: [integer, "null"]
+      minimum: 0
+    created_at:
+      $ref: "#/AnnouncementDateTime"
+    updated_at:
+      $ref: "#/AnnouncementDateTime"
+
+ResponseAnnouncementVersionSummary:
+  type: object
+  description: One row of the version history of the detail. It holds no text.
+  required: [id, number, status, published_at, ended_at, updated_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    number:
+      type: integer
+      minimum: 1
+    status:
+      $ref: "#/AnnouncementVersionStatus"
+    published_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    ended_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    updated_at:
+      $ref: "#/AnnouncementDateTime"
+
+ResponseAnnouncement:
+  type: object
+  description: >-
+    The detail. `current_version` is the latest PUBLISHED version, or the first version while it is a DRAFT or
+    SCHEDULED. `open_version` is a DRAFT or SCHEDULED correction beyond a published version, else null. `versions`
+    holds the whole history, newest first.
+  required:
+    - id
+    - audience
+    - recipients_fixed_at
+    - created_by_name
+    - created_at
+    - updated_at
+    - current_version
+    - open_version
+    - versions
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    audience:
+      $ref: "#/ResponseAnnouncementAudience"
+    recipients_fixed_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    created_by_name:
+      type: string
+    created_at:
+      $ref: "#/AnnouncementDateTime"
+    updated_at:
+      $ref: "#/AnnouncementDateTime"
+    current_version:
+      $ref: "#/ResponseAnnouncementVersion"
+    open_version:
+      oneOf:
+        - $ref: "#/ResponseAnnouncementVersion"
+        - type: "null"
+    versions:
+      type: array
+      items:
+        $ref: "#/ResponseAnnouncementVersionSummary"
+
+# ----- Responses: lists -----
+ResponseAnnouncementListItem:
+  type: object
+  description: >-
+    One announcement with the shown version. The shown version is the current version (see the detail). `ack_count`
+    is null for a version that does not require acknowledgement (A5).
+  required:
+    - id
+    - title
+    - version_number
+    - status
+    - audience
+    - recipient_count
+    - ack_count
+    - published_at
+    - created_by_name
+    - updated_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    title:
+      type: string
+    version_number:
+      type: integer
+      minimum: 1
+    status:
+      $ref: "#/AnnouncementVersionStatus"
+    audience:
+      $ref: "#/ResponseAnnouncementAudienceSummary"
+    recipient_count:
+      type: integer
+      minimum: 0
+    ack_count:
+      type: [integer, "null"]
+      minimum: 0
+    published_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    created_by_name:
+      type: string
+    updated_at:
+      $ref: "#/AnnouncementDateTime"
+
+ResponseAnnouncementList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseAnnouncementListItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseAnnouncementRecipient:
+  type: object
+  description: One recipient with its state for the version. `acknowledged_at` is null while pending. `overdue` is true when the due date has passed and the row is pending.
+  required: [employee_id, employee_number, full_name, employee_status, acknowledged_at, overdue]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+    employee_status:
+      $ref: "./employee.yaml#/EmployeeStatus"
+    acknowledged_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+    overdue:
+      type: boolean
+
+ResponseAnnouncementRecipientList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseAnnouncementRecipient"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Responses: helpers of the form -----
+ResponseAnnouncementAudienceCount:
+  type: object
+  description: >-
+    The number of ACTIVE employees that match the audience today, or, with `announcement_id`, the stored recipient
+    count (`fixed` true). A count over `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE` instead.
+  required: [matching_count, fixed]
+  properties:
+    matching_count:
+      type: integer
+      minimum: 0
+    fixed:
+      type: boolean
+
+ResponseAnnouncementEmployeeLookupItem:
+  type: object
+  required: [id, employee_number, full_name, company]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+    company:
+      $ref: "#/AnnouncementCompanyRef"
+
+ResponseAnnouncementEmployeeLookup:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseAnnouncementEmployeeLookupItem"
+
+ResponseAnnouncementFormConfig:
+  type: object
+  description: The Settings defaults that the form shows. The request sends explicit values; the server never fills them.
+  required: [ack_required_default, default_display_days]
+  properties:
+    ack_required_default:
+      type: boolean
+    default_display_days:
+      type: integer
+      minimum: 1
+      maximum: 365
+
+# ----- Responses: self-service (module me) -----
+ResponseOwnAnnouncementItem:
+  type: object
+  description: >-
+    One own row: the visible version (PUBLISHED or EXPIRED) of an announcement that the employee received. `pending`
+    is true when the version is PUBLISHED, requires acknowledgement, and has no own acknowledgement. `overdue` is true
+    when `pending` and the due date has passed.
+  required:
+    - id
+    - version_id
+    - version_number
+    - title
+    - status
+    - published_at
+    - ack_required
+    - due_date
+    - pending
+    - overdue
+    - acknowledged_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    version_number:
+      type: integer
+      minimum: 1
+    title:
+      type: string
+    status:
+      type: string
+      enum: [PUBLISHED, EXPIRED]
+    published_at:
+      $ref: "#/AnnouncementDateTime"
+    ack_required:
+      type: boolean
+    due_date:
+      oneOf:
+        - $ref: "#/AnnouncementDate"
+        - type: "null"
+    pending:
+      type: boolean
+    overdue:
+      type: boolean
+    acknowledged_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+
+ResponseOwnAnnouncementList:
+  type: object
+  description: >-
+    A keyset page. `next_cursor` is an opaque string, or null at the end. The list has no `page` and no total.
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseOwnAnnouncementItem"
+    next_cursor:
+      type: [string, "null"]
+
+ResponseOwnAnnouncement:
+  type: object
+  description: >-
+    One own announcement with its current visible version, the raw Markdown body, the hash that the acknowledge
+    request sends back, and the own acknowledgement of this version (null when none).
+  required:
+    - id
+    - version_id
+    - version_number
+    - title
+    - body
+    - status
+    - content_hash
+    - published_at
+    - display_ends_at
+    - ack_required
+    - due_date
+    - pending
+    - overdue
+    - acknowledged_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    version_number:
+      type: integer
+      minimum: 1
+    title:
+      type: string
+    body:
+      type: string
+    status:
+      type: string
+      enum: [PUBLISHED, EXPIRED]
+    content_hash:
+      $ref: "#/AnnouncementContentHash"
+    published_at:
+      $ref: "#/AnnouncementDateTime"
+    display_ends_at:
+      $ref: "#/AnnouncementDateTime"
+    ack_required:
+      type: boolean
+    due_date:
+      oneOf:
+        - $ref: "#/AnnouncementDate"
+        - type: "null"
+    pending:
+      type: boolean
+    overdue:
+      type: boolean
+    acknowledged_at:
+      oneOf:
+        - $ref: "#/AnnouncementDateTime"
+        - type: "null"
+
+ResponseAnnouncementAcknowledgement:
+  type: object
+  description: The acknowledgement row. The first request answers 201; a repeat of the same recipient, version, and hash answers 200 with the same row.
+  required: [id, announcement_id, version_id, content_hash, acknowledged_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    announcement_id:
+      $ref: "./common.yaml#/Guid"
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    content_hash:
+      $ref: "#/AnnouncementContentHash"
+    acknowledged_at:
+      $ref: "#/AnnouncementDateTime"

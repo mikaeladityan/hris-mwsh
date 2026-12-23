@@ -6,64 +6,59 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { MASTER_DATA_LISTS, type MasterDataList as MasterDataListKey } from "@/features/settings/settings-access";
+import type { MasterDataList as MasterDataListKey } from "@/features/settings/settings-access";
 import { MASTER_DATA_CONFIG } from "../master-data.labels";
 import { CompanyFilter } from "./company-filter";
+import { MasterDataHeader } from "./master-data-header";
 import { MasterDataPanel, type PanelTarget } from "./master-data-panel";
-import { CompaniesView, LocationsView, ReferenceItemsView } from "./master-data-views";
+import { CompaniesView, LocationsView, ReferenceItemsView, type ViewProps } from "./master-data-views";
 
 interface Props {
     list: MasterDataListKey;
     search: QuerySettingsMasterDataSearchDTO;
     onSearchChange: (patch: Partial<QuerySettingsMasterDataSearchDTO>) => void;
-    onListChange: (list: MasterDataListKey) => void;
 }
 
 /**
- * Master data list (`ui.md` → List `/system-settings/master-data/$list`): list report, infinite, one list per `$list`.
- * "Daftar" switches the route. The side panel creates and edits (DS-F04).
+ * Master data list (`ui.md` → List `/master-data/$list`): list report, infinite, one list per `$list`. The tabs of the
+ * group switch the route. The side panel creates and edits (DS-F04).
  */
-export function MasterDataList({ list, search, onSearchChange, onListChange }: Props) {
+export function MasterDataList({ list, search, onSearchChange }: Props) {
     const { has } = usePermissions();
     const [panel, setPanel] = useState<PanelTarget | null>(null);
     // A company is added or deleted only with the all-companies key (BR27, AC33); the route already needs `master-data:manage`.
     const canCreate = list !== "companies" || has(PERMISSIONS.company.accessAll);
-
-    const commitSearch = useCallback((value: string) => onSearchChange({ search: value || undefined }), [onSearchChange]);
-    const searchInput = useDebouncedUrlInput(search.search ?? "", commitSearch);
     const openCreate = useCallback(() => setPanel(createTarget(list)), [list]);
     const closePanel = useCallback(() => setPanel(null), []);
-    const reset = useCallback(() => onSearchChange({ search: undefined, active: true, company_id: undefined }), [onSearchChange]);
-
-    const view = { search, canCreate, onCreate: openCreate, onEdit: setPanel, onReset: reset };
 
     return (
-        <div className="flex w-full flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-foreground" aria-hidden>
-                        Daftar
-                    </span>
-                    <Select value={list} onValueChange={(next) => onListChange(toList(next))}>
-                        <SelectTrigger aria-label="Daftar" className="h-9 w-48">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {MASTER_DATA_LISTS.map((key) => (
-                                <SelectItem key={key} value={key}>
-                                    {MASTER_DATA_CONFIG[key].label}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                </div>
-                {canCreate && (
-                    <Button type="button" className="font-bold" onClick={openCreate}>
-                        + Tambah
-                    </Button>
-                )}
-            </div>
+        <div className="flex w-full flex-col gap-4">
+            <MasterDataHeader
+                active={list}
+                action={
+                    canCreate && (
+                        <Button type="button" className="font-bold" onClick={openCreate}>
+                            + Tambah {MASTER_DATA_CONFIG[list].object}
+                        </Button>
+                    )
+                }
+            />
+            {/* The key ends the debounce timer of the previous list, so its search text never reaches this one (AC61). */}
+            <ListRegion key={list} list={list} search={search} onSearchChange={onSearchChange} canCreate={canCreate} onCreate={openCreate} onEdit={setPanel} />
+            <MasterDataPanel target={panel} onClose={closePanel} />
+        </div>
+    );
+}
 
+/** The filter row and the table of one list. */
+function ListRegion({ list, search, onSearchChange, ...actions }: Props & Pick<ViewProps, "canCreate" | "onCreate" | "onEdit">) {
+    const commitSearch = useCallback((value: string) => onSearchChange({ search: value || undefined }), [onSearchChange]);
+    const searchInput = useDebouncedUrlInput(search.search ?? "", commitSearch);
+    const reset = useCallback(() => onSearchChange({ search: undefined, active: true, company_id: undefined }), [onSearchChange]);
+    const view = { search, onReset: reset, ...actions };
+
+    return (
+        <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-2">
                 <Input
                     aria-label="Cari kode atau nama"
@@ -87,17 +82,10 @@ export function MasterDataList({ list, search, onSearchChange, onListChange }: P
 
             {list === "companies" && <CompaniesView {...view} />}
             {list === "locations" && <LocationsView {...view} />}
-            {list !== "companies" && list !== "locations" && <ReferenceItemsView key={list} list={list} {...view} />}
-
-            <MasterDataPanel target={panel} onClose={closePanel} />
+            {list !== "companies" && list !== "locations" && <ReferenceItemsView list={list} {...view} />}
         </div>
     );
 }
 
 /** The panel target of "+ Tambah": no row. */
 const createTarget = (list: MasterDataListKey): PanelTarget => ({ list });
-
-/** The select only offers valid lists; an unknown value keeps the first list. */
-function toList(value: string): MasterDataListKey {
-    return MASTER_DATA_LISTS.find((key) => key === value) ?? MASTER_DATA_LISTS[0];
-}

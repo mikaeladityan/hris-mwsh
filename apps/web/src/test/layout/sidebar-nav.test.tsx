@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
-// A tree override for the nested-branch cases: the HRIS config has no branch yet.
+// A tree override for the generic nested-branch cases.
 vi.mock("@/components/layout/use.navigation", async (importOriginal) => {
     const original = await importOriginal<typeof import("@/components/layout/use.navigation")>();
     return {
@@ -65,12 +65,52 @@ describe("sidebar navigation", () => {
         expect(screen.queryByRole("link", { name: "Struktur Organisasi" })).toBeNull();
     });
 
+    it("shows Pengumuman in the group Karyawan for announcement:read (T27)", () => {
+        state.permissions = [PERMISSIONS.announcement.read];
+        render(<SidebarNav />);
+        expect(screen.getByText("Karyawan")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Pengumuman" }).getAttribute("href")).toBe("/announcement");
+        expect(screen.queryByRole("link", { name: "Daftar Karyawan" })).toBeNull();
+    });
+
     it("marks only the current page active", () => {
         state.location = { pathname: "/user/abc", search: {} };
         state.permissions = [PERMISSIONS.user.read, PERMISSIONS.activityLog.read];
         render(<SidebarNav />);
         const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
         expect(current.map((link) => link.getAttribute("href"))).toEqual(["/user"]);
+    });
+});
+
+describe("Data Master in the sidebar (BR38, BR39)", () => {
+    it("shows Data Master with its five submenus, and no Pengaturan, to master-data:manage only (AC52, AC62, AC63)", () => {
+        state.permissions = [PERMISSIONS.masterData.manage];
+        render(<SidebarNav />);
+        fireEvent.click(screen.getByRole("button", { name: "Data Master" }));
+        expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi"]);
+        expect(screen.queryByText("Pengaturan")).toBeNull();
+    });
+
+    it("shows Pengaturan and no Data Master to settings:read only (AC53)", () => {
+        state.permissions = [PERMISSIONS.settings.read];
+        render(<SidebarNav />);
+        expect(screen.getByRole("link", { name: "Pengaturan" })).toBeTruthy();
+        expect(screen.queryByText("Data Master")).toBeNull();
+    });
+
+    it.each([
+        ["/master-data/locations", "Perusahaan & Lokasi"],
+        ["/master-data/location-types", "Perusahaan & Lokasi"],
+        ["/master-data/work-arrangements", "Penempatan"],
+        ["/master-data/status-change-reasons", "Kontrak & Status"],
+        ["/master-data/day-types", "Kalender & Jadwal"],
+        ["/master-data/privacy-change-categories", "Privasi"],
+    ])("opens the branch on %s and marks only %s active (AC56)", (pathname, title) => {
+        state.location = { pathname, search: { active: true } };
+        state.permissions = [PERMISSIONS.masterData.manage, PERMISSIONS.settings.read];
+        render(<SidebarNav />);
+        const current = screen.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page");
+        expect(current.map((link) => link.textContent)).toEqual([title]);
     });
 });
 

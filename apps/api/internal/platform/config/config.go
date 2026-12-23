@@ -85,6 +85,14 @@ type Config struct {
 	VAPIDPublicKey  string `env:"VAPID_PUBLIC_KEY"`
 	VAPIDPrivateKey string `env:"VAPID_PRIVATE_KEY"`
 	VAPIDSubject    string `env:"VAPID_SUBJECT"`
+
+	// HolidaySourceURL is the full https URL of the public holiday file (an ICS calendar). Empty means the source is
+	// not configured and the runs end SKIPPED. It is process configuration, never a Settings value (S21, D01).
+	HolidaySourceURL string `env:"HOLIDAY_SOURCE_BASE_URL"`
+	// HolidaySourceTimeout is the time limit of one fetch.
+	HolidaySourceTimeout time.Duration `env:"HOLIDAY_SOURCE_TIMEOUT" envDefault:"10s"`
+	// HolidaySourceMaxBytes caps the response body. The Google file is about 73 KB and grows each year.
+	HolidaySourceMaxBytes int64 `env:"HOLIDAY_SOURCE_MAX_BYTES" envDefault:"1048576"`
 }
 
 // PushEnabled reports whether the VAPID settings are present. Load has already checked them.
@@ -151,6 +159,12 @@ func (c Config) validate() error {
 	}
 	if c.SettingsApproveRateMax < 1 || c.SettingsApproveRateWindowSec < 1 {
 		return fmt.Errorf("SETTINGS_APPROVE_RATE_MAX and SETTINGS_APPROVE_RATE_WINDOW_SEC must be 1 or more, got %d and %d", c.SettingsApproveRateMax, c.SettingsApproveRateWindowSec)
+	}
+	if c.HolidaySourceTimeout < time.Second || c.HolidaySourceTimeout > 2*time.Minute {
+		return fmt.Errorf("HOLIDAY_SOURCE_TIMEOUT must be between 1s and 2m, got %s", c.HolidaySourceTimeout)
+	}
+	if c.HolidaySourceMaxBytes < 1024 || c.HolidaySourceMaxBytes > 16<<20 {
+		return fmt.Errorf("HOLIDAY_SOURCE_MAX_BYTES must be between 1024 and 16777216, got %d", c.HolidaySourceMaxBytes)
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("PORT must be between 1 and 65535, got %d", c.Port)

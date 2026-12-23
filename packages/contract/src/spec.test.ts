@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { readSpec, listOperations, loadCatalog } from "../scripts/lib.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const MODULES = ["auth", "activity-log", "master", "me", "rbac", "settings", "user", "employee", "organization"];
+const MODULES = ["auth", "activity-log", "master", "me", "rbac", "settings", "user", "employee", "organization", "announcement", "calendar", "privacy-notice"];
 
 describe("bundled OpenAPI spec", async () => {
   const spec = await readSpec(join(ROOT, "openapi.bundled.yaml"));
@@ -37,6 +37,16 @@ describe("bundled OpenAPI spec", async () => {
       const list = Array.isArray(permission) ? permission : [permission];
       expect(list.length, label).toBeGreaterThan(0);
       for (const key of list) expect(keys.has(String(key)), `${label}: ${String(key)}`).toBe(true);
+    }
+  });
+
+  test("x-permission-also is a catalog key on an operation that has an x-permission key", () => {
+    for (const op of operations) {
+      if (op.permissionAlso === undefined) continue;
+      const label = `${op.method} ${op.path}`;
+      expect(typeof op.permissionAlso, label).toBe("string");
+      expect(keys.has(op.permissionAlso), `${label}: ${op.permissionAlso}`).toBe(true);
+      expect(op.permission, label).not.toBe("-");
     }
   });
 

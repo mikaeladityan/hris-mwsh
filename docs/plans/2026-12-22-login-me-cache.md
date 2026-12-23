@@ -34,7 +34,7 @@ Modules: [auth](../modules/auth/README.md)
 - Code reviewer: codex:gpt-6.3-astra high
 - Review cap: 5
 - GitHub tracking: ya (issue #82)
-- Finish: stop before push
+- Finish: push + PR to `staging` when the final checks pass (user, 2026-12-23)
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=Mikael; QA=Mikael
 
@@ -63,5 +63,5 @@ Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 
 Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: `security-quality: PASS (15 changed files, 1 security scope(s))`
 Review: r1 REVISE, fixed; r3 APPROVED (`docs/reviews/2026-12-22-login-me-cache-code-branch-r3.md`)
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
-QA report: n/a — Bug tier, not finished with `branch-finish` yet
-Lessons: L590 (L589 before the merge of staging)
+QA report: n/a — Bug tier (`docs/qa/README.md` → When a report is required)
+Lessons: L598 (L589 in the review records, before the merges of staging)

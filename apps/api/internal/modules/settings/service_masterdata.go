@@ -172,7 +172,7 @@ func (s *Service) CreateCompany(ctx context.Context, in companyCreate) (contract
 			return fmt.Errorf("get company: %w", err)
 		}
 		out = toCompany(row)
-		return s.logActivity(ctx, tx, activity.Create, `Perusahaan "`+row.Code+`" dibuat`)
+		return s.logActivityFor(ctx, tx, row.ID, activity.Create, `Perusahaan "`+row.Code+`" dibuat`)
 	})
 	return out, err
 }
@@ -218,7 +218,7 @@ func (s *Service) UpdateCompany(ctx context.Context, id string, in companyUpdate
 			return fmt.Errorf("get company: %w", err)
 		}
 		out = toCompany(row)
-		return s.logActivity(ctx, tx, activity.Update, `Perusahaan "`+row.Code+`" diubah`)
+		return s.logActivityFor(ctx, tx, row.ID, activity.Update, `Perusahaan "`+row.Code+`" diubah`)
 	})
 	return out, err
 }
@@ -250,7 +250,7 @@ func (s *Service) DeleteCompany(ctx context.Context, id string) error {
 		if n == 0 {
 			return notFound("Perusahaan tidak ditemukan")
 		}
-		return s.logActivity(ctx, tx, activity.Delete, `Perusahaan "`+row.Code+`" dihapus`)
+		return s.logActivityFor(ctx, tx, row.ID, activity.Delete, `Perusahaan "`+row.Code+`" dihapus`)
 	})
 }
 
@@ -384,7 +384,7 @@ func (s *Service) CreateLocation(ctx context.Context, in locationCreate) (contra
 			return err
 		}
 		out = toLocation(row)
-		return s.logActivity(ctx, tx, activity.Create, `Lokasi "`+row.Code+`" dibuat`)
+		return s.logActivityFor(ctx, tx, row.CompanyID, activity.Create, `Lokasi "`+row.Code+`" dibuat`)
 	})
 	return out, err
 }
@@ -446,7 +446,7 @@ func (s *Service) UpdateLocation(ctx context.Context, id string, in locationUpda
 			return err
 		}
 		out = toLocation(row)
-		return s.logActivity(ctx, tx, activity.Update, `Lokasi "`+row.Code+`" diubah`)
+		return s.logActivityFor(ctx, tx, row.CompanyID, activity.Update, `Lokasi "`+row.Code+`" diubah`)
 	})
 	return out, err
 }
@@ -476,7 +476,7 @@ func (s *Service) DeleteLocation(ctx context.Context, id string) error {
 		if n == 0 {
 			return notFound("Lokasi tidak ditemukan")
 		}
-		return s.logActivity(ctx, tx, activity.Delete, `Lokasi "`+row.Code+`" dihapus`)
+		return s.logActivityFor(ctx, tx, row.CompanyID, activity.Delete, `Lokasi "`+row.Code+`" dihapus`)
 	})
 }
 

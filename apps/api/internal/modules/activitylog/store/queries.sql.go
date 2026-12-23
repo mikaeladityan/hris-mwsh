@@ -76,6 +76,77 @@ func (q *Queries) CountActivityLogsCapped(ctx context.Context, arg CountActivity
 	return column_1, err
 }
 
+const countActivityLogsCappedScoped = `-- name: CountActivityLogsCappedScoped :one
+SELECT count(*)::bigint
+FROM (
+    SELECT 1
+    FROM logging_activities
+    WHERE company_id = ANY($1::text[])
+      AND ($2::"LogActivities" IS NULL OR activity = $2::"LogActivities")
+      AND ($3::timestamp IS NULL OR created_at >= $3::timestamp)
+      AND ($4::timestamp IS NULL OR created_at < $4::timestamp)
+    LIMIT $5::int
+) AS capped
+`
+
+type CountActivityLogsCappedScopedParams struct {
+	CompanyIds []string
+	Activity   NullLogActivities
+	DateFrom   pgtype.Timestamp
+	DateTo     pgtype.Timestamp
+	Cap        int32
+}
+
+// Counts at most `cap` visible rows: the service passes MAX_LIST_WINDOW + 1 (BR8, BR-L4, AC-L6).
+func (q *Queries) CountActivityLogsCappedScoped(ctx context.Context, arg CountActivityLogsCappedScopedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivityLogsCappedScoped,
+		arg.CompanyIds,
+		arg.Activity,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Cap,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countActivityLogsScoped = `-- name: CountActivityLogsScoped :one
+SELECT count(*)::bigint
+FROM logging_activities
+WHERE company_id = ANY($1::text[])
+  AND ($2::"LogActivities" IS NULL OR activity = $2::"LogActivities")
+  AND ($3::text IS NULL OR email ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND ($4::text IS NULL OR description ILIKE '%' || $4::text || '%' ESCAPE '\')
+  AND ($5::timestamp IS NULL OR created_at >= $5::timestamp)
+  AND ($6::timestamp IS NULL OR created_at < $6::timestamp)
+`
+
+type CountActivityLogsScopedParams struct {
+	CompanyIds []string
+	Activity   NullLogActivities
+	Email      pgtype.Text
+	Search     pgtype.Text
+	DateFrom   pgtype.Timestamp
+	DateTo     pgtype.Timestamp
+}
+
+// Exact count of the visible matches, for a reader without the all-companies scope. The service uses it when
+// `search` or `email` is set. The count reads only rows of the scope, so it never shows a hidden row (BR-L4).
+func (q *Queries) CountActivityLogsScoped(ctx context.Context, arg CountActivityLogsScopedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivityLogsScoped,
+		arg.CompanyIds,
+		arg.Activity,
+		arg.Email,
+		arg.Search,
+		arg.DateFrom,
+		arg.DateTo,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteOldActivityLogBatch = `-- name: DeleteOldActivityLogBatch :execrows
 DELETE FROM logging_activities
 WHERE id IN (
@@ -100,15 +171,20 @@ func (q *Queries) DeleteOldActivityLogBatch(ctx context.Context, arg DeleteOldAc
 }
 
 const listActivityLogs = `-- name: ListActivityLogs :many
-SELECT id, email, activity, description, created_at
-FROM logging_activities
-WHERE ($1::"LogActivities" IS NULL OR activity = $1::"LogActivities")
-  AND ($2::text IS NULL OR email ILIKE '%' || $2::text || '%' ESCAPE '\')
-  AND ($3::text IS NULL OR description ILIKE '%' || $3::text || '%' ESCAPE '\')
-  AND ($4::timestamp IS NULL OR created_at >= $4::timestamp)
-  AND ($5::timestamp IS NULL OR created_at < $5::timestamp)
-ORDER BY created_at DESC, id DESC
-LIMIT $7::int OFFSET $6::int
+SELECT p.id, p.email, p.activity, p.description, p.created_at, c.code AS company_code
+FROM (
+    SELECT id, email, activity, description, created_at, company_id
+    FROM logging_activities
+    WHERE ($1::"LogActivities" IS NULL OR activity = $1::"LogActivities")
+      AND ($2::text IS NULL OR email ILIKE '%' || $2::text || '%' ESCAPE '\')
+      AND ($3::text IS NULL OR description ILIKE '%' || $3::text || '%' ESCAPE '\')
+      AND ($4::timestamp IS NULL OR created_at >= $4::timestamp)
+      AND ($5::timestamp IS NULL OR created_at < $5::timestamp)
+    ORDER BY created_at DESC, id DESC
+    LIMIT $7::int OFFSET $6::int
+) AS p
+LEFT JOIN companies c ON c.id = p.company_id
+ORDER BY p.created_at DESC, p.id DESC
 `
 
 type ListActivityLogsParams struct {
@@ -121,9 +197,19 @@ type ListActivityLogsParams struct {
 	Take     int32
 }
 
-// Newest first. The order ends with the unique id, so a page boundary never repeats or skips a row
-// with an equal created_at (BR7). The filters are optional: a NULL parameter turns its filter off.
-func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]LoggingActivity, error) {
+type ListActivityLogsRow struct {
+	ID          int32
+	Email       string
+	Activity    LogActivities
+	Description string
+	CreatedAt   pgtype.Timestamp
+	CompanyCode pgtype.Text
+}
+
+// The all-companies reader. Newest first. The order ends with the unique id, so a page boundary never repeats or
+// skips a row with an equal created_at (BR7). The filters are optional: a NULL parameter turns its filter off.
+// The page is cut first and the company code is joined after, so the plan of the page query does not change (D02).
+func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]ListActivityLogsRow, error) {
 	rows, err := q.db.Query(ctx, listActivityLogs,
 		arg.Activity,
 		arg.Email,
@@ -137,15 +223,61 @@ func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsPara
 		return nil, err
 	}
 	defer rows.Close()
-	items := []LoggingActivity{}
+	items := []ListActivityLogsRow{}
 	for rows.Next() {
-		var i LoggingActivity
+		var i ListActivityLogsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Email,
 			&i.Activity,
 			&i.Description,
 			&i.CreatedAt,
+			&i.CompanyCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActivityLogsByIDs = `-- name: ListActivityLogsByIDs :many
+SELECT l.id, l.email, l.activity, l.description, l.created_at, c.code AS company_code
+FROM logging_activities l
+LEFT JOIN companies c ON c.id = l.company_id
+WHERE l.id = ANY($1::int[])
+`
+
+type ListActivityLogsByIDsRow struct {
+	ID          int32
+	Email       string
+	Activity    LogActivities
+	Description string
+	CreatedAt   pgtype.Timestamp
+	CompanyCode pgtype.Text
+}
+
+// The rows of one merged page of the scoped list, with the company code. The ids come from the scoped branch
+// statements only, so the read shows no row outside the scope of the reader (at most 500 ids, the page size).
+func (q *Queries) ListActivityLogsByIDs(ctx context.Context, ids []int32) ([]ListActivityLogsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listActivityLogsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActivityLogsByIDsRow{}
+	for rows.Next() {
+		var i ListActivityLogsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Activity,
+			&i.Description,
+			&i.CreatedAt,
+			&i.CompanyCode,
 		); err != nil {
 			return nil, err
 		}

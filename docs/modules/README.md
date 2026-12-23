@@ -11,15 +11,19 @@ them in full.
 | Module | Status | Purpose | Docs |
 |---|---|---|---|
 | `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`; new features: [`auth/`](auth/README.md) (refresh token retention, implemented) |
-| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
+| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented; company access scope delta, implemented) |
 | `settings` | implemented | Business parameters with scoped, effective-dated versions; maker–checker; approval workflows; templates; master data (companies, locations, reference lists); company access (ADR 0035, ADR 0036) | [`settings/`](settings/README.md) |
-| `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
-| `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
+| `user` | implemented | User management | legacy: `apps/api/docs/application/user/`; new: [`user/`](user/README.md) (company access scope of `user`, `rbac`, `activity-log`, implemented) |
+| `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/`; new features: [`me/`](me/README.md) (WebP image storage, implemented) |
 | `me/notification` | implemented (with Web Push) | Topbar bell: own notifications, unread count, mark read; modules write through `platform/notify`. Web Push adds a device notification: subscriptions, River send jobs, Settings parameters | [`notification/`](notification/README.md) |
-| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented) |
-| `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
+| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented; company access scope delta, implemented) |
+| `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) (company scope of the targets, BR15, implemented) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
+| `announcement` | ready (design written, plan not yet) | Announcements with a recipient snapshot, immutable versions, limited Markdown text, and acknowledgement of the exact version; HR screens (backoffice shell) and `/me/announcements` plus a home card (mobile-only employee shell, route group `(employee)` of ADR 0039 from the schedule pipeline) | [`announcement/`](announcement/README.md) |
+| `import-platform` | planned | Shared CSV import parts: Go reader and run record (`platform/csvimport`, `platform/importrun`), shared contract schemas, web upload, template, progress, and row error parts. No route of its own | [`import-platform/`](import-platform/README.md) |
+| `calendar` | planned (design written 2026-12-22) | Work calendars per company, holiday source sync, location links, approved change requests; reader `platform/calendar` | [`calendar/`](calendar/README.md) |
+| `privacy-notice` | planned (design written 2026-12-22) | Versioned privacy notice, review chain, employee acknowledgement, compliance reader for attendance | [`privacy-notice/`](privacy-notice/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:
