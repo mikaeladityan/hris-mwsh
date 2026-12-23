@@ -151,7 +151,7 @@ Ready: 2026-12-21, user (division name uniqueness)
 
 ## Delta: division and position import
 
-Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. Shared rules (file, queue, loader, template, limits, the shared platform): `settings` [BR41–BR59](../settings/README.md). This delta holds what is special to divisions and positions. The user answered MQ1 (`parent_path`) and MQ3 (entry in Struktur Organisasi).
+Status: `implemented` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md); built and integrated at O7, QA deferred). Tier Full. Shared rules (file, queue, loader, template, limits, the shared platform): `settings` [BR41–BR59](../settings/README.md). This delta holds what is special to divisions and positions. The user answered MQ1 (`parent_path`) and MQ3 (entry in Struktur Organisasi).
 
 Problem and impact: an administrator builds the division tree and the position list one record at a time in Struktur Organisasi. Outcome: one CSV file per list creates many records with the same checks as the manual form. Non-goals: import of Jabatan (Role, the pair division + position with permission keys): a bulk grant of keys is a privilege path and stays manual (S14, `rbac` BR5); a move, rename, hide, or delete by import; an order of existing positions.
 

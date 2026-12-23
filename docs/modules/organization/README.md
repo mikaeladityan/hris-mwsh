@@ -276,7 +276,7 @@ SA hand-off: the module has screens; `ui.md` is written in the same design commi
 
 ## Delta: contract type import
 
-Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. The shared rules (file, queue, loader, template, limits, activity lines, the shared platform) are `settings` [BR41–BR59](../settings/README.md). This delta adds only what is special to contract types. The questions MQ1–MQ5 are answered in the `settings` README.
+Status: `implemented` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md); built and integrated at O7, QA deferred). Tier Full. The shared rules (file, queue, loader, template, limits, activity lines, the shared platform) are `settings` [BR41–BR59](../settings/README.md). This delta adds only what is special to contract types. The questions MQ1–MQ5 are answered in the `settings` README.
 
 Problem and impact: HR sets up contract types by hand, one panel per type. A deployment that comes from a legacy system has a long list of types. Outcome: the administrator imports the list of types from one CSV file with the pipeline of `settings`. Non-goals: import of contracts (employee contracts are rows of an employee; employee import and the contract form own them), delete or deactivate by import.
 
