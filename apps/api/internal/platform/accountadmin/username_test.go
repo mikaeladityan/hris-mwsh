@@ -10,8 +10,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
@@ -398,6 +400,96 @@ func TestSetUsernameGivesAnAccountWithoutOneItsFirstAndRefusesATakenValue(t *tes
 	if !errors.As(err, &appErr) || appErr.Status != http.StatusConflict {
 		t.Fatalf("err = %v, want 409 USERNAME_TAKEN", err)
 	}
+}
+
+// R1: a self change that names no session family fails closed: an error, no change, and no session ends (the
+// caller's session included). The HR path (Self false) still ends every session.
+func TestSetUsernameSelfWithoutAFamilyFailsClosed(t *testing.T) {
+	pool := seed(t)
+	var id string
+	if err := inTx(t, pool, func(tx pgx.Tx) (err error) {
+		id, err = accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "fam@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Fam Person",
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedDeviceSession(t, pool, id, "fam-mine")
+	seedDeviceSession(t, pool, id, "fam-other")
+	before := queryUsername(t, pool, id)
+
+	err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{
+			AccountID: id, Username: "qwe", Self: true, Now: time.Now(),
+		})
+		return err
+	})
+	if !errors.Is(err, accountadmin.ErrSelfChangeNeedsSession) {
+		t.Fatalf("err = %v, want ErrSelfChangeNeedsSession", err)
+	}
+	if got := queryUsername(t, pool, id); got != before {
+		t.Fatalf("username moved from %q to %q", before, got)
+	}
+	var live int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*)::int FROM auth_sessions WHERE account_id = $1 AND ended_at IS NULL`, id).Scan(&live); err != nil || live != 2 {
+		t.Fatalf("live sessions = %d, err = %v; want 2", live, err)
+	}
+
+	// HR path, as before: no family needed, every session ends.
+	if err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{AccountID: id, Username: "qwe"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(context.Background(), `SELECT count(*)::int FROM auth_sessions WHERE account_id = $1 AND ended_at IS NULL`, id).Scan(&live); err != nil || live != 0 {
+		t.Fatalf("after the HR change live sessions = %d, err = %v; want 0", live, err)
+	}
+}
+
+// R2: the other sessions end at the Now of the operation that the service passes in, not at a clock read inside.
+func TestSetUsernameSelfEndsTheOtherSessionsAtTheGivenNow(t *testing.T) {
+	pool := seed(t)
+	var id string
+	if err := inTx(t, pool, func(tx pgx.Tx) (err error) {
+		id, err = accountadmin.Create(context.Background(), tx, accountadmin.CreateInput{
+			Email: "now@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive, FullName: "Now Person",
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedDeviceSession(t, pool, id, "now-mine")
+	seedDeviceSession(t, pool, id, "now-other")
+	at := time.Date(2031, 5, 6, 7, 8, 9, 0, time.UTC)
+
+	if err := inTx(t, pool, func(tx pgx.Tx) error {
+		_, err := accountadmin.SetUsername(context.Background(), tx, accountadmin.SetUsernameInput{
+			AccountID: id, Username: "qwe", Self: true, KeepFamilyID: "now-mine", Now: at,
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var endedAt time.Time
+	if err := pool.QueryRow(context.Background(), `SELECT ended_at FROM auth_sessions WHERE family_id = 'now-other'`).Scan(&endedAt); err != nil || !endedAt.Equal(at) {
+		t.Fatalf("ended_at = %v, err = %v; want %v", endedAt, err, at)
+	}
+	var mineLive bool
+	if err := pool.QueryRow(context.Background(), `SELECT ended_at IS NULL FROM auth_sessions WHERE family_id = 'now-mine'`).Scan(&mineLive); err != nil || !mineLive {
+		t.Fatalf("the caller session ended (live = %v, err = %v)", mineLive, err)
+	}
+}
+
+func queryUsername(t *testing.T, pool *pgxpool.Pool, id string) string {
+	t.Helper()
+	var name string
+	err := pool.QueryRow(context.Background(), `SELECT COALESCE((SELECT identifier FROM login_identifiers WHERE account_id = $1 AND kind = 'USERNAME' AND retired_at IS NULL), '')`, id).Scan(&name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
 }
 
 // capture records the SQL of the one query that the store sends, then runs it, so that a test can EXPLAIN it.

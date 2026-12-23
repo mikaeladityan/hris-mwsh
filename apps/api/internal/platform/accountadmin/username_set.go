@@ -24,6 +24,10 @@ const (
 	CodeUsernameChangeTooSoon = "USERNAME_CHANGE_TOO_SOON"
 )
 
+// ErrSelfChangeNeedsSession means that a self change came without the session family or the operation time. Nothing is
+// written. The caller maps it to an answer (the token has no session: sign in again).
+var ErrSelfChangeNeedsSession = errors.New("accountadmin: a self username change needs the session family and the time")
+
 // SetUsernameInput is one change of a username.
 type SetUsernameInput struct {
 	AccountID string
@@ -38,6 +42,9 @@ type SetUsernameInput struct {
 	// KeepFamilyID is the refresh token family of the session that made a self change; the change keeps it and ends
 	// every other session. An HR change ends every session of the account.
 	KeepFamilyID string
+	// Now is the time of the operation, from the service. A self change ends the other sessions at this time. It is
+	// required when Self is true.
+	Now time.Time
 }
 
 // SetUsernameResult tells what the change did.
@@ -81,6 +88,11 @@ func SetUsername(ctx context.Context, d DBTX, in SetUsernameInput) (SetUsernameR
 	if !usernameShape.MatchString(name) {
 		return SetUsernameResult{}, invalidUsername("Username harus 3 huruf a sampai z")
 	}
+	// A self change keeps the session of the caller, so it needs the family of that session and the time of the
+	// operation. Without them it fails closed before any write: it must never end the caller's own session.
+	if in.Self && (in.KeepFamilyID == "" || in.Now.IsZero()) {
+		return SetUsernameResult{}, ErrSelfChangeNeedsSession
+	}
 
 	if err := LockSessions(ctx, d, in.AccountID); err != nil {
 		return SetUsernameResult{}, err
@@ -113,8 +125,8 @@ func SetUsername(ctx context.Context, d DBTX, in SetUsernameInput) (SetUsernameR
 		return SetUsernameResult{}, httpx.Conflict("Username sudah digunakan", CodeUsernameTaken, nil)
 	}
 
-	if in.Self && in.KeepFamilyID != "" {
-		if err := devicesession.EndOthers(ctx, d, in.AccountID, in.KeepFamilyID, devicesession.ReasonRemote, time.Now()); err != nil {
+	if in.Self {
+		if err := devicesession.EndOthers(ctx, d, in.AccountID, in.KeepFamilyID, devicesession.ReasonRemote, in.Now); err != nil {
 			return SetUsernameResult{}, fmt.Errorf("accountadmin: end the other sessions: %w", err)
 		}
 	} else if err := RevokeSessions(ctx, d, in.AccountID); err != nil {

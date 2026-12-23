@@ -53,7 +53,7 @@ func (s *service) setUsername(ctx context.Context, accountID, familyID, username
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		res, err := accountadmin.SetUsername(ctx, tx, accountadmin.SetUsernameInput{
-			AccountID: accountID, Username: username, Self: true, IntervalDays: days, KeepFamilyID: familyID,
+			AccountID: accountID, Username: username, Self: true, IntervalDays: days, KeepFamilyID: familyID, Now: s.now(),
 		})
 		if err != nil {
 			return err
@@ -66,6 +66,10 @@ func (s *service) setUsername(ctx context.Context, accountID, familyID, username
 	})
 	if errors.Is(err, accountadmin.ErrNotFound) {
 		return contract.ResponseMeProfile{}, accountNotFound()
+	}
+	if errors.Is(err, accountadmin.ErrSelfChangeNeedsSession) {
+		// A token with no session family (an old token): the caller signs in again. Nothing was changed.
+		return contract.ResponseMeProfile{}, httpx.Unauthorized("Sesi tidak dikenali, silakan masuk ulang", "")
 	}
 	if err != nil {
 		return contract.ResponseMeProfile{}, err

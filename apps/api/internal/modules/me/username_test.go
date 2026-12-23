@@ -36,6 +36,17 @@ func (e *env) addUsername(accountID, username string) {
 	mustExec(e.t, e.pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ($1, 'USERNAME', $2)`, username, accountID)
 }
 
+// ownSession returns an access token of the live session "fam-<id>" of the account. It seeds the session once: the
+// guard refuses a token whose family has no live session row.
+func (e *env) ownSession(accountID string) string {
+	e.t.Helper()
+	family := "fam-" + accountID
+	if scanOne[int](e.t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE family_id = $1`, family) == 0 {
+		e.seedSession(accountID, family)
+	}
+	return e.sessionToken(accountID, family)
+}
+
 // usernameSession seeds two live device sessions of the account (families "mine-<id>" and "other-<id>") and returns
 // an access token of the first one, as a real session holds.
 func (e *env) usernameSession(accountID string) string {
@@ -144,7 +155,7 @@ func TestAC129_TheSameValueChangesNothing(t *testing.T) {
 	e = e.pushEnv(nil)
 	e.account("budi")
 	e.addUsername("budi", "bud")
-	wantStatus(t, e.putUsername(e.token("budi"), "bud"), http.StatusOK)
+	wantStatus(t, e.putUsername(e.ownSession("budi"), "bud"), http.StatusOK)
 	if scanOne[int](t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Changed own username%'`) != 0 {
 		t.Fatal("an unchanged name wrote an activity line")
 	}
@@ -162,7 +173,7 @@ func TestAC129_RefusalsLeaveNothingBehind(t *testing.T) {
 	e.addUsername("budi", "bud")
 	e.account("andi")
 	e.addUsername("andi", "and")
-	tok := e.token("budi")
+	tok := e.ownSession("budi")
 
 	wantError(t, e.putUsername(tok, "and"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
 	for _, bad := range []string{"ab", "abcd", "9ab", "ab1", "a@b", "a_b", "abc def", strings.Repeat("a", 31)} {
@@ -177,6 +188,24 @@ func TestAC129_RefusalsLeaveNothingBehind(t *testing.T) {
 	wantError(t, e.do(http.MethodPut, usernamePath, map[string]string{"username": "bux"}), http.StatusUnauthorized, "UnauthorizedError", "")
 }
 
+// R1: a token with no session family cannot make a self change: 401, no change, and no session of the account ends.
+func TestAC129_ATokenWithoutASessionFamilyChangesNothing(t *testing.T) {
+	e := newEnv(t)
+	seedUsernameInterval(t, e, "0")
+	e = e.pushEnv(nil)
+	e.account("budi")
+	e.addUsername("budi", "bud")
+	e.usernameSession("budi")
+
+	wantError(t, e.putUsername(e.sessionToken("budi", ""), "bux"), http.StatusUnauthorized, "UnauthorizedError", "")
+	if e.activeUsername("budi") != "bud" {
+		t.Fatal("the change moved the username")
+	}
+	if e.familyRevoked("mine-budi") || e.familyRevoked("other-budi") {
+		t.Fatal("a refused change ended a session")
+	}
+}
+
 // BR58 (rule of 2026-12-23): exactly 3 letters. A value with 2 or 4 letters, or with a digit, is refused with 422,
 // an uppercase letter, or a space, so a generated employee number can never be a username. Three lowercase letters pass.
 func TestAC127_OnlyThreeLettersAreAccepted(t *testing.T) {
@@ -185,9 +214,9 @@ func TestAC127_OnlyThreeLettersAreAccepted(t *testing.T) {
 	e = e.pushEnv(nil)
 	e.account("budi")
 	for _, bad := range []string{"mdl202612220001", "MDL202612220001", "md", "mdla", "md1", "123", "MdL", " mdl "} {
-		wantError(t, e.putUsername(e.token("budi"), bad), http.StatusUnprocessableEntity, "ValidationError", "VALIDATION_ERROR")
+		wantError(t, e.putUsername(e.ownSession("budi"), bad), http.StatusUnprocessableEntity, "ValidationError", "VALIDATION_ERROR")
 	}
-	wantStatus(t, e.putUsername(e.token("budi"), "mdl"), http.StatusOK)
+	wantStatus(t, e.putUsername(e.ownSession("budi"), "mdl"), http.StatusOK)
 	if e.activeUsername("budi") != "mdl" {
 		t.Fatalf("active username = %q, want mdl", e.activeUsername("budi"))
 	}
@@ -216,7 +245,7 @@ func TestAC129_OnlyTheTokenAccountChanges(t *testing.T) {
 	e.addUsername("budi", "bud")
 	e.account("andi")
 	e.addUsername("andi", "and")
-	rec := e.as(e.token("budi"), http.MethodPut, usernamePath, map[string]any{"username": "bux", "account_id": "andi"})
+	rec := e.as(e.ownSession("budi"), http.MethodPut, usernamePath, map[string]any{"username": "bux", "account_id": "andi"})
 	if rec.Code != http.StatusOK && rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -232,7 +261,7 @@ func TestAB37_TwoParallelChangesOfOneNameGiveOneWinner(t *testing.T) {
 	e = e.pushEnv(nil)
 	e.account("budi")
 	e.account("andi")
-	tokens := map[string]string{"budi": e.token("budi"), "andi": e.token("andi")}
+	tokens := map[string]string{"budi": e.ownSession("budi"), "andi": e.ownSession("andi")}
 
 	var wg sync.WaitGroup
 	codes := make(chan int, 2)
