@@ -3,7 +3,9 @@ package schedule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,6 +57,16 @@ func (s *Service) authorizeLocation(ctx context.Context, q *store.Queries, user 
 		return fmt.Errorf("read placement of the actor: %w", err)
 	}
 	return nil
+}
+
+// locationDenied names the location in the 404 of authorizeLocation (S05). An operational error keeps its kind, so a
+// database failure does not look like a missing location.
+func locationDenied(err error) error {
+	var appErr *httpx.AppError
+	if errors.As(err, &appErr) && appErr.Status == http.StatusNotFound {
+		return httpx.NotFound(locationNotFoundMsg, "")
+	}
+	return err
 }
 
 // rosterPeriod resolves the period length and the start weekday from Settings at the location, on the period start
@@ -136,7 +148,7 @@ func (s *Service) createRoster(ctx context.Context, in contract.RequestScheduleR
 		return "", fmt.Errorf("read location: %w", err)
 	}
 	if err := s.authorizeLocation(ctx, q, user, scope, loc.CompanyID, loc.ID); err != nil {
-		return "", httpx.NotFound(locationNotFoundMsg, "")
+		return "", locationDenied(err)
 	}
 	start := dayOf(in.PeriodStart.Time)
 	copyPrevious := in.CopyPrevious != nil && *in.CopyPrevious

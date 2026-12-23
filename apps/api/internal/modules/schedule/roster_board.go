@@ -34,7 +34,7 @@ func (s *Service) GetBoard(ctx context.Context, locationID string, periodStart t
 		return contract.ResponseScheduleBoard{}, fmt.Errorf("read location: %w", err)
 	}
 	if err := s.authorizeLocation(ctx, q, user, scope, loc.CompanyID, loc.ID); err != nil {
-		return contract.ResponseScheduleBoard{}, httpx.NotFound(locationNotFoundMsg, "")
+		return contract.ResponseScheduleBoard{}, locationDenied(err)
 	}
 	start := dayOf(periodStart)
 	id, err := q.LatestRevisionOfChain(ctx, store.LatestRevisionOfChainParams{LocationID: loc.ID, PeriodStart: pgDate(start)})

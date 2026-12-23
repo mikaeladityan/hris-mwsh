@@ -44,7 +44,7 @@ func (s *Service) BulkFill(ctx context.Context, in contract.RequestScheduleBulkF
 		return none, fmt.Errorf("read location: %w", err)
 	}
 	if err := s.authorizeLocation(ctx, q, user, scope, loc.CompanyID, loc.ID); err != nil {
-		return none, httpx.NotFound(locationNotFoundMsg, "")
+		return none, locationDenied(err)
 	}
 	load, err := s.sourceLoader(user, scope, loc, in)
 	if err != nil {
