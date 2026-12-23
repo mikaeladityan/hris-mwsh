@@ -75,4 +75,6 @@ Findings: none must-fix, 1 should-fix fixed, 2 nits.
 
 Remediation: done for the should-fix finding.
 
-Re-review: pending CI
+Re-review: the O7 integration (2026-12-23) ran the full `go test -race -count=1` suite, `apps/api gate`, `check-parity --strict`, and `check:security` (0 findings) on the merged branch; all green.
+
+Status: PASS
