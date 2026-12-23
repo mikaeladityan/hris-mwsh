@@ -55,6 +55,45 @@ func NewGuard(o GuardOptions) *Guard {
 	return g
 }
 
+// StepUpWindow is how long a correct password entry opens the guarded routes (SP-BR13). It is a code invariant:
+// a business user must not lengthen a security control in a screen.
+const StepUpWindow = 5 * time.Minute
+
+// RequireRecentAuth is the guard `step-up` (SP-BR9, SP-BR13). It passes only when the device session of the token has a
+// password entry (`auth_sessions.reauth_at`) no older than StepUpWindow, inclusive at exactly the window. Else it answers
+// 403 REAUTH_REQUIRED before the handler runs, so a refused call has no side effect. The browser sends no proof: the
+// API reads the session row. A token with no family, a session that ended, or a session of another account fails closed.
+// Put it after Authenticate and ForbidActAs (an act-as token has no family and is refused first with ACT_AS_BLOCKED).
+func (g *Guard) RequireRecentAuth(next http.Handler) http.Handler {
+	return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		user, ok := auth.UserFrom(r.Context())
+		if !ok {
+			return httpx.Unauthorized("", "")
+		}
+		if user.Fid == "" {
+			return reauthRequired()
+		}
+		at, err := g.q.ReadSessionReauth(r.Context(), store.ReadSessionReauthParams{
+			FamilyID: user.Fid, AccountID: user.ID, Now: pgtype.Timestamptz{Time: g.now(), Valid: true},
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reauthRequired()
+		}
+		if err != nil {
+			return fmt.Errorf("step-up: read reauth time: %w", err)
+		}
+		if !at.Valid || g.now().After(at.Time.Add(StepUpWindow)) {
+			return reauthRequired()
+		}
+		next.ServeHTTP(w, r)
+		return nil
+	})
+}
+
+func reauthRequired() *httpx.AppError {
+	return httpx.Forbidden("Masukkan kata sandi Anda untuk melanjutkan", "REAUTH_REQUIRED")
+}
+
 func actAsEnded() *httpx.AppError {
 	return httpx.Unauthorized("Sesi act-as telah berakhir", "ACT_AS_ENDED")
 }

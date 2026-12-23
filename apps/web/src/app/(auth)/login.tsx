@@ -2,6 +2,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 import { ApiClientError } from "@/lib/api-error";
+import { isSessionNotice, LoginNoticeSchema } from "@/features/auth/login-notice";
 import { hasAccountChanged } from "@/features/auth/auth.account-changed";
 import { resolveShell, userDataHeaders } from "@/features/auth/auth.shell";
 import { LoginPage } from "@/features/auth/components";
@@ -12,7 +13,8 @@ const LoginSearchSchema = z.object({
   next: z.string().optional(),
   // Alasan redirect paksa: "inactive" (akun non-aktif), "rate_limited", "account_changed" (tab lain masuk sebagai
   // akun lain, tab berhenti di login) → banner di LoginPage. Nilai enum, bukan URL (FS04).
-  notice: z.enum(["inactive", "rate_limited", "account_changed"]).optional(),
+  // Plus the five reasons that end a session: "idle", "expired", "ended", "password_changed", "security" (SP-BR17).
+  notice: LoginNoticeSchema.optional(),
 });
 
 export const Route = createFileRoute("/(auth)/login")({
@@ -23,6 +25,8 @@ export const Route = createFileRoute("/(auth)/login")({
   beforeLoad: async ({ context, search }) => {
     // Datang karena sesi non-aktif: JANGAN bounce ke "/". Tampilkan banner saja.
     if (search.notice === "inactive") return;
+    // The session ended for a reason: the cookie is gone, so no /me call and no redirect. The page shows the notice.
+    if (isSessionNotice(search.notice)) return;
     // Another tab signed in as another account: this tab must not become that account. No redirect;
     // `hasAccountChanged` covers the in-page redirect that runs before the hard load.
     if (search.notice === "account_changed" || hasAccountChanged(context.store)) return;

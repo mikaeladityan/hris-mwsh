@@ -121,6 +121,8 @@ func TestEveryPermissionKeyIsEnforced(t *testing.T) {
 //   - forbid-act-as and act-as-capability: an act-as token gets 403 ACT_AS_BLOCKED.
 //
 // The `origin` guard is tested in modules/auth (origin_test.go): it needs an Origin header.
+// The `step-up` guard is tested in modules/me (step-up tests of the sessions routes): it needs a session row and a reauth time.
+// Every step-up route also has forbid-act-as, so the act-as case above covers its order (ForbidActAs runs first).
 func TestGuards(t *testing.T) {
 	r := newRig(t)
 	seen := map[string]int{}
@@ -131,6 +133,10 @@ func TestGuards(t *testing.T) {
 				switch guard {
 				case "origin":
 					return
+				case "step-up":
+					if !op.has("forbid-act-as") && !op.has("act-as-capability") {
+						t.Fatalf("a step-up route must also forbid act-as: the order is ForbidActAs, then RequireRecentAuth")
+					}
 				case "system-only":
 					rec := r.send(op.Method, op.concrete(), testSecret, r.userToken(false, op.Perms...))
 					body := readError(t, rec)
@@ -149,7 +155,7 @@ func TestGuards(t *testing.T) {
 			})
 		}
 	}
-	for _, guard := range []string{"origin", "forbid-act-as", "act-as-capability", "system-only"} {
+	for _, guard := range []string{"origin", "forbid-act-as", "act-as-capability", "system-only", "step-up"} {
 		if seen[guard] == 0 {
 			t.Errorf("no operation uses guard %q: the contract walk is broken", guard)
 		}

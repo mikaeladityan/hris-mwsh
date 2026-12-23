@@ -9,8 +9,8 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageTitle } from "@/components/providers/page-title";
-import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
+import { SessionsCard } from "../sessions/components/sessions-card";
 import { SignatureCard } from "../signature/components/signature-card";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -36,7 +36,6 @@ export function MeProfilePage({ compact = false }: MeProfilePageProps = {}) {
     usePageTitle(compact ? "Akun" : "Profil Saya");
     const { data: me, isLoading } = useMe();
     const { updateProfile, changePassword, uploadPhoto, deletePhoto } = useFormMe();
-    const { logout } = useActionAuth();
 
     if (isLoading || !me) {
         return (
@@ -193,16 +192,18 @@ export function MeProfilePage({ compact = false }: MeProfilePageProps = {}) {
                         <CardContent>
                             <PasswordForm
                                 onSubmit={async (data) => {
+                                    // The API ends every other session and answers a new session for this device: the BFF
+                                    // stores it, so this device stays signed in (SP-BR10).
                                     await changePassword.mutateAsync(data);
-                                    // BE revokes all refresh tokens → force re-login.
-                                    logout.mutate();
                                 }}
-                                isPending={changePassword.isPending || logout.isPending}
+                                isPending={changePassword.isPending}
                             />
                         </CardContent>
                     </Card>
                 </div>
             </div>
+
+            <SessionsCard />
         </div>
     );
 }

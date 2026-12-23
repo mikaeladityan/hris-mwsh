@@ -13,7 +13,9 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
@@ -144,19 +146,22 @@ func (s *service) deletePhoto(ctx context.Context, accountID string) error {
 	return nil
 }
 
-// changePassword is the revocation site of the password: the new hash, the end of every refresh token, and the
-// account revocation time (BR3, ADR 0010) are one transaction under the account session lock (D14). The slow hash
-// runs before the lock.
+// changePassword is the revocation site of the password. In one transaction under the account session lock (D14) it
+// writes the new hash, ends every session of the account (the caller's too, reason PASSWORD_CHANGED) and revokes every
+// refresh row, stamps the account revocation time (BR3, ADR 0010), and then opens one new session for the caller's
+// device (SP-BR10). The new session has a new family and counts as a reauthentication: its absolute end starts now.
+// So the account has exactly one live session when the call returns, and no session of another device survives.
+// The slow hash runs before the lock.
 //
 // The new password passes the policy first (checkNewPassword, 422). The result says whether this change cleared
 // the flag "must change password" (the first-login change, BR23); the handler logs a different line for it.
-func (s *service) changePassword(ctx context.Context, accountID, current, next string) (firstLogin bool, err error) {
+func (s *service) changePassword(ctx context.Context, accountID, current, next string, dev devicesession.Device) (firstLogin bool, session contract.AuthSession, err error) {
 	if err := checkNewPassword(next, s.defaultPassword); err != nil {
-		return false, err
+		return false, contract.AuthSession{}, err
 	}
 	newHash, err := platformauth.HashPassword(next)
 	if err != nil {
-		return false, err
+		return false, contract.AuthSession{}, err
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -177,16 +182,35 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
 			return err
 		}
-		if err := q.RevokeAccountRefreshTokens(ctx, accountID); err != nil {
+		now := s.now()
+		if err := devicesession.EndAll(ctx, tx, accountID, devicesession.ReasonPasswordChanged, now); err != nil {
 			return err
 		}
-		_, err = q.StampAccountRevocation(ctx, accountID)
+		if err := devicesession.Stamp(ctx, tx, accountID); err != nil {
+			if errors.Is(err, devicesession.ErrNotFound) {
+				return accountNotFound()
+			}
+			return err
+		}
+		// The new session is read and issued after the stamp: its `iat` is after the revocation time (L168).
+		row, err := devicesession.Account(ctx, tx, accountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return accountNotFound()
+		}
+		if err != nil {
+			return err
+		}
+		limits, err := authsettings.ReadLimits(ctx, s.reader, tx, now)
+		if err != nil {
+			return err
+		}
+		session, err = s.issuer.Open(ctx, tx, row, devicesession.OpenInput{Now: now, Limits: limits, Device: dev})
 		return err
 	})
 	if err != nil {
-		return false, err
+		return false, contract.AuthSession{}, err
 	}
-	return firstLogin, nil
+	return firstLogin, session, nil
 }
 
 func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) error {
@@ -260,7 +284,7 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &in); err != nil {
 		return err
 	}
-	firstLogin, err := h.svc.changePassword(r.Context(), user.ID, in.CurrentPassword, in.NewPassword)
+	firstLogin, session, err := h.svc.changePassword(r.Context(), user.ID, in.CurrentPassword, in.NewPassword, devicesession.DeviceFrom(r))
 	if err != nil {
 		return err
 	}
@@ -270,6 +294,7 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		h.svc.logActivity(r.Context(), activity.Update, "Changed account password")
 	}
-	httpx.WriteSuccess(w, http.StatusOK, contract.OkResult{Ok: true})
+	// SP-BR10: the answer is the new session of this device. The BFF stores it and rotates its cookie.
+	httpx.WriteSuccess(w, http.StatusOK, session)
 	return nil
 }

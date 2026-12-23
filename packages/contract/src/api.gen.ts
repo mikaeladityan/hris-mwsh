@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Log in with email and password
-         * @description Public. Sets the refresh token in the refresh cookie and returns the tokens. A login limiter refuses repeated attempts with 429.
+         * @description Public. Sets the refresh token in the refresh cookie and returns the tokens. It starts a device session with an absolute end (`sessionExpiresIn`). The BFF sends the browser user agent in `X-Client-User-Agent`. A login limiter refuses repeated attempts with 429.
          */
         post: operations["authLogin"];
         delete?: never;
@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token
-         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429. The new refresh token lives until the earlier of the idle limit and the absolute end of the session. A retry with the same token and the same `attemptId` within 60 s gets the same replacement (SP-BR6), and only while the session is live. A 401 carries a stable `code` that names why the session ended (see the 401 response). Reuse detection (`SESSION_REUSE`) ends the whole session and answers 401: the request that triggers it gets no replacement refresh token, and the answer sets no cookie.
          */
         post: operations["authRefresh"];
         delete?: never;
@@ -209,9 +209,73 @@ export interface paths {
         head?: never;
         /**
          * Change the password of the token account
-         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password` and revokes the other sessions. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
+         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`. It ends every other session of the account and every old refresh token, and keeps the device that changed the password signed in: the answer is the new session of that device (session persistence SP-BR10). The old refresh token of the caller answers 401 afterwards, so the BFF must store the new tokens. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
          */
         patch: operations["meChangePassword"];
+        trace?: never;
+    };
+    "/api/app/me/reauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the password again (step-up)
+         * @description Checks the password of the token account and sets `reauth_at` of the session of the token. Routes with the guard `step-up` then pass for 5 minutes (SP-BR12). A wrong password answers 401 and the BFF keeps the session. A rate limiter (`auth-reauth`, 5 per 300 s per session) answers 429.
+         */
+        post: operations["meReauth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the live sessions of the token account
+         * @description The devices that are signed in: a session is live when it has not ended, its absolute end is in the future, and its family has a live refresh token. Sorted by `last_seen_at`, newest first. No paging. The API shortens the last block of an IPv4 address in `ip` and `last_ip`. An act-as token answers 403 `ACT_AS_BLOCKED`.
+         */
+        get: operations["meListSessions"];
+        put?: never;
+        post?: never;
+        /**
+         * End every other live session of the token account
+         * @description Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). The current session stays. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+         */
+        delete: operations["meEndOtherSessions"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End one other session of the token account
+         * @description Needs a password entry in the last 5 minutes (403 `REAUTH_REQUIRED` otherwise, no side effect). A session that does not exist, has ended, belongs to another account, or is the current session answers 404. The current session ends through `POST /api/auth/logout`. A rate limiter (`auth-session-end`, 10 per 60 s per account) answers 429.
+         */
+        delete: operations["meEndSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/me/act-as": {
@@ -265,7 +329,7 @@ export interface paths {
         put?: never;
         /**
          * Start an act-as session
-         * @description Needs the act-as capability. An unknown target answers 404.
+         * @description Needs the act-as capability and a password entry in the last 5 minutes (step-up, session persistence Q4): without it the route answers 403 `REAUTH_REQUIRED` and has no side effect. An unknown target answers 404.
          */
         post: operations["meActAsStartSession"];
         /**
@@ -3944,15 +4008,17 @@ export interface components {
             /** @description True while the account must change its default password (employee BR23). */
             must_change_password?: boolean;
         };
-        /** @description Data of a login or a refresh. The refresh token is also set in the refresh cookie. */
+        /** @description Data of a login, a refresh, or a password change. The refresh token is also set in the refresh cookie. The password change answers it for the new session of the device that changed the password (SP-BR10). */
         AuthSession: {
             user: components["schemas"]["AuthSessionUser"];
             accessToken: string;
             refreshToken: string;
             /** @description Seconds. */
             accessTokenExpiresIn: number;
-            /** @description Seconds. */
+            /** @description Seconds. The life of this refresh token: the earlier of the idle limit (`auth.session_idle_days`) and the absolute end. */
             refreshTokenExpiresIn: number;
+            /** @description Seconds to the absolute end of the session (`auth.session_absolute_days` from the sign-in). The BFF sets the cookie `Max-Age` from it. It never grows on a refresh. A BFF that meets an API without this field falls back to `refreshTokenExpiresIn` (rollout order, plan N1). */
+            sessionExpiresIn: number;
         };
         /** @description Body of every error response (`errorHandler`). `error` is the error class name, `code` is the stable machine code. `details` is present for a validation error (an array of `{ code, path, message }` issues) and for some conflicts. */
         ErrorBody: {
@@ -3969,6 +4035,8 @@ export interface components {
         /** @description The refresh token comes from the body or from the refresh cookie. */
         RequestRefresh: {
             refreshToken?: string;
+            /** @description Optional, refresh only (logout ignores it). 32 lower-case hexadecimal characters that the BFF makes once per refresh attempt and repeats on a retry of the same attempt. The API stores `sha256(attemptId)` on the replacement token. A retry with the same refresh token and the same `attemptId` inside the 60 s grace gets the same replacement (SP-BR6). An absent value means no grace. An old API may refuse this field with 422, so the BFF sends it only after the new API is live. */
+            attemptId?: string;
         };
         /** @description A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule). */
         Guid: string;
@@ -4092,6 +4160,53 @@ export interface components {
         RequestMePassword: {
             current_password: string;
             new_password: string;
+        };
+        /** @description The step-up entry (SP-BR12). One shared bound with `RequestLogin.password`. */
+        RequestMeReauth: {
+            password: string;
+        };
+        ResponseMeReauth: {
+            /**
+             * Format: date-time
+             * @description The end of the 5-minute step-up window.
+             */
+            valid_until: string;
+        };
+        /** @description One live device session of the token account (SP-BR8). */
+        ResponseMeSession: {
+            id: components["schemas"]["Guid"];
+            /** @description Made once at sign-in from the browser user agent, for example "Chrome di Android". No user text. */
+            device_label: string;
+            /** @description The IP at sign-in. The API shortens the last block of an IPv4 address (`103.10.x.x`). */
+            ip: string | null;
+            /** @description The IP of the latest refresh, shortened as `ip`. */
+            last_ip: string | null;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Changes at most once per access token life (15 minutes).
+             */
+            last_seen_at: string;
+            /**
+             * Format: date-time
+             * @description The absolute end of the session.
+             */
+            expires_at: string;
+            /** @description True for the session of the token. The list hides "Akhiri Sesi" on this row. */
+            current: boolean;
+        };
+        ResponseMeSessionList: {
+            items: components["schemas"]["ResponseMeSession"][];
+            /**
+             * Format: date-time
+             * @description The end of the step-up window of the current session, or null when it was never opened or has passed. The screen shows the password field only when it is null or in the past.
+             */
+            step_up_valid_until: string | null;
+        };
+        ResponseMeSessionsEnded: {
+            /** @description The number of other sessions that ended. */
+            ended: number;
         };
         ActAsTargetIdentity: {
             id: components["schemas"]["Guid"];
@@ -6789,7 +6904,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. */
+        /** @description No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). The messages keep their text. */
         Unauthorized: {
             headers: {
                 [name: string]: unknown;
@@ -6852,7 +6967,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23). */
+        /** @description The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`, `REAUTH_REQUIRED` for the guard `step-up`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23). */
         Forbidden: {
             headers: {
                 [name: string]: unknown;
@@ -7321,7 +7436,132 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The password changed. */
+            /** @description The password changed. The new session of this device. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AuthSession"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meReauth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMeReauth"];
+            };
+        };
+        responses: {
+            /** @description The step-up window is open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeReauth"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meListSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The live sessions and the end of the step-up window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSessionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meEndOtherSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The number of sessions that ended. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMeSessionsEnded"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meEndSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session ended. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -7335,8 +7575,8 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
-            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

@@ -18,6 +18,8 @@ vi.mock("@/features/me/use.me", () => ({
 vi.mock("@/features/auth/use.auth", () => ({ useActionAuth: () => ({ logout: idleMutation }) }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/me/signature/components/signature-card", () => ({ SignatureCard: () => null }));
+// The card has its own tests (`src/test/me/sessions/`); this test is about the photo.
+vi.mock("@/features/me/sessions/components/sessions-card", () => ({ SessionsCard: () => null }));
 
 afterEach(cleanup);
 

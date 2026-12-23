@@ -3,11 +3,11 @@ package auth
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,20 +19,27 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 const (
 	loginAttemptMax       = 10
 	loginIPAttemptMax     = 30
 	loginAttemptWindowSec = 900 // 15 minutes
-	maxUserAgent          = 500
 	activityLogin         = "User logged in"
 	activityLogout        = "User logged out"
+
+	// graceWindow is the time after a rotation in which the previous refresh token may be presented again by the same
+	// attempt (SP-BR6). It is a code invariant, not a Settings key: a longer window is a security change.
+	graceWindow = 60 * time.Second
 
 	// dummyPasswordHash is verified when the email is unknown, so an unknown email costs the same time as a wrong password.
 	dummyPasswordHash = "$argon2id$v=19$m=65536,t=2,p=1$in3ZgqmlC1k7r8E5eaS5cELWSzE3Y9B5AFIDNebF8yA$5ZVSHIuDDJwFObLtppPuPjnKSvLCRvuHkjF7AA5MbR0" //nolint:gosec // the hash of a random string, not a credential
@@ -52,10 +59,7 @@ return { count, ttl }
 `)
 
 // Device is what the request tells about the caller.
-type Device struct {
-	IP        string
-	UserAgent string
-}
+type Device = devicesession.Device
 
 // service holds the login, refresh, logout, and me logic. A function that writes more than once runs
 // in one transaction under the account session lock (D14).
@@ -68,10 +72,16 @@ type service struct {
 	log    *slog.Logger
 	// activity writes the LOGIN and LOGOUT entries (platform/activity).
 	activity *activity.Writer
+	// reader resolves the two Settings keys of the session limits (platform/authsettings).
+	reader *settings.Reader
+	// issuer mints the token pair of a device session.
+	issuer devicesession.Issuer
+	// pusher adds a Web Push job to the reuse notification. It may be nil: rows only.
+	pusher *notify.Pusher
 }
 
 func newService(d deps.Deps) *service {
-	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger}
+	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, pusher: d.Pusher}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -79,10 +89,12 @@ func newService(d deps.Deps) *service {
 		s.log = slog.Default()
 	}
 	s.activity = activity.New(d.Pool, s.log)
+	s.reader = settings.NewReader()
+	s.issuer = devicesession.Issuer{Tokens: d.Tokens, AccessTTL: time.Duration(d.Config.AccessTokenTTLSec) * time.Second}
 	return s
 }
 
-func invalidCredentials() error { return httpx.Unauthorized("Invalid credentials", "") }
+func invalidCredentials() *httpx.AppError { return httpx.Unauthorized("Invalid credentials", "") }
 
 func hashKeyPart(value string) string {
 	sum := sha256.Sum256([]byte(value))
@@ -109,89 +121,8 @@ func (s *service) assertLoginRateLimit(ctx context.Context, key string, limit in
 	return nil
 }
 
-func isActive(status store.STATUS) bool { return status == store.STATUSACTIVE }
-
-// tokenIssuedAt is the `iat` of a token issued now, from the Postgres clock (BR4b). Call it in the transaction
-// that holds the account lock. An absent account row gives the host clock: the caller refuses the token then.
-func (s *service) tokenIssuedAt(ctx context.Context, q *store.Queries, accountID string) (time.Time, error) {
-	ms, err := q.AccountTokenIssuedAt(ctx, accountID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return s.now(), nil
-	}
-	if err != nil {
-		return time.Time{}, fmt.Errorf("auth: token issue time: %w", err)
-	}
-	return time.UnixMilli(int64(math.Round(ms))), nil
-}
-
-func utcTimestamp(t time.Time) pgtype.Timestamp { return pgtype.Timestamp{Time: t.UTC(), Valid: true} }
-
-func (s *service) refreshExpiry() time.Time {
-	return s.now().Add(time.Duration(s.cfg.RefreshTokenTTLSec) * time.Second)
-}
-
-func (s *service) insertRefreshToken(ctx context.Context, q *store.Queries, jti, familyID, accountID string, expiresAt time.Time, dev Device) (string, error) {
-	return q.InsertRefreshToken(ctx, store.InsertRefreshTokenParams{
-		Jti: jti, FamilyID: familyID, AccountID: accountID,
-		ExpiresAt: utcTimestamp(expiresAt),
-		UserAgent: db.TextOrNull(dev.UserAgent), Ip: db.TextOrNull(dev.IP),
-	})
-}
-
-// sessionUser is the session shape of login and refresh: `role` is the Role slug, `position` and `division` are
-// the master names.
-func sessionUser(row store.GetSessionAccountRow) contract.AuthSessionUser {
-	perms := row.Permissions
-	if perms == nil {
-		perms = []string{}
-	}
-	return contract.AuthSessionUser{
-		Id:          row.ID,
-		Email:       row.Email,
-		Status:      contract.Status(row.Status),
-		Role:        row.RoleSlug,
-		Position:    contract.MasterRef{Name: row.PositionName, Slug: row.PositionSlug},
-		Division:    contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug},
-		Permissions: perms,
-		IsSystem:    row.IsSystem,
-		Profile:     profileOf(row),
-		// BR23: the web app sends a flagged session to the change-password screen.
-		MustChangePassword: &row.MustChangePassword,
-	}
-}
-
-func profileOf(row store.GetSessionAccountRow) contract.AuthProfile {
-	p := contract.AuthProfile{FirstName: row.FirstName.String}
-	if row.LastName.Valid {
-		p.LastName = &row.LastName.String
-	}
-	if row.Photo.Valid {
-		p.Photo = &row.Photo.String
-	}
-	return p
-}
-
-// issueSession mints the token pair of a session row. issuedAt came from tokenIssuedAt under the lock.
-func (s *service) issueSession(row store.GetSessionAccountRow, jti, familyID string, issuedAt time.Time) (contract.AuthSession, error) {
-	user := sessionUser(row)
-	access, err := s.tokens.EncryptAccess(platformauth.AccessClaims{
-		Sub: row.ID, Role: user.Role, Perms: user.Permissions, IsSystem: user.IsSystem, Email: row.Email, Fid: familyID,
-	}, platformauth.IssueOptions{IssuedAt: issuedAt})
-	if err != nil {
-		return contract.AuthSession{}, err
-	}
-	refresh, err := s.tokens.EncryptRefresh(platformauth.RefreshClaims{Sub: row.ID, JTI: jti, FID: familyID})
-	if err != nil {
-		return contract.AuthSession{}, err
-	}
-	return contract.AuthSession{
-		User:                  user,
-		AccessToken:           access,
-		RefreshToken:          refresh,
-		AccessTokenExpiresIn:  s.cfg.AccessTokenTTLSec,
-		RefreshTokenExpiresIn: s.cfg.RefreshTokenTTLSec,
-	}, nil
-}
+// isActive takes the status of any store package: each sqlc package has its own STATUS type.
+func isActive[S ~string](status S) bool { return status == "ACTIVE" }
 
 // logActivity writes one LOGIN or LOGOUT entry. It is fail-safe: a failure is logged and never breaks the request.
 func (s *service) logActivity(ctx context.Context, email, kind, description string) {
@@ -225,32 +156,30 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		return contract.AuthSession{}, invalidCredentials()
 	}
 
-	jti, familyID, expiresAt := platformauth.NewJTI(), platformauth.NewFamilyID(), s.refreshExpiry()
 	var session contract.AuthSession
 	// D14: the password check above is slow and runs outside the lock. The token is created under the account lock
 	// that suspend, password reset, role change, and refresh take, after the account is read again. A change that
 	// committed in between is seen here, and no token is created for it. The Role is read and the issue time is
 	// taken under the lock (L168): a role change that waits for the lock takes its revocation time after `iat`.
+	// The session row, its first refresh row, and the limits are one unit: Open writes them (SP-BR7).
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockAccountSessions(ctx, cred.ID); err != nil {
 			return err
 		}
-		row, err := q.GetSessionAccount(ctx, cred.ID)
+		row, err := devicesession.Account(ctx, tx, cred.ID)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!isActive(row.Status) || row.Password != cred.Password)) {
 			return invalidCredentials()
 		}
 		if err != nil {
 			return err
 		}
-		issuedAt, err := s.tokenIssuedAt(ctx, q, row.ID)
+		now := s.now()
+		limits, err := authsettings.ReadLimits(ctx, s.reader, tx, now)
 		if err != nil {
 			return err
 		}
-		if _, err := s.insertRefreshToken(ctx, q, jti, familyID, row.ID, expiresAt, dev); err != nil {
-			return err
-		}
-		session, err = s.issueSession(row, jti, familyID, issuedAt)
+		session, err = s.issuer.Open(ctx, tx, row, devicesession.OpenInput{Now: now, Limits: limits, Device: dev})
 		return err
 	})
 	if err != nil {
@@ -268,13 +197,63 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 // RefreshResult is the data of a refresh: exactly AuthSession, as the locked contract says.
 type RefreshResult = contract.AuthSession
 
-// Refresh rotates the refresh token. A token that was rotated or revoked already is reuse: the whole family
-// is revoked (OWASP refresh token rotation).
-func (s *service) Refresh(ctx context.Context, raw string, dev Device) (RefreshResult, error) {
+// endedError is the 401 of a session that ended: the code follows the end reason (flow.md → What the user sees when a
+// session ends). The messages of the three older cases keep their text.
+func endedError(reason string) *httpx.AppError {
+	switch reason {
+	case devicesession.ReasonIdle:
+		return httpx.Unauthorized("Refresh token expired", "SESSION_IDLE_EXPIRED")
+	case devicesession.ReasonAbsolute:
+		return httpx.Unauthorized("Session reached its time limit", "SESSION_ABSOLUTE_EXPIRED")
+	case devicesession.ReasonReuse:
+		return httpx.Unauthorized("Refresh token reuse detected", "SESSION_REUSE")
+	case devicesession.ReasonRemote:
+		return httpx.Unauthorized("Session ended from another device", "SESSION_REMOTE_ENDED")
+	case devicesession.ReasonPasswordChanged:
+		return httpx.Unauthorized("Password changed", "SESSION_PASSWORD_CHANGED")
+	}
+	return httpx.Unauthorized("Session ended", "SESSION_ENDED")
+}
+
+// endActivity is the activity text of a session that a refresh ended (SP-BR20). It names the reason only.
+var endActivity = map[string]string{
+	devicesession.ReasonReuse:           "Session ended by reuse detection",
+	devicesession.ReasonIdle:            "Session ended by the idle limit",
+	devicesession.ReasonAbsolute:        "Session ended by the absolute limit",
+	devicesession.ReasonAccountInactive: "Session ended by an inactive account",
+}
+
+// attemptHash is sha256(attemptId) in lower-case hexadecimal: the value that a rotation stores on the replacement row.
+func attemptHash(attemptID string) string {
+	if attemptID == "" {
+		return ""
+	}
+	return hashKeyPart(attemptID)
+}
+
+// refreshState is what one Refresh call decides inside its transaction.
+type refreshState struct {
+	result RefreshResult
+	// denied is the 401 to answer after the transaction committed. The transaction commits first when the state
+	// changed (a session ended), so the end is never lost.
+	denied *httpx.AppError
+	// ended names the reason when this call ended the session, so the caller writes the activity entry.
+	ended string
+	label string
+}
+
+func pgTime(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+// Refresh rotates the refresh token of a device session (flow.md → Refresh with a grace time). It decides, in this
+// order and under the account lock: the session ended, the absolute end passed, the token state (live, rotated, other).
+// A live token rotates. The previous token gets grace only for the attempt that rotated it, within 60 s (SP-BR6). Any
+// other rotated token is reuse: the whole session ends (OWASP refresh token rotation, RFC 9700 §4.14.2).
+func (s *service) Refresh(ctx context.Context, raw, attemptID string, dev Device) (RefreshResult, error) {
 	if raw == "" {
 		return RefreshResult{}, httpx.Unauthorized("Refresh token required", "")
 	}
-	claims, err := s.tokens.DecryptRefresh(raw)
+	// ReadRefresh checks the encryption and the type, not the expiry: the row decides idle and absolute, so the answer names the reason.
+	claims, err := s.tokens.ReadRefresh(raw)
 	if err != nil {
 		s.log.DebugContext(ctx, "refresh token decryption failed")
 		return RefreshResult{}, httpx.Unauthorized("Invalid refresh token", "")
@@ -286,81 +265,205 @@ func (s *service) Refresh(ctx context.Context, raw string, dev Device) (RefreshR
 	if err != nil {
 		return RefreshResult{}, fmt.Errorf("auth: read refresh token: %w", err)
 	}
-	// Reject a token at or before the exact expiry boundary.
-	if !rec.ExpiresAt.Time.UTC().After(s.now()) {
-		return RefreshResult{}, httpx.Unauthorized("Refresh token expired", "")
-	}
 
-	newJTI, newExpiry := platformauth.NewJTI(), s.refreshExpiry()
-	var (
-		reuse     bool
-		row       store.GetSessionAccountRow
-		haveRow   bool
-		issuedAt  time.Time
-		activeRow bool
-	)
-	// C2: the atomic rotate inside one transaction prevents a race between two refresh calls. The update guards on
-	// revoked_at and replaced_by_id; 0 rows means the token was used already: reuse. The reuse revocation commits.
+	var st refreshState
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := store.New(tx)
 		// D14: rotation, logout, and every revocation of this account take the same lock.
-		if err := q.LockAccountSessions(ctx, rec.AccountID); err != nil {
+		if err := store.New(tx).LockAccountSessions(ctx, rec.AccountID); err != nil {
 			return err
 		}
-		n, err := q.RevokeCurrentRefreshToken(ctx, claims.JTI)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			if _, err := q.RevokeRefreshFamily(ctx, claims.FID); err != nil {
-				return err
-			}
-			reuse = true
-			return nil
-		}
-		// L168: read the Role and take the issue time under the account lock.
-		row, err = q.GetSessionAccount(ctx, rec.AccountID)
-		haveRow = err == nil
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		if issuedAt, err = s.tokenIssuedAt(ctx, q, rec.AccountID); err != nil {
-			return err
-		}
-		newID, err := s.insertRefreshToken(ctx, q, newJTI, claims.FID, rec.AccountID, newExpiry, dev)
-		if err != nil {
-			return err
-		}
-		activeRow = haveRow && isActive(row.Status)
-		return q.SetRefreshTokenReplacedBy(ctx, store.SetRefreshTokenReplacedByParams{ID: rec.ID, ReplacedByID: db.TextOrNull(newID)})
+		var err error
+		st, err = s.decideRefresh(ctx, tx, claims, attemptID, dev)
+		return err
 	})
 	if err != nil {
 		return RefreshResult{}, err
 	}
-	if reuse {
-		return RefreshResult{}, httpx.Unauthorized("Refresh token reuse detected", "")
+	if st.ended != "" {
+		s.afterEnd(ctx, rec.AccountID, st)
 	}
-	if !activeRow {
-		// The account is suspended or gone: the family ends.
-		err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-			q := store.New(tx)
-			if err := q.LockAccountSessions(ctx, rec.AccountID); err != nil {
-				return err
-			}
-			_, err := q.RevokeRefreshFamily(ctx, claims.FID)
-			return err
-		})
-		if err != nil {
-			return RefreshResult{}, err
-		}
-		return RefreshResult{}, invalidCredentials()
+	if st.denied != nil {
+		return RefreshResult{}, st.denied
+	}
+	return st.result, nil
+}
+
+// decideRefresh runs under the account lock. A returned error rolls the transaction back; a denial in refreshState
+// commits what it changed.
+func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platformauth.RefreshClaims, attemptID string, dev Device) (refreshState, error) {
+	q := store.New(tx)
+	now := s.now()
+	// The token is read again under the lock: a refresh that waited for it may have rotated the token.
+	cur, err := q.GetRefreshTokenByJTI(ctx, claims.JTI)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (cur.AccountID != claims.Sub || cur.FamilyID != claims.FID)) {
+		return refreshState{}, httpx.Unauthorized("Refresh token not recognized", "")
+	}
+	if err != nil {
+		return refreshState{}, fmt.Errorf("auth: read refresh token: %w", err)
+	}
+	sess, err := q.GetAuthSessionByFamily(ctx, cur.FamilyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// A family that the backfill skipped: no row means no session (data.md → Rollback).
+		return refreshState{denied: endedError("")}, nil
+	}
+	if err != nil {
+		return refreshState{}, fmt.Errorf("auth: read session: %w", err)
+	}
+	if sess.EndedAt.Valid {
+		// Nothing is forgiven after an end: any token of an ended session answers its reason.
+		return refreshState{denied: endedError(sess.EndReason.String)}, nil
+	}
+	limits, err := authsettings.ReadLimits(ctx, s.reader, tx, now)
+	if err != nil {
+		return refreshState{}, err
+	}
+	// A lowered absolute limit applies at the next refresh (SP-BR3). A raised limit never extends a session whose own end is earlier.
+	absoluteEnd := devicesession.EarlierOf(sess.AbsoluteExpiresAt.Time, sess.StartedAt.Time.Add(limits.Absolute()))
+	if !now.Before(absoluteEnd) {
+		return s.endSession(ctx, q, cur, sess, devicesession.ReasonAbsolute, now)
 	}
 
-	session, err := s.issueSession(row, newJTI, claims.FID, issuedAt)
-	if err != nil {
-		return RefreshResult{}, err
+	switch {
+	case !cur.RevokedAt.Valid && !cur.ReplacedByID.Valid:
+		if !cur.ExpiresAt.Time.UTC().After(now) {
+			return s.endSession(ctx, q, cur, sess, devicesession.ReasonIdle, now)
+		}
+		return s.rotate(ctx, tx, q, cur, sess, rotation{attemptID: attemptID, dev: dev, now: now, limits: limits, absoluteEnd: absoluteEnd})
+	case cur.RevokedAt.Valid && cur.ReplacedByID.Valid && s.graceApplies(ctx, q, cur, attemptID, now):
+		return s.grace(ctx, tx, q, cur, rotation{now: now, absoluteEnd: absoluteEnd})
 	}
-	return session, nil
+	return s.endSession(ctx, q, cur, sess, devicesession.ReasonReuse, now)
+}
+
+// graceApplies is the whole rule of SP-BR6 for a rotated token T1. All four must hold: the retry carries an attemptId;
+// T1 rotated at most 60 s ago (inclusive; one clock for both times); the replacement T2 is live and was not rotated; and
+// the hash of the attemptId equals the hash that the rotation stored on T2. Every other presentation of T1 is reuse. This is
+// not "accept the previous token": a holder of T1 alone has no attemptId.
+func (s *service) graceApplies(ctx context.Context, q *store.Queries, t1 store.GetRefreshTokenByJTIRow, attemptID string, now time.Time) bool {
+	hash := attemptHash(attemptID)
+	if hash == "" {
+		return false
+	}
+	if now.Sub(t1.RevokedAt.Time.UTC()) > graceWindow {
+		return false
+	}
+	t2, err := q.GetRefreshTokenByID(ctx, t1.ReplacedByID.String)
+	if err != nil || t2.FamilyID != t1.FamilyID || t2.RevokedAt.Valid || t2.ReplacedByID.Valid || !t2.ExpiresAt.Time.UTC().After(now) {
+		return false
+	}
+	return t2.RotationAttemptHash.Valid && subtle.ConstantTimeCompare([]byte(hash), []byte(t2.RotationAttemptHash.String)) == 1
+}
+
+// endSession revokes the family and ends the session row with the reason, in the caller's transaction (SP-BR5).
+func (s *service) endSession(ctx context.Context, q *store.Queries, cur store.GetRefreshTokenByJTIRow, sess store.GetAuthSessionByFamilyRow, reason string, now time.Time) (refreshState, error) {
+	if _, err := q.RevokeRefreshFamily(ctx, store.RevokeRefreshFamilyParams{RevokedAt: devicesession.UTC(now), FamilyID: cur.FamilyID}); err != nil {
+		return refreshState{}, err
+	}
+	if _, err := q.EndAuthSession(ctx, store.EndAuthSessionParams{
+		EndedAt: pgTime(now), EndReason: db.TextOrNull(reason), FamilyID: cur.FamilyID,
+	}); err != nil {
+		return refreshState{}, err
+	}
+	denied := endedError(reason)
+	if reason == devicesession.ReasonAccountInactive {
+		denied = invalidCredentials()
+	}
+	return refreshState{denied: denied, ended: reason, label: sess.DeviceLabel}, nil
+}
+
+// rotation holds what the rotate and the grace answer need beyond the token rows.
+type rotation struct {
+	attemptID   string
+	dev         Device
+	now         time.Time
+	limits      authsettings.Limits
+	absoluteEnd time.Time
+}
+
+// rotate revokes the live token T1 and inserts the replacement T2 with the hash of this attempt (SP-BR4, SP-BR6).
+func (s *service) rotate(ctx context.Context, tx pgx.Tx, q *store.Queries, cur store.GetRefreshTokenByJTIRow, sess store.GetAuthSessionByFamilyRow, r rotation) (refreshState, error) {
+	// L168: read the Role and take the issue time under the account lock.
+	row, err := devicesession.Account(ctx, tx, cur.AccountID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return refreshState{}, err
+	}
+	if errors.Is(err, pgx.ErrNoRows) || !isActive(row.Status) {
+		// The account is suspended or gone: the session ends.
+		return s.endSession(ctx, q, cur, sess, devicesession.ReasonAccountInactive, r.now)
+	}
+	n, err := q.RevokeCurrentRefreshToken(ctx, store.RevokeCurrentRefreshTokenParams{RevokedAt: devicesession.UTC(r.now), Jti: cur.Jti})
+	if err != nil {
+		return refreshState{}, err
+	}
+	if n == 0 {
+		return s.endSession(ctx, q, cur, sess, devicesession.ReasonReuse, r.now)
+	}
+	issuedAt, err := devicesession.IssuedAt(ctx, tx, cur.AccountID, r.now)
+	if err != nil {
+		return refreshState{}, err
+	}
+	newJTI := platformauth.NewJTI()
+	newExpiry := devicesession.EarlierOf(r.now.Add(r.limits.Idle()), r.absoluteEnd)
+	newID, err := devicesession.InsertRefreshToken(ctx, tx, devicesession.RefreshRow{
+		JTI: newJTI, FamilyID: cur.FamilyID, AccountID: cur.AccountID, ExpiresAt: newExpiry, Device: r.dev, AttemptHash: attemptHash(r.attemptID),
+	})
+	if err != nil {
+		return refreshState{}, err
+	}
+	if err := q.SetRefreshTokenReplacedBy(ctx, store.SetRefreshTokenReplacedByParams{ID: cur.ID, ReplacedByID: db.TextOrNull(newID)}); err != nil {
+		return refreshState{}, err
+	}
+	if err := q.TouchAuthSession(ctx, store.TouchAuthSessionParams{LastSeenAt: pgTime(r.now), LastIp: db.TextOrNull(r.dev.IP), FamilyID: cur.FamilyID}); err != nil {
+		return refreshState{}, err
+	}
+	session, err := s.issuer.Issue(row, newJTI, cur.FamilyID, devicesession.Times{Now: r.now, IssuedAt: issuedAt, RefreshExpiresAt: newExpiry, AbsoluteEnd: r.absoluteEnd})
+	return refreshState{result: session}, err
+}
+
+// grace answers the retry of the attempt that rotated T1: the same replacement T2, re-encrypted from its row, with a
+// new access token. It opens no row, so two parallel retries cannot fork the family (SP-AB12).
+func (s *service) grace(ctx context.Context, tx pgx.Tx, q *store.Queries, t1 store.GetRefreshTokenByJTIRow, r rotation) (refreshState, error) {
+	t2, err := q.GetRefreshTokenByID(ctx, t1.ReplacedByID.String)
+	if err != nil {
+		return refreshState{}, err
+	}
+	row, err := devicesession.Account(ctx, tx, t1.AccountID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return refreshState{}, err
+	}
+	if errors.Is(err, pgx.ErrNoRows) || !isActive(row.Status) {
+		return refreshState{denied: invalidCredentials()}, nil
+	}
+	issuedAt, err := devicesession.IssuedAt(ctx, tx, t1.AccountID, r.now)
+	if err != nil {
+		return refreshState{}, err
+	}
+	expires := t2.ExpiresAt.Time.UTC()
+	session, err := s.issuer.Issue(row, t2.Jti, t2.FamilyID, devicesession.Times{Now: r.now, IssuedAt: issuedAt, RefreshExpiresAt: expires, AbsoluteEnd: r.absoluteEnd})
+	return refreshState{result: session}, err
+}
+
+// afterEnd writes what follows an end that a refresh made: the activity entry, and for reuse one notification to the
+// account (SP-BR5, SP-BR20). Both are best effort: the end is committed already and the 401 does not wait on them.
+func (s *service) afterEnd(ctx context.Context, accountID string, st refreshState) {
+	email, err := store.New(s.pool).GetAccountEmail(ctx, accountID)
+	if err != nil {
+		s.log.ErrorContext(ctx, "could not read the account of an ended session", "error", err.Error())
+		return
+	}
+	if text, ok := endActivity[st.ended]; ok {
+		s.logActivity(ctx, email, activity.Logout, text)
+	}
+	if st.ended != devicesession.ReasonReuse {
+		return
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return s.pusher.InsertAndPush(ctx, tx, s.now(), []string{accountID},
+			"Sesi dihentikan demi keamanan", "Sesi di "+st.label+" dihentikan demi keamanan.", "/me")
+	})
+	if err != nil {
+		s.log.ErrorContext(ctx, "could not write the reuse notification", "error", err.Error())
+	}
 }
 
 // Logout revokes the whole family of the refresh token and returns the email of the account for the
@@ -426,15 +529,22 @@ func (s *service) Logout(ctx context.Context, raw string) (string, error) {
 			return err
 		}
 		// C3: revoke instead of delete. Reuse detection needs the row until it expires; the cleanup job deletes it later.
-		n, err := q.RevokeAccountRefreshFamily(ctx, store.RevokeAccountRefreshFamilyParams{FamilyID: rec.FamilyID, AccountID: rec.AccountID})
+		now := s.now()
+		n, err := q.RevokeAccountRefreshFamily(ctx, store.RevokeAccountRefreshFamilyParams{
+			RevokedAt: devicesession.UTC(now), FamilyID: rec.FamilyID, AccountID: rec.AccountID,
+		})
 		if err != nil {
 			return err
 		}
 		// Under the lock, 0 rows means an earlier request revoked the family: this is not a second LOGOUT event.
 		if n > 0 {
 			email = accountEmail
+			// SP-BR20: the session row ends in the same transaction as the revoke, so reason and state agree.
+			_, err = q.EndAuthSession(ctx, store.EndAuthSessionParams{
+				EndedAt: pgTime(now), EndReason: db.TextOrNull(devicesession.ReasonLogout), FamilyID: rec.FamilyID,
+			})
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		return "", err
@@ -444,14 +554,14 @@ func (s *service) Logout(ctx context.Context, raw string) (string, error) {
 
 // Me answers the session of an account. In an act-as session the account is the target.
 func (s *service) Me(ctx context.Context, accountID string) (contract.ResponseAuthMe, error) {
-	row, err := store.New(s.pool).GetSessionAccount(ctx, accountID)
+	row, err := devicesession.Account(ctx, s.pool, accountID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !isActive(row.Status)) {
 		return contract.ResponseAuthMe{}, invalidCredentials()
 	}
 	if err != nil {
 		return contract.ResponseAuthMe{}, fmt.Errorf("auth: read account: %w", err)
 	}
-	user := sessionUser(row)
+	user := devicesession.SessionUser(row)
 	var out contract.ResponseAuthMe
 	out.Account.Id = row.ID
 	out.Account.Email = row.Email

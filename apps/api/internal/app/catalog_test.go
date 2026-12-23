@@ -398,13 +398,15 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, or settings", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "auth"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, or auth", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
 		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
 		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
+		// The two sensitive session keys of platform/authsettings (session persistence SP-BR2, SP-BR3).
+		"auth.session_absolute_days", "auth.session_idle_days",
 		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.number.format", "employee.required_fields",

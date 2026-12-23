@@ -1389,6 +1389,29 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 	return i, err
 }
 
+const globalValueAt = `-- name: GlobalValueAt :one
+SELECT value
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND scope_key = 'global' AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR $2::date < effective_to)
+ORDER BY effective_from DESC, id DESC
+LIMIT 1
+`
+
+type GlobalValueAtParams struct {
+	ParameterKey string
+	Day          pgtype.Date
+}
+
+// SP-BR3: the value of a global key on one day: the live version that covers the day. No row means the key has no
+// version on that day, and the caller takes the code default. A cancelled version never applies.
+func (q *Queries) GlobalValueAt(ctx context.Context, arg GlobalValueAtParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, globalValueAt, arg.ParameterKey, arg.Day)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
 const importCompaniesByCodes = `-- name: ImportCompaniesByCodes :many
 
 SELECT id, code, legal_name, active

@@ -25,6 +25,9 @@ const (
 	HeaderBFFSecret = "X-BFF-Secret" //nolint:gosec // a header name, not a credential
 	// HeaderClientIP carries the IP address that the BFF saw (BR7). Only an authenticated BFF may send it.
 	HeaderClientIP = "X-Client-IP"
+	// HeaderClientUserAgent carries the user agent of the browser that the BFF saw (session persistence OI3). The API
+	// reads it only on a request that passed BFFCredential, as it does X-Client-IP. The reader is a BE task.
+	HeaderClientUserAgent = "X-Client-User-Agent"
 )
 
 type trustedBFFKey struct{}

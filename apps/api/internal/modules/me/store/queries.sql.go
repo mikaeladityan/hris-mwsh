@@ -259,6 +259,68 @@ func (q *Queries) DeleteStalePushSubscription(ctx context.Context, arg DeleteSta
 	return result.RowsAffected(), nil
 }
 
+const endOtherLiveSessions = `-- name: EndOtherLiveSessions :many
+UPDATE auth_sessions s
+SET ended_at = $1::timestamptz, end_reason = 'REMOTE'
+WHERE s.account_id = $2
+  AND s.family_id <> $3::text
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > $1::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > ($1::timestamptz AT TIME ZONE 'UTC'))
+RETURNING s.family_id
+`
+
+type EndOtherLiveSessionsParams struct {
+	EndedAt       pgtype.Timestamptz
+	AccountID     string
+	CurrentFamily string
+}
+
+// SP-BR9: every other live session of the account. It returns the families, so the caller revokes their refresh rows in
+// the same transaction.
+func (q *Queries) EndOtherLiveSessions(ctx context.Context, arg EndOtherLiveSessionsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, endOtherLiveSessions, arg.EndedAt, arg.AccountID, arg.CurrentFamily)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var family_id string
+		if err := rows.Scan(&family_id); err != nil {
+			return nil, err
+		}
+		items = append(items, family_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endSessionRow = `-- name: EndSessionRow :execrows
+UPDATE auth_sessions
+SET ended_at = $1::timestamptz, end_reason = 'REMOTE'
+WHERE id = $2 AND account_id = $3 AND ended_at IS NULL
+`
+
+type EndSessionRowParams struct {
+	EndedAt   pgtype.Timestamptz
+	ID        string
+	AccountID string
+}
+
+func (q *Queries) EndSessionRow(ctx context.Context, arg EndSessionRowParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endSessionRow, arg.EndedAt, arg.ID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccountEmail = `-- name: GetAccountEmail :one
 SELECT email FROM accounts WHERE id = $1
 `
@@ -372,6 +434,47 @@ func (q *Queries) GetNotification(ctx context.Context, arg GetNotificationParams
 		&i.ReadAt,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const getOtherLiveSession = `-- name: GetOtherLiveSession :one
+SELECT s.id, s.family_id, s.device_label
+FROM auth_sessions s
+WHERE s.id = $1
+  AND s.account_id = $2
+  AND s.family_id <> $3::text
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > $4::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > ($4::timestamptz AT TIME ZONE 'UTC'))
+`
+
+type GetOtherLiveSessionParams struct {
+	ID            string
+	AccountID     string
+	CurrentFamily string
+	Now           pgtype.Timestamptz
+}
+
+type GetOtherLiveSessionRow struct {
+	ID          string
+	FamilyID    string
+	DeviceLabel string
+}
+
+// One live session of the account that is not the current one. No row answers 404 for an unknown id, an ended session,
+// another account's session, and the current session alike, so the id is no oracle (SP-BR8).
+func (q *Queries) GetOtherLiveSession(ctx context.Context, arg GetOtherLiveSessionParams) (GetOtherLiveSessionRow, error) {
+	row := q.db.QueryRow(ctx, getOtherLiveSession,
+		arg.ID,
+		arg.AccountID,
+		arg.CurrentFamily,
+		arg.Now,
+	)
+	var i GetOtherLiveSessionRow
+	err := row.Scan(&i.ID, &i.FamilyID, &i.DeviceLabel)
 	return i, err
 }
 
@@ -735,6 +838,74 @@ func (q *Queries) ListAddresses(ctx context.Context, userID string) ([]ListAddre
 	return items, nil
 }
 
+const listLiveSessions = `-- name: ListLiveSessions :many
+
+
+SELECT s.id, s.family_id, s.device_label, s.ip, s.last_ip, s.started_at, s.last_seen_at, s.absolute_expires_at, s.reauth_at
+FROM auth_sessions s
+WHERE s.account_id = $1
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > $2::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > ($2::timestamptz AT TIME ZONE 'UTC'))
+ORDER BY s.last_seen_at DESC, s.id
+LIMIT 100
+`
+
+type ListLiveSessionsParams struct {
+	AccountID string
+	Now       pgtype.Timestamptz
+}
+
+type ListLiveSessionsRow struct {
+	ID                string
+	FamilyID          string
+	DeviceLabel       string
+	Ip                pgtype.Text
+	LastIp            pgtype.Text
+	StartedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	ReauthAt          pgtype.Timestamptz
+}
+
+// The end of every session, the revocation time, and the new session of a password change are in
+// platform/devicesession (shared with the admin revoke sites).
+// ---------------------------------------------------------------- device sessions
+// A session is live when it has not ended, its absolute end is in the future, and its family has a live refresh row
+// (data.md → Data rules). Every query takes the token account (S05): another account's id never matches.
+func (q *Queries) ListLiveSessions(ctx context.Context, arg ListLiveSessionsParams) ([]ListLiveSessionsRow, error) {
+	rows, err := q.db.Query(ctx, listLiveSessions, arg.AccountID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveSessionsRow{}
+	for rows.Next() {
+		var i ListLiveSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FamilyID,
+			&i.DeviceLabel,
+			&i.Ip,
+			&i.LastIp,
+			&i.StartedAt,
+			&i.LastSeenAt,
+			&i.AbsoluteExpiresAt,
+			&i.ReauthAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNotifications = `-- name: ListNotifications :many
 
 SELECT slug, type, title, message, link, read_at, created_at
@@ -918,14 +1089,20 @@ func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotification
 	return result.RowsAffected(), nil
 }
 
-const revokeAccountRefreshTokens = `-- name: RevokeAccountRefreshTokens :exec
+const revokeFamiliesOfAccount = `-- name: RevokeFamiliesOfAccount :exec
 UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = $1 AND revoked_at IS NULL
+SET revoked_at = $1::timestamp
+WHERE account_id = $2 AND family_id = ANY($3::text[]) AND revoked_at IS NULL
 `
 
-func (q *Queries) RevokeAccountRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeAccountRefreshTokens, accountID)
+type RevokeFamiliesOfAccountParams struct {
+	RevokedAt pgtype.Timestamp
+	AccountID string
+	FamilyIds []string
+}
+
+func (q *Queries) RevokeFamiliesOfAccount(ctx context.Context, arg RevokeFamiliesOfAccountParams) error {
+	_, err := q.db.Exec(ctx, revokeFamiliesOfAccount, arg.RevokedAt, arg.AccountID, arg.FamilyIds)
 	return err
 }
 
@@ -987,6 +1164,29 @@ func (q *Queries) SetAddressDefault(ctx context.Context, arg SetAddressDefaultPa
 	return i, err
 }
 
+const setSessionReauth = `-- name: SetSessionReauth :execrows
+UPDATE auth_sessions
+SET reauth_at = GREATEST(reauth_at, $1::timestamptz)
+WHERE family_id = $2 AND account_id = $3 AND ended_at IS NULL
+  AND absolute_expires_at > $1::timestamptz
+`
+
+type SetSessionReauthParams struct {
+	ReauthAt  pgtype.Timestamptz
+	FamilyID  string
+	AccountID string
+}
+
+// SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
+// sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
+func (q *Queries) SetSessionReauth(ctx context.Context, arg SetSessionReauthParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSessionReauth, arg.ReauthAt, arg.FamilyID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setUserPhoto = `-- name: SetUserPhoto :execrows
 UPDATE users
 SET photo = $1::text, updated_at = (now() AT TIME ZONE 'UTC')
@@ -1004,22 +1204,6 @@ func (q *Queries) SetUserPhoto(ctx context.Context, arg SetUserPhotoParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :one
-UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
-WHERE id = $1
-RETURNING id
-`
-
-// BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction
-// that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, stampAccountRevocation, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
 }
 
 const updateAddress = `-- name: UpdateAddress :one

@@ -7,6 +7,7 @@ import {
   bffCall,
   clearSessionCookie,
   currentClientIp,
+  currentClientUserAgent,
   readSessionCookie,
   sessionStore,
   writeSessionCookie,
@@ -26,6 +27,7 @@ const authSessionDeps = (): AuthSessionDeps => ({
   api: apiClient(),
   cookies: { read: readSessionCookie, write: writeSessionCookie, clear: clearSessionCookie },
   clientIp: currentClientIp(),
+  clientUserAgent: currentClientUserAgent(),
   warn: (message, meta) => console.warn(message, meta),
 });
 

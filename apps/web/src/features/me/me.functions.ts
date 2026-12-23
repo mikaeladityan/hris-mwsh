@@ -2,7 +2,8 @@
 // (`app/api/files/avatar.ts`); the delete is a server function.
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall } from "@/lib/session-context.server";
+import { changePasswordAsSession } from "@/lib/session-call.server";
+import { bffCall, sessionCallDeps } from "@/lib/session-context.server";
 import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const meProfileFn = createServerFn({ method: "GET" })
@@ -18,8 +19,9 @@ export const meUpdateProfileFn = createServerFn({ method: "POST" })
 export const meChangePasswordFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/me/password", "patch">())
-  // A 401 here means "current password is incorrect": the session stays (T21 finding 1).
-  .handler(({ data, context }) => bffCall(context, "/api/app/me/password", "patch", { ...data, keepSessionOn401: true }));
+  // A 401 here means "current password is incorrect": the session stays (T21 finding 1). The API answers the NEW session of
+  // this device (SP-BR10): the BFF stores it and rotates the cookie, and the browser gets no token.
+  .handler(({ data, context }) => changePasswordAsSession(sessionCallDeps(), context, data.body));
 
 export const mePhotoDeleteFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
