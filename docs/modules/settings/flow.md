@@ -160,3 +160,70 @@ changes through a pending change. Without this seed no sensitive change could be
 | `modules/settings` | `platform/activity` | `LogTx` | S02 |
 | `modules/rbac` | `platform/rbac` | `CompanyScope` and the account company write | ADR 0035, D2 |
 | future feature modules | `platform/settings` | `Reader.Resolve` | BR5–BR7 |
+| `modules/settings` | `platform/csvimport` | `csvimport` reader and template, `importrun` store and chunk runner (planned) | BR41–BR56 (see Delta: Data Master import) |
+
+## Delta: Data Master import
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. The same flow runs in `organization` (contract types) and `rbac` (divisions, positions); each module keeps its own routes, queries, and job kind (A04).
+
+### Parts of the shared platform that this job uses
+
+This job writes no parser, no template writer, no run store, no progress bar, and no upload control. It uses these parts of the merged platform (PR #95; docs: [`import-platform`](../import-platform/README.md)). The names below match the code on `staging` (checked 2026-12-23).
+
+| Need | Platform part | Used for |
+|---|---|---|
+| N1 | `csvimport.Spec`, `ReadUpload`, `Read`, `Limits{MaxBytes, MaxRows}` (`apps/api/internal/platform/csvimport/`): byte and row limit, BOM, separator, header check, `#` comment rows, blank rows | BR41, BR43 |
+| N2 | `csvimport.CheckRow`, `Issues` (`NewIssues`, first 200 kept, exact counters), `Issue{Row, Column, Code, Severity}`; the formula guard `CheckFormula` (`=`, `@`, tab, CR; `+` and `-` unless a number or a phone) | BR50, BR56 |
+| N3 | `csvimport.ServeTemplate` and `WriteTemplate`: BOM, CRLF, header row, `#` note rows | BR44 |
+| N4 | `importrun.Store` (`apps/api/internal/platform/importrun/`: `Create`, `Get` with owner scope `Scope`, `GetStatus`, `Enqueue`, `Start`, `AdvanceTx`, `Complete`, `Fail`), table `import_runs` (platform migration 00029): preview 30 minutes, result 7 days, payload = valid rows | BR50, BR54, BR59 |
+| N5 | `importrun.RunChunks` with `FixedSpans` and `ChunkWriter` (one transaction per chunk with the progress update, resume at `chunks_done`), `HandleWorkError`, `ToStatus`, the daily `import_run_cleanup` job (`RegisterCleanup`) | BR42, BR51 |
+| N6 | Contract components `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult` (also `ImportSampleRow`, `ImportRunState`, `ImportIssueSeverity`) in `packages/contract/openapi/components/import.yaml` | `api.md` |
+| N7 | Web (`apps/web/src/components/import/`): `ImportWizard` (the page body), `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors` (paged 20 per page), `deriveImportStep`, `ImportSteps`, `importConfirmText`; `apps/web/src/lib/`: BFF helpers `handleCsvUpload` and `handleCsvDownload` (`import-file-route.server.ts`), `uploadCsv` (`import-upload.ts`), `importStatusPollInterval` (`import-status-poll.ts`) | `ui.md` |
+
+The platform gives a page body, `ImportWizard`, that takes slots (`uploadExtra`, `previewSummary`, `renderResult`). Each module supplies a config and its hooks. This job has three pages (settings, organization, rbac). Settings serves seven lists with one page and a per-list config.
+
+### Steps
+
+```mermaid
+sequenceDiagram
+    participant U as Administrator (browser)
+    participant B as BFF (file route, server functions)
+    participant A as Go API (owner module)
+    participant R as import_runs (platform importrun)
+    participant W as River worker
+    U->>B: download template
+    B->>A: GET template
+    A-->>U: CSV (BOM, CRLF)
+    U->>B: upload file (Unggah)
+    B->>A: POST preview (multipart)
+    A->>A: read file (limits), check rows, batched key and reference checks
+    A->>R: Create run previewed (valid rows as payload, 30 min)
+    A-->>U: review: counts, issues (200), sample rows
+    Note over U: Pratinjau: the user reads the review, may upload again
+    U->>U: confirm: valid and invalid counts
+    U->>B: Jalankan Impor (import_id, mode)
+    B->>A: POST execute
+    A->>R: Enqueue previewed to queued, InsertTx job (unique), activity line
+    A-->>U: 202 queued
+    W->>R: read payload
+    loop chunk of 500 rows
+        W->>W: resolve references, write chunk and progress in one transaction
+    end
+    W->>R: Complete (result, payload null), activity line
+    U->>B: poll status every 1 s
+    B->>A: GET status
+    A-->>U: state, progress, result
+```
+
+### Rules of the flow
+
+1. The preview is the review. It writes no master data row (BR50). It runs in the request and is bounded by the row cap and the byte limit. Only `import_runs` holds the rows, and only the valid ones.
+2. Execute is a separate action after the review (BR59). It needs a `previewed` run of the same owner. The check order is 404 (not found or foreign), 409 (not `previewed`), 400 `IMPORT_PREVIEW_EXPIRED`, 400 `ErrNoValidRows`. `Enqueue`, `InsertTx`, and the activity line commit in one transaction; a failure rolls back and leaves the run `previewed` (BR52, AC86).
+3. A reference is resolved by code or name at the preview (to show errors) and again by the worker for each chunk with one `= ANY($1)` query per reference kind (BR51, D09). The payload holds codes and names, not ids, so a vanished record is caught and the row becomes `failed`.
+4. The worker writes a chunk through the same service functions as the manual write, called with the chunk transaction (BR49). Create-only lists use `INSERT … ON CONFLICT DO NOTHING RETURNING`, so a key made by another writer counts as `skipped`. Mode `update` uses `ON CONFLICT … DO UPDATE` limited to the update columns of `api.md`, and an empty cell keeps the stored value (BR46).
+5. Locks: the job takes the same advisory locks as the manual write of its list, inside the chunk transaction, with the namespaces of the registry in `.agents/skills/backend-database/references/queries.md` (none are new). A chunk holds a lock for one transaction only, so a manual write waits at most one chunk. Because of this, two runs of one list may overlap (BR52).
+6. A second execute of one `import_id` finds a run that is no longer `previewed`: `Enqueue` returns `ErrNotPreviewed` and the handler answers 409. The unique job is the second guard (J03).
+7. The job resumes after a crash or a retry at the next chunk (`chunks_done`), so a chunk never writes twice. A cancelled or invalid payload fails the run at once with a fixed code (`HandleWorkError`).
+8. When the run is gone or expired at job start, the job fails with a fixed code and writes nothing.
+9. The row cap keeps one job short: about 1,000 rows in at most 2 chunks. The queue gives one pattern for every import and the progress, not a long run. The measurement task T15 of the plan checks it with 1,000 location rows.
+10. Settings parameter: `master_data.import.max_rows` is registered in the catalog (`apps/api/internal/platform/hrsettings/hrsettings.go`) with the global scope only and no approval flow, like the six parameters of `hr-core`. The module passes it to `csvimport.Limits`. The code holds no other value (BR43; archtest AC42).

@@ -557,6 +557,77 @@ func (q *Queries) HideDivision(ctx context.Context, id string) (Division, error)
 	return i, err
 }
 
+const importAllDivisions = `-- name: ImportAllDivisions :many
+SELECT id, name, slug, parent_id, (deleted_at IS NOT NULL)::boolean AS hidden FROM divisions
+`
+
+type ImportAllDivisionsRow struct {
+	ID       string
+	Name     string
+	Slug     string
+	ParentID pgtype.Text
+	Hidden   bool
+}
+
+// Every division, also a hidden one, for the review and for a chunk of the import job: one read for the whole tree
+// (D09). A hidden sibling counts for the name check (BR10), so the flag is part of the row.
+func (q *Queries) ImportAllDivisions(ctx context.Context) ([]ImportAllDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, importAllDivisions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportAllDivisionsRow{}
+	for rows.Next() {
+		var i ImportAllDivisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.ParentID,
+			&i.Hidden,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importAllPositions = `-- name: ImportAllPositions :many
+SELECT id, name, slug FROM positions
+`
+
+type ImportAllPositionsRow struct {
+	ID   string
+	Name string
+	Slug string
+}
+
+// Every position, also a system one: the name is unique without regard to case across all of them (BR10).
+func (q *Queries) ImportAllPositions(ctx context.Context) ([]ImportAllPositionsRow, error) {
+	rows, err := q.db.Query(ctx, importAllPositions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportAllPositionsRow{}
+	for rows.Next() {
+		var i ImportAllPositionsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Slug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAccountCompanies = `-- name: InsertAccountCompanies :exec
 INSERT INTO account_companies (account_id, company_id)
 SELECT $1::text, unnest($2::text[])
