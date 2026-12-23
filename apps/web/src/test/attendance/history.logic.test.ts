@@ -143,6 +143,24 @@ describe("the label of a zone (WIB, WITA, WIT)", () => {
     expect(zoneLabel(undefined)).toBe("WIB");
   });
 
+  it("derives the label from the same instant as the clock, so a zone with a clock change gets the label of that day (r2-10-F1)", () => {
+    expect(zoneLabel("America/New_York", "2027-01-15T12:00:00Z")).toBe("GMT-5");
+    expect(zoneLabel("America/New_York", "2027-07-15T12:00:00Z")).toBe("GMT-4");
+    // Both sides of the change of 2027-03-14 (spring forward, 07:00 UTC).
+    expect(zoneLabel("America/New_York", "2027-03-14T06:59:00Z")).toBe("GMT-5");
+    expect(zoneLabel("America/New_York", "2027-03-14T07:00:00Z")).toBe("GMT-4");
+    // And of 2027-11-07 (fall back, 06:00 UTC).
+    expect(zoneLabel("America/New_York", "2027-11-07T05:59:00Z")).toBe("GMT-4");
+    expect(zoneLabel("America/New_York", "2027-11-07T06:00:00Z")).toBe("GMT-5");
+    expect(formatClockWithZone("2027-07-15T16:00:00Z", "America/New_York")).toBe("12:00 GMT-4");
+    expect(formatClockWithZone("2027-01-15T17:00:00Z", "America/New_York")).toBe("12:00 GMT-5");
+  });
+
+  it("keeps the fixed labels of Indonesia whatever the instant", () => {
+    expect(zoneLabel("Asia/Makassar", "1999-07-01T00:00:00Z")).toBe("WITA");
+    expect(zoneLabel("Asia/Jayapura", "2040-01-01T00:00:00Z")).toBe("WIT");
+  });
+
   it("writes a clock time with its label", () => {
     expect(formatClockWithZone("2027-01-05T02:12:00Z", "Asia/Makassar")).toBe("10:12 WITA");
     expect(formatClockWithZone(null, "Asia/Makassar")).toBe("-");

@@ -1,8 +1,9 @@
 // A real calendar date, checked by arithmetic. `Date.UTC` maps the years 0 to 99 to 1900 to 1999, and `toISOString()` throws
 // for a date it cannot print, so neither may decide whether a URL value or a typed value is a date (FD04). An attendance date
-// before the year 1000 is never real, so the bound is part of the rule.
+// before 1970 is never real, so the bound is part of the rule. It also keeps every instant that `local-time.ts` builds (the
+// day before and the day after included) inside years that `Date.UTC` does not remap.
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const MIN_YEAR = 1000;
+const MIN_YEAR = 1970;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
 
 const isLeapYear = (year: number): boolean => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;

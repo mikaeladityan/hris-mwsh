@@ -373,6 +373,22 @@ describe("the exceptions (AC13)", () => {
       }
     });
 
+    it("r2-00-F2: with no answer the fields are read-only and Kirim Ulang resends the stored attempt, never a new submit (FS12)", async () => {
+      mocks.write.uncertain = true;
+      mocks.write.resend.mockResolvedValue({ sent: true, response: {} });
+      try {
+        const panel = await openPanel();
+        for (const label of ["Dari", "Sampai (tidak termasuk)"]) expect(within(panel).getByLabelText(label).matches(":disabled")).toBe(true);
+        expect(within(panel).getByLabelText((content) => content.startsWith("Alasan")).matches(":disabled")).toBe(true);
+        expect(within(panel).queryByRole("button", { name: "Simpan" })).toBeNull();
+        fireEvent.click(within(panel).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mocks.write.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.write.submit).not.toHaveBeenCalled();
+      } finally {
+        mocks.write.uncertain = false;
+      }
+    });
+
     it("mounts a clean form for each opening", async () => {
       const panel = await openPanel();
       fireEvent.change(within(panel).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Tugas luar kota" } });

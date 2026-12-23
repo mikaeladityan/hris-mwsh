@@ -50,6 +50,25 @@ describe("AttendanceHistoryPage", () => {
     expect(screen.getByTestId("month-label").textContent).toBe("November 2026");
   });
 
+  it("s7-F1: clamps a month of a later year, and keeps the month before the year boundary, in the read and in the view (r2-07-F1)", () => {
+    // The clock is 2027-02-10. A URL month of the next year clamps to 2027-02; December of the last year stays.
+    for (const [url, shown, label] of [
+      ["2028-01", "2027-02", "Februari 2027"],
+      ["2027-12", "2027-02", "Februari 2027"],
+      ["2027-03", "2027-02", "Februari 2027"],
+      ["2026-12", "2026-12", "Desember 2026"],
+      ["2027-01", "2027-01", "Januari 2027"],
+    ] as const) {
+      state.read.mockClear();
+      state.search = { month: url };
+      render(<AttendanceHistoryPage />);
+      expect(state.read).toHaveBeenCalledWith({ month: shown });
+      expect(state.read).not.toHaveBeenCalledWith({ month: url === shown ? "never" : url });
+      expect(screen.getByTestId("month-label").textContent).toBe(label);
+      cleanup();
+    }
+  });
+
   it("clamps a future month of the URL to the current month: no read and no view of a month that has not begun", () => {
     state.search = { month: "2099-12" };
     render(<AttendanceHistoryPage />);

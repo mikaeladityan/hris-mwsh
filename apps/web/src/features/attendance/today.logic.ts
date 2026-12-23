@@ -38,18 +38,21 @@ const INDONESIA_ZONES: Record<string, string> = {
 /**
  * The label of a zone that the API names: WIB, WITA, or WIT for Indonesia, else an offset label of the zone itself. A missing
  * zone gets the label of the default zone of `formatClock`, so the label always matches the time next to it. It is never the
- * zone of the browser.
+ * zone of the browser. The offset label comes from the same instant as the clock next to it, so a zone with a clock change
+ * shows the label of that day. Without an instant, the label is the one of now.
  */
-export function zoneLabel(timeZone: string | null | undefined): string {
+export function zoneLabel(timeZone: string | null | undefined, instant?: string | null): string {
   const zone = timeZone ?? DEFAULT_ZONE;
   const known = INDONESIA_ZONES[zone];
   if (known) return known;
-  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value ?? zone;
+  const at = instant ? new Date(instant) : new Date();
+  const when = Number.isNaN(at.getTime()) ? new Date() : at;
+  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(when).find((part) => part.type === "timeZoneName")?.value ?? zone;
 }
 
 /** `10:12 WITA` of a server instant in the zone of the day. A missing instant is a dash with no label. */
 export function formatClockWithZone(instant: string | null | undefined, timeZone: string | null | undefined): string {
-  return instant ? `${formatClock(instant, timeZone)} ${zoneLabel(timeZone)}` : "-";
+  return instant ? `${formatClock(instant, timeZone)} ${zoneLabel(timeZone, instant)}` : "-";
 }
 
 /** `Selasa 5 Jan 2027` of a work date (`YYYY-MM-DD`). The date has no zone, so the format reads it as UTC. */

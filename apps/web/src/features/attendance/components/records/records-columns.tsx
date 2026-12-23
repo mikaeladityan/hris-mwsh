@@ -68,7 +68,7 @@ export const RecordsColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<
       cell: ({ row }) => (
         <span className="text-sm tabular-nums">
           {formatClock(row.original.effective_in_at, row.original.time_zone)} - {formatClock(row.original.effective_out_at, row.original.time_zone)}{" "}
-          {zoneLabel(row.original.time_zone)}
+          {zoneLabel(row.original.time_zone, row.original.effective_in_at ?? row.original.effective_out_at)}
         </span>
       ),
     },

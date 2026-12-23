@@ -77,7 +77,7 @@ export function dayLines(day: AttendanceMyHistoryDayDTO): DayLine[] {
     prefix: split ? `P${period.occurrence_no}` : null,
     status: statusLine(period),
     times: `${formatClock(period.effective_in_at, zone)} - ${formatClock(period.effective_out_at, zone)}`,
-    zone: zoneLabel(zone),
+    zone: zoneLabel(zone, period.effective_in_at ?? period.effective_out_at),
   }));
 }
 

@@ -16,16 +16,16 @@ describe("a real calendar date, checked by arithmetic and never by Date.UTC (the
     }
   });
 
-  it("refuses month 0 and 13, and every year before 1000 (an attendance date is never that old)", () => {
+  it("refuses month 0 and 13, and every year before 1970 (an attendance date is never that old, and the zones of the company have a clean offset from then on)", () => {
     expect(isRealCalendarDate(2027, 0, 1)).toBe(false);
     expect(isRealCalendarDate(2027, 13, 1)).toBe(false);
-    for (const year of [0, 1, 5, 99, 100, 999]) expect(isRealCalendarDate(year, 1, 1)).toBe(false);
-    expect(isRealCalendarDate(1000, 1, 1)).toBe(true);
+    for (const year of [0, 1, 5, 99, 100, 999, 1000, 1899, 1969]) expect(isRealCalendarDate(year, 1, 1)).toBe(false);
+    expect(isRealCalendarDate(1970, 1, 1)).toBe(true);
   });
 
   it("parses `YYYY-MM-DD` only, and returns null for anything else without a throw", () => {
     expect(parseIsoDate("2027-01-05")).toEqual({ year: 2027, month: 1, day: 5 });
-    for (const bad of ["0000-01-01", "0099-01-05", "2027-02-31", "2027-1-5", "05-01-2027", "", "2027-01-05T00:00:00Z", " 2027-01-05"]) {
+    for (const bad of ["0000-01-01", "0099-01-05", "1969-12-31", "2027-02-31", "2027-1-5", "05-01-2027", "", "2027-01-05T00:00:00Z", " 2027-01-05"]) {
       expect(parseIsoDate(bad)).toBeNull();
     }
   });
@@ -37,7 +37,18 @@ describe("a real calendar date, checked by arithmetic and never by Date.UTC (the
     expect(parseAnomaliesSearch({ from: "2028-02-29" }).from).toBe("2028-02-29");
   });
 
-  it("local time to instant refuses a year before 1000 and a day that the month does not have", () => {
+  it("the supported boundary of the offset calculation is tested at both ends, with no year remap of Date.UTC (r2-06-F1)", () => {
+    // The first supported day: the helper looks one day back, into 1969, and the offset is still the fixed +7 of WIB.
+    expect(localToInstant("1970-01-01", "07:00", "Asia/Jakarta")).toBe("1970-01-01T00:00:00.000Z");
+    expect(localToInstant("1970-01-01", "00:30", "Asia/Jakarta")).toBe("1969-12-31T17:30:00.000Z");
+    expect(instantToLocal("1969-12-31T17:30:00.000Z", "Asia/Jakarta")).toEqual({ date: "1970-01-01", time: "00:30" });
+    // The last supported day: the helper looks one day ahead, into the year 10000.
+    expect(localToInstant("9999-12-31", "23:30", "Asia/Jakarta")).toBe("9999-12-31T16:30:00.000Z");
+    // Below the boundary no instant is built, so no small year can reach Date.UTC.
+    for (const date of ["1969-12-31", "1000-01-01", "0099-12-31", "0005-01-01"]) expect(localToInstant(date, "09:00", "Asia/Jakarta")).toBeNull();
+  });
+
+  it("local time to instant refuses a year before 1970 and a day that the month does not have", () => {
     expect(localToInstant("0099-01-05", "09:00", "Asia/Jakarta")).toBeNull();
     expect(localToInstant("2027-02-29", "09:00", "Asia/Jakarta")).toBeNull();
     expect(localToInstant("2028-02-29", "09:00", "Asia/Jakarta")).toBe("2028-02-29T02:00:00.000Z");

@@ -208,6 +208,18 @@ describe("the discard guard (DS-O05, DS-M)", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("r2-00-F1: with no answer the fields are read-only and Kirim Ulang resends the stored attempt, never a new submit (FS12)", async () => {
+    mocks.write.uncertain = true;
+    mocks.write.resend.mockResolvedValue({ sent: true, response: {} });
+    renderPanel();
+    for (const label of ["Jenis", "Tanggal", "Jam (JJ:MM)", "Alasan"]) expect(field(label).matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(mocks.write.resend).toHaveBeenCalledTimes(1));
+    expect(mocks.write.submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
   it("closes a saved panel without the question", async () => {
     mocks.write.submit.mockResolvedValue({ sent: true, response: {} });
     renderPanel();
