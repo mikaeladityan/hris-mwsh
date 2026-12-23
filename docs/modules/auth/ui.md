@@ -1,9 +1,11 @@
 # Auth — UI (change 2026-12-23: session persistence)
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/sessions/` (the card and its hooks),
-`apps/web/src/features/auth/` (the login notices). Routes: the profile page `/account`
-(`apps/web/src/app/(application)/account/index.tsx`), which renders `MeProfilePage` with `SessionsCard`, and `/login`.
-The employee shell page `/me` (`apps/web/src/app/(employee)/me/index.tsx`) renders `AccountHubPage`, which has no sessions card.
+`apps/web/src/features/auth/` (the login notices). Routes: `/account`
+(`apps/web/src/app/(application)/account/index.tsx`) renders `MeProfilePage` with `SessionsCard`.
+The employee shell page `/me` (`apps/web/src/app/(employee)/me/index.tsx`) renders `AccountHubPage`.
+It holds `<MeProfilePage compact />`, so it shows `SessionsCard` too (`apps/web/src/features/me/components/account-hub.tsx:79`).
+The login page is `/login`.
 QA report: `docs/qa/2026-12-23-session-persistence.md` (not written yet: QA tasks T16–T19 are open).
 
 Rows of the module README: `SP-BR1`–`SP-BR22`, `SP-AC1`–`SP-AC22`. API: [api.md](api.md). Flow: [flow.md](flow.md).

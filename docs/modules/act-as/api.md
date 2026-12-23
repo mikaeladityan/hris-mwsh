@@ -9,7 +9,7 @@ Two route groups:
 - The grant belongs to the account in Manage User: `apps/api/internal/modules/user/routes.go:42-44`
   (`/api/app/users/{id}/act-as-grant`, code in `grant.go`). It keeps `RequirePerm` (S01, BSEC001) and adds `RequireSystem` (BR1).
 - The session and the target list belong to the token's own account:
-  `apps/api/internal/modules/me/routes.go:89-91` (`/api/app/me/act-as`, code in `actas.go`; self-service, S01 "authenticated-only"). The
+  `apps/api/internal/modules/me/routes.go:89-94` (`/api/app/me/act-as`, code in `actas.go`; self-service, S01 "authenticated-only"). The
   scope comes only from the token account's grant or system Position (S05).
 
 ## Endpoints
