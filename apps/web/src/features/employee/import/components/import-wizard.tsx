@@ -56,7 +56,12 @@ function ImportWizardBatch({ batchId, step, onStep, onRestart, onSubmitted }: Pi
  * The import wizard (`employee/ui.md` → Import wizard `/employee/import`): a stand-alone page with three steps.
  * The step comes from the URL: no batch is step 1. A STAGED batch of the uploader opens step 2; step 3 is the summary.
  */
-export function ImportWizard({ batchId, onUploaded, onRestart, onSubmitted }: ImportWizardProps) {
+export function ImportWizard(props: ImportWizardProps) {
+    // The key resets the step when the batch in the URL changes: a new batch always opens step 2.
+    return <ImportWizardPage key={props.batchId ?? "new"} {...props} />;
+}
+
+function ImportWizardPage({ batchId, onUploaded, onRestart, onSubmitted }: ImportWizardProps) {
     const [step, setStep] = useState<2 | 3>(2);
     const current = batchId ? step - 1 : 0;
 

@@ -202,6 +202,23 @@ describe("step 3 Ajukan (T27; AC64, AC72, AC96 UI)", () => {
         expect(screen.getByRole("alert").textContent).toContain("Tidak ada baris baru untuk dibuat");
     });
 
+    it("q06-F1: a new batch id in the URL opens step 2, not the step of the earlier batch", () => {
+        const handlers = { onUploaded: vi.fn(), onRestart: vi.fn(), onSubmitted: vi.fn() };
+        const { rerender } = render(
+            <Boundary>
+                <ImportWizard batchId="b-1" {...handlers} />
+            </Boundary>,
+        );
+        goToStep3();
+        expect(screen.getByRole("button", { name: "Ajukan" })).toBeTruthy();
+        rerender(
+            <Boundary>
+                <ImportWizard batchId="b-2" {...handlers} />
+            </Boundary>,
+        );
+        expect(screen.getByText("STEP-2")).toBeTruthy();
+    });
+
     it("Kembali goes back to step 2", () => {
         renderWizard();
         goToStep3();
