@@ -88,6 +88,17 @@ export type BreakSlot = SessionCommandSlot<BreakCommand, BreakTarget>;
 export const usePunchSlot = (): PunchSlot => useCommandAttemptSlot<PunchCommand, SessionCommandIdentity, PunchTarget>();
 export const useBreakSlot = (): BreakSlot => useCommandAttemptSlot<BreakCommand, SessionCommandIdentity, BreakTarget>();
 
+/**
+ * The key identity of a punch (AC68): everything of the command except the `note`. `NOTE_REQUIRED` proves that nothing was
+ * stored (api.md step 6: it stores no punch and keeps the challenge unused), so the send with the note is the same punch and
+ * keeps the key and the challenge. A File serializes as `{}`, so the photo goes in by its name, size, and time. A retaken photo,
+ * a new reading, or a new challenge is another command and takes a new key.
+ */
+export function punchKeyIdentity(command: PunchCommand): unknown {
+  const { note: _note, photo, ...rest } = command;
+  return { ...rest, photo: [photo.name, photo.size, photo.lastModified] };
+}
+
 const PUNCH_TOASTS: Record<PunchKind, string> = { "clock-in": "Absen masuk tercatat", "clock-out": "Absen pulang tercatat" };
 
 export function useFormAttendancePunch(slot: PunchSlot, kind: PunchKind) {
@@ -99,6 +110,7 @@ export function useFormAttendancePunch(slot: PunchSlot, kind: PunchKind) {
       kind === "clock-in" ? attendanceService.clockIn({ ...command, idempotency_key }) : attendanceService.clockOut({ ...command, idempotency_key }),
     postReplayCodes: PUNCH_POST_REPLAY_CODES,
     releaseCodes: RELEASE_CODES,
+    keyIdentity: punchKeyIdentity,
     dependents: DEPENDENTS,
     successToast: () => ({ title: "Absensi", message: PUNCH_TOASTS[kind] }),
   });

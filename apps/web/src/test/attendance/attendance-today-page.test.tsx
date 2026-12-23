@@ -358,9 +358,8 @@ describe("the note step (AC11, AC68, AC69, AC70)", () => {
     await waitFor(() => expect(attendanceService.clockIn).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
     expect(first?.note).toBeUndefined();
-    // The note changes the payload, so the outcome layer gives the new command a new key; the first one stored nothing.
-    expect(second).toMatchObject({ note: "Macet di jalan tol", challenge: first?.challenge });
-    expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
+    // AC68: the first send stored nothing, so the send with the note keeps the key and the challenge.
+    expect(second).toMatchObject({ note: "Macet di jalan tol", idempotency_key: first?.idempotency_key, challenge: first?.challenge });
   });
 
   it("refuses a note shorter than 10 characters at the field and sends nothing (BR48)", async () => {

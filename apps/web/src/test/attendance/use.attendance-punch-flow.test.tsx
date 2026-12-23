@@ -144,6 +144,46 @@ describe("send: only the fields of the contract (BR2, BR5, BR35, AC3)", () => {
 });
 
 describe("NOTE_REQUIRED opens the step Catatan (BR48, AC11, AC68)", () => {
+  it("AC68: Given WFO and a point outside the zone, when the punch has no note, then NOTE_REQUIRED and the challenge stays unused; when the person sends again with a note of 10 characters, then the same key and the same challenge go, and the punch is stored with the note", async () => {
+    vi.mocked(attendanceService.clockIn)
+      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED", zone_result: "OUT_OF_ZONE" }))
+      .mockResolvedValueOnce(stored);
+    const { result, onDone } = await reachConfirm();
+    await sendOnce(result);
+    await waitFor(() => expect(result.current.step).toBe("note"));
+    expect(result.current.noteZone).toBe("OUT_OF_ZONE");
+    // Nothing was stored, and the screen asked no new challenge: it is still the one of the first send.
+    expect(attendanceService.createChallenge).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+    await sendOnce(result, "Macet total");
+    const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
+    expect(second?.idempotency_key).toBe(first?.idempotency_key);
+    expect(second?.challenge).toBe(first?.challenge);
+    expect(second?.note).toBe("Macet total");
+    expect(first?.note).toBeUndefined();
+    expect(attendanceService.createChallenge).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledWith(stored);
+  });
+
+  it("a note after NOTE_REQUIRED and then a lost answer resends the same key with the note", async () => {
+    vi.mocked(attendanceService.clockIn)
+      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED" }))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(stored);
+    const { result, onDone } = await reachConfirm();
+    await sendOnce(result);
+    await waitFor(() => expect(result.current.step).toBe("note"));
+    await sendOnce(result, "Macet total");
+    await waitFor(() => expect(result.current.notice?.canResend).toBe(true));
+    await act(async () => {
+      await result.current.resend();
+    });
+    const inputs = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
+    expect(new Set(inputs.map((input) => input.idempotency_key)).size).toBe(1);
+    expect(inputs[2]?.note).toBe("Macet total");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
   it("is a proven refusal that stored nothing: the attempt is released, the step Catatan opens, and the send with the note keeps the challenge", async () => {
     vi.mocked(attendanceService.clockIn)
       .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED" }))
@@ -156,9 +196,9 @@ describe("NOTE_REQUIRED opens the step Catatan (BR48, AC11, AC68)", () => {
     const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
     expect(first?.note).toBeUndefined();
     expect(second).toMatchObject({ note: "Macet di jalan tol", challenge: first?.challenge });
-    // The note changes the payload, so the outcome layer gives the new command a new key. The first stored nothing.
+    // AC68: the first send stored nothing, so the send with the note keeps the key (the key identity leaves the note out).
     expect(second?.idempotency_key).toMatch(UUID);
-    expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
+    expect(second?.idempotency_key).toBe(first?.idempotency_key);
     expect(attendanceService.createChallenge).toHaveBeenCalledTimes(1);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
