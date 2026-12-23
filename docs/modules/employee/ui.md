@@ -361,7 +361,7 @@ Screen design decision: the floorplan stays (wizard, DS-F05). Step 1 keeps its t
 1 Unggah | 2 Periksa | 3 Ajukan @muted
 Kolom templat HRIS (27, berurutan) dan catatan Talenta @muted | Nilai yang sah @table
 Unggah berkas CSV: aturan, Kolom wajib, Maksimal 5 MB dan 1.000 baris @muted
-[Perusahaan] [Pola kerja] (hanya berkas Talenta) @muted
+[Perusahaan] [Mode Kerja] (hanya berkas Talenta) @muted
 Seret berkas CSV ke sini | Pilih Berkas @muted
 Unduh Templat CSV @muted | Unggah Berkas @primary
 ```
@@ -371,7 +371,7 @@ Unduh Templat CSV @muted | Unggah Berkas @primary
 | Column list alert | The 27 HRIS columns in order with the mark "wajib", and the note that a Talenta export (35 columns) is read by its header row. The limit line moves into the panel | `GET /api/app/employee/import/config` | `employee:import` | AC51 |
 | Sensitive note | "File memuat NIK dan alamat. File tidak disimpan; baris dihapus saat batch selesai atau kedaluwarsa." (unchanged) | – | `employee:import` | – (unchanged) |
 | `CsvUploadPanel` rules | `rules.requiredHeaders` = the required column keys of the config; `rules.maxBytes` = `max_file_bytes`; `rules.maxRows` = `max_rows` | `GET /api/app/employee/import/config` | `employee:import` | AC46 |
-| Talenta fields (`uploadExtra`) | "Perusahaan" and "Pola kerja" selects; in the `uploadExtra` slot; shown when the first line of the chosen file equals the Talenta headers (the existing `isTalentaHeaderLine`: BOM removed, cells split at comma, semicolon, or tab, quotes and edge spaces removed, compared without case), or after a 400 `IMPORT_PARAMETERS_REQUIRED` | lookups (unchanged) | none (lookups) | AC93, AC146 |
+| Talenta fields (`uploadExtra`) | "Perusahaan" and "Mode Kerja" selects (the existing label); in the `uploadExtra` slot; shown when the first line of the chosen file equals the Talenta headers (the existing `isTalentaHeaderLine`: BOM removed, cells split at comma, semicolon, or tab, quotes and edge spaces removed, compared without case), or after a 400 `IMPORT_PARAMETERS_REQUIRED` | lookups (unchanged) | none (lookups) | AC93, AC146 |
 | Drop zone and "Pilih Berkas" | The chosen file name. `onSelect(file)` is called after the client check; the page reads the first line for the Talenta hint. `onSelect(null)` follows a refused or replaced file and clears the hint | – (UX only) | `employee:import` | AC146 |
 | "Unggah Berkas" | Disabled while `blockReason` is set: "Membaca baris judul berkas…" while the first line is read, then the existing text `IMPORT_TALENTA_PARAMS_REASON` ("Pilih perusahaan dan mode kerja untuk file Talenta sebelum mengunggah."), shown under the button | BFF `POST /api/files/employee-import` → `POST /api/app/employee/import/batches` (multipart `file`, `company_code`, `work_arrangement`); on success the URL gets `batch=<id>` | `employee:import` | AC140, AC146, AC147 |
 | "Unduh Templat CSV" (`TemplateDownloadButton`) | – | BFF `GET /api/files/employee-import-template` → `GET /api/app/employee/import/template` | `employee:import` | AC142 |
