@@ -78,7 +78,8 @@ Notes:
   may get 422 for `attemptId` on every refresh and sign everyone out); (R2) within minutes deploy the old **API**, or take both down together and bring both back; (R3) check one login and one refresh on the old build.
   Surviving sessions: every live family whose refresh answer was not lost in the window; sessions already ended stay ended (the refresh rows are the authority and every end writes both sides in one transaction);
   the absolute end holds because the refresh token expiry is inside the token. Not enforced while rolled back: the list, the step-up, and the 7-day idle (the old 30-day refresh applies).
-  (R4, only for a security bug in the new build, the user decides) the fixed SQL step of data.md → Rollback revokes every family created or rotated since the release and stamps those accounts.
+  (R4, only for a security bug in the new build, the user decides) the fixed SQL step of data.md → Rollback revokes every family created or rotated since the release and stamps those accounts. **It runs between R1 and R2 and needs a drain:**
+  stop and confirm down every new API instance, run the SQL, run the two zero-count checks, and only then start the old API (R2). Without the drain the step gives no guarantee (review d4-F1). The runbook marks the drain as mandatory.
   (R5, much later, only after 30 or more days on the old build) a **new** migration drops the column and the table. Roll-forward after a rollback is safe: the migration is re-runnable and a reconcile statement follows the backfill.
 - N2 (existing sessions): the backfill gives every live family a row with `absolute_expires_at` = `started_at` + the current limit. A family older than the limit ends at its next refresh.
   Announce this to the employees of the first deployment: sessions older than 90 days sign in once.
@@ -131,6 +132,7 @@ Notes:
 | discovery | T1 | claude:sonnet-5-5 | `b7bc70d9` → `c5e2c147` | docs only | – | README `SP` sections |
 | design | – (flow, data, api) | claude:sonnet-5-5 | `c5e2c147` → `4f96e59e` | docs only | – | flow.md, data.md, api.md |
 | design | T1b (ui.md) | claude:sonnet-5-5 | `62d3bc1b` → `f1862d10` | docs only | – | ui.md |
+| review | DESIGN+PLAN round 4 | codex (reviewer); fix by claude:sonnet-5-5 | `e37d6038` → this commit | d4-F1 (high) | – | fixed (mandatory drain, two zero-count checks; data.md, N1 R4) |
 | review | DESIGN+PLAN round 3 | codex (reviewer); fix by claude:sonnet-5-5 | `09534d77` → this commit | rollback order (high) | – | fixed (data.md Rollback, N1 R1–R5, T15) |
 | review | DESIGN+PLAN round 2 | codex (reviewer); fix by claude:sonnet-5-5 | `76cdd8a7` → this commit | `/tmp/next/f5-sess.md`: d2-F1 | – | fixed (N1, data.md Migration) |
 | review | DESIGN+PLAN round 1 | codex (reviewer); fixes by claude:sonnet-5-5 | `11c67df6` → this commit | `/tmp/next/f-sess.md`: dq0-F1, dq1-F1–F4, dq2-F1–F3 | – | all 8 fixed |

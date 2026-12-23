@@ -183,11 +183,16 @@ A later roll-forward is safe: the migration is re-runnable (`CREATE TABLE IF NOT
 backfill: (a) `UPDATE auth_sessions SET ended_at = now(), end_reason = 'LOGOUT' WHERE ended_at IS NULL AND NOT EXISTS (a live refresh row of the family)` and (b) the insert of a row for every live
 family that has none. Stale `last_seen_at` values are fine.
 
-**Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction, after the old API runs:
+**Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction. **Mandatory precondition (review d4-F1): no API instance, new or old, serves traffic while the SQL runs.** Order: (1) the BFF is rolled back first as in the soft rollback; (2) **stop every new API instance and confirm that none is running** (the process list and the health check of each host answer "down"; a refresh that is still in flight commits or aborts before its process ends, so wait for the drain); (3) run the SQL below; (4) run the check below; (5) only then start the old API. A refresh cannot commit after the SQL, so no token escapes the revoke and the stamp. The drain is not optional; without it the step does not give the guarantee, and the runbook says so:
 `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= '<release time>'` and
 `UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= '<release time>')`.
 (`refresh_tokens.created_at` is UTC, `TIMESTAMP(3)`; `00001_hris_init.sql:115-126`.) It signs out every family that the new build created or rotated since the release (all active users, in practice) and
-leaves the families that the new build never touched. Run it with the API stopped, or accept that a refresh in flight can commit after it (the next refresh then meets the stamp and fails). The user decides to run it; it is not part of the soft rollback.
+leaves the families that the new build never touched.
+
+Check after the SQL, in the same session, before the old API starts: `SELECT count(*) FROM refresh_tokens WHERE revoked_at IS NULL AND created_at >= '<release time>'` must return **0**, and
+`SELECT count(*) FROM accounts a WHERE EXISTS (SELECT 1 FROM refresh_tokens r WHERE r.account_id = a.id AND r.created_at >= '<release time>') AND (a.sessions_revoked_at IS NULL OR a.sessions_revoked_at < '<release time>')` must return **0**.
+A non-zero count means an instance still ran: stop it, run the SQL again (it is idempotent), and check again. The access tokens that the new build issued die with the stamp (ADR 0010: `iat` at or before `sessions_revoked_at` answers 401), so a token cannot outlive the step.
+The user decides to run the security step; it is not part of the soft rollback. The soft rollback needs no drain, because it keeps the sessions.
 
 A session without an `auth_sessions` row (a token issued before the migration that the backfill skipped) is refused at refresh with 401 `SESSION_ENDED`
 after the deploy window. The backfill makes this case empty for live families.
