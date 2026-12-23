@@ -1,0 +1,59 @@
+# Plan: module docs — stale code paths
+
+Date: 2026-12-24 · Branch: `docs/module-docs-stale-paths` (flow §2.0) · Tier: Fast · Job: docs
+Modules: [act-as](../modules/act-as/README.md), [auth](../modules/auth/README.md), [activity-log](../modules/activity-log/README.md), [rbac](../modules/rbac/README.md), [organization](../modules/organization/README.md), [employee](../modules/employee/README.md), [settings](../modules/settings/README.md)
+
+## Brief
+
+- Goal: module docs name code paths that no longer exist. A scan of backticked `apps/`, `packages/`, and `scripts/` paths in `docs/modules/` finds 55 hits in 9 modules (one hit, `notification/README.md:89`, is a correct "Not found" line).
+- Expected result: every line that points to the current code names a real path. Dated records keep their text, with a note that says so.
+- Non-goals: no rewrite of module behavior, rules, or dated records. No full refresh of the act-as, auth, and activity-log docs: the next change to each module does that.
+
+## Design
+
+Cause: commit `40f88c54` (2026-12-21) imported act-as, auth, and activity-log docs written for the TypeScript stack (Prisma, BullMQ, SPA token). ADRs 0031 (Go API), 0032 (OpenAPI contract), 0033 (BFF session), and 0034 (River jobs) replaced it. Later Go refactors moved two more places (`aa917c2a` account administration, `6148d258` Data Master routes).
+
+1. Current pointers: update to verified paths.
+   - act-as: README `Owner modules` → `apps/api/internal/modules/me/actas.go`, `apps/api/internal/modules/user/grant.go`, `apps/api/internal/platform/rbac/actas.go`, `apps/api/internal/platform/httpx/middleware/guard.go`, `packages/contract/openapi/paths/me.yaml` and `user.yaml`, `apps/web/src/features/me/act-as/`. `api.md` and `data.md` header lines → the same routes (`me/routes.go:89-91`, `user/routes.go:42-44`), the OpenAPI spec, and goose migrations with `queries.sql`.
+   - auth: README `Owner modules` → `apps/api/internal/modules/auth/` (cleanup `cleanup.go`, `jobs.go`), `packages/contract/openapi/paths/auth.yaml`. `data.md` source line → goose migrations and `queries.sql`; `data.md:54` → `apps/api/internal/platform/config/config.go:77` and `:204`, and drop the comparison with a variable that HRIS does not have. `ui.md:4` → `apps/web/src/app/(application)/account/` (the `/me` page moved; verify the file).
+   - activity-log: README `Owner modules`, `api.md` route and contract lines, `data.md` schema line → `apps/api/internal/modules/activitylog/`, `apps/api/internal/platform/activity/`, `packages/contract/openapi/paths/activity-log.yaml`, `apps/web/src/features/activity-log/`, goose migrations.
+   - organization BR13 (`README.md:131`): `user/assign.go` → `apps/api/internal/modules/rbac/service_account.go:179` (`assertRoleAssignable`) and `apps/api/internal/platform/accountadmin/accountadmin.go:75` (`RevokeSessions`).
+   - rbac `README.md:10`: mark `#111` and `#114` as issues of the earlier repository.
+2. Dated records stay as written, with one note each:
+   - act-as, auth, activity-log READMEs: extend the import note. Dated sections keep the paths and issue numbers of their date; issue numbers before 2026-12-21 belong to the earlier repository.
+   - act-as `ui.md` → "Session behavior in the web app", and the `flow.md` of act-as, auth, and activity-log: a note under the heading. It names the superseded parts (SPA token, Prisma, BullMQ), the ADRs, and the current code (`apps/web/src/lib/session.server.ts` `ActAsState`).
+   - Go-era Codebase findings that moved (`employee/README.md:54`, `organization/README.md:63`, `settings/README.md:51` and `:536`): append "(moved to `<path>`, `<commit>`)" after the old path.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `docs/modules/act-as/` (README, `api.md`, `data.md`), `docs/modules/auth/` (README, `data.md`, `ui.md`), `docs/modules/activity-log/` (README, `api.md`, `data.md`), `docs/modules/organization/README.md`, `docs/modules/rbac/README.md` | `module-documentation` | Each changed path exists (`ls`); each cited route or symbol matches `rg` in the code; the stale-path scan shows no hit in a changed pointer line | – |
+| T2 | docs | ARC | docs | the three READMEs of T1 (notes), `docs/modules/act-as/ui.md`, `docs/modules/act-as/flow.md`, `docs/modules/auth/flow.md`, `docs/modules/activity-log/flow.md`, `docs/modules/employee/README.md`, `docs/modules/organization/README.md`, `docs/modules/settings/README.md` | `module-documentation` | Each remaining scan hit sits in a dated section with a note, or carries a "moved to" pointer; the ledger lists every remaining hit with its reason | T1 |
+| T3 | docs | ARC | hand-off | – | none (hand-off) | Ledger row `self-review ARC`; review per `Code reviewer`; `branch-finish` with `stop before push`; end stop to the user | T1, T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (optional: the branch edits only `docs/modules/`, flow §2.0)
+- Review cap: 2
+- Finish: stop before push
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+QA report: n/a — documentation change, no endpoint, screen, or form
+
+Lessons: PENDING
