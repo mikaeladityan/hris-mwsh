@@ -136,8 +136,9 @@ func TestUpBackfillsAndReconcilesAndRunsTwice(t *testing.T) {
 	run(t, pool, `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE family_id = 'famA'`)
 	token(t, pool, "f1", "acc2", "famF", "1 day", "20 days", "", "ua-F", "10.0.0.7")
 	run(t, pool, up)
-	if n := count(t, pool, `SELECT count(*) FROM auth_sessions WHERE family_id = 'famA' AND ended_at IS NOT NULL AND end_reason = 'LOGOUT'`); n != 1 {
-		t.Fatal("famA: want the session ended with LOGOUT by the reconcile statement")
+	// R1 s23-F1: a revoked row does not say why the family ended, so the reason is UNKNOWN, never a guessed LOGOUT.
+	if n := count(t, pool, `SELECT count(*) FROM auth_sessions WHERE family_id = 'famA' AND ended_at IS NOT NULL AND end_reason = 'UNKNOWN'`); n != 1 {
+		t.Fatal("famA: want the session ended with UNKNOWN by the reconcile statement")
 	}
 	if n := count(t, pool, `SELECT count(*) FROM auth_sessions WHERE family_id = 'famF' AND account_id = 'acc2' AND ended_at IS NULL`); n != 1 {
 		t.Fatal("famF: want a new live session from the backfill that follows a roll-forward")
@@ -147,6 +148,15 @@ func TestUpBackfillsAndReconcilesAndRunsTwice(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM auth_sessions`); n != 4 {
 		t.Fatalf("sessions after the reconcile run = %d, want 4", n)
+	}
+
+	// R1 s23-F1: a family whose rows all expired and none was revoked ended by the idle limit: the reason is known.
+	token(t, pool, "g1", "acc2", "famG", "5 days", "20 days", "", "ua-G", "10.0.0.8")
+	run(t, pool, up)
+	run(t, pool, `UPDATE refresh_tokens SET expires_at = (now() AT TIME ZONE 'UTC') - interval '1 day' WHERE family_id = 'famG'`)
+	run(t, pool, up)
+	if n := count(t, pool, `SELECT count(*) FROM auth_sessions WHERE family_id = 'famG' AND ended_at IS NOT NULL AND end_reason = 'IDLE'`); n != 1 {
+		t.Fatal("famG: want the session ended with IDLE (every row expired, none revoked)")
 	}
 }
 
@@ -160,7 +170,7 @@ func TestConstraints(t *testing.T) {
 
 	run(t, pool, insert, "ok1", "1 day", nil, nil)
 	run(t, pool, insert, "ok2", "1 day", time.Now(), "REMOTE")
-	for _, reason := range []string{"LOGOUT", "IDLE", "ABSOLUTE", "REUSE", "PASSWORD_CHANGED", "ACCOUNT_INACTIVE", "ADMIN_RESET", "REMOTE"} {
+	for _, reason := range []string{"LOGOUT", "IDLE", "ABSOLUTE", "REUSE", "PASSWORD_CHANGED", "ACCOUNT_INACTIVE", "ADMIN_RESET", "REMOTE", "UNKNOWN"} {
 		run(t, pool, insert, "r-"+reason, "1 day", time.Now(), reason)
 	}
 	if msg := fails(t, pool, insert, "bad1", "1 day", time.Now(), "ROLE_CHANGED"); !strings.Contains(msg, "auth_sessions_end_reason_check") {

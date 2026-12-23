@@ -114,7 +114,7 @@ erDiagram
 
 | Table | Purpose | Constraints | Indexes |
 |---|---|---|---|
-| `auth_sessions` | One row per password sign-in: the device session. Holds the absolute end, the step-up time, and the end reason | `family_id` unique; `account_id` FK `ON DELETE CASCADE`; `end_reason` CHECK in (`LOGOUT`, `IDLE`, `ABSOLUTE`, `REUSE`, `PASSWORD_CHANGED`, `ACCOUNT_INACTIVE`, `ADMIN_RESET`, `REMOTE`); `ended_at` and `end_reason` are both null or both set; `absolute_expires_at` > `started_at`; `device_label` at most 80 characters; `user_agent` at most 500; `ip` and `last_ip` at most 45 | `(account_id, started_at DESC)` for the list; `(ended_at)` for the cleanup; `family_id` is unique |
+| `auth_sessions` | One row per password sign-in: the device session. Holds the absolute end, the step-up time, and the end reason | `family_id` unique; `account_id` FK `ON DELETE CASCADE`; `end_reason` CHECK in (`LOGOUT`, `IDLE`, `ABSOLUTE`, `REUSE`, `PASSWORD_CHANGED`, `ACCOUNT_INACTIVE`, `ADMIN_RESET`, `REMOTE`, `UNKNOWN`: only the migration reconcile writes `UNKNOWN`); `ended_at` and `end_reason` are both null or both set; `absolute_expires_at` > `started_at`; `device_label` at most 80 characters; `user_agent` at most 500; `ip` and `last_ip` at most 45 | `(account_id, started_at DESC)` for the list; `(ended_at)` for the cleanup; `family_id` is unique |
 
 `refresh_tokens.family_id` stays a plain column without a foreign key (as today, retention BR1). The join is by value.
 
@@ -181,7 +181,7 @@ So the BFF goes back first. If the incident allows it, take both down for the sw
 
 **Cleanup is a separate step, later.** Drop `rotation_attempt_hash` and `auth_sessions` only after at least 30 days on the old build (the cleanup horizon of SP-BR21), and only by a new migration, never inside a rollback.
 A later roll-forward is safe: the migration is re-runnable (`CREATE TABLE IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, backfill `INSERT ... ON CONFLICT (family_id) DO NOTHING`), and a reconcile statement runs after the
-backfill: (a) `UPDATE auth_sessions SET ended_at = now(), end_reason = 'LOGOUT' WHERE ended_at IS NULL AND NOT EXISTS (a live refresh row of the family)` and (b) the insert of a row for every live
+backfill: (a) `UPDATE auth_sessions SET ended_at = now(), end_reason = ... WHERE ended_at IS NULL AND NOT EXISTS (a live refresh row of the family)`, with `IDLE` when no row of the family is revoked and `UNKNOWN` when a revoked row exists (the rows do not say why the family ended; never a guessed `LOGOUT`), and (b) the insert of a row for every live
 family that has none. Stale `last_seen_at` values are fine.
 
 **Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction. **Mandatory precondition (review d4-F1): no API instance, new or old, serves traffic while the SQL runs.** Order: (1) the BFF is rolled back first as in the soft rollback; (2) **stop every new API instance and confirm that none is running** (the process list and the health check of each host answer "down"; a refresh that is still in flight commits or aborts before its process ends, so wait for the drain); (3) run the SQL below; (4) run the check below; (5) only then start the old API. A refresh cannot commit after the SQL, so no token escapes the revoke and the stamp. The drain is not optional; without it the step does not give the guarantee, and the runbook says so:

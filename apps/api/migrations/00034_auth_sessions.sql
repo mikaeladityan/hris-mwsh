@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS "auth_sessions" (
     CONSTRAINT "auth_sessions_account_id_fkey" FOREIGN KEY ("account_id") REFERENCES "accounts"("id") ON DELETE CASCADE ON UPDATE CASCADE,
     -- ROLE_CHANGED is not a reason: a role change keeps the session (user answer Q3, SP-BR11).
     CONSTRAINT "auth_sessions_end_reason_check" CHECK ("end_reason" IS NULL OR "end_reason" IN
-        ('LOGOUT', 'IDLE', 'ABSOLUTE', 'REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_INACTIVE', 'ADMIN_RESET', 'REMOTE')),
+        ('LOGOUT', 'IDLE', 'ABSOLUTE', 'REUSE', 'PASSWORD_CHANGED', 'ACCOUNT_INACTIVE', 'ADMIN_RESET', 'REMOTE', 'UNKNOWN')),
     CONSTRAINT "auth_sessions_ended_pair_check" CHECK (("ended_at" IS NULL) = ("end_reason" IS NULL)),
     CONSTRAINT "auth_sessions_absolute_after_start_check" CHECK ("absolute_expires_at" > "started_at"),
     CONSTRAINT "auth_sessions_device_label_len_check" CHECK (char_length("device_label") <= 80),
@@ -87,10 +87,15 @@ JOIN LATERAL (
 ON CONFLICT ("family_id") DO NOTHING;
 
 -- Reconcile (a): a session that the table shows live, but whose family has no live refresh row, ended while the new build
--- was not running (a rollback window). Mark it ended. The refresh rows are the authority (ADR 0010). Reason LOGOUT: the real
--- reason is not known. The insert of a row for a live family without one (b) is the backfill above; it runs first.
+-- was not running (a rollback window). Mark it ended. The refresh rows are the authority (ADR 0010). The reason comes from
+-- the rows where they say it: a family with no revoked row ended by the idle limit (IDLE). A revoked row does not say
+-- why the family ended (logout, reuse, or a reset), so the reason is UNKNOWN, never a guessed LOGOUT.
+-- The insert of a row for a live family without one (b) is the backfill above; it runs first.
 UPDATE "auth_sessions" s
-SET "ended_at" = now(), "end_reason" = 'LOGOUT'
+SET "ended_at" = now(),
+    "end_reason" = CASE
+        WHEN EXISTS (SELECT 1 FROM "refresh_tokens" r WHERE r."family_id" = s."family_id" AND r."revoked_at" IS NOT NULL)
+        THEN 'UNKNOWN' ELSE 'IDLE' END
 WHERE s."ended_at" IS NULL
   AND NOT EXISTS (
     SELECT 1 FROM "refresh_tokens" r
