@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ApiClientError } from "@/lib/api-error";
 import type { ImportEnqueuedDTO, RequestRbacImportExecuteDTO, ResponseRbacImportPreviewDTO } from "@/lib/contract-types";
+import { notificationAtom } from "@/shared/store";
 import { invalidateKeys, RBAC_KEYS } from "../rbac-keys";
 import type { RbacImportTarget } from "./import.rules";
 import { RBAC_IMPORT_KEY, rbacImportQueries } from "./import.queries";
@@ -15,6 +16,7 @@ const IMPORT_DEPENDENTS = [RBAC_KEYS.division, RBAC_KEYS.position] as const;
 // ── ACTION ────────────────────────────────────────────────────────────────────
 /** The review of a file and the start of the run. Errors stay on the mutation: the wizard shows them inline. */
 export function useActionRbacImport(target: RbacImportTarget) {
+  const setNotif = useSetAtom(notificationAtom);
   const preview = useMutation<ResponseRbacImportPreviewDTO, ApiClientError, File>({
     mutationKey: [RBAC_IMPORT_KEY, "preview", target],
     mutationFn: (file) => importService.previewImport(target, file),
@@ -22,6 +24,8 @@ export function useActionRbacImport(target: RbacImportTarget) {
   const execute = useMutation<ImportEnqueuedDTO, ApiClientError, RequestRbacImportExecuteDTO>({
     mutationKey: [RBAC_IMPORT_KEY, "execute", target],
     mutationFn: (body) => importService.executeImport(target, body),
+    // The one toast of the wizard (DS-M); an error stays inline.
+    onSuccess: () => setNotif({ title: "Struktur Organisasi", message: "Impor dimulai" }),
   });
   return { preview, execute };
 }

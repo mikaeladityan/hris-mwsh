@@ -6,6 +6,7 @@ import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
+import { notificationAtom } from "@/shared/store";
 
 vi.mock("@/features/rbac/import/import.service", () => ({
   previewImport: vi.fn(),
@@ -21,14 +22,16 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_ID = "22222222-2222-4222-8222-222222222222";
 
 let qc: QueryClient;
+let store: ReturnType<typeof createStore>;
 let invalidate: ReturnType<typeof vi.spyOn>;
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <JotaiProvider store={createStore()}>
+  <JotaiProvider store={store}>
     <QueryClientProvider client={qc}>{children}</QueryClientProvider>
   </JotaiProvider>
 );
 
 beforeEach(() => {
+  store = createStore();
   qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   invalidate = vi.spyOn(qc, "invalidateQueries");
 });
@@ -58,6 +61,23 @@ describe("useActionRbacImport", () => {
     await act(async () => {
       await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toMatchObject({ status: 409 });
     });
+  });
+});
+
+describe("useActionRbacImport: toast (DS-M)", () => {
+  it("sets 'Impor dimulai' when the run is queued and no toast on an error", async () => {
+    vi.mocked(service.executeImport).mockResolvedValueOnce({ import_id: ID, state: "queued" } as never);
+    vi.mocked(service.executeImport).mockRejectedValueOnce(new ApiClientError(409, "sudah"));
+    const { result } = renderHook(() => useActionRbacImport("divisions"), { wrapper });
+    await act(async () => {
+      await result.current.execute.mutateAsync({ import_id: ID });
+    });
+    expect(store.get(notificationAtom)).toEqual({ title: "Struktur Organisasi", message: "Impor dimulai" });
+    store.set(notificationAtom, { title: "", message: "" });
+    await act(async () => {
+      await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toBeTruthy();
+    });
+    expect(store.get(notificationAtom).message).toBe("");
   });
 });
 
