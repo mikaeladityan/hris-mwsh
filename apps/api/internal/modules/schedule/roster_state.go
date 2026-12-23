@@ -156,7 +156,7 @@ func (s *Service) SubmitRoster(ctx context.Context, id string, in contract.Reque
 					return fmt.Errorf("insert warn reason: %w", err)
 				}
 			}
-			n, err := q.SubmitRoster(ctx, store.SubmitRosterParams{ID: id, AccountID: user.ID, RowVersion: int32(in.RowVersion)})
+			n, err := q.SubmitRoster(ctx, store.SubmitRosterParams{ID: id, AccountID: user.ID, RowVersion: int32(in.RowVersion)}) //nolint:gosec // the spec bounds the row version
 			return expectOne(n, err, "submit roster")
 		}})
 }
@@ -204,13 +204,37 @@ func (s *Service) LockRoster(ctx context.Context, id string) (contract.ResponseS
 			if err := expectOne(n, err, "lock roster"); err != nil {
 				return err
 			}
-			return s.notifyLocked(ctx, tx, q, id, previous)
+			if previous != "" {
+				// T80, BR34: a revision changes the planned work of its cells. Lock the employees of the changed
+				// cells and ask the attendance port once; a refusal rolls the whole lock back.
+				if err := s.checkRevisionChange(ctx, tx, q, previous, id); err != nil {
+					return err
+				}
+			}
+			return s.notifyLocked(ctx, tx, q, id, previous, "")
 		}})
 }
 
+// checkRevisionChange compares the entries of the previous current revision with the entries of the revision that locks
+// and runs the employee locks and the attendance port for the changed cells (AC70, T80).
+func (s *Service) checkRevisionChange(ctx context.Context, tx pgx.Tx, q *store.Queries, previousID, rosterID string) error {
+	before, err := q.ListRosterEntries(ctx, previousID)
+	if err != nil {
+		return fmt.Errorf("list previous entries: %w", err)
+	}
+	after, err := q.ListRosterEntries(ctx, rosterID)
+	if err != nil {
+		return fmt.Errorf("list revision entries: %w", err)
+	}
+	return s.checkRowsChange(ctx, tx, before, after)
+}
+
 // notifyLocked writes one notification for each employee whose planned work changed with this lock (BR23). The notice
-// table makes a re-run send none.
-func (s *Service) notifyLocked(ctx context.Context, tx pgx.Tx, q *store.Queries, rosterID, previousID string) error {
+// table makes a re-run send none. A body overrides the default text (the correction names its date).
+func (s *Service) notifyLocked(ctx context.Context, tx pgx.Tx, q *store.Queries, rosterID, previousID, body string) error {
+	if body == "" {
+		body = "Jadwal kerja Anda pada roster yang baru dikunci berubah atau baru ditetapkan. Buka jadwal untuk melihat."
+	}
 	employees, err := q.InsertRosterNotices(ctx, store.InsertRosterNoticesParams{RosterID: rosterID, PreviousID: previousID})
 	if err != nil {
 		return fmt.Errorf("insert notices: %w", err)
@@ -226,5 +250,5 @@ func (s *Service) notifyLocked(ctx context.Context, tx pgx.Tx, q *store.Queries,
 	for _, r := range rows {
 		accounts = append(accounts, r.String)
 	}
-	return notify.Insert(ctx, tx, accounts, noticeTitle, "Jadwal kerja Anda pada roster yang baru dikunci berubah atau baru ditetapkan. Buka jadwal untuk melihat.", noticeLink)
+	return notify.Insert(ctx, tx, accounts, noticeTitle, body, noticeLink)
 }

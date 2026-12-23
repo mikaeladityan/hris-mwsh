@@ -110,7 +110,7 @@ func dateOf(t time.Time) time.Time {
 
 // isoWeekday returns 1 for Monday to 7 for Sunday (BR1).
 func isoWeekday(day time.Time) int16 {
-	w := int16(day.Weekday())
+	w := int16(day.Weekday()) //nolint:gosec // Weekday is 0 to 6
 	if w == 0 {
 		return 7
 	}

@@ -202,7 +202,7 @@ func (s *Service) CreatePattern(ctx context.Context, in contract.RequestSchedule
 		versionID, err := q.InsertVersion(ctx, store.InsertVersionParams{
 			PatternID: patternID, PatternType: store.SchedulePatternType(in.PatternType),
 			ValidFrom: pgDate(dayOf(in.ValidFrom.Time)), SubstituteStart: sub.start, SubstituteEnd: sub.end,
-			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
+			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor), //nolint:gosec // cycle weeks is 1 to 4 (spec and validation)
 		})
 		if err != nil {
 			return fmt.Errorf("insert first version: %w", err)

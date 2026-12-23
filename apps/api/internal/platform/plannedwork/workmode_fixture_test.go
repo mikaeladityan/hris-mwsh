@@ -66,10 +66,3 @@ func (f *fixture) employeeWith(arrangementCode string) string {
 	f.workArrangement = f.str(`SELECT id FROM reference_list_items WHERE kind = 'work_arrangement' AND code = $1`, arrangementCode)
 	return f.standardEmployee()
 }
-
-// areaItem inserts an Area WFA item (BR49).
-func (f *fixture) areaItem(code string) string {
-	f.t.Helper()
-	f.exec(`INSERT INTO reference_list_kinds (kind) VALUES ('wfa_area') ON CONFLICT DO NOTHING`)
-	return f.item("wfa_area", code)
-}

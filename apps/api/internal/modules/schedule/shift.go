@@ -311,9 +311,9 @@ func dayArgs(versionID string, patternType contract.SchedulePatternType, cycleWe
 		week = *d.WeekNo
 	}
 	args := store.InsertDayParams{
-		VersionID: versionID, PatternType: store.SchedulePatternType(patternType), Weekday: int16(d.Weekday), IsDayOff: d.IsDayOff,
-		BreakMinutes: int32(d.BreakMinutes), BreakPaid: d.BreakPaid,
-		WeekNo: int16(week), CycleWeeks: int16(cycleWeeks), PeriodNo: int16(periodNoOf(d)),
+		VersionID: versionID, PatternType: store.SchedulePatternType(patternType), Weekday: int16(d.Weekday), IsDayOff: d.IsDayOff, //nolint:gosec // the weekday is 1 to 7 (spec)
+		BreakMinutes: int32(d.BreakMinutes), BreakPaid: d.BreakPaid, //nolint:gosec // the spec bounds the break minutes
+		WeekNo: int16(week), CycleWeeks: int16(cycleWeeks), PeriodNo: int16(periodNoOf(d)), //nolint:gosec // week 1 to 4, period 1 to 3 (spec)
 	}
 	var err error
 	for _, f := range []struct {
@@ -329,7 +329,7 @@ func dayArgs(versionID string, patternType contract.SchedulePatternType, cycleWe
 		}
 	}
 	if d.MinWorkMinutes != nil {
-		args.MinWorkMinutes.Int32, args.MinWorkMinutes.Valid = int32(*d.MinWorkMinutes), true
+		args.MinWorkMinutes.Int32, args.MinWorkMinutes.Valid = int32(*d.MinWorkMinutes), true //nolint:gosec // the spec bounds the minutes
 	}
 	return args, nil
 }
@@ -345,7 +345,7 @@ func insertShift(ctx context.Context, q *store.Queries, versionID string, s cont
 	}
 	if err := q.InsertShift(ctx, store.InsertShiftParams{
 		VersionID: versionID, Code: s.Code, Name: s.Name, StartTime: start, EndTime: end, EndsNextDay: s.EndsNextDay,
-		BreakMinutes: int32(s.BreakMinutes), BreakPaid: s.BreakPaid,
+		BreakMinutes: int32(s.BreakMinutes), BreakPaid: s.BreakPaid, //nolint:gosec // the spec bounds the break minutes
 	}); err != nil {
 		return fmt.Errorf("insert shift %s: %w", s.Code, err)
 	}

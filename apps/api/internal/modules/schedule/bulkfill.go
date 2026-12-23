@@ -335,7 +335,8 @@ func responseOf(plan *fillPlan, dry bool, rosterIDs []string) contract.ResponseS
 	if rosterIDs != nil {
 		out.RosterIds = rosterIDs
 	}
-	cells := slices.Clone(plan.skipped)
+	// The wire type is an array: a clone of a nil slice would answer null.
+	cells := append([]contract.ScheduleBulkSkippedCell{}, plan.skipped...)
 	out.SkippedCells = &cells
 	for _, p := range plan.periods {
 		if !p.writable {
@@ -350,7 +351,7 @@ func responseOf(plan *fillPlan, dry bool, rosterIDs []string) contract.ResponseS
 		}
 	}
 	if dry {
-		pairs := slices.Clone(plan.pairs)
+		pairs := append([]contract.ScheduleScopePeriodVersion{}, plan.pairs...)
 		out.ScopeVersions = &pairs
 	}
 	return out

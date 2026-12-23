@@ -293,3 +293,12 @@ DELETE FROM push_subscriptions WHERE id = sqlc.arg(id);
 -- AC65: delete a row whose key is not the configured one. The key id is part of the predicate, so a row that
 -- the browser registered again with the new key between the read and this delete stays.
 DELETE FROM push_subscriptions WHERE id = sqlc.arg(id) AND vapid_key_id = sqlc.arg(vapid_key_id);
+
+-- name: GetOwnEmployeeID :one
+-- BR22, AB10: the employee of the token account. No row means the account has no employee. The route has no
+-- employee id parameter, so this is the only way to name an employee.
+SELECT id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
+
+-- name: ListRosterStatuses :many
+-- BR22: the state of the rosters that gave the entries of the days (APPROVED or LOCKED).
+SELECT id, status::text AS status FROM schedule_rosters WHERE id = ANY(sqlc.arg(ids)::text[]);

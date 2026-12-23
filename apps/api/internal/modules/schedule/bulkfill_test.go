@@ -43,10 +43,6 @@ func valueFill(in contract.RequestScheduleBulkFill, employees []string, weekdays
 	return in
 }
 
-func shiftValue(code string) contract.ScheduleCellValue {
-	return contract.ScheduleCellValue{Kind: contract.ScheduleCellKindSHIFT, ShiftCode: &code}
-}
-
 func cycleFill(in contract.RequestScheduleBulkFill, cycle string) contract.RequestScheduleBulkFill {
 	in.CycleId = &cycle
 	return in
@@ -576,13 +572,12 @@ func TestAC117_TwoGenerationsIntoTheSameDraftRunOneAfterTheOther(t *testing.T) {
 	close(errs)
 	var ok, stale int
 	for err := range errs {
-		switch {
-		case err == nil:
+		if err == nil {
 			ok++
-		default:
-			wantErr(t, err, 409, "STALE_SCOPE")
-			stale++
+			continue
 		}
+		wantErr(t, err, 409, "STALE_SCOPE")
+		stale++
 	}
 	if ok != 1 || stale != 1 || e.entryCount() != 24 {
 		t.Fatalf("ok %d, stale %d, entries %d; want 1, 1, 24", ok, stale, e.entryCount())

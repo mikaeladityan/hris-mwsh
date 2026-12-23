@@ -106,6 +106,19 @@ func isoWeekday(t time.Time) int {
 // that version when the live version changes inside the period. A chain that exists answers 409 ROSTER_EXISTS.
 // With copy_previous it copies the previous period under the company lock and the chain lock. It answers the id.
 func (s *Service) CreateRoster(ctx context.Context, in contract.RequestScheduleRosterCreate) (string, error) {
+	var report CopyReport
+	return s.createRoster(ctx, in, &report)
+}
+
+// CreateRosterReport is CreateRoster with the report of the copy (AC57): the answer of POST /rosters lists the skipped
+// cells. A replay of a stored request answers an empty report, because it copies nothing.
+func (s *Service) CreateRosterReport(ctx context.Context, in contract.RequestScheduleRosterCreate) (string, CopyReport, error) {
+	var report CopyReport
+	id, err := s.createRoster(ctx, in, &report)
+	return id, report, err
+}
+
+func (s *Service) createRoster(ctx context.Context, in contract.RequestScheduleRosterCreate, report *CopyReport) (string, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
 		return "", err
@@ -184,9 +197,16 @@ func (s *Service) CreateRoster(ctx context.Context, in contract.RequestScheduleR
 			return fmt.Errorf("insert roster: %w", err)
 		}
 		if copyPrevious {
-			if _, err := copyPreviousInto(ctx, q, id, loc.ID, start, end, versionID, nil, nil); err != nil {
+			var source *time.Time
+			if in.SourcePeriodStart != nil {
+				day := dayOf(in.SourcePeriodStart.Time)
+				source = &day
+			}
+			copied, err := copyPreviousInto(ctx, q, id, loc.ID, start, end, versionID, source, nil)
+			if err != nil {
 				return err
 			}
+			*report = copied
 		}
 		if err := req.finish(ctx, q, resultTypeRoster, id); err != nil {
 			return fmt.Errorf("store request: %w", err)

@@ -2079,8 +2079,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Look up the earliest start date of a new version or assignment
-         * @description The day after the latest local date among the active locations of the company (BR57, BR2). A lookup: it chains Authenticate and RequireActive and needs no key; the company stays inside the company access list.
+         * Look up the earliest start date and the own primary location
+         * @description `earliest_valid_from` is the day after the latest local date among the active locations of the company (BR57, BR2). It also answers the own primary placement location of the actor (`own_location_id`, `own_location_name`), which the menu "Jadwal Mingguan" uses to open the next week of the own location (BR55). Both fields are null for an account with no employee or no primary placement. `company_id` is optional: when it is absent the company is the company of the own primary placement, and when there is none either, `earliest_valid_from` is null. A lookup: it chains Authenticate and RequireActive and needs no key; the company stays inside the company access list, and the own location is the actor's own data only.
          */
         get: operations["scheduleLookupStartDate"];
         put?: never;
@@ -4002,9 +4002,11 @@ export interface components {
         RequestScheduleAssignmentCancel: {
             reason: components["schemas"]["ScheduleReason"];
         };
-        /** @description The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2). */
+        /** @description The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2), or null when no company applies. It also holds the own primary placement location of the actor (BR55), null for an account with no employee or no primary placement. */
         ResponseScheduleStartDate: {
-            earliest_valid_from: components["schemas"]["ScheduleDate"];
+            earliest_valid_from: components["schemas"]["ScheduleDate"] | null;
+            own_location_id: components["schemas"]["Guid"] | null;
+            own_location_name: string | null;
         };
         ScheduleBreakMinutes: number;
         /** @description The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key. */
@@ -8990,6 +8992,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -9306,8 +9309,8 @@ export interface operations {
     };
     scheduleLookupStartDate: {
         parameters: {
-            query: {
-                company_id: components["schemas"]["Guid"];
+            query?: {
+                company_id?: components["schemas"]["Guid"];
             };
             header?: never;
             path?: never;
@@ -9603,6 +9606,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -9988,6 +9992,7 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
