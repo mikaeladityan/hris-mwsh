@@ -107,11 +107,11 @@ func TestImportServiceAnswers404ForAnUnknownList(t *testing.T) {
 	f := newImportFixture(t)
 
 	_, _, err := f.svc.ImportUploadRules(f.ctx, "divisions")
-	appErr(t, err, http.StatusNotFound, "")
+	_ = appErr(t, err, http.StatusNotFound, "")
 	_, err = f.svc.ImportStatus(f.ctx, "divisions", missingID)
-	appErr(t, err, http.StatusNotFound, "")
+	_ = appErr(t, err, http.StatusNotFound, "")
 	_, err = f.svc.ExecuteImport(f.ctx, "divisions", missingID, "skip")
-	appErr(t, err, http.StatusNotFound, "")
+	_ = appErr(t, err, http.StatusNotFound, "")
 }
 
 // AC63 over the wire: the template has the BOM, CRLF, and no activity line.

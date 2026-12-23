@@ -181,12 +181,12 @@ func TestImportTemplateHasTheDocumentedHeaderPerList(t *testing.T) { // AC63
 func TestImportTemplateOfAnUnknownListAnswers404AndCompaniesNeedTheAllKey(t *testing.T) {
 	f := newImportFixture(t)
 	_, err := f.svc.ImportTemplate(f.ctx, "divisions")
-	appErr(t, err, http.StatusNotFound, "")
+	_ = appErr(t, err, http.StatusNotFound, "")
 
 	manager := f.staff(rbac.MasterDataManage)
 	ctx := f.asActor(manager, rbac.MasterDataManage)
 	_, err = f.svc.ImportTemplate(ctx, "companies")
-	appErr(t, err, http.StatusForbidden, "")
+	_ = appErr(t, err, http.StatusForbidden, "")
 	if _, err := f.svc.ImportTemplate(ctx, "locations"); err != nil {
 		t.Fatalf("locations template with the manage key: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestImportPreviewRefusesAFileOverTheRowCap(t *testing.T) { // AC64
 
 	_, err := f.preview("employee-types", rows(4))
 
-	appErr(t, err, http.StatusRequestEntityTooLarge, "IMPORT_ROW_LIMIT")
+	_ = appErr(t, err, http.StatusRequestEntityTooLarge, "IMPORT_ROW_LIMIT")
 	if n := countRuns(t, f); n != 0 {
 		t.Fatalf("runs = %d, want 0 after a 413", n)
 	}
@@ -227,7 +227,7 @@ func TestImportPreviewRefusesAnUnknownOrMissingHeader(t *testing.T) { // AC76
 	}
 
 	_, err = f.preview("companies", "code\r\nT01\r\n")
-	appErr(t, err, http.StatusBadRequest, "IMPORT_HEADER_INVALID")
+	_ = appErr(t, err, http.StatusBadRequest, "IMPORT_HEADER_INVALID")
 	if n := countRuns(t, f); n != 0 {
 		t.Fatalf("runs = %d, want 0", n)
 	}
@@ -440,13 +440,13 @@ func TestImportPreviewOfCompaniesNeedsTheAllCompaniesKey(t *testing.T) {
 
 	_, err := f.previewAs(f.asActor(manager, rbac.MasterDataManage), "companies", "code,legal_name\r\nT01,Test\r\n")
 
-	appErr(t, err, http.StatusForbidden, "")
+	_ = appErr(t, err, http.StatusForbidden, "")
 	if n := countRuns(t, f); n != 0 {
 		t.Fatalf("runs = %d, want 0", n)
 	}
 	_, err = f.previewAs(f.ctx, "unknown-list", "code\r\nA\r\n")
-	appErr(t, err, http.StatusNotFound, "")
+	_ = appErr(t, err, http.StatusNotFound, "")
 	// The service refuses a table for the same actor too, when the handler skipped the rules.
 	_, err = f.svc.PreviewImport(f.asActor(manager, rbac.MasterDataManage), "companies", &csvimport.Table{})
-	appErr(t, err, http.StatusForbidden, "")
+	_ = appErr(t, err, http.StatusForbidden, "")
 }

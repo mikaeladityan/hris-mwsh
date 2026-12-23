@@ -386,7 +386,7 @@ func TestImportLastAttemptFailsAfterChunkOneAndANewUploadFinishesTheLoad(t *test
 		t.Fatalf("items = %d, want the 500 rows of chunk 1", n)
 	}
 	_, err := f.svc.ExecuteImport(f.ctx, "status-change-reasons", pv.ImportId, "skip")
-	appErr(t, err, http.StatusConflict, "")
+	_ = appErr(t, err, http.StatusConflict, "")
 
 	remove()
 	_, again := f.finish("status-change-reasons", "skip", twoChunkFile())
@@ -422,7 +422,7 @@ func TestImportExecuteInsertsOneJobAndASecondExecuteAnswers409(t *testing.T) {
 		t.Fatalf("execute = %+v, %v; want queued", got, err)
 	}
 	_, err = f.svc.ExecuteImport(f.ctx, "companies", pv.ImportId, "skip")
-	appErr(t, err, http.StatusConflict, "")
+	_ = appErr(t, err, http.StatusConflict, "")
 	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'settings_master_data_import'`); n != 1 {
 		t.Fatalf("jobs = %d, want 1", n)
 	}

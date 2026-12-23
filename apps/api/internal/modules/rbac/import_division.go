@@ -22,7 +22,6 @@ type divKey struct{ parent, name string }
 type divRow struct {
 	number       int
 	name, path   string
-	segs         []string
 	key          string
 	formula      bool
 	state        int // 0 not resolved, 1 resolving, 2 done
