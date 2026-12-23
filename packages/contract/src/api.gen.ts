@@ -3853,6 +3853,11 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        PrivacyNoticeDate: string;
         /** @description The SHA-256 of the title and the body, 64 lower-case hexadecimal characters. */
         PrivacyNoticeContentHash: string;
         PrivacyNoticeCurrentVersion: {
@@ -3869,6 +3874,8 @@ export interface components {
             applicable: boolean;
             required: boolean;
             compliant: boolean;
+            /** @description The first business date with `compliant` false: the published date of the required version plus the grace days (BR11). It is set only while the grace makes the employee compliant (required, no acknowledgement of the required version, an older acknowledgement, and the business date inside the grace). It is null in every other case, so a grace of 0 days never has a date. */
+            grace_ends_on: components["schemas"]["PrivacyNoticeDate"] | null;
             required_version_id: components["schemas"]["Guid"] | null;
             version: components["schemas"]["PrivacyNoticeCurrentVersion"] | null;
             /** Format: date-time */

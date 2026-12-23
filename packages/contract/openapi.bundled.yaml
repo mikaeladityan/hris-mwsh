@@ -12023,6 +12023,10 @@ components:
         created_at:
           type: string
           format: date-time
+    PrivacyNoticeDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
     PrivacyNoticeContentHash:
       type: string
       pattern: ^[0-9a-f]{64}$
@@ -12058,6 +12062,7 @@ components:
         - applicable
         - required
         - compliant
+        - grace_ends_on
         - required_version_id
         - version
         - acknowledged_at
@@ -12068,6 +12073,11 @@ components:
           type: boolean
         compliant:
           type: boolean
+        grace_ends_on:
+          description: 'The first business date with `compliant` false: the published date of the required version plus the grace days (BR11). It is set only while the grace makes the employee compliant (required, no acknowledgement of the required version, an older acknowledgement, and the business date inside the grace). It is null in every other case, so a grace of 0 days never has a date.'
+          oneOf:
+            - $ref: '#/components/schemas/PrivacyNoticeDate'
+            - type: 'null'
         required_version_id:
           oneOf:
             - $ref: '#/components/schemas/Guid'
