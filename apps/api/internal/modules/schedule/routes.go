@@ -15,13 +15,14 @@ const basePath = "/api/app/schedule"
 // requireActive, the permission check, the request validator, and the handler, so 401 comes before 403 and 403
 // before 422 (S01). Only the start-date lookup has no permission check.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone)}
+	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithJobs(d.Jobs)}
 
-	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware) {
+	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := []httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive}
 		if perm != nil {
 			chain = append(chain, perm)
 		}
+		chain = append(chain, extra...)
 		chain = append(chain, d.Validate)
 		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))
 	}
@@ -40,6 +41,15 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/patterns/{id}/versions/{version_id}/cancel", h.cancelVersion, manage)
 	route("GET "+basePath+"/assignments", h.listAssignments, read)
 	route("POST "+basePath+"/assignments", h.createAssignment, manage)
+	// The CSV import of assignments (BR40 to BR45): five routes under the literal segment `import`, which net/http
+	// prefers to the wildcard of `/assignments/{id}/end`. Each needs `schedule:manage` (Q-I3). The preview has its own
+	// body limit and an entry in `UploadPaths` (S06, S19).
+	route("GET "+basePath+"/assignments/import/template", h.getAssignmentImportTemplate, manage)
+	route("GET "+basePath+"/assignments/import/config", h.getAssignmentImportConfig, manage)
+	route("POST "+basePath+"/assignments/import/preview", h.previewAssignmentImport, manage,
+		middleware.BodyLimit(assignmentImportMaxBody, "Berkas CSV terlalu besar"), requireMultipart)
+	route("POST "+basePath+"/assignments/import/execute", h.executeAssignmentImport, manage)
+	route("GET "+basePath+"/assignments/import/status/{import_id}", h.getAssignmentImportStatus, manage)
 	route("POST "+basePath+"/assignments/{id}/end", h.endAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)
 	route("GET "+basePath+"/lookups/employees", h.lookupEmployees, manage)

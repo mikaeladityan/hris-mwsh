@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 )
 
 const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
@@ -53,11 +54,16 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
+	client, err := jobs.NewInsertOnlyClient(e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := httpx.NewRouter()
 	d := deps.Deps{
 		Pool: e.pool, Tokens: tk, Guard: middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk}), Validate: validate,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return clock },
+		Jobs:   client,
 	}
 	schedule.Register(mux, d)
 	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}

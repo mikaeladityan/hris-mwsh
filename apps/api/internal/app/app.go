@@ -49,7 +49,7 @@ const (
 )
 
 // uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go, calendar/routes.go).
-var uploadPaths = append([]string{"/api/app/me/photo", "/api/app/me/signature"}, calendar.UploadPaths()...)
+var uploadPaths = append(append([]string{"/api/app/me/photo", "/api/app/me/signature"}, calendar.UploadPaths()...), schedule.UploadPaths()...)
 
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.
