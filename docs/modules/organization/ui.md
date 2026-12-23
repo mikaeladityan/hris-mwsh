@@ -103,6 +103,29 @@ Floorplan: list report without a filter row, because the screen keeps its one lo
 
 `<Can>` hides buttons; `RequirePerm` in the API is the authority.
 
+## Import (Jenis Kontrak) — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The page, the four steps, the loader, the template button, and the result follow [`settings/ui.md`](../settings/ui.md) → Import (Data Master). Only the differences are here.
+
+| Item | Value |
+|---|---|
+| Entry | Button "Impor CSV" in the title row of the tab `Jenis Kontrak`, left of "+ Tambah Jenis Kontrak". Shown with `master-data:manage` (AC48) |
+| Route | `/master-data/import/contract-types`, a static file route beside `/master-data/import/$list`; the same guard `master-data:manage` |
+| Title and back link | "Impor Jenis Kontrak"; the back button "Kembali" (platform text) goes to the Jenis Kontrak tab |
+| Hint | none |
+| Template columns | `name`, `category`, `default_months` (BR28) |
+| Review (Pratinjau) | The shared review of `settings/ui.md`: counts, sample rows (columns `Nama`, `Kategori`, `Bulan Standar`), and the issue table `Baris`, `Kolom`, `Pesan`, `Tingkat` (20 per page). Execute needs the confirm with the valid and invalid counts (BR59) |
+| Mode radio | shown (BR27) |
+| API | `/api/app/organization/contract-types/import/…` (`api.md` → Import of contract types) |
+| After `completed` | invalidate the query key of `GET /api/app/organization/lookups/contract-types` once per `import_id` (the list reads this lookup) |
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Button "Impor CSV" | – | navigate to `/master-data/import/contract-types` | `master-data:manage` | AC48 |
+| Template, upload, review, mode, confirm, loader, result | as `settings/ui.md` with the columns above | the four routes of `api.md` | `master-data:manage` | AC45, AC46, AC47 |
+
+Permission matrix row: "Import contract types (`master-data:manage`)": master data admin `allow`; HR viewer, HR operator, settings maker, other account `deny`.
+
 ## URL list state
 
 | Screen | Param | Type | Default |

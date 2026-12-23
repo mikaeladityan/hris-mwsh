@@ -43,8 +43,9 @@ const hooks = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
     // The rest props carry the role and handlers that a Radix `asChild` parent injects.
-    Link: ({ children, to, ...rest }: { children: React.ReactNode; to: string }) => (
-        <a href={to} {...rest}>
+    // `params` fill the `$name` segments of `to`, as the real Link does.
+    Link: ({ children, to, params, ...rest }: { children: React.ReactNode; to: string; params?: Record<string, string> }) => (
+        <a href={to.replace(/\$(\w+)/g, (_match, name: string) => params?.[name] ?? "")} {...rest}>
             {children}
         </a>
     ),
@@ -615,5 +616,58 @@ describe("Master data row actions (AC37)", () => {
         fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Hapus" }));
 
         await waitFor(() => expect(hooks.action.removeItem!.mutateAsync).toHaveBeenCalledWith({ kind: "location_type", id: ID }));
+    });
+});
+
+// The secondary action "Impor CSV" (settings BR57, AC62, AC88): shown for the seven importable lists with the manage key,
+// and for companies only with the all-companies key too.
+describe("Master data list: the 'Impor CSV' button (AC62)", () => {
+    const importLink = () => screen.queryByRole("link", { name: "Impor CSV" });
+
+    it("shows beside '+ Tambah Lokasi' for an account with master-data:manage only", () => {
+        renderList("locations", ADMIN);
+
+        const link = importLink();
+        expect(link?.getAttribute("href")).toBe("/master-data/import/locations");
+        const create = screen.getByRole("button", { name: HEADER_CREATE });
+        // The secondary action sits left of the primary one (DS-F02).
+        expect(link!.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("is absent on Perusahaan without company:access:all", () => {
+        renderList("companies", ADMIN);
+        expect(importLink()).toBeNull();
+    });
+
+    it("shows on Perusahaan with company:access:all", () => {
+        renderList("companies", GROUP_ADMIN);
+        expect(importLink()?.getAttribute("href")).toBe("/master-data/import/companies");
+    });
+
+    it.each([
+        "location-types",
+        "employee-types",
+        "work-arrangements",
+        "assignment-types",
+        "status-change-reasons",
+    ] as const)("shows on the reference list %s", (list) => {
+        renderList(list, ADMIN);
+        expect(importLink()?.getAttribute("href")).toBe(`/master-data/import/${list}`);
+    });
+
+    it.each(["day-types", "privacy-change-categories"] as const)("is absent on %s, which has no import", (list) => {
+        renderList(list, ADMIN);
+        expect(importLink()).toBeNull();
+    });
+
+    it("is absent without master-data:manage", () => {
+        renderList("locations", [PERMISSIONS.company.accessAll]);
+        expect(importLink()).toBeNull();
+    });
+
+    it("keeps one primary action: the import button is an outline link, not a second primary button", () => {
+        renderList("locations", ADMIN);
+        expect(screen.getAllByRole("button", { name: HEADER_CREATE })).toHaveLength(1);
+        expect(importLink()?.className).toContain("border");
     });
 });

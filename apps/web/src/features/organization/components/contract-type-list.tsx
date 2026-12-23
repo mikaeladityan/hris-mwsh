@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import { Plus } from "lucide-react";
@@ -61,9 +62,16 @@ export function ContractTypeList() {
                 active="contract-types"
                 action={
                     <Can perm={PERMISSIONS.masterData.manage}>
-                        <Button type="button" onClick={() => setPanel("new")}>
-                            <Plus aria-hidden className="size-4" /> Tambah Jenis Kontrak
-                        </Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button asChild variant="outline">
+                                <Link to="/master-data/import/contract-types">
+                                    Impor CSV
+                                </Link>
+                            </Button>
+                            <Button type="button" onClick={() => setPanel("new")}>
+                                <Plus aria-hidden className="size-4" /> Tambah Jenis Kontrak
+                            </Button>
+                        </div>
                     </Can>
                 }
             />

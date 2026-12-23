@@ -18,11 +18,15 @@ export type CsvUploadRule = {
   maxFileBytes: number;
   /** Text fields that may travel with the file (for example `reason`). No other field reaches the API. */
   fields?: readonly string[];
+  /** Values of the `{name}` segments of `apiPath`. The module route checks them against a fixed list before it builds the rule. */
+  params?: Readonly<Record<string, string>>;
 };
 
 export type CsvDownloadRule = {
   /** The module template operation of the contract. */
   apiPath: ApiPath;
+  /** Values of the `{name}` segments of `apiPath`. The module route checks them against a fixed list before it builds the rule. */
+  params?: Readonly<Record<string, string>>;
 };
 
 const textEncoder = new TextEncoder();
@@ -79,7 +83,7 @@ export async function handleCsvUpload(deps: FileRouteDeps, request: Request, rul
 
   forward.append("file", file);
   // reason: the rule names a module operation by its contract path; the module owns its type, and the API checks the body.
-  const result = await callAsSession(deps.callDeps, context, rule.apiPath, "post" as never, { formData: forward } as never);
+  const result = await callAsSession(deps.callDeps, context, rule.apiPath, "post" as never, { formData: forward, params: rule.params } as never);
   return respond(result, result.ok ? 200 : result.status);
 }
 
@@ -89,7 +93,7 @@ export async function handleCsvDownload(deps: FileRouteDeps, _request: Request, 
   const context = await resolveOrRefuse(deps);
   if (context instanceof Response) return context;
 
-  const result = await callRawAsSession(deps.callDeps, context, rule.apiPath, "get" as never);
+  const result = await callRawAsSession(deps.callDeps, context, rule.apiPath, "get" as never, { params: rule.params } as never);
   if (!result.ok) return respond(result, result.status);
 
   const { response } = result;

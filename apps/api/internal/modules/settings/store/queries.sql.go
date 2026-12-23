@@ -1389,6 +1389,391 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 	return i, err
 }
 
+const importCompaniesByCodes = `-- name: ImportCompaniesByCodes :many
+
+SELECT id, code, legal_name, active
+FROM companies
+WHERE code = ANY($1::text[])
+  AND ($2::boolean OR id = ANY($3::text[]))
+`
+
+type ImportCompaniesByCodesParams struct {
+	Codes      []string
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+type ImportCompaniesByCodesRow struct {
+	ID        string
+	Code      string
+	LegalName string
+	Active    bool
+}
+
+// Data Master import (docs/modules/settings/api.md → Import): one batched read per reference or key kind (D09) ----
+// The companies of a code list that are in the scope of the actor. A code outside the scope gives no row, so it looks
+// like an unknown code (S05, BR48).
+func (q *Queries) ImportCompaniesByCodes(ctx context.Context, arg ImportCompaniesByCodesParams) ([]ImportCompaniesByCodesRow, error) {
+	rows, err := q.db.Query(ctx, importCompaniesByCodes, arg.Codes, arg.ScopeAll, arg.CompanyIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportCompaniesByCodesRow{}
+	for rows.Next() {
+		var i ImportCompaniesByCodesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.LegalName,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importInsertCompanies = `-- name: ImportInsertCompanies :many
+
+INSERT INTO companies (code, legal_name, updated_at, updated_by)
+SELECT t.code, t.legal_name, now(), $1::text
+FROM (SELECT unnest($2::text[]) AS code, unnest($3::text[]) AS legal_name) AS t
+ON CONFLICT (code) DO NOTHING
+RETURNING code
+`
+
+type ImportInsertCompaniesParams struct {
+	UpdatedBy  string
+	Codes      []string
+	LegalNames []string
+}
+
+// Data Master import job: one statement per chunk and table (D09). A new key uses ON CONFLICT DO NOTHING, so a key that
+// another writer made in the meantime returns no row and counts as skipped (BR51). An update keeps a stored value
+// when the cell is empty (BR46), and it never touches a key, the company of a location, or `active` (BR47).
+func (q *Queries) ImportInsertCompanies(ctx context.Context, arg ImportInsertCompaniesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importInsertCompanies, arg.UpdatedBy, arg.Codes, arg.LegalNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importInsertItems = `-- name: ImportInsertItems :many
+INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
+SELECT $1::text, t.code, t.name, COALESCE(NULLIF(t.sort_order, '')::int, 0), now(), $2::text
+FROM (SELECT unnest($3::text[]) AS code, unnest($4::text[]) AS name, unnest($5::text[]) AS sort_order) AS t
+ON CONFLICT (kind, code) DO NOTHING
+RETURNING code
+`
+
+type ImportInsertItemsParams struct {
+	Kind       string
+	UpdatedBy  string
+	Codes      []string
+	Names      []string
+	SortOrders []string
+}
+
+func (q *Queries) ImportInsertItems(ctx context.Context, arg ImportInsertItemsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importInsertItems,
+		arg.Kind,
+		arg.UpdatedBy,
+		arg.Codes,
+		arg.Names,
+		arg.SortOrders,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importInsertLocations = `-- name: ImportInsertLocations :many
+INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at, updated_by)
+SELECT t.company_id, t.code, t.name, t.location_type_id, t.time_zone, now(), $1::text
+FROM (SELECT unnest($2::text[]) AS company_id, unnest($3::text[]) AS code, unnest($4::text[]) AS name,
+             unnest($5::text[]) AS location_type_id, unnest($6::text[]) AS time_zone) AS t
+ON CONFLICT (company_id, code) DO NOTHING
+RETURNING company_id, code
+`
+
+type ImportInsertLocationsParams struct {
+	UpdatedBy       string
+	CompanyIds      []string
+	Codes           []string
+	Names           []string
+	LocationTypeIds []string
+	TimeZones       []string
+}
+
+type ImportInsertLocationsRow struct {
+	CompanyID string
+	Code      string
+}
+
+func (q *Queries) ImportInsertLocations(ctx context.Context, arg ImportInsertLocationsParams) ([]ImportInsertLocationsRow, error) {
+	rows, err := q.db.Query(ctx, importInsertLocations,
+		arg.UpdatedBy,
+		arg.CompanyIds,
+		arg.Codes,
+		arg.Names,
+		arg.LocationTypeIds,
+		arg.TimeZones,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportInsertLocationsRow{}
+	for rows.Next() {
+		var i ImportInsertLocationsRow
+		if err := rows.Scan(&i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importItemsByCodes = `-- name: ImportItemsByCodes :many
+SELECT id, code, active
+FROM reference_list_items
+WHERE kind = $1 AND code = ANY($2::text[])
+`
+
+type ImportItemsByCodesParams struct {
+	Kind  string
+	Codes []string
+}
+
+type ImportItemsByCodesRow struct {
+	ID     string
+	Code   string
+	Active bool
+}
+
+// The items of one kind for a code list, with the id and the active flag: the existing keys and the active references.
+func (q *Queries) ImportItemsByCodes(ctx context.Context, arg ImportItemsByCodesParams) ([]ImportItemsByCodesRow, error) {
+	rows, err := q.db.Query(ctx, importItemsByCodes, arg.Kind, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportItemsByCodesRow{}
+	for rows.Next() {
+		var i ImportItemsByCodesRow
+		if err := rows.Scan(&i.ID, &i.Code, &i.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importLocationKeys = `-- name: ImportLocationKeys :many
+SELECT company_id, code
+FROM locations
+WHERE company_id = ANY($1::text[]) AND code = ANY($2::text[])
+`
+
+type ImportLocationKeysParams struct {
+	CompanyIds []string
+	Codes      []string
+}
+
+type ImportLocationKeysRow struct {
+	CompanyID string
+	Code      string
+}
+
+// The keys that exist for the companies and codes of the file. The caller matches the pairs.
+func (q *Queries) ImportLocationKeys(ctx context.Context, arg ImportLocationKeysParams) ([]ImportLocationKeysRow, error) {
+	rows, err := q.db.Query(ctx, importLocationKeys, arg.CompanyIds, arg.Codes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportLocationKeysRow{}
+	for rows.Next() {
+		var i ImportLocationKeysRow
+		if err := rows.Scan(&i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUpdateCompanies = `-- name: ImportUpdateCompanies :many
+UPDATE companies c
+SET legal_name = COALESCE(NULLIF(t.legal_name, ''), c.legal_name), updated_at = now(), updated_by = $1::text
+FROM (SELECT unnest($2::text[]) AS code, unnest($3::text[]) AS legal_name) AS t
+WHERE c.code = t.code
+RETURNING c.code
+`
+
+type ImportUpdateCompaniesParams struct {
+	UpdatedBy  string
+	Codes      []string
+	LegalNames []string
+}
+
+func (q *Queries) ImportUpdateCompanies(ctx context.Context, arg ImportUpdateCompaniesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importUpdateCompanies, arg.UpdatedBy, arg.Codes, arg.LegalNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUpdateItems = `-- name: ImportUpdateItems :many
+UPDATE reference_list_items i
+SET name = COALESCE(NULLIF(t.name, ''), i.name),
+    sort_order = COALESCE(NULLIF(t.sort_order, '')::int, i.sort_order),
+    updated_at = now(), updated_by = $1::text
+FROM (SELECT unnest($3::text[]) AS code, unnest($4::text[]) AS name, unnest($5::text[]) AS sort_order) AS t
+WHERE i.kind = $2::text AND i.code = t.code
+RETURNING i.code
+`
+
+type ImportUpdateItemsParams struct {
+	UpdatedBy  string
+	Kind       string
+	Codes      []string
+	Names      []string
+	SortOrders []string
+}
+
+func (q *Queries) ImportUpdateItems(ctx context.Context, arg ImportUpdateItemsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importUpdateItems,
+		arg.UpdatedBy,
+		arg.Kind,
+		arg.Codes,
+		arg.Names,
+		arg.SortOrders,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUpdateLocations = `-- name: ImportUpdateLocations :many
+UPDATE locations l
+SET name = COALESCE(NULLIF(t.name, ''), l.name),
+    location_type_id = COALESCE(NULLIF(t.location_type_id, ''), l.location_type_id),
+    time_zone = COALESCE(NULLIF(t.time_zone, ''), l.time_zone),
+    updated_at = now(), updated_by = $1::text
+FROM (SELECT unnest($2::text[]) AS company_id, unnest($3::text[]) AS code, unnest($4::text[]) AS name,
+             unnest($5::text[]) AS location_type_id, unnest($6::text[]) AS time_zone) AS t
+WHERE l.company_id = t.company_id AND l.code = t.code
+RETURNING l.company_id, l.code
+`
+
+type ImportUpdateLocationsParams struct {
+	UpdatedBy       string
+	CompanyIds      []string
+	Codes           []string
+	Names           []string
+	LocationTypeIds []string
+	TimeZones       []string
+}
+
+type ImportUpdateLocationsRow struct {
+	CompanyID string
+	Code      string
+}
+
+func (q *Queries) ImportUpdateLocations(ctx context.Context, arg ImportUpdateLocationsParams) ([]ImportUpdateLocationsRow, error) {
+	rows, err := q.db.Query(ctx, importUpdateLocations,
+		arg.UpdatedBy,
+		arg.CompanyIds,
+		arg.Codes,
+		arg.Names,
+		arg.LocationTypeIds,
+		arg.TimeZones,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportUpdateLocationsRow{}
+	for rows.Next() {
+		var i ImportUpdateLocationsRow
+		if err := rows.Scan(&i.CompanyID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertChange = `-- name: InsertChange :one
 
 INSERT INTO settings_changes (

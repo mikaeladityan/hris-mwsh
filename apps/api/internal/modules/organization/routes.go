@@ -18,7 +18,7 @@ const basePath = "/api/app/organization"
 // There is no edit route for an assignment or a contract (BR8, BR20, AC10): a PATCH or PUT on these paths is
 // answered by the router.
 func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
-	h := handler{svc: NewService(d.Pool, d.Logger, policy, d.Now, d.Config.BusinessTimeZone)}
+	h := handler{svc: NewService(d.Pool, d.Logger, policy, d.Now, d.Config.BusinessTimeZone).WithJobs(d.Jobs)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware) {
 		chain := []httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm, d.Validate}
