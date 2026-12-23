@@ -49,9 +49,11 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| docs | T1 | claude:sonnet (Agent subagent) | `3ac4a568` → `91f06e22` | `bun run team:queue --mine`; awk check of `implemented` rows with `Next` other than `-` (positive control: 39 rows with `-`) | 0 | Queue: SA 37, ARC 1, BE 0, FE 0, QA 1, USER 0; awk printed no row; diff touches only `docs/prd/README.md` (16 rows) |
+| self-review ARC | T2 | claude:opus-5-5 | `91f06e22` → this commit | row-by-row diff read against the plan Design items 1–6; `bun run check:skills` | 0 | Every changed row matches its Design item; no other row or file changed; no build or test runs for a docs-only change |
 
 ## Record
 
 QA report: n/a — documentation-only change, no endpoint, screen, or form
 
-Lessons: PENDING
+Lessons: none — no mistake, blocked command, or correction in this job
