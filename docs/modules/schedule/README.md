@@ -1,6 +1,6 @@
 # Schedule
 
-Status: designed (2026-12-23, solo mode). Delta of 2026-12-23 (UX: simpler input, the weekly grid for shifts and WFO/WFA, the Siklus, names): design written, awaiting the start bundle of the delta. Items marked `UX delta` are `planned` and not built. Built so far (per the plan ledger): `be` T8–T15, `fe` T25–T32.
+Status: implemented (2026-12-23, solo mode), including the UX delta (the weekly grid, the Siklus, names). The assignment CSV import (BR40 to BR45, AC86 to AC102) is `planned` and moves to the follow-up branch `feature/schedule-import` (plan tasks T43 to T54). Built tasks are in the plan ledger.
 Owner modules: backend `apps/api/internal/modules/schedule/`, contract `packages/contract/openapi/paths/schedule.yaml`, form schemas `packages/shared/src/schedule/`, frontend `apps/web/src/features/schedule/` (routes in `apps/web/src/app/(application)/schedule/` and, for "Jadwal Saya", in the new employee shell group `apps/web/src/app/(employee)/`)
 Shared code: reader `apps/api/internal/platform/plannedwork/`. The self-service route is in module `me` (`GET /api/app/me/schedule`).
 Base path: `/api/app/schedule`
