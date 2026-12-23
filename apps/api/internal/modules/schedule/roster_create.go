@@ -73,7 +73,12 @@ func locationDenied(err error) error {
 // (BR11, AC31). A roster keeps the length that it was created with, because the end date is stored.
 func (s *Service) rosterPeriod(ctx context.Context, d store.DBTX, companyID, locationID string, start time.Time) (days int, err error) {
 	read := func(key platformsettings.Key) (int, error) {
-		return s.settingInt(ctx, d, key, companyID, locationID, start)
+		n, err := s.settingInt(ctx, d, key, companyID, locationID, start)
+		if errors.Is(err, platformsettings.ErrNoValue) {
+			// No Settings version covers the period start (Settings BR7): the date is the input at fault.
+			return 0, invalid("period_start", "Tanggal mulai periode belum tercakup pengaturan roster yang berlaku")
+		}
+		return n, err
 	}
 	weekday, err := read(plannedwork.KeyRosterStartWeekday)
 	if err != nil {
