@@ -71,7 +71,7 @@ var categoryAliases = map[string]string{
 }
 
 // importSpec is the one ordered column list that the validator and the template read (BR44).
-var importSpec = csvimport.Spec{Required: []string{"name", "category"}, Optional: []string{"default_months"}}
+var importSpec = csvimport.Spec{Required: []string{"name", "category"}, Optional: []string{"default_months"}, SignedColumns: []string{"default_months"}}
 
 // importRow is one valid row as the run stores it. The category is already the stored code.
 type importRow struct {

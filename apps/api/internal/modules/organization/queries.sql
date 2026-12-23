@@ -158,12 +158,18 @@ WHERE lower(t.name) = ANY(@names::text[]);
 
 -- name: ImportContractTypesByNameForUpdate :many
 -- The job reads the types with a row lock inside the chunk transaction. A contract insert takes a key-share lock on
--- the type row, so a contract cannot appear between the used check and the category change (BR29).
-SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months,
-       EXISTS (SELECT 1 FROM employee_contracts c WHERE c.contract_type_id = t.id) AS used
+-- the type row, so a contract cannot appear between the used check and the category change (BR29). The used check is
+-- a separate statement (ImportUsedContractTypeIDs): it takes its snapshot after the lock is held.
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months
 FROM contract_types t
 WHERE lower(t.name) = ANY(@names::text[])
 FOR UPDATE OF t;
+
+-- name: ImportUsedContractTypeIDs :many
+-- Run after ImportContractTypesByNameForUpdate in the same transaction: the type ids that a contract uses.
+SELECT DISTINCT c.contract_type_id
+FROM employee_contracts c
+WHERE c.contract_type_id = ANY(@ids::text[]);
 
 -- name: ImportInsertContractTypes :many
 -- A name that another writer made in the meantime returns no row and counts as skipped (BR51).

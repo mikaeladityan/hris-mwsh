@@ -115,9 +115,23 @@ func writeImportChunk(ctx context.Context, q *store.Queries, rows []importRow, m
 	if err != nil {
 		return fmt.Errorf("read contract types: %w", err)
 	}
+	// A separate statement, after the row locks are held: it takes a fresh snapshot, so a contract that committed while
+	// the lock wait ran counts as used.
+	ids := make([]string, 0, len(found))
+	for _, f := range found {
+		ids = append(ids, f.ID)
+	}
+	usedIDs, err := q.ImportUsedContractTypeIDs(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read used contract types: %w", err)
+	}
+	usedSet := make(map[string]bool, len(usedIDs))
+	for _, id := range usedIDs {
+		usedSet[id] = true
+	}
 	existing := make(map[string]typeFacts, len(found))
 	for _, f := range found {
-		existing[f.Key] = typeFacts{category: f.Category, used: f.Used}
+		existing[f.Key] = typeFacts{category: f.Category, used: usedSet[f.ID]}
 	}
 
 	var ins, upd store.ImportInsertContractTypesParams

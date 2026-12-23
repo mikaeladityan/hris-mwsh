@@ -237,6 +237,33 @@ func TestContractTypeImportMapsCategoriesAndChecksMonths(t *testing.T) { // AC46
 	}
 }
 
+// The service answers 401 when the context holds no user; the success paths run through the fixture of every test here.
+func TestContractTypeImportServiceRefusesACallWithoutAUser(t *testing.T) {
+	f := newImportFixture(t)
+	var ae *httpx.AppError
+
+	if _, _, err := f.svc.ContractTypeImportRules(context.Background()); !errors.As(err, &ae) || ae.Status != http.StatusUnauthorized {
+		t.Fatalf("rules: err = %v, want 401", err)
+	}
+	if _, err := f.svc.PreviewContractTypeImport(context.Background(), &csvimport.Table{}); !errors.As(err, &ae) || ae.Status != http.StatusUnauthorized {
+		t.Fatalf("preview: err = %v, want 401", err)
+	}
+}
+
+// A signed number in default_months is a number, not a formula (BR7): +12 is valid, -5 fails on the range.
+func TestContractTypeImportReadsASignedMonthsCellAsANumber(t *testing.T) { // AC46
+	f := newImportFixture(t)
+
+	pv := f.mustPreview(header + "A,Tetap,+12\r\nB,Tetap,-5\r\n")
+
+	if pv.ValidRows != 1 || pv.ErrorRows != 1 {
+		t.Fatalf("valid %d error %d, want 1 and 1: %+v", pv.ValidRows, pv.ErrorRows, pv.Issues)
+	}
+	if it := issueOf(pv, 3, "default_months"); it == nil || it.Code != "INVALID_MONTHS" {
+		t.Fatalf("-5 issue = %+v, want INVALID_MONTHS", it)
+	}
+}
+
 // AC47 (BR29): the preview rejects a category change of a used type and leaves its default_months as it was; an unused
 // type changes. An empty default_months keeps the stored value.
 func TestContractTypeImportRefusesACategoryChangeOfAUsedType(t *testing.T) { // AC47
@@ -285,6 +312,49 @@ func TestContractTypeImportFailsARowWhoseTypeBecameUsedBeforeTheJob(t *testing.T
 	}
 	if got := queryString(t, f.pool, `SELECT category || '/' || default_months FROM contract_types WHERE id = $1`, id); got != "FIXED_TERM/12" {
 		t.Fatalf("type = %q, want it unchanged (no partial change)", got)
+	}
+}
+
+// AC47 (job time, race): a contract insert that is not committed when the chunk reads the type holds a key-share lock.
+// The chunk waits for the lock, then reads `used` with a fresh snapshot, so the row is `failed` and the type is kept.
+func TestContractTypeImportSeesAContractThatCommitsWhileTheChunkWaits(t *testing.T) { // AC47
+	f := newImportFixture(t)
+	id := queryString(t, f.pool, `INSERT INTO contract_types (name, category, default_months, updated_at) VALUES ('Kontrak', 'FIXED_TERM', 12, now()) RETURNING id`)
+	pv := f.mustPreview(header + "Kontrak,Tetap,24\r\n")
+	if _, err := f.svc.ExecuteContractTypeImport(f.ctx, pv.ImportId, "update"); err != nil {
+		t.Fatal(err)
+	}
+	emp := f.employee(f.companyA, "ACTIVE")
+
+	ctx := context.Background()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `INSERT INTO employee_contracts (employee_id, contract_type_id, category, contract_number, period, updated_at)
+		VALUES ($1, $2, 'FIXED_TERM', 'C-002', daterange('2026-01-01', '2026-12-31', '[]'), now())`, emp, id); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- f.runJob(pv.ImportId, 1, 3) }()
+	// The chunk takes its snapshot and then waits on the key-share lock of the open insert.
+	time.Sleep(500 * time.Millisecond)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := f.svc.ContractTypeImportStatus(f.ctx, pv.ImportId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCounts(t, st, 0, 0, 0, 1, 0)
+	if got := queryString(t, f.pool, `SELECT category || '/' || default_months FROM contract_types WHERE id = $1`, id); got != "FIXED_TERM/12" {
+		t.Fatalf("type = %q, want it unchanged", got)
 	}
 }
 

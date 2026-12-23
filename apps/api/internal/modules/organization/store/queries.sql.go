@@ -393,8 +393,7 @@ func (q *Queries) ImportContractTypesByName(ctx context.Context, names []string)
 }
 
 const importContractTypesByNameForUpdate = `-- name: ImportContractTypesByNameForUpdate :many
-SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months,
-       EXISTS (SELECT 1 FROM employee_contracts c WHERE c.contract_type_id = t.id) AS used
+SELECT t.id, lower(t.name)::text AS key, t.category, t.default_months
 FROM contract_types t
 WHERE lower(t.name) = ANY($1::text[])
 FOR UPDATE OF t
@@ -405,11 +404,11 @@ type ImportContractTypesByNameForUpdateRow struct {
 	Key           string
 	Category      string
 	DefaultMonths pgtype.Int4
-	Used          bool
 }
 
 // The job reads the types with a row lock inside the chunk transaction. A contract insert takes a key-share lock on
-// the type row, so a contract cannot appear between the used check and the category change (BR29).
+// the type row, so a contract cannot appear between the used check and the category change (BR29). The used check is
+// a separate statement (ImportUsedContractTypeIDs): it takes its snapshot after the lock is held.
 func (q *Queries) ImportContractTypesByNameForUpdate(ctx context.Context, names []string) ([]ImportContractTypesByNameForUpdateRow, error) {
 	rows, err := q.db.Query(ctx, importContractTypesByNameForUpdate, names)
 	if err != nil {
@@ -424,7 +423,6 @@ func (q *Queries) ImportContractTypesByNameForUpdate(ctx context.Context, names 
 			&i.Key,
 			&i.Category,
 			&i.DefaultMonths,
-			&i.Used,
 		); err != nil {
 			return nil, err
 		}
@@ -515,6 +513,33 @@ func (q *Queries) ImportUpdateContractTypes(ctx context.Context, arg ImportUpdat
 			return nil, err
 		}
 		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importUsedContractTypeIDs = `-- name: ImportUsedContractTypeIDs :many
+SELECT DISTINCT c.contract_type_id
+FROM employee_contracts c
+WHERE c.contract_type_id = ANY($1::text[])
+`
+
+// Run after ImportContractTypesByNameForUpdate in the same transaction: the type ids that a contract uses.
+func (q *Queries) ImportUsedContractTypeIDs(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, importUsedContractTypeIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var contract_type_id string
+		if err := rows.Scan(&contract_type_id); err != nil {
+			return nil, err
+		}
+		items = append(items, contract_type_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
