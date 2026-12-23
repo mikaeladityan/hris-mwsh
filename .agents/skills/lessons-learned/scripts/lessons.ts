@@ -62,8 +62,11 @@ export function nextId(ids: string[]): string {
     return `L${String(max + 1).padStart(3, "0")}`;
 }
 
+/** The local calendar date (YYYY-MM-DD). `toISOString` gives the UTC date, which is one day early in WIB before 07:00. */
 function today(): string {
-    return new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 export function renderEntry(id: string, input: LessonInput): string {
