@@ -9,6 +9,7 @@ import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import type { ResponseScheduleAssignmentDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { AssignmentImportButton } from "../import/components/assignment-import-button";
 import { SCHEDULE_LIST_TAKE } from "../schedule.queries";
 import { useScheduleAssignmentQuery, useScheduleAssignmentTableState } from "../use.schedule";
 import { AssignmentCancelDialog, AssignmentEndDialog } from "./assignment-dialogs";
@@ -19,7 +20,7 @@ import { AssignmentPanel } from "./assignment-panel";
 /**
  * `/schedule/assignments`: list report, paged, 25 rows (schedule/ui.md; DS-F02). Title with the primary action, the filter
  * row, then the table. Search, filters, and page live in the URL (FD04). "Tambah Penetapan" opens the side panel.
- * `Impor CSV` belongs to the import task and is not part of this screen yet.
+ * `Impor CSV` is the secondary entry of the assignment import (`AssignmentImportButton`).
  */
 export function AssignmentList() {
     usePageTitle("Penetapan Pola");
@@ -45,7 +46,10 @@ export function AssignmentList() {
         <div className="flex w-full flex-col gap-6">
             <div className="flex items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Penetapan Pola</h1>
-                {addButton}
+                <div className="flex items-center gap-2">
+                    <AssignmentImportButton />
+                    {addButton}
+                </div>
             </div>
 
             <Card className="rounded-md border-border shadow-none">

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
@@ -45,6 +46,10 @@ type Service struct {
 	planned *plannedwork.Reader
 	// calendar answers the calendar entries of a date for EMPTY_WORK_MODE (BR51). The default answers none (plan N6).
 	calendar plannedwork.Calendar
+	// jobs inserts the assignment import job in the execute transaction (BR43). Nil in a service that never executes.
+	jobs *river.Client[pgx.Tx]
+	// importChunkRows is the number of rows of one chunk transaction of the import job.
+	importChunkRows int
 }
 
 // WithCalendar replaces the default calendar port. internal/app wires the real reader when the calendar module exists.
@@ -224,7 +229,7 @@ func (s *Service) requireUnbegun(ctx context.Context, q *store.Queries, companyI
 	if err != nil {
 		return err
 	}
-	if !from.After(today) {
+	if hasBegun(from, today) {
 		return unprocessable("Tanggal mulai harus setelah hari ini", codeStartBegun, []issue{{Field: "valid_from", Message: "Tanggal mulai sudah berjalan"}})
 	}
 	return nil
