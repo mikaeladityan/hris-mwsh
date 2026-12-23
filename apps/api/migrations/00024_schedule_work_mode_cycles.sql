@@ -33,6 +33,12 @@ ALTER TABLE "schedule_roster_warn_reasons" ADD CONSTRAINT "schedule_roster_warn_
     )
 );
 
+-- BR52: POST /cycles is idempotent (S11), so its stored result needs the type "cycle". Rebuild the CHECK of 00023.
+ALTER TABLE "schedule_requests" DROP CONSTRAINT "schedule_requests_result_type_check";
+ALTER TABLE "schedule_requests" ADD CONSTRAINT "schedule_requests_result_type_check" CHECK (
+    "result_type" IN ('pattern', 'version', 'assignment', 'roster', 'entries', 'bulk_fill', 'revision', 'correction', 'cycle')
+);
+
 -- BR50: a roster has no shift list when the location has no SHIFT assignment. A null part skips the composite FKs
 -- (MATCH SIMPLE). The old type CHECK and the constant default are replaced by a pair of CHECKs.
 ALTER TABLE "schedule_rosters" ALTER COLUMN "pattern_version_id" DROP NOT NULL;
@@ -206,6 +212,13 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
+
+-- The guard above refuses a Down when a Siklus exists; a stored "cycle" request cannot outlive its cycle row.
+DELETE FROM "schedule_requests" WHERE "result_type" = 'cycle';
+ALTER TABLE "schedule_requests" DROP CONSTRAINT "schedule_requests_result_type_check";
+ALTER TABLE "schedule_requests" ADD CONSTRAINT "schedule_requests_result_type_check" CHECK (
+    "result_type" IN ('pattern', 'version', 'assignment', 'roster', 'entries', 'bulk_fill', 'revision', 'correction')
+);
 
 DROP TABLE IF EXISTS "schedule_cycle_cells";
 DROP TABLE IF EXISTS "schedule_cycle_members";

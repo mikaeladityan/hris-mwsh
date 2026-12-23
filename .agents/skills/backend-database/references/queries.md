@@ -168,8 +168,12 @@ other holders in a code comment.
 | `7_305_001` | `platform/placement` | Company lock of the manager cycle check (lock step 2) | company id |
 | `7_306_001` | `modules/organization` | Idempotency request | request key |
 | `7_307_001` | `modules/employee` | Idempotency request of the create (lock step 1) | request key |
+| `7_309_001` | `modules/schedule` | Idempotency request (lock step 1) | request key |
+| `7_309_002` | `modules/schedule` | Roster entries of one company, for a shift edit (lock step 2) | company id |
+| `7_309_003` | `modules/schedule` | Roster chain of one location and period start | location id, period start |
+| `7_311_001` | `platform/plannedwork` | Employee lock: shared by attendance, exclusive by a schedule write that changes the plan of the employee (lock step 4, after the chain locks, before the port call) | employee id |
 
-The next free namespace is `7_308_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
+`modules/calendar` reserves `7_308_001` to `7_308_009`; `modules/schedule` reserves `7_309_001` to `7_309_009`; `7_310_001` is reserved for `attendance`; `platform/plannedwork` takes `7_311_001`. The next free namespace is `7_312_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 

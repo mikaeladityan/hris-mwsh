@@ -74,6 +74,15 @@ flowchart TD
 
 A roster entry (APPROVED or LOCKED) beats the pattern (BR5). The work date is the local start date of the shift (BR7). The reader never writes.
 
+Reader notes (plan T9, README → Notes on rules):
+- The reader reads the roster entry first. One usable entry answers from its shift or day off. More than one usable entry answers SCHEDULE_AMBIGUOUS. No entry falls through to the pattern.
+- FLEXIBLE: the planned window is the core hours (`core_start` to `core_end`); `planned_minutes` is `min_work_minutes`. The Go answer also carries the kind FLEXIBLE and the start range (`earliest_start`, `latest_start`) for `attendance`.
+- The nearest level wins in the order employee, employee type, position, division, location, company. At the division level the nearest ancestor division wins.
+
+Roster create notes (plan T14, README → Notes on rules):
+- The roster binds to the SHIFT version live on `period_start` of the most specific live SHIFT assignment (LOCATION, else COMPANY). It keeps that version when the live version changes inside the period.
+- No SHIFT assignment on `period_start` answers 422 on `location_id`. The start weekday and the period length come from Settings at the location on `period_start`; the stored `period_end` keeps an older roster at its own length.
+
 ## Work place resolution (BR47, BR48)
 
 ```mermaid
