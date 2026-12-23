@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { attendanceQueries } from "@/features/attendance/attendance.queries";
 import { AttendanceHistoryPage } from "@/features/attendance/components/history/attendance-history-page";
-import { currentMonth } from "@/features/attendance/history.logic";
+import { clampMonth, currentMonth } from "@/features/attendance/history.logic";
 import { parseHistorySearch } from "@/features/attendance/history.search";
 import { startQuery } from "@/lib/loader-prefetch";
 
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/(employee)/me/attendance/history")({
   loader: ({ context, deps }) => {
     // The list never waits: the page shows the loading and error state. Skipped while `/me` has not loaded.
     const user = context.store.get(currentUserAtom);
-    if (user) startQuery(context.queryClient, attendanceQueries.myHistory(user.id, { month: deps.month ?? currentMonth(Date.now()) }));
+    if (user) startQuery(context.queryClient, attendanceQueries.myHistory(user.id, { month: clampMonth(deps.month ?? currentMonth(Date.now()), currentMonth(Date.now())) }));
   },
   component: AttendanceHistoryPage,
 });

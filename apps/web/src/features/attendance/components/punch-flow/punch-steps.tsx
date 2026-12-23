@@ -76,11 +76,33 @@ export function PhotoStep({ photo, onCapture, onNext }: PhotoStepProps) {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  // One capture at a time (FU04): the shutter is off while a capture runs, and a result that arrives after the step is left,
+  // or after another capture has begun, is dropped, so a slow earlier capture never overwrites a later one.
+  const capturing = useRef(false);
+  const mounted = useRef(true);
+  const [capturingNow, setCapturingNow] = useState(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
   const shoot = () => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || capturing.current) return;
+    capturing.current = true;
+    setCapturingNow(true);
     captureFrame(videoRef.current)
-      .then(onCapture)
-      .catch(() => setFailure(CAMERA_TEXT.UNAVAILABLE));
+      .then((file) => {
+        if (mounted.current) onCapture(file);
+      })
+      .catch(() => {
+        if (mounted.current) setFailure(CAMERA_TEXT.UNAVAILABLE);
+      })
+      .finally(() => {
+        capturing.current = false;
+        if (mounted.current) setCapturingNow(false);
+      });
   };
 
   if (photo) {
@@ -114,8 +136,8 @@ export function PhotoStep({ photo, onCapture, onNext }: PhotoStepProps) {
             Coba Lagi
           </Button>
         ) : (
-          <Button type="button" onClick={shoot}>
-            Ambil Foto
+          <Button type="button" onClick={shoot} disabled={capturingNow}>
+            {capturingNow ? "Mengambil..." : "Ambil Foto"}
           </Button>
         )}
       </div>

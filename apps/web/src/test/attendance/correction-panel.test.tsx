@@ -217,6 +217,32 @@ describe("the discard guard (DS-O05, DS-M)", () => {
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 
+  it("starts again for another record or a new row version while it stays open: nothing of the old record is sent (s9-F1)", async () => {
+    mocks.write.submit.mockResolvedValue({ sent: true, response: {} });
+    const other = {
+      ...detail,
+      id: "55555555-5555-4555-8555-555555555555",
+      effective_in_at: "2027-01-06T01:00:00Z",
+      work_date: "2027-01-06",
+      row_version: 9,
+    } as unknown as ResponseAttendanceRecordDetailDTO;
+    const view = renderPanel();
+    type("Alasan", "Alasan untuk catatan lama");
+    type("Jam (JJ:MM)", "11:11");
+    view.rerender(
+      <JotaiProvider store={createStore()}>
+        <CorrectionPanel detail={other} slot={{} as never} open onClose={onClose} onReload={onReload} />
+      </JotaiProvider>,
+    );
+    expect((field("Alasan") as HTMLTextAreaElement).value).toBe("");
+    expect((field("Jam (JJ:MM)") as HTMLInputElement).value).toBe("08:00");
+    expect((screen.getByLabelText("Tanggal") as HTMLInputElement).value).toBe("2027-01-06");
+    type("Alasan", "a".repeat(10));
+    submit();
+    await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledTimes(1));
+    expect(mocks.write.submit.mock.calls[0]?.[0]).toMatchObject({ new_time: "2027-01-06T01:00:00.000Z", row_version: 9 });
+  });
+
   it("starts a new opening with empty fields: the form mounts for each open", () => {
     const view = renderPanel();
     type("Alasan", "Lupa absen masuk");

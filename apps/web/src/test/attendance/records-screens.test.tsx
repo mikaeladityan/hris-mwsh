@@ -215,6 +215,19 @@ describe("the detail: permission matrix of the actions (AC28, AC37, AC61)", () =
     expect(screen.getByTestId("absence-dialog")).toBeTruthy();
   });
 
+  it("shows both write actions on the own record of an Admin: attendance:correct plus attendance:audit:read (BR22, A14)", () => {
+    open([PERMISSIONS.attendance.read, PERMISSIONS.attendance.correct, PERMISSIONS.attendance.auditRead], { own_record: true });
+    expect(screen.getByRole("button", { name: "Ubah Waktu" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tetapkan Tidak Hadir" })).toBeTruthy();
+    expect(screen.queryByText("Kamu tidak dapat mengubah absensi sendiri.")).toBeNull();
+  });
+
+  it("shows no write action to a reader without attendance:correct, own record or not", () => {
+    open([PERMISSIONS.attendance.read, PERMISSIONS.attendance.auditRead], { own_record: true });
+    expect(screen.queryByRole("button", { name: "Ubah Waktu" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tetapkan Tidak Hadir" })).toBeNull();
+  });
+
   it("hides both write actions on the own record of the reader (BR22)", () => {
     open([PERMISSIONS.attendance.read, PERMISSIONS.attendance.correct], { own_record: true });
     expect(screen.queryByRole("button", { name: "Ubah Waktu" })).toBeNull();

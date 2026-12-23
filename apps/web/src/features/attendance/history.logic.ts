@@ -28,6 +28,9 @@ export function shiftMonth(month: string, delta: number): string {
   return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** A month that is later than `maxMonth` is `maxMonth`: the history of a month that has not begun is never read or shown. */
+export const clampMonth = (month: string, maxMonth: string): string => (month > maxMonth ? maxMonth : month);
+
 /** The month of an instant in WIB. It only limits the arrows of the month select; the server picks the default month. */
 export function currentMonth(nowMs: number): string {
   const result = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit" }).formatToParts(new Date(nowMs));

@@ -49,7 +49,8 @@ export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : requestClose.current())}>
       <SheetContent side="right" className="w-full overflow-auto sm:max-w-md" aria-describedby={undefined}>
-        {open && <PanelBody detail={detail} slot={slot} onClose={onClose} onReload={onReload} requestClose={requestClose} />}
+        {/* The key makes the form start again for another record or a new row version, so a typed value of the old record is never sent with the new version (s9-F1). */}
+        {open && <PanelBody key={`${detail.id}:${detail.row_version}`} detail={detail} slot={slot} onClose={onClose} onReload={onReload} requestClose={requestClose} />}
       </SheetContent>
     </Sheet>
   );

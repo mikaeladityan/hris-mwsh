@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
-import { currentMonth } from "@/features/attendance/history.logic";
+import { clampMonth, currentMonth } from "@/features/attendance/history.logic";
 import { useMyAttendanceHistory } from "@/features/attendance/use.attendance";
 import { HistoryView } from "./history-view";
 
@@ -14,7 +14,8 @@ export function AttendanceHistoryPage() {
   const search = useSearch({ from: ROUTE_ID });
   const navigate = useNavigate({ from: ROUTE_PATH });
   const maxMonth = currentMonth(Date.now());
-  const month = search.month ?? maxMonth;
+  // A month that has not begun is clamped here, before the read and before the view (`YYYY-MM` sorts as text).
+  const month = clampMonth(search.month ?? maxMonth, maxMonth);
   // The default month is the current month: the server answers the same month when the URL has none.
   const { data, isLoading, isError, refetch } = useMyAttendanceHistory({ month });
   return (

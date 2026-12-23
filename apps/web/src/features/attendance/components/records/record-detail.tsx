@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +25,7 @@ import {
 } from "@/features/attendance/attendance.labels";
 import { formatClock, formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceRecord } from "@/features/attendance/use.attendance";
+import { canChangeRecord } from "@/features/attendance/record-access";
 import { useAbsenceSlot, useCorrectionSlot } from "@/features/attendance/use.attendance-commands";
 import { AbsenceDialog } from "./absence-dialog";
 import { CorrectionPanel } from "./correction-panel";
@@ -138,6 +140,7 @@ export function RecordDetail({ id }: { id: string }) {
   const correctionSlot = useCorrectionSlot();
   const absenceSlot = useAbsenceSlot();
   const [panel, setPanel] = useState<"correct" | "absence" | "evidence" | null>(null);
+  const { has } = usePermissions();
 
   if (isLoading) return <Skeleton data-testid="record-skeleton" className="h-64 w-full" />;
   if (isError || !detail) {
@@ -147,7 +150,8 @@ export function RecordDetail({ id }: { id: string }) {
     return <RouteError error={error} reset={() => void refetch()} title="Gagal Memuat Data" />;
   }
 
-  const canChange = !detail.own_record;
+  // BR22: attendance:correct is always needed; HR cannot change the own record, and Admin can (the API decides again).
+  const canChange = canChangeRecord(detail.own_record, has);
   return (
     <div className="flex w-full flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -171,11 +175,9 @@ export function RecordDetail({ id }: { id: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canChange && (
-            <Can perm={PERMISSIONS.attendance.correct}>
-              <Button type="button" onClick={() => setPanel("correct")}>
-                Ubah Waktu
-              </Button>
-            </Can>
+            <Button type="button" onClick={() => setPanel("correct")}>
+              Ubah Waktu
+            </Button>
           )}
           <Can perm={PERMISSIONS.attendance.evidenceRead}>
             <Button type="button" variant="outline" onClick={() => setPanel("evidence")}>
@@ -183,16 +185,14 @@ export function RecordDetail({ id }: { id: string }) {
             </Button>
           </Can>
           {canChange && (
-            <Can perm={PERMISSIONS.attendance.correct}>
-              <Button type="button" variant="outline" onClick={() => setPanel("absence")}>
-                Tetapkan Tidak Hadir
-              </Button>
-            </Can>
+            <Button type="button" variant="outline" onClick={() => setPanel("absence")}>
+              Tetapkan Tidak Hadir
+            </Button>
           )}
         </div>
       </div>
 
-      {detail.own_record && (
+      {detail.own_record && has(PERMISSIONS.attendance.correct) && !canChange && (
         <Alert>
           <AlertDescription>Kamu tidak dapat mengubah absensi sendiri.</AlertDescription>
         </Alert>
