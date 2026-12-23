@@ -4,6 +4,8 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { IMPORT_FILE_ERROR_MESSAGES } from "@/components/import/import-error-messages";
+import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 import { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
@@ -51,6 +53,23 @@ describe("importErrorMessage: the Indonesian text of each code", () => {
 
     it("AC93 asks for the Talenta parameters (400 IMPORT_PARAMETERS_REQUIRED)", () => {
         expect(importErrorMessage(apiError(400, "x", "IMPORT_PARAMETERS_REQUIRED"))).toContain("perusahaan");
+    });
+
+    // BR61, AC141: the four file codes show the fixed Indonesian text of the shared map, never the English API message.
+    it.each(Object.entries(IMPORT_FILE_ERROR_MESSAGES))("AC141 maps %s to the text of the shared map", (code, text) => {
+        expect(importErrorMessage(apiError(code === "IMPORT_FILE_TOO_LARGE" || code === "IMPORT_ROW_LIMIT" ? 413 : 400, "English API message", code))).toBe(text);
+    });
+
+    it("AC141 keeps the BFF message of a refusal that has no file code (for example PAYLOAD_TOO_LARGE)", () => {
+        expect(importErrorMessage(apiError(413, "Berkas melebihi batas ukuran", "PAYLOAD_TOO_LARGE"))).toBe("Berkas melebihi batas ukuran");
+    });
+
+    it("does not read a code of the prototype as a file code", () => {
+        expect(importErrorMessage(apiError(400, "Pesan server", "constructor"))).toBe("Pesan server");
+    });
+
+    it("shows the import rate limit text for a 429, not the English limiter text", () => {
+        expect(importErrorMessage(apiError(429, "Too many requests"))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
     });
 
     it("AB32 says that the credential file is gone (404)", () => {

@@ -2,12 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionError, type SessionData } from "@/lib/session.server";
 import type { SessionCallContext } from "@/lib/session-call.server";
 import {
+    EMPLOYEE_IMPORT_DOWNLOAD_RULE,
+    EMPLOYEE_IMPORT_UPLOAD_RULE,
     IMPORT_FILE_LIMIT_BYTES,
     handleImportCredentials,
-    handleImportTemplate,
-    handleImportUpload,
     type ImportFileRouteDeps,
 } from "@/features/employee/import/import-file-route.server";
+import { handleCsvDownload, handleCsvUpload } from "@/lib/import-file-route.server";
+
+// BR66, AC147: the upload and the template routes run through the platform handlers `handleCsvUpload` and
+// `handleCsvDownload` with the employee rules. The credential route keeps its own handler (BR55).
+const handleImportUpload = (deps: ImportFileRouteDeps, request: Request) => handleCsvUpload(deps, request, EMPLOYEE_IMPORT_UPLOAD_RULE);
+const handleImportTemplate = (deps: ImportFileRouteDeps, request: Request) => handleCsvDownload(deps, request, EMPLOYEE_IMPORT_DOWNLOAD_RULE);
 
 const ORIGIN = "https://hris.example.test";
 const MIB = 1024 * 1024;
@@ -35,19 +41,27 @@ function setup(options: { session?: boolean } = {}) {
     const deps: ImportFileRouteDeps = {
         allowedOrigin: ORIGIN,
         resolveContext,
-        callDeps: { ...base, api: { call } as never },
+        callDeps: { ...base, api: { call, callRaw } as never },
         rawCallDeps: { ...base, api: { callRaw } as never },
     };
     return { deps, call, callRaw, resolveContext };
 }
 
-type UploadOptions = { files?: File[]; fields?: Record<string, string>; headers?: Record<string, string>; contentLength?: number | null };
+type UploadOptions = {
+    files?: File[];
+    fields?: Record<string, string>;
+    /** Text fields in order, to send the same name twice. */
+    pairs?: [string, string][];
+    headers?: Record<string, string>;
+    contentLength?: number | null;
+};
 
 /** A multipart POST with a real body, a boundary, and a content length, as a browser sends it. */
 async function uploadRequest(options: UploadOptions = {}): Promise<Request> {
     const form = new FormData();
     for (const file of options.files ?? [new File([CSV], "karyawan.csv", { type: "text/csv" })]) form.append("file", file);
     for (const [key, value] of Object.entries(options.fields ?? {})) form.append(key, value);
+    for (const [key, value] of options.pairs ?? []) form.append(key, value);
     const response = new Response(form);
     const contentType = response.headers.get("content-type") ?? "";
     const blob = await response.blob();
@@ -80,11 +94,11 @@ describe("handleImportUpload: what it refuses (BR24, BR45)", () => {
         expect(call).not.toHaveBeenCalled();
     });
 
-    it("AC47 answers 413 IMPORT_FILE_TOO_LARGE by the declared length, before the body is read", async () => {
+    it("AC47 answers 413 by the declared length, before the body is read (the platform code PAYLOAD_TOO_LARGE)", async () => {
         const { deps, call } = setup();
         const response = await handleImportUpload(deps, await uploadRequest({ contentLength: 6 * MIB + 1 }));
         expect(response.status).toBe(413);
-        expect(await bodyOf(response)).toMatchObject({ ok: false, status: 413, body: { code: "IMPORT_FILE_TOO_LARGE" } });
+        expect(await bodyOf(response)).toMatchObject({ ok: false, status: 413, body: { code: "PAYLOAD_TOO_LARGE" } });
         expect(call).not.toHaveBeenCalled();
     });
 
@@ -101,38 +115,56 @@ describe("handleImportUpload: what it refuses (BR24, BR45)", () => {
         call.mockResolvedValue({ ok: true });
         const edge = new File([new Uint8Array(IMPORT_FILE_LIMIT_BYTES)], "pas.csv", { type: "text/csv" });
         const response = await handleImportUpload(deps, await uploadRequest({ files: [edge] }));
-        expect(response.status).toBe(201);
+        expect(response.status).toBe(200);
     });
 
-    it("answers 400 for no file, two files, and an empty file", async () => {
+    it("AC147 answers 400 for no file and for two files, and calls no API", async () => {
         const { deps, call } = setup();
         expect((await handleImportUpload(deps, await uploadRequest({ files: [] }))).status).toBe(400);
         const two = [new File([CSV], "a.csv"), new File([CSV], "b.csv")];
         expect((await handleImportUpload(deps, await uploadRequest({ files: two }))).status).toBe(400);
-        const empty = await handleImportUpload(deps, await uploadRequest({ files: [new File([], "kosong.csv")] }));
-        expect(empty.status).toBe(400);
-        expect(await bodyOf(empty)).toMatchObject({ body: { code: "IMPORT_FILE_INVALID" } });
         expect(call).not.toHaveBeenCalled();
     });
 
-    it("answers 400 for a Talenta parameter that is too long", async () => {
+    it("AC147 AB41 answers 400 for an extra field `role` and calls no API", async () => {
         const { deps, call } = setup();
-        const response = await handleImportUpload(deps, await uploadRequest({ fields: { company_code: "X".repeat(21) } }));
+        const response = await handleImportUpload(deps, await uploadRequest({ fields: { company_code: "MDL", role: "admin" } }));
         expect(response.status).toBe(400);
+        expect(await bodyOf(response)).toMatchObject({ ok: false, status: 400 });
+        expect(call).not.toHaveBeenCalled();
+    });
+
+    it("AC147 AB41 answers 400 for a repeated company_code and calls no API", async () => {
+        const { deps, call } = setup();
+        const response = await handleImportUpload(deps, await uploadRequest({ pairs: [["company_code", "MDL"], ["company_code", "FLB"]] }));
+        expect(response.status).toBe(400);
+        expect(await bodyOf(response)).toMatchObject({ ok: false, status: 400 });
+        expect(call).not.toHaveBeenCalled();
+    });
+
+    it("answers 400 for a Talenta parameter over the field limit of the platform (2,048 bytes)", async () => {
+        const { deps, call } = setup();
+        const response = await handleImportUpload(deps, await uploadRequest({ fields: { company_code: "X".repeat(2049) } }));
+        expect(response.status).toBe(400);
+        expect(call).not.toHaveBeenCalled();
+    });
+
+    it("answers 400 UNSUPPORTED_FILE_TYPE for a file that is not CSV", async () => {
+        const { deps, call } = setup();
+        const response = await handleImportUpload(deps, await uploadRequest({ files: [new File(["x"], "data.xlsx", { type: "application/vnd.ms-excel" })] }));
+        expect(response.status).toBe(400);
+        expect(await bodyOf(response)).toMatchObject({ body: { code: "UNSUPPORTED_FILE_TYPE" } });
         expect(call).not.toHaveBeenCalled();
     });
 });
 
 describe("handleImportUpload: what it forwards", () => {
-    it("forwards the file and the two Talenta fields to the upload operation and answers 201", async () => {
+    it("AC147 forwards the file and the two Talenta fields and answers 200 with the BffResult when the API answers 201", async () => {
         const { deps, call } = setup();
         const batch = { id: BATCH_ID, status: "STAGED" };
         call.mockResolvedValue(batch);
-        const response = await handleImportUpload(
-            deps,
-            await uploadRequest({ fields: { company_code: " MWSH ", work_arrangement: "WFO", extra: "x" } }),
-        );
-        expect(response.status).toBe(201);
+        const response = await handleImportUpload(deps, await uploadRequest({ fields: { company_code: "MWSH", work_arrangement: "WFO" } }));
+        expect(response.status).toBe(200);
         expect(response.headers.get("Cache-Control")).toBe("private, no-store");
         expect(await bodyOf(response)).toEqual({ ok: true, data: batch });
 
@@ -144,10 +176,10 @@ describe("handleImportUpload: what it forwards", () => {
         expect(options.formData.get("work_arrangement")).toBe("WFO");
     });
 
-    it("does not forward an empty Talenta field", async () => {
+    it("forwards only the file when the browser sends no Talenta field (an HRIS file)", async () => {
         const { deps, call } = setup();
         call.mockResolvedValue({ id: BATCH_ID });
-        await handleImportUpload(deps, await uploadRequest({ fields: { company_code: "  ", work_arrangement: "" } }));
+        await handleImportUpload(deps, await uploadRequest());
         const options = call.mock.calls[0][2] as { formData: FormData };
         expect([...options.formData.keys()]).toEqual(["file"]);
     });
@@ -173,26 +205,28 @@ const getRequest = (path: string, headers: Record<string, string> = {}) =>
 const postRequest = (path: string, headers: Record<string, string> = {}) =>
     new Request(`${ORIGIN}${path}`, { method: "POST", headers: { "sec-fetch-site": "same-origin", ...headers } });
 
+// BR66, AC142 (row changed, BR67): the template route is `handleCsvDownload`. The answer is always `private, no-store`;
+// the old route passed the Cache-Control of the API.
 describe("handleImportTemplate", () => {
-    it("AC109 streams the file and passes only Content-Type, Content-Disposition, and Cache-Control", async () => {
+    it("AC142 passes the bytes of the API (BOM included) and only Content-Type and Content-Disposition", async () => {
         const { deps, callRaw } = setup();
-        callRaw.mockResolvedValue(csvAnswer());
+        const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
+        const bytes = new Uint8Array([...bom, ...new TextEncoder().encode("company_code,full_name\r\n")]);
+        callRaw.mockResolvedValue(
+            new Response(bytes, {
+                status: 200,
+                headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="x.csv"', "Cache-Control": "max-age=60", "Set-Cookie": "a=1", "X-Other": "1" },
+            }),
+        );
         const response = await handleImportTemplate(deps, getRequest("/api/files/employee-import-template"));
         expect(response.status).toBe(200);
         expect(response.headers.get("Content-Type")).toBe("text/csv; charset=utf-8");
         expect(response.headers.get("Content-Disposition")).toBe('attachment; filename="x.csv"');
-        expect(response.headers.get("Cache-Control")).toBe("max-age=60");
+        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
         expect(response.headers.get("Set-Cookie")).toBeNull();
         expect(response.headers.get("X-Other")).toBeNull();
-        expect(await response.text()).toBe(CSV);
+        expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
         expect(callRaw.mock.calls[0].slice(0, 2)).toEqual(["/api/app/employee/import/template", "get"]);
-    });
-
-    it("answers no-store when the API sends no Cache-Control", async () => {
-        const { deps, callRaw } = setup();
-        callRaw.mockResolvedValue(new Response(CSV, { headers: { "Content-Type": "text/csv" } }));
-        const response = await handleImportTemplate(deps, getRequest("/api/files/employee-import-template"));
-        expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     });
 
     it("AC52 answers 401 without a session and calls no API", async () => {

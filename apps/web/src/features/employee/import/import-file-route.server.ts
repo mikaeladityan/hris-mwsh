@@ -1,16 +1,13 @@
-// The decisions of the three employee import file routes (ADR 0033 §10, BR4, BR5; `employee/api.md` → Import).
-// No framework import: `app/api/files/employee-import*.ts` builds the deps, so every refusal here has a test.
-// A route never forwards a request that failed a check. The CSV downloads stream: no copy of a file stays here (BR55).
+// The rules of the employee import upload and template routes, and the decisions of the credential route (ADR 0033 §10,
+// BR4, BR5, BR66; `employee/api.md` → Import). The upload and the template routes use the platform handlers
+// `handleCsvUpload` and `handleCsvDownload` with these rules. No framework import: `app/api/files/employee-import*.ts` builds
+// the deps, so every refusal has a test. A route never forwards a request that failed a check. The credential download
+// streams: no copy of a file stays here (BR55).
+import type { CsvDownloadRule, CsvUploadRule } from "@/lib/import-file-route.server";
 import { isCsrfAllowed } from "@/lib/csrf";
 import type { BffFailure, BffResult, Json } from "@/lib/bff-result";
 import { SessionError } from "@/lib/session.server";
-import {
-  callAsSession,
-  callRawAsSession,
-  type RawSessionCallDeps,
-  type SessionCallContext,
-  type SessionCallDeps,
-} from "@/lib/session-call.server";
+import { callRawAsSession, type RawSessionCallDeps, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
 
 const MIB = 1024 * 1024;
 
@@ -19,9 +16,18 @@ export const IMPORT_FILE_LIMIT_BYTES = 5 * MIB;
 /** The file limit plus the room of the multipart envelope (the Talenta fields and the boundaries). */
 const IMPORT_BODY_LIMIT_BYTES = IMPORT_FILE_LIMIT_BYTES + 64 * 1024;
 
-// Contract limits of `RequestEmployeeImportUpload`.
-const COMPANY_CODE_MAX = 20;
-const WORK_ARRANGEMENT_MAX = 100;
+/** The upload: the file and the two declared fields `company_code` and `work_arrangement` (BR60, BR66). No other field passes. */
+export const EMPLOYEE_IMPORT_UPLOAD_RULE: CsvUploadRule = {
+  apiPath: "/api/app/employee/import/batches",
+  bodyLimitBytes: IMPORT_BODY_LIMIT_BYTES,
+  maxFileBytes: IMPORT_FILE_LIMIT_BYTES,
+  fields: ["company_code", "work_arrangement"],
+};
+
+/** The template download (BR62, BR66). The API sends the bytes; the route streams them. */
+export const EMPLOYEE_IMPORT_DOWNLOAD_RULE: CsvDownloadRule = {
+  apiPath: "/api/app/employee/import/template",
+};
 
 const BATCH_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PASS_THROUGH_HEADERS = ["Content-Type", "Content-Disposition", "Cache-Control"] as const;
@@ -56,66 +62,15 @@ async function sessionOrRefusal(deps: ImportFileRouteDeps): Promise<SessionCallC
   }
 }
 
-/** Handles `POST /api/files/employee-import`: the checks, then one call to the API with the file and the Talenta fields. */
-export async function handleImportUpload(deps: ImportFileRouteDeps, request: Request): Promise<Response> {
-  // The global CSRF middleware of `start.ts` runs first; this check keeps the route safe without it (BR5).
-  if (!isCsrfAllowed(request, deps.allowedOrigin)) return refuse(403, "Permintaan ditolak");
-
-  const context = await sessionOrRefusal(deps);
-  if (context instanceof Response) return context;
-
-  // Refuse by the declared length before the body is read.
-  const declared = request.headers.get("content-length");
-  const length = declared === null ? Number.NaN : Number(declared);
-  if (!Number.isInteger(length) || length < 0) return refuse(411, "Panjang permintaan wajib ada");
-  if (length > IMPORT_BODY_LIMIT_BYTES) return refuse(413, "Ukuran file melebihi batas 5 MiB", "IMPORT_FILE_TOO_LARGE");
-
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return refuse(400, "Permintaan upload tidak valid");
-  }
-  const files = form.getAll("file");
-  const file = files[0];
-  if (files.length !== 1 || !(file instanceof File)) return refuse(400, "Kirim tepat satu file");
-  if (file.size > IMPORT_FILE_LIMIT_BYTES) return refuse(413, "Ukuran file melebihi batas 5 MiB", "IMPORT_FILE_TOO_LARGE");
-  if (file.size === 0) return refuse(400, "File kosong", "IMPORT_FILE_INVALID");
-
-  const companyCode = String(form.get("company_code") ?? "").trim();
-  const workArrangement = String(form.get("work_arrangement") ?? "").trim();
-  if (companyCode.length > COMPANY_CODE_MAX || workArrangement.length > WORK_ARRANGEMENT_MAX) {
-    return refuse(400, "Parameter Talenta terlalu panjang");
-  }
-
-  // Forward the file and the two Talenta fields only: no other field of the browser reaches the API.
-  const forward = new FormData();
-  forward.append("file", file);
-  if (companyCode) forward.append("company_code", companyCode);
-  if (workArrangement) forward.append("work_arrangement", workArrangement);
-  const result = await callAsSession(deps.callDeps, context, "/api/app/employee/import/batches", "post", { formData: forward });
-  return respond(result, result.ok ? 201 : result.status);
-}
-
-/** A file answer: only three headers of the API pass. `noStore` forces `no-store` (BR55). The body streams, no copy. */
-function streamFile(upstream: Response, noStore: boolean): Response {
+/** The credential file answer: only three headers of the API pass, and `Cache-Control` is always `no-store` (BR55). The body streams, no copy. */
+function streamFile(upstream: Response): Response {
   const headers = new Headers();
   for (const name of PASS_THROUGH_HEADERS) {
     const value = upstream.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  if (noStore || !headers.has("Cache-Control")) headers.set("Cache-Control", noStore ? "no-store" : "private, no-store");
+  headers.set("Cache-Control", "no-store");
   return new Response(upstream.body, { status: 200, headers });
-}
-
-/** Handles `GET /api/files/employee-import-template`. It reads only, so a safe method is enough. */
-export async function handleImportTemplate(deps: ImportFileRouteDeps, request: Request): Promise<Response> {
-  if (!isCsrfAllowed(request, deps.allowedOrigin)) return refuse(403, "Permintaan ditolak");
-  const context = await sessionOrRefusal(deps);
-  if (context instanceof Response) return context;
-
-  const result = await callRawAsSession(deps.rawCallDeps, context, "/api/app/employee/import/template", "get");
-  return result.ok ? streamFile(result.response, false) : respond(result, result.status);
 }
 
 /**
@@ -134,5 +89,5 @@ export async function handleImportCredentials(deps: ImportFileRouteDeps, request
   const result = await callRawAsSession(deps.rawCallDeps, context, "/api/app/employee/import/batches/{id}/credentials", "get", {
     params: { id: batchId },
   });
-  return result.ok ? streamFile(result.response, true) : respond(result, result.status);
+  return result.ok ? streamFile(result.response) : respond(result, result.status);
 }

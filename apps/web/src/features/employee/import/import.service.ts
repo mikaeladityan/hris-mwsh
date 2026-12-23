@@ -1,5 +1,6 @@
 import { ApiClientError } from "@/lib/api-error";
 import { unwrapBff, type BffResult, type Json } from "@/lib/bff-result";
+import { uploadCsv } from "@/lib/import-upload";
 import type {
     RequestEmployeeImportApproveDTO,
     RequestEmployeeImportRejectDTO,
@@ -85,19 +86,15 @@ async function readDownload(response: Response, fallback: string): Promise<Impor
     return { blob: await response.blob(), filename: filenameOf(response, fallback) };
 }
 
-/** Stage one CSV as a batch (BR24). The server checks the file; row errors are not an HTTP error (BR28). */
-export async function upload(file: File, params: ImportUploadParams = {}): Promise<ResponseEmployeeImportBatchDTO> {
-    const form = new FormData();
-    form.append("file", file);
-    if (params.company_code) form.append("company_code", params.company_code);
-    if (params.work_arrangement) form.append("work_arrangement", params.work_arrangement);
-    // No manual Content-Type: `fetch` sets the multipart boundary.
-    const response = await fetch(UPLOAD_PATH, { method: "POST", body: form, credentials: "same-origin" });
-    if (!response.ok) return throwFromRefusal(response);
-    const payload: unknown = await response.json().catch(() => null);
-    if (!isBffResult(payload)) throw new ApiClientError(response.status, `Permintaan gagal (${response.status})`);
-    // reason: `response.json()` is untyped at the fetch boundary; the route answers with the batch of `employeeImportUpload`.
-    return unwrapBff(payload) as ResponseEmployeeImportBatchDTO;
+/**
+ * Stage one CSV as a batch (BR24, BR66). The shared `uploadCsv` posts the file and the declared Talenta fields to the
+ * file route. The server checks the file; row errors are not an HTTP error (BR28).
+ */
+export function upload(file: File, params: ImportUploadParams = {}): Promise<ResponseEmployeeImportBatchDTO> {
+    const fields: Record<string, string> = {};
+    if (params.company_code) fields.company_code = params.company_code;
+    if (params.work_arrangement) fields.work_arrangement = params.work_arrangement;
+    return uploadCsv<ResponseEmployeeImportBatchDTO>(UPLOAD_PATH, file, fields);
 }
 
 /** The CSV template (BR26, BR27). */

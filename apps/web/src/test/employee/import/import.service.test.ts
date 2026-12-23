@@ -122,16 +122,23 @@ describe("import.service.upload: the file route", () => {
         expect(error).toMatchObject({ status: 400, body: { code: "IMPORT_PARAMETERS_REQUIRED" } });
     });
 
-    it("AC47 maps a 413 answer that is not JSON to the size message", async () => {
+    // BR66 (row changed, BR67): the upload goes through the shared `uploadCsv`, so its texts for an answer without a BFF body.
+    it("AC47 maps a 413 answer that is not JSON to the size message of the shared upload helper", async () => {
         vi.stubGlobal("fetch", vi.fn(async () => new Response("too big", { status: 413 })));
         const error = await importService.upload(new File(["x"], "a.csv")).catch((e: unknown) => e);
-        expect(error).toMatchObject({ status: 413, message: "Ukuran file melebihi batas" });
+        expect(error).toMatchObject({ status: 413, message: "Berkas melebihi batas ukuran" });
     });
 
-    it("maps another answer that is not JSON to a status message", async () => {
+    it("maps another answer that is not JSON to a status message of the shared upload helper", async () => {
         vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502 })));
         const error = await importService.upload(new File(["x"], "a.csv")).catch((e: unknown) => e);
-        expect(error).toMatchObject({ status: 502, message: "Permintaan gagal (502)" });
+        expect(error).toMatchObject({ status: 502, message: "Unggah gagal (502)" });
+    });
+
+    it("AC141 keeps the file code of a refused file, so the screen can show the fixed text", async () => {
+        vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ ok: false, status: 400, message: "invalid header", body: { code: "IMPORT_HEADER_INVALID" } }, 400)));
+        const error = await importService.upload(new File(["x"], "a.csv")).catch((e: unknown) => e);
+        expect(error).toMatchObject({ status: 400, message: "invalid header", body: { code: "IMPORT_HEADER_INVALID" } });
     });
 });
 
