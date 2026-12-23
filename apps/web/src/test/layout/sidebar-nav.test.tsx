@@ -65,6 +65,14 @@ describe("sidebar navigation", () => {
         expect(screen.queryByRole("link", { name: "Struktur Organisasi" })).toBeNull();
     });
 
+    it("shows Pengumuman in the group Karyawan for announcement:read (T27)", () => {
+        state.permissions = [PERMISSIONS.announcement.read];
+        render(<SidebarNav />);
+        expect(screen.getByText("Karyawan")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Pengumuman" }).getAttribute("href")).toBe("/announcement");
+        expect(screen.queryByRole("link", { name: "Daftar Karyawan" })).toBeNull();
+    });
+
     it("marks only the current page active", () => {
         state.location = { pathname: "/user/abc", search: {} };
         state.permissions = [PERMISSIONS.user.read, PERMISSIONS.activityLog.read];

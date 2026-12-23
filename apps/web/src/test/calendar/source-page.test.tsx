@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 // T37: the page `/calendar/source` (calendar/ui.md → Source page; C-AC34, C-AC40, C-AC45, C-AC51, C-AC52). The real page,
-// tables, tabs, and alerts; fakes only for the data hooks and the CSV panel (its own test is `csv-panel.test.tsx`).
+// tables, tabs, and alerts; fakes only for the data hooks and the router (the CSV import page has its own tests in `source-import/`).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
@@ -13,6 +13,7 @@ import type { ResponseCalendarSourceRunDTO, ResponseCalendarSourceStatusDTO } fr
 import { PERMISSIONS } from "@/shared/permissions";
 
 const mocks = vi.hoisted(() => ({
+    navigate: vi.fn(),
     table: { tab: "status", year: 2027, setTab: vi.fn(), setYear: vi.fn() },
     status: { data: undefined as unknown, isError: false, refetch: vi.fn() },
     runs: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
@@ -24,11 +25,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
     Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    useNavigate: () => mocks.navigate,
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/features/calendar/components/csv-panel", () => ({
-    CsvPanel: ({ open }: { open: boolean }) => (open ? <div>Panel CSV terbuka</div> : null),
-}));
 vi.mock("@/features/calendar/use.calendar", () => ({
     useCalendarSourceTableState: () => mocks.table,
     useSourceStatus: () => mocks.status,
@@ -181,12 +180,13 @@ describe("SourcePage: Sinkronkan", () => {
     });
 });
 
-describe("SourcePage: CSV panel and source days", () => {
-    it("C-AC49 opens the CSV panel from the menu Lainnya", async () => {
+describe("SourcePage: CSV import page and source days", () => {
+    it("C-AC90 opens the import page from the menu Lainnya and has no side panel", async () => {
         renderPage();
         fireEvent.pointerDown(screen.getByRole("button", { name: "Lainnya" }), { button: 0, ctrlKey: false });
         fireEvent.click(await screen.findByText("Unggah CSV SKB"));
-        expect(await screen.findByText("Panel CSV terbuka")).toBeTruthy();
+        expect(mocks.navigate).toHaveBeenCalledWith({ to: "/calendar/source/import" });
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("C-AC34 lists the source days of the year with their kind and name", () => {

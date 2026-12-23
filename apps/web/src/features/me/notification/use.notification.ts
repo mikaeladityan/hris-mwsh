@@ -12,6 +12,11 @@ export function useNotificationList() {
     return useInfiniteQuery(notificationQueries.list());
 }
 
+/** One page of the notifications of the shell page `/me/notifications`. */
+export function useNotificationPage(page: number) {
+    return useQuery(notificationQueries.page(page));
+}
+
 /** Marks one own row read. A failure shows no toast: the next refresh shows the server state (ui.md). */
 export function useActionNotificationRead() {
     const queryClient = useQueryClient();

@@ -14,12 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	settingsmod "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -36,6 +38,12 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	}
 	if err := hrsettings.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: hrsettings (hr-core, calendar, and privacy-notice entries): %w", err)
+	}
+	if err := announcement.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: announcement module: %w", err)
+	}
+	if err := plannedwork.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: schedule parameters: %w", err)
 	}
 	return reg, nil
 }

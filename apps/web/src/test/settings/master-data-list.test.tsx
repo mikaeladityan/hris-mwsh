@@ -196,6 +196,7 @@ describe("Master data list: one list per $list", () => {
     // The kind names of the API use underscores; the `$list` values use hyphens (E-AC11, E-AC9, O-AC1).
     it.each([
         ["work-arrangements", "work_arrangement", "Mode Kerja"],
+        ["wfa-areas", "wfa_area", "Area WFA"],
         ["assignment-types", "assignment_type", "Tipe Penempatan"],
         ["status-change-reasons", "status_change_reason", "Alasan Perubahan Status"],
         ["day-types", "day_type", "Jenis Hari"],

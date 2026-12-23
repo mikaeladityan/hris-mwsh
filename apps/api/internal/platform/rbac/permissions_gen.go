@@ -9,6 +9,11 @@ const (
 	SettingsRead                = "settings:read"
 	SettingsManage              = "settings:manage"
 	SettingsApprove             = "settings:approve"
+	ScheduleRead                = "schedule:read"
+	ScheduleManage              = "schedule:manage"
+	ScheduleRosterManage        = "schedule:roster:manage"
+	ScheduleRosterApprove       = "schedule:roster:approve"
+	ScheduleRosterLock          = "schedule:roster:lock"
 	EmployeeRead                = "employee:read"
 	EmployeeManage              = "employee:manage"
 	EmployeeStatusChange        = "employee:status:change"
@@ -25,6 +30,9 @@ const (
 	UserCreate                  = "user:create"
 	UserUpdate                  = "user:update"
 	UserDelete                  = "user:delete"
+	AnnouncementRead            = "announcement:read"
+	AnnouncementManage          = "announcement:manage"
+	AnnouncementPublish         = "announcement:publish"
 	CalendarRead                = "calendar:read"
 	CalendarManage              = "calendar:manage"
 	CalendarApprove             = "calendar:approve"
@@ -40,6 +48,11 @@ var Keys = []string{
 	SettingsRead,
 	SettingsManage,
 	SettingsApprove,
+	ScheduleRead,
+	ScheduleManage,
+	ScheduleRosterManage,
+	ScheduleRosterApprove,
+	ScheduleRosterLock,
 	EmployeeRead,
 	EmployeeManage,
 	EmployeeStatusChange,
@@ -56,6 +69,9 @@ var Keys = []string{
 	UserCreate,
 	UserUpdate,
 	UserDelete,
+	AnnouncementRead,
+	AnnouncementManage,
+	AnnouncementPublish,
 	CalendarRead,
 	CalendarManage,
 	CalendarApprove,
@@ -81,6 +97,11 @@ var Catalog = []Entry{
 	{SettingsRead, "settings", "Lihat parameter, workflow, template, dan riwayat perubahan pengaturan", "view", nil},
 	{SettingsManage, "settings", "Ajukan, koreksi, dan batalkan versi nilai, workflow, dan template pengaturan", "manage", []string{SettingsRead}},
 	{SettingsApprove, "settings", "Setujui atau tolak perubahan pengaturan", "full", []string{SettingsRead}},
+	{ScheduleRead, "schedule", "Lihat pola kerja, penetapan pola, jadwal mingguan, dan siklus", "view", nil},
+	{ScheduleManage, "schedule", "Kelola pola kerja dan penetapan pola", "manage", []string{ScheduleRead}},
+	{ScheduleRosterManage, "schedule", "Susun, ubah, dan ajukan jadwal mingguan lokasi sendiri, serta kelola siklus", "manage", []string{ScheduleRead}},
+	{ScheduleRosterApprove, "schedule", "Setujui atau kembalikan jadwal mingguan", "full", []string{ScheduleRead}},
+	{ScheduleRosterLock, "schedule", "Kunci jadwal mingguan, buat revisi, dan ubah satu hari pada jadwal terkunci", "full", []string{ScheduleRead}},
 	{EmployeeRead, "employee", "Lihat daftar, detail, penempatan, dan kontrak karyawan", "view", nil},
 	{EmployeeManage, "employee", "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak", "manage", []string{EmployeeRead}},
 	{EmployeeStatusChange, "employee", "Ubah status kepegawaian karyawan", "manage", []string{EmployeeRead}},
@@ -97,6 +118,9 @@ var Catalog = []Entry{
 	{UserCreate, "user", "Tambah user baru", "manage", []string{UserRead}},
 	{UserUpdate, "user", "Edit profil, posisi, status, reset password, suspend user", "manage", []string{UserRead}},
 	{UserDelete, "user", "Hapus permanen user", "full", []string{UserRead}},
+	{AnnouncementRead, "announcement", "Lihat pengumuman, versi, penerima, dan status konfirmasi baca", "view", nil},
+	{AnnouncementManage, "announcement", "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf", "manage", []string{AnnouncementRead}},
+	{AnnouncementPublish, "announcement", "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman", "full", []string{AnnouncementManage}},
 	{CalendarRead, "calendar", "Lihat kalender, hari libur, penautan lokasi, dan permintaan perubahan", "view", nil},
 	{CalendarManage, "calendar", "Kelola kalender, ajukan perubahan, tautkan lokasi, dan jalankan sinkronisasi libur", "manage", []string{CalendarRead}},
 	{CalendarApprove, "calendar", "Setujui atau tolak permintaan perubahan kalender", "full", []string{CalendarRead}},

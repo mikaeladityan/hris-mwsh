@@ -116,10 +116,11 @@ SELECT e.company_id,
        COALESCE(a.location_id, '')::text AS location_id,
        COALESCE(a.division_id, '')::text AS division_id,
        COALESCE(a.position_id, '')::text AS position_id,
-       COALESCE(a.employee_type_id, '')::text AS employee_type_id
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id,
+       COALESCE(a.work_arrangement_id, '')::text AS work_arrangement_id
 FROM employees e
 LEFT JOIN LATERAL (
-    SELECT location_id, division_id, position_id, employee_type_id
+    SELECT location_id, division_id, position_id, employee_type_id, work_arrangement_id
     FROM employee_assignments
     WHERE employee_id = e.id
       AND cancelled_at IS NULL
@@ -136,11 +137,12 @@ type GetEffectivePlacementParams struct {
 }
 
 type GetEffectivePlacementRow struct {
-	CompanyID      string
-	LocationID     string
-	DivisionID     string
-	PositionID     string
-	EmployeeTypeID string
+	CompanyID         string
+	LocationID        string
+	DivisionID        string
+	PositionID        string
+	EmployeeTypeID    string
+	WorkArrangementID string
 }
 
 // ── effective placement (BR4, BR26, T15) ──────────────────────────────────────
@@ -155,6 +157,7 @@ func (q *Queries) GetEffectivePlacement(ctx context.Context, arg GetEffectivePla
 		&i.DivisionID,
 		&i.PositionID,
 		&i.EmployeeTypeID,
+		&i.WorkArrangementID,
 	)
 	return i, err
 }
@@ -406,6 +409,88 @@ func (q *Queries) ManagerChainCycle(ctx context.Context, arg ManagerChainCyclePa
 	var cycle bool
 	err := row.Scan(&cycle)
 	return cycle, err
+}
+
+const resolveAudienceEmployeeIDs = `-- name: ResolveAudienceEmployeeIDs :many
+WITH RECURSIVE division_tree(id) AS (
+    SELECT d::text FROM unnest($8::text[]) AS d
+    UNION
+    SELECT c.id FROM divisions c JOIN division_tree t ON c.parent_id = t.id
+)
+SELECT e.id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id
+    FROM employee_assignments
+    WHERE employee_id = e.id
+      AND cancelled_at IS NULL
+      AND period @> $1::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.status = 'ACTIVE'
+  AND CASE $2::text
+    WHEN 'employees' THEN e.id = ANY($3::text[])
+    ELSE (cardinality($4::text[]) = 0 OR e.company_id = ANY($4::text[]))
+      AND (cardinality($5::text[]) = 0
+           OR COALESCE(a.employee_type_id, '') = ANY($5::text[]))
+      AND (cardinality($6::text[]) = 0
+           OR COALESCE(a.position_id, '') = ANY($6::text[]))
+      AND (cardinality($7::text[]) = 0
+           OR COALESCE(a.location_id, '') = ANY($7::text[]))
+      AND (cardinality($8::text[]) = 0
+           OR COALESCE(a.division_id, '') IN (SELECT id FROM division_tree))
+  END
+ORDER BY e.id
+LIMIT $9::int
+`
+
+type ResolveAudienceEmployeeIDsParams struct {
+	BusinessDate    pgtype.Date
+	Mode            string
+	EmployeeIds     []string
+	CompanyIds      []string
+	EmployeeTypeIds []string
+	PositionIds     []string
+	LocationIds     []string
+	DivisionIds     []string
+	RowLimit        int32
+}
+
+// Announcement audience (announcement BR6, BR8, D09): the ACTIVE employees that match, in one statement. The mode
+// 'employees' keeps the listed ids and ignores the filters; the mode 'filters' needs the company (empty list = every
+// company) and the effective assignment of the date (the GetEffectivePlacement predicate) to match each non-empty
+// dimension. OR inside one list, AND between lists. The division filter takes the listed divisions and every
+// descendant. An employee with no live row on the date has ” in each assignment column, so it matches only an empty
+// dimension. The caller passes the safety limit + 1 as row_limit.
+func (q *Queries) ResolveAudienceEmployeeIDs(ctx context.Context, arg ResolveAudienceEmployeeIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, resolveAudienceEmployeeIDs,
+		arg.BusinessDate,
+		arg.Mode,
+		arg.EmployeeIds,
+		arg.CompanyIds,
+		arg.EmployeeTypeIds,
+		arg.PositionIds,
+		arg.LocationIds,
+		arg.DivisionIds,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setAccountRole = `-- name: SetAccountRole :execrows

@@ -23,8 +23,10 @@ ADR 0038). It imports only the module `core/` and `store/`, never the module roo
 `routes.go` mounts its routes. The archtest rules `subpackage-imports-core-and-store-only` and
 `subpackage-is-private-to-module` check this. Give its DB tests their own `dbtest` slot.
 
-A module never imports another module. Shared parse helpers move to `apps/api/internal/platform/`
-when a second import needs them (A08, `AGENTS.md` → Coding guidelines 3).
+A module never imports another module. Shared parse helpers live in `apps/api/internal/platform/`
+(A08, `AGENTS.md` → Coding guidelines 3): the planned `csvimport` and `importrun` packages
+(`docs/modules/import-platform/api.md`). Use them in place of the steps "Preview" 1 to 5 and the
+cache and status parts below. Keep the module row rules, the bulk upsert, and the worker.
 
 Global wiring (single-writer files, flow §6.3; the `be` task owns them):
 - Job kind constant in `apps/api/internal/platform/jobs/jobs.go`, for example `KindEmployeeImport`.

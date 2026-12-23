@@ -436,6 +436,47 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
+## Delta: schedule parameters
+
+Status: `planned`. Source: [`schedule`](../schedule/README.md) BR11, BR14, BR18, BR20. The `schedule` job registers these keys in Go. None is sensitive and none has an approval flow. A seed marked [Guessing] in the schedule README (A3, A8) needs review before the first deployment value.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `schedule.roster.period_days` | `schedule` | integer, unit days | 1 to 31 | global, company, location | no | 7 | planned |
+| `schedule.roster.start_weekday` | `schedule` | integer | 1 to 7 (Monday is 1) | global, company, location | no | 1 | planned |
+| `schedule.flexible.limits` | `schedule` | object | `{"enabled": boolean, "max_start_shift_minutes": 0 to 720, "max_end_shift_minutes": 0 to 720}` | global, company, location | no | `{"enabled":false,"max_start_shift_minutes":0,"max_end_shift_minutes":0}` | planned |
+| `schedule.break.min_continuous_minutes` | `schedule` | integer, unit minutes | 0 to 1440 | global, company | no | 240 | planned |
+| `schedule.roster.correction_max_days` | `schedule` | integer, unit days | 0 to 90 | global, company | no | 7 | planned |
+| `schedule.conflict.rules` | `schedule` | object | `EMPTY_SHIFT`, `WEEKLY_OFF_COUNT`, `MIN_REST`, `TIME_ZONE`, `PLACEMENT_MISMATCH`: `{"enabled": boolean}` only (fixed WARN; EMPTY_SHIFT changed from BLOCK by answer d1). `DOUBLE_ASSIGNMENT`, `OVERLAP`, `INACTIVE_EMPLOYEE`: no entry (fixed BLOCK, always on). The object has no severity field. Changed by user decision 3 and answer d1 | global, company | no | the five WARN rules: enabled | planned |
+| `schedule.roster.bulk_max_periods` | `schedule` | integer, unit periods | 1 to 52 | global, company | no | 13 (legacy §5.3) | planned |
+| `schedule.rest.weekly_days_off` | `schedule` | integer, unit days | 0 to 7 | global, company | no | 1 (the rule WEEKLY_OFF_COUNT warns when the count differs) | planned |
+| `schedule.rest.min_hours_between_shifts` | `schedule` | integer, unit hours | 0 to 48 | global, company | no | 11 | planned |
+| `schedule.rest.weekly_window_days` | `schedule` | integer, unit days | 1 to 31 (the week length of WEEKLY_OFF_COUNT) | global, company | no | 7 | planned |
+
+## Delta: announcement parameters and templates
+
+Status: `planned`. Source: [`announcement`](../announcement/README.md) BR8, BR12, BR22, BR23, BR27 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). Plan: [`docs/plans/2026-12-22-announcement.md`](../../plans/2026-12-22-announcement.md).
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `announcement.ack_required_default` | `announcement` | boolean | `true` or `false` | global | no | `true` [Menebak] | planned |
+| `announcement.default_display_days` | `announcement` | integer, unit days | 1 to 365 | global | no | 14 [Menebak] | planned |
+| `announcement.reminder_offsets` | `announcement` | object | `{"days": [integer 0 to 30], unique, up to 5 items}` | global | no | `{"days":[1]}` [Menebak] | planned |
+| `announcement.max_recipients` | `announcement` | integer, unit employees | 1 to 20,000 | global | no | 5,000 [Menebak] | planned |
+| `announcement.max_listed_employees` | `announcement` | integer, unit employees | 1 to 1,000 | global | no | 500 [Menebak] | planned |
+| `announcement.reminder_hour` | `announcement` | integer, hour of day in `Asia/Jakarta` | 0 to 23 | global | no | 8 [Menebak] | planned |
+
+The last three rows were added on 2026-12-23 (legacy review, user decision Q3). The six parameters of the owner module `announcement` form its category in the planned category view (the category name is "Pengumuman"; the view itself is built by the Settings module, not by this delta). The delta adds no generic parameter outside that category and changes no other row. The user plans a later revision of the Settings module per built module.
+
+Three templates of kind "notification text" (Settings BR24: only the placeholders that the kind allows). Each first version is written by the catalog sync (`Template.FirstTitle`, `FirstBody`).
+
+| Template key | Used by | Placeholders | Status |
+|---|---|---|---|
+| `announcement.published_notice` | the publish notice to each recipient | title, due date | planned |
+| `announcement.reminder_notice` | the daily reminder | title, due date | planned |
+| `announcement.schedule_cancelled_notice` | a scheduled publish that found no recipient (announcement `flow.md`) | title | planned |
+
+The three parameters are not sensitive, so the catalog sync writes their first value once (decision A12 of the Web Push job). A reader fails closed on `ErrNoValue`. The key prefix `announcement.` is the module name, as the other entries.
 ## Delta: calendar and privacy-notice
 
 Status: `planned`. Source: [`calendar`](../calendar/README.md) BR23–BR33 and [`privacy-notice`](../privacy-notice/README.md) BR3, BR6, BR11, BR21. Settings gets data only. No Settings code, table, or route changes. The plan names the seed migration.

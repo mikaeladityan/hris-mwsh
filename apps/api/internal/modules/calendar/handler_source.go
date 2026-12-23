@@ -1,9 +1,6 @@
 package calendar
 
 import (
-	"errors"
-	"io"
-	"mime"
 	"net/http"
 	"strconv"
 
@@ -82,39 +79,6 @@ func (h handler) startSourceRun(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	httpx.WriteSuccess(w, http.StatusAccepted, sourceRunBody(run))
-	return nil
-}
-
-// requireCSV answers 415 for a body that is not text/csv, before the validator reads it (the spec has no other body).
-func requireCSV(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || mediaType != "text/csv" {
-			httpx.WriteError(w, r, &httpx.AppError{Status: http.StatusUnsupportedMediaType, Class: "AppError", Code: "UNSUPPORTED_MEDIA_TYPE", Message: "Gunakan Content-Type text/csv"})
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
-
-// uploadSourceCSV reads the body (the body limit caps it at 64 KiB) and runs the upload. It makes no outbound call.
-func (h handler) uploadSourceCSV(w http.ResponseWriter, r *http.Request) error {
-	raw, err := io.ReadAll(r.Body)
-	if err != nil {
-		var appErr *httpx.AppError
-		if errors.As(err, &appErr) {
-			return appErr // 413 from the body limit
-		}
-		return httpx.BadRequest("Request body could not be read", "")
-	}
-	res, err := h.svc.UploadSourceCSV(r.Context(), string(raw))
-	if err != nil {
-		return err
-	}
-	httpx.WriteSuccess(w, http.StatusCreated, contract.ResponseCalendarSourceCsv{
-		RunId: res.RunID, Status: contract.ResponseCalendarSourceCsvStatusSUCCEEDED, RowsFetched: res.DaysRead,
-		RequestsCreated: res.RequestsCreated, SkippedOverrides: res.SkippedOverrides, SkippedPast: res.SkippedPast,
-	})
 	return nil
 }
 

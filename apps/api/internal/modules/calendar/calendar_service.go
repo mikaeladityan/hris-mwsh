@@ -26,6 +26,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // calendarLockNamespace is the first key of the calendar entries lock (data.md → Locks). The registry in
@@ -75,6 +76,8 @@ type Service struct {
 	decisions DecisionNotifier
 	// source holds what the source runs need: the Settings reader, the job client, and the fetcher. Nil means none.
 	source *sourceSync
+	// limits reads the Settings values of the entry import (BR45). It has its own cache and needs no job client.
+	limits *settings.Reader
 }
 
 // NewService returns the Service on the pool. now is the clock (nil means time.Now). zoneName is the IANA zone of
@@ -90,7 +93,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	if err != nil {
 		zone = time.UTC
 	}
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone, limits: settings.NewReader()}
 }
 
 // Calendar is one calendar with its company and the number of locations linked today.

@@ -111,6 +111,13 @@ ResponseAuthMe:
         must_change_password:
           type: boolean
           description: True while the account must change its default password (employee BR23).
+        employee_id:
+          description: >-
+            The employee that owns the account, or null when none does. Additive and optional (schedule BR26): the
+            web guard picks the landing shell by it. It is not a permission.
+          oneOf:
+            - $ref: "./common.yaml#/Guid"
+            - type: "null"
         created_at:
           type: string
         features:
