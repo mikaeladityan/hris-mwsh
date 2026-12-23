@@ -10,7 +10,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The thirteen keys (fifteen with the import keys of T44; the attendance window key is gone, S1). Each is declared in RegisterCatalog (BR35).
+// The fifteen keys (the two import keys of T44 included; the attendance window key is gone, S1). Each is declared in RegisterCatalog (BR35).
 var (
 	// KeyRosterPeriodDays is the length of a roster period in days (BR11).
 	KeyRosterPeriodDays = settings.NewKey("schedule.roster.period_days")
@@ -38,6 +38,10 @@ var (
 	KeyWorkModeByArrangement = settings.NewKey("schedule.work_mode.by_arrangement")
 	// KeyCycleMaxWeeks is the largest number of weeks that one Siklus may hold (BR52, BR59).
 	KeyCycleMaxWeeks = settings.NewKey("schedule.cycle.max_weeks")
+	// KeyImportMaxRows is the row cap of one assignment CSV import (BR45).
+	KeyImportMaxRows = settings.NewKey("schedule.import.max_rows")
+	// KeyImportMaxFileBytes is the file size cap of one assignment CSV import (BR45).
+	KeyImportMaxFileBytes = settings.NewKey("schedule.import.max_file_bytes")
 )
 
 const ownerModule = "schedule"
@@ -56,7 +60,7 @@ func limits(lo, hi string) json.RawMessage {
 const ruleSwitchSchema = `{"type":"object","required":["enabled"],"additionalProperties":false,` +
 	`"properties":{"enabled":{"type":"boolean"}}}`
 
-// RegisterCatalog adds the thirteen schedule parameters to the registry (plan N5, N24). None is sensitive and
+// RegisterCatalog adds the fifteen schedule parameters to the registry (plan N5, N24). None is sensitive and
 // none has an approval flow. The scope levels and first values follow the Settings delta "schedule
 // parameters". A seed marked [Guessing] in the module README (A3, A8) needs review before a deployment.
 func RegisterCatalog(reg *settings.Registry) error {
@@ -222,6 +226,30 @@ func RegisterCatalog(reg *settings.Registry) error {
 			ValueSchema: intSchema("1", "52"),
 			Limits:      limits("1", "52"),
 			FirstValue:  json.RawMessage(`8`),
+			ScopeLevels: wide,
+		},
+		{
+			Key:         KeyImportMaxRows,
+			OwnerModule: ownerModule,
+			Name:        "Batas baris impor penetapan",
+			Description: "Jumlah baris data paling banyak dalam satu file CSV impor penetapan pola kerja.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "rows",
+			ValueSchema: intSchema("1", "5000"),
+			Limits:      limits("1", "5000"),
+			FirstValue:  json.RawMessage(`2000`),
+			ScopeLevels: wide,
+		},
+		{
+			Key:         KeyImportMaxFileBytes,
+			OwnerModule: ownerModule,
+			Name:        "Batas ukuran file impor penetapan",
+			Description: "Ukuran file CSV paling besar untuk impor penetapan pola kerja, dalam byte.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "bytes",
+			ValueSchema: intSchema("1024", "5242880"),
+			Limits:      limits("1024", "5242880"),
+			FirstValue:  json.RawMessage(`1048576`),
 			ScopeLevels: wide,
 		},
 	}
