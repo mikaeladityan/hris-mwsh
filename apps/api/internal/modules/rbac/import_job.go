@@ -270,7 +270,8 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID string) (con
 		if err != nil {
 			return importrun.EnqueueError(err)
 		}
-		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmailOf(user), TargetEmail: targetEmailOf(user)}
+		actor, target := importrun.ActorEmails(user)
+		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actor, TargetEmail: target}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}
@@ -279,21 +280,6 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID string) (con
 		return s.activity.LogTx(ctx, tx, activity.Create, fmt.Sprintf("Impor %s dimulai: %d baris valid", def.Name, run.TotalRows))
 	})
 	return out, err
-}
-
-func actorEmailOf(user auth.User) string {
-	if user.Act != nil {
-		return user.Act.Email
-	}
-	return user.Email
-}
-
-// targetEmailOf is the email of the account that an act-as session acts as, or "" outside act-as.
-func targetEmailOf(user auth.User) string {
-	if user.Act != nil {
-		return user.Email
-	}
-	return ""
 }
 
 // ImportStatus reads the progress and the result for the uploader (settings BR54). Another account, an unknown id,
@@ -383,11 +369,7 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			return writePositionChunk(ctx, q, rows, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {
-			user := auth.User{ID: args.ActorID, Email: args.ActorEmail}
-			if args.TargetEmail != "" {
-				user = auth.User{ID: args.ActorID, Email: args.TargetEmail, Act: &auth.Actor{Email: args.ActorEmail}}
-			}
-			actor := auth.WithUser(ctx, user)
+			actor := auth.WithUser(ctx, importrun.ActorUser(args.ActorID, args.ActorEmail, args.TargetEmail))
 			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, dilewati %d, gagal %d, ditolak %d",
 				def.Name, res.Created, res.Skipped, res.Failed, res.Rejected))
 		},

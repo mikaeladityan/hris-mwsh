@@ -333,7 +333,8 @@ func (s *Service) ExecuteContractTypeImport(ctx context.Context, importID, mode 
 		if err != nil {
 			return importrun.EnqueueError(err)
 		}
-		args := ContractTypeImportArgs{ImportID: run.ID, ActorID: user.ID, ActorEmail: actorName(user)}
+		actor, target := importrun.ActorEmails(user)
+		args := ContractTypeImportArgs{ImportID: run.ID, ActorID: user.ID, ActorEmail: actor, TargetEmail: target}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}

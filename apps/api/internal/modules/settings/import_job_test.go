@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -94,6 +95,34 @@ func TestImportSkipCreatesNewCompaniesAndKeepsExistingOnes(t *testing.T) { // AC
 	}
 	if got := queryString(t, f.pool, `SELECT legal_name FROM companies WHERE code = 'FLB'`); got != "Flower Co" {
 		t.Fatalf("FLB legal name = %q", got)
+	}
+}
+
+// S02, S10: an import that an act-as session starts logs its end for the real actor, with the act-as prefix.
+func TestImportLogsTheEndOfAnActAsRunWithTheTargetPrefix(t *testing.T) {
+	f := newImportFixture(t)
+	pv := f.mustPreview("companies", "code,legal_name\r\nFLB,Flower Co\r\n")
+	actAs := auth.WithUser(context.Background(), auth.User{
+		ID: f.actor.ID, Email: f.actor.Email, Perms: []string{rbac.MasterDataManage, rbac.CompanyAccessAll},
+		Act: &auth.Actor{ID: "real-actor", Email: "boss@example.test"},
+	})
+	if _, err := f.svc.ExecuteImport(actAs, "companies", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	var args settings.ImportArgs
+	if err := json.Unmarshal([]byte(queryString(t, f.pool, `SELECT args::text FROM river_job WHERE kind = 'settings_master_data_import'`)), &args); err != nil {
+		t.Fatal(err)
+	}
+	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+
+	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	got := queryString(t, f.pool, `SELECT email || '|' || description FROM logging_activities WHERE description LIKE '%selesai%'`)
+	want := "boss@example.test|[act-as " + f.actor.Email + "] Impor companies selesai: dibuat 1, diperbarui 0, dilewati 0, gagal 0, ditolak 0"
+	if got != want {
+		t.Fatalf("end line = %q, want %q", got, want)
 	}
 }
 

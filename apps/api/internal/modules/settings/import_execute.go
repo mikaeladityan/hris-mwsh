@@ -46,7 +46,8 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID, mode string
 		if err != nil {
 			return err
 		}
-		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmail(user), ScopeAll: scope.all}
+		actor, target := importrun.ActorEmails(user)
+		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actor, TargetEmail: target, ScopeAll: scope.all}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}

@@ -3,6 +3,7 @@ package organization_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -247,6 +248,32 @@ func TestContractTypeImportServiceRefusesACallWithoutAUser(t *testing.T) {
 	}
 	if _, err := f.svc.PreviewContractTypeImport(context.Background(), &csvimport.Table{}); !errors.As(err, &ae) || ae.Status != http.StatusUnauthorized {
 		t.Fatalf("preview: err = %v, want 401", err)
+	}
+}
+
+// S02, S10: an import that an act-as session starts logs its end for the real actor, with the act-as prefix.
+func TestContractTypeImportLogsTheEndOfAnActAsRunWithTheTargetPrefix(t *testing.T) {
+	f := newImportFixture(t)
+	pv := f.mustPreview(header + "Kontrak,Tetap,12\r\n")
+	actAs := auth.WithUser(context.Background(), auth.User{
+		ID: "hr", Email: "hr@example.test", Act: &auth.Actor{ID: "real-actor", Email: "boss@example.test"},
+	})
+	if _, err := f.svc.ExecuteContractTypeImport(actAs, pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	var args organization.ContractTypeImportArgs
+	if err := json.Unmarshal([]byte(queryString(t, f.pool, `SELECT args::text FROM river_job WHERE kind = $1`, jobs.KindOrganizationContractTypeImport)), &args); err != nil {
+		t.Fatal(err)
+	}
+	job := &river.Job[organization.ContractTypeImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+
+	if err := organization.NewContractTypeImportWorker(f.d).Work(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	got := queryString(t, f.pool, `SELECT email || '|' || description FROM logging_activities WHERE description LIKE '%selesai%'`)
+	if want := "boss@example.test|[act-as hr@example.test] Impor jenis kontrak selesai: dibuat 1, diperbarui 0, dilewati 0, gagal 0, ditolak 0"; got != want {
+		t.Fatalf("end line = %q, want %q", got, want)
 	}
 }
 

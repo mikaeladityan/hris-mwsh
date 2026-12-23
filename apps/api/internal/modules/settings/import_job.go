@@ -24,6 +24,8 @@ type ImportArgs struct {
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
+	// TargetEmail is the account that an act-as session acts as; empty outside act-as (importrun.ActorUser).
+	TargetEmail string `json:"target_email,omitempty"`
 	// ScopeAll is true when the actor held `company:access:all` at execute. Otherwise the job reads the access list.
 	ScopeAll bool `json:"scope_all"`
 }
@@ -91,7 +93,7 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, scope, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {
-			actor := auth.WithUser(ctx, auth.User{ID: args.ActorID, Email: args.ActorEmail})
+			actor := auth.WithUser(ctx, importrun.ActorUser(args.ActorID, args.ActorEmail, args.TargetEmail))
 			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
 				def.Name, res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
 		},
