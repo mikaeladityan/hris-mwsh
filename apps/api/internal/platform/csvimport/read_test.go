@@ -436,7 +436,7 @@ func TestReadChooseNotCalledWithoutHeader(t *testing.T) {
 	spec := chooseFirst
 	spec.Choose = func([]string) (Spec, bool) { calls++; return chooseSecond, true }
 	_, err := Read(strings.NewReader("# only a comment\r\n\r\n"), spec, testLimits)
-	fileErrorOf(t, err, 400, CodeFileInvalid)
+	mustFileError(t, err, 400, CodeFileInvalid)
 	if calls != 0 {
 		t.Fatalf("Choose ran %d times, want 0", calls)
 	}
