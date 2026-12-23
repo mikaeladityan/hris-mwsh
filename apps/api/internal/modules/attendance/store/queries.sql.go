@@ -7,18 +7,669 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const ping = `-- name: Ping :one
-
-SELECT 1::int AS ok
+const activeGeofenceExceptionAt = `-- name: ActiveGeofenceExceptionAt :one
+SELECT id FROM attendance_geofence_exceptions
+WHERE employee_id = $1 AND cancelled_at IS NULL
+  AND valid_from <= $2::date AND valid_until > $2::date
 `
 
-// Attendance queries (docs/modules/attendance/data.md → Queries). The tasks T10 to T19 add the real queries.
-// Ping is the placeholder that keeps `sqlc diff` green before the first real query.
-func (q *Queries) Ping(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, ping)
-	var ok int32
-	err := row.Scan(&ok)
-	return ok, err
+type ActiveGeofenceExceptionAtParams struct {
+	EmployeeID string
+	OnDate     pgtype.Date
+}
+
+// BR11, AC13: the live exception of the employee on a local date. The end date is exclusive.
+func (q *Queries) ActiveGeofenceExceptionAt(ctx context.Context, arg ActiveGeofenceExceptionAtParams) (string, error) {
+	row := q.db.QueryRow(ctx, activeGeofenceExceptionAt, arg.EmployeeID, arg.OnDate)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const activeGeofenceVersionAt = `-- name: ActiveGeofenceVersionAt :one
+SELECT id FROM attendance_geofence_versions
+WHERE location_id = $1 AND cancelled_at IS NULL
+  AND valid_from <= $2::date AND (valid_until IS NULL OR valid_until > $2::date)
+`
+
+type ActiveGeofenceVersionAtParams struct {
+	LocationID string
+	OnDate     pgtype.Date
+}
+
+// BR11: the one live version of the location on a local date. The end date is exclusive.
+func (q *Queries) ActiveGeofenceVersionAt(ctx context.Context, arg ActiveGeofenceVersionAtParams) (string, error) {
+	row := q.db.QueryRow(ctx, activeGeofenceVersionAt, arg.LocationID, arg.OnDate)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const cancelGeofenceException = `-- name: CancelGeofenceException :execrows
+UPDATE attendance_geofence_exceptions
+SET cancelled_at = now(), cancelled_by_account_id = $1, cancel_reason = $2, updated_at = now()
+WHERE id = $3 AND cancelled_at IS NULL
+`
+
+type CancelGeofenceExceptionParams struct {
+	ActorAccountID pgtype.Text
+	CancelReason   pgtype.Text
+	ID             string
+}
+
+func (q *Queries) CancelGeofenceException(ctx context.Context, arg CancelGeofenceExceptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelGeofenceException, arg.ActorAccountID, arg.CancelReason, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const cancelGeofenceVersion = `-- name: CancelGeofenceVersion :execrows
+UPDATE attendance_geofence_versions
+SET cancelled_at = now(), cancelled_by_account_id = $1, row_version = row_version + 1, updated_at = now()
+WHERE id = $2 AND row_version = $3 AND cancelled_at IS NULL
+`
+
+type CancelGeofenceVersionParams struct {
+	ActorAccountID pgtype.Text
+	ID             string
+	RowVersion     int32
+}
+
+func (q *Queries) CancelGeofenceVersion(ctx context.Context, arg CancelGeofenceVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelGeofenceVersion, arg.ActorAccountID, arg.ID, arg.RowVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countGeofenceExceptions = `-- name: CountGeofenceExceptions :one
+WITH rows AS (
+    SELECT x.employee_id,
+           (CASE WHEN x.cancelled_at IS NOT NULL THEN 'CANCELLED'
+                 WHEN x.valid_from > $2::date THEN 'UPCOMING'
+                 WHEN x.valid_until <= $2::date THEN 'ENDED'
+                 ELSE 'ACTIVE' END)::text AS status
+    FROM attendance_geofence_exceptions x
+    JOIN employees e ON e.id = x.employee_id
+    WHERE ($3::bool OR e.company_id = ANY($4::text[]))
+      AND ($5::text IS NULL OR x.employee_id = $5::text)
+)
+SELECT count(*)::int FROM rows WHERE ($1::text IS NULL OR status = $1::text)
+`
+
+type CountGeofenceExceptionsParams struct {
+	Status          pgtype.Text
+	Today           pgtype.Date
+	HasAllCompanies bool
+	CompanyIds      []string
+	EmployeeID      pgtype.Text
+}
+
+func (q *Queries) CountGeofenceExceptions(ctx context.Context, arg CountGeofenceExceptionsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countGeofenceExceptions,
+		arg.Status,
+		arg.Today,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.EmployeeID,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countGeofenceLocations = `-- name: CountGeofenceLocations :one
+SELECT count(*)::int
+FROM locations l
+WHERE l.active
+  AND ($1::bool OR l.company_id = ANY($2::text[]))
+  AND ($3::text IS NULL OR l.company_id = $3::text)
+`
+
+type CountGeofenceLocationsParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	CompanyID       pgtype.Text
+}
+
+func (q *Queries) CountGeofenceLocations(ctx context.Context, arg CountGeofenceLocationsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countGeofenceLocations, arg.HasAllCompanies, arg.CompanyIds, arg.CompanyID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const endOpenGeofenceVersion = `-- name: EndOpenGeofenceVersion :execrows
+UPDATE attendance_geofence_versions
+SET valid_until = $1::date, row_version = row_version + 1, updated_at = now()
+WHERE location_id = $2 AND cancelled_at IS NULL AND valid_until IS NULL
+  AND valid_from < $1::date
+`
+
+type EndOpenGeofenceVersionParams struct {
+	ValidUntil pgtype.Date
+	LocationID string
+}
+
+// A new version ends the open live version of the location that began before it, at the new start date (BR11).
+func (q *Queries) EndOpenGeofenceVersion(ctx context.Context, arg EndOpenGeofenceVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endOpenGeofenceVersion, arg.ValidUntil, arg.LocationID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const geofenceVersionInUse = `-- name: GeofenceVersionInUse :one
+SELECT EXISTS (SELECT 1 FROM attendance_punches WHERE geofence_version_id = $1) AS in_use
+`
+
+func (q *Queries) GeofenceVersionInUse(ctx context.Context, geofenceVersionID pgtype.Text) (bool, error) {
+	row := q.db.QueryRow(ctx, geofenceVersionInUse, geofenceVersionID)
+	var in_use bool
+	err := row.Scan(&in_use)
+	return in_use, err
+}
+
+const getEmployeeInScope = `-- name: GetEmployeeInScope :one
+SELECT e.id, e.company_id
+FROM employees e
+WHERE e.id = $1
+  AND ($2::bool OR e.company_id = ANY($3::text[]))
+`
+
+type GetEmployeeInScopeParams struct {
+	ID              string
+	HasAllCompanies bool
+	CompanyIds      []string
+}
+
+type GetEmployeeInScopeRow struct {
+	ID        string
+	CompanyID string
+}
+
+func (q *Queries) GetEmployeeInScope(ctx context.Context, arg GetEmployeeInScopeParams) (GetEmployeeInScopeRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeInScope, arg.ID, arg.HasAllCompanies, arg.CompanyIds)
+	var i GetEmployeeInScopeRow
+	err := row.Scan(&i.ID, &i.CompanyID)
+	return i, err
+}
+
+const getGeofenceVersionForUpdate = `-- name: GetGeofenceVersionForUpdate :one
+SELECT id, location_id, valid_from, valid_until, row_version, cancelled_at
+FROM attendance_geofence_versions
+WHERE id = $1 AND location_id = $2
+FOR UPDATE
+`
+
+type GetGeofenceVersionForUpdateParams struct {
+	ID         string
+	LocationID string
+}
+
+type GetGeofenceVersionForUpdateRow struct {
+	ID          string
+	LocationID  string
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+	RowVersion  int32
+	CancelledAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetGeofenceVersionForUpdate(ctx context.Context, arg GetGeofenceVersionForUpdateParams) (GetGeofenceVersionForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getGeofenceVersionForUpdate, arg.ID, arg.LocationID)
+	var i GetGeofenceVersionForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.ValidFrom,
+		&i.ValidUntil,
+		&i.RowVersion,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
+const getLocationInScope = `-- name: GetLocationInScope :one
+SELECT l.id, l.name, l.time_zone, l.company_id
+FROM locations l
+WHERE l.id = $1
+  AND ($2::bool OR l.company_id = ANY($3::text[]))
+`
+
+type GetLocationInScopeParams struct {
+	ID              string
+	HasAllCompanies bool
+	CompanyIds      []string
+}
+
+type GetLocationInScopeRow struct {
+	ID        string
+	Name      string
+	TimeZone  string
+	CompanyID string
+}
+
+func (q *Queries) GetLocationInScope(ctx context.Context, arg GetLocationInScopeParams) (GetLocationInScopeRow, error) {
+	row := q.db.QueryRow(ctx, getLocationInScope, arg.ID, arg.HasAllCompanies, arg.CompanyIds)
+	var i GetLocationInScopeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.TimeZone,
+		&i.CompanyID,
+	)
+	return i, err
+}
+
+const insertGeofenceException = `-- name: InsertGeofenceException :one
+INSERT INTO attendance_geofence_exceptions (employee_id, valid_from, valid_until, reason, created_by_account_id, updated_at)
+VALUES ($1, $2::date, $3::date, $4, $5, now())
+RETURNING id
+`
+
+type InsertGeofenceExceptionParams struct {
+	EmployeeID     string
+	ValidFrom      pgtype.Date
+	ValidUntil     pgtype.Date
+	Reason         string
+	ActorAccountID string
+}
+
+func (q *Queries) InsertGeofenceException(ctx context.Context, arg InsertGeofenceExceptionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertGeofenceException,
+		arg.EmployeeID,
+		arg.ValidFrom,
+		arg.ValidUntil,
+		arg.Reason,
+		arg.ActorAccountID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertGeofenceVersion = `-- name: InsertGeofenceVersion :one
+INSERT INTO attendance_geofence_versions (location_id, valid_from, created_by_account_id, updated_at)
+VALUES ($1, $2::date, $3, now())
+RETURNING id
+`
+
+type InsertGeofenceVersionParams struct {
+	LocationID     string
+	ValidFrom      pgtype.Date
+	ActorAccountID string
+}
+
+func (q *Queries) InsertGeofenceVersion(ctx context.Context, arg InsertGeofenceVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertGeofenceVersion, arg.LocationID, arg.ValidFrom, arg.ActorAccountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertGeofenceZone = `-- name: InsertGeofenceZone :exec
+INSERT INTO attendance_geofence_zones (version_id, name, latitude, longitude, radius_m)
+VALUES ($1, $2, $3::float8, $4::float8, $5)
+`
+
+type InsertGeofenceZoneParams struct {
+	VersionID string
+	Name      string
+	Latitude  float64
+	Longitude float64
+	RadiusM   int32
+}
+
+// The point is bound as float8 and stored as NUMERIC(9,6): the database rounds it to 6 decimals.
+func (q *Queries) InsertGeofenceZone(ctx context.Context, arg InsertGeofenceZoneParams) error {
+	_, err := q.db.Exec(ctx, insertGeofenceZone,
+		arg.VersionID,
+		arg.Name,
+		arg.Latitude,
+		arg.Longitude,
+		arg.RadiusM,
+	)
+	return err
+}
+
+const listGeofenceExceptions = `-- name: ListGeofenceExceptions :many
+WITH rows AS (
+    SELECT x.id, x.employee_id, e.company_id, e.employee_number, e.full_name AS employee_name, x.mode, x.valid_from,
+           x.valid_until, x.reason, x.created_by_account_id, cb.full_name AS created_by_name, x.cancelled_at, x.cancel_reason,
+           x.created_at,
+           (CASE WHEN x.cancelled_at IS NOT NULL THEN 'CANCELLED'
+                 WHEN x.valid_from > $4::date THEN 'UPCOMING'
+                 WHEN x.valid_until <= $4::date THEN 'ENDED'
+                 ELSE 'ACTIVE' END)::text AS status
+    FROM attendance_geofence_exceptions x
+    JOIN employees e ON e.id = x.employee_id
+    LEFT JOIN employees cb ON cb.account_id = x.created_by_account_id
+    WHERE ($5::bool OR e.company_id = ANY($6::text[]))
+      AND ($7::text IS NULL OR x.id = $7::text)
+      AND ($8::text IS NULL OR x.employee_id = $8::text)
+)
+SELECT id, employee_id, company_id, employee_number, employee_name, mode, valid_from, valid_until, reason,
+       created_by_account_id, created_by_name, cancelled_at, cancel_reason, status
+FROM rows
+WHERE ($1::text IS NULL OR status = $1::text)
+ORDER BY valid_from DESC, created_at DESC, id
+LIMIT $3 OFFSET $2
+`
+
+type ListGeofenceExceptionsParams struct {
+	Status          pgtype.Text
+	Skip            int32
+	Take            int32
+	Today           pgtype.Date
+	HasAllCompanies bool
+	CompanyIds      []string
+	ID              pgtype.Text
+	EmployeeID      pgtype.Text
+}
+
+type ListGeofenceExceptionsRow struct {
+	ID                 string
+	EmployeeID         string
+	CompanyID          string
+	EmployeeNumber     string
+	EmployeeName       string
+	Mode               string
+	ValidFrom          pgtype.Date
+	ValidUntil         pgtype.Date
+	Reason             string
+	CreatedByAccountID string
+	CreatedByName      pgtype.Text
+	CancelledAt        pgtype.Timestamptz
+	CancelReason       pgtype.Text
+	Status             string
+}
+
+// The exceptions in scope. The status follows `today`. An id, an employee, or a status narrows the list.
+func (q *Queries) ListGeofenceExceptions(ctx context.Context, arg ListGeofenceExceptionsParams) ([]ListGeofenceExceptionsRow, error) {
+	rows, err := q.db.Query(ctx, listGeofenceExceptions,
+		arg.Status,
+		arg.Skip,
+		arg.Take,
+		arg.Today,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.ID,
+		arg.EmployeeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGeofenceExceptionsRow{}
+	for rows.Next() {
+		var i ListGeofenceExceptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.EmployeeNumber,
+			&i.EmployeeName,
+			&i.Mode,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.Reason,
+			&i.CreatedByAccountID,
+			&i.CreatedByName,
+			&i.CancelledAt,
+			&i.CancelReason,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGeofenceLocations = `-- name: ListGeofenceLocations :many
+
+
+SELECT l.id AS location_id, l.name AS location_name, l.company_id, c.legal_name AS company_name,
+       v.id AS active_version_id, v.valid_from AS active_valid_from,
+       (SELECT count(*) FROM attendance_geofence_zones z WHERE z.version_id = v.id)::int AS zone_count
+FROM locations l
+JOIN companies c ON c.id = l.company_id
+LEFT JOIN attendance_geofence_versions v
+       ON v.location_id = l.id AND v.cancelled_at IS NULL
+      AND v.valid_from <= ($1::timestamptz AT TIME ZONE l.time_zone)::date
+      AND (v.valid_until IS NULL OR v.valid_until > ($1::timestamptz AT TIME ZONE l.time_zone)::date)
+WHERE l.active
+  AND ($2::bool OR l.company_id = ANY($3::text[]))
+  AND ($4::text IS NULL OR l.company_id = $4::text)
+ORDER BY c.legal_name, l.name, l.id
+LIMIT $6 OFFSET $5
+`
+
+type ListGeofenceLocationsParams struct {
+	At              pgtype.Timestamptz
+	HasAllCompanies bool
+	CompanyIds      []string
+	CompanyID       pgtype.Text
+	Skip            int32
+	Take            int32
+}
+
+type ListGeofenceLocationsRow struct {
+	LocationID      string
+	LocationName    string
+	CompanyID       string
+	CompanyName     string
+	ActiveVersionID pgtype.Text
+	ActiveValidFrom pgtype.Date
+	ZoneCount       int32
+}
+
+// Attendance queries (docs/modules/attendance/data.md → Queries). Each task adds the queries of its layer.
+// The scope arguments follow ADR 0035: has_all_companies is true for the all-companies key, and company_ids is the
+// access list otherwise. A row outside the scope is not returned, so the service answers one 404 for both cases.
+// ───────────────────────── Geofence (T10) ─────────────────────────
+// The active locations in scope with their current version and its zone count. `at` is the instant of the request;
+// "today" is the local date of each location (BR2, BR11).
+// The EXCLUDE constraint allows one live version per location and date, so this join adds no row.
+func (q *Queries) ListGeofenceLocations(ctx context.Context, arg ListGeofenceLocationsParams) ([]ListGeofenceLocationsRow, error) {
+	rows, err := q.db.Query(ctx, listGeofenceLocations,
+		arg.At,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGeofenceLocationsRow{}
+	for rows.Next() {
+		var i ListGeofenceLocationsRow
+		if err := rows.Scan(
+			&i.LocationID,
+			&i.LocationName,
+			&i.CompanyID,
+			&i.CompanyName,
+			&i.ActiveVersionID,
+			&i.ActiveValidFrom,
+			&i.ZoneCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGeofenceVersions = `-- name: ListGeofenceVersions :many
+SELECT v.id, v.location_id, v.valid_from, v.valid_until, v.row_version, v.cancelled_at, v.created_at,
+       EXISTS (SELECT 1 FROM attendance_punches p WHERE p.geofence_version_id = v.id) AS in_use
+FROM attendance_geofence_versions v
+WHERE v.location_id = $1
+  AND ($2::text IS NULL OR v.id = $2::text)
+ORDER BY v.valid_from DESC, v.created_at DESC, v.id
+`
+
+type ListGeofenceVersionsParams struct {
+	LocationID string
+	VersionID  pgtype.Text
+}
+
+type ListGeofenceVersionsRow struct {
+	ID          string
+	LocationID  string
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+	RowVersion  int32
+	CancelledAt pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	InUse       bool
+}
+
+// The versions of one location, newest first, with the in-use flag (a punch names the version). A version id narrows the
+// list to one row.
+func (q *Queries) ListGeofenceVersions(ctx context.Context, arg ListGeofenceVersionsParams) ([]ListGeofenceVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listGeofenceVersions, arg.LocationID, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGeofenceVersionsRow{}
+	for rows.Next() {
+		var i ListGeofenceVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LocationID,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.RowVersion,
+			&i.CancelledAt,
+			&i.CreatedAt,
+			&i.InUse,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGeofenceZones = `-- name: ListGeofenceZones :many
+SELECT z.id, z.version_id, z.name, z.latitude::float8 AS latitude, z.longitude::float8 AS longitude, z.radius_m
+FROM attendance_geofence_zones z
+WHERE z.version_id = ANY($1::text[])
+ORDER BY z.version_id, z.name, z.id
+`
+
+type ListGeofenceZonesRow struct {
+	ID        string
+	VersionID string
+	Name      string
+	Latitude  float64
+	Longitude float64
+	RadiusM   int32
+}
+
+func (q *Queries) ListGeofenceZones(ctx context.Context, versionIds []string) ([]ListGeofenceZonesRow, error) {
+	rows, err := q.db.Query(ctx, listGeofenceZones, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGeofenceZonesRow{}
+	for rows.Next() {
+		var i ListGeofenceZonesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionID,
+			&i.Name,
+			&i.Latitude,
+			&i.Longitude,
+			&i.RadiusM,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockGeofenceException = `-- name: LockGeofenceException :one
+SELECT id, cancelled_at FROM attendance_geofence_exceptions WHERE id = $1 FOR UPDATE
+`
+
+type LockGeofenceExceptionRow struct {
+	ID          string
+	CancelledAt pgtype.Timestamptz
+}
+
+func (q *Queries) LockGeofenceException(ctx context.Context, id string) (LockGeofenceExceptionRow, error) {
+	row := q.db.QueryRow(ctx, lockGeofenceException, id)
+	var i LockGeofenceExceptionRow
+	err := row.Scan(&i.ID, &i.CancelledAt)
+	return i, err
+}
+
+const lockLocation = `-- name: LockLocation :one
+SELECT id FROM locations WHERE id = $1 FOR UPDATE
+`
+
+// Flow.md → Locks step 8: one writer per location while a version is created.
+func (q *Queries) LockLocation(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockLocation, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const reopenGeofencePredecessor = `-- name: ReopenGeofencePredecessor :execrows
+UPDATE attendance_geofence_versions
+SET valid_until = $1::date, row_version = row_version + 1, updated_at = now()
+WHERE location_id = $2 AND cancelled_at IS NULL
+  AND valid_until = $3::date AND id <> $4
+`
+
+type ReopenGeofencePredecessorParams struct {
+	NewValidUntil      pgtype.Date
+	LocationID         string
+	CancelledValidFrom pgtype.Date
+	CancelledID        string
+}
+
+// A cancelled upcoming version gives its dates back: the live version that ended at its start date takes the
+// cancelled version's own end (open, or the start of the next version).
+func (q *Queries) ReopenGeofencePredecessor(ctx context.Context, arg ReopenGeofencePredecessorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reopenGeofencePredecessor,
+		arg.NewValidUntil,
+		arg.LocationID,
+		arg.CancelledValidFrom,
+		arg.CancelledID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

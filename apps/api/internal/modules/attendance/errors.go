@@ -35,6 +35,27 @@ const (
 	CodeNotFound               = "NOT_FOUND"
 )
 
+// Postgres error codes that the module maps to an answer.
+const (
+	pgUniqueViolation    = "23505"
+	pgExclusionViolation = "23P01"
+)
+
+// issue is one field problem of a 422 (the details of httpx.Validation).
+type issue struct {
+	Code    string `json:"code"`
+	Path    []any  `json:"path"`
+	Message string `json:"message"`
+}
+
+// errValidation is a 422 with one issue, for a rule that the OpenAPI schema cannot state.
+func errValidation(code, message string, path ...any) *httpx.AppError {
+	if path == nil {
+		path = []any{}
+	}
+	return httpx.Validation("Validasi gagal", []issue{{Code: code, Path: path, Message: message}})
+}
+
 // domainStatus is the HTTP status and the error class of each domain code (api.md → Error cases).
 var domainStatus = map[string]struct {
 	status int
