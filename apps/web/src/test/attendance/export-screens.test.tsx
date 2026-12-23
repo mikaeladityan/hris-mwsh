@@ -218,6 +218,24 @@ describe("the correction report (BR44, AC57, AC24)", () => {
     expect(document.body.textContent).not.toMatch(/potongan|denda|sanksi/i);
   });
 
+  it("QA: an actor without a name shows the standard fallback wording, never null, an empty cell, or the account id (DS-W08)", () => {
+    mocks.report = {
+      ...mocks.report,
+      data: {
+        items: [{ actor_account_id: "9f1c2d3e-0000-4000-8000-00000000abcd", actor_name: null, month: "2027-01", count: 1, kinds: [{ target: "IN", count: 1 }] }],
+        total: 1,
+        page: 1,
+        take: 25,
+        query: {},
+      },
+    };
+    render(<CorrectionsReport />);
+    const row = screen.getAllByRole("row")[1]?.textContent ?? "";
+    expect(row).toContain("Akun tanpa nama");
+    expect(row).not.toContain("9f1c2d3e");
+    expect(row).not.toMatch(/null|undefined/);
+  });
+
   it("says so for an empty month and shows a retry for a failed read", () => {
     mocks.report = { ...mocks.report, data: { items: [], total: 0, page: 1, take: 25, query: {} } };
     render(<CorrectionsReport />);

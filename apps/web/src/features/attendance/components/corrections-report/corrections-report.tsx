@@ -6,7 +6,7 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import type { ResponseAttendanceCorrectionReportDTO } from "@/lib/contract-types";
-import { CORRECTION_TARGET_LABELS } from "@/features/attendance/attendance.labels";
+import { CORRECTION_TARGET_LABELS, UNNAMED_ACTOR_LABEL } from "@/features/attendance/attendance.labels";
 import { ATTENDANCE_PAGE_SIZE } from "@/features/attendance/attendance.queries";
 import { currentMonth, monthLabel } from "@/features/attendance/history.logic";
 import { useAttendanceCorrectionReport } from "@/features/attendance/use.attendance";
@@ -22,7 +22,7 @@ const COLUMNS: ColumnDef<Row>[] = [
     id: "actor",
     meta: { label: "Pelaku" },
     header: () => plainHeader("Pelaku"),
-    cell: ({ row }) => <span className="text-sm font-bold">{row.original.actor_name ?? row.original.actor_account_id}</span>,
+    cell: ({ row }) => <span className="text-sm font-bold">{row.original.actor_name?.trim() || UNNAMED_ACTOR_LABEL}</span>,
   },
   { id: "month", meta: { label: "Bulan" }, header: () => plainHeader("Bulan"), cell: ({ row }) => <span className="text-sm">{monthLabel(row.original.month)}</span> },
   { id: "count", meta: { label: "Jumlah" }, header: () => plainHeader("Jumlah"), cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.count}</span> },

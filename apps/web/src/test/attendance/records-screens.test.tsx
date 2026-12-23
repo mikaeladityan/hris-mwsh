@@ -281,6 +281,31 @@ describe("the detail: what it shows", () => {
     }
   });
 
+  it("QA: a correction actor without a name shows the standard fallback wording, the same as the correction report", () => {
+    const base = detailOf();
+    state.detail = { ...state.detail, data: detailOf({ corrections: [{ ...base.corrections[0]!, actor_name: null }] }) };
+    show(<RecordDetail id={ID} />, [PERMISSIONS.attendance.read]);
+    const text = screen.getAllByRole("table")[1]?.textContent ?? "";
+    expect(text).toContain("Akun tanpa nama");
+    expect(text).not.toMatch(/null|undefined/);
+  });
+
+  it("QA: the long text cells (Catatan, Alasan) wrap inside the card and keep a readable minimum, so no column is cut at the card edge (1440 px)", () => {
+    state.detail = { ...state.detail, data: detailOf() };
+    show(<RecordDetail id={ID} />, [PERMISSIONS.attendance.read]);
+    const note = screen.getByText("<script>alert(1)</script> macet");
+    const reason = screen.getByText("Lupa absen masuk");
+    for (const cell of [note, reason]) {
+      expect(cell.className).toContain("whitespace-pre-wrap");
+      expect(cell.className).toContain("break-words");
+      expect(cell.className).toContain("min-w-");
+      // A fixed maximum width on a cell of a full-width table is what cut the column off.
+      expect(cell.className).not.toContain("max-w-");
+    }
+    // Times and flags may wrap at a space, so a wide label never forces the table past the card.
+    expect(screen.getAllByRole("cell").find((cell) => cell.textContent === "2027-01-05 09:40 WIB")?.className).toContain("whitespace-normal");
+  });
+
   it("shows every time of the detail in the time_zone of the record with its label, never the zone of the browser (WITA)", () => {
     state.detail = { ...state.detail, data: detailOf({ time_zone: "Asia/Makassar" }) };
     show(<RecordDetail id={ID} />, [PERMISSIONS.attendance.read]);

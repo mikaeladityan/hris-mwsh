@@ -21,6 +21,7 @@ import {
   DAILY_STATUS_LABELS,
   FLAG_LABELS,
   PUNCH_KIND_LABELS,
+  UNNAMED_ACTOR_LABEL,
   ZONE_RESULT_LABELS,
 } from "@/features/attendance/attendance.labels";
 import { formatClockWithZone, formatDateHeading } from "@/features/attendance/today.logic";
@@ -40,6 +41,12 @@ function formatDateTime(instant: string | null | undefined, zone: string): strin
 }
 
 const head = (label: string) => <TableHead className="text-[9px] font-black uppercase">{label}</TableHead>;
+
+// Table cells of the detail (QA, 1440 px): the base cell never wraps, so a row of long times, flags, and a note was wider than
+// the card and the last column was cut at its edge. Times and flags wrap at a space. A long text (note, reason) keeps a minimum
+// width and wraps inside the table; a fixed maximum width on a cell of a full-width table does not hold, so there is none.
+const WRAP_CELL = "whitespace-normal";
+const TEXT_CELL = "min-w-48 whitespace-pre-wrap break-words";
 
 function Facts({ detail }: { detail: ResponseAttendanceRecordDetailDTO }) {
   const facts: Array<[string, string]> = [
@@ -83,12 +90,12 @@ function PunchesTable({ detail }: { detail: ResponseAttendanceRecordDetailDTO })
         {detail.punches.map((punch) => (
           <TableRow key={punch.id}>
             <TableCell>{PUNCH_KIND_LABELS[punch.kind]}</TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(punch.original_at, zone)}</TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(punch.effective_at, zone)}</TableCell>
-            <TableCell>{ZONE_RESULT_LABELS[punch.zone_result]}</TableCell>
-            <TableCell>{punch.flags.length === 0 ? EMPTY : punch.flags.map((flag) => FLAG_LABELS[flag]).join(", ")}</TableCell>
+            <TableCell className={`tabular-nums ${WRAP_CELL}`}>{formatDateTime(punch.original_at, zone)}</TableCell>
+            <TableCell className={`tabular-nums ${WRAP_CELL}`}>{formatDateTime(punch.effective_at, zone)}</TableCell>
+            <TableCell className={WRAP_CELL}>{ZONE_RESULT_LABELS[punch.zone_result]}</TableCell>
+            <TableCell className={WRAP_CELL}>{punch.flags.length === 0 ? EMPTY : punch.flags.map((flag) => FLAG_LABELS[flag]).join(", ")}</TableCell>
             {/* The note is plain text: React escapes it (AC69). */}
-            <TableCell className="max-w-[260px] whitespace-pre-wrap break-words">{punch.note ?? EMPTY}</TableCell>
+            <TableCell className={TEXT_CELL}>{punch.note ?? EMPTY}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -116,11 +123,11 @@ function CorrectionsTable({ detail }: { detail: ResponseAttendanceRecordDetailDT
         {detail.corrections.map((correction) => (
           <TableRow key={correction.id}>
             <TableCell>{CORRECTION_TARGET_LABELS[correction.target]}</TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(correction.value_before, zone)}</TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(correction.value_after, zone)}</TableCell>
-            <TableCell className="max-w-[260px] whitespace-pre-wrap break-words">{correction.reason}</TableCell>
-            <TableCell>{correction.actor_name ?? EMPTY}</TableCell>
-            <TableCell className="tabular-nums">{formatDateTime(correction.created_at, zone)}</TableCell>
+            <TableCell className={`tabular-nums ${WRAP_CELL}`}>{formatDateTime(correction.value_before, zone)}</TableCell>
+            <TableCell className={`tabular-nums ${WRAP_CELL}`}>{formatDateTime(correction.value_after, zone)}</TableCell>
+            <TableCell className={TEXT_CELL}>{correction.reason}</TableCell>
+            <TableCell className={WRAP_CELL}>{correction.actor_name?.trim() || UNNAMED_ACTOR_LABEL}</TableCell>
+            <TableCell className={`tabular-nums ${WRAP_CELL}`}>{formatDateTime(correction.created_at, zone)}</TableCell>
             <TableCell>{CORRECTION_SOURCE_LABELS[correction.source]}</TableCell>
           </TableRow>
         ))}
