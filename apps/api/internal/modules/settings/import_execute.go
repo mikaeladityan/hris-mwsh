@@ -40,7 +40,13 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID, mode string
 		if err != nil {
 			return importrun.EnqueueError(err)
 		}
-		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmail(user)}
+		// The job reads the access list of the actor again, so a company that the actor loses after the review gets no
+		// location (S05). Only the all-companies flag travels in the args (J04).
+		scope, err := s.scopeOf(ctx, user)
+		if err != nil {
+			return err
+		}
+		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actorEmail(user), ScopeAll: scope.all}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}

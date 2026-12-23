@@ -35,12 +35,12 @@ func failRow(res *importResult, row int, column, code string) {
 // writeImportChunk writes the rows of one chunk with one statement per table (D09), inside the chunk transaction of
 // the caller (BR49). A reference is resolved again here, so a company that vanished since the preview makes its
 // rows `failed` (BR51). A key that another writer made in the meantime counts as `skipped`.
-func writeImportChunk(ctx context.Context, q *store.Queries, def importList, rows []importRow, mode, actor string, res *importResult) error {
+func writeImportChunk(ctx context.Context, q *store.Queries, def importList, rows []importRow, mode, actor string, scope companyScope, res *importResult) error {
 	switch def.Name {
 	case importCompanies:
 		return writeCompanyChunk(ctx, q, rows, mode, actor, res)
 	case importLocations:
-		return writeLocationChunk(ctx, q, rows, mode, actor, res)
+		return writeLocationChunk(ctx, q, rows, mode, actor, scope, res)
 	}
 	return writeItemChunk(ctx, q, def.Kind, rows, mode, actor, res)
 }
@@ -91,14 +91,14 @@ func writeCompanyChunk(ctx context.Context, q *store.Queries, rows []importRow, 
 	return nil
 }
 
-func writeLocationChunk(ctx context.Context, q *store.Queries, rows []importRow, mode, actor string, res *importResult) error {
+func writeLocationChunk(ctx context.Context, q *store.Queries, rows []importRow, mode, actor string, scope companyScope, res *importResult) error {
 	companyCodes, typeCodes, codes := []string{}, []string{}, []string{}
 	for _, r := range rows {
 		companyCodes = append(companyCodes, r.Cells["company_code"])
 		typeCodes = append(typeCodes, r.Cells["location_type_code"])
 		codes = append(codes, r.Cells["code"])
 	}
-	companies, err := q.ImportCompaniesByCodes(ctx, store.ImportCompaniesByCodesParams{Codes: companyCodes, ScopeAll: true, CompanyIds: []string{}})
+	companies, err := q.ImportCompaniesByCodes(ctx, store.ImportCompaniesByCodesParams{Codes: companyCodes, ScopeAll: scope.all, CompanyIds: scope.ids})
 	if err != nil {
 		return fmt.Errorf("read companies: %w", err)
 	}

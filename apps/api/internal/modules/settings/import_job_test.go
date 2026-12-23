@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // finishedRun is what the status route reads from import_runs.
@@ -46,7 +47,8 @@ func (f importFixture) runOf(importID string) finishedRun {
 // runJob runs the worker as River would, on attempt of max.
 func (f importFixture) runJob(importID, list string, attempt, max int) error {
 	f.t.Helper()
-	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email}
+	// The fixture actor holds `company:access:all`, as ExecuteImport records it in the args.
+	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email, ScopeAll: true}
 	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: attempt, MaxAttempts: max}, Args: args}
 	return settings.NewImportWorker(f.deps).Work(context.Background(), job)
 }
@@ -156,6 +158,50 @@ func TestImportFailsTheRowsOfACompanyThatVanishedBeforeTheJob(t *testing.T) { //
 	wantCounts(t, run, 1, 0, 0, 2, 0)
 	if len(run.Result.Issues) != 2 || run.Result.Issues[0].RowNumber != 3 || run.Result.Issues[0].Code != "REFERENCE_NOT_FOUND" {
 		t.Fatalf("failed issues = %+v, want rows 3 and 4 with REFERENCE_NOT_FOUND", run.Result.Issues)
+	}
+}
+
+// BR48, S05, AB14 (security review finding 1): an actor whose access to a company is revoked after the review gets no
+// location of that company: the job reads the access list again, so the row is `failed`, with the same code as an
+// unknown company. The job args come from the real execute, as River reads them.
+func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
+	f := newImportFixture(t)
+	x := f.company("TX", "Company X", true)
+	y := f.company("TY", "Company Y", true)
+	f.item("location_type", "HQ", "Head office", true)
+	scoped := f.staff(rbac.MasterDataManage)
+	f.grantCompanies(scoped.ID, x, y)
+	ctx := f.asActor(scoped, rbac.MasterDataManage)
+	pv, err := f.previewAs(ctx, "locations", "company_code,code,name,location_type_code,time_zone\r\n"+
+		"TX,A1,One,HQ,Asia/Jakarta\r\nTY,B1,Two,HQ,Asia/Jakarta\r\n")
+	if err != nil || pv.ValidRows != 2 {
+		t.Fatalf("preview = %+v, %v; want 2 valid rows", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "locations", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.pool, `DELETE FROM account_companies WHERE account_id = $1 AND company_id = $2`, scoped.ID, y)
+	var raw []byte
+	if err := f.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'settings_master_data_import' ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var args settings.ImportArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		t.Fatal(err)
+	}
+
+	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 1, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "REFERENCE_NOT_FOUND" || run.Result.Issues[0].RowNumber != 3 {
+		t.Fatalf("issues = %+v, want row 3 REFERENCE_NOT_FOUND", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM locations WHERE code = 'B1'`); n != 0 {
+		t.Fatalf("a location of the revoked company was written")
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // ImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay in
@@ -23,6 +24,8 @@ type ImportArgs struct {
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
+	// ScopeAll is true when the actor held `company:access:all` at execute. Otherwise the job reads the access list.
+	ScopeAll bool `json:"scope_all"`
 }
 
 // Kind is the job kind name (platform/jobs).
@@ -61,6 +64,16 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 	if !ok {
 		return fmt.Errorf("%w: unknown import list", importrun.ErrInvalidPayload)
 	}
+	// The company scope of the actor, read fresh at the start of the job: the all-companies flag of the execute, or the
+	// access list as it is now (S05).
+	actorUser := auth.User{ID: args.ActorID, Email: args.ActorEmail}
+	if args.ScopeAll {
+		actorUser.Perms = []string{rbac.CompanyAccessAll}
+	}
+	scope, err := s.scopeOf(ctx, actorUser)
+	if err != nil {
+		return err
+	}
 	return importrun.RunJob(ctx, s.pool, importrun.NewStore(s.pool).WithClock(s.now), importrun.JobSpec[importRow, importResult]{
 		Scope:     importrun.Scope{Module: importPayloadModule, ImportType: def.Name, OwnerAccountID: args.ActorID},
 		ImportID:  args.ImportID,
@@ -75,7 +88,7 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			}
 		},
 		Write: func(ctx context.Context, tx pgx.Tx, run importrun.Run, rows []importRow, res *importResult) error {
-			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, res)
+			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, scope, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {
 			actor := auth.WithUser(ctx, auth.User{ID: args.ActorID, Email: args.ActorEmail})
