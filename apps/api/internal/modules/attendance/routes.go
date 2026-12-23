@@ -39,6 +39,8 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	// (x-guards forbid-act-as): an act-as token must never punch for the target account. The guard runs where the
 	// permission check would run, before the limits and the validator.
 	self := middleware.ForbidActAs
+	// A read of the own rows needs no permission key and no guard: the handler reads the employee from the token.
+	noPerm := func(next http.Handler) http.Handler { return next }
 	// One shared bucket of punchRatePerMinute requests for each account (BR45). The limiter is off in the test environment.
 	rate := middleware.RateLimit(middleware.RateLimitOptions{
 		Redis: d.Redis, Tokens: d.Tokens, Namespace: "attendance-punch", MaxRequests: punchRatePerMinute, Window: punchRateWindow,
@@ -46,6 +48,11 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	})
 	punchLimit := middleware.BodyLimit(punchBodyLimit, "Attendance punch body exceeds 2 MiB")
 
+	route("GET "+basePath+"/me/today", h.today, noPerm)
+	route("GET "+basePath+"/me/history", h.history, noPerm)
+	route("GET "+basePath+"/me/punches/{id}/evidence", h.ownEvidence, noPerm)
+	route("POST "+basePath+"/me/breaks/start", h.startBreak, self, rate, limit)
+	route("POST "+basePath+"/me/breaks/end", h.endBreak, self, rate, limit)
 	route("POST "+basePath+"/me/challenges", h.createChallenge, self, rate)
 	route("POST "+basePath+"/me/clock-in", h.clockIn, self, rate, punchLimit)
 	route("POST "+basePath+"/me/clock-out", h.clockOut, self, rate, punchLimit)

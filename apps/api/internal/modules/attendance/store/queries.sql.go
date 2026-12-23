@@ -1185,7 +1185,7 @@ func (q *Queries) ListGeofenceZones(ctx context.Context, versionIds []string) ([
 
 const listMyHistory = `-- name: ListMyHistory :many
 SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
-       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.time_zone,
        pin.id AS clock_in_punch_id, pin.server_at AS original_in_at, pin.note AS note,
        pout.id AS clock_out_punch_id, pout.server_at AS original_out_at
 FROM attendance_records r
@@ -1215,6 +1215,7 @@ type ListMyHistoryRow struct {
 	LateMinutes         int32
 	EarlyLeaveMinutes   int32
 	BreakMinutes        int32
+	TimeZone            string
 	ClockInPunchID      pgtype.Text
 	OriginalInAt        pgtype.Timestamptz
 	Note                pgtype.Text
@@ -1246,6 +1247,7 @@ func (q *Queries) ListMyHistory(ctx context.Context, arg ListMyHistoryParams) ([
 			&i.LateMinutes,
 			&i.EarlyLeaveMinutes,
 			&i.BreakMinutes,
+			&i.TimeZone,
 			&i.ClockInPunchID,
 			&i.OriginalInAt,
 			&i.Note,

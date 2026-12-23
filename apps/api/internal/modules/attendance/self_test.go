@@ -337,6 +337,9 @@ func TestHistoryAC84AndOwnRows(t *testing.T) {
 	if h.Month != "2027-01" || len(h.Days) != 1 || len(h.Days[0].Periods) != 2 {
 		t.Fatalf("history = %+v, want one day with two periods", h)
 	}
+	if tz := h.Days[0].TimeZone; tz == nil || *tz != "Asia/Jakarta" {
+		t.Fatalf("time zone of the day = %v, want Asia/Jakarta (the zone of the work location)", tz)
+	}
 	first := h.Days[0].Periods[0]
 	if len(first.Anomalies) != 1 || first.Anomalies[0] != contract.AttendanceAnomalyKindMISSINGCLOCKOUT || first.OriginalInAt == nil {
 		t.Fatalf("first period = %+v", first)

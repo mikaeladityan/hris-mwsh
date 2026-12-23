@@ -357,7 +357,7 @@ ORDER BY r.occurrence_no;
 -- name: ListMyHistory :many
 -- Own records of one month, oldest date first. The original times are the punches (BR21).
 SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
-       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.time_zone,
        pin.id AS clock_in_punch_id, pin.server_at AS original_in_at, pin.note AS note,
        pout.id AS clock_out_punch_id, pout.server_at AS original_out_at
 FROM attendance_records r

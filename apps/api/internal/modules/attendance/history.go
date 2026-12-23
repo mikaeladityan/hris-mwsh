@@ -70,7 +70,9 @@ func (s *service) history(ctx context.Context, user auth.User, month string) (co
 			out.Days[n-1].Periods = append(out.Days[n-1].Periods, period)
 			continue
 		}
-		out.Days = append(out.Days, contract.AttendanceMyHistoryDay{WorkDate: openapiDate(r.WorkDate.Time), Periods: []contract.AttendanceMyHistoryPeriod{period}})
+		// The zone of the work location: the screen shows the times in it, never in the browser zone.
+		zone := r.TimeZone
+		out.Days = append(out.Days, contract.AttendanceMyHistoryDay{WorkDate: openapiDate(r.WorkDate.Time), TimeZone: &zone, Periods: []contract.AttendanceMyHistoryPeriod{period}})
 	}
 	return out, nil
 }
