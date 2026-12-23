@@ -70,9 +70,10 @@ describe("AC52: Akun page of the employee shell", () => {
         expect(screen.getByRole("link", { name: "Ubah Password" }).getAttribute("href")).toBe("/me/change-password");
     });
 
-    it("has no entry for a page that another pipeline owns", () => {
+    // The privacy notice is an item under Akun (ADR 0039 §9); `privacy-notice` T40 added the row with its own route.
+    it("has the Pemberitahuan Privasi row with its own route", () => {
         renderHub(user());
-        expect(screen.queryByRole("link", { name: "Pemberitahuan Privasi" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Pemberitahuan Privasi" }).getAttribute("href")).toBe("/me/privacy-notice");
     });
 
     it("Keluar signs the account out", () => {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -42,6 +43,9 @@ func (h *handler) getPrivacyNotice(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	out := contract.ResponseMePrivacyNotice{Applicable: true, Required: page.Status.Required, Compliant: page.Status.Compliant}
+	if end := page.Status.GraceEndsOn; end != nil {
+		out.GraceEndsOn = &openapi_types.Date{Time: *end}
+	}
 	if page.Status.RequiredVersionID != "" {
 		id := page.Status.RequiredVersionID
 		out.RequiredVersionId = &id
