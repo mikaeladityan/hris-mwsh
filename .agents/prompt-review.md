@@ -81,7 +81,11 @@ Rules:
    - Name only the two or three reference files that the slice needs.
    - Name every source file that a reviewed claim must match. For a docs review, these are the
      code, config, and migrations that the document describes.
-   - Tell the reviewer to read one file per command, 150 lines at a time (`cli` reviewers; an Orca reviewer: L286).
+   - Slice by diff lines, at most 400 per slice. Paste the excerpt into the prompt between `BEGIN EXCERPT`
+     and `END EXCERPT`, with the exact line count. Do not fold it. Never tell the reviewer to read
+     the excerpt in ranges with `sed` (L597). Say that a chunk may start or end in the middle of a file on
+     purpose, and that `BLOCKED` is not allowed for reading. Run 8 to 10 slices in parallel.
+   - A file the reviewer must open itself: one file per command, 150 lines at a time (`cli` reviewers; an Orca reviewer: L286).
    - List deleted files apart from the files to open.
    - Name only records and diffs that exist at the reviewed commit.
    - Quote a gitignored file into `/tmp/<topic>/`. A fresh review worktree lacks it (L303).
