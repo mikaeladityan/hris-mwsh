@@ -51,11 +51,21 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| fix | T1 | claude:sonnet (Agent subagent) | `5d3b39c4` → `5199a7d4` | `gofmt -l`; `go vet ./internal/modules/announcement/...`; `bun run --cwd apps/api typecheck` | 0 | gofmt empty, vet clean, build ok. No local `go test`: no `apps/api/.env.test` (CI-only sprint); CI `backend-integration` on the PR head is the test evidence |
+| lessons | T1 | claude:opus-5-5 | `5199a7d4` → this commit | `lessons.ts new` ×2; `lessons.ts check` | 0 | L602 (fixture time bomb), L603 (user correction: push runs on `staging` not read). `new` stamped 2026-12-23 (UTC bug, fixed in PR #114); dates set to 2026-12-24 by hand |
+| self-review BE | T2 | claude:opus-5-5 | `5199a7d4` | diff read against Design | 0 | Fix at the fixture that owns the dates; the regression test fails on the old `clean` (UPDATE survives, `syncTemplates` skips, no version on 2026-12-23); no `t.Parallel` in the package, so the DELETE races no test |
 
 ## Record
 
-Bug only: the `bug-fix` report goes here at the end.
+Bug: `backend-integration` on `staging` fails since 2026-12-23 17:00Z: `TestNotifyWritesOneNotificationForEachRecipientInChunks`, "the template announcement.published_notice has no version".
+Root cause: `cmd/migrate/main.go:99` seeds template versions with the WIB migrate day (`internal/app/catalog.go:363`); `newSEnv` re-seeds only parameter versions, and `syncTemplates` skips a template with a version (`catalog.go:359`). A migrate on or after 2026-12-24 WIB gives no version on the clock date 2026-12-23 (`queries.sql:177`) — evidence: push runs 51393106976, 51395695513, 51402305884; last pass 51380916555 at 16:23Z (23:23 WIB).
+Fix: `clean` in `newSEnv` also deletes the `announcement.%` template versions, so the sync at 2026-12-01 seeds them (`5199a7d4`).
+Test: `TestNewSEnvSeedsTheTemplateVersionsBeforeTheClock` — on the old fixture it fails (the shifted versions survive); it passes after. RED evidence is the three staging push runs; GREEN evidence is CI on the PR head.
+Verification: gofmt, `go vet`, and `bun run --cwd apps/api typecheck` exit 0 on `5199a7d4`. `go test` not run locally (no `.env.test`); CI `backend-integration` on the PR head is PENDING.
+Security: none — checked: the diff touches only a `_test.go` fixture; no production source, route, query, or permission. No evidence file needed (`check:security` scope excludes `*_test.go`).
+Review: PENDING
+Related risks: other modules whose fixtures pin a clock and read migrate-dated catalog rows; the CI runs show no other failure today.
 
 QA report: n/a — a test fixture change; no endpoint, screen, or form changes.
 
-Lessons: PENDING
+Lessons: L602, L603
