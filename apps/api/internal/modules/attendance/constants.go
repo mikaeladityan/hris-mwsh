@@ -38,6 +38,11 @@ const (
 
 	// photoMaxBytes caps a selfie upload. Above it the answer is 413 (BR45).
 	photoMaxBytes = 2 << 20
+	// selfieMaxPixels caps the size of a decoded selfie. A small file can declare a huge image; the header is read
+	// first and the decode never allocates more than this (about 100 MB of pixels) (T12b).
+	selfieMaxPixels = 25_000_000
+	// selfieJPEGQuality is the quality of the re-encoded selfie (T12b).
+	selfieJPEGQuality = 90
 	// punchRatePerMinute is the rate limit of the punch routes, one shared bucket per account (BR45).
 	punchRatePerMinute = 20
 

@@ -358,13 +358,13 @@ func TestParallelSaveAndClockInGiveOneWinnerPerPair(t *testing.T) {
 			}
 			switch {
 			case res.seen[emp]:
-				if createdAt.After(res.savedAt) {
+				// created_at is rounded to the millisecond, so both comparisons allow that one millisecond.
+				if createdAt.After(res.savedAt.Add(time.Millisecond)) {
 					t.Fatalf("run %d: the save saw attendance that was created after it", i)
 				}
 				clockInWins++
 			default:
-				// created_at has millisecond precision, so the save time is cut to it before the comparison.
-				if createdAt.Before(res.savedAt.Truncate(time.Millisecond)) {
+				if createdAt.Before(res.savedAt.Add(-time.Millisecond)) {
 					t.Fatalf("run %d: the save passed although the record was created before it (%s < %s)", i, createdAt, res.savedAt)
 				}
 				saveWins++
