@@ -71,6 +71,32 @@ describe("the worklist (AC23, AC52)", () => {
     expect(screen.getAllByRole("row")[2]?.textContent).toContain("Di Luar Titik Absen");
   });
 
+  it("shows since in the time_zone of the row with its label, and the date of that zone, never the browser zone", () => {
+    state.list = {
+      ...state.list,
+      data: {
+        items: [
+          row({ time_zone: "Asia/Makassar" }),
+          // 20:30 UTC on Jan 5 is 04:30 WITA on Jan 6: the date must follow the zone.
+          row({ id: "55555555-5555-4555-8555-555555555555", since: "2027-01-05T20:30:00Z", time_zone: "Asia/Makassar" }),
+          row({ id: "66666666-6666-4666-8666-666666666666", time_zone: "Asia/Jayapura" }),
+          row({ id: "77777777-7777-4777-8777-777777777777" }),
+        ],
+        total: 4,
+        page: 1,
+        take: 25,
+        query: {},
+      },
+    };
+    render(<AnomaliesList />);
+    const rows = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    expect(rows[1]).toContain("10:12 WITA");
+    expect(rows[2]).toContain("04:30 WITA");
+    expect(rows[2]).toContain("6 Jan 2027");
+    expect(rows[3]).toContain("11:12 WIT");
+    expect(rows[4]).toContain("09:12 WIB");
+  });
+
   it("says so when the queue is empty (ui.md → States)", () => {
     state.list = { ...state.list, data: { items: [], total: 0, page: 1, take: 25, query: {} } };
     render(<AnomaliesList />);

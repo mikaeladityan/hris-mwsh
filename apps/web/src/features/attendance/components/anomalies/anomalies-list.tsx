@@ -14,7 +14,8 @@ import type { AttendanceAnomalyRowDTO } from "@/lib/contract-types";
 import { useDivisionLookup } from "@/features/organization/use.organization";
 import { ANOMALY_KIND_LABELS } from "@/features/attendance/attendance.labels";
 import { ATTENDANCE_PAGE_SIZE } from "@/features/attendance/attendance.queries";
-import { formatClock, formatDateHeading } from "@/features/attendance/today.logic";
+import { instantToLocal } from "@/features/attendance/local-time";
+import { DEFAULT_ZONE, formatClockWithZone, formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceAnomalies } from "@/features/attendance/use.attendance";
 import { useAnomaliesListState } from "@/features/attendance/use.attendance-list-state";
 
@@ -66,7 +67,8 @@ const COLUMNS: ColumnDef<AttendanceAnomalyRowDTO>[] = [
     header: () => plainHeader("Sejak"),
     cell: ({ row }) => (
       <span className="text-sm tabular-nums">
-        {formatDateHeading(row.original.since.slice(0, 10))} {formatClock(row.original.since, null)}
+        {formatDateHeading(instantToLocal(row.original.since, row.original.time_zone ?? DEFAULT_ZONE)?.date ?? row.original.work_date)}{" "}
+        {formatClockWithZone(row.original.since, row.original.time_zone)}
       </span>
     ),
   },

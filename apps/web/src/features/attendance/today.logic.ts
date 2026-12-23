@@ -10,7 +10,7 @@ import type {
   ResponseAttendanceTodayDTO,
 } from "@/lib/contract-types";
 
-const DEFAULT_ZONE = "Asia/Jakarta";
+export const DEFAULT_ZONE = "Asia/Jakarta";
 const MINUTE_MS = 60_000;
 
 export const PRIVACY_NOTICE_HREF = "/me/privacy-notice";
