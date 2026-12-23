@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.resetAllMocks());
 
-const rootsInvalidated = () => invalidate.mock.calls.map((call) => (call[0] as { queryKey: string[] }).queryKey[0]);
+const rootsInvalidated = () => invalidate.mock.calls.map((call: unknown[]) => (call[0] as { queryKey: string[] }).queryKey[0]);
 
 describe("useActionSettingsImport", () => {
   it("preview uploads the file of the list", async () => {
@@ -64,12 +64,12 @@ describe("useActionSettingsImport", () => {
     vi.mocked(service.executeImport).mockRejectedValueOnce(new ApiClientError(409, "sudah"));
     const { result } = renderHook(() => useActionSettingsImport("locations"), { wrapper });
     await act(async () => {
-      await result.current.execute.mutateAsync({ import_id: ID });
+      await result.current.execute.mutateAsync({ import_id: ID, mode: "skip" });
     });
     expect(store.get(notificationAtom)).toEqual({ title: "Data Master", message: "Impor dimulai" });
     store.set(notificationAtom, { title: "", message: "" });
     await act(async () => {
-      await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toBeTruthy();
+      await expect(result.current.execute.mutateAsync({ import_id: ID, mode: "skip" })).rejects.toBeTruthy();
     });
     expect(store.get(notificationAtom).message).toBe("");
   });
@@ -78,7 +78,7 @@ describe("useActionSettingsImport", () => {
     vi.mocked(service.executeImport).mockRejectedValue(new ApiClientError(409, "Impor ini sudah dijalankan"));
     const { result } = renderHook(() => useActionSettingsImport("locations"), { wrapper });
     await act(async () => {
-      await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toMatchObject({ status: 409 });
+      await expect(result.current.execute.mutateAsync({ import_id: ID, mode: "skip" })).rejects.toMatchObject({ status: 409 });
     });
   });
 });

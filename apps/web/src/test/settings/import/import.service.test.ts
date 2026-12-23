@@ -41,7 +41,7 @@ describe("settings import service", () => {
 
   it("executeImport throws ApiClientError 409 for a second execute", async () => {
     vi.mocked(fns.settingsImportExecuteFn).mockResolvedValueOnce(fail(409, "Impor ini sudah dijalankan"));
-    await expect(importService.executeImport("locations", { import_id: IMPORT_ID })).rejects.toMatchObject({ status: 409 });
+    await expect(importService.executeImport("locations", { import_id: IMPORT_ID, mode: "skip" })).rejects.toMatchObject({ status: 409 });
   });
 
   it("getImportStatus sends the list and the import id", async () => {

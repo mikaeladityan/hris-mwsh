@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.resetAllMocks());
 
-const rootsInvalidated = () => invalidate.mock.calls.map((call) => (call[0] as { queryKey: string[] }).queryKey[0]);
+const rootsInvalidated = () => invalidate.mock.calls.map((call: unknown[]) => (call[0] as { queryKey: string[] }).queryKey[0]);
 
 describe("useActionRbacImport", () => {
   it("preview uploads the file of the target", async () => {

@@ -38,7 +38,7 @@ describe("contract type import service", () => {
 
   it("executeImport throws ApiClientError 409 for a second execute", async () => {
     vi.mocked(fns.contractTypeImportExecuteFn).mockResolvedValueOnce(fail(409, "sudah"));
-    await expect(importService.executeImport({ import_id: IMPORT_ID })).rejects.toMatchObject({ status: 409 });
+    await expect(importService.executeImport({ import_id: IMPORT_ID, mode: "skip" })).rejects.toMatchObject({ status: 409 });
   });
 
   it("getImportStatus sends the import id", async () => {

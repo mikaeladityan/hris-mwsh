@@ -30,14 +30,20 @@ import { Route as applicationSystemSettingsIndexRouteImport } from './app/(appli
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as ApiCalendarSourceCsvRouteImport } from './app/api/calendar/source-csv'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesOrganizationContractTypeImportRouteImport } from './app/api/files/organization-contract-type-import'
+import { Route as ApiFilesRbacImportRouteImport } from './app/api/files/rbac-import'
+import { Route as ApiFilesSettingsMasterDataImportRouteImport } from './app/api/files/settings-master-data-import'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
 import { Route as applicationCalendarChangesIdRouteImport } from './app/(application)/calendar/changes/$id'
 import { Route as applicationCalendarChangesNewRouteImport } from './app/(application)/calendar/changes/new'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
+import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
+import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(application)/me/change-password/index'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
+import { Route as applicationSettingsImportTargetRouteImport } from './app/(application)/settings/import/$target'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
@@ -167,6 +173,23 @@ const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   path: '/api/files/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesOrganizationContractTypeImportRoute =
+  ApiFilesOrganizationContractTypeImportRouteImport.update({
+    id: '/api/files/organization-contract-type-import',
+    path: '/api/files/organization-contract-type-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesRbacImportRoute = ApiFilesRbacImportRouteImport.update({
+  id: '/api/files/rbac-import',
+  path: '/api/files/rbac-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesSettingsMasterDataImportRoute =
+  ApiFilesSettingsMasterDataImportRouteImport.update({
+    id: '/api/files/settings-master-data-import',
+    path: '/api/files/settings-master-data-import',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   id: '/api/files/signature',
   path: '/api/files/signature',
@@ -196,6 +219,18 @@ const applicationEmployeeIdIndexRoute =
     path: '/employee/$id/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationMasterDataImportListRoute =
+  applicationMasterDataImportListRouteImport.update({
+    id: '/master-data/import/$list',
+    path: '/master-data/import/$list',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataImportContractTypesRoute =
+  applicationMasterDataImportContractTypesRouteImport.update({
+    id: '/master-data/import/contract-types',
+    path: '/master-data/import/contract-types',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
@@ -212,6 +247,12 @@ const applicationOrganizationContractsExpiringRoute =
   applicationOrganizationContractsExpiringRouteImport.update({
     id: '/organization/contracts/expiring',
     path: '/organization/contracts/expiring',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSettingsImportTargetRoute =
+  applicationSettingsImportTargetRouteImport.update({
+    id: '/settings/import/$target',
+    path: '/settings/import/$target',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSystemSettingsApprovalsIndexRoute =
@@ -302,6 +343,9 @@ export interface FileRoutesByFullPath {
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/calendar/': typeof applicationCalendarIndexRoute
@@ -313,7 +357,10 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -343,6 +390,9 @@ export interface FileRoutesByTo {
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/calendar': typeof applicationCalendarIndexRoute
@@ -354,7 +404,10 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
@@ -387,6 +440,9 @@ export interface FileRoutesById {
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/organization-contract-type-import': typeof ApiFilesOrganizationContractTypeImportRoute
+  '/api/files/rbac-import': typeof ApiFilesRbacImportRoute
+  '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/calendar/': typeof applicationCalendarIndexRoute
@@ -398,7 +454,10 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
+  '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
+  '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -431,6 +490,9 @@ export interface FileRouteTypes {
     | '/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/activity-log/'
     | '/calendar/'
@@ -442,7 +504,10 @@ export interface FileRouteTypes {
     | '/user/'
     | '/calendar/changes/$id'
     | '/calendar/changes/new'
+    | '/master-data/import/$list'
+    | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
     | '/calendar/changes/'
     | '/employee/$id/'
@@ -472,6 +537,9 @@ export interface FileRouteTypes {
     | '/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/activity-log'
     | '/calendar'
@@ -483,7 +551,10 @@ export interface FileRouteTypes {
     | '/user'
     | '/calendar/changes/$id'
     | '/calendar/changes/new'
+    | '/master-data/import/$list'
+    | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
     | '/calendar/changes'
     | '/employee/$id'
@@ -515,6 +586,9 @@ export interface FileRouteTypes {
     | '/(application)/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
+    | '/api/files/organization-contract-type-import'
+    | '/api/files/rbac-import'
+    | '/api/files/settings-master-data-import'
     | '/api/files/signature'
     | '/(application)/activity-log/'
     | '/(application)/calendar/'
@@ -526,7 +600,10 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/calendar/changes/$id'
     | '/(application)/calendar/changes/new'
+    | '/(application)/master-data/import/$list'
+    | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/settings/import/$target'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/calendar/changes/'
     | '/(application)/employee/$id/'
@@ -550,6 +627,9 @@ export interface RootRouteChildren {
   authLoginRoute: typeof authLoginRoute
   ApiCalendarSourceCsvRoute: typeof ApiCalendarSourceCsvRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesOrganizationContractTypeImportRoute: typeof ApiFilesOrganizationContractTypeImportRoute
+  ApiFilesRbacImportRoute: typeof ApiFilesRbacImportRoute
+  ApiFilesSettingsMasterDataImportRoute: typeof ApiFilesSettingsMasterDataImportRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
@@ -702,6 +782,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFilesAvatarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files/organization-contract-type-import': {
+      id: '/api/files/organization-contract-type-import'
+      path: '/api/files/organization-contract-type-import'
+      fullPath: '/api/files/organization-contract-type-import'
+      preLoaderRoute: typeof ApiFilesOrganizationContractTypeImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/rbac-import': {
+      id: '/api/files/rbac-import'
+      path: '/api/files/rbac-import'
+      fullPath: '/api/files/rbac-import'
+      preLoaderRoute: typeof ApiFilesRbacImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/settings-master-data-import': {
+      id: '/api/files/settings-master-data-import'
+      path: '/api/files/settings-master-data-import'
+      fullPath: '/api/files/settings-master-data-import'
+      preLoaderRoute: typeof ApiFilesSettingsMasterDataImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/signature': {
       id: '/api/files/signature'
       path: '/api/files/signature'
@@ -737,6 +838,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeIdIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/master-data/import/$list': {
+      id: '/(application)/master-data/import/$list'
+      path: '/master-data/import/$list'
+      fullPath: '/master-data/import/$list'
+      preLoaderRoute: typeof applicationMasterDataImportListRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/import/contract-types': {
+      id: '/(application)/master-data/import/contract-types'
+      path: '/master-data/import/contract-types'
+      fullPath: '/master-data/import/contract-types'
+      preLoaderRoute: typeof applicationMasterDataImportContractTypesRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/me/address/': {
       id: '/(application)/me/address/'
       path: '/me/address'
@@ -756,6 +871,13 @@ declare module '@tanstack/react-router' {
       path: '/organization/contracts/expiring'
       fullPath: '/organization/contracts/expiring'
       preLoaderRoute: typeof applicationOrganizationContractsExpiringRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/settings/import/$target': {
+      id: '/(application)/settings/import/$target'
+      path: '/settings/import/$target'
+      fullPath: '/settings/import/$target'
+      preLoaderRoute: typeof applicationSettingsImportTargetRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/approvals/': {
@@ -911,7 +1033,10 @@ interface applicationRouteRouteChildren {
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
+  applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
+  applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationSettingsImportTargetRoute: typeof applicationSettingsImportTargetRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
@@ -940,8 +1065,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
+  applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
+  applicationMasterDataImportContractTypesRoute:
+    applicationMasterDataImportContractTypesRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationSettingsImportTargetRoute: applicationSettingsImportTargetRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
@@ -958,6 +1087,10 @@ const rootRouteChildren: RootRouteChildren = {
   authLoginRoute: authLoginRoute,
   ApiCalendarSourceCsvRoute: ApiCalendarSourceCsvRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesOrganizationContractTypeImportRoute:
+    ApiFilesOrganizationContractTypeImportRoute,
+  ApiFilesRbacImportRoute: ApiFilesRbacImportRoute,
+  ApiFilesSettingsMasterDataImportRoute: ApiFilesSettingsMasterDataImportRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport
@@ -973,4 +1106,3 @@ declare module '@tanstack/react-start' {
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
-

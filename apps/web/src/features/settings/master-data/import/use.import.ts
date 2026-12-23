@@ -10,7 +10,7 @@ import type {
   SettingsImportListDTO,
 } from "@/lib/contract-types";
 import { notificationAtom } from "@/shared/store";
-import { MASTER_DATA_DEPENDENTS, useSettingsScope } from "../../settings-keys";
+import { MASTER_DATA_DEPENDENTS, useSettingsScope } from "@/features/settings/settings-keys";
 import { settingsImportQueries } from "./import.queries";
 import * as importService from "./import.service";
 

@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.resetAllMocks());
 
-const keysInvalidated = () => invalidate.mock.calls.map((call) => (call[0] as { queryKey: string[] }).queryKey);
+const keysInvalidated = () => invalidate.mock.calls.map((call: unknown[]) => (call[0] as { queryKey: string[] }).queryKey);
 
 describe("useActionContractTypeImport", () => {
   it("preview uploads the file", async () => {
@@ -62,7 +62,7 @@ describe("useActionContractTypeImport", () => {
     });
     expect(vi.mocked(service.executeImport).mock.calls[0]).toEqual([{ import_id: ID, mode: "skip" }]);
     await act(async () => {
-      await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toMatchObject({ status: 409 });
+      await expect(result.current.execute.mutateAsync({ import_id: ID, mode: "skip" })).rejects.toMatchObject({ status: 409 });
     });
   });
 });
@@ -73,12 +73,12 @@ describe("useActionContractTypeImport: toast (DS-M)", () => {
     vi.mocked(service.executeImport).mockRejectedValueOnce(new ApiClientError(409, "sudah"));
     const { result } = renderHook(() => useActionContractTypeImport(), { wrapper });
     await act(async () => {
-      await result.current.execute.mutateAsync({ import_id: ID });
+      await result.current.execute.mutateAsync({ import_id: ID, mode: "skip" });
     });
     expect(store.get(notificationAtom)).toEqual({ title: "Jenis Kontrak", message: "Impor dimulai" });
     store.set(notificationAtom, { title: "", message: "" });
     await act(async () => {
-      await expect(result.current.execute.mutateAsync({ import_id: ID })).rejects.toBeTruthy();
+      await expect(result.current.execute.mutateAsync({ import_id: ID, mode: "skip" })).rejects.toBeTruthy();
     });
     expect(store.get(notificationAtom).message).toBe("");
   });
