@@ -643,3 +643,4 @@ Lesson ids on staging differ from main for these lessons:
 | L603 | 2026-12-24 | process | After a PR merges, read the push run on staging; PR runs skip the backend integration job. | ci, push-run, staging, backend-integration, skipped, ci-ok, merge | active |
 | L604 | 2026-12-24 | backend | In a regression test, seed the failing state yourself and assert it before the act. | regression, precondition, UPDATE, zero-rows, test-order, fixture, vacuous | active |
 | L605 | 2026-12-24 | tooling | Restore an env var that was unset with delete; assigning undefined stores the string undefined. | env, TZ, undefined, restore, bun-test, leak | active |
+| L606 | 2026-12-24 | tooling | When the user says cli codex, run codex exec with CODEX_HOME=$HOME/.codex, never an Orca codex worker. | codex, cli, CODEX_HOME, orca, worker-start, usage-limit, account, reviewer | active |
