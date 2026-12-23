@@ -62,6 +62,14 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	route("GET "+basePath+"/records", h.listRecords, read)
 	route("GET "+basePath+"/records/{id}", h.getRecord, read)
 	route("GET "+basePath+"/records/{id}/evidence", h.getRecordEvidence, evidence)
+	// The write routes of HR refuse act-as (x-guards forbid-act-as): the guard runs before the permission check would let a
+	// target key through. RequirePerm stays the authority (S01).
+	correctPerm := func(next http.Handler) http.Handler {
+		return middleware.ForbidActAs(middleware.RequirePerm(rbac.AttendanceCorrect)(next))
+	}
+	route("POST "+basePath+"/records/{id}/corrections", h.correctRecord, correctPerm, limit)
+	route("POST "+basePath+"/absences", h.setAbsence, correctPerm, limit)
+	route("GET "+basePath+"/reports/corrections", h.correctionReport, middleware.RequirePerm(rbac.AttendanceAuditRead))
 	route("GET "+basePath+"/anomalies", h.listAnomalies, read)
 	route("GET "+basePath+"/lookups/employees", h.lookupEmployees, read)
 

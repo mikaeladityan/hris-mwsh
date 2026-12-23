@@ -512,6 +512,98 @@ WHERE e.status <> 'CANCELLED'
 ORDER BY e.full_name, e.id
 LIMIT sqlc.arg(take);
 
+-- ───────────────────────── Corrections, absences, the applier, the report (T16) ─────────────────────────
+
+-- name: LockRecordForCorrection :one
+-- Flow.md → Locks step 5: the record row, then the row version check (BR42).
+SELECT id, employee_id, work_date, occurrence_no, location_id, time_zone, planned_start_at, planned_end_at, latest_start_at, required_minutes,
+       planned_break_minutes, effective_in_at, effective_out_at, close_reason, daily_status::text AS daily_status, row_version, break_minutes
+FROM attendance_records WHERE id = $1 FOR UPDATE;
+
+-- name: GetEmployeeCompanyID :one
+SELECT company_id FROM employees WHERE id = $1;
+
+-- name: GetCorrectionByKey :one
+SELECT id, request_hash FROM attendance_corrections WHERE record_id = sqlc.arg(record_id) AND idempotency_key = sqlc.arg(idempotency_key)::text::uuid;
+
+-- name: InsertCorrection :one
+INSERT INTO attendance_corrections (record_id, target, break_id, value_before, value_after, reason, actor_account_id, source, request_id, request_kind,
+    idempotency_key, request_hash, row_version_before, created_at)
+VALUES (sqlc.arg(record_id), sqlc.arg(target)::attendance_correction_target, sqlc.narg(break_id), sqlc.narg(value_before), sqlc.narg(value_after),
+    sqlc.arg(reason), sqlc.arg(actor_account_id), sqlc.arg(source)::attendance_correction_source, sqlc.narg(request_id),
+    sqlc.narg(request_kind)::attendance_request_kind, sqlc.arg(idempotency_key)::text::uuid, sqlc.arg(request_hash), sqlc.arg(row_version_before),
+    sqlc.arg(created_at))
+RETURNING id;
+
+-- name: UpdateRecordAfterCorrection :exec
+-- ApplyCorrectionToRecord: the one writer of the effective times besides the punches (data.md, BR21).
+UPDATE attendance_records
+SET effective_in_at = sqlc.narg(effective_in_at), effective_out_at = sqlc.narg(effective_out_at), close_reason = sqlc.narg(close_reason),
+    daily_status = sqlc.arg(daily_status)::attendance_daily_status, late_minutes = sqlc.arg(late_minutes), early_leave_minutes = sqlc.arg(early_leave_minutes),
+    worked_minutes = sqlc.arg(worked_minutes), break_minutes = sqlc.arg(break_minutes), row_version = row_version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: GetBreakOfRecordForUpdate :one
+SELECT id, effective_start_at, effective_end_at FROM attendance_breaks WHERE id = sqlc.arg(id) AND record_id = sqlc.arg(record_id) FOR UPDATE;
+
+-- name: UpdateBreakTimes :exec
+UPDATE attendance_breaks SET effective_start_at = sqlc.arg(effective_start_at), effective_end_at = sqlc.narg(effective_end_at), updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: ResolveAnomalies :exec
+UPDATE attendance_anomalies SET resolved_at = now(), resolved_by_correction_id = sqlc.narg(correction_id), updated_at = now()
+WHERE record_id = sqlc.arg(record_id) AND kind::text = ANY(sqlc.arg(kinds)::text[]) AND resolved_at IS NULL;
+
+-- name: UpsertAnomaly :exec
+INSERT INTO attendance_anomalies (record_id, kind, since, updated_at) VALUES (sqlc.arg(record_id), sqlc.arg(kind)::attendance_anomaly_kind, sqlc.arg(since), now())
+ON CONFLICT (record_id, kind) DO UPDATE SET resolved_at = NULL, resolved_by_correction_id = NULL, updated_at = now();
+
+-- name: CountCorrectionsByActorAndDay :one
+-- BR44: the corrections of one actor on one local day.
+SELECT count(*)::int FROM attendance_corrections
+WHERE actor_account_id = sqlc.arg(actor_account_id) AND (created_at AT TIME ZONE sqlc.arg(time_zone)::text)::date = sqlc.arg(on_date)::date;
+
+-- name: ListAccountsWithPermission :many
+SELECT a.id FROM accounts a JOIN roles r ON r.id = a.role_id
+WHERE a.status = 'ACTIVE' AND sqlc.arg(permission)::text = ANY(r.permissions) ORDER BY a.id;
+
+-- name: GetRecordKey :one
+SELECT id, employee_id, row_version FROM attendance_records
+WHERE employee_id = sqlc.arg(employee_id) AND work_date = sqlc.arg(work_date)::date AND occurrence_no = sqlc.arg(occurrence_no);
+
+-- name: ListCorrectionReport :many
+-- BR44: the corrections for each actor and month, for the records in scope.
+SELECT c.actor_account_id, ae.full_name AS actor_name, to_char(c.created_at AT TIME ZONE sqlc.arg(time_zone)::text, 'YYYY-MM') AS month, count(*)::int AS count
+FROM attendance_corrections c
+JOIN attendance_records r ON r.id = c.record_id
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN employees ae ON ae.account_id = c.actor_account_id
+WHERE (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+  AND (sqlc.narg(month)::text IS NULL OR to_char(c.created_at AT TIME ZONE sqlc.arg(time_zone)::text, 'YYYY-MM') = sqlc.narg(month)::text)
+GROUP BY c.actor_account_id, ae.full_name, 3
+ORDER BY 3 DESC, 4 DESC, c.actor_account_id
+LIMIT sqlc.arg(take) OFFSET sqlc.arg(skip);
+
+-- name: CountCorrectionReport :one
+SELECT count(*)::int FROM (
+    SELECT 1 FROM attendance_corrections c
+    JOIN attendance_records r ON r.id = c.record_id
+    JOIN employees e ON e.id = r.employee_id
+    WHERE (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+      AND (sqlc.narg(month)::text IS NULL OR to_char(c.created_at AT TIME ZONE sqlc.arg(time_zone)::text, 'YYYY-MM') = sqlc.narg(month)::text)
+    GROUP BY c.actor_account_id, to_char(c.created_at AT TIME ZONE sqlc.arg(time_zone)::text, 'YYYY-MM')
+) g;
+
+-- name: ListCorrectionKinds :many
+-- The counts of each target for the actors and months of one report page.
+SELECT c.actor_account_id, to_char(c.created_at AT TIME ZONE sqlc.arg(time_zone)::text, 'YYYY-MM') AS month, c.target::text AS target, count(*)::int AS count
+FROM attendance_corrections c
+JOIN attendance_records r ON r.id = c.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE c.actor_account_id = ANY(sqlc.arg(actors)::text[])
+  AND (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_ids)::text[]) OR e.id = ANY(sqlc.arg(team_ids)::text[]))
+GROUP BY c.actor_account_id, 2, c.target
+ORDER BY c.actor_account_id, 2, c.target;
+
 -- name: GetOwnPunchEvidence :one
 -- The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
 SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at

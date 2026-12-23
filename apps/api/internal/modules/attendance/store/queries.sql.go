@@ -208,6 +208,57 @@ func (q *Queries) CountAttemptsOnDate(ctx context.Context, arg CountAttemptsOnDa
 	return column_1, err
 }
 
+const countCorrectionReport = `-- name: CountCorrectionReport :one
+SELECT count(*)::int FROM (
+    SELECT 1 FROM attendance_corrections c
+    JOIN attendance_records r ON r.id = c.record_id
+    JOIN employees e ON e.id = r.employee_id
+    WHERE ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+      AND ($4::text IS NULL OR to_char(c.created_at AT TIME ZONE $5::text, 'YYYY-MM') = $4::text)
+    GROUP BY c.actor_account_id, to_char(c.created_at AT TIME ZONE $5::text, 'YYYY-MM')
+) g
+`
+
+type CountCorrectionReportParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	Month           pgtype.Text
+	TimeZone        string
+}
+
+func (q *Queries) CountCorrectionReport(ctx context.Context, arg CountCorrectionReportParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countCorrectionReport,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.Month,
+		arg.TimeZone,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countCorrectionsByActorAndDay = `-- name: CountCorrectionsByActorAndDay :one
+SELECT count(*)::int FROM attendance_corrections
+WHERE actor_account_id = $1 AND (created_at AT TIME ZONE $2::text)::date = $3::date
+`
+
+type CountCorrectionsByActorAndDayParams struct {
+	ActorAccountID string
+	TimeZone       string
+	OnDate         pgtype.Date
+}
+
+// BR44: the corrections of one actor on one local day.
+func (q *Queries) CountCorrectionsByActorAndDay(ctx context.Context, arg CountCorrectionsByActorAndDayParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countCorrectionsByActorAndDay, arg.ActorAccountID, arg.TimeZone, arg.OnDate)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countGeofenceExceptions = `-- name: CountGeofenceExceptions :one
 WITH rows AS (
     SELECT x.employee_id,
@@ -361,6 +412,60 @@ func (q *Queries) GetBreakIDOfPunch(ctx context.Context, startPunchID string) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getBreakOfRecordForUpdate = `-- name: GetBreakOfRecordForUpdate :one
+SELECT id, effective_start_at, effective_end_at FROM attendance_breaks WHERE id = $1 AND record_id = $2 FOR UPDATE
+`
+
+type GetBreakOfRecordForUpdateParams struct {
+	ID       string
+	RecordID string
+}
+
+type GetBreakOfRecordForUpdateRow struct {
+	ID               string
+	EffectiveStartAt pgtype.Timestamptz
+	EffectiveEndAt   pgtype.Timestamptz
+}
+
+func (q *Queries) GetBreakOfRecordForUpdate(ctx context.Context, arg GetBreakOfRecordForUpdateParams) (GetBreakOfRecordForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getBreakOfRecordForUpdate, arg.ID, arg.RecordID)
+	var i GetBreakOfRecordForUpdateRow
+	err := row.Scan(&i.ID, &i.EffectiveStartAt, &i.EffectiveEndAt)
+	return i, err
+}
+
+const getCorrectionByKey = `-- name: GetCorrectionByKey :one
+SELECT id, request_hash FROM attendance_corrections WHERE record_id = $1 AND idempotency_key = $2::text::uuid
+`
+
+type GetCorrectionByKeyParams struct {
+	RecordID       string
+	IdempotencyKey string
+}
+
+type GetCorrectionByKeyRow struct {
+	ID          string
+	RequestHash []byte
+}
+
+func (q *Queries) GetCorrectionByKey(ctx context.Context, arg GetCorrectionByKeyParams) (GetCorrectionByKeyRow, error) {
+	row := q.db.QueryRow(ctx, getCorrectionByKey, arg.RecordID, arg.IdempotencyKey)
+	var i GetCorrectionByKeyRow
+	err := row.Scan(&i.ID, &i.RequestHash)
+	return i, err
+}
+
+const getEmployeeCompanyID = `-- name: GetEmployeeCompanyID :one
+SELECT company_id FROM employees WHERE id = $1
+`
+
+func (q *Queries) GetEmployeeCompanyID(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getEmployeeCompanyID, id)
+	var company_id string
+	err := row.Scan(&company_id)
+	return company_id, err
 }
 
 const getEmployeeInScope = `-- name: GetEmployeeInScope :one
@@ -792,6 +897,30 @@ func (q *Queries) GetRecordInScope(ctx context.Context, arg GetRecordInScopePara
 	return i, err
 }
 
+const getRecordKey = `-- name: GetRecordKey :one
+SELECT id, employee_id, row_version FROM attendance_records
+WHERE employee_id = $1 AND work_date = $2::date AND occurrence_no = $3
+`
+
+type GetRecordKeyParams struct {
+	EmployeeID   string
+	WorkDate     pgtype.Date
+	OccurrenceNo int32
+}
+
+type GetRecordKeyRow struct {
+	ID         string
+	EmployeeID string
+	RowVersion int32
+}
+
+func (q *Queries) GetRecordKey(ctx context.Context, arg GetRecordKeyParams) (GetRecordKeyRow, error) {
+	row := q.db.QueryRow(ctx, getRecordKey, arg.EmployeeID, arg.WorkDate, arg.OccurrenceNo)
+	var i GetRecordKeyRow
+	err := row.Scan(&i.ID, &i.EmployeeID, &i.RowVersion)
+	return i, err
+}
+
 const insertAttempt = `-- name: InsertAttempt :exec
 INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
 VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5)
@@ -832,6 +961,55 @@ type InsertBreakParams struct {
 // Flow.md → Locks step 4 and BR14: the partial unique index allows one open break for each record.
 func (q *Queries) InsertBreak(ctx context.Context, arg InsertBreakParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertBreak, arg.RecordID, arg.StartPunchID, arg.EffectiveStartAt)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertCorrection = `-- name: InsertCorrection :one
+INSERT INTO attendance_corrections (record_id, target, break_id, value_before, value_after, reason, actor_account_id, source, request_id, request_kind,
+    idempotency_key, request_hash, row_version_before, created_at)
+VALUES ($1, $2::attendance_correction_target, $3, $4, $5,
+    $6, $7, $8::attendance_correction_source, $9,
+    $10::attendance_request_kind, $11::text::uuid, $12, $13,
+    $14)
+RETURNING id
+`
+
+type InsertCorrectionParams struct {
+	RecordID         string
+	Target           AttendanceCorrectionTarget
+	BreakID          pgtype.Text
+	ValueBefore      pgtype.Timestamptz
+	ValueAfter       pgtype.Timestamptz
+	Reason           string
+	ActorAccountID   string
+	Source           AttendanceCorrectionSource
+	RequestID        pgtype.Text
+	RequestKind      NullAttendanceRequestKind
+	IdempotencyKey   string
+	RequestHash      []byte
+	RowVersionBefore int32
+	CreatedAt        pgtype.Timestamptz
+}
+
+func (q *Queries) InsertCorrection(ctx context.Context, arg InsertCorrectionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertCorrection,
+		arg.RecordID,
+		arg.Target,
+		arg.BreakID,
+		arg.ValueBefore,
+		arg.ValueAfter,
+		arg.Reason,
+		arg.ActorAccountID,
+		arg.Source,
+		arg.RequestID,
+		arg.RequestKind,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.RowVersionBefore,
+		arg.CreatedAt,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -1089,6 +1267,31 @@ func (q *Queries) LastPunchPoint(ctx context.Context, employeeID string) (LastPu
 	return i, err
 }
 
+const listAccountsWithPermission = `-- name: ListAccountsWithPermission :many
+SELECT a.id FROM accounts a JOIN roles r ON r.id = a.role_id
+WHERE a.status = 'ACTIVE' AND $1::text = ANY(r.permissions) ORDER BY a.id
+`
+
+func (q *Queries) ListAccountsWithPermission(ctx context.Context, permission string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountsWithPermission, permission)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAnomalies = `-- name: ListAnomalies :many
 SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
        r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
@@ -1245,6 +1448,128 @@ func (q *Queries) ListBreaksOfRecord(ctx context.Context, recordID string) ([]Li
 			&i.EndPunchID,
 			&i.EffectiveStartAt,
 			&i.EffectiveEndAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCorrectionKinds = `-- name: ListCorrectionKinds :many
+SELECT c.actor_account_id, to_char(c.created_at AT TIME ZONE $1::text, 'YYYY-MM') AS month, c.target::text AS target, count(*)::int AS count
+FROM attendance_corrections c
+JOIN attendance_records r ON r.id = c.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE c.actor_account_id = ANY($2::text[])
+  AND ($3::bool OR e.company_id = ANY($4::text[]) OR e.id = ANY($5::text[]))
+GROUP BY c.actor_account_id, 2, c.target
+ORDER BY c.actor_account_id, 2, c.target
+`
+
+type ListCorrectionKindsParams struct {
+	TimeZone        string
+	Actors          []string
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+}
+
+type ListCorrectionKindsRow struct {
+	ActorAccountID string
+	Month          string
+	Target         string
+	Count          int32
+}
+
+// The counts of each target for the actors and months of one report page.
+func (q *Queries) ListCorrectionKinds(ctx context.Context, arg ListCorrectionKindsParams) ([]ListCorrectionKindsRow, error) {
+	rows, err := q.db.Query(ctx, listCorrectionKinds,
+		arg.TimeZone,
+		arg.Actors,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCorrectionKindsRow{}
+	for rows.Next() {
+		var i ListCorrectionKindsRow
+		if err := rows.Scan(
+			&i.ActorAccountID,
+			&i.Month,
+			&i.Target,
+			&i.Count,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCorrectionReport = `-- name: ListCorrectionReport :many
+SELECT c.actor_account_id, ae.full_name AS actor_name, to_char(c.created_at AT TIME ZONE $1::text, 'YYYY-MM') AS month, count(*)::int AS count
+FROM attendance_corrections c
+JOIN attendance_records r ON r.id = c.record_id
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN employees ae ON ae.account_id = c.actor_account_id
+WHERE ($2::bool OR e.company_id = ANY($3::text[]) OR e.id = ANY($4::text[]))
+  AND ($5::text IS NULL OR to_char(c.created_at AT TIME ZONE $1::text, 'YYYY-MM') = $5::text)
+GROUP BY c.actor_account_id, ae.full_name, 3
+ORDER BY 3 DESC, 4 DESC, c.actor_account_id
+LIMIT $7 OFFSET $6
+`
+
+type ListCorrectionReportParams struct {
+	TimeZone        string
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	Month           pgtype.Text
+	Skip            int32
+	Take            int32
+}
+
+type ListCorrectionReportRow struct {
+	ActorAccountID string
+	ActorName      pgtype.Text
+	Month          string
+	Count          int32
+}
+
+// BR44: the corrections for each actor and month, for the records in scope.
+func (q *Queries) ListCorrectionReport(ctx context.Context, arg ListCorrectionReportParams) ([]ListCorrectionReportRow, error) {
+	rows, err := q.db.Query(ctx, listCorrectionReport,
+		arg.TimeZone,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.Month,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCorrectionReportRow{}
+	for rows.Next() {
+		var i ListCorrectionReportRow
+		if err := rows.Scan(
+			&i.ActorAccountID,
+			&i.ActorName,
+			&i.Month,
+			&i.Count,
 		); err != nil {
 			return nil, err
 		}
@@ -2193,6 +2518,60 @@ func (q *Queries) LockOpenRecords(ctx context.Context, employeeID string) ([]str
 	return items, nil
 }
 
+const lockRecordForCorrection = `-- name: LockRecordForCorrection :one
+
+SELECT id, employee_id, work_date, occurrence_no, location_id, time_zone, planned_start_at, planned_end_at, latest_start_at, required_minutes,
+       planned_break_minutes, effective_in_at, effective_out_at, close_reason, daily_status::text AS daily_status, row_version, break_minutes
+FROM attendance_records WHERE id = $1 FOR UPDATE
+`
+
+type LockRecordForCorrectionRow struct {
+	ID                  string
+	EmployeeID          string
+	WorkDate            pgtype.Date
+	OccurrenceNo        int32
+	LocationID          string
+	TimeZone            string
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	LatestStartAt       pgtype.Timestamptz
+	RequiredMinutes     pgtype.Int4
+	PlannedBreakMinutes pgtype.Int4
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	DailyStatus         string
+	RowVersion          int32
+	BreakMinutes        int32
+}
+
+// ───────────────────────── Corrections, absences, the applier, the report (T16) ─────────────────────────
+// Flow.md → Locks step 5: the record row, then the row version check (BR42).
+func (q *Queries) LockRecordForCorrection(ctx context.Context, id string) (LockRecordForCorrectionRow, error) {
+	row := q.db.QueryRow(ctx, lockRecordForCorrection, id)
+	var i LockRecordForCorrectionRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.OccurrenceNo,
+		&i.LocationID,
+		&i.TimeZone,
+		&i.PlannedStartAt,
+		&i.PlannedEndAt,
+		&i.LatestStartAt,
+		&i.RequiredMinutes,
+		&i.PlannedBreakMinutes,
+		&i.EffectiveInAt,
+		&i.EffectiveOutAt,
+		&i.CloseReason,
+		&i.DailyStatus,
+		&i.RowVersion,
+		&i.BreakMinutes,
+	)
+	return i, err
+}
+
 const lookupEmployees = `-- name: LookupEmployees :many
 SELECT e.id, e.employee_number, e.full_name FROM employees e
 WHERE e.status <> 'CANCELLED'
@@ -2270,6 +2649,22 @@ func (q *Queries) ReopenGeofencePredecessor(ctx context.Context, arg ReopenGeofe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const resolveAnomalies = `-- name: ResolveAnomalies :exec
+UPDATE attendance_anomalies SET resolved_at = now(), resolved_by_correction_id = $1, updated_at = now()
+WHERE record_id = $2 AND kind::text = ANY($3::text[]) AND resolved_at IS NULL
+`
+
+type ResolveAnomaliesParams struct {
+	CorrectionID pgtype.Text
+	RecordID     string
+	Kinds        []string
+}
+
+func (q *Queries) ResolveAnomalies(ctx context.Context, arg ResolveAnomaliesParams) error {
+	_, err := q.db.Exec(ctx, resolveAnomalies, arg.CorrectionID, arg.RecordID, arg.Kinds)
+	return err
 }
 
 const setClockIn = `-- name: SetClockIn :exec
@@ -2358,4 +2753,71 @@ func (q *Queries) TouchDevice(ctx context.Context, arg TouchDeviceParams) (strin
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const updateBreakTimes = `-- name: UpdateBreakTimes :exec
+UPDATE attendance_breaks SET effective_start_at = $1, effective_end_at = $2, updated_at = now() WHERE id = $3
+`
+
+type UpdateBreakTimesParams struct {
+	EffectiveStartAt pgtype.Timestamptz
+	EffectiveEndAt   pgtype.Timestamptz
+	ID               string
+}
+
+func (q *Queries) UpdateBreakTimes(ctx context.Context, arg UpdateBreakTimesParams) error {
+	_, err := q.db.Exec(ctx, updateBreakTimes, arg.EffectiveStartAt, arg.EffectiveEndAt, arg.ID)
+	return err
+}
+
+const updateRecordAfterCorrection = `-- name: UpdateRecordAfterCorrection :exec
+UPDATE attendance_records
+SET effective_in_at = $1, effective_out_at = $2, close_reason = $3,
+    daily_status = $4::attendance_daily_status, late_minutes = $5, early_leave_minutes = $6,
+    worked_minutes = $7, break_minutes = $8, row_version = row_version + 1, updated_at = now()
+WHERE id = $9
+`
+
+type UpdateRecordAfterCorrectionParams struct {
+	EffectiveInAt     pgtype.Timestamptz
+	EffectiveOutAt    pgtype.Timestamptz
+	CloseReason       pgtype.Text
+	DailyStatus       AttendanceDailyStatus
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+	WorkedMinutes     int32
+	BreakMinutes      int32
+	ID                string
+}
+
+// ApplyCorrectionToRecord: the one writer of the effective times besides the punches (data.md, BR21).
+func (q *Queries) UpdateRecordAfterCorrection(ctx context.Context, arg UpdateRecordAfterCorrectionParams) error {
+	_, err := q.db.Exec(ctx, updateRecordAfterCorrection,
+		arg.EffectiveInAt,
+		arg.EffectiveOutAt,
+		arg.CloseReason,
+		arg.DailyStatus,
+		arg.LateMinutes,
+		arg.EarlyLeaveMinutes,
+		arg.WorkedMinutes,
+		arg.BreakMinutes,
+		arg.ID,
+	)
+	return err
+}
+
+const upsertAnomaly = `-- name: UpsertAnomaly :exec
+INSERT INTO attendance_anomalies (record_id, kind, since, updated_at) VALUES ($1, $2::attendance_anomaly_kind, $3, now())
+ON CONFLICT (record_id, kind) DO UPDATE SET resolved_at = NULL, resolved_by_correction_id = NULL, updated_at = now()
+`
+
+type UpsertAnomalyParams struct {
+	RecordID string
+	Kind     AttendanceAnomalyKind
+	Since    pgtype.Timestamptz
+}
+
+func (q *Queries) UpsertAnomaly(ctx context.Context, arg UpsertAnomalyParams) error {
+	_, err := q.db.Exec(ctx, upsertAnomaly, arg.RecordID, arg.Kind, arg.Since)
+	return err
 }

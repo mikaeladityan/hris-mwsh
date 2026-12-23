@@ -365,16 +365,25 @@ func (s *service) judge(ctx context.Context, tx pgx.Tx, emp employeeRow, in punc
 
 // writeClockIn makes the record of the period if it is absent, locks it, closes the other open records, and sets the Clock In
 // projection (flow.md → Locks steps 2 and 3).
-func (s *service) writeClockIn(ctx context.Context, q *store.Queries, emp employeeRow, tgt target, cfg attendanceSettings, now time.Time) (string, error) {
+// insertRecord makes the record of an occurrence with the snapshot of the planned work (BR5), unless it exists. No error
+// means that the record exists after the call.
+func insertRecord(ctx context.Context, q *store.Queries, employeeID string, tgt target) error {
 	_, err := q.InsertRecordIfAbsent(ctx, store.InsertRecordIfAbsentParams{
-		EmployeeID: emp.id, WorkDate: dateArg(tgt.workDate), OccurrenceNo: int32(tgt.occurrenceNo), //nolint:gosec // 1 to 3
+		EmployeeID: employeeID, WorkDate: dateArg(tgt.workDate), OccurrenceNo: int32(tgt.occurrenceNo), //nolint:gosec // 1 to 3
 		LocationID: tgt.locationID, WorkMode: store.AttendanceWorkMode(tgt.workMode), WfaAreaID: textOf(tgt.areaID), TimeZone: tgt.timeZone,
 		PlannedStartAt: pgtype.Timestamptz{Time: tgt.window.Start, Valid: true}, PlannedEndAt: pgtype.Timestamptz{Time: tgt.window.End, Valid: true},
 		LatestStartAt: tsOf(tgt.window.LatestStart), RequiredMinutes: int4Of(tgt.window.RequiredMinutes), PlannedBreakMinutes: int4Of(tgt.breakMinutes),
 		AssignmentID: textOf(tgt.assignmentID), PatternVersionID: textOf(tgt.patternVersionID), RosterEntryID: textOf(tgt.rosterEntryID),
 	})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("attendance: insert the record: %w", err)
+		return fmt.Errorf("attendance: insert the record: %w", err)
+	}
+	return nil
+}
+
+func (s *service) writeClockIn(ctx context.Context, q *store.Queries, emp employeeRow, tgt target, cfg attendanceSettings, now time.Time) (string, error) {
+	if err := insertRecord(ctx, q, emp.id, tgt); err != nil {
+		return "", err
 	}
 	rec, err := q.GetRecordForUpdate(ctx, store.GetRecordForUpdateParams{EmployeeID: emp.id, WorkDate: dateArg(tgt.workDate), OccurrenceNo: int32(tgt.occurrenceNo)}) //nolint:gosec // 1 to 3
 	if err != nil {
