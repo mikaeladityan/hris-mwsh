@@ -24,14 +24,14 @@ Measure alone: `go test -race -count=1 -json` takes 116.7s for 277 tests. The sl
 Evidence: `/tmp/next/flaky/employee.json`. About 0.42s per test goes to `newEnv` (`TRUNCATE ... CASCADE` and reseed in `helpers_test.go:131`).
 Cause: the package is heavy by design (no single slow test). In a whole-suite run the packages share one Postgres, and the package runs about 5 times slower, which passes the default 10 minutes.
 Fix: an explicit `-timeout 30m` in `apps/api/package.json` "test" and in `.github/workflows/sop-gate.yml` (same value). `t.Parallel` is not allowed: the tests share one clone database.
-The package alone takes 117s. A limit of 30m gives 15 times headroom, so the explicit timeout is enough and a package run plus a whole-suite run verifies it.
+The package alone takes 117s. A limit of 30m gives 15 times headroom, so the explicit timeout is enough. The package run confirms that the tests finish. The whole-suite run checks the shared-load case under the 30m limit.
 A smaller `newEnv` is a possible later refactor, not part of this bug fix.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | BE | test | `apps/api/internal/modules/announcement/explain_test.go` | `backend-testing` | RED: with `otherAnnouncements = 4` and `ANALYZE` only (no `VACUUM`), `go test -race -count=1 -run TestExplainRecipientListPlans ./internal/modules/announcement/` fails (seq scan, and no index scan node). GREEN: the fixed test passes (`go test -race -count=1 ./internal/modules/announcement/`) | – |
+| T1 | be | BE | test | `apps/api/internal/modules/announcement/explain_test.go` | `backend-testing` | RED: with `otherAnnouncements = 4` and `ANALYZE` only (no `VACUUM`), `go test -race -count=1 -run TestExplainRecipientListPlans ./internal/modules/announcement/` fails: the plan reads `announcement_recipients` with a seq scan, beyond the version's 20,000-row boundary. The reproduction failed before the fix (RED). The fixed test passed after it (GREEN): `go test -race -count=1 ./internal/modules/announcement/` | – |
 | T2 | be | BE | ci | `apps/api/package.json`, `.github/workflows/sop-gate.yml` | `backend-testing` | The `test` script text of `apps/api/package.json` and the CI `go test` line both contain `-timeout 30m`; `go test -race -count=1 ./internal/modules/employee/` passes; a whole-suite run `bun run --cwd apps/api test` passes (exit code and duration in the Ledger) | – |
 
 ## Execution Context
