@@ -2,6 +2,7 @@ package announcement_test
 
 import (
 	"context"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -68,7 +69,7 @@ func (s *sEnv) explain(sql string, args ...any) string {
 
 var (
 	recipientScanNode = regexp.MustCompile(`(Index Scan|Index Only Scan|Bitmap Heap Scan|Bitmap Index Scan)\b.*announcement_recipients`)
-	actualRows        = regexp.MustCompile(`actual time=\S+ rows=(\d+)(?:\.\d+)? loops=(\d+)`)
+	actualRows        = regexp.MustCompile(`actual time=\S+ rows=(\d+(?:\.\d+)?) loops=(\d+)`)
 )
 
 // recipientScanRows returns the number of index and bitmap scan nodes on announcement_recipients in the plan, and the
@@ -82,10 +83,11 @@ func recipientScanRows(plan string) (scans int, maxRows int) {
 		if m == nil {
 			continue
 		}
-		rows, _ := strconv.Atoi(m[1])
-		loops, _ := strconv.Atoi(m[2])
+		// Postgres prints the rows of a node per loop and rounded, for example 500.00 or 6666.67.
+		rows, _ := strconv.ParseFloat(m[1], 64)
+		loops, _ := strconv.ParseFloat(m[2], 64)
 		scans++
-		maxRows = max(maxRows, rows*loops)
+		maxRows = max(maxRows, int(math.Round(rows*loops)))
 	}
 	return scans, maxRows
 }

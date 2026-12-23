@@ -16,7 +16,7 @@ This is the binding rule catalog for the Go API in `apps/api` and the wire contr
   - `contract` — `bun run --cwd packages/contract gate` (lint, bundle, generate, drift check, typecheck).
   - `sec` — `bun run check:security` (`scripts/check-security-quality.ts`, BSEC001–BSEC004).
   - `parity` — `bun scripts/check-parity.ts --strict` (enum parity and module parity).
-  - `test` — a test in `go test -race -count=1 ./...`.
+  - `test` — a test in `go test -race -count=1 -timeout 30m ./...`.
   - `verify` — a `backend-verify` step.
   - `review` — human or agent review. The old check has no Go form yet; the rule stays binding.
 - The gate is `bun run --cwd apps/api gate`: `go vet`, `fmt`, `lint`, `sqlc`, `arch`.
