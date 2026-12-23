@@ -146,21 +146,6 @@ const csvResponse = () =>
     new Response("a,b\n1,2\n", { status: 200, headers: { "Content-Type": "text/csv", "Content-Disposition": 'attachment; filename="kredensial-batch.csv"' } });
 
 describe("import.service: the CSV downloads", () => {
-    it("downloadTemplate reads /api/files/employee-import-template with GET and returns the blob and the file name", async () => {
-        const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => csvResponse());
-        vi.stubGlobal("fetch", fetchSpy);
-        const file = await importService.downloadTemplate();
-        expect(fetchSpy.mock.calls[0][0]).toBe("/api/files/employee-import-template");
-        expect(fetchSpy.mock.calls[0][1]?.method).toBe("GET");
-        expect(file.filename).toBe("kredensial-batch.csv");
-        expect(await file.blob.text()).toBe("a,b\n1,2\n");
-    });
-
-    it("downloadTemplate falls back to a fixed file name without Content-Disposition", async () => {
-        vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { headers: { "Content-Type": "text/csv" } })));
-        expect((await importService.downloadTemplate()).filename).toBe("template-impor-karyawan.csv");
-    });
-
     it("downloadCredentials POSTs to the credentials route with the batch id in the query", async () => {
         const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => csvResponse());
         vi.stubGlobal("fetch", fetchSpy);

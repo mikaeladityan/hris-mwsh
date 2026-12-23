@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
-// T26: import wizard step 1 Unggah (employee/ui.md → Import wizard; AC46, AC51, AC52, AC93, AC94, AC109 UI).
-// The real step and the real value table; fakes only for the hooks of the data layer and the lookups.
+// Import wizard step 1 Unggah (employee/ui.md → Import wizard, platform adoption; AC46, AC51, AC52, AC93, AC94, AC109 UI,
+// and for the adoption AC141, AC142, AC146 UI). The real step, the real `CsvUploadPanel`, and the real value table;
+// fakes only for the hooks of the data layer and the lookups. A changed test names its row in its title.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IMPORT_FILE_ERROR_MESSAGES } from "@/components/import/import-error-messages";
 import { ApiClientError } from "@/lib/api-error";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -11,11 +13,12 @@ const TALENTA_HEADERS = ["Employee ID", "Full Name", "Organization", "Job Positi
 const mocks = vi.hoisted(() => ({
     perms: [] as string[],
     config: undefined as unknown,
+    configLoading: false,
+    configError: false,
     upload: vi.fn(),
     uploadError: null as unknown,
     uploadPending: false,
-    template: vi.fn(),
-    download: vi.fn(),
+    uploadReset: vi.fn(),
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -24,21 +27,28 @@ vi.mock("@/features/auth/use.permissions", () => ({
         hasAny: (keys: readonly string[]) => keys.some((key) => mocks.perms.includes(key)),
     }),
 }));
+// The real component renders a router Link; the text and the retry are what this screen owns.
+vi.mock("@/components/table-load-error", () => ({
+    TableLoadError: ({ object, onRetry }: { object: string; onRetry: () => void }) => (
+        <div>
+            <p>Gagal Memuat Data</p>
+            <p>{object}</p>
+            <button type="button" onClick={onRetry}>
+                Coba Lagi
+            </button>
+        </div>
+    ),
+}));
 vi.mock("@/features/employee/import/use.import", () => ({
-    useImportConfig: () => ({ data: mocks.config, isLoading: false, isError: false }),
+    useImportConfig: () => ({ data: mocks.config, isLoading: mocks.configLoading, isError: mocks.configError, refetch: vi.fn() }),
 }));
-vi.mock("@/features/employee/import/use.import-form", () => ({
-    importErrorMessage: (error: Error) => error.message,
+// The real `importErrorMessage` runs, so the screen text comes from the shared map (AC141). The service is never called.
+vi.mock("@/features/employee/import/import.service", () => ({ upload: vi.fn() }));
+vi.mock("@/features/employee/import/use.import-form", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/employee/import/use.import-form")>()),
     useFormImportUpload: () => ({
-        upload: { mutate: mocks.upload, error: mocks.uploadError, isPending: mocks.uploadPending, reset: vi.fn() },
+        upload: { mutate: mocks.upload, error: mocks.uploadError, isPending: mocks.uploadPending, reset: mocks.uploadReset },
     }),
-    useActionImportDownload: () => ({
-        template: { mutate: mocks.template, isPending: false },
-    }),
-}));
-vi.mock("@/lib/utils", async (importOriginal) => ({
-    ...(await importOriginal<typeof import("@/lib/utils")>()),
-    downloadBlob: mocks.download,
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: () => ({ data: { pages: [{ items: [{ id: "c1", name: "PT Maju", code: "MJ" }] }] }, isLoading: false }),
@@ -86,37 +96,44 @@ const baseConfig = {
 
 const csvFile = (text: string, name = "karyawan.csv") => new File([text], name, { type: "text/csv" });
 
-async function choose(file: File) {
-    const input = screen.getByLabelText("Pilih file CSV") as HTMLInputElement;
+function choose(file: File) {
+    const input = screen.getByLabelText("Pilih berkas CSV") as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
 }
+
+const uploadButton = () => screen.getByRole("button", { name: "Unggah Berkas" }) as HTMLButtonElement;
 
 beforeEach(() => {
     mocks.perms = [PERMISSIONS.employee.import];
     mocks.config = baseConfig;
+    mocks.configLoading = false;
+    mocks.configError = false;
     mocks.uploadError = null;
     mocks.uploadPending = false;
     vi.clearAllMocks();
 });
 afterEach(cleanup);
 
-describe("ImportStepUpload (T26)", () => {
-    it("AC46 UI: the file and row limits come from the config, not from the code", () => {
+describe("ImportStepUpload: the column list and the notes", () => {
+    it("AC46 UI: the rules of the panel take the file and row limits and the required columns from the config", () => {
         mocks.config = { ...baseConfig, max_file_bytes: 2 * 1024 * 1024, max_rows: 500 };
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        const rules = screen.getByTestId("import-rules");
-        expect(rules.textContent).toContain("2 MiB");
-        expect(rules.textContent).toContain("500 baris");
-        expect(rules.textContent).not.toContain("5 MiB");
+        expect(screen.getByText("Maksimal 2 MB dan 500 baris.")).toBeTruthy();
+        expect(screen.getByText("Kolom wajib: company_code, full_name")).toBeTruthy();
+        expect(screen.queryByText(/5 MB/)).toBeNull();
     });
 
-    it("AC46 UI: the rules alert names the 5 MiB limit, 1,000 rows, the # comment rule, and the Talenta hint", () => {
+    it("AC46 UI: with the default config the panel names 5 MB and 1.000 baris", () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText("Maksimal 5 MB dan 1.000 baris.")).toBeTruthy();
+    });
+
+    it("AC46 UI: the column alert holds the Talenta note and no longer holds the limit line (it moved into the panel)", () => {
         render(<ImportStepUpload onUploaded={vi.fn()} />);
         const rules = screen.getByTestId("import-rules");
-        expect(rules.textContent).toContain("5 MiB");
-        expect(rules.textContent).toContain("1.000 baris");
-        expect(rules.textContent).toContain("#");
         expect(rules.textContent).toContain("ekspor Talenta");
+        expect(rules.textContent).toContain("35 kolom");
+        expect(rules.textContent).not.toContain("Maksimal");
     });
 
     it("AC109 UI: required columns carry a mark and optional columns do not", () => {
@@ -128,17 +145,9 @@ describe("ImportStepUpload (T26)", () => {
         expect(screen.getByTestId("import-column-company_code").textContent).toContain("wajib");
     });
 
-    it("AC51 UI: Unduh Template calls the template download", () => {
+    it("AC92 UI: the sensitive-column warning is an info alert with no stored day count", () => {
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        fireEvent.click(screen.getByRole("button", { name: "Unduh Template" }));
-        expect(mocks.template).toHaveBeenCalledTimes(1);
-    });
-
-    it("AC52 UI: the template button and the upload zone are hidden without employee:import", () => {
-        mocks.perms = [];
-        render(<ImportStepUpload onUploaded={vi.fn()} />);
-        expect(screen.queryByRole("button", { name: "Unduh Template" })).toBeNull();
-        expect(screen.queryByLabelText("Pilih file CSV")).toBeNull();
+        expect(screen.getByTestId("import-sensitive-note").textContent).toContain("File memuat NIK dan alamat.");
     });
 
     it("AC94 UI: the value table shows the accepted texts of the fixed lists and the new-position note", () => {
@@ -157,74 +166,150 @@ describe("ImportStepUpload (T26)", () => {
             expect(within(table).getAllByText(new RegExp(text)).length).toBeGreaterThan(0);
         }
     });
+});
 
-    it("AC93 UI: a Talenta header shows Perusahaan and Mode Kerja, and Unggah waits for both", async () => {
+describe("ImportStepUpload: states and permission", () => {
+    it("shows a busy block while the config loads and no panel", () => {
+        mocks.config = undefined;
+        mocks.configLoading = true;
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        await choose(csvFile(`${TALENTA_HEADERS.join(",")}\n`));
+        expect(screen.getByTestId("import-upload-loading")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Unggah Berkas" })).toBeNull();
+    });
+
+    it("shows the load error with a retry when the config cannot load, and no panel", () => {
+        mocks.config = undefined;
+        mocks.configError = true;
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText("Gagal Memuat Data")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Unggah Berkas" })).toBeNull();
+    });
+
+    it("AC52 UI: the template link and the upload zone are hidden without employee:import", () => {
+        mocks.perms = [];
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.queryByRole("link", { name: "Unduh Templat CSV" })).toBeNull();
+        expect(screen.queryByLabelText("Pilih berkas CSV")).toBeNull();
+    });
+});
+
+describe("ImportStepUpload: the template link (AC51, AC142)", () => {
+  it("AC142 UI: Unduh Templat CSV is a link to the BFF template route with the template file name", () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        const link = screen.getByRole("link", { name: "Unduh Templat CSV" });
+        expect(link.getAttribute("href")).toBe("/api/files/employee-import-template");
+        expect(link.getAttribute("download")).toBe("template-impor-karyawan.csv");
+    });
+});
+
+describe("ImportStepUpload: the Talenta hint and the upload (AC93, AC146)", () => {
+    it("AC146 UI: while the first line is read, the button is disabled with the reading reason", async () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        choose(csvFile(`${TALENTA_HEADERS.join(",")}\n`));
+        expect(uploadButton().disabled).toBe(true);
+        expect(screen.getByText("Membaca baris judul berkas…")).toBeTruthy();
+        await screen.findByTestId("import-talenta-params");
+        expect(screen.queryByText("Membaca baris judul berkas…")).toBeNull();
+    });
+
+    it("AC146 UI: a Talenta file with semicolons and another case shows Perusahaan and Mode Kerja in the panel, above the file chooser", async () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        choose(csvFile(`\uFEFF${TALENTA_HEADERS.map((header) => header.toUpperCase()).join(";")}\n`));
         const params = await screen.findByTestId("import-talenta-params");
         expect(within(params).getByText("Perusahaan")).toBeTruthy();
         expect(within(params).getByText("Mode Kerja")).toBeTruthy();
-        const button = screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement;
-        expect(button.disabled).toBe(true);
-        expect(screen.getByText(/Pilih perusahaan dan mode kerja/)).toBeTruthy();
+        const zone = screen.getByTestId("csv-drop-zone");
+        expect(params.compareDocumentPosition(zone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("AC93 UI: a HRIS-template header shows no Talenta parameters and Unggah is enabled", async () => {
+    it("AC146 AC93 UI: the button stays disabled with the Talenta reason until both fields are set", async () => {
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        await choose(csvFile("company_code,full_name,email\n"));
-        await waitFor(() => expect((screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement).disabled).toBe(false));
-        expect(screen.queryByTestId("import-talenta-params")).toBeNull();
+        choose(csvFile(`${TALENTA_HEADERS.join(",")}\n`));
+        await screen.findByTestId("import-talenta-params");
+        expect(uploadButton().disabled).toBe(true);
+        expect(screen.getByText("Pilih perusahaan dan mode kerja untuk file Talenta sebelum mengunggah.")).toBeTruthy();
     });
 
-    it("AC47 UI: a file over the limit or without the .csv extension is refused before the upload (UX only)", async () => {
+    it("AC93 UI: a HRIS-template header shows no Talenta fields and the button is enabled after the reading", async () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        choose(csvFile("company_code,full_name,email\n"));
+        await waitFor(() => expect(uploadButton().disabled).toBe(false));
+        expect(screen.queryByTestId("import-talenta-params")).toBeNull();
+        expect(screen.queryByText("Membaca baris judul berkas…")).toBeNull();
+    });
+
+    it("AC146 UI: onSelect(null) after a refused file clears the Talenta hint", async () => {
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        choose(csvFile(`${TALENTA_HEADERS.join(",")}\n`));
+        await screen.findByTestId("import-talenta-params");
+        choose(csvFile("x", "karyawan.xlsx"));
+        expect(screen.queryByTestId("import-talenta-params")).toBeNull();
+        expect(screen.getByText("Berkas harus berformat CSV.")).toBeTruthy();
+        expect(uploadButton().disabled).toBe(true);
+    });
+
+    it("AC47 UI: a file over the limit is refused before the upload by the panel (UX only)", () => {
         mocks.config = { ...baseConfig, max_file_bytes: 10 };
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        await choose(csvFile("company_code,full_name,email\n"));
-        expect(await screen.findByText(/melebihi batas/)).toBeTruthy();
-        expect((screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement).disabled).toBe(true);
-
-        cleanup();
-        mocks.config = baseConfig;
-        render(<ImportStepUpload onUploaded={vi.fn()} />);
-        await choose(csvFile("a", "karyawan.xlsx"));
-        expect(await screen.findByText(/Hanya file CSV/)).toBeTruthy();
+        choose(csvFile("company_code,full_name,email\n"));
+        expect(screen.getByText(/Berkas melebihi batas/)).toBeTruthy();
+        expect(uploadButton().disabled).toBe(true);
     });
 
-    it("Unggah sends the file, and the batch id reaches onUploaded", async () => {
+    it("Unggah Berkas sends the file with no Talenta fields for a HRIS file, and the batch id reaches onUploaded", async () => {
         const onUploaded = vi.fn();
         mocks.upload.mockImplementation((_vars, options) => options.onSuccess({ id: "batch-1" }));
         render(<ImportStepUpload onUploaded={onUploaded} />);
         const file = csvFile("company_code,full_name,email\n");
-        await choose(file);
-        await waitFor(() => expect((screen.getByRole("button", { name: "Unggah" }) as HTMLButtonElement).disabled).toBe(false));
-        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+        choose(file);
+        await waitFor(() => expect(uploadButton().disabled).toBe(false));
+        fireEvent.click(uploadButton());
         expect(mocks.upload).toHaveBeenCalledTimes(1);
-        expect(mocks.upload.mock.calls[0][0].file).toBe(file);
+        expect(mocks.upload.mock.calls[0][0]).toEqual({ file, params: undefined });
         expect(onUploaded).toHaveBeenCalledWith("batch-1");
     });
 
-    it("a 400 refusal shows the server message, which names the header, and a hint to upload again", () => {
-        mocks.uploadError = new ApiClientError(400, "Kolom tidak dikenal: password");
-        render(<ImportStepUpload onUploaded={vi.fn()} />);
-        const alert = screen.getByTestId("import-upload-error");
-        expect(alert.textContent).toContain("Kolom tidak dikenal: password");
-        expect(alert.textContent).toContain("unggah ulang");
-    });
-
-    it("a 413 refusal shows its message in step 1", () => {
-        mocks.uploadError = new ApiClientError(413, "Ukuran file melebihi batas");
-        render(<ImportStepUpload onUploaded={vi.fn()} />);
-        expect(screen.getByTestId("import-upload-error").textContent).toContain("Ukuran file melebihi batas");
-    });
-
-    it("AC92 UI: the sensitive-column warning is an info alert with no stored day count", () => {
-        render(<ImportStepUpload onUploaded={vi.fn()} />);
-        expect(screen.getByTestId("import-sensitive-note").textContent).toContain("File memuat NIK dan alamat.");
-    });
-
-    it("the busy text shows in the upload region only while the upload runs", () => {
+    it("the busy text shows on the button while the upload runs", async () => {
         mocks.uploadPending = true;
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        expect(screen.getByText("Memproses file…")).toBeTruthy();
+        choose(csvFile("company_code,full_name,email\n"));
+        const busy = screen.getByRole("button", { name: "Memproses…" }) as HTMLButtonElement;
+        expect(busy.disabled).toBe(true);
+    });
+});
+
+describe("ImportStepUpload: the error alert (AC141)", () => {
+    it.each(Object.entries(IMPORT_FILE_ERROR_MESSAGES))("AC141 UI: %s shows the fixed Indonesian text, not the English API message", (code, text) => {
+        mocks.uploadError = new ApiClientError(code === "IMPORT_FILE_TOO_LARGE" || code === "IMPORT_ROW_LIMIT" ? 413 : 400, "English API message", { code });
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText(text)).toBeTruthy();
+        expect(screen.queryByText("English API message")).toBeNull();
+    });
+
+    it("AC141 UI: the file stays chosen after an error", async () => {
+        mocks.uploadError = new ApiClientError(400, "invalid header", { code: "IMPORT_HEADER_INVALID" });
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        choose(csvFile("company_code,full_name,email\n", "salah.csv"));
+        expect(screen.getByText("salah.csv")).toBeTruthy();
+        expect(screen.getByText(IMPORT_FILE_ERROR_MESSAGES.IMPORT_HEADER_INVALID)).toBeTruthy();
+    });
+
+    it("AC93 UI: a 400 IMPORT_PARAMETERS_REQUIRED shows the employee text and the two Talenta fields", () => {
+        mocks.uploadError = new ApiClientError(400, "Parameter wajib", { code: "IMPORT_PARAMETERS_REQUIRED" });
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText("File ini berformat Talenta. Pilih perusahaan dan pola kerja, lalu unggah lagi.")).toBeTruthy();
+        expect(screen.getByTestId("import-talenta-params")).toBeTruthy();
+    });
+
+    it("a 429 shows the import rate limit text", () => {
+        mocks.uploadError = new ApiClientError(429, "Too many requests");
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText("Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.")).toBeTruthy();
+    });
+
+    it("another error keeps the message of the answer", () => {
+        mocks.uploadError = new ApiClientError(500, "Server rusak");
+        render(<ImportStepUpload onUploaded={vi.fn()} />);
+        expect(screen.getByText("Server rusak")).toBeTruthy();
     });
 });

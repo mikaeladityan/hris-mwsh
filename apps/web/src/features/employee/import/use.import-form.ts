@@ -104,18 +104,13 @@ export function useActionImportBatch(id: string) {
 }
 
 /**
- * The two CSV downloads. The mutation returns the file; the component saves it. The credential file is one time: after
+ * The credential file download. The mutation returns the file; the component saves it. The file is one time: after
  * a success or a 404 the batch reloads, so its `credentials_available` flag turns off (BR55).
  */
 export function useActionImportDownload() {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-
-    const template = useMutation<importService.ImportDownload, ApiClientError, void>({
-        mutationFn: () => importService.downloadTemplate(),
-        onError: (error) => setErr({ message: importErrorMessage(error) }),
-    });
 
     const credentials = useMutation<importService.ImportDownload, ApiClientError, string>({
         mutationFn: (batchId) => importService.downloadCredentials(batchId),
@@ -129,5 +124,5 @@ export function useActionImportDownload() {
         },
     });
 
-    return { template, credentials };
+    return { credentials };
 }

@@ -15,7 +15,6 @@ vi.mock("@/features/employee/import/import.service", () => ({
     approve: vi.fn(),
     reject: vi.fn(),
     cancel: vi.fn(),
-    downloadTemplate: vi.fn(),
     downloadCredentials: vi.fn(),
 }));
 
@@ -150,18 +149,6 @@ describe("useActionImportBatch", () => {
 
 describe("useActionImportDownload", () => {
     const file = { blob: new Blob(["a"]), filename: "k.csv" };
-
-    it("the template returns the file and invalidates nothing", async () => {
-        vi.mocked(importService.downloadTemplate).mockResolvedValueOnce(file);
-        const { wrapper, invalidate } = makeWrapper();
-        const { result } = renderHook(() => useActionImportDownload(), { wrapper });
-        let downloaded;
-        await act(async () => {
-            downloaded = await result.current.template.mutateAsync();
-        });
-        expect(downloaded).toEqual(file);
-        expect(invalidate).not.toHaveBeenCalled();
-    });
 
     it("the credentials download refreshes the batch, because the file is gone after it", async () => {
         vi.mocked(importService.downloadCredentials).mockResolvedValueOnce(file);

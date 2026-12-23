@@ -55,10 +55,8 @@ export const cancel = async (id: string): Promise<ResponseEmployeeImportBatchDTO
 // A file never goes through a server function. The routes answer with a `BffResult` for a refusal, so a failure keeps
 // its status and body like a server function does.
 const UPLOAD_PATH = "/api/files/employee-import";
-const TEMPLATE_PATH = "/api/files/employee-import-template";
 const CREDENTIALS_PATH = "/api/files/employee-import-credentials";
 const TOO_LARGE_MESSAGE = "Ukuran file melebihi batas";
-const TEMPLATE_FILENAME = "template-impor-karyawan.csv";
 const CREDENTIALS_FILENAME = "kredensial-impor-karyawan.csv";
 
 /** The Talenta fields of the upload. Both are used for a Talenta file only (BR45). */
@@ -96,10 +94,6 @@ export function upload(file: File, params: ImportUploadParams = {}): Promise<Res
     if (params.work_arrangement) fields.work_arrangement = params.work_arrangement;
     return uploadCsv<ResponseEmployeeImportBatchDTO>(UPLOAD_PATH, file, fields);
 }
-
-/** The CSV template (BR26, BR27). */
-export const downloadTemplate = async (): Promise<ImportDownload> =>
-    readDownload(await fetch(TEMPLATE_PATH, { method: "GET", credentials: "same-origin" }), TEMPLATE_FILENAME);
 
 /** The one-time credential file of a published batch (BR55). The first success deletes it; a second call answers 404. */
 export const downloadCredentials = async (batchId: string): Promise<ImportDownload> =>

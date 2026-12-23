@@ -214,12 +214,9 @@ export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di di
 /** The two Talenta parameters (`ui.md` → Parameters of a Talenta file). */
 export const IMPORT_TALENTA_PARAMS_REASON = "Pilih perusahaan dan mode kerja untuk file Talenta sebelum mengunggah.";
 
-/** Bytes → "5 MiB" (whole mebibytes) or "512 KiB". The limit comes from the config, never from a constant. */
-export function formatImportFileLimit(bytes: number): string {
-    const mib = bytes / (1024 * 1024);
-    if (mib >= 1) return `${Number.isInteger(mib) ? mib : mib.toFixed(1)} MiB`;
-    return `${Math.max(1, Math.round(bytes / 1024))} KiB`;
-}
+/** The reason under the upload button while the first line of the file is read in the browser (AC146). */
+export const IMPORT_READING_HEADER_REASON = "Membaca baris judul berkas…";
 
-/** The row limit with the Indonesian thousands separator: "1.000 baris". */
-export const formatImportRowLimit = (rows: number): string => `${new Intl.NumberFormat("id-ID").format(rows)} baris`;
+/** The BFF template route and the file name of the download (AC142). */
+export const IMPORT_TEMPLATE_HREF = "/api/files/employee-import-template";
+export const IMPORT_TEMPLATE_FILENAME = "template-impor-karyawan.csv";
