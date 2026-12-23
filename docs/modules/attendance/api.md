@@ -9,7 +9,7 @@ All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **Exc
 
 **Act-as (AB29, AC87).** Every writing `/me/` route (challenge, Clock In, Clock Out, Start Break, End Break), the correction route, and the absence route carry `x-guards: [forbid-act-as]`: an act-as token gets 403 `ACT_AS_BLOCKED` and nothing is written. Reads keep no guard. Every operation with a path parameter lists the 422 response (a malformed Guid). Coordinates and the accuracy are `number` with `format: double` (Go `float64`).
 
-**Time zone field.** `AttendanceMyHistoryDay` (`GET /me/history`) and `AttendanceRecordRow` (`GET /records`) carry `time_zone`, an IANA name such as `Asia/Jakarta` (schema `AttendanceTimeZone`, the schema of the record detail). It is optional on the wire and the server always fills it, from the time zone of the work location (company time zone). The screen builds a local time or a work date from an instant with it.
+**Time zone field.** `AttendanceMyHistoryDay` (`GET /me/history`), `AttendanceRecordRow` (`GET /records`), and `AttendanceAnomalyRow` (`GET /anomalies`) carry `time_zone`, an IANA name such as `Asia/Jakarta` (schema `AttendanceTimeZone`, the schema of the record detail). It is optional on the wire and the server always fills it, from the time zone of the work location (company time zone). The screen builds a local time or a work date from an instant with it.
 
 Empty values: an optional field that is empty is a missing key. `note` is a missing key or a string of 10 to 500 characters; `""` gives 422. `valid_until` of a version is `null` for an open version (L482).
 
