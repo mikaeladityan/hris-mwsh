@@ -6,9 +6,7 @@ Reviewer: claude:sonnet-5-5 (the builder; self-review). The CODE gate is a separ
 Scope: apps/api/internal/modules/schedule
 Skill: backend-security-review
 
-## Findings
-
-none. Checked:
+Findings: none. Checked:
 - The change adds one error mapping in `rosterPeriod`. The route chain (Authenticate, RequireActive, RequirePerm, Validate) and the location scope check (`authorizeLocation`, 404 outside scope) run before it and stay unchanged.
 - The 422 message is fixed text with no input echo and no Settings value. No stack, no internal key name reaches the client.
 - No SQL change, no new query, no new write, no new secret.
