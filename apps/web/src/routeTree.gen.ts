@@ -68,6 +68,7 @@ import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from '
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
+import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
@@ -416,6 +417,12 @@ const applicationSystemSettingsWorkflowsIndexRoute =
     path: '/workflows/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const employeeMeAnnouncementsIndexRoute =
+  employeeMeAnnouncementsIndexRouteImport.update({
+    id: '/me/announcements/',
+    path: '/me/announcements/',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
 const applicationEmployeeIdAssignmentsNewRoute =
   applicationEmployeeIdAssignmentsNewRouteImport.update({
     id: '/employee/$id/assignments/new',
@@ -537,6 +544,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -605,6 +613,7 @@ export interface FileRoutesByTo {
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -677,6 +686,7 @@ export interface FileRoutesById {
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -748,6 +758,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters/'
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
+    | '/me/announcements/'
     | '/employee/$id/assignments/new'
     | '/schedule/patterns/$id/'
     | '/system-settings/parameters/$key/'
@@ -816,6 +827,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters'
     | '/system-settings/templates'
     | '/system-settings/workflows'
+    | '/me/announcements'
     | '/employee/$id/assignments/new'
     | '/schedule/patterns/$id'
     | '/system-settings/parameters/$key'
@@ -887,6 +899,7 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/parameters/'
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
+    | '/(employee)/me/announcements/'
     | '/(application)/employee/$id/assignments/new'
     | '/(application)/schedule/patterns/$id/'
     | '/(application)/system-settings/parameters/$key/'
@@ -1326,6 +1339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(employee)/me/announcements/': {
+      id: '/(employee)/me/announcements/'
+      path: '/me/announcements'
+      fullPath: '/me/announcements/'
+      preLoaderRoute: typeof employeeMeAnnouncementsIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(application)/employee/$id/assignments/new': {
       id: '/(application)/employee/$id/assignments/new'
       path: '/employee/$id/assignments/new'
@@ -1555,6 +1575,7 @@ interface employeeRouteRouteChildren {
   employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
+  employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
 }
 
 const employeeRouteRouteChildren: employeeRouteRouteChildren = {
@@ -1563,6 +1584,7 @@ const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeNotificationsRoute: employeeMeNotificationsRoute,
   employeeMeScheduleRoute: employeeMeScheduleRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
+  employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
 }
 
 const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
