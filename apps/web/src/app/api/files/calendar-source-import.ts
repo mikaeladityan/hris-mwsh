@@ -4,7 +4,7 @@ import { SOURCE_IMPORT_UPLOAD_RULE } from "@/features/calendar/entry-import.rule
 import { handleCsvUpload } from "@/lib/import-file-route.server";
 
 // The source CSV upload (calendar/api.md endpoint 25, ADR 0033 §10). The decisions live in `handleCsvUpload`: 64 KiB, the
-// file only. It replaces `/api/calendar/source-csv` (N20).
+// file only. It replaces the older text/csv route of endpoint 18 (N20).
 export const Route = createFileRoute("/api/files/calendar-source-import")({
   server: {
     handlers: {
