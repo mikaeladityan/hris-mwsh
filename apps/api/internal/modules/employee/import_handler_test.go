@@ -362,9 +362,41 @@ func TestImportUploadRefusesUndeclaredAndRepeatedFieldsHTTP(t *testing.T) {
 		t.Fatalf("%d batches after the refusals, want 0", n)
 	}
 
-	// The two declared fields with a HRIS file are accepted and ignored: the file is not Talenta.
-	rec = h.rawUpload(token, []rawPart{file, {name: "company_code", data: []byte("MDL")}, {name: "work_arrangement", data: []byte("FULL_WFO")}})
+	// A declared field over its spec bound (`company_code` 20) is refused by the same validator: 21 characters, 422.
+	rec = h.rawUpload(token, []rawPart{file, {name: "company_code", data: []byte(strings.Repeat("M", 21))}})
+	wantError(t, rec, http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	if n := h.batchCount(); n != 0 {
+		t.Fatalf("%d batches after the 21-character company_code, want 0", n)
+	}
+	// The bound itself is accepted: 20 characters pass the validator (the HRIS file ignores the field).
+	rec = h.rawUpload(token, []rawPart{file, {name: "company_code", data: []byte(strings.Repeat("M", 20))}})
 	wantStatus(t, rec, http.StatusCreated)
+}
+
+// AC138, BR45: the fields `company_code` and `work_arrangement` belong to a Talenta file. An HRIS file that carries
+// them with values that differ from its cells is accepted, and the staged row holds the values of its cells.
+func TestImportUploadOfAnHrisFileIgnoresTheFieldsHTTP(t *testing.T) {
+	h := newHTTPEnv(t)
+	token := h.importUploader(rbac.EmployeeImport)
+
+	rec := h.upload(token, fileOf(h.importRow(nil)), map[string]string{"company_code": "ZZZ", "work_arrangement": "OTHER_WA"})
+	wantStatus(t, rec, http.StatusCreated)
+	var batch contract.ResponseEmployeeImportBatch
+	strictData(t, rec, &batch)
+
+	rec = h.get(importBase+"/batches/"+batch.Id+"/rows", token)
+	wantStatus(t, rec, http.StatusOK)
+	var rows contract.ResponseEmployeeImportRowList
+	strictData(t, rec, &rows)
+	if len(rows.Items) != 1 {
+		t.Fatalf("%d rows, want 1", len(rows.Items))
+	}
+	row := rows.Items[0]
+	v := row.Values
+	if v.CompanyCode == nil || *v.CompanyCode != "MDL" || v.WorkArrangement == nil || *v.WorkArrangement != "FULL_WFO" ||
+		row.State != contract.EmployeeImportRowStateREADY || len(row.Issues) != 0 {
+		t.Fatalf("row = %+v, want the cell values MDL and FULL_WFO, state ready, no issue", row)
+	}
 }
 
 // AC140, AC138, BR61, BR60: the four file codes keep their status codes through the route, with the platform body

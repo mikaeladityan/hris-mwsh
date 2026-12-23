@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -816,7 +817,11 @@ func TestStageImportTrimsALeadingTabAndCarriageReturn(t *testing.T) {
 func TestStageImportHeaderInAnotherCaseWithSemicolons(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
-	data := fileOf(e.goodRow(nil))
+	// A distinct value in each column, so that a column mapped to the wrong place changes the staged text below.
+	data := fileOf(e.goodRow(csvRow{
+		"employee_number": "HR-0001", "birth_place": "Bandung", "job_level": "JL-7", "grade": "G-9", "employee_class": "C-3",
+		"address_id_card": "Jl. KTP 11", "address_residential": "Jl. Rumah 22",
+	}))
 	header, rest, _ := bytes.Cut(data, []byte("\n"))
 	upper := strings.ReplaceAll(strings.ToUpper(string(header)), ",", ";")
 	rest = bytes.ReplaceAll(rest, []byte(","), []byte(";"))
@@ -829,9 +834,19 @@ func TestStageImportHeaderInAnotherCaseWithSemicolons(t *testing.T) {
 	if batch.Status != contract.EmployeeImportStatusSTAGED || batch.SourceFormat == nil || *batch.SourceFormat != contract.HRISTEMPLATE {
 		t.Fatalf("batch = %+v, want STAGED from the HRIS template", batch)
 	}
-	e.wantRow(e.stagedRows(batch.Id), 1, "READY", "", "")
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND company_code = 'MDL' AND full_name IS NOT NULL`, batch.Id); n != 1 {
-		t.Fatal("the cells did not map to the canonical columns")
+	rows := e.stagedRows(batch.Id)
+	e.wantRow(rows, 1, "READY", "", "")
+	if len(rows[0].issues) != 0 || rows[0].hasWarning {
+		t.Fatalf("issues = %+v warning %v, want none", rows[0].issues, rows[0].hasWarning)
+	}
+	staged := queryString(t, e.pool, `SELECT concat_ws('|', row_number, company_code, employee_number, full_name, join_date, birth_date,
+			birth_place, division_name, position_name, location_code, employee_type, work_arrangement, email, phone, personal_email,
+			job_level, grade, employee_class, address_id_card, address_residential)
+		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	const want = "2|MDL|HR-0001|Karyawan Uji 1|2026-12-22|1990-05-01|Bandung|div|pos|LMDL|TEST_ET|FULL_WFO|stage1@test.local|081234567890|" +
+		"pribadi1@test.local|JL-7|G-9|C-3|Jl. KTP 11|Jl. Rumah 22"
+	if staged != want {
+		t.Fatalf("staged row = %q, want %q", staged, want)
 	}
 }
 
@@ -841,18 +856,37 @@ func TestStageImportTalentaHeaderInAnotherCase(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
 	header := employee.TalentaHeaders()
+	// A distinct value for each mapped column that the row check accepts (S19 and AC93 are about the other columns).
 	row := map[string]string{
 		"Employee ID": "TAL-CASE", "Full Name": "Tika Wulandari", "Organization": e.division, "Job Position": e.position,
-		"Join Date": "2026-12-22", "Status Employee": "TEST_ET", "Birth Date": "1992-02-02", "Mobile Phone": "081234567890",
-		"Branch Name": "LMDL", "Bank Account": "REKRAHASIA42", "NPWP": "NPWPRAHASIA",
+		"Job Level": "JL-7", "Join Date": "2026-12-22", "Status Employee": "TEST_ET", "Email": "Tika.Case@Test.Local",
+		"Birth Date": "1992-02-02", "Birth Place": "Bandung", "Citizen ID Address": "Jl. KTP 11", "Residential Address": "Jl. Rumah 22",
+		"Mobile Phone": "081234567890", "Branch Name": "LMDL", "Grade": "G-9", "Class": "C-3",
 	}
+	mapped := []string{
+		"Employee ID", "Full Name", "Organization", "Job Position", "Job Level", "Join Date", "Resign Date", "Status Employee",
+		"Email", "Birth Date", "Birth Place", "Citizen ID Address", "Residential Address", "NIK (NPWP 16 Digit)", "Mobile Phone",
+		"Branch Name", "Religion", "Gender", "Marital Status", "Blood Type", "Manager", "Grade", "Class",
+	}
+	// Every other column is discarded (S19, AC93): a unique value that starts with a formula character, so that a column
+	// that was read would also give a FORMULA_CHARACTER issue.
+	prefixes := []string{"=", "+", "-", "@"}
+	var discarded []string
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
 	spaced := make([]string, len(header))
 	record := make([]string, len(header))
 	for i, h := range header {
 		spaced[i] = "  " + strings.ToUpper(h) + " "
-		record[i] = row[h]
+		if v, ok := row[h]; ok {
+			record[i] = v
+		} else if !slices.Contains(mapped, h) {
+			record[i] = fmt.Sprintf("%sDISCARD%02dZ", prefixes[len(discarded)%len(prefixes)], len(discarded))
+			discarded = append(discarded, record[i])
+		}
+	}
+	if len(discarded) == 0 {
+		t.Fatal("the test file has no discarded column")
 	}
 	_ = w.Write(spaced)
 	_ = w.Write(record)
@@ -866,10 +900,27 @@ func TestStageImportTalentaHeaderInAnotherCase(t *testing.T) {
 	if batch.Status != contract.EmployeeImportStatusSTAGED || batch.SourceFormat == nil || *batch.SourceFormat != contract.TALENTA {
 		t.Fatalf("batch = %+v, want STAGED with source TALENTA", batch)
 	}
+	// The row state and the issues are explicit: the row is READY with no issue at all, so no issue names a discarded
+	// cell (FORMULA_CHARACTER or other).
+	rows := e.stagedRows(batch.Id)
+	e.wantRow(rows, 1, "READY", "", "")
+	if len(rows[0].issues) != 0 || rows[0].hasWarning {
+		t.Fatalf("issues = %+v warning %v, want none", rows[0].issues, rows[0].hasWarning)
+	}
+	staged := queryString(t, e.pool, `SELECT concat_ws('|', row_number, employee_number, full_name, division_name, position_name, job_level,
+			join_date, employee_type, email, birth_date, birth_place, address_id_card, address_residential, phone, location_code,
+			grade, employee_class, company_code, work_arrangement)
+		FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	const want = "2|TAL-CASE|Tika Wulandari|div|pos|JL-7|2026-12-22|TEST_ET|tika.case@test.local|1992-02-02|Bandung|Jl. KTP 11|Jl. Rumah 22|081234567890|LMDL|G-9|C-3|MDL|full_wfo"
+	if staged != want {
+		t.Fatalf("staged row = %q, want %q", staged, want)
+	}
+	// S19: no staged column, no issue, and no log line holds a discarded value.
 	dump := queryString(t, e.pool, `SELECT string_agg(r::text, ' ') FROM employee_import_rows r WHERE batch_id = $1`, batch.Id)
-	for _, secret := range []string{"REKRAHASIA42", "NPWPRAHASIA"} {
-		if strings.Contains(dump, secret) {
-			t.Fatalf("the staged rows hold the financial value %q", secret)
+	scan := dump + e.logs.String()
+	for _, value := range discarded {
+		if strings.Contains(scan, value) {
+			t.Fatalf("a staged row, an issue, or a log line holds the discarded value %q", value)
 		}
 	}
 }

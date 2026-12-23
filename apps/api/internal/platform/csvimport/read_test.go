@@ -378,8 +378,27 @@ func TestReadChooseTrueDropsTheSignedColumnsOfTheFirstSpec(t *testing.T) {
 	}
 	issues := NewIssues(10)
 	CheckRow(tbl, tbl.Rows[0], issues)
-	if issues.Total() != 1 {
-		t.Fatalf("issues = %+v, want FORMULA_CHARACTER: the chosen spec has no signed column", issues.Items())
+	items := issues.Items()
+	if issues.Total() != 1 || len(items) != 1 || items[0].Code != CodeFormulaCharacter || items[0].Column != "B" || items[0].Row != 2 {
+		t.Fatalf("issues = %+v, want one FORMULA_CHARACTER on B: the chosen spec has no signed column", items)
+	}
+}
+
+// AC152: a value `+62812` in a column that the chosen spec does not sign is a formula; the same value in the signed
+// column of the chosen spec passes.
+func TestReadChooseTrueFlagsAPlusValueInAnUnsignedColumn(t *testing.T) {
+	spec := chooseFirst
+	spec.SignedColumns = []string{"NAME"} // would sign A if it carried over: it must not
+	spec.Choose = func([]string) (Spec, bool) { return chooseSecond, true }
+	tbl, err := Read(strings.NewReader("a,b\n+62812,+62812\n"), spec, testLimits)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	issues := NewIssues(10)
+	CheckRow(tbl, tbl.Rows[0], issues)
+	items := issues.Items()
+	if len(items) != 1 || items[0].Code != CodeFormulaCharacter || items[0].Column != "A" || items[0].Row != 2 {
+		t.Fatalf("issues = %+v, want one FORMULA_CHARACTER on column A (unsigned), none on B (signed)", items)
 	}
 }
 
@@ -415,18 +434,16 @@ func TestReadWithoutChooseReadsAsBefore(t *testing.T) {
 func TestReadChooseRefusedHeaderNamesLineAndCutsName(t *testing.T) {
 	spec := chooseFirst
 	spec.Choose = func([]string) (Spec, bool) { return chooseSecond, true }
-	long := strings.Repeat("x", 100)
+	// 100 multibyte runes (2 bytes each): a cut by bytes would give 32 runes, a missing cut would give 100.
+	long := strings.Repeat("é", 100)
 	src := "# note\r\n\r\na,\u0007" + long + "\r\n1,2\r\n"
 	_, err := Read(strings.NewReader(src), spec, testLimits)
 	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
 	if fe.Line != 3 {
 		t.Fatalf("line = %d, want 3", fe.Line)
 	}
-	if strings.ContainsRune(fe.Detail, '\u0007') {
-		t.Fatalf("detail %q holds a control character", fe.Detail)
-	}
-	if !strings.Contains(fe.Detail, strings.Repeat("x", 64)) || strings.Contains(fe.Detail, strings.Repeat("x", 65)) {
-		t.Fatalf("detail %q, want the name cut to 64 runes", fe.Detail)
+	if want := strings.Repeat("é", 64) + "..."; fe.Detail != want {
+		t.Fatalf("detail %q, want exactly 64 runes then the cut mark, without the control character", fe.Detail)
 	}
 }
 

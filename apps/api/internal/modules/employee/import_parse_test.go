@@ -151,14 +151,16 @@ func TestAB22_TheRowCapComesFromTheParameterAndIsCheckedBeforeTheRowRules(t *tes
 
 func TestAC47_AFileOverFiveMebibytesAnswers413AndAFileOfExactlyFiveMebibytesIsRead(t *testing.T) {
 	base := csvOf(headerLine(), dataLine(1))
-	pad := employee.ImportMaxFileBytes - len(base) - 2
+	// The bound is local on purpose: a test that reads the production constant cannot catch a wrong constant.
+	const fiveMebibytes = 5 * 1024 * 1024
+	pad := fiveMebibytes - len(base) - 2
 	exact := append(append([]byte{}, base...), []byte("#"+strings.Repeat("x", pad)+"\n")...)
-	if len(exact) != employee.ImportMaxFileBytes {
-		t.Fatalf("test file = %d bytes, want exactly %d", len(exact), employee.ImportMaxFileBytes)
+	if len(exact) != fiveMebibytes {
+		t.Fatalf("test file = %d bytes, want exactly %d", len(exact), fiveMebibytes)
 	}
 
 	if rows, err := parseImportFile(exact, 500); err != nil || len(rows) != 1 {
-		t.Fatalf("a file of exactly 2 MiB: %d rows, %v; want 1 row", len(rows), err)
+		t.Fatalf("a file of exactly 5 MiB: %d rows, %v; want 1 row", len(rows), err)
 	}
 	_, err := parseImportFile(append(exact, '\n'), 500)
 
@@ -231,16 +233,20 @@ func TestAC49_ADuplicateHeaderAnswers400AndNamesIt(t *testing.T) {
 // AC49, AB40 (row changed): the header name comes from the file, so the platform cuts it to 64 runes and strips its
 // control characters before it goes into the details.
 func TestAC49_AHeaderNameInTheErrorIsCutAndHasNoControlCharacter(t *testing.T) {
-	long := strings.Repeat("a", 200) + "\x1b[31m"
+	// 70 multibyte runes, each followed by a control character: 140 runes before the clean-up, 70 after it. A cut at 64
+	// runes after the clean-up gives 64 "é"; a cut before the clean-up would keep 32; no cut keeps 70.
+	long := strings.Repeat("é\x1b", 70)
 	file := csvOf(headerLine()+","+long, dataLine(1)+",x")
 
 	_, err := parseImportFile(file, 500)
 
 	app := wantAppError(t, err, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
 	detail, _ := detailOf(t, app)
-	if !strings.HasPrefix(detail, strings.Repeat("a", 64)) || strings.Contains(detail, strings.Repeat("a", 65)) ||
-		strings.ContainsRune(detail, 0x1b) || strings.ContainsRune(app.Message, 0x1b) {
-		t.Fatalf("header name %q in the error is not cut or not clean", detail)
+	if want := strings.Repeat("é", 64) + "..."; detail != want {
+		t.Fatalf("header name %q in the error, want exactly 64 runes without control characters then the cut mark", detail)
+	}
+	if strings.ContainsRune(app.Message, 0x1b) {
+		t.Fatalf("message %q holds a control character", app.Message)
 	}
 }
 
@@ -294,6 +300,37 @@ func TestAC138_TooManyColumnsOrAHugeCellAnswer413(t *testing.T) {
 	app := wantAppError(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
 	if detail, line := detailOf(t, app); detail == "" || line != 2 {
 		t.Fatalf("details = %+v, want a detail and the line of the cell", app.Details)
+	}
+}
+
+// AC138, AB38, BR60: the cell limit counts bytes, not runes, and counts them before the trim at the end of the cell.
+// A cell of 4,097 bytes that holds fewer runes, and a cell over 4,096 bytes only because of trailing spaces, answer 413.
+// A leading space is not a case: the platform trims leading spaces before the size check by design.
+func TestAC138_TheCellLimitCountsBytesAndTrailingSpaces(t *testing.T) {
+	file := func(cell string) []byte {
+		cells := strings.Split(dataLine(1), ",")
+		cells[slices.Index(employee.ImportHeader(), "address_id_card")] = cell
+		return csvOf(headerLine(), strings.Join(cells, ","))
+	}
+	for name, cell := range map[string]string{
+		// 2,047 two-byte runes and one ASCII byte = 4,095 bytes is accepted below; 2,048 two-byte runes + 1 = 4,097.
+		"multibyte runes over 4,096 bytes": strings.Repeat("é", 2048) + "a",
+		"trailing spaces over 4,096 bytes": strings.Repeat("a", 4090) + strings.Repeat(" ", 7),
+	} {
+		_, err := parseImportFile(file(cell), 500)
+		app := wantAppError(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportFileTooLarge)
+		if _, line := detailOf(t, app); line != 2 {
+			t.Fatalf("%s: details = %+v, want the line of the cell", name, app.Details)
+		}
+	}
+	// The same shapes at the limit are read: 4,095 bytes of runes, and 4,096 bytes with trailing spaces.
+	for name, cell := range map[string]string{
+		"multibyte runes at 4,095 bytes": strings.Repeat("é", 2047) + "a",
+		"trailing spaces at 4,096 bytes": strings.Repeat("a", 4090) + strings.Repeat(" ", 6),
+	} {
+		if _, err := parseImportFile(file(cell), 500); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
 }
 
