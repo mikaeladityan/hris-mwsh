@@ -74,6 +74,8 @@ func boardOf(r contract.ResponseScheduleRoster) contract.ResponseScheduleBoard {
 // blankBoard answers the board of a chain with no roster: the period length from Settings, the shift list of the SHIFT
 // version that applies (none when the location has no SHIFT assignment, BR50), and the employees of the location.
 func (s *Service) blankBoard(ctx context.Context, q *store.Queries, loc store.GetLocationRow, start time.Time) (contract.ResponseScheduleBoard, error) {
+	// A stored roster passed this check at create, so its start is never before the first Settings version. This
+	// blank board has no roster: a start before that version answers 422 on period_start, the same as create.
 	days, err := s.rosterPeriod(ctx, s.pool, loc.CompanyID, loc.ID, start)
 	if err != nil {
 		return contract.ResponseScheduleBoard{}, err
