@@ -172,7 +172,7 @@ sequenceDiagram
     C-->>H: Table (canonical headers, trimmed cells, Row.Number = source line) or FileError
     H->>H: FileError → fe.AppError() (400 or 413)
     H->>S: Table and fields
-    S->>S: Talenta → map to the 27 cells and drop the 8 discarded columns at once (S19)
+    S->>S: Talenta → map to the 27 cells and drop the 12 discarded columns at once (S19)
     S->>S: the staging sequence above (BR28 checks, csvimport.CheckFormula with the BR48 phone rule)
 ```
 
