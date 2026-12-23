@@ -30,6 +30,8 @@ interface Options<TPayload, TResponse, TTarget> {
     postReplayCodes: readonly string[];
     /** The codes of a 409 that release the idempotency key (the key met another body). */
     releaseCodes: readonly string[];
+    /** Explicit: the key follows this identity of the payload, not the whole payload (see `useCommandKey`). Attendance punch only. */
+    keyIdentity?: (payload: TPayload) => unknown;
     /** Query roots that the saved change makes stale. */
     dependents: KeyRoots;
     /** The toast of a confirmed save. */
@@ -55,6 +57,7 @@ export function useSessionCommand<TPayload, TResponse, TTarget>(options: Options
         readIdentity: () => `${store.get(currentUserAtom)?.id ?? ""}|${store.get(actAsSessionAtom) ? "act-as" : "own"}`,
         postReplayCodes: options.postReplayCodes,
         releaseCodes: options.releaseCodes,
+        keyIdentity: options.keyIdentity,
         // The refresh below is the status of the save. Invalidation without a fetch marks every cached read stale.
         onCommit: () => options.dependents.forEach((queryKey) => void qc.invalidateQueries({ queryKey, type: "all", refetchType: "none" })),
         refreshQueryKeys: () => activeKeys(qc, options.dependents),

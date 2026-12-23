@@ -3,17 +3,22 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarSync,
+  ClipboardList,
   Contact,
   Database,
+  Download,
   FileClock,
   Home,
   History,
+  MapPin,
+  MapPinOff,
   Megaphone,
   Repeat,
   ScrollText,
   Users,
   ShieldCheck,
   SlidersHorizontal,
+  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -106,6 +111,19 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       // The entry route sends a manager to the grid of the own location and everyone else to the list (BR55); the item stays active on every roster page.
       { title: "Jadwal Mingguan", url: "/schedule/rosters/entry", match: ["/schedule/rosters"], icon: CalendarDays, perm: PERMISSIONS.schedule.read },
       { title: "Siklus", url: "/schedule/cycles", icon: Repeat, perm: PERMISSIONS.schedule.read },
+    ],
+  },
+  // Own punches are not here: the employee reaches them from the bottom navigation of the employee shell.
+  {
+    label: "Absensi",
+    keywords: ["absen", "absensi", "kehadiran", "titik absen"],
+    items: [
+      { title: "Riwayat Absensi", url: "/attendance/records", icon: ClipboardList, perm: PERMISSIONS.attendance.read },
+      { title: "Antrean Anomali", url: "/attendance/anomalies", icon: TriangleAlert, perm: PERMISSIONS.attendance.read },
+      { title: "Titik Absen", url: "/attendance/geofences", icon: MapPin, perm: PERMISSIONS.attendance.geofenceManage },
+      { title: "Pengecualian Titik Absen", url: "/attendance/geofence-exceptions", icon: MapPinOff, perm: PERMISSIONS.attendance.geofenceManage },
+      { title: "Tarik Data", url: "/attendance/export", icon: Download, perm: PERMISSIONS.attendance.export },
+      { title: "Laporan Koreksi", url: "/attendance/reports/corrections", icon: FileClock, perm: PERMISSIONS.attendance.auditRead },
     ],
   },
   {

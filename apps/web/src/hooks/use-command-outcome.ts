@@ -21,6 +21,8 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
   ownsAttempt?: (attempt: CommandSlotAttempt<TPayload, TIdentity, TTarget>) => boolean
   postReplayCodes?: readonly string[] | ((payload: TPayload) => readonly string[])
   releaseCodes?: readonly string[]
+  /** Explicit: the key follows this identity of the payload, not the whole payload (see `useCommandKey`). Attendance punch only. */
+  keyIdentity?: (payload: TPayload) => unknown
   /** The reads a confirmed commit refreshes. */
   refreshQueryKeys?: KeyGetter
   /** The reads "Periksa Data" checks. Defaults to the refresh targets. */
@@ -64,7 +66,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 ) {
   type Attempt = CommandSlotAttempt<TPayload, TIdentity, TTarget>
   const queryClient = useQueryClient()
-  const commandKey = useCommandKey(options.releaseCodes)
+  const commandKey = useCommandKey(options.releaseCodes, options.keyIdentity as ((payload: unknown) => unknown) | undefined)
   const inFlight = useRef(false)
   const [status, setStatusState] = useState<CommandOutcomeStatus>('idle')
   const [error, setError] = useState<unknown>(null)

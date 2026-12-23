@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiClientError } from "@/lib/api-error";
+import { clearOriginCaches } from "@/lib/clear-origin-caches";
 import { dropPushSubscription } from "@/features/me/notification/push-browser";
 import * as authService from "./auth.service";
 import { authQueries, AUTH_ME_KEY } from "./auth.queries";
@@ -70,6 +71,8 @@ export const useActionAuth = () => {
         qc.removeQueries({ queryKey: [AUTH_ME_KEY] });
         // Personal caches are user-scoped only by login/logout — clear them here too.
         removePersonalCaches(qc);
+        // Cache Storage of the origin too (attendance BR49). Best effort: it never blocks the logout.
+        await clearOriginCaches();
       }
     },
     onSuccess: () => {
