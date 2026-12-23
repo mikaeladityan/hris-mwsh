@@ -6797,6 +6797,8 @@ export interface components {
         };
         /** @description A month `YYYY-MM`. */
         AttendanceMonth: string;
+        /** @description The IANA name of the time zone of the work location, for example `Asia/Jakarta`. The screen shows a local time from an instant with it. In a list or a history day the field is optional on the wire, and the server always fills it. */
+        AttendanceTimeZone: string;
         /** @enum {string} */
         AttendanceAnomalyKind: "NOT_CLOCKED_IN" | "MISSING_CLOCK_OUT" | "OPEN_PAST_END" | "LATE" | "EARLY_LEAVE" | "OUT_OF_ZONE" | "BREAK_OVER" | "BREAK_OPEN" | "ABSENT";
         AttendanceMyHistoryPeriod: {
@@ -6821,6 +6823,7 @@ export interface components {
         /** @description One row per date. A date with several periods has one line for each period. */
         AttendanceMyHistoryDay: {
             work_date: components["schemas"]["AttendanceDate"];
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
             periods: components["schemas"]["AttendanceMyHistoryPeriod"][];
         };
         /** @description One month, no paging (D2). At most 62 rows. */
@@ -6857,6 +6860,7 @@ export interface components {
             work_mode: components["schemas"]["ScheduleWorkMode"];
             location_id: components["schemas"]["Guid"];
             location_name: string;
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
             daily_status: components["schemas"]["AttendanceDailyStatus"];
             effective_in_at?: components["schemas"]["AttendanceInstant"] | null;
             effective_out_at?: components["schemas"]["AttendanceInstant"] | null;
@@ -6936,7 +6940,7 @@ export interface components {
             wfa_area_name?: string | null;
             location_id: components["schemas"]["Guid"];
             location_name: string;
-            time_zone: string;
+            time_zone: components["schemas"]["AttendanceTimeZone"];
             planned_start_at: components["schemas"]["AttendanceInstant"];
             planned_end_at: components["schemas"]["AttendanceInstant"];
             daily_status: components["schemas"]["AttendanceDailyStatus"];

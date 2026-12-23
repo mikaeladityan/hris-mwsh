@@ -115,6 +115,12 @@ AttendanceInstant:
   type: string
   format: date-time
 
+AttendanceTimeZone:
+  type: string
+  description: >-
+    The IANA name of the time zone of the work location, for example `Asia/Jakarta`. The screen shows a local time
+    from an instant with it. In a list or a history day the field is optional on the wire, and the server always fills it.
+
 AttendanceIdempotencyKey:
   $ref: "./common.yaml#/Guid"
 
@@ -469,6 +475,8 @@ AttendanceMyHistoryDay:
   properties:
     work_date:
       $ref: "#/AttendanceDate"
+    time_zone:
+      $ref: "#/AttendanceTimeZone"
     periods:
       type: array
       maxItems: 3
@@ -560,6 +568,8 @@ AttendanceRecordRow:
       $ref: "./common.yaml#/Guid"
     location_name:
       type: string
+    time_zone:
+      $ref: "#/AttendanceTimeZone"
     daily_status:
       $ref: "#/AttendanceDailyStatus"
     effective_in_at:
@@ -753,7 +763,7 @@ ResponseAttendanceRecordDetail:
     location_name:
       type: string
     time_zone:
-      type: string
+      $ref: "#/AttendanceTimeZone"
     planned_start_at:
       $ref: "#/AttendanceInstant"
     planned_end_at:
