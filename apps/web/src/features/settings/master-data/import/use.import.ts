@@ -42,6 +42,8 @@ export function useSettingsImportStatus(list: SettingsImportListDTO, importId: s
   const refreshed = useRef(new Set<string>());
   const state = query.data?.state;
 
+  // Not FT05: the effect derives no state and fetches no data. It refreshes the lists once per `import_id` when the poll
+  // first sees a terminal state, as `import-pipeline` → frontend.md → Hooks prescribes (`useRef` guard, FD05).
   useEffect(() => {
     if (!importId || (state !== "completed" && state !== "failed")) return;
     if (refreshed.current.has(importId)) return;
