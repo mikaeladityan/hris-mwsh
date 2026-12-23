@@ -39,6 +39,7 @@ describe("a real calendar date, checked by arithmetic and never by Date.UTC (the
 
   it("the supported boundary of the offset calculation is tested at both ends, with no year remap of Date.UTC (r2-06-F1)", () => {
     // The first supported day: the helper looks one day back, into 1969, and the offset is still the fixed +7 of WIB.
+    // The 1969 instant is right: the tz database has Asia/Jakarta at +07:00 since 1964 (r2-06 rejected after review).
     expect(localToInstant("1970-01-01", "07:00", "Asia/Jakarta")).toBe("1970-01-01T00:00:00.000Z");
     expect(localToInstant("1970-01-01", "00:30", "Asia/Jakarta")).toBe("1969-12-31T17:30:00.000Z");
     expect(instantToLocal("1969-12-31T17:30:00.000Z", "Asia/Jakarta")).toEqual({ date: "1970-01-01", time: "00:30" });
@@ -46,6 +47,12 @@ describe("a real calendar date, checked by arithmetic and never by Date.UTC (the
     expect(localToInstant("9999-12-31", "23:30", "Asia/Jakarta")).toBe("9999-12-31T16:30:00.000Z");
     // Below the boundary no instant is built, so no small year can reach Date.UTC.
     for (const date of ["1969-12-31", "1000-01-01", "0099-12-31", "0005-01-01"]) expect(localToInstant(date, "09:00", "Asia/Jakarta")).toBeNull();
+  });
+
+  it("r3: an instant that does not parse gives null, never a throw (the documented fallback of the callers)", () => {
+    for (const bad of ["not-a-date", "2027-13-45T99:99:99Z", "", "   "]) expect(instantToLocal(bad, "Asia/Jakarta")).toBeNull();
+    expect(instantToLocal(null, "Asia/Jakarta")).toBeNull();
+    expect(instantToLocal(undefined, "Asia/Jakarta")).toBeNull();
   });
 
   it("local time to instant refuses a year before 1970 and a day that the month does not have", () => {

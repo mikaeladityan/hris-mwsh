@@ -69,6 +69,26 @@ describe("AttendanceHistoryPage", () => {
     }
   });
 
+  it("s7-F1 (r3): across a year end, the month after the current one clamps back: current 2026-12 and URL 2027-01 read and show 2026-12", () => {
+    vi.setSystemTime(new Date("2026-12-15T03:00:00Z"));
+    state.search = { month: "2027-01" };
+    render(<AttendanceHistoryPage />);
+    expect(state.read).toHaveBeenCalledWith({ month: "2026-12" });
+    expect(state.read).not.toHaveBeenCalledWith({ month: "2027-01" });
+    expect(screen.getByTestId("month-label").textContent).toBe("Desember 2026");
+    expect(screen.getByRole("button", { name: "Bulan berikutnya" }).hasAttribute("disabled")).toBe(true);
+    cleanup();
+    // The current month itself and the month before it stay as they are.
+    for (const [url, label] of [["2026-12", "Desember 2026"], ["2026-11", "November 2026"]] as const) {
+      state.read.mockClear();
+      state.search = { month: url };
+      render(<AttendanceHistoryPage />);
+      expect(state.read).toHaveBeenCalledWith({ month: url });
+      expect(screen.getByTestId("month-label").textContent).toBe(label);
+      cleanup();
+    }
+  });
+
   it("clamps a future month of the URL to the current month: no read and no view of a month that has not begun", () => {
     state.search = { month: "2099-12" };
     render(<AttendanceHistoryPage />);

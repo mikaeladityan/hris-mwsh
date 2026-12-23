@@ -13,7 +13,7 @@ import {
   statusText,
 } from "@/features/attendance/history.logic";
 import { parseHistorySearch } from "@/features/attendance/history.search";
-import { formatClockWithZone, zoneLabel } from "@/features/attendance/today.logic";
+import { formatClock, formatClockWithZone, zoneLabel } from "@/features/attendance/today.logic";
 
 const period = (overrides: Partial<AttendanceMyHistoryPeriodDTO> = {}): AttendanceMyHistoryPeriodDTO => ({
   record_id: "11111111-1111-4111-8111-111111111111",
@@ -154,6 +154,12 @@ describe("the label of a zone (WIB, WITA, WIT)", () => {
     expect(zoneLabel("America/New_York", "2027-11-07T06:00:00Z")).toBe("GMT-5");
     expect(formatClockWithZone("2027-07-15T16:00:00Z", "America/New_York")).toBe("12:00 GMT-4");
     expect(formatClockWithZone("2027-01-15T17:00:00Z", "America/New_York")).toBe("12:00 GMT-5");
+  });
+
+  it("r3: an instant that does not parse is a dash, with no label and no throw", () => {
+    expect(formatClock("garbage", "Asia/Jakarta")).toBe("-");
+    expect(formatClockWithZone("garbage", "Asia/Jakarta")).toBe("-");
+    expect(zoneLabel("America/New_York", "garbage")).toMatch(/^GMT-[45]$/);
   });
 
   it("keeps the fixed labels of Indonesia whatever the instant", () => {

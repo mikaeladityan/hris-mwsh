@@ -97,6 +97,15 @@ describe("the worklist (AC23, AC52)", () => {
     expect(rows[4]).toContain("09:12 WIB");
   });
 
+  it("r3: a since that does not parse renders the work date and a dash, with no throw", () => {
+    state.list = { ...state.list, data: { items: [row({ since: "garbage", time_zone: "Asia/Makassar" })], total: 1, page: 1, take: 25, query: {} } };
+    render(<AnomaliesList />);
+    const text = screen.getAllByRole("row")[1]?.textContent ?? "";
+    expect(text).toContain("Selasa 5 Jan 2027");
+    expect(text).not.toContain("WITA");
+    expect(text.endsWith("-")).toBe(true);
+  });
+
   it("says so when the queue is empty (ui.md → States)", () => {
     state.list = { ...state.list, data: { items: [], total: 0, page: 1, take: 25, query: {} } };
     render(<AnomaliesList />);

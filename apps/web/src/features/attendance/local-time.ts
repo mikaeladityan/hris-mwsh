@@ -49,10 +49,12 @@ export function localToInstant(date: string, time: string, timeZone: string): st
   return new Date(Math.min(...exact)).toISOString();
 }
 
-/** An instant → the local date and time of the zone. `null` for a missing instant. */
+/** An instant → the local date and time of the zone. `null` for a missing instant or one that does not parse. */
 export function instantToLocal(instant: string | null | undefined, timeZone: string): { date: string; time: string } | null {
   if (!instant) return null;
-  const local = localParts(Date.parse(instant), timeZone);
+  const instantMs = Date.parse(instant);
+  if (Number.isNaN(instantMs)) return null;
+  const local = localParts(instantMs, timeZone);
   const two = (value: number): string => String(value).padStart(2, "0");
   return { date: `${local.year}-${two(local.month)}-${two(local.day)}`, time: `${two(local.hour)}:${two(local.minute)}` };
 }

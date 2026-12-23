@@ -17,15 +17,17 @@ export const PRIVACY_NOTICE_HREF = "/me/privacy-notice";
 const PRIVACY_TEXT = "Baca pemberitahuan privasi dulu";
 
 // ── Formatting ────────────────────────────────────────────────────────────────
-/** `HH:mm` of a server instant in the zone of the day. A missing instant is a dash. */
+/** `HH:mm` of a server instant in the zone of the day. A missing instant, or one that does not parse, is a dash. */
 export function formatClock(instant: string | null | undefined, timeZone: string | null | undefined): string {
   if (!instant) return "-";
+  const at = new Date(instant);
+  if (Number.isNaN(at.getTime())) return "-";
   return new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
     timeZone: timeZone ?? DEFAULT_ZONE,
-  }).format(new Date(instant));
+  }).format(at);
 }
 
 const INDONESIA_ZONES: Record<string, string> = {
@@ -52,7 +54,8 @@ export function zoneLabel(timeZone: string | null | undefined, instant?: string 
 
 /** `10:12 WITA` of a server instant in the zone of the day. A missing instant is a dash with no label. */
 export function formatClockWithZone(instant: string | null | undefined, timeZone: string | null | undefined): string {
-  return instant ? `${formatClock(instant, timeZone)} ${zoneLabel(timeZone, instant)}` : "-";
+  const clock = formatClock(instant, timeZone);
+  return clock === "-" ? "-" : `${clock} ${zoneLabel(timeZone, instant)}`;
 }
 
 /** `Selasa 5 Jan 2027` of a work date (`YYYY-MM-DD`). The date has no zone, so the format reads it as UTC. */
