@@ -323,11 +323,17 @@ func employeeFindings(emp string, rows []store.ListFindingRowsRow, head store.Ge
 			idx = append(idx, w)
 		}
 		sort.Ints(idx)
+		periodDays := int(head.PeriodEnd.Time.Sub(periodStart).Hours()/hoursPerDay) + 1
 		for _, w := range idx {
+			// BR14: only a full week inside the period is checked; a partial last week is not.
+			if rules.weekDays > 0 && (w+1)*rules.weekDays > periodDays {
+				continue
+			}
 			if offDays[w] != rules.weekDaysOff {
 				start := periodStart.AddDate(0, 0, w*rules.weekDays)
 				out = append(out, finding(emp, contract.WEEKLYOFFCOUNT, contract.WARN,
-					fmt.Sprintf("Jumlah hari libur %d, seharusnya %d dalam satu minggu", offDays[w], rules.weekDaysOff), nil, &start))
+					fmt.Sprintf("Jumlah hari libur %d, seharusnya %d dalam satu minggu penuh (minggu terakhir yang tidak penuh tidak diperiksa)",
+						offDays[w], rules.weekDaysOff), nil, &start))
 			}
 		}
 	}

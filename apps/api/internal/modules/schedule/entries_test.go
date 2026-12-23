@@ -149,6 +149,22 @@ func TestFindingWeeklyOffCount(t *testing.T) {
 	}
 }
 
+// BR14 (ARC decision, q14): WEEKLY_OFF_COUNT checks only the full weeks inside the period. A 10-day period has one full
+// week; the 3 days after it are not checked, even with no day off.
+func TestFindingWeeklyOffCountSkipsPartialWeek(t *testing.T) {
+	e, roster, emp := rosterEnv(t)
+	e.exec(`UPDATE schedule_rosters SET period_end = '2027-03-17' WHERE id = $1`, roster)
+	var entries []contract.ScheduleEntryInput
+	for _, d := range []string{"08", "09", "10", "11", "12", "13", "14", "15", "16", "17"} {
+		entries = append(entries, ent(emp, "2027-03-"+d, ptr("I")))
+	}
+	out := e.mustSave(roster, 1, entries...)
+	got := rules(out.Findings, contract.WEEKLYOFFCOUNT)
+	if len(got) != 1 || got[0].WeekStart == nil || got[0].WeekStart.Format("2006-01-02") != "2027-03-08" {
+		t.Fatalf("weekly findings = %+v, want one for the full week of 2027-03-08 only", got)
+	}
+}
+
 // AC20, AC22: a 9-hour rest gives MIN_REST; 12 hours gives none; with the switch off no finding.
 func TestFindingMinRest(t *testing.T) {
 	e, roster, emp := rosterEnv(t)
