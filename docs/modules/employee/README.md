@@ -854,7 +854,7 @@ SOP decisions:
 |---|---|
 | The upload handler reads `employee.import.max_rows` (Settings, bounded 1 to 2,000), then calls `csvimport.ReadUpload` with the HRIS spec and its `Choose`, `Limits{MaxBytes: ImportMaxFileBytes, MaxRows: max_rows}`, and `UploadOptions{Fields: [company_code, work_arrangement]}`; the route keeps its body limit (`uploadPaths`) | S06, S19, BR60, BR69 |
 | HRIS spec: `Required` = the required columns of the column list, `Optional` = the rest, no `SignedColumns`, no `AllowUnknown`. Talenta spec: `Required` = the 35 Talenta headers, no `Optional` | BR26, BR45, BR63, BR69 |
-| Right after the read, a Talenta table is mapped to the 27 cells; the 12 discarded columns never reach a check, a log line, or a staged row | S19, BR45, BR60 |
+| Right after the read, a Talenta table is mapped to the 27 cells; the 12 discarded columns never reach a module-level check, a log line, or a staged row (the platform size check of `Read` still applies, AC138) | S19, BR45, BR60 |
 | A refused file answers `fe.AppError()` (fixed English message, `details.detail`, and `details.line` when known); `details.header` goes away. The web never shows that message for the four codes (BR61) | E04, BR61 |
 | The formula check calls `csvimport.CheckFormula` per trimmed cell, with the BR48 phone exception in the module | BR28, BR48, BR63 |
 | The stored issue JSON of a row keeps `{severity, column, code}`; the API adds `row_number` from its row when it answers `ImportRowIssue`. No migration; a batch staged before the deploy still reads (A-ADP1, AC151) | H06, D11, BR64 |
