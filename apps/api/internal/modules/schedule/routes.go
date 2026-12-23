@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"net"
 	"net/http"
 	"time"
 
@@ -18,7 +19,31 @@ const basePath = "/api/app/schedule"
 const (
 	importRateMax    = 20
 	importRateWindow = 5 * time.Minute
+	// importIPRateMax is the limit for each client IP, over all accounts (S15). An office shares one IP, so it is
+	// three times the limit of an account. The calendar import has only the limit for each account.
+	importIPRateMax = 60
 )
+
+// clientIdentity is the bucket of the per-IP limiter: the client IP that the BFF middleware stored, else the socket
+// address. It never reads the account, so many accounts on one IP share the bucket.
+func clientIdentity(r *http.Request) (string, bool) {
+	if ip := middleware.ClientIPFrom(r.Context()); ip != "" {
+		return "ip:" + ip, true
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return "ip:" + host, true
+}
+
+// importIPLimiter is the limiter of one route for each client IP. The namespace has a suffix of its own.
+func importIPLimiter(d deps.Deps, namespace string) middleware.RateLimitOptions {
+	o := importLimiter(d, namespace+"-ip")
+	o.MaxRequests = importIPRateMax
+	o.Identify = clientIdentity
+	return o
+}
 
 // importLimiter sets the limiter of the import preview and execute routes. Each route has its own namespace, so a
 // preview never uses the budget of an execute.
@@ -67,9 +92,11 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/assignments/import/config", h.getAssignmentImportConfig, manage)
 	route("POST "+basePath+"/assignments/import/preview", h.previewAssignmentImport, manage,
 		middleware.RateLimit(importLimiter(d, "schedule-import-preview")),
+		middleware.RateLimit(importIPLimiter(d, "schedule-import-preview")),
 		middleware.BodyLimit(assignmentImportMaxBody, "Berkas CSV terlalu besar"), requireMultipart)
 	route("POST "+basePath+"/assignments/import/execute", h.executeAssignmentImport, manage,
-		middleware.RateLimit(importLimiter(d, "schedule-import-execute")))
+		middleware.RateLimit(importLimiter(d, "schedule-import-execute")),
+		middleware.RateLimit(importIPLimiter(d, "schedule-import-execute")))
 	route("GET "+basePath+"/assignments/import/status/{import_id}", h.getAssignmentImportStatus, manage)
 	route("POST "+basePath+"/assignments/{id}/end", h.endAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)

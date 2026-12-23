@@ -3,6 +3,7 @@ package schedule_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"mime/multipart"
 	"net/http"
@@ -36,6 +37,8 @@ func newImportHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
 	e := newHTTPEnv(t, tweak...)
 	e.exec(`DELETE FROM import_runs`)
 	e.exec(`DELETE FROM river_job`)
+	// The job reads the access list of its owner from the database (S05): the HR actor of these tests has the all scope.
+	e.exec(`UPDATE roles SET permissions = ARRAY['company:access:all'] WHERE id = 'role'`)
 	e.intSetting(plannedwork.KeyImportMaxRows.String(), 2000)
 	e.intSetting(plannedwork.KeyImportMaxFileBytes.String(), 1048576)
 	e.createShiftPattern("Toko", "2027-04-01", shift("A", "07:00", "15:00"))
@@ -281,5 +284,54 @@ func TestAssignmentImportPreviewAndExecuteAreRateLimited(t *testing.T) {
 		if code := e.do("GET", path, tok, nil).Code; code == http.StatusTooManyRequests {
 			t.Fatalf("GET %s = 429, want no limit on the read routes", path)
 		}
+	}
+}
+
+// S15 (code review s15-F1): the preview and the execute are also limited for each client IP. Several accounts that
+// share one IP stay below the limit of each account, and the IP limit answers 429 for all of them.
+func TestAssignmentImportPreviewAndExecuteAreRateLimitedPerIP(t *testing.T) {
+	e := newImportHTTPEnv(t, func(d *deps.Deps) {
+		d.Redis = dbtest.Redis(t, redisSlot)
+		d.Config.Env = "development"
+	})
+	csv := importHeader + "\r\nSCA,Toko,COMPANY,,2027-04-01,\r\n"
+	newToken := func(n int) string {
+		id := fmt.Sprintf("acc-ip-%d", n)
+		dbtest.SeedAccount(t, e.pool, id, "ACTIVE", "role")
+		dbtest.SeedRefreshToken(t, e.pool, "rt-"+id, id, "fam-"+id, time.Hour, false)
+		tok, err := e.tokens.EncryptAccess(
+			auth.AccessClaims{Sub: id, Role: "r", Perms: []string{"schedule:manage", "company:access:all"}, Email: id + "@example.test", Fid: "fam-" + id},
+			auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	tokens := make([]string, 12)
+	for n := range tokens {
+		tokens[n] = newToken(n)
+	}
+	accountToken := func(n int) string { return tokens[n] }
+
+	// 12 accounts with 6 calls each: each account stays below the limit of 20, the 72 calls together pass the IP limit.
+	limited := false
+	for call := 0; call < 6 && !limited; call++ {
+		for n := 0; n < 12 && !limited; n++ {
+			limited = e.upload(apiImportPreview, accountToken(n), csv).Code == http.StatusTooManyRequests
+		}
+	}
+	if !limited {
+		t.Fatal("no 429 on the preview from one IP with 72 calls of 12 accounts")
+	}
+	limited = false
+	body := map[string]string{"import_id": "00000000-0000-4000-8000-000000000001"}
+	for call := 0; call < 6 && !limited; call++ {
+		for n := 0; n < 12 && !limited; n++ {
+			limited = e.do("POST", apiImportExecute, accountToken(n), body).Code == http.StatusTooManyRequests
+		}
+	}
+	if !limited {
+		t.Fatal("no 429 on the execute from one IP with 72 calls of 12 accounts")
 	}
 }
