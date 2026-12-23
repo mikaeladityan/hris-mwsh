@@ -134,6 +134,42 @@ describe("the data pull (BR29, AC40, AC74)", () => {
     expect(mocks.action.printPdf.mock.calls[0]?.[0]).toEqual({ from: "2027-01-01", until: "2027-01-31" });
   });
 
+  it("prints with every supported filter: the range and the division, exactly as the CSV pull sends them (s22-F1)", async () => {
+    mocks.action.printPdf.mockResolvedValue(null);
+    mocks.action.downloadCsv.mockResolvedValue(null);
+    render(<ExportPage />);
+    type("Dari", "2027-01-01");
+    type("Sampai", "2028-01-01");
+    fireEvent.change(screen.getByLabelText("Divisi"), { target: { value: "44444444-4444-4444-8444-444444444444" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    expect(mocks.action.printPdf).toHaveBeenCalledTimes(1);
+    const printed = mocks.action.printPdf.mock.calls[0]?.[0];
+    expect(printed).toEqual({ from: "2027-01-01", until: "2028-01-01", division_id: "44444444-4444-4444-8444-444444444444" });
+    fireEvent.click(screen.getByRole("button", { name: "Unduh CSV" }));
+    await waitFor(() => expect(mocks.action.downloadCsv).toHaveBeenCalledTimes(1));
+    expect(mocks.action.downloadCsv.mock.calls[0]?.[0]).toEqual(printed);
+  });
+
+  it("prints a pull without a division with no division_id key, and sends no key that the screen does not have", () => {
+    mocks.action.printPdf.mockResolvedValue(null);
+    render(<ExportPage />);
+    type("Dari", "2027-01-01");
+    type("Sampai", "2027-01-31");
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    const printed = mocks.action.printPdf.mock.calls[0]?.[0];
+    expect(printed).toEqual({ from: "2027-01-01", until: "2027-01-31" });
+    expect(Object.keys(printed).sort()).toEqual(["from", "until"]);
+  });
+
+  it("refuses to print a range above 366 days at the field, like the CSV (AC40, AC74)", async () => {
+    render(<ExportPage />);
+    type("Dari", "2027-01-01");
+    type("Sampai", "2028-01-03");
+    fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+    await screen.findByText("Rentang tanggal maksimal 366 hari");
+    expect(mocks.action.printPdf).not.toHaveBeenCalled();
+  });
+
   it("does not print an invalid range and shows the field errors", async () => {
     render(<ExportPage />);
     fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
