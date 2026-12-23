@@ -65,7 +65,7 @@ func (s *Service) PreviewSourceImport(ctx context.Context, table *csvimport.Tabl
 	seen := map[string]bool{}
 	perYear := map[int]int{}
 	var valid []sourceImportDay
-	var sample []contract.ImportSampleRow
+	sample := []contract.ImportSampleRow{}
 	for _, row := range table.Rows {
 		beforeTotal := issues.Total()
 		csvimport.CheckRow(table, row, issues)

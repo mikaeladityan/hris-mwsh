@@ -180,7 +180,7 @@ func overlapsLive(scopes []string, entries []liveEntry) bool {
 func (s *Service) storeEntryPreview(ctx context.Context, accountID string, table *csvimport.Table, reason string, lk *importLookups, accepted []*entryCandidate, issues *csvimport.Issues) (contract.EntryImportPreview, error) {
 	byCalendar := map[string]*entryImportGroup{}
 	refs := map[string]*entryCandidate{}
-	var sample []contract.ImportSampleRow
+	sample := []contract.ImportSampleRow{}
 	for _, c := range accepted {
 		g, ok := byCalendar[c.Calendar.ID]
 		if !ok {

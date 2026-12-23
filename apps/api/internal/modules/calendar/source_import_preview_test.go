@@ -18,8 +18,19 @@ const importSourcePath = "/api/app/calendar/import/source"
 // upload sends a multipart body with the one part `file`.
 func (e *httpEnv) upload(path, token, content string) *httptest.ResponseRecorder {
 	e.t.Helper()
+	return e.uploadFields(path, token, content, nil)
+}
+
+// uploadFields is upload with text parts next to the file.
+func (e *httpEnv) uploadFields(path, token, content string, fields map[string]string) *httptest.ResponseRecorder {
+	e.t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
+	for name, value := range fields {
+		if err := mw.WriteField(name, value); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 	part, err := mw.CreateFormFile("file", "hari.csv")
 	if err != nil {
 		e.t.Fatal(err)

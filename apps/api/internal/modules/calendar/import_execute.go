@@ -48,6 +48,20 @@ func importRunError(err error) error {
 	return err
 }
 
+// EntryImportRun reads a run of the actor without its payload (BR47). A run of another account, module, or type, or an
+// unknown or malformed id, answers 404. The caller turns a previewed run into a 404 too (importrun.ToStatus).
+func (s *Service) EntryImportRun(ctx context.Context, importID string) (importrun.Run, error) {
+	user, err := requestUser(ctx)
+	if err != nil {
+		return importrun.Run{}, err
+	}
+	run, err := s.runs().GetStatus(ctx, s.pool, importrun.Scope{Module: importModule, ImportType: entryImportType, OwnerAccountID: user.ID}, importID)
+	if err != nil {
+		return importrun.Run{}, importRunError(err)
+	}
+	return run, nil
+}
+
 // ExecuteEntryImport queues the job of a previewed run (api.md endpoint 23, BR48). In one transaction it moves the
 // run from `previewed` to `queued`, inserts the unique job, and writes the activity line with the import id and the
 // counts of valid and error rows. A second execute answers 409 and two parallel executes make one job (J03). A

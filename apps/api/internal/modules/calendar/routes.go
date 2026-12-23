@@ -60,6 +60,13 @@ func importPreviewLimiter(d deps.Deps) middleware.RateLimitOptions {
 	}
 }
 
+// importExecuteLimiter sets the limiter of the import execute routes (S15).
+func importExecuteLimiter(d deps.Deps) middleware.RateLimitOptions {
+	o := importPreviewLimiter(d)
+	o.Namespace = "calendar-import-execute"
+	return o
+}
+
 // Register mounts the module routes on the mux. Each route is registered with its method and chains, in this
 // order: authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01).
@@ -113,11 +120,25 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+SourceImportPreviewPath, h.previewSourceImport, manage,
 		middleware.RateLimit(importPreviewLimiter(d)),
 		middleware.BodyLimit(MaxSourceCSVBytes+sourceImportMultipartOverhead, "Berkas CSV terlalu besar"), requireMultipart)
+
+	// The entry CSV import (calendar BR40 to BR53). All routes need `calendar:manage`. The preview and the execute are
+	// rate limited (S15), and the preview has a body limit and a path in `uploadPaths` (S06, S19).
+	route("GET "+basePath+"/import/entries/config", h.getEntryImportConfig, manage)
+	route("GET "+basePath+"/import/entries/template", h.getEntryImportTemplate, manage)
+	route("POST "+basePath+EntryImportPreviewPath, h.previewEntryImport, manage,
+		middleware.RateLimit(importPreviewLimiter(d)), middleware.BodyLimit(entryImportMaxBody, "Berkas CSV terlalu besar"), requireMultipart)
+	route("POST "+basePath+"/import/entries/execute", h.executeEntryImport, manage, middleware.RateLimit(importExecuteLimiter(d)))
+	route("GET "+basePath+"/import/entries/status/{import_id}", h.getEntryImportStatus, manage)
 }
 
-// SourceImportPreviewPath is the path of the source preview under the module base. app.go lists the full path in
-// `uploadPaths` (S06, S19).
-const SourceImportPreviewPath = "/import/source/preview"
+// SourceImportPreviewPath and EntryImportPreviewPath are the paths of the preview routes under the module base. app.go
+// lists the full paths in `uploadPaths` (S06, S19).
+const (
+	SourceImportPreviewPath = "/import/source/preview"
+	EntryImportPreviewPath  = "/import/entries/preview"
+)
 
 // UploadPaths are the module routes with a multipart body, for the upload list of the application.
-func UploadPaths() []string { return []string{basePath + SourceImportPreviewPath} }
+func UploadPaths() []string {
+	return []string{basePath + SourceImportPreviewPath, basePath + EntryImportPreviewPath}
+}
