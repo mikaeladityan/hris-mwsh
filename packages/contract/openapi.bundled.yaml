@@ -21152,6 +21152,8 @@ components:
           type: string
         work_date:
           $ref: '#/components/schemas/AttendanceDate'
+        time_zone:
+          $ref: '#/components/schemas/AttendanceTimeZone'
         kind:
           $ref: '#/components/schemas/AttendanceAnomalyKind'
         minutes:
