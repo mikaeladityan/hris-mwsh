@@ -64,7 +64,7 @@ func (s *service) today(ctx context.Context, user auth.User) (contract.ResponseA
 		if len(occurrences) == 0 {
 			occurrences = []plannedwork.Answer{answer}
 		}
-		tz, mode := answer.TimeZone, contract.ScheduleWorkMode(answer.WorkMode)
+		tz, mode := answer.TimeZone, contract.ScheduleWorkMode(modeOf(answer.WorkMode))
 		out.TimeZone, out.WorkMode = &tz, &mode
 		if answer.WfaAreaName != "" {
 			out.WfaAreaName = &answer.WfaAreaName

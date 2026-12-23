@@ -57,13 +57,23 @@ type target struct {
 	effectiveIn time.Time
 }
 
+// modeOf is the work mode that attendance applies. The reader may answer no mode (WorkModeNone: an arrangement with no entry
+// in schedule.work_mode.by_arrangement). Attendance then judges the punch as WFO, so the zone is checked. The record column
+// takes WFO or WFA only (data.md → Data rules).
+func modeOf(m plannedwork.WorkMode) plannedwork.WorkMode {
+	if m == plannedwork.WorkModeWFA {
+		return m
+	}
+	return plannedwork.WorkModeWFO
+}
+
 func occurrenceOf(a plannedwork.Answer, day time.Time) (target, error) {
 	w, err := windowOf(a)
 	if err != nil {
 		return target{}, err
 	}
 	return target{
-		workDate: day, occurrenceNo: a.OccurrenceNo, workMode: string(a.WorkMode), timeZone: a.TimeZone, areaID: a.WfaAreaID,
+		workDate: day, occurrenceNo: a.OccurrenceNo, workMode: string(modeOf(a.WorkMode)), timeZone: a.TimeZone, areaID: a.WfaAreaID,
 		assignmentID: a.AssignmentID, patternVersionID: a.PatternVersionID, rosterEntryID: a.RosterEntryID,
 		breakMinutes: a.BreakMinutes, window: w,
 	}, nil

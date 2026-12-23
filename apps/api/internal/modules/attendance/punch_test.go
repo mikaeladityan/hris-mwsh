@@ -309,6 +309,31 @@ func TestChallengeRulesAC47(t *testing.T) {
 
 // BR12, BR8, AC9, AC10, AC78: WFA has no zone check. GPS and selfie are stored, accuracy still counts, and no note is
 // asked for. The area is a label.
+// QA Q1, BR47: the reader may answer no work mode (an arrangement with no entry in schedule.work_mode.by_arrangement).
+// Attendance treats it as WFO: the zone is checked, the record holds WFO, and no empty enum reaches the database.
+func TestMissingWorkModeIsTreatedAsWFOQ1(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+	e.geofence(insideLat, insideLng, 100)
+	e.setNow(local(t, "2027-01-05 09:00:00"))
+	w := e.worker()
+	in := e.mustIn(withNote(e.newPunch(w)))
+	if in.WorkMode != "WFO" || in.ZoneResult != "IN_ZONE" {
+		t.Fatalf("clock in = %+v, want WFO and IN_ZONE", in)
+	}
+	if got := queryString(t, e.pool, `SELECT work_mode::text FROM attendance_records WHERE id = $1`, in.RecordID); got != "WFO" {
+		t.Fatalf("record work mode = %q", got)
+	}
+	e.setNow(local(t, "2027-01-05 17:30:00"))
+	if out := e.mustOut(e.newPunch(w)); out.WorkMode != "WFO" {
+		t.Fatalf("clock out = %+v", out)
+	}
+	today, err := e.svc().Today(context.Background(), w.acc)
+	if err != nil || today.WorkMode == nil || *today.WorkMode != "WFO" {
+		t.Fatalf("today = %+v, err = %v, want work mode WFO", today.WorkMode, err)
+	}
+}
+
 func TestWorkFromAnywhereAC9AC10AC78(t *testing.T) {
 	e := newEnv(t)
 	e.plan(workDay, "WFA", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
