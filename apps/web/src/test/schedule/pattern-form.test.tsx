@@ -1,12 +1,11 @@
 /** @vitest-environment jsdom */
 // T30, AC1, AC2, AC3 (form): "Tambah Pola" `/schedule/patterns/new` (schedule/ui.md). The real form, field wrappers, and
-// shared schema; fakes only for the write hook, the router, the company lookup, the page title, and the two Radix pickers.
+// shared schema, and the real select and date picker; fakes only for the write hook, the router, the company lookup, and the page title.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
-import { useFormContext } from "react-hook-form";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 
@@ -37,46 +36,17 @@ vi.mock("@/features/schedule/use.schedule-form", () => ({
     useSchedulePatternCreateSlot: () => ({}),
     useFormSchedulePatternCreate: () => mocks.write,
 }));
-// The Radix select and the calendar popover need a layout engine. The doubles keep the form wiring: they write the field value.
-vi.mock("@/components/ui/form/select", () => ({
-    SelectForm: ({ name, label, options, onValueChange }: { name: string; label: string; options: { value: string; label: string }[]; onValueChange?: (value: string) => void }) => {
-        const { setValue } = useFormContext();
-        return (
-            <select
-                aria-label={label}
-                defaultValue={name === "pattern_type" ? "FIXED" : ""}
-                onChange={(event) => {
-                    setValue(name, event.target.value, { shouldDirty: true });
-                    onValueChange?.(event.target.value);
-                }}
-            >
-                <option value="" />
-                {options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                        {option.label}
-                    </option>
-                ))}
-            </select>
-        );
-    },
-}));
-vi.mock("@/components/ui/form/date-picker", () => ({
-    DatePickerForm: ({ name, label }: { name: string; label: string }) => {
-        const { setValue } = useFormContext();
-        return <input aria-label={label} onChange={(event) => setValue(name, event.target.value, { shouldDirty: true })} />;
-    },
-}));
-
 import { PatternForm } from "@/features/schedule/components/pattern-form";
 
 const COMPANY = "11111111-1111-4111-8111-111111111111";
 
-// The Radix checkbox measures its size in jsdom.
+// The Radix checkbox and the popovers measure their size in jsdom; cmdk scrolls the active item into view.
 globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
     disconnect() {}
 };
+Element.prototype.scrollIntoView ??= () => undefined;
 
 function renderForm() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -93,18 +63,32 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 const day = (n: number) => within(screen.getByTestId(`pattern-day-${n}`));
 const shift = (n: number) => within(screen.getByTestId(`pattern-shift-${n}`));
 
+/** Open the real SelectForm and choose an option by its label. The required mark adds a "*" to the label, so match the start. */
+const pick = (label: string, option: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: new RegExp(`^${label}`) }));
+    fireEvent.click(screen.getByText(option, { selector: "span.font-medium" }));
+};
+/** Open the real DatePickerForm and choose a day of the month that the system date shows. */
+const pickDay = (label: string, isoDate: string) => {
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    fireEvent.click(document.querySelector(`[data-day="${isoDate}"] button`) as HTMLButtonElement);
+};
+
 function fillHeader() {
-    // The required mark adds a "*" to the label text, so match the start of it.
     type(/^Nama/, "Pola Kerja");
-    type("Perusahaan", COMPANY);
-    type("Berlaku Mulai", "2027-01-04");
+    pick("Perusahaan", "PT Maju");
+    pickDay("Berlaku Mulai", "2027-01-04");
 }
 
 beforeEach(() => {
+    // The calendar opens on the month of today: fix the date, and leave the timers real.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-10T00:00:00"));
     mocks.write.submit.mockResolvedValue({ sent: true, response: { id: "pat-1" } });
     Object.assign(mocks.write, { uncertain: false, lockedByOther: false, isSaving: false });
 });
 afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     vi.clearAllMocks();
 });
@@ -150,7 +134,7 @@ describe("AC2: a flexible pattern keeps its values when the API refuses a range"
         );
         renderForm();
         fillHeader();
-        type("Tipe", "FLEXIBLE");
+        pick("Tipe", "Fleksibel");
         for (const weekday of [2, 3, 4, 5]) fireEvent.click(day(weekday).getByRole("checkbox", { name: /Libur/ }));
         type("Senin Mulai paling awal", "08:00");
         type("Senin Mulai paling akhir", "09:00");
@@ -169,7 +153,7 @@ describe("AC2: a flexible pattern keeps its values when the API refuses a range"
     it("shows the client message at once for a latest start before the earliest start", async () => {
         renderForm();
         fillHeader();
-        type("Tipe", "FLEXIBLE");
+        pick("Tipe", "Fleksibel");
         for (const weekday of [2, 3, 4, 5]) fireEvent.click(day(weekday).getByRole("checkbox", { name: /Libur/ }));
         type("Senin Mulai paling awal", "09:00");
         type("Senin Mulai paling akhir", "08:00");
@@ -186,7 +170,7 @@ describe("AC3: a shift pattern lists its shifts", () => {
     it("sends shift III 13:00 to 22:00 and shift N 22:00 to 06:00 that ends the next day", async () => {
         renderForm();
         fillHeader();
-        type("Tipe", "SHIFT");
+        pick("Tipe", "Shift");
         type("Shift 1 Kode", "III");
         type("Shift 1 Nama", "Shift III");
         type("Shift 1 Mulai", "13:00");
@@ -213,7 +197,7 @@ describe("AC3: a shift pattern lists its shifts", () => {
     it("shows the end-time error for a shift that ends before it starts without the next-day flag", async () => {
         renderForm();
         fillHeader();
-        type("Tipe", "SHIFT");
+        pick("Tipe", "Shift");
         type("Shift 1 Kode", "N");
         type("Shift 1 Nama", "Shift Malam");
         type("Shift 1 Mulai", "22:00");
@@ -229,7 +213,7 @@ describe("AC3: a shift pattern lists its shifts", () => {
         );
         renderForm();
         fillHeader();
-        type("Tipe", "SHIFT");
+        pick("Tipe", "Shift");
         type("Shift 1 Kode", "III");
         type("Shift 1 Nama", "Shift III");
         type("Shift 1 Mulai", "13:00");
@@ -242,7 +226,7 @@ describe("AC3: a shift pattern lists its shifts", () => {
 
     it("removes a shift row", () => {
         renderForm();
-        type("Tipe", "SHIFT");
+        pick("Tipe", "Shift");
         fireEvent.click(screen.getByRole("button", { name: "Tambah Shift" }));
         expect(screen.getByTestId("pattern-shift-2")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Hapus Shift 2" }));
