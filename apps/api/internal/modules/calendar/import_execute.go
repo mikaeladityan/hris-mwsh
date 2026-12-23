@@ -48,14 +48,23 @@ func importRunError(err error) error {
 	return err
 }
 
-// EntryImportRun reads a run of the actor without its payload (BR47). A run of another account, module, or type, or an
-// unknown or malformed id, answers 404. The caller turns a previewed run into a 404 too (importrun.ToStatus).
+// EntryImportRun reads an entry import run of the actor without its payload (BR47). A run of another account, module,
+// or type, or an unknown or malformed id, answers 404. The caller turns a previewed run into a 404 too.
 func (s *Service) EntryImportRun(ctx context.Context, importID string) (importrun.Run, error) {
+	return s.importRunOf(ctx, entryImportType, importID)
+}
+
+// SourceImportRun is EntryImportRun for the source CSV import (api.md endpoint 28).
+func (s *Service) SourceImportRun(ctx context.Context, importID string) (importrun.Run, error) {
+	return s.importRunOf(ctx, sourceImportType, importID)
+}
+
+func (s *Service) importRunOf(ctx context.Context, importType, importID string) (importrun.Run, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
 		return importrun.Run{}, err
 	}
-	run, err := s.runs().GetStatus(ctx, s.pool, importrun.Scope{Module: importModule, ImportType: entryImportType, OwnerAccountID: user.ID}, importID)
+	run, err := s.runs().GetStatus(ctx, s.pool, importrun.Scope{Module: importModule, ImportType: importType, OwnerAccountID: user.ID}, importID)
 	if err != nil {
 		return importrun.Run{}, importRunError(err)
 	}

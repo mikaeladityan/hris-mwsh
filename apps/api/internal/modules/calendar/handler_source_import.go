@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
@@ -41,10 +42,37 @@ func (h handler) getSourceImportConfig(w http.ResponseWriter, _ *http.Request) e
 	return nil
 }
 
+// executeSourceImport queues the job of a previewed source run (endpoint 27).
+func (h handler) executeSourceImport(w http.ResponseWriter, r *http.Request) error {
+	var body contract.RequestCalendarImportExecute
+	if err := decodeBody(r, &body); err != nil {
+		return err
+	}
+	enqueued, err := h.svc.ExecuteSourceImport(r.Context(), body.ImportId)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusAccepted, enqueued)
+	return nil
+}
+
+// getSourceImportStatus answers the status of a source import run of the actor (endpoint 28).
+func (h handler) getSourceImportStatus(w http.ResponseWriter, r *http.Request) error {
+	run, err := h.svc.SourceImportRun(r.Context(), r.PathValue("import_id"))
+	if err != nil {
+		return err
+	}
+	return writeImportStatus(w, run, func(res *contract.SourceImportResult) {
+		if res.Issues == nil {
+			res.Issues = []contract.ImportRowIssue{}
+		}
+	})
+}
+
 // previewSourceImport reads the file with the platform reader, checks every row, and stores the run (endpoint 26).
 // It makes no outbound call.
 func (h handler) previewSourceImport(w http.ResponseWriter, r *http.Request) error {
-	table, _, err := csvimport.ReadUpload(r, sourceImportSpec(), sourceImportLimits(), csvimport.UploadOptions{})
+	table, _, err := csvimport.ReadUpload(r, SourceImportSpec(), SourceImportLimits(), csvimport.UploadOptions{})
 	if err != nil {
 		return importUploadError(err)
 	}

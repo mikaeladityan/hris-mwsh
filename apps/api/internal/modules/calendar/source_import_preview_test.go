@@ -59,6 +59,19 @@ func (e *httpEnv) doRaw(method, path, token, contentType string, body []byte) *h
 	return rec
 }
 
+// nothingStored fails when a run, a snapshot day, a covered year, or a SYNC request exists.
+func (e *httpEnv) nothingStored() {
+	e.t.Helper()
+	for _, table := range []string{"calendar_source_runs", "calendar_source_days", "calendar_source_run_years"} {
+		if n := queryInt(e.t, e.pool, `SELECT count(*)::int FROM `+table); n != 0 {
+			e.t.Fatalf("%s holds %d rows, want 0", table, n)
+		}
+	}
+	if n := queryInt(e.t, e.pool, `SELECT count(*)::int FROM calendar_changes WHERE origin = 'SYNC'`); n != 0 {
+		e.t.Fatalf("SYNC requests = %d, want 0", n)
+	}
+}
+
 func sourceCSV(rows ...string) string {
 	return "DATE,KIND,NAME\r\n" + strings.Join(rows, "\r\n") + "\r\n"
 }

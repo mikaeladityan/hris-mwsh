@@ -87,15 +87,37 @@ func (h handler) executeEntryImport(w http.ResponseWriter, r *http.Request) erro
 	return nil
 }
 
-// entryImportStatusBody is `ImportRunStatus` with the result of an entry import, which has the requests of the run.
-// The shared status type keeps the platform result, so the module adds the requests here.
-type entryImportStatusBody struct {
-	FailedCode *string                     `json:"failed_code"`
-	ImportId   string                      `json:"import_id"`
-	Progress   int                         `json:"progress"`
-	Result     *contract.EntryImportResult `json:"result"`
-	State      contract.ImportRunState     `json:"state"`
-	TotalRows  int                         `json:"total_rows"`
+// importStatusBody is `ImportRunStatus` with the result type of one import. The shared status type keeps the platform
+// result, which has no module fields, so the module sets its own result type R here.
+type importStatusBody[R any] struct {
+	FailedCode *string                 `json:"failed_code"`
+	ImportId   string                  `json:"import_id"`
+	Progress   int                     `json:"progress"`
+	Result     *R                      `json:"result"`
+	State      contract.ImportRunState `json:"state"`
+	TotalRows  int                     `json:"total_rows"`
+}
+
+// writeImportStatus answers the state, the progress, and the result of a run (endpoints 24 and 28). A previewed run
+// answers 404 (importrun.ToStatus, BR47). normalize fills the empty lists of the result.
+func writeImportStatus[R any](w http.ResponseWriter, run importrun.Run, normalize func(*R)) error {
+	status, err := importrun.ToStatus(run)
+	if err != nil {
+		return importRunError(err)
+	}
+	body := importStatusBody[R]{
+		FailedCode: status.FailedCode, ImportId: status.ImportId, Progress: status.Progress, State: status.State, TotalRows: status.TotalRows,
+	}
+	if len(run.Result) > 0 {
+		var result R
+		if err := json.Unmarshal(run.Result, &result); err != nil {
+			return err
+		}
+		normalize(&result)
+		body.Result = &result
+	}
+	httpx.WriteSuccess(w, http.StatusOK, body)
+	return nil
 }
 
 // getEntryImportStatus answers the state, the progress, and the result of a run of the actor (endpoint 24). A
@@ -105,26 +127,12 @@ func (h handler) getEntryImportStatus(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
-	status, err := importrun.ToStatus(run)
-	if err != nil {
-		return importRunError(err)
-	}
-	body := entryImportStatusBody{
-		FailedCode: status.FailedCode, ImportId: status.ImportId, Progress: status.Progress, State: status.State, TotalRows: status.TotalRows,
-	}
-	if len(run.Result) > 0 {
-		var result contract.EntryImportResult
-		if err := json.Unmarshal(run.Result, &result); err != nil {
-			return err
+	return writeImportStatus(w, run, func(res *contract.EntryImportResult) {
+		if res.Issues == nil {
+			res.Issues = []contract.ImportRowIssue{}
 		}
-		if result.Issues == nil {
-			result.Issues = []contract.ImportRowIssue{}
+		if res.Requests == nil {
+			res.Requests = []contract.EntryImportRequest{}
 		}
-		if result.Requests == nil {
-			result.Requests = []contract.EntryImportRequest{}
-		}
-		body.Result = &result
-	}
-	httpx.WriteSuccess(w, http.StatusOK, body)
-	return nil
+	})
 }

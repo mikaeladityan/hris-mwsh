@@ -109,8 +109,6 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/source/runs", h.listSourceRuns, read)
 	route("POST "+basePath+"/source/runs", h.startSourceRun, manage, middleware.RateLimit(sourceRunLimiter(d)))
 	route("GET "+basePath+"/source/days", h.listSourceDays, read)
-	// The upload: the body is text/csv up to 64 KiB (S06). The type is checked before the validator reads the body.
-	route("POST "+basePath+"/source/csv", h.uploadSourceCSV, manage, middleware.BodyLimit(MaxSourceCSVBytes, "Berkas CSV terlalu besar"), requireCSV)
 
 	// The source CSV import (calendar BR51): template, config, and preview. Each needs `calendar:manage`: `calendar:read`
 	// alone gets 403. The preview is multipart with the body limit (S06, S19) and a rate limit (S15), and reads the
@@ -120,6 +118,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+SourceImportPreviewPath, h.previewSourceImport, manage,
 		middleware.RateLimit(importPreviewLimiter(d)),
 		middleware.BodyLimit(MaxSourceCSVBytes+sourceImportMultipartOverhead, "Berkas CSV terlalu besar"), requireMultipart)
+	route("POST "+basePath+"/import/source/execute", h.executeSourceImport, manage, middleware.RateLimit(importExecuteLimiter(d)))
+	route("GET "+basePath+"/import/source/status/{import_id}", h.getSourceImportStatus, manage)
 
 	// The entry CSV import (calendar BR40 to BR53). All routes need `calendar:manage`. The preview and the execute are
 	// rate limited (S15), and the preview has a body limit and a path in `uploadPaths` (S06, S19).

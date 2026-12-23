@@ -38,13 +38,13 @@ func sourceImportScope(accountID string) importrun.Scope {
 	return importrun.Scope{Module: importModule, ImportType: sourceImportType, OwnerAccountID: accountID}
 }
 
-// sourceImportSpec is the platform column spec. The header match ignores case, so `date,kind,name` still works.
-func sourceImportSpec() csvimport.Spec {
+// SourceImportSpec is the platform column spec. The header match ignores case, so `date,kind,name` still works.
+func SourceImportSpec() csvimport.Spec {
 	return csvimport.Spec{Required: sourceImportHeaders}
 }
 
-// sourceImportLimits are the fixed limits of BR30: 64 KiB, and the rows that fit.
-func sourceImportLimits() csvimport.Limits {
+// SourceImportLimits are the fixed limits of BR30: 64 KiB, and the rows that fit.
+func SourceImportLimits() csvimport.Limits {
 	return csvimport.Limits{MaxBytes: MaxSourceCSVBytes, MaxRows: sourceImportMaxRows}
 }
 

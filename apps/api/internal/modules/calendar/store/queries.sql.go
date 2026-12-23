@@ -326,11 +326,9 @@ func (q *Queries) GetAccountDisplayName(ctx context.Context, id string) (string,
 }
 
 const getAccountEmail = `-- name: GetAccountEmail :one
-
 SELECT email FROM accounts WHERE id = $1
 `
 
-// Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
 // The name of the actor in the activity log of a job that has no request user.
 func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, getAccountEmail, id)
@@ -619,6 +617,42 @@ func (q *Queries) GetLastSourceSuccess(ctx context.Context) (pgtype.Timestamptz,
 	return finished_at, err
 }
 
+const getLatestUploadRun = `-- name: GetLatestUploadRun :one
+SELECT id, rows_fetched, requests_created, skipped_overrides, skipped_past
+FROM calendar_source_runs
+WHERE kind = 'CSV' AND trigger = 'UPLOAD' AND status = 'SUCCEEDED' AND started_by = $1 AND started_at >= $2
+ORDER BY started_at DESC
+LIMIT 1
+`
+
+type GetLatestUploadRunParams struct {
+	StartedBy pgtype.Text
+	Since     pgtype.Timestamptz
+}
+
+type GetLatestUploadRunRow struct {
+	ID               string
+	RowsFetched      int32
+	RequestsCreated  int32
+	SkippedOverrides int32
+	SkippedPast      int32
+}
+
+// The CSV run that an import job made for its owner after the import started: a retry after the commit reads the
+// counts from it (BR37, AC89).
+func (q *Queries) GetLatestUploadRun(ctx context.Context, arg GetLatestUploadRunParams) (GetLatestUploadRunRow, error) {
+	row := q.db.QueryRow(ctx, getLatestUploadRun, arg.StartedBy, arg.Since)
+	var i GetLatestUploadRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.RowsFetched,
+		&i.RequestsCreated,
+		&i.SkippedOverrides,
+		&i.SkippedPast,
+	)
+	return i, err
+}
+
 const getLocationRow = `-- name: GetLocationRow :one
 
 SELECT id, company_id, name, time_zone FROM locations WHERE id = $1
@@ -680,6 +714,20 @@ func (q *Queries) GetSourceRun(ctx context.Context, id string) (GetSourceRunRow,
 		&i.SkippedPast,
 	)
 	return i, err
+}
+
+const hasActiveSourceRun = `-- name: HasActiveSourceRun :one
+
+SELECT EXISTS (SELECT 1 FROM calendar_source_runs WHERE status IN ('QUEUED', 'RUNNING'))
+`
+
+// Entry import (api.md endpoints 20 to 24; BR41, BR43). Each query reads a whole file in one round trip (D09) ----
+// True while a source run is QUEUED or RUNNING (BR33): the source CSV execute answers 409 SYNC_RUNNING then.
+func (q *Queries) HasActiveSourceRun(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasActiveSourceRun)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertAssignment = `-- name: InsertAssignment :one

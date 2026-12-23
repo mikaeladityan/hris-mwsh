@@ -2,6 +2,7 @@ package calendar_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -125,6 +126,67 @@ func TestTheSourcePreviewRefusesALargeFileAndAWrongContentType(t *testing.T) {
 	wantError(t, e.doRaw(http.MethodPost, importSourcePath+"/preview", e.hrToken(), "application/json", []byte(`{}`)), http.StatusUnsupportedMediaType, "")
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM import_runs`); n != 0 {
 		t.Fatalf("import runs = %d, want 0", n)
+	}
+}
+
+// S01, T02: the execute and the status of the source import answer 401 and 403 like the other routes.
+func TestTheSourceExecuteAndStatusAnswer401And403(t *testing.T) {
+	e := newSourceHTTPEnv(t, nil)
+	noKey := e.token("hr", "company:access:all")
+	id := "00000000-0000-4000-8000-000000000001"
+	body := map[string]string{"import_id": id}
+
+	for _, token := range []string{"", noKey, e.readOnlyToken()} {
+		want := http.StatusForbidden
+		if token == "" {
+			want = http.StatusUnauthorized
+		}
+		wantError(t, e.do(http.MethodPost, importSourcePath+"/execute", token, body), want, "")
+		wantError(t, e.do(http.MethodGet, importSourcePath+"/status/"+id, token, nil), want, "")
+	}
+}
+
+// C-AC87, C-AC88, BR54: the execute answers 202 for a clean preview, 422 IMPORT_HAS_ERRORS for an error row, 409
+// SYNC_RUNNING while a worker run is active, 409 for a second execute, and 404 for another account. The status of a
+// previewed run is 404, and the status of a queued run has no result.
+func TestTheSourceExecuteAndStatusRoutes(t *testing.T) {
+	e := newSourceHTTPEnv(t, nil)
+	mustExec(t, e.pool, `DELETE FROM import_runs`)
+	hr := e.hrToken()
+	preview := func(rows ...string) contract.SourceImportPreview {
+		return data[contract.SourceImportPreview](t, e.upload(importSourcePath+"/preview", hr, sourceCSV(rows...)), http.StatusCreated)
+	}
+	execute := func(token, id string) *httptest.ResponseRecorder {
+		return e.do(http.MethodPost, importSourcePath+"/execute", token, map[string]string{"import_id": id})
+	}
+
+	bad := preview("2027-03-11,NATIONAL_HOLIDAY,A", "2027-13-01,NATIONAL_HOLIDAY,B")
+	wantError(t, execute(hr, bad.ImportId), http.StatusUnprocessableEntity, "IMPORT_HAS_ERRORS")
+
+	good := preview("2027-03-11,NATIONAL_HOLIDAY,A")
+	wantError(t, e.do(http.MethodGet, importSourcePath+"/status/"+good.ImportId, hr, nil), http.StatusNotFound, "")
+	wantError(t, execute(e.scopedToken(), good.ImportId), http.StatusNotFound, "")
+	mustExec(t, e.pool, `INSERT INTO calendar_source_runs (trigger, kind, status, started_at, updated_at) VALUES ('SCHEDULE', 'API', 'QUEUED', now(), now())`)
+	wantError(t, execute(hr, good.ImportId), http.StatusConflict, "SYNC_RUNNING")
+	mustExec(t, e.pool, `DELETE FROM calendar_source_runs`)
+
+	enq := data[contract.ImportEnqueued](t, execute(hr, good.ImportId), http.StatusAccepted)
+	if enq.ImportId != good.ImportId || enq.State != "queued" {
+		t.Fatalf("enqueued = %+v", enq)
+	}
+	wantError(t, execute(hr, good.ImportId), http.StatusConflict, "")
+	status := data[contract.ImportRunStatus](t, e.do(http.MethodGet, importSourcePath+"/status/"+good.ImportId, hr, nil), http.StatusOK)
+	if status.State != "queued" || status.TotalRows != 1 || status.Result != nil {
+		t.Fatalf("status = %+v, want queued with 1 row and no result", status)
+	}
+	wantError(t, e.do(http.MethodGet, importSourcePath+"/status/"+good.ImportId, e.scopedToken(), nil), http.StatusNotFound, "")
+
+	mustExec(t, e.pool, `UPDATE import_runs SET state = 'completed', progress = 100, chunks_done = chunk_total, payload = NULL,
+		result = '{"created":1,"updated":0,"skipped":0,"failed":0,"issues":[],"issues_total":0,"run_id":"00000000-0000-4000-8000-0000000000aa","requests_created":1,"skipped_overrides":0,"skipped_past":0}'::jsonb
+		WHERE id = $1`, good.ImportId)
+	rec := e.do(http.MethodGet, importSourcePath+"/status/"+good.ImportId, hr, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"requests_created":1`) {
+		t.Fatalf("status %d body %s, want the source result", rec.Code, rec.Body.String())
 	}
 }
 
