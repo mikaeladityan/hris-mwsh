@@ -225,6 +225,21 @@ WHERE e.id = sqlc.arg(id)::text;
 
 -- ── board batch (D09): the pattern day of many employees over a range of dates ──
 
+-- name: ListPlacementBoundaries :many
+-- The dates inside a range (after from_date, up to to_date) on which the placement of one of the employees can
+-- change: the first date of an assignment period and the first date after its end. PatternInfoBoard splits a range
+-- at these dates.
+SELECT DISTINCT b::date AS boundary
+FROM (
+    SELECT lower(period) AS b FROM employee_assignments
+    WHERE employee_id = ANY(sqlc.arg(ids)::text[]) AND cancelled_at IS NULL
+    UNION ALL
+    SELECT upper(period) AS b FROM employee_assignments
+    WHERE employee_id = ANY(sqlc.arg(ids)::text[]) AND cancelled_at IS NULL
+) t
+WHERE b > sqlc.arg(from_date)::date AND b <= sqlc.arg(to_date)::date
+ORDER BY 1;
+
 -- name: ListPlacementsBatch :many
 -- The effective placement of each employee on one date, in one read (the same choice as GetEffectivePlacement).
 SELECT e.id AS employee_id,
