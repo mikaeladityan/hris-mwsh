@@ -65,6 +65,11 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| docs | T1 | claude:sonnet (Agent subagent) | `9965e1ea` → `29e192be` | `lessons.ts check`; `bun run check:skills`; `bun run check:workflow` | 0 | 0 active, 567 folded, 33 retired; 19 entry files removed with one `git rm` each; L581 retired |
+| review DESIGN r1 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `29e192be` | `codex exec -s read-only`, one inline slice of 368 lines | 0 | REVISE: F1–F3 medium, F4–F6 low, all accepted; `docs/reviews/2026-12-24-lessons-fold-design-r1.md` |
+| fix r1 | T1 | claude:opus-5-5 | `29e192be` → `085e7447` | `lessons.ts check`; `bun run check:skills`; `bun run check:workflow` | 0 | F1 L594 scope (`scripts/check-security-quality.ts:80`), F2 FD05 general rule and `MakeQueryClient`, F3 goose numbers, F4 `test:scripts` condition, F6 command form; no lesson (fold step 4 already holds the rule) |
+| review DESIGN r2 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `085e7447` | `codex exec -s read-only`, delta of 93 lines | 0 | APPROVED; F5 low (this ledger), F7 low deferred past the cap of 2; `docs/reviews/2026-12-24-lessons-fold-design-r2.md` |
+| self-review ARC | T2 | claude:opus-5-5 | `085e7447` → this commit | owner diff read line by line against each lesson rule and guard; workflow-docs self-check (sentence length, twin files) | 0 | Deviation (F5): L585 sits in `feature-design` step 3 item 3, not step 6 part A; the agent writes the matrix in step 3, and step 6 part A only checks it. Lessons: none |
 
 ## Record
 
