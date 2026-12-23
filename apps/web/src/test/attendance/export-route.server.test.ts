@@ -110,6 +110,26 @@ describe("handleAttendanceExport: what it forwards and returns", () => {
     expect(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)).toBe("\uFEFFa,b\r\n1,2\r\n");
   });
 
+  it.each([
+    ['inline; filename="absensi.csv"', 'attachment; filename="absensi.csv"'],
+    ['attachment; filename="../etc/passwd"', 'attachment; filename="absensi.csv"'],
+    ['attachment; filename="a b.csv"; x=1', 'attachment; filename="absensi.csv"'],
+    ['attachment; filename="absensi-2027.csv"', 'attachment; filename="absensi-2027.csv"'],
+  ])("lets only a plain attachment name of the API reach the browser: %s", async (given, expected) => {
+    const { deps, callRaw } = setup();
+    callRaw.mockResolvedValueOnce(new Response("a\r\n", { headers: { "Content-Type": "text/csv", "Content-Disposition": given } }));
+    const response = await handleAttendanceExport(deps, request(VALID));
+    expect(response.headers.get("content-disposition")).toBe(expected);
+  });
+
+  it("serves the body as CSV whatever type the API names, so the browser never renders it as a page", async () => {
+    const { deps, callRaw } = setup();
+    callRaw.mockResolvedValueOnce(new Response("<script>x</script>", { headers: { "Content-Type": "text/html" } }));
+    const response = await handleAttendanceExport(deps, request(VALID));
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
   it("passes an API refusal with its status and body (RANGE_TOO_LONG, 403)", async () => {
     const { deps, callRaw } = setup();
     callRaw.mockRejectedValueOnce(new ApiClientError(422, "Rentang terlalu panjang", { code: "RANGE_TOO_LONG" }));

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import type { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -18,8 +18,9 @@ type Props = { exceptionId: string | null; onClose: () => void };
 /** `Batalkan` of an exception: a Dialog with one required reason (attendance ui.md → Pengecualian). */
 export function ExceptionCancelDialog({ exceptionId, onClose }: Props) {
   const cancel = useActionGeofenceExceptionCancel();
-  // One key for the open dialog: a repeat of the same confirm is the same command (FS10).
-  const [key] = useState(() => crypto.randomUUID());
+  // One key for each exception that the dialog opens for: a repeat of the same confirm is the same command, and another
+  // exception is another command (FS10). The dialog stays mounted, so the key follows the id and not the mount.
+  const key = useMemo(() => crypto.randomUUID(), [exceptionId]);
   const form = useForm<CancelFormValues>({ resolver: zodResolver(CancelFormSchema), defaultValues: { reason: "" } });
 
   const submit = form.handleSubmit(async (values) => {

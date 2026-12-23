@@ -321,6 +321,33 @@ describe("the exceptions (AC13)", () => {
     });
   });
 
+  it("sends a new key for each exception and keeps the key of one exception across a retry (FS10)", async () => {
+    mocks.cancelException.mutateAsync.mockRejectedValueOnce(new Error("down")).mockResolvedValue({});
+    const second = "99999999-9999-4999-8999-999999999999";
+    mocks.exceptions = { ...mocks.exceptions, data: { items: [row(), row({ id: second })], total: 2, page: 1, take: 25, query: {} } };
+    show(<ExceptionsList />);
+    const cancelWith = async (index: number) => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Batalkan" })[index]!);
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Salah tanggal mulai" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
+      return dialog;
+    };
+    // First try of exception A fails: the dialog stays open, and the retry sends the same key.
+    const dialog = await cancelWith(0);
+    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(1));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
+    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // Exception B is another command: it must not reuse the key of A.
+    await cancelWith(1);
+    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(3));
+    const calls = mocks.cancelException.mutateAsync.mock.calls.map(([call]) => call);
+    expect(calls[1].body.idempotency_key).toBe(calls[0].body.idempotency_key);
+    expect(calls[2].id).toBe(second);
+    expect(calls[2].body.idempotency_key).not.toBe(calls[0].body.idempotency_key);
+  });
+
   it("cancels with a required reason and one key", async () => {
     mocks.cancelException.mutateAsync.mockResolvedValue({});
     mocks.exceptions = { ...mocks.exceptions, data: { items: [row()], total: 1, page: 1, take: 25, query: {} } };

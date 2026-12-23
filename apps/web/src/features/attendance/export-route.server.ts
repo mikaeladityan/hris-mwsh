@@ -65,9 +65,20 @@ export async function handleAttendanceExport(deps: FileRouteDeps, request: Reque
   return new Response(response.body, {
     status: 200,
     headers: {
-      "Content-Type": response.headers.get("Content-Type") ?? "text/csv; charset=utf-8",
-      "Content-Disposition": response.headers.get("Content-Disposition") ?? "attachment",
+      // The pull is CSV and nothing else: the type is ours, so a changed API answer never renders as a page.
+      "Content-Type": "text/csv; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Disposition": safeDisposition(response.headers.get("Content-Disposition")),
       "Cache-Control": "private, no-store",
     },
   });
+}
+
+const DEFAULT_DISPOSITION = 'attachment; filename="absensi.csv"';
+const PLAIN_ATTACHMENT = /^attachment; filename="[A-Za-z0-9._-]{1,100}\.csv"$/;
+
+/** Only a plain attachment with a safe file name passes. Any other API value gives the default (no path, no extra parameter). */
+function safeDisposition(value: string | null): string {
+  if (value === null || !PLAIN_ATTACHMENT.test(value) || value.includes("..")) return DEFAULT_DISPOSITION;
+  return value;
 }
