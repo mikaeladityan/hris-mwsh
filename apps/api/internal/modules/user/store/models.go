@@ -7,6 +7,7 @@ package store
 import (
 	"database/sql/driver"
 	"fmt"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -97,6 +98,406 @@ func (ns NullAnnouncementVersionStatus) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.AnnouncementVersionStatus), nil
+}
+
+type AttendanceAnomalyKind string
+
+const (
+	AttendanceAnomalyKindNOTCLOCKEDIN    AttendanceAnomalyKind = "NOT_CLOCKED_IN"
+	AttendanceAnomalyKindMISSINGCLOCKOUT AttendanceAnomalyKind = "MISSING_CLOCK_OUT"
+	AttendanceAnomalyKindOPENPASTEND     AttendanceAnomalyKind = "OPEN_PAST_END"
+	AttendanceAnomalyKindLATE            AttendanceAnomalyKind = "LATE"
+	AttendanceAnomalyKindEARLYLEAVE      AttendanceAnomalyKind = "EARLY_LEAVE"
+	AttendanceAnomalyKindOUTOFZONE       AttendanceAnomalyKind = "OUT_OF_ZONE"
+	AttendanceAnomalyKindBREAKOVER       AttendanceAnomalyKind = "BREAK_OVER"
+	AttendanceAnomalyKindBREAKOPEN       AttendanceAnomalyKind = "BREAK_OPEN"
+	AttendanceAnomalyKindABSENT          AttendanceAnomalyKind = "ABSENT"
+)
+
+func (e *AttendanceAnomalyKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceAnomalyKind(s)
+	case string:
+		*e = AttendanceAnomalyKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceAnomalyKind: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceAnomalyKind struct {
+	AttendanceAnomalyKind AttendanceAnomalyKind
+	Valid                 bool // Valid is true if AttendanceAnomalyKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceAnomalyKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceAnomalyKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceAnomalyKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceAnomalyKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceAnomalyKind), nil
+}
+
+type AttendanceAttemptReason string
+
+const (
+	AttendanceAttemptReasonLOWACCURACY      AttendanceAttemptReason = "LOW_ACCURACY"
+	AttendanceAttemptReasonCHALLENGEINVALID AttendanceAttemptReason = "CHALLENGE_INVALID"
+	AttendanceAttemptReasonSUSPICIOUSPUNCH  AttendanceAttemptReason = "SUSPICIOUS_PUNCH"
+)
+
+func (e *AttendanceAttemptReason) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceAttemptReason(s)
+	case string:
+		*e = AttendanceAttemptReason(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceAttemptReason: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceAttemptReason struct {
+	AttendanceAttemptReason AttendanceAttemptReason
+	Valid                   bool // Valid is true if AttendanceAttemptReason is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceAttemptReason) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceAttemptReason, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceAttemptReason.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceAttemptReason) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceAttemptReason), nil
+}
+
+type AttendanceCorrectionSource string
+
+const (
+	AttendanceCorrectionSourceHR      AttendanceCorrectionSource = "HR"
+	AttendanceCorrectionSourceREQUEST AttendanceCorrectionSource = "REQUEST"
+)
+
+func (e *AttendanceCorrectionSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceCorrectionSource(s)
+	case string:
+		*e = AttendanceCorrectionSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceCorrectionSource: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceCorrectionSource struct {
+	AttendanceCorrectionSource AttendanceCorrectionSource
+	Valid                      bool // Valid is true if AttendanceCorrectionSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceCorrectionSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceCorrectionSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceCorrectionSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceCorrectionSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceCorrectionSource), nil
+}
+
+type AttendanceCorrectionTarget string
+
+const (
+	AttendanceCorrectionTargetIN         AttendanceCorrectionTarget = "IN"
+	AttendanceCorrectionTargetOUT        AttendanceCorrectionTarget = "OUT"
+	AttendanceCorrectionTargetBREAKSTART AttendanceCorrectionTarget = "BREAK_START"
+	AttendanceCorrectionTargetBREAKEND   AttendanceCorrectionTarget = "BREAK_END"
+	AttendanceCorrectionTargetABSENCE    AttendanceCorrectionTarget = "ABSENCE"
+)
+
+func (e *AttendanceCorrectionTarget) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceCorrectionTarget(s)
+	case string:
+		*e = AttendanceCorrectionTarget(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceCorrectionTarget: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceCorrectionTarget struct {
+	AttendanceCorrectionTarget AttendanceCorrectionTarget
+	Valid                      bool // Valid is true if AttendanceCorrectionTarget is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceCorrectionTarget) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceCorrectionTarget, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceCorrectionTarget.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceCorrectionTarget) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceCorrectionTarget), nil
+}
+
+type AttendanceDailyStatus string
+
+const (
+	AttendanceDailyStatusPLANNED         AttendanceDailyStatus = "PLANNED"
+	AttendanceDailyStatusINPROGRESS      AttendanceDailyStatus = "IN_PROGRESS"
+	AttendanceDailyStatusCOMPLETE        AttendanceDailyStatus = "COMPLETE"
+	AttendanceDailyStatusMISSINGCLOCKOUT AttendanceDailyStatus = "MISSING_CLOCK_OUT"
+	AttendanceDailyStatusNOTCLOCKEDIN    AttendanceDailyStatus = "NOT_CLOCKED_IN"
+	AttendanceDailyStatusABSENT          AttendanceDailyStatus = "ABSENT"
+)
+
+func (e *AttendanceDailyStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceDailyStatus(s)
+	case string:
+		*e = AttendanceDailyStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceDailyStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceDailyStatus struct {
+	AttendanceDailyStatus AttendanceDailyStatus
+	Valid                 bool // Valid is true if AttendanceDailyStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceDailyStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceDailyStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceDailyStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceDailyStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceDailyStatus), nil
+}
+
+type AttendancePunchKind string
+
+const (
+	AttendancePunchKindCLOCKIN    AttendancePunchKind = "CLOCK_IN"
+	AttendancePunchKindCLOCKOUT   AttendancePunchKind = "CLOCK_OUT"
+	AttendancePunchKindBREAKSTART AttendancePunchKind = "BREAK_START"
+	AttendancePunchKindBREAKEND   AttendancePunchKind = "BREAK_END"
+)
+
+func (e *AttendancePunchKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendancePunchKind(s)
+	case string:
+		*e = AttendancePunchKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendancePunchKind: %T", src)
+	}
+	return nil
+}
+
+type NullAttendancePunchKind struct {
+	AttendancePunchKind AttendancePunchKind
+	Valid               bool // Valid is true if AttendancePunchKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendancePunchKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendancePunchKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendancePunchKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendancePunchKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendancePunchKind), nil
+}
+
+type AttendanceRequestKind string
+
+const (
+	AttendanceRequestKindFORGOTCLOCKIN          AttendanceRequestKind = "FORGOT_CLOCK_IN"
+	AttendanceRequestKindFORGOTCLOCKOUT         AttendanceRequestKind = "FORGOT_CLOCK_OUT"
+	AttendanceRequestKindDEVICEORNETWORKFAILURE AttendanceRequestKind = "DEVICE_OR_NETWORK_FAILURE"
+	AttendanceRequestKindLATEREASON             AttendanceRequestKind = "LATE_REASON"
+	AttendanceRequestKindEARLYLEAVEREASON       AttendanceRequestKind = "EARLY_LEAVE_REASON"
+	AttendanceRequestKindOUTOFZONEREVIEW        AttendanceRequestKind = "OUT_OF_ZONE_REVIEW"
+)
+
+func (e *AttendanceRequestKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceRequestKind(s)
+	case string:
+		*e = AttendanceRequestKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceRequestKind: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceRequestKind struct {
+	AttendanceRequestKind AttendanceRequestKind
+	Valid                 bool // Valid is true if AttendanceRequestKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceRequestKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceRequestKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceRequestKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceRequestKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceRequestKind), nil
+}
+
+type AttendanceWorkMode string
+
+const (
+	AttendanceWorkModeWFO AttendanceWorkMode = "WFO"
+	AttendanceWorkModeWFA AttendanceWorkMode = "WFA"
+)
+
+func (e *AttendanceWorkMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceWorkMode(s)
+	case string:
+		*e = AttendanceWorkMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceWorkMode: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceWorkMode struct {
+	AttendanceWorkMode AttendanceWorkMode
+	Valid              bool // Valid is true if AttendanceWorkMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceWorkMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceWorkMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceWorkMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceWorkMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceWorkMode), nil
+}
+
+type AttendanceZoneResult string
+
+const (
+	AttendanceZoneResultINZONE     AttendanceZoneResult = "IN_ZONE"
+	AttendanceZoneResultOUTOFZONE  AttendanceZoneResult = "OUT_OF_ZONE"
+	AttendanceZoneResultNOTCHECKED AttendanceZoneResult = "NOT_CHECKED"
+)
+
+func (e *AttendanceZoneResult) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AttendanceZoneResult(s)
+	case string:
+		*e = AttendanceZoneResult(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AttendanceZoneResult: %T", src)
+	}
+	return nil
+}
+
+type NullAttendanceZoneResult struct {
+	AttendanceZoneResult AttendanceZoneResult
+	Valid                bool // Valid is true if AttendanceZoneResult is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAttendanceZoneResult) Scan(value interface{}) error {
+	if value == nil {
+		ns.AttendanceZoneResult, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AttendanceZoneResult.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAttendanceZoneResult) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AttendanceZoneResult), nil
 }
 
 type CalendarChangeAction string
@@ -1633,6 +2034,167 @@ type AnnouncementVersion struct {
 	EndedAt          pgtype.Timestamptz
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+}
+
+type AttendanceAnomaly struct {
+	ID                     string
+	RecordID               string
+	Kind                   AttendanceAnomalyKind
+	Since                  pgtype.Timestamptz
+	ResolvedAt             pgtype.Timestamptz
+	ResolvedByCorrectionID pgtype.Text
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+type AttendanceAttempt struct {
+	ID         string
+	EmployeeID string
+	Reason     AttendanceAttemptReason
+	Flag       pgtype.Text
+	Ip         *netip.Addr
+	DeviceHash []byte
+	CreatedAt  pgtype.Timestamptz
+}
+
+type AttendanceBreak struct {
+	ID               string
+	RecordID         string
+	StartPunchID     string
+	EndPunchID       pgtype.Text
+	EffectiveStartAt pgtype.Timestamptz
+	EffectiveEndAt   pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type AttendanceCorrection struct {
+	ID               string
+	RecordID         string
+	Target           AttendanceCorrectionTarget
+	BreakID          pgtype.Text
+	ValueBefore      pgtype.Timestamptz
+	ValueAfter       pgtype.Timestamptz
+	Reason           string
+	ActorAccountID   string
+	Source           AttendanceCorrectionSource
+	RequestID        pgtype.Text
+	RequestKind      NullAttendanceRequestKind
+	IdempotencyKey   pgtype.UUID
+	RequestHash      []byte
+	RowVersionBefore int32
+	CreatedAt        pgtype.Timestamptz
+}
+
+type AttendanceDevice struct {
+	ID          string
+	AccountID   string
+	DeviceHash  []byte
+	UserAgent   pgtype.Text
+	FirstSeenAt pgtype.Timestamptz
+	LastSeenAt  pgtype.Timestamptz
+}
+
+type AttendanceGeofenceException struct {
+	ID                   string
+	EmployeeID           string
+	Mode                 string
+	ValidFrom            pgtype.Date
+	ValidUntil           pgtype.Date
+	Reason               string
+	CancelledAt          pgtype.Timestamptz
+	CancelledByAccountID pgtype.Text
+	CancelReason         pgtype.Text
+	CreatedByAccountID   string
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type AttendanceGeofenceVersion struct {
+	ID                   string
+	LocationID           string
+	ValidFrom            pgtype.Date
+	ValidUntil           pgtype.Date
+	RowVersion           int32
+	CancelledAt          pgtype.Timestamptz
+	CancelledByAccountID pgtype.Text
+	CreatedByAccountID   string
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type AttendanceGeofenceZone struct {
+	ID        string
+	VersionID string
+	Name      string
+	Latitude  pgtype.Numeric
+	Longitude pgtype.Numeric
+	RadiusM   int32
+	CreatedAt pgtype.Timestamptz
+}
+
+type AttendancePunch struct {
+	ID                string
+	RecordID          string
+	EmployeeID        string
+	Kind              AttendancePunchKind
+	ServerAt          pgtype.Timestamptz
+	AccuracyM         pgtype.Numeric
+	ZoneResult        AttendanceZoneResult
+	DistanceM         pgtype.Int4
+	GeofenceVersionID pgtype.Text
+	AssignmentID      pgtype.Text
+	PatternVersionID  pgtype.Text
+	RosterEntryID     pgtype.Text
+	Flags             []string
+	Note              pgtype.Text
+	PhotoSha256       []byte
+	Ip                *netip.Addr
+	UserAgent         pgtype.Text
+	DeviceID          pgtype.Text
+	IdempotencyKey    pgtype.UUID
+	RequestHash       []byte
+	EvidenceRemovedAt pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+}
+
+type AttendancePunchEvidence struct {
+	PunchID    string
+	SelfieKey  string
+	Latitude   pgtype.Numeric
+	Longitude  pgtype.Numeric
+	PositionAt pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+type AttendanceRecord struct {
+	ID                  string
+	EmployeeID          string
+	WorkDate            pgtype.Date
+	OccurrenceNo        int32
+	LocationID          string
+	WorkMode            AttendanceWorkMode
+	WfaAreaID           pgtype.Text
+	TimeZone            string
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	LatestStartAt       pgtype.Timestamptz
+	RequiredMinutes     pgtype.Int4
+	PlannedBreakMinutes pgtype.Int4
+	AssignmentID        pgtype.Text
+	PatternVersionID    pgtype.Text
+	RosterEntryID       pgtype.Text
+	DailyStatus         AttendanceDailyStatus
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	WorkedMinutes       int32
+	BreakMinutes        int32
+	RowVersion          int32
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
 }
 
 type Calendar struct {

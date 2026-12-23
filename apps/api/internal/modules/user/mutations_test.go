@@ -390,6 +390,20 @@ func TestHardDelete(t *testing.T) {
 			t.Fatalf("a refused delete removed rows: %d left", n)
 		}
 	})
+	// Attendance plan T9 (L290): the RESTRICT keys of the attendance tables block the delete. The foreign key
+	// violation (23503) answers 409 ACCOUNT_HAS_HISTORY (plan N11), not a 500, and nothing is deleted.
+	t.Run("409 ACCOUNT_HAS_HISTORY when the account has an attendance device", func(t *testing.T) {
+		acc := e.account(4, "SUSPENDED", roleRegular, "Dev")
+		e.exec(`INSERT INTO attendance_devices (account_id, device_hash) VALUES ($1, decode(repeat('ab', 32), 'hex'))`, acc)
+		before := len(e.activityRows())
+		wantError(t, e.do(http.MethodDelete, path(acc), e.superToken(), nil), 409, "ConflictError", "ACCOUNT_HAS_HISTORY", "")
+		if n := queryOne[int](e, `SELECT count(*)::int FROM accounts WHERE id = $1`, acc); n != 1 {
+			t.Fatalf("the account was deleted despite its attendance rows: %d", n)
+		}
+		if rows := e.activityRows(); len(rows) != before {
+			t.Fatalf("a refused delete left an activity row: %q", rows)
+		}
+	})
 }
 
 // ── #133: the protected-Role check holds under RBAC_GRANT ────────────────────
