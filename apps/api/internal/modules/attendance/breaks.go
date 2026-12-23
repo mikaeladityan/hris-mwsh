@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
 // breakHash is the request hash of a light punch. A break carries the key only (A12), so the hash covers the kind: the
@@ -57,6 +58,10 @@ func (s *service) breakPunch(ctx context.Context, user auth.User, key string, ki
 	var out contract.ResponseAttendanceBreak
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// Flow.md → Locks step 1: the shared employee lock comes first, as in a Clock In. Then the record and break rows.
+		if err := plannedwork.LockEmployeeShared(ctx, tx, emp.id); err != nil {
+			return err
+		}
 		cfg, err := s.loadSettings(ctx, tx, emp.id, civil(now, s.zone))
 		if err != nil {
 			return err
