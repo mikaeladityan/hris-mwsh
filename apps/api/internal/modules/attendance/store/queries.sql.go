@@ -90,18 +90,17 @@ func (q *Queries) CancelGeofenceVersion(ctx context.Context, arg CancelGeofenceV
 }
 
 const closeOpenBreak = `-- name: CloseOpenBreak :one
-UPDATE attendance_breaks b
+UPDATE attendance_breaks
 SET end_punch_id = $1, effective_end_at = $2, updated_at = now()
-FROM attendance_records r
-WHERE b.record_id = r.id AND r.employee_id = $3 AND b.effective_end_at IS NULL
-  AND $2::timestamptz > b.effective_start_at
-RETURNING b.id, b.record_id
+WHERE id = $3 AND effective_end_at IS NULL
+  AND $2::timestamptz > effective_start_at
+RETURNING id, record_id
 `
 
 type CloseOpenBreakParams struct {
 	EndPunchID     pgtype.Text
 	EffectiveEndAt pgtype.Timestamptz
-	EmployeeID     string
+	ID             string
 }
 
 type CloseOpenBreakRow struct {
@@ -109,9 +108,9 @@ type CloseOpenBreakRow struct {
 	RecordID string
 }
 
-// The atomic End Break: no row back means that no break is open.
+// The atomic End Break of one break that GetOpenBreakForUpdate locked: no row back means that it is not open or starts later.
 func (q *Queries) CloseOpenBreak(ctx context.Context, arg CloseOpenBreakParams) (CloseOpenBreakRow, error) {
-	row := q.db.QueryRow(ctx, closeOpenBreak, arg.EndPunchID, arg.EffectiveEndAt, arg.EmployeeID)
+	row := q.db.QueryRow(ctx, closeOpenBreak, arg.EndPunchID, arg.EffectiveEndAt, arg.ID)
 	var i CloseOpenBreakRow
 	err := row.Scan(&i.ID, &i.RecordID)
 	return i, err
@@ -640,19 +639,27 @@ func (q *Queries) GetOpenBreak(ctx context.Context, recordID string) (GetOpenBre
 	return i, err
 }
 
-const getOpenBreakRecordForUpdate = `-- name: GetOpenBreakRecordForUpdate :one
-SELECT b.record_id FROM attendance_breaks b
+const getOpenBreakForUpdate = `-- name: GetOpenBreakForUpdate :one
+SELECT b.id, b.record_id FROM attendance_breaks b
 JOIN attendance_records r ON r.id = b.record_id
 WHERE r.employee_id = $1 AND b.effective_end_at IS NULL
-FOR UPDATE OF b
+ORDER BY b.effective_start_at DESC, b.id DESC
+LIMIT 1
+FOR UPDATE OF r, b
 `
 
-// The record of the open break of the employee. The break may sit in a record that a later Clock In closed.
-func (q *Queries) GetOpenBreakRecordForUpdate(ctx context.Context, employeeID string) (string, error) {
-	row := q.db.QueryRow(ctx, getOpenBreakRecordForUpdate, employeeID)
-	var record_id string
-	err := row.Scan(&record_id)
-	return record_id, err
+type GetOpenBreakForUpdateRow struct {
+	ID       string
+	RecordID string
+}
+
+// The latest open break of the employee, with its break row and its record row locked. The break may sit in a record that a
+// later Clock In closed, so an employee can hold one open break in each of several records: only the latest one ends.
+func (q *Queries) GetOpenBreakForUpdate(ctx context.Context, employeeID string) (GetOpenBreakForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getOpenBreakForUpdate, employeeID)
+	var i GetOpenBreakForUpdateRow
+	err := row.Scan(&i.ID, &i.RecordID)
+	return i, err
 }
 
 const getOpenRecordForBreak = `-- name: GetOpenRecordForBreak :one

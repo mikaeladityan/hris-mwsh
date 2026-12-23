@@ -83,6 +83,100 @@ func TestBreakStateRulesAC18(t *testing.T) {
 	}
 }
 
+// Round 1 s32-F1: an employee may hold an open break in two records (a later Clock In closed the first record). An End Break
+// closes exactly one of them: the latest one. The other stays open for a correction.
+func TestEndBreakClosesOnlyTheLatestOpenBreak(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 12:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 17:00:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	ctx := context.Background()
+	e.setNow(local(t, "2027-01-05 08:00:00"))
+	a := e.mustIn(withNote(e.newPunch(w)))
+	e.setNow(local(t, "2027-01-05 10:00:00"))
+	if _, _, err := e.svc().StartBreak(ctx, w.acc, e.key9()); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow(local(t, "2027-01-05 11:00:00"))
+	b := e.mustIn(e.newPunch(w))
+	e.setNow(local(t, "2027-01-05 11:10:00"))
+	if _, _, err := e.svc().StartBreak(ctx, w.acc, e.key9()); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow(local(t, "2027-01-05 11:40:00"))
+	res, _, err := e.svc().EndBreak(ctx, w.acc, e.key9())
+	if err != nil || res.BreakMinutes != 30 {
+		t.Fatalf("end = %+v, err = %v, want 30 break minutes", res, err)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_breaks WHERE effective_end_at IS NULL`); n != 1 {
+		t.Fatalf("open breaks = %d, want 1", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_breaks WHERE record_id = $1 AND effective_end_at IS NULL`, a.RecordID); n != 1 {
+		t.Fatalf("the break of record A must stay open")
+	}
+	if n := queryInt(t, e.pool, `SELECT break_minutes FROM attendance_records WHERE id = $1`, b.RecordID); n != 30 {
+		t.Fatalf("record B break minutes = %d, want 30", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT break_minutes FROM attendance_records WHERE id = $1`, a.RecordID); n != 0 {
+		t.Fatalf("record A break minutes = %d, want 0", n)
+	}
+}
+
+// Round 2: End Break takes the locks in the order of a Clock In (shared employee lock, then record rows, then the break).
+// Parallel End Breaks and a Clock In of the next occurrence for one employee never end in a deadlock (SQLSTATE 40P01).
+func TestParallelEndBreakAndClockInDoNotDeadlock(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 12:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 17:00:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	ctx := context.Background()
+	e.setNow(local(t, "2027-01-05 08:00:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+	e.setNow(local(t, "2027-01-05 10:00:00"))
+	if _, _, err := e.svc().StartBreak(ctx, w.acc, e.key9()); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow(local(t, "2027-01-05 11:00:00"))
+	const parallel = 8
+	opts := e.newPunch(w)
+	opts.challenge = e.challenge(w.token)
+	keys := make([]string, parallel)
+	for i := range keys {
+		keys[i] = e.key9()
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, parallel)
+	codes := make(chan int, 1)
+	wg.Add(parallel + 1)
+	go func() { defer wg.Done(); codes <- e.clockIn(opts).Code }()
+	for i := 0; i < parallel; i++ {
+		go func() {
+			defer wg.Done()
+			_, _, err := e.svc().EndBreak(ctx, w.acc, keys[i])
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	if code := <-codes; code != http.StatusCreated {
+		t.Fatalf("clock in status = %d", code)
+	}
+	ended := 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			ended++
+		case strings.Contains(err.Error(), "40P01") || strings.Contains(err.Error(), "deadlock"):
+			t.Fatalf("deadlock: %v", err)
+		default:
+			wantCode(t, err, "NO_OPEN_BREAK")
+		}
+	}
+	if ended != 1 {
+		t.Fatalf("End Breaks that succeeded = %d, want 1", ended)
+	}
+}
+
 // AC17, BR14: the total of two breaks against the allowance of the pattern. Nothing is deducted.
 func TestBreakOverAC17(t *testing.T) {
 	e := newEnv(t)
