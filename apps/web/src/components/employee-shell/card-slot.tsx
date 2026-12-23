@@ -16,7 +16,7 @@ export function EmployeeCardSlot({ children }: EmployeeCardSlotProps) {
     const rows = Children.toArray(children).slice(0, CARD_SLOT_MAX_ROWS);
     if (rows.length === 0) return null;
     return (
-        <section aria-label="Informasi" data-testid="employee-card-slot" className="flex flex-col gap-2">
+        <section aria-label="Informasi" data-testid="employee-card-slot" className="flex flex-col gap-2 empty:hidden">
             {rows}
         </section>
     );

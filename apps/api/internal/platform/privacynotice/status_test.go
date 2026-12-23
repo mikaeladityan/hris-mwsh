@@ -275,6 +275,52 @@ func TestStatusGraceIntervalIsHalfOpen_PAC16_PAC38(t *testing.T) {
 	wantStatus(t, e.status(emp, "2027-03-20"), true, false, v4)
 }
 
+// graceEnd fails unless GraceEndsOn matches. An empty want means "no grace applies" (nil).
+func graceEnd(t *testing.T, got privacynotice.Status, want string) {
+	t.Helper()
+	switch {
+	case want == "" && got.GraceEndsOn != nil:
+		t.Fatalf("GraceEndsOn = %s, want nil", got.GraceEndsOn.Format(time.DateOnly))
+	case want != "" && got.GraceEndsOn == nil:
+		t.Fatalf("GraceEndsOn = nil, want %s", want)
+	case want != "" && got.GraceEndsOn.Format(time.DateOnly) != want:
+		t.Fatalf("GraceEndsOn = %s, want %s", got.GraceEndsOn.Format(time.DateOnly), want)
+	}
+}
+
+// GraceEndsOn is the published business date plus D: the first date with compliant false. It is set only while the
+// grace makes the employee compliant (ui.md: the reminder on the employee page).
+func TestStatusGraceEndsOnIsPublishedDatePlusDaysOnlyInsideGrace_PAC16(t *testing.T) {
+	e := newEnv(t)
+	e.setGrace(7)
+	v2 := e.publish(version{no: 2, material: true, publishedAt: "2027-01-10T09:00:00+07:00", companies: []string{e.companyA}})
+	e.publish(version{no: 4, material: true, publishedAt: "2027-03-01T09:00:00+07:00", companies: []string{e.companyA}})
+	emp := e.employee(e.companyA, e.locA, e.typeFT)
+	e.acknowledge(emp, v2)
+
+	graceEnd(t, e.status(emp, "2027-02-28"), "") // version 4 is not published yet: version 2 is met, no grace
+	graceEnd(t, e.status(emp, "2027-03-01"), "2027-03-08")
+	graceEnd(t, e.status(emp, "2027-03-07"), "2027-03-08")
+	graceEnd(t, e.status(emp, "2027-03-08"), "") // the grace is over: not compliant, no date
+}
+
+// P-AC39: D = 0 has no grace, so no date. A new hire has no grace either (P-AC17). An acknowledged employee has none.
+func TestStatusGraceEndsOnIsNilWhenNoGraceApplies_PAC39(t *testing.T) {
+	e := newEnv(t)
+	v2 := e.publish(version{no: 2, material: true, publishedAt: "2027-01-10T09:00:00+07:00", companies: []string{e.companyA}})
+	v4 := e.publish(version{no: 4, material: true, publishedAt: "2027-03-01T09:00:00+07:00", companies: []string{e.companyA}})
+	old := e.employee(e.companyA, e.locA, e.typeFT)
+	e.acknowledge(old, v2)
+	graceEnd(t, e.status(old, "2027-03-01"), "") // D = 0
+
+	e.setGrace(7)
+	hire := e.employee(e.companyA, e.locA, e.typeFT)
+	graceEnd(t, e.status(hire, "2027-03-02"), "") // no acknowledgement at all
+	e.acknowledge(old, v4)
+	graceEnd(t, e.status(old, "2027-03-02"), "") // met the required version
+	graceEnd(t, e.status(e.employee(e.companyB, e.locB, e.typeFT), "2027-03-02"), "")
+}
+
 // P-AC38 (first date): with version 4 the only version, the date before its publication requires nothing.
 func TestStatusBeforeThePublishedDateNothingIsRequired_PAC38(t *testing.T) {
 	e := newEnv(t)
