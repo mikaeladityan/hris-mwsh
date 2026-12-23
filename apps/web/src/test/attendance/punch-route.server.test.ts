@@ -86,11 +86,12 @@ describe("handlePunchUpload: what it refuses and never forwards", () => {
   });
 
   it("answers 403 for a wrong Origin when Sec-Fetch-Site is absent, and for a request with neither header (BR5)", async () => {
-    for (const headers of [
-      { "sec-fetch-site": "" , origin: "https://evil.example.test" },
+    const cases: Array<Record<string, string>> = [
+      { "sec-fetch-site": "", origin: "https://evil.example.test" },
       { origin: "https://evil.example.test" },
       {},
-    ]) {
+    ];
+    for (const headers of cases) {
       const { deps, call, resolveContext } = setup();
       const request = await punchRequest({ headers });
       // `Request` drops an empty header value: a test header that is empty is removed to model a missing one.
