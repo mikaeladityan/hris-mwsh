@@ -56,6 +56,7 @@ import { Route as applicationCalendarSourceImportRouteImport } from './app/(appl
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
 import { Route as applicationScheduleAssignmentsIndexRouteImport } from './app/(application)/schedule/assignments/index'
+import { Route as applicationScheduleAssignmentsImportRouteImport } from './app/(application)/schedule/assignments/import'
 import { Route as applicationScheduleCyclesIndexRouteImport } from './app/(application)/schedule/cycles/index'
 import { Route as applicationScheduleCyclesIdRouteImport } from './app/(application)/schedule/cycles/$id'
 import { Route as applicationScheduleCyclesNewRouteImport } from './app/(application)/schedule/cycles/new'
@@ -346,6 +347,12 @@ const applicationScheduleAssignmentsIndexRoute =
     path: '/schedule/assignments/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationScheduleAssignmentsImportRoute =
+  applicationScheduleAssignmentsImportRouteImport.update({
+    id: '/schedule/assignments/import',
+    path: '/schedule/assignments/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationScheduleCyclesIndexRoute =
   applicationScheduleCyclesIndexRouteImport.update({
     id: '/schedule/cycles/',
@@ -534,6 +541,7 @@ export interface FileRoutesByFullPath {
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -604,6 +612,7 @@ export interface FileRoutesByTo {
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -678,6 +687,7 @@ export interface FileRoutesById {
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/(application)/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/(application)/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
@@ -751,6 +761,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/new'
     | '/calendar/source/import'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
@@ -821,6 +832,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/new'
     | '/calendar/source/import'
     | '/organization/contracts/expiring'
+    | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
@@ -894,6 +906,7 @@ export interface FileRouteTypes {
     | '/(application)/calendar/changes/new'
     | '/(application)/calendar/source/import'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/schedule/assignments/import'
     | '/(application)/schedule/cycles/$id'
     | '/(application)/schedule/cycles/new'
     | '/(application)/schedule/patterns/new'
@@ -1270,6 +1283,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationScheduleAssignmentsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/schedule/assignments/import': {
+      id: '/(application)/schedule/assignments/import'
+      path: '/schedule/assignments/import'
+      fullPath: '/schedule/assignments/import'
+      preLoaderRoute: typeof applicationScheduleAssignmentsImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/schedule/cycles/': {
       id: '/(application)/schedule/cycles/'
       path: '/schedule/cycles'
@@ -1514,6 +1534,7 @@ interface applicationRouteRouteChildren {
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
   applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationScheduleAssignmentsImportRoute: typeof applicationScheduleAssignmentsImportRoute
   applicationScheduleCyclesIdRoute: typeof applicationScheduleCyclesIdRoute
   applicationScheduleCyclesNewRoute: typeof applicationScheduleCyclesNewRoute
   applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
@@ -1563,6 +1584,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationScheduleAssignmentsImportRoute:
+    applicationScheduleAssignmentsImportRoute,
   applicationScheduleCyclesIdRoute: applicationScheduleCyclesIdRoute,
   applicationScheduleCyclesNewRoute: applicationScheduleCyclesNewRoute,
   applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
