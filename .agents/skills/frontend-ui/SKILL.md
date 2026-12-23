@@ -111,6 +111,7 @@ belongs to `frontend-route` and `frontend-auth`.
 - Status cells use a pill with labels from `<feature>.labels.ts` (FU07).
 - Columns live in `features/<module>/components/table/columns.tsx`.
 - In a flex filter row, give `MonthPicker` and `MonthRangePicker` a fixed width; the trigger defaults to `w-full` (L388).
+- Size a fixed-width Select trigger for its longest option label plus 48px of padding, gap, and icon (L587).
 
 ## Shared composites
 

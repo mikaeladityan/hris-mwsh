@@ -136,7 +136,7 @@ Load `frontend-design` for the floorplan of each screen. Write `ui.md` first
 2. **Elements per screen:** the floorplan, one wireframe, and one `Elements` table. Each row
    names the data shown, the action, its endpoint (method and path), its permission key, and
    its `ACn`.
-3. **Permission matrix:** role × action, every cell `allow` or `deny`.
+3. **Permission matrix:** role × action, every cell `allow` or `deny`. Join two actions in one row only when one scope rule covers both actions (L585).
 4. **Screen per AC:** add the `Screen` of each acceptance criterion in `README.md`.
 
 Then derive, in this order:

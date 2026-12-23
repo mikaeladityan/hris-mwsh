@@ -47,6 +47,7 @@ They load no `.env` file. A shell sources the file before the command. `test:set
 5. Migrate the template database: `bun run --cwd apps/api test:setup`. It sources `.env.test` and
    runs `go run ./cmd/migrate`, which applies the goose files and the River tables. Then migrate the
    development database with `set -a && . apps/api/.env && set +a && bun run --cwd apps/api migrate`.
+   A `DATABASE_URL=` prefix alone fails `config.Load`. Source the whole file (L583).
    Each package of `go test` clones the template into its own database and drops the clone at exit.
 6. Create `apps/web/.env` from `apps/web/.env.example` when the track runs the web app. Set:
    - `API_URL`: the origin of the track API, for example `http://localhost:<track API port>`.

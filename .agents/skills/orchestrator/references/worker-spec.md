@@ -37,7 +37,7 @@ Constraints:
     Presentation-only UI: visual evidence; ask the orchestrator before any browser run (FQ06).
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
-  - Use Edit or Write for every file change; never a python, sed, or heredoc rewrite. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110, L532).
+  - Use Edit or Write for every file change; never a python, sed, or heredoc rewrite. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110, L532, L595).
   - Do not use `git stash`: all worktrees share one stash stack. Record RED by running the new test before the code edit (L304).
   - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
     `psql` is not on the worker allow list: the orchestrator runs those checks. A RED run against old migration SQL uses a database that the orchestrator prepares and names here (L551).
@@ -45,6 +45,7 @@ Constraints:
   - Session start facts: you hold <positions>; the start check is done. Run no ask-list
     command, such as `git config`; nobody answers a worker prompt (L486).
   - Stop only processes you started; report a busy host, and never stop another process (L219).
+  - Never wait for a clock time. Create the data through the app or API, or mark the case NOT RUN and name its covering test. Use no sleep over 60 seconds (L598).
   - Test slot: Postgres template database <name> (contains _test), base REDIS_DB <n> (a package
     adds its slot). API port <p>, Vite port <p>. Only this worker uses this slot. apps/api/.env.test
     points at it. Put `env DATABASE_URL=<db url>` on every `migrate` command; the Go binaries read

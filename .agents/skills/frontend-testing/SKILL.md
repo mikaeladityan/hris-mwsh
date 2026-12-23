@@ -71,6 +71,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
   run every hit. A test in another folder can still mock the old hook (L074).
 - Never mock shadcn primitives, `bffCall`, or `fetch` below a service.
 - Build a fake response from a value the API really sends, typed by the contract DTO of `@/lib/contract-types`; never invent an id or key format (L275).
+- Before you advance a fake timer that limits an async step, await a real promise that proves the step finished (L589).
 - When a component test mocks a mutation hook, test the hook's own `onError` and `onSuccess` paths too (L294).
 - No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
@@ -78,6 +79,8 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 
 - Create a fresh `QueryClient` in every test with `retry: false` for queries and mutations.
   Never share one at module level; cached data leaks between tests.
+- Exception: a test of a removed server-hydrated query uses `MakeQueryClient` from `@/lib/query`.
+  `retry: false` hides the refetch bug (L600).
 - Wrap hooks and components in `QueryClientProvider` and a jotai `Provider` with a fresh
   `createStore()`, so toast atoms and the auth store do not leak.
 - Assert invalidation with `vi.spyOn(qc, "invalidateQueries")` and

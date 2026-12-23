@@ -205,7 +205,8 @@ the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a 
 review record that holds for HEAD (`branch-finish` §1).
 
 A Fast change that edits production source under `apps/api/internal/` or `apps/web/src/` still needs
-the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
+the security evidence file that CI checks (§7, `bun run check:security`). A `chore` branch needs it too. The scope of `check:security` also covers
+`apps/api/migrations/*.sql` and module `queries.sql` files (L594). The **Fast security
 check** produces it:
 
 1. Run the checklist of `backend-security-review` or `frontend-security-review` on the diff of
@@ -383,7 +384,7 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 
 | Case | Rule |
 |---|---|
-| Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches |
+| Two features at the same time | One branch and one worktree per feature (`start-feature`). Never two agents in one checkout on different branches. Merge only into a branch with an open PR that no other worktree has checked out (`git worktree list`) (L588) |
 | One feature, both tracks (Full) | Each track runs in its own worktree and branch (`<branch>-be`, `<branch>-fe`). A plan with contract tasks starts both tracks from the contract SHA, after the lock (§6.2). Without that SHA, `fe` does not start. A plan without contract tasks starts both tracks from the plan's Fork SHA (`docs/team.md` → Worktrees). In a solo pipeline the orchestrator merges the tracks after both pass their gates (O7). Solo inline subagent tracks merge per `feature-execute` §5. In team mode the `BE` and `FE` holders own the two tracks and review each other's track PR. `ARC` merges each track PR into `<branch>` (`docs/team.md` → Hand-offs) |
 | Two-track plan mini (Fast, Bug) | No contract lock. The tracks start after the Plan stop (`docs/team.md` → Position boundary). Transport stays `inline` (§5). Parallel tracks use one worktree each, on `<branch>-be` and `<branch>-fe` from the approved plan commit (`docs/team.md` → Worktrees) |
 | Two backend modules in one feature | Parallel only when they share no file from §6.3 |
