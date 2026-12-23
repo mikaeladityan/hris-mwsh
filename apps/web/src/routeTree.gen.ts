@@ -36,6 +36,7 @@ import { Route as employeeMeIndexRouteImport } from './app/(employee)/me/index'
 import { Route as employeeMeAddressRouteImport } from './app/(employee)/me/address'
 import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/me/change-password'
 import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
+import { Route as employeeMePrivacyNoticeRouteImport } from './app/(employee)/me/privacy-notice'
 import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
@@ -228,6 +229,11 @@ const employeeMeChangePasswordRoute =
 const employeeMeNotificationsRoute = employeeMeNotificationsRouteImport.update({
   id: '/me/notifications',
   path: '/me/notifications',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMePrivacyNoticeRoute = employeeMePrivacyNoticeRouteImport.update({
+  id: '/me/privacy-notice',
+  path: '/me/privacy-notice',
   getParentRoute: () => employeeRouteRoute,
 } as any)
 const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
@@ -509,6 +515,7 @@ export interface FileRoutesByFullPath {
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -579,6 +586,7 @@ export interface FileRoutesByTo {
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
+  '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -653,6 +661,7 @@ export interface FileRoutesById {
   '/(employee)/me/address': typeof employeeMeAddressRoute
   '/(employee)/me/change-password': typeof employeeMeChangePasswordRoute
   '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
+  '/(employee)/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/(employee)/me/schedule': typeof employeeMeScheduleRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
@@ -726,6 +735,7 @@ export interface FileRouteTypes {
     | '/me/address'
     | '/me/change-password'
     | '/me/notifications'
+    | '/me/privacy-notice'
     | '/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -796,6 +806,7 @@ export interface FileRouteTypes {
     | '/me/address'
     | '/me/change-password'
     | '/me/notifications'
+    | '/me/privacy-notice'
     | '/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -869,6 +880,7 @@ export interface FileRouteTypes {
     | '/(employee)/me/address'
     | '/(employee)/me/change-password'
     | '/(employee)/me/notifications'
+    | '/(employee)/me/privacy-notice'
     | '/(employee)/me/schedule'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
@@ -1126,6 +1138,13 @@ declare module '@tanstack/react-router' {
       path: '/me/notifications'
       fullPath: '/me/notifications'
       preLoaderRoute: typeof employeeMeNotificationsRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/privacy-notice': {
+      id: '/(employee)/me/privacy-notice'
+      path: '/me/privacy-notice'
+      fullPath: '/me/privacy-notice'
+      preLoaderRoute: typeof employeeMePrivacyNoticeRouteImport
       parentRoute: typeof employeeRouteRoute
     }
     '/(employee)/me/schedule': {
@@ -1593,6 +1612,7 @@ interface employeeRouteRouteChildren {
   employeeMeAddressRoute: typeof employeeMeAddressRoute
   employeeMeChangePasswordRoute: typeof employeeMeChangePasswordRoute
   employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
+  employeeMePrivacyNoticeRoute: typeof employeeMePrivacyNoticeRoute
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
   employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
@@ -1603,6 +1623,7 @@ const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeAddressRoute: employeeMeAddressRoute,
   employeeMeChangePasswordRoute: employeeMeChangePasswordRoute,
   employeeMeNotificationsRoute: employeeMeNotificationsRoute,
+  employeeMePrivacyNoticeRoute: employeeMePrivacyNoticeRoute,
   employeeMeScheduleRoute: employeeMeScheduleRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
   employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,

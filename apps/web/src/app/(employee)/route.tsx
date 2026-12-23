@@ -3,6 +3,7 @@ import { useHydrateAtoms } from "jotai/utils";
 import { EmployeeBell } from "@/components/employee-shell/bell";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
 import { useAuthQuery } from "@/features/auth/use.auth";
+import { EmployeeNoticeBanner } from "@/features/privacy-notice/components/employee-notice-banner";
 import { resolveShell, shellRedirect, userDataHeaders } from "@/features/auth/auth.shell";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -26,9 +27,9 @@ function EmployeeLayout() {
   const { user } = useAuthQuery();
   useHydrateAtoms(new Map<typeof currentUserAtom, AuthUser>(user ? [[currentUserAtom, user]] : []), { store: jotaiStore });
 
-  // The bell opens `/me/notifications` (BR35). The banner (`privacy-notice`, BR31) fills its slot in its own pipeline.
+  // The bell opens `/me/notifications` (BR35). The privacy notice banner (BR31) fills the banner slot.
   return (
-    <EmployeeShell bell={<EmployeeBell />}>
+    <EmployeeShell bell={<EmployeeBell />} banner={<EmployeeNoticeBanner />}>
       <Outlet />
     </EmployeeShell>
   );

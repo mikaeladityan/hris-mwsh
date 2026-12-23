@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
-import { Building2, ChevronRight, Loader2, Lock, LogOut, MapPin } from "lucide-react";
+import { Building2, ChevronRight, Loader2, Lock, LogOut, MapPin, ShieldCheck } from "lucide-react";
 import { InstallAppItem } from "@/components/employee-shell/install-app-item";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -40,6 +40,13 @@ export function AccountHubPage() {
                         <Link to="/me/change-password">
                             <Lock aria-hidden="true" className="size-4 text-primary" />
                             <span className="flex-1 text-left">Ubah Password</span>
+                            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                        </Link>
+                    </Button>
+                    <Button asChild variant="ghost" className={rowClass}>
+                        <Link to="/me/privacy-notice">
+                            <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
+                            <span className="flex-1 text-left">Pemberitahuan Privasi</span>
                             <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                         </Link>
                     </Button>
