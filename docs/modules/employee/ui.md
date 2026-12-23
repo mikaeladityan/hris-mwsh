@@ -187,7 +187,7 @@ A final employee shows no Ubah Data and no Ubah Status. A 404 shows the standard
 |---|---|---|---|---|
 | Group "Data Pribadi" (more fields) | `birth_place`, `religion`, `marital_status`, `blood_type` (Indonesian labels of the fixed lists), `grade`, `employee_class`, `job_level`, `resign_date` (only when set), `nik_masked` (for example `************0001`). No address | `GET /api/app/employee/employees/:id` | `employee:read` | AC90 |
 | Account Username field **(r3 new)** | `account.username` (read only text in group "Akun", always shown; helper "Dibuat otomatis dari nama.") | same | `employee:read` | AC131 |
-| Ubah Username (r3 new; secondary button next to the field; dialog with one field "Username", helper "3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.", buttons Batal and Simpan; hidden for the actor's own employee) | – | `POST /api/app/users/:id/username`; toast "Username disimpan"; field errors: 409 "Username sudah dipakai." and 422 "Username tidak valid." | `user:update` | AC130 |
+| Ubah Username (r3 new; secondary button next to the field; dialog with one field "Username", helper "Tepat 3 huruf kecil, a sampai z.", buttons Batal and Simpan; hidden for the actor's own employee) | – | `POST /api/app/users/:id/username`; toast "Username disimpan"; field errors: 409 "Username sudah dipakai." and 422 "Username tidak valid." | `user:update` | AC130 |
 | Profile page `/me` (module `me`, touched, r3 new): field "Username" with the button "Ubah Username" | `me.username`, `me.username_next_change_at` | `PUT /api/app/me/username`; the dialog is the same as above; when `username_next_change_at` is in the future the button is disabled and the helper says "Username dapat diubah lagi pada <tanggal>."; 409 too soon shows the same text; the toast after a save says "Username disimpan; masuk berikutnya memakai username baru" | any signed-in account (own row) | AC129 |
 | Account Email field | `account.email`; for a placeholder the field shows "—" and the helper "Masuk dengan nomor karyawan." | same | `employee:read` | AC88 |
 | Tampilkan Data Sensitif (secondary button in the group "Data Pribadi"; hidden without the key) | After a click: `nik`, `address_id_card`, `address_residential` show in place. The values hide again after 60 seconds, on tab change, or on leaving the page; the browser keeps them in memory only (no cache entry, no URL). The toast says nothing; the server writes one activity line per click | `GET /api/app/employee/employees/:id/sensitive` | `employee:sensitive:read` | AC90 |
@@ -384,6 +384,7 @@ One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCod
 | WARNING | `VALUE_UNMAPPED` | Nilai tidak dikenali dan dikosongkan | AC72 |
 | WARNING | `MANAGER_NOT_FOUND` | Atasan tidak ditemukan; dikosongkan | AC72 |
 | WARNING | `POSSIBLE_DUPLICATE_PERSON` | Nama dan tanggal lahir sama dengan karyawan yang ada | AC72 |
+| WARNING | `USERNAME_NOT_GENERATED` | Nama kurang dari 3 huruf; username tidak dibuat dan perlu diatur manual | AC136 |
 
 ### Import batches `/employee/import/batches` (planned)
 
