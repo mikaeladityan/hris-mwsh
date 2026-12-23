@@ -7,7 +7,6 @@ import { RouteError } from "@/components/route-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiClientError } from "@/lib/api-error";
@@ -18,7 +17,8 @@ import { canCancelVersion } from "@/features/attendance/geofence-form.schema";
 import { mapLink } from "@/features/attendance/history.logic";
 import { formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceGeofenceLocation } from "@/features/attendance/use.attendance";
-import { useActionGeofenceVersionCancel } from "@/features/attendance/use.attendance-actions";
+import { useVersionCancelSlot } from "@/features/attendance/use.attendance-commands";
+import { VersionCancelDialog } from "./version-cancel-dialog";
 
 const head = (label: string) => <TableHead className="text-[9px] font-black uppercase">{label}</TableHead>;
 
@@ -83,10 +83,9 @@ function VersionCard({ version, onCancel }: { version: AttendanceGeofenceVersion
 export function GeofenceDetail({ locationId }: { locationId: string }) {
   usePageTitle("Titik Absen");
   const { data, isLoading, isError, error, refetch } = useAttendanceGeofenceLocation(locationId);
-  const cancel = useActionGeofenceVersionCancel();
   const [target, setTarget] = useState<AttendanceGeofenceVersionDTO | null>(null);
-  // One key for each opening of the dialog: a repeat of the same confirm is the same command (FS10).
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  // The attempt slot stays here, in the page that stays mounted: a lost answer survives a close of the dialog (FS12).
+  const cancelSlot = useVersionCancelSlot();
 
   if (isLoading) return <Skeleton data-testid="geofence-skeleton" className="h-64 w-full" />;
   if (isError || !data) {
@@ -124,28 +123,12 @@ export function GeofenceDetail({ locationId }: { locationId: string }) {
           <VersionCard
             key={version.id}
             version={version}
-            onCancel={(chosen) => {
-              setKey(crypto.randomUUID());
-              setTarget(chosen);
-            }}
+            onCancel={setTarget}
           />
         ))
       )}
 
-      <ConfirmDialog
-        open={target !== null}
-        onOpenChange={(open) => !open && setTarget(null)}
-        title="Batalkan Versi"
-        description="Versi ini belum berlaku dan belum dipakai. Setelah dibatalkan, versi tidak dapat dipakai lagi."
-        confirmLabel="Batalkan Versi"
-        cancelLabel="Kembali"
-        variant="destructive"
-        isPending={cancel.isPending}
-        onConfirm={async () => {
-          if (!target) return;
-          await cancel.mutateAsync({ locationId, versionId: target.id, body: { row_version: target.row_version, idempotency_key: key } });
-        }}
-      />
+      {target && <VersionCancelDialog key={target.id} locationId={locationId} version={target} slot={cancelSlot} onClose={() => setTarget(null)} />}
     </div>
   );
 }

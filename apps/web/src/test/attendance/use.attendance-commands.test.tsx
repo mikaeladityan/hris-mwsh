@@ -13,6 +13,12 @@ vi.mock("@/features/attendance/attendance.service", () => ({
   setAbsence: vi.fn(),
   createGeofenceVersion: vi.fn(),
   createGeofenceException: vi.fn(),
+  cancelGeofenceVersion: vi.fn(),
+  cancelGeofenceException: vi.fn(),
+  clockIn: vi.fn(),
+  clockOut: vi.fn(),
+  startBreak: vi.fn(),
+  endBreak: vi.fn(),
 }));
 
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -20,12 +26,20 @@ import * as attendanceService from "@/features/attendance/attendance.service";
 import {
   useAbsenceSlot,
   useCorrectionSlot,
+  useExceptionCancelSlot,
+  useBreakSlot,
   useFormAttendanceAbsence,
+  useFormAttendanceBreak,
   useFormAttendanceCorrection,
+  useFormAttendancePunch,
+  usePunchSlot,
   useFormGeofenceException,
+  useFormGeofenceExceptionCancel,
   useFormGeofenceVersion,
+  useFormGeofenceVersionCancel,
   useGeofenceExceptionSlot,
   useGeofenceVersionSlot,
+  useVersionCancelSlot,
 } from "@/features/attendance/use.attendance-commands";
 
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -95,6 +109,122 @@ describe("correction command (BR22, BR42, AC54)", () => {
       await result.current.submit({ ...correction }).catch(() => undefined);
     });
     expect(result.current.uncertain).toBe(false);
+  });
+});
+
+describe("the punch and the breaks are commands on the outcome layer (own rows)", () => {
+  const punch = { photo: new File(["x"], "s.jpg"), challenge: "c".repeat(24), latitude: 1, longitude: 2, accuracy_m: 3, position_at: "2027-01-05T02:00:00Z", device_id: "d".repeat(32) } as const;
+
+  it("a punch adds one key, calls the service of its kind, toasts, and refreshes the attendance reads", async () => {
+    vi.mocked(attendanceService.clockOut).mockResolvedValue({} as never);
+    const { wrapper, store } = setup();
+    const { result } = renderHook(() => useFormAttendancePunch(usePunchSlot(), "clock-out"), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...punch });
+    });
+    expect(attendanceService.clockIn).not.toHaveBeenCalled();
+    expect(vi.mocked(attendanceService.clockOut).mock.calls[0]?.[0].idempotency_key).toMatch(UUID);
+    expect(store.get(notificationAtom)).toMatchObject({ message: "Absen pulang tercatat" });
+  });
+
+  it("a break start and end add one key and send nothing else (A12)", async () => {
+    vi.mocked(attendanceService.startBreak).mockResolvedValue({} as never);
+    vi.mocked(attendanceService.endBreak).mockResolvedValue({} as never);
+    const { wrapper, store } = setup();
+    const { result } = renderHook(() => useFormAttendanceBreak(useBreakSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ kind: "start" });
+    });
+    expect(vi.mocked(attendanceService.startBreak).mock.calls[0]).toEqual([expect.stringMatching(UUID)]);
+    expect(store.get(notificationAtom)).toMatchObject({ message: "Istirahat dimulai" });
+    await act(async () => {
+      await result.current.submit({ kind: "end" });
+    });
+    expect(vi.mocked(attendanceService.endBreak).mock.calls[0]).toEqual([expect.stringMatching(UUID)]);
+  });
+
+  it("a lost answer of a break resends the same key (BR4)", async () => {
+    vi.mocked(attendanceService.startBreak).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({} as never);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useFormAttendanceBreak(useBreakSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ kind: "start" }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.uncertain).toBe(true));
+    await act(async () => {
+      await result.current.resend();
+    });
+    const keys = vi.mocked(attendanceService.startBreak).mock.calls.map(([key]) => key);
+    expect(keys[1]).toBe(keys[0]);
+  });
+});
+
+describe("the cancels are commands on the outcome layer (FS10, FS12)", () => {
+  const SECOND = "99999999-9999-4999-8999-999999999999";
+
+  it("a version cancel adds one key, sends the row version, and toasts on success", async () => {
+    vi.mocked(attendanceService.cancelGeofenceVersion).mockResolvedValue({} as never);
+    const { wrapper, store } = setup();
+    const { result } = renderHook(() => useFormGeofenceVersionCancel(useVersionCancelSlot(), { locationId: ID, versionId: SECOND }), { wrapper });
+    await act(async () => {
+      await result.current.submit({ row_version: 4 });
+    });
+    const [locationId, versionId, body] = vi.mocked(attendanceService.cancelGeofenceVersion).mock.calls[0] ?? [];
+    expect([locationId, versionId]).toEqual([ID, SECOND]);
+    expect(body).toMatchObject({ row_version: 4 });
+    expect(body?.idempotency_key).toMatch(UUID);
+    expect(store.get(notificationAtom)).toMatchObject({ message: "Versi Titik Absen dibatalkan" });
+  });
+
+  it("a lost answer of a version cancel keeps the attempt: Kirim Ulang sends the same key and payload", async () => {
+    vi.mocked(attendanceService.cancelGeofenceVersion).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({} as never);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useFormGeofenceVersionCancel(useVersionCancelSlot(), { locationId: ID, versionId: SECOND }), { wrapper });
+    await act(async () => {
+      await result.current.submit({ row_version: 4 }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.uncertain).toBe(true));
+    await act(async () => {
+      await result.current.resend();
+    });
+    const bodies = vi.mocked(attendanceService.cancelGeofenceVersion).mock.calls.map(([, , body]) => body);
+    expect(bodies[1]).toEqual(bodies[0]);
+  });
+
+  it("an exception cancel adds one key and sends the reason; a lost answer resends the same key", async () => {
+    vi.mocked(attendanceService.cancelGeofenceException).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({} as never);
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useFormGeofenceExceptionCancel(useExceptionCancelSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ reason: "Salah tanggal mulai" }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.uncertain).toBe(true));
+    await act(async () => {
+      await result.current.resend();
+    });
+    const calls = vi.mocked(attendanceService.cancelGeofenceException).mock.calls;
+    expect(calls[0]?.[0]).toBe(ID);
+    expect(calls[0]?.[1]).toMatchObject({ reason: "Salah tanggal mulai" });
+    expect(calls[0]?.[1].idempotency_key).toMatch(UUID);
+    expect(calls[1]?.[1]).toEqual(calls[0]?.[1]);
+  });
+});
+
+describe("a resend rejection of the HR commands stays uncertain: no post-replay code is proven by api.md (s14-F1)", () => {
+  it("a 409 STALE_VERSION answer of a resend does not unlock the form", async () => {
+    vi.mocked(attendanceService.correct)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new ApiClientError(409, "Data berubah", { code: "STALE_VERSION" }));
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useFormAttendanceCorrection(useCorrectionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...correction }).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.uncertain).toBe(true));
+    await act(async () => {
+      await result.current.resend().catch(() => undefined);
+    });
+    expect(result.current.uncertain).toBe(true);
   });
 });
 

@@ -249,15 +249,16 @@ describe("breaks (A12): the key only", () => {
     expect(second?.[0]).toBe(first?.[0]);
   });
 
-  it("a confirmed refusal shows its message (BREAK_ALREADY_OPEN) and frees the key", async () => {
+  it("a confirmed refusal shows its message (BREAK_ALREADY_OPEN) and frees the attempt: the next tap is a new send, not a resend (FS12)", async () => {
     vi.mocked(attendanceService.startBreak).mockRejectedValue(new ApiClientError(409, "Istirahat sudah dimulai", { code: "BREAK_ALREADY_OPEN" }));
     show(working());
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await screen.findByText("Istirahat sudah dimulai");
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
+    // Nothing was stored, so an unchanged retry may keep its key (BR11); the outcome layer decides, not the screen.
     const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;
-    expect(second?.[0]).not.toBe(first?.[0]);
+    expect(second?.[0]).toBe(first?.[0]);
   });
 });
 
@@ -357,7 +358,9 @@ describe("the note step (AC11, AC68, AC69, AC70)", () => {
     await waitFor(() => expect(attendanceService.clockIn).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
     expect(first?.note).toBeUndefined();
-    expect(second).toMatchObject({ note: "Macet di jalan tol", idempotency_key: first?.idempotency_key, challenge: first?.challenge });
+    // The note changes the payload, so the outcome layer gives the new command a new key; the first one stored nothing.
+    expect(second).toMatchObject({ note: "Macet di jalan tol", challenge: first?.challenge });
+    expect(second?.idempotency_key).not.toBe(first?.idempotency_key);
   });
 
   it("refuses a note shorter than 10 characters at the field and sends nothing (BR48)", async () => {
@@ -422,6 +425,28 @@ describe("refusals and a lost answer (AC42, AC70)", () => {
     const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
     expect(second?.idempotency_key).toBe(first?.idempotency_key);
     Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true });
+  });
+
+  it("asks the DS-M07 question before it closes on a lost answer, and a reopened flow shows Kirim Ulang with the same key (FS12)", async () => {
+    Object.defineProperty(window.navigator, "onLine", { configurable: true, value: true });
+    vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(stored);
+    show(todayOf());
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen" }));
+    await screen.findByText("Absen belum diketahui berhasil atau tidak.");
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    const question = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Tutup" }));
+    await waitFor(() => expect(screen.queryByText(/Langkah 3 dari 3/)).toBeNull());
+    // The slot belongs to the screen: the next flow opens on the lost answer, with no new location step.
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByRole("button", { name: "Kirim Ulang" });
+    expect(attendanceService.createChallenge).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(attendanceService.clockIn).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(attendanceService.clockIn).mock.calls.map(([input]) => input);
+    expect(second?.idempotency_key).toBe(first?.idempotency_key);
+    expect(second?.photo).toBe(first?.photo);
   });
 
   it("shows 'belum diketahui' for a lost answer while online (AC42)", async () => {

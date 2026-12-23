@@ -9,6 +9,7 @@ import type { ResponseAttendancePunchDTO, ResponseAttendanceTodayDTO } from "@/l
 import type { PunchKind } from "@/features/attendance/file-upload";
 import { actionBarState, earlyLeaveMinutes, messageStrip } from "@/features/attendance/today.logic";
 import { useAttendanceToday } from "@/features/attendance/use.attendance";
+import { useBreakSlot, usePunchSlot } from "@/features/attendance/use.attendance-commands";
 import { PunchFlow } from "../punch-flow/punch-flow";
 import { TodayActionBar } from "./today-action-bar";
 import { TodayHeader } from "./today-header";
@@ -31,6 +32,9 @@ export function AttendanceTodayPage() {
   const { data: today, isLoading, isError, refetch } = useAttendanceToday();
   const [flowKind, setFlowKind] = useState<PunchKind | null>(null);
   const [early, setEarly] = useState<PendingEarly | null>(null);
+  // The attempt slots stay here, in the screen that stays mounted: a lost answer survives a close of the flow (FS12).
+  const punchSlot = usePunchSlot();
+  const breakSlot = useBreakSlot();
 
   if (isLoading) {
     return (
@@ -88,7 +92,7 @@ export function AttendanceTodayPage() {
         </Alert>
       )}
       <TodayHeader today={today} />
-      <TodayTimes today={today} />
+      <TodayTimes today={today} slot={breakSlot} />
       <TodayActionBar state={bar} onAction={onAction} />
 
       <ConfirmDialog
@@ -102,7 +106,7 @@ export function AttendanceTodayPage() {
       />
 
       {flowKind && (
-        <PunchFlow kind={flowKind} maxAccuracyM={today.max_accuracy_m} onClose={() => setFlowKind(null)} onDone={onDone} />
+        <PunchFlow kind={flowKind} slot={punchSlot} maxAccuracyM={today.max_accuracy_m} onClose={() => setFlowKind(null)} onDone={onDone} />
       )}
     </div>
   );

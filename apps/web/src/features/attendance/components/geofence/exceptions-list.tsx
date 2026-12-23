@@ -16,6 +16,7 @@ import { EXCEPTION_STATUS_LABELS } from "@/features/attendance/attendance.labels
 import { ATTENDANCE_PAGE_SIZE } from "@/features/attendance/attendance.queries";
 import { formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceEmployeeLookup, useAttendanceGeofenceExceptions } from "@/features/attendance/use.attendance";
+import { useExceptionCancelSlot } from "@/features/attendance/use.attendance-commands";
 import { useExceptionsListState } from "@/features/attendance/use.attendance-list-state";
 import { ExceptionCancelDialog } from "./exception-cancel-dialog";
 import { ExceptionPanel } from "./exception-panel";
@@ -74,6 +75,8 @@ export function ExceptionsList() {
   const employees = useAttendanceEmployeeLookup({ search: employeeSearch || undefined, take: 20 });
   const [panelOpen, setPanelOpen] = useState(false);
   const [cancelId, setCancelId] = useState<string | null>(null);
+  // The attempt slot stays here, in the list that stays mounted: a lost answer survives a close of the dialog (FS12).
+  const cancelSlot = useExceptionCancelSlot();
   const columns = useMemo(() => columnsFor(setCancelId), []);
   const items = query.data?.items ?? [];
 
@@ -139,7 +142,7 @@ export function ExceptionsList() {
         </CardContent>
       </Card>
       <ExceptionPanel open={panelOpen} onClose={() => setPanelOpen(false)} />
-      <ExceptionCancelDialog exceptionId={cancelId} onClose={() => setCancelId(null)} />
+      <ExceptionCancelDialog exceptionId={cancelId} slot={cancelSlot} onClose={() => setCancelId(null)} />
     </div>
   );
 }

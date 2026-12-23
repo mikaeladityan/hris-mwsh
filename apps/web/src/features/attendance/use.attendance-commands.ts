@@ -5,20 +5,49 @@ import type {
   AttendanceGeofenceVersionDTO,
   RequestAttendanceAbsenceDTO,
   RequestAttendanceCorrectionDTO,
+  RequestAttendanceGeofenceExceptionCancelDTO,
   RequestAttendanceGeofenceExceptionCreateDTO,
+  RequestAttendanceGeofenceVersionCancelDTO,
   RequestAttendanceGeofenceVersionCreateDTO,
+  ResponseAttendanceBreakDTO,
+  ResponseAttendancePunchDTO,
   ResponseAttendanceRecordDetailDTO,
 } from "@/lib/contract-types";
 import { ATTENDANCE_KEY } from "./attendance.queries";
 import * as attendanceService from "./attendance.service";
+import type { PunchInput, PunchKind } from "./file-upload";
 
-// WRITE with an idempotency key (FS10, FS12): correction, absence, a version of Titik Absen, and an exception. The outcome
-// layer holds one attempt in a slot of the component that stays mounted, adds one key for each attempt, and resends a lost
-// answer with the same key and payload. Every write here is a manager action: it is never a punch.
+// WRITE with an idempotency key (FS10, FS12): the punch, a break, a correction, an absence, a version of Titik Absen, an
+// exception, and their cancels. The outcome layer holds one attempt in a slot of the component that stays mounted, adds one
+// key for each attempt, and resends a lost answer with the same key and payload.
 //
-// Resend codes: none. The Go routes of the `be` track are not merged into this branch, so no code is proven to come only
-// after the replay check. A rejected resend stays uncertain. Revisit at the integration review.
+// Resend codes of the HR commands: none. `api.md` gives the order of the checks only for the punch. For the other commands
+// no code is proven to come only after the replay check, so a rejected resend stays uncertain. Revisit at the integration
+// review with the Go routes of the `be` track.
 const POST_REPLAY_CODES: readonly string[] = [];
+
+/**
+ * The codes of a punch that the API raises only after the key lookup (`api.md` → The challenge flow, step 4: "key lookup,
+ * privacy notice, planned work and window, accuracy, challenge, then the flags"). A resend that gets one of them proves that
+ * the first send stored nothing: the key lookup found no punch, and a replay would have returned the stored one. The route
+ * validator (`VALIDATION_ERROR`), the rate limit, the size check, and `IDEMPOTENCY_CONFLICT` (a release code) come before or
+ * outside that proof, so they are not in the list.
+ */
+export const PUNCH_POST_REPLAY_CODES: readonly string[] = [
+  "PRIVACY_NOT_ACKNOWLEDGED",
+  "NO_PLANNED_WORK",
+  "DAY_OFF",
+  "OUTSIDE_EMPLOYMENT",
+  "NO_GEOFENCE",
+  "OUTSIDE_WINDOW",
+  "LOW_ACCURACY",
+  "CHALLENGE_INVALID",
+  "NOTE_REQUIRED",
+  "SUSPICIOUS_PUNCH",
+  "ALREADY_CLOCKED_IN",
+  "NOT_CLOCKED_IN",
+  "RECORD_CLOSED",
+];
 // The API answers 409 with this code when a key meets another body (`attendance/api.md` error cases).
 const RELEASE_CODES = ["IDEMPOTENCY_CONFLICT"] as const;
 const DEPENDENTS = [ATTENDANCE_KEY] as const;
@@ -46,6 +75,86 @@ export const useGeofenceVersionSlot = (): GeofenceVersionSlot =>
   useCommandAttemptSlot<GeofenceVersionCommand, SessionCommandIdentity, LocationTarget>();
 export const useGeofenceExceptionSlot = (): GeofenceExceptionSlot =>
   useCommandAttemptSlot<GeofenceExceptionCommand, SessionCommandIdentity, ExceptionTarget>();
+
+// ── Employee, own rows: the punch and the breaks ──────────────────────────────
+/** The punch without its key. It holds the photo, so the slot keeps it in memory only (BR49). */
+export type PunchCommand = Omit<PunchInput, "idempotency_key">;
+export type BreakCommand = { kind: "start" | "end" };
+type PunchTarget = { kind: PunchKind };
+type BreakTarget = { scope: "break" };
+
+export type PunchSlot = SessionCommandSlot<PunchCommand, PunchTarget>;
+export type BreakSlot = SessionCommandSlot<BreakCommand, BreakTarget>;
+export const usePunchSlot = (): PunchSlot => useCommandAttemptSlot<PunchCommand, SessionCommandIdentity, PunchTarget>();
+export const useBreakSlot = (): BreakSlot => useCommandAttemptSlot<BreakCommand, SessionCommandIdentity, BreakTarget>();
+
+const PUNCH_TOASTS: Record<PunchKind, string> = { "clock-in": "Absen masuk tercatat", "clock-out": "Absen pulang tercatat" };
+
+export function useFormAttendancePunch(slot: PunchSlot, kind: PunchKind) {
+  return useSessionCommand<PunchCommand, ResponseAttendancePunchDTO, PunchTarget>({
+    slot,
+    target: { kind },
+    ownsAttempt: (attempt) => attempt.target.kind === kind,
+    execute: (command, idempotency_key) =>
+      kind === "clock-in" ? attendanceService.clockIn({ ...command, idempotency_key }) : attendanceService.clockOut({ ...command, idempotency_key }),
+    postReplayCodes: PUNCH_POST_REPLAY_CODES,
+    releaseCodes: RELEASE_CODES,
+    dependents: DEPENDENTS,
+    successToast: () => ({ title: "Absensi", message: PUNCH_TOASTS[kind] }),
+  });
+}
+
+export function useFormAttendanceBreak(slot: BreakSlot) {
+  return useSessionCommand<BreakCommand, ResponseAttendanceBreakDTO, BreakTarget>({
+    slot,
+    target: { scope: "break" },
+    execute: (command, idempotency_key) =>
+      command.kind === "start" ? attendanceService.startBreak(idempotency_key) : attendanceService.endBreak(idempotency_key),
+    postReplayCodes: POST_REPLAY_CODES,
+    releaseCodes: RELEASE_CODES,
+    dependents: DEPENDENTS,
+    successToast: (_response, command) => ({ title: "Absensi", message: command.kind === "start" ? "Istirahat dimulai" : "Istirahat selesai" }),
+  });
+}
+
+// ── HR cancels ────────────────────────────────────────────────────────────────
+export type VersionCancelCommand = Omit<RequestAttendanceGeofenceVersionCancelDTO, "idempotency_key">;
+export type ExceptionCancelCommand = Omit<RequestAttendanceGeofenceExceptionCancelDTO, "idempotency_key">;
+type VersionCancelTarget = { locationId: string; versionId: string };
+type ExceptionCancelTarget = { exceptionId: string };
+
+export type VersionCancelSlot = SessionCommandSlot<VersionCancelCommand, VersionCancelTarget>;
+export type ExceptionCancelSlot = SessionCommandSlot<ExceptionCancelCommand, ExceptionCancelTarget>;
+export const useVersionCancelSlot = (): VersionCancelSlot =>
+  useCommandAttemptSlot<VersionCancelCommand, SessionCommandIdentity, VersionCancelTarget>();
+export const useExceptionCancelSlot = (): ExceptionCancelSlot =>
+  useCommandAttemptSlot<ExceptionCancelCommand, SessionCommandIdentity, ExceptionCancelTarget>();
+
+export function useFormGeofenceVersionCancel(slot: VersionCancelSlot, target: VersionCancelTarget) {
+  return useSessionCommand<VersionCancelCommand, AttendanceGeofenceVersionDTO, VersionCancelTarget>({
+    slot,
+    target,
+    ownsAttempt: (attempt) => attempt.target.locationId === target.locationId && attempt.target.versionId === target.versionId,
+    execute: (command, idempotency_key) => attendanceService.cancelGeofenceVersion(target.locationId, target.versionId, { ...command, idempotency_key }),
+    postReplayCodes: POST_REPLAY_CODES,
+    releaseCodes: RELEASE_CODES,
+    dependents: DEPENDENTS,
+    successToast: () => ({ title: "Titik Absen", message: "Versi Titik Absen dibatalkan" }),
+  });
+}
+
+export function useFormGeofenceExceptionCancel(slot: ExceptionCancelSlot, exceptionId: string) {
+  return useSessionCommand<ExceptionCancelCommand, AttendanceGeofenceExceptionRowDTO, ExceptionCancelTarget>({
+    slot,
+    target: { exceptionId },
+    ownsAttempt: (attempt) => attempt.target.exceptionId === exceptionId,
+    execute: (command, idempotency_key) => attendanceService.cancelGeofenceException(exceptionId, { ...command, idempotency_key }),
+    postReplayCodes: POST_REPLAY_CODES,
+    releaseCodes: RELEASE_CODES,
+    dependents: DEPENDENTS,
+    successToast: () => ({ title: "Pengecualian Titik Absen", message: "Pengecualian dibatalkan" }),
+  });
+}
 
 export function useFormAttendanceCorrection(slot: CorrectionSlot, recordId: string) {
   return useSessionCommand<CorrectionCommand, ResponseAttendanceRecordDetailDTO, RecordTarget>({

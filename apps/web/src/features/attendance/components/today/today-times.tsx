@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -6,18 +6,17 @@ import { ApiClientError } from "@/lib/api-error";
 import type { ResponseAttendanceTodayDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { formatClock } from "@/features/attendance/today.logic";
-import { useActionAttendanceBreak } from "@/features/attendance/use.attendance-actions";
+import { useFormAttendanceBreak, type BreakSlot } from "@/features/attendance/use.attendance-commands";
 
-type TodayTimesProps = { today: ResponseAttendanceTodayDTO };
+type TodayTimesProps = { today: ResponseAttendanceTodayDTO; slot: BreakSlot };
 
 const BREAK_UNKNOWN_TEXT = "Istirahat belum terkirim. Periksa jaringan lalu coba lagi.";
 
 /** The section "Waktu Hari Ini": times of each period, the break total, and the two break buttons (A12, BR14). */
-export function TodayTimes({ today }: TodayTimesProps) {
+export function TodayTimes({ today, slot }: TodayTimesProps) {
   const zone = today.time_zone;
-  const breakAction = useActionAttendanceBreak();
-  // One key per attempt: a retry after a lost answer reuses it, so a stored break is a replay, not a second break (BR4).
-  const keyRef = useRef<string | null>(null);
+  // A break is a command on the shared outcome layer: one key for each attempt, kept while the answer is lost (BR4, FS12).
+  const write = useFormAttendanceBreak(slot);
   const [message, setMessage] = useState<string | null>(null);
 
   const atWork = today.periods.some((period) => period.state === "IN_PROGRESS");
@@ -25,13 +24,13 @@ export function TodayTimes({ today }: TodayTimesProps) {
 
   const onBreak = async (kind: "start" | "end") => {
     setMessage(null);
-    keyRef.current ??= crypto.randomUUID();
     try {
-      await breakAction.mutateAsync({ kind, idempotencyKey: keyRef.current });
-      keyRef.current = null;
+      // While the answer is lost, the same tap sends the same command again (Kirim Ulang).
+      if (write.uncertain) await write.resend();
+      else await write.submit({ kind });
     } catch (error) {
       if (error instanceof ApiClientError && classifyMutationOutcome(error) === "failure") {
-        keyRef.current = null;
+        write.settle();
         setMessage(error.message);
       } else {
         setMessage(BREAK_UNKNOWN_TEXT);
@@ -70,8 +69,8 @@ export function TodayTimes({ today }: TodayTimesProps) {
         </Alert>
       )}
       <div className="flex items-center gap-2">
-        {atWork && (
-          <Button type="button" variant="outline" size="sm" disabled={breakAction.isPending} onClick={() => void onBreak(breakOpen ? "end" : "start")}>
+        {(atWork || write.uncertain) && (
+          <Button type="button" variant="outline" size="sm" disabled={write.isSaving} onClick={() => void onBreak(breakOpen ? "end" : "start")}>
             {breakOpen ? "Selesai Istirahat" : "Mulai Istirahat"}
           </Button>
         )}

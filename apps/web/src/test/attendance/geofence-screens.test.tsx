@@ -14,8 +14,7 @@ const mocks = vi.hoisted(() => ({
   write: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
   location: { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() } as Record<string, unknown>,
   exceptions: { data: undefined, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() } as Record<string, unknown>,
-  cancelVersion: { mutateAsync: vi.fn(), isPending: false },
-  cancelException: { mutateAsync: vi.fn(), isPending: false },
+  cancelWrite: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
   navigate: vi.fn(),
 }));
 
@@ -24,15 +23,15 @@ vi.mock("@/features/attendance/use.attendance-commands", () => ({
   useFormGeofenceVersion: () => mocks.write,
   useGeofenceExceptionSlot: () => ({}),
   useFormGeofenceException: () => mocks.write,
+  useVersionCancelSlot: () => ({}),
+  useFormGeofenceVersionCancel: () => mocks.cancelWrite,
+  useExceptionCancelSlot: () => ({}),
+  useFormGeofenceExceptionCancel: () => mocks.cancelWrite,
 }));
 vi.mock("@/features/attendance/use.attendance", () => ({
   useAttendanceGeofenceLocation: () => mocks.location,
   useAttendanceGeofenceExceptions: () => mocks.exceptions,
   useAttendanceEmployeeLookup: () => ({ data: { items: [{ id: "11111111-1111-4111-8111-111111111111", employee_number: "E-01", name: "Budi" }] }, isLoading: false }),
-}));
-vi.mock("@/features/attendance/use.attendance-actions", () => ({
-  useActionGeofenceVersionCancel: () => mocks.cancelVersion,
-  useActionGeofenceExceptionCancel: () => mocks.cancelException,
 }));
 vi.mock("@/features/attendance/use.attendance-list-state", () => ({
   useExceptionsListState: () => ({
@@ -113,8 +112,9 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.write.submit.mockReset();
-  mocks.cancelVersion.mutateAsync.mockReset();
-  mocks.cancelException.mutateAsync.mockReset();
+  mocks.cancelWrite.submit.mockReset();
+  mocks.cancelWrite.resend.mockReset();
+  mocks.cancelWrite.uncertain = false;
   mocks.location = { data: undefined, isLoading: false, isError: false, error: null, refetch: vi.fn() };
   mocks.exceptions = { data: undefined, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() };
 });
@@ -157,17 +157,41 @@ describe("the page of a location (AC12)", () => {
     expect(screen.queryByRole("link", { name: /Buat Versi/ })).toBeNull();
   });
 
-  it("cancels with the row version and one idempotency key", async () => {
-    mocks.cancelVersion.mutateAsync.mockResolvedValue({});
+  it("cancels with the row version; the outcome layer adds the one key of the attempt (FS10)", async () => {
+    mocks.cancelWrite.submit.mockResolvedValue({ sent: true, response: {} });
     mocks.location = { ...mocks.location, data: location([version()]) };
     show(<GeofenceDetail locationId={LOCATION} />);
     fireEvent.click(screen.getByRole("button", { name: "Batalkan Versi" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Versi" }));
-    await waitFor(() => expect(mocks.cancelVersion.mutateAsync).toHaveBeenCalledTimes(1));
-    const call = mocks.cancelVersion.mutateAsync.mock.calls[0]?.[0];
-    expect(call).toMatchObject({ locationId: LOCATION, versionId: "33333333-3333-4333-8333-333333333333", body: { row_version: 4 } });
-    expect(call.body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+    await waitFor(() => expect(mocks.cancelWrite.submit).toHaveBeenCalledTimes(1));
+    expect(mocks.cancelWrite.submit.mock.calls[0]?.[0]).toEqual({ row_version: 4 });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("shows the uncertain state of a lost answer and sends the same command again with Kirim Ulang (DS-M07, FS12)", async () => {
+    mocks.cancelWrite.uncertain = true;
+    mocks.cancelWrite.resend.mockResolvedValue({ sent: true, response: {} });
+    mocks.location = { ...mocks.location, data: location([version()]) };
+    show(<GeofenceDetail locationId={LOCATION} />);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Versi" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Status pembatalan belum pasti")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Batalkan Versi" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(mocks.cancelWrite.resend).toHaveBeenCalledTimes(1));
+    expect(mocks.cancelWrite.submit).not.toHaveBeenCalled();
+  });
+
+  it("a confirmed refusal (VERSION_IN_USE) frees the attempt, shows its message, and keeps the dialog open (AC12)", async () => {
+    mocks.cancelWrite.submit.mockRejectedValue(new ApiClientError(409, "Versi sudah dipakai", { code: "VERSION_IN_USE" }));
+    mocks.location = { ...mocks.location, data: location([version()]) };
+    show(<GeofenceDetail locationId={LOCATION} />);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Versi" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Versi" }));
+    await waitFor(() => expect(mocks.cancelWrite.settle).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
   it("says so for a location without a version and for an unknown location", () => {
@@ -382,48 +406,30 @@ describe("the exceptions (AC13)", () => {
     });
   });
 
-  it("sends a new key for each exception and keeps the key of one exception across a retry (FS10)", async () => {
-    mocks.cancelException.mutateAsync.mockRejectedValueOnce(new Error("down")).mockResolvedValue({});
-    const second = "99999999-9999-4999-8999-999999999999";
-    mocks.exceptions = { ...mocks.exceptions, data: { items: [row(), row({ id: second })], total: 2, page: 1, take: 25, query: {} } };
+  it("shows the uncertain state of a lost answer and sends the same command again with Kirim Ulang (FS12)", async () => {
+    mocks.cancelWrite.uncertain = true;
+    mocks.cancelWrite.resend.mockResolvedValue({ sent: true, response: {} });
+    mocks.exceptions = { ...mocks.exceptions, data: { items: [row()], total: 1, page: 1, take: 25, query: {} } };
     show(<ExceptionsList />);
-    const cancelWith = async (index: number) => {
-      fireEvent.click(screen.getAllByRole("button", { name: "Batalkan" })[index]!);
-      const dialog = await screen.findByRole("dialog");
-      fireEvent.change(within(dialog).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Salah tanggal mulai" } });
-      fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
-      return dialog;
-    };
-    // First try of exception A fails: the dialog stays open, and the retry sends the same key.
-    const dialog = await cancelWith(0);
-    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(1));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
-    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    // Exception B is another command: it must not reuse the key of A.
-    await cancelWith(1);
-    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(3));
-    const calls = mocks.cancelException.mutateAsync.mock.calls.map(([call]) => call);
-    expect(calls[1].body.idempotency_key).toBe(calls[0].body.idempotency_key);
-    expect(calls[2].id).toBe(second);
-    expect(calls[2].body.idempotency_key).not.toBe(calls[0].body.idempotency_key);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Status penyimpanan belum pasti")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Salah tanggal mulai" } });
+    expect(within(dialog).queryByRole("button", { name: "Batalkan Pengecualian" })).toBeNull();
   });
 
-  it("cancels with a required reason and one key", async () => {
-    mocks.cancelException.mutateAsync.mockResolvedValue({});
+  it("cancels with a required reason; the outcome layer adds the key of the attempt", async () => {
+    mocks.cancelWrite.submit.mockResolvedValue({ sent: true, response: {} });
     mocks.exceptions = { ...mocks.exceptions, data: { items: [row()], total: 1, page: 1, take: 25, query: {} } };
     show(<ExceptionsList />);
     fireEvent.click(screen.getByRole("button", { name: "Batalkan" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
     await within(dialog).findByText("Alasan minimal 10 karakter");
-    expect(mocks.cancelException.mutateAsync).not.toHaveBeenCalled();
+    expect(mocks.cancelWrite.submit).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText((content) => content.startsWith("Alasan")), { target: { value: "Salah tanggal mulai" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan Pengecualian" }));
-    await waitFor(() => expect(mocks.cancelException.mutateAsync).toHaveBeenCalledTimes(1));
-    const call = mocks.cancelException.mutateAsync.mock.calls[0]?.[0];
-    expect(call.id).toBe("77777777-7777-4777-8777-777777777777");
-    expect(call.body.reason).toBe("Salah tanggal mulai");
-    expect(call.body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+    await waitFor(() => expect(mocks.cancelWrite.submit).toHaveBeenCalledTimes(1));
+    expect(mocks.cancelWrite.submit.mock.calls[0]?.[0]).toEqual({ reason: "Salah tanggal mulai" });
   });
 });
