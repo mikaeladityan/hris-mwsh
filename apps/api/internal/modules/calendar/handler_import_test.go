@@ -231,7 +231,7 @@ func TestTheEntryExecuteRefusesAnEmptyAndAnExpiredRun(t *testing.T) {
 	wantError(t, e.do(http.MethodPost, importEntriesPath+"/execute", hr, map[string]string{"import_id": empty.ImportId}), http.StatusBadRequest, "IMPORT_NO_VALID_ROWS")
 
 	old := data[contract.EntryImportPreview](t, e.previewEntries(hr, entriesCSV(okRow("2027-05-01")), "Alasan"), http.StatusCreated)
-	mustExec(t, e.pool, `UPDATE import_runs SET expires_at = now() - interval '1 minute' WHERE id = $1`, old.ImportId)
+	expireImportRun(t, e.pool, old.ImportId)
 	wantError(t, e.do(http.MethodPost, importEntriesPath+"/execute", hr, map[string]string{"import_id": old.ImportId}), http.StatusBadRequest, "IMPORT_PREVIEW_EXPIRED")
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'calendar_entry_import'`); n != 0 {
 		t.Fatalf("jobs = %d, want 0", n)

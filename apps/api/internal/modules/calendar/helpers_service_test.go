@@ -105,6 +105,13 @@ func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
+// expireImportRun moves the expiry of a run one minute before the fixed clock of the fixtures (day23). The service
+// compares expires_at with its own clock, so the database clock would make the test depend on the real time.
+func expireImportRun(t testing.TB, pool *pgxpool.Pool, importID string) {
+	t.Helper()
+	mustExec(t, pool, `UPDATE import_runs SET expires_at = $2 WHERE id = $1`, importID, day23.Add(-time.Minute))
+}
+
 func queryString(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) string {
 	t.Helper()
 	var out string

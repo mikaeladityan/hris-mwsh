@@ -206,7 +206,7 @@ A call per row in a loop is an HTTP N+1. Ask the API owner for a batch endpoint 
 - [ ] A removed field is removed from services, components, columns, and converters.
 - [ ] A new endpoint has a server function, a service function with an explicit return type, and a service test (FQ01, FQ07).
 - [ ] A changed list query keeps the params in the key, so cached pages do not mix (FD05).
-- [ ] Every mutation invalidates the root key with `type: "all"`.
+- [ ] Every mutation invalidates the root key with `type: "all"` (sign-in and logout remove `AUTH_ME_KEY` instead, FD05).
 - [ ] A list endpoint split per permission key: grep every reader of its `queryKey` and gate each with `skipToken` by the key, in every feature (L073).
 
 ## References

@@ -19,6 +19,8 @@ Count the free Redis test slots before you add a test package; dbtest slots ran 
 
 none yet. Follow-up: a capacity line in `backend-testing`, or a `dbtest` check that fails early with a clear message.
 
+Update 2026-12-23 (pipeline run): a test slot pointed at a Redis server with 16 databases. The `dbtest` slot indexes need up to base plus 24. Two running suites also shared one Redis server with overlapping index ranges. Guard: before you assign a slot, run `config get databases` and check the index range of every running suite. Related: L105.
+
 ## Evidence
 
 User relay of 2026-12-23, "Process lessons". Related: L105 (slot assignment) and L031 (parallel runs).

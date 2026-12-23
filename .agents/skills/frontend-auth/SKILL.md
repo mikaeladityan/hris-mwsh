@@ -163,7 +163,7 @@ Patterns: `references/tests.md`. Browser runs need the user's yes first (FQ06).
 
 - **Login** uses `useFormAuth().login` (`RequestLoginSchema` from `@hris/shared/auth/auth.schema`,
   react-hook-form). The server function returns the user and sets the cookie. On success: set
-  `currentUserAtom`, invalidate `["auth.me"]`, remove the personal
+  `currentUserAtom`, remove `["auth.me"]` (never invalidate it, L600), remove the personal
   caches (`["me"]`, `["me.address"]`), `await router.invalidate()`, then navigate to a safe `next`.
 - **Safe redirect (FS04).** Accept `next` only when it starts with `/`, does not start with
   `//`, and does not start with `/login`. Else go to `/`.

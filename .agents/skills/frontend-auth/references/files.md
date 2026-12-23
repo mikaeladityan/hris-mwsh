@@ -190,7 +190,7 @@ const safeNext = isSafeNext ? next : "/";
 
 - `useAuth()` — READ `/me` (`authQueries.me(actAsTargetId)`: key `["auth.me", actAsTargetId]`,
   `staleTime` 60 s, `retry: false`). No token is involved.
-- `useFormAuth()` — WRITE `login`: set `currentUserAtom`, invalidate `["auth.me"]`, remove `["me"]`
+- `useFormAuth()` — WRITE `login`: set `currentUserAtom`, remove `["auth.me"]`, remove `["me"]`
   and `["me.address"]`.
 - `useActionAuth()` — ACTION `logout` (`onSettled`: clear the session, remove `auth.me` and personal caches, navigate `/login`).
 - `useAuthQuery()` — wrapper: `user`, `isAuthenticated`, `isLoading`, `isError`, `error`.

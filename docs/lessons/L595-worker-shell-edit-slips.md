@@ -19,6 +19,8 @@ Edit files only with Edit or Write; never use sed -i, heredoc, python, or piped 
 
 none yet. The spec rule alone did not stop it. Follow-up: a permission deny list for these commands in the worker settings. Related: L008, L110.
 
+Update 2026-12-23 (pipeline run): workers repeated the slips, and also piped test commands and ran `pkill -f "go test"`. That command can kill the tests of other sessions. A pipe hides the exit code. Guard: before it accepts a report, the orchestrator reads the worker transcript and sends a correction. A test or gate run counts only when run plain, without a pipe (L297).
+
 ## Evidence
 
-User relay of 2026-12-23, "Process lessons". Observed in the legacy-gap job workers.
+User relay of 2026-12-23, "Process lessons". Observed in the legacy-gap job workers. The 2026-12-23 pipeline run repeated it although each spec forbade these commands.
