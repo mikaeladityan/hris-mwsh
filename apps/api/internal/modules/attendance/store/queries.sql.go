@@ -89,6 +89,34 @@ func (q *Queries) CancelGeofenceVersion(ctx context.Context, arg CancelGeofenceV
 	return result.RowsAffected(), nil
 }
 
+const closeOpenBreak = `-- name: CloseOpenBreak :one
+UPDATE attendance_breaks b
+SET end_punch_id = $1, effective_end_at = $2, updated_at = now()
+FROM attendance_records r
+WHERE b.record_id = r.id AND r.employee_id = $3 AND b.effective_end_at IS NULL
+  AND $2::timestamptz > b.effective_start_at
+RETURNING b.id, b.record_id
+`
+
+type CloseOpenBreakParams struct {
+	EndPunchID     pgtype.Text
+	EffectiveEndAt pgtype.Timestamptz
+	EmployeeID     string
+}
+
+type CloseOpenBreakRow struct {
+	ID       string
+	RecordID string
+}
+
+// The atomic End Break: no row back means that no break is open.
+func (q *Queries) CloseOpenBreak(ctx context.Context, arg CloseOpenBreakParams) (CloseOpenBreakRow, error) {
+	row := q.db.QueryRow(ctx, closeOpenBreak, arg.EndPunchID, arg.EffectiveEndAt, arg.EmployeeID)
+	var i CloseOpenBreakRow
+	err := row.Scan(&i.ID, &i.RecordID)
+	return i, err
+}
+
 const closeOpenRecords = `-- name: CloseOpenRecords :execrows
 UPDATE attendance_records
 SET close_reason = 'MISSING_CLOCK_OUT', daily_status = 'MISSING_CLOCK_OUT', row_version = row_version + 1, updated_at = now()
@@ -222,6 +250,17 @@ func (q *Queries) GeofenceVersionInUse(ctx context.Context, geofenceVersionID pg
 	return in_use, err
 }
 
+const getBreakIDOfPunch = `-- name: GetBreakIDOfPunch :one
+SELECT id FROM attendance_breaks WHERE start_punch_id = $1 OR end_punch_id = $1
+`
+
+func (q *Queries) GetBreakIDOfPunch(ctx context.Context, startPunchID string) (string, error) {
+	row := q.db.QueryRow(ctx, getBreakIDOfPunch, startPunchID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getEmployeeInScope = `-- name: GetEmployeeInScope :one
 SELECT e.id, e.company_id
 FROM employees e
@@ -334,6 +373,109 @@ func (q *Queries) GetLocationInScope(ctx context.Context, arg GetLocationInScope
 	return i, err
 }
 
+const getLocationName = `-- name: GetLocationName :one
+SELECT name FROM locations WHERE id = $1
+`
+
+func (q *Queries) GetLocationName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getLocationName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const getOpenBreak = `-- name: GetOpenBreak :one
+SELECT b.id, b.effective_start_at FROM attendance_breaks b WHERE b.record_id = $1 AND b.effective_end_at IS NULL
+`
+
+type GetOpenBreakRow struct {
+	ID               string
+	EffectiveStartAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetOpenBreak(ctx context.Context, recordID string) (GetOpenBreakRow, error) {
+	row := q.db.QueryRow(ctx, getOpenBreak, recordID)
+	var i GetOpenBreakRow
+	err := row.Scan(&i.ID, &i.EffectiveStartAt)
+	return i, err
+}
+
+const getOpenBreakRecordForUpdate = `-- name: GetOpenBreakRecordForUpdate :one
+SELECT b.record_id FROM attendance_breaks b
+JOIN attendance_records r ON r.id = b.record_id
+WHERE r.employee_id = $1 AND b.effective_end_at IS NULL
+FOR UPDATE OF b
+`
+
+// The record of the open break of the employee. The break may sit in a record that a later Clock In closed.
+func (q *Queries) GetOpenBreakRecordForUpdate(ctx context.Context, employeeID string) (string, error) {
+	row := q.db.QueryRow(ctx, getOpenBreakRecordForUpdate, employeeID)
+	var record_id string
+	err := row.Scan(&record_id)
+	return record_id, err
+}
+
+const getOpenRecordForBreak = `-- name: GetOpenRecordForBreak :one
+
+SELECT id, planned_break_minutes FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+ORDER BY work_date DESC, occurrence_no DESC
+LIMIT 1
+FOR UPDATE
+`
+
+type GetOpenRecordForBreakRow struct {
+	ID                  string
+	PlannedBreakMinutes pgtype.Int4
+}
+
+// ───────────────────────── Breaks, today, history, own evidence (T13) ─────────────────────────
+// The record that a break belongs to: a Clock In, no Clock Out, and not closed by a later Clock In.
+func (q *Queries) GetOpenRecordForBreak(ctx context.Context, employeeID string) (GetOpenRecordForBreakRow, error) {
+	row := q.db.QueryRow(ctx, getOpenRecordForBreak, employeeID)
+	var i GetOpenRecordForBreakRow
+	err := row.Scan(&i.ID, &i.PlannedBreakMinutes)
+	return i, err
+}
+
+const getOwnPunchEvidence = `-- name: GetOwnPunchEvidence :one
+SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at
+FROM attendance_punches p
+LEFT JOIN attendance_punch_evidence e ON e.punch_id = p.id
+WHERE p.id = $1 AND p.employee_id = $2
+`
+
+type GetOwnPunchEvidenceParams struct {
+	ID         string
+	EmployeeID string
+}
+
+type GetOwnPunchEvidenceRow struct {
+	ID                string
+	Kind              string
+	EvidenceRemovedAt pgtype.Timestamptz
+	SelfieKey         pgtype.Text
+	Latitude          float64
+	Longitude         float64
+	PositionAt        pgtype.Timestamptz
+}
+
+// The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
+func (q *Queries) GetOwnPunchEvidence(ctx context.Context, arg GetOwnPunchEvidenceParams) (GetOwnPunchEvidenceRow, error) {
+	row := q.db.QueryRow(ctx, getOwnPunchEvidence, arg.ID, arg.EmployeeID)
+	var i GetOwnPunchEvidenceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.EvidenceRemovedAt,
+		&i.SelfieKey,
+		&i.Latitude,
+		&i.Longitude,
+		&i.PositionAt,
+	)
+	return i, err
+}
+
 const getPunchByKey = `-- name: GetPunchByKey :one
 SELECT id, record_id, request_hash FROM attendance_punches
 WHERE employee_id = $1 AND idempotency_key = $2::text::uuid
@@ -396,6 +538,22 @@ func (q *Queries) GetPunchView(ctx context.Context, id string) (GetPunchViewRow,
 		&i.LateMinutes,
 		&i.EarlyLeaveMinutes,
 	)
+	return i, err
+}
+
+const getRecordBreakAllowance = `-- name: GetRecordBreakAllowance :one
+SELECT planned_break_minutes, break_minutes FROM attendance_records WHERE id = $1
+`
+
+type GetRecordBreakAllowanceRow struct {
+	PlannedBreakMinutes pgtype.Int4
+	BreakMinutes        int32
+}
+
+func (q *Queries) GetRecordBreakAllowance(ctx context.Context, id string) (GetRecordBreakAllowanceRow, error) {
+	row := q.db.QueryRow(ctx, getRecordBreakAllowance, id)
+	var i GetRecordBreakAllowanceRow
+	err := row.Scan(&i.PlannedBreakMinutes, &i.BreakMinutes)
 	return i, err
 }
 
@@ -475,6 +633,26 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) er
 		arg.DeviceHash,
 	)
 	return err
+}
+
+const insertBreak = `-- name: InsertBreak :one
+INSERT INTO attendance_breaks (record_id, start_punch_id, effective_start_at, updated_at)
+VALUES ($1, $2, $3, now())
+RETURNING id
+`
+
+type InsertBreakParams struct {
+	RecordID         string
+	StartPunchID     string
+	EffectiveStartAt pgtype.Timestamptz
+}
+
+// Flow.md → Locks step 4 and BR14: the partial unique index allows one open break for each record.
+func (q *Queries) InsertBreak(ctx context.Context, arg InsertBreakParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertBreak, arg.RecordID, arg.StartPunchID, arg.EffectiveStartAt)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertDeviceIfNew = `-- name: InsertDeviceIfNew :one
@@ -1005,6 +1183,85 @@ func (q *Queries) ListGeofenceZones(ctx context.Context, versionIds []string) ([
 	return items, nil
 }
 
+const listMyHistory = `-- name: ListMyHistory :many
+SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       pin.id AS clock_in_punch_id, pin.server_at AS original_in_at, pin.note AS note,
+       pout.id AS clock_out_punch_id, pout.server_at AS original_out_at
+FROM attendance_records r
+LEFT JOIN attendance_punches pin ON pin.record_id = r.id AND pin.kind = 'CLOCK_IN'
+LEFT JOIN attendance_punches pout ON pout.record_id = r.id AND pout.kind = 'CLOCK_OUT'
+WHERE r.employee_id = $1 AND r.work_date >= $2::date AND r.work_date < $3::date
+ORDER BY r.work_date, r.occurrence_no
+`
+
+type ListMyHistoryParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	UntilDate  pgtype.Date
+}
+
+type ListMyHistoryRow struct {
+	ID                  string
+	WorkDate            pgtype.Date
+	OccurrenceNo        int32
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	PlannedBreakMinutes pgtype.Int4
+	DailyStatus         string
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	ClockInPunchID      pgtype.Text
+	OriginalInAt        pgtype.Timestamptz
+	Note                pgtype.Text
+	ClockOutPunchID     pgtype.Text
+	OriginalOutAt       pgtype.Timestamptz
+}
+
+// Own records of one month, oldest date first. The original times are the punches (BR21).
+func (q *Queries) ListMyHistory(ctx context.Context, arg ListMyHistoryParams) ([]ListMyHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listMyHistory, arg.EmployeeID, arg.FromDate, arg.UntilDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyHistoryRow{}
+	for rows.Next() {
+		var i ListMyHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.PlannedBreakMinutes,
+			&i.DailyStatus,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.ClockInPunchID,
+			&i.OriginalInAt,
+			&i.Note,
+			&i.ClockOutPunchID,
+			&i.OriginalOutAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecordsAwaitingClockOut = `-- name: ListRecordsAwaitingClockOut :many
 SELECT id, work_date, occurrence_no, close_reason, effective_in_at, location_id, work_mode::text AS work_mode, time_zone,
        planned_start_at, planned_end_at, latest_start_at, required_minutes, assignment_id, pattern_version_id, roster_entry_id
@@ -1105,6 +1362,73 @@ func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDates
 			&i.OccurrenceNo,
 			&i.CloseReason,
 			&i.ClockInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordsOfEmployeeOnDate = `-- name: ListRecordsOfEmployeeOnDate :many
+SELECT r.id, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.work_mode::text AS work_mode,
+       r.time_zone
+FROM attendance_records r
+WHERE r.employee_id = $1 AND r.work_date = $2::date
+ORDER BY r.occurrence_no
+`
+
+type ListRecordsOfEmployeeOnDateParams struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+type ListRecordsOfEmployeeOnDateRow struct {
+	ID                  string
+	OccurrenceNo        int32
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	PlannedBreakMinutes pgtype.Int4
+	DailyStatus         string
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	WorkMode            string
+	TimeZone            string
+}
+
+// The records of one local date of an employee, with the punch ids and the planned break allowance.
+func (q *Queries) ListRecordsOfEmployeeOnDate(ctx context.Context, arg ListRecordsOfEmployeeOnDateParams) ([]ListRecordsOfEmployeeOnDateRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsOfEmployeeOnDate, arg.EmployeeID, arg.WorkDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsOfEmployeeOnDateRow{}
+	for rows.Next() {
+		var i ListRecordsOfEmployeeOnDateRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.PlannedBreakMinutes,
+			&i.DailyStatus,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.WorkMode,
+			&i.TimeZone,
 		); err != nil {
 			return nil, err
 		}
@@ -1241,6 +1565,33 @@ func (q *Queries) SetClockOut(ctx context.Context, arg SetClockOutParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRecordBreakMinutes = `-- name: SetRecordBreakMinutes :exec
+UPDATE attendance_records SET break_minutes = $1, row_version = row_version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetRecordBreakMinutesParams struct {
+	BreakMinutes int32
+	ID           string
+}
+
+func (q *Queries) SetRecordBreakMinutes(ctx context.Context, arg SetRecordBreakMinutesParams) error {
+	_, err := q.db.Exec(ctx, setRecordBreakMinutes, arg.BreakMinutes, arg.ID)
+	return err
+}
+
+const sumBreakMinutes = `-- name: SumBreakMinutes :one
+SELECT COALESCE(sum(floor(extract(epoch FROM (effective_end_at - effective_start_at)) / 60)), 0)::int
+FROM attendance_breaks WHERE record_id = $1 AND effective_end_at IS NOT NULL
+`
+
+// The total of the closed breaks of a record, in whole minutes (BR14).
+func (q *Queries) SumBreakMinutes(ctx context.Context, recordID string) (int32, error) {
+	row := q.db.QueryRow(ctx, sumBreakMinutes, recordID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const touchDevice = `-- name: TouchDevice :one

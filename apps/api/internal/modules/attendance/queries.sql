@@ -292,3 +292,83 @@ WHERE id = sqlc.arg(id) AND effective_in_at IS NOT NULL AND effective_out_at IS 
 -- BR41: a refused punch. It holds no selfie and no GPS.
 INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
 VALUES (sqlc.arg(employee_id), sqlc.arg(reason)::attendance_attempt_reason, sqlc.narg(flag), sqlc.narg(ip)::text::inet, sqlc.narg(device_hash));
+
+-- ───────────────────────── Breaks, today, history, own evidence (T13) ─────────────────────────
+
+-- name: GetOpenRecordForBreak :one
+-- The record that a break belongs to: a Clock In, no Clock Out, and not closed by a later Clock In.
+SELECT id, planned_break_minutes FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+ORDER BY work_date DESC, occurrence_no DESC
+LIMIT 1
+FOR UPDATE;
+
+-- name: InsertBreak :one
+-- Flow.md → Locks step 4 and BR14: the partial unique index allows one open break for each record.
+INSERT INTO attendance_breaks (record_id, start_punch_id, effective_start_at, updated_at)
+VALUES (sqlc.arg(record_id), sqlc.arg(start_punch_id), sqlc.arg(effective_start_at), now())
+RETURNING id;
+
+-- name: CloseOpenBreak :one
+-- The atomic End Break: no row back means that no break is open.
+UPDATE attendance_breaks b
+SET end_punch_id = sqlc.arg(end_punch_id), effective_end_at = sqlc.arg(effective_end_at), updated_at = now()
+FROM attendance_records r
+WHERE b.record_id = r.id AND r.employee_id = sqlc.arg(employee_id) AND b.effective_end_at IS NULL
+  AND sqlc.arg(effective_end_at)::timestamptz > b.effective_start_at
+RETURNING b.id, b.record_id;
+
+-- name: SumBreakMinutes :one
+-- The total of the closed breaks of a record, in whole minutes (BR14).
+SELECT COALESCE(sum(floor(extract(epoch FROM (effective_end_at - effective_start_at)) / 60)), 0)::int
+FROM attendance_breaks WHERE record_id = $1 AND effective_end_at IS NOT NULL;
+
+-- name: SetRecordBreakMinutes :exec
+UPDATE attendance_records SET break_minutes = sqlc.arg(break_minutes), row_version = row_version + 1, updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: GetOpenBreakRecordForUpdate :one
+-- The record of the open break of the employee. The break may sit in a record that a later Clock In closed.
+SELECT b.record_id FROM attendance_breaks b
+JOIN attendance_records r ON r.id = b.record_id
+WHERE r.employee_id = $1 AND b.effective_end_at IS NULL
+FOR UPDATE OF b;
+
+-- name: GetBreakIDOfPunch :one
+SELECT id FROM attendance_breaks WHERE start_punch_id = $1 OR end_punch_id = $1;
+
+-- name: GetRecordBreakAllowance :one
+SELECT planned_break_minutes, break_minutes FROM attendance_records WHERE id = $1;
+
+-- name: GetLocationName :one
+SELECT name FROM locations WHERE id = $1;
+
+-- name: GetOpenBreak :one
+SELECT b.id, b.effective_start_at FROM attendance_breaks b WHERE b.record_id = $1 AND b.effective_end_at IS NULL;
+
+-- name: ListRecordsOfEmployeeOnDate :many
+-- The records of one local date of an employee, with the punch ids and the planned break allowance.
+SELECT r.id, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.work_mode::text AS work_mode,
+       r.time_zone
+FROM attendance_records r
+WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date = sqlc.arg(work_date)::date
+ORDER BY r.occurrence_no;
+
+-- name: ListMyHistory :many
+-- Own records of one month, oldest date first. The original times are the punches (BR21).
+SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       pin.id AS clock_in_punch_id, pin.server_at AS original_in_at, pin.note AS note,
+       pout.id AS clock_out_punch_id, pout.server_at AS original_out_at
+FROM attendance_records r
+LEFT JOIN attendance_punches pin ON pin.record_id = r.id AND pin.kind = 'CLOCK_IN'
+LEFT JOIN attendance_punches pout ON pout.record_id = r.id AND pout.kind = 'CLOCK_OUT'
+WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date >= sqlc.arg(from_date)::date AND r.work_date < sqlc.arg(until_date)::date
+ORDER BY r.work_date, r.occurrence_no;
+
+-- name: GetOwnPunchEvidence :one
+-- The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
+SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at
+FROM attendance_punches p
+LEFT JOIN attendance_punch_evidence e ON e.punch_id = p.id
+WHERE p.id = sqlc.arg(id) AND p.employee_id = sqlc.arg(employee_id);

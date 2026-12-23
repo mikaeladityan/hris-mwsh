@@ -91,6 +91,7 @@ type fakeStorage struct {
 	objects  map[string][]byte
 	puts     []string
 	deletes  []string
+	ttls     []time.Duration // the life of each presigned URL that was asked
 	afterPut func(key string)
 }
 
@@ -114,7 +115,10 @@ func (f *fakeStorage) Delete(_ context.Context, key string) error {
 	return nil
 }
 
-func (f *fakeStorage) PresignGet(_ context.Context, key string, _ time.Duration) (string, error) {
+func (f *fakeStorage) PresignGet(_ context.Context, key string, ttl time.Duration) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ttls = append(f.ttls, ttl)
 	return "https://storage.example.test/" + key, nil
 }
 
@@ -163,6 +167,8 @@ type env struct {
 	opener              *countingOpener
 	overtime            fakeOvertime
 	redis               *goredis.Client
+	deps                deps.Deps
+	services            attendance.Services
 	now                 time.Time
 	nowMu               sync.Mutex
 }
@@ -229,18 +235,20 @@ func newEnv(t *testing.T) *env {
 	redis := dbtest.Redis(t, redisSlot)
 	e.redis = redis
 	mux := httpx.NewRouter()
-	attendance.Register(mux, deps.Deps{
+	e.deps = deps.Deps{
 		Pool: pool, Redis: redis, Config: config.Config{BusinessTimeZone: "Asia/Jakarta", Env: "test"}, Tokens: tk,
 		Guard:    middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tk, ActAs: rbac.NewActAsStore(redis)}),
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Storage: e.storage,
 		Now: e.clock,
-	}, attendance.Services{
+	}
+	e.services = attendance.Services{
 		Settings:  settings.NewReader(),
 		Planned:   e.planned,
 		Privacy:   e.privacy,
 		Placement: fakePlacement{company: e.company, location: e.location},
 		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: attendanceports.NoOpenRequests{}, Opener: e.opener},
-	})
+	}
+	attendance.Register(mux, e.deps, e.services)
 	e.tokens = tk
 	e.handler = dbtest.ValidateResponses(t, httpx.Base(mux))
 	return e
