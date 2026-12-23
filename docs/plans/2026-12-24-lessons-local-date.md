@@ -50,6 +50,8 @@ its hand-off.
 | fix C1 | T1 | claude:opus-5-5 | `9745291f` → `45dd84d1` | probe `/tmp/lessons-date/probe/tz.test.ts`; `lessons.test.ts`; `bun run test:scripts` | 0 | Coordinator finding C1: the restore set `TZ="undefined"`; fixed in `45dd84d1`; 30 pass, 368 pass; lesson L605 (created as L602, renumbered after #115 took L602–L604) |
 | review CODE r2 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `ce0000b5` | `codex exec -s read-only`, delta of 17 lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-lessons-local-date-code-branch-r2.md` |
 | self-review ARC | T2 | claude:opus-5-5 | `ce0000b5` → this commit | diff read against the bug report | 0 | Fix at the root cause; both outputs tested; `TZ` restore checked set and unset |
+| merge base | – | claude:opus-5-5 | `c69645a5` → `4d3e110f` | `git merge origin/staging`; `lessons.ts merge-check`; `lessons.ts check` | 0 | PR #115 took L602–L604; this branch's L602 renumbered to L605 with its citations; both checks ok |
+| review CODE r3 | – | codex:gpt-6.1-sol high (cli, read-only) | `4d3e110f` | `codex exec -s read-only`, delta of 97 lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-lessons-local-date-code-branch-r3.md` |
 
 ## Record
 
