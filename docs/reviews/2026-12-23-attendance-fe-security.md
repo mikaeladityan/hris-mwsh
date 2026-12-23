@@ -74,5 +74,9 @@ Each line: route or component → hook → service → server function or BFF ro
 
 ## Scan
 
-Run on the committed refs after the T31 commit:
-`git fetch origin main staging`, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`. The exit code and the last lines are in the ledger row `self-review FE`.
+Run on the committed refs after the T31 commit (`git fetch origin main staging` first):
+
+1. `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` (base `c5337ded`) exits 1 with `Evidence is missing backend-security-review`. The range holds the contract-lock files of `apps/api` (`apps/api/internal/contract/api.gen.go`, the migrations) that came in with the contract merges. Their security record belongs to the `be` track (plan T20), so this result is expected in the `fe` worktree and is not a finding of this track. The whole-branch scan runs after the `be` merge.
+2. `bun run check:security -- --base e09f07336a396780faa8739fb7984b6f04305ceb --head HEAD` (base: the last contract SHA, so only the `fe` changes count) exits 0: `security-quality: PASS (114 changed files, 1 security scope(s))`.
+
+Output of both runs: `/tmp/next/att-fe/t31-security.txt`, `/tmp/next/att-fe/t31-security2.txt`.
