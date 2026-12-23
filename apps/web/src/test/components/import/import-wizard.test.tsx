@@ -259,6 +259,15 @@ describe("ImportWizard: the review cannot be skipped (AC23)", () => {
         expect(within(dialog).getByText("Impor 120 baris valid?")).toBeTruthy();
     });
 
+    it("(c) a module confirmText replaces the default text and gets both counts", async () => {
+        const confirmText = vi.fn((valid: number, invalid: number) => `${valid} valid, ${invalid} galat.`);
+        setup({ preview: preview({ valid_rows: 120, error_rows: 0, issues: [], issues_total: 0 }), confirmText });
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Impor" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("120 valid, 0 galat.")).toBeTruthy();
+        expect(confirmText).toHaveBeenCalledWith(120, 0);
+    });
+
     it("(d) 0 valid rows disable 'Jalankan Impor' (AC19)", () => {
         const { onExecute } = setup({ preview: preview({ valid_rows: 0, error_rows: 120 }) });
         const button = screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement;

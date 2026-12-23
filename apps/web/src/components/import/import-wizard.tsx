@@ -31,6 +31,8 @@ interface Props {
   isExecuting: boolean;
   executeError: string | null;
   onRestart: () => void;
+  /** A module text for the confirm dialog. The default is `importConfirmText`. */
+  confirmText?: (valid: number, invalid: number) => string;
   // Run
   /** The id that execute returned (202). It keeps the wizard in the Jalankan step before the first status answer. */
   importId: string | null | undefined;
@@ -82,12 +84,15 @@ function SampleTable({ preview, labels }: { preview: ImportPreviewDTO; labels?: 
   );
 }
 
-type ReviewProps = Pick<Props, "messages" | "columnLabels" | "onExecute" | "isExecuting" | "executeError" | "onRestart" | "previewSummary" | "sampleColumnLabels"> & {
+type ReviewProps = Pick<
+  Props,
+  "messages" | "columnLabels" | "onExecute" | "isExecuting" | "executeError" | "onRestart" | "previewSummary" | "sampleColumnLabels" | "confirmText"
+> & {
   preview: ImportPreviewDTO;
 };
 
 /** The Pratinjau step (BR21): counts, sample, issues, then a separate and explicit execute behind a confirm dialog. */
-function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, executeError, onRestart, previewSummary, sampleColumnLabels }: ReviewProps) {
+function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, executeError, onRestart, previewSummary, sampleColumnLabels, confirmText = importConfirmText }: ReviewProps) {
   const noValidRows = preview.valid_rows <= 0;
   return (
     <div className="flex flex-col gap-4">
@@ -121,7 +126,7 @@ function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, e
             </Button>
           }
           title="Jalankan Impor"
-          description={importConfirmText(preview.valid_rows, preview.error_rows)}
+          description={confirmText(preview.valid_rows, preview.error_rows)}
           confirmLabel="Impor"
           isPending={isExecuting}
           onConfirm={onExecute}
@@ -176,6 +181,7 @@ export function ImportWizard(props: Props) {
               onRestart={props.onRestart}
               previewSummary={props.previewSummary}
               sampleColumnLabels={props.sampleColumnLabels}
+              confirmText={props.confirmText}
             />
           ) : null}
           {(step === "executing" || step === "done") && (
