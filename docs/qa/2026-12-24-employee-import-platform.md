@@ -5,7 +5,7 @@
 - Module docs: `docs/modules/employee/` (BR60–BR69, AC137–AC152, AB38–AB41) and `docs/modules/import-platform/` (BR28, AC32)
 - Tested code commit: `4c8216eb` — the last commit that changes code (spec description and regenerated files). The report commit is later (L384).
 - QA holder: Claude Opus 5.5 (QA position) · Mode: solo
-- Result: PENDING (user black box sign-off)
+- Result: PASS (every white box row and every live black box row passes; the 27 NOT RUN black box rows rest on their covering tests, accepted by the user sign-off; no high or medium finding is open; Q1, Q2, and Q4 stay open as low items)
 - Counts: black box 6 PASS, 0 FAIL, 27 NOT RUN; white box 17 PASS, 0 FAIL
 
 ## Black box
@@ -108,4 +108,4 @@ endpoint of their own. They are white box rows WB9 and WB10.
 ## Sign-off
 
 - QA: Claude Opus 5.5 (QA position), 2026-12-24
-- Black box (solo mode: the user): PENDING
+- Black box (solo mode: the user): signed, 2026-12-24 (end stop answer "black box OK", relayed by the coordinator)
