@@ -1,13 +1,11 @@
 import { z } from "zod";
 
 /** The helper text of every username field (BR58). */
-export const USERNAME_HELPER_TEXT = "3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.";
+export const USERNAME_HELPER_TEXT = "Tepat 3 huruf kecil, a sampai z.";
 /** The error text of the format rule in the browser. */
-export const USERNAME_RULE_MESSAGE = `Username ${USERNAME_HELPER_TEXT}`;
+export const USERNAME_RULE_MESSAGE = `Username tepat 3 huruf kecil, a sampai z.`;
 
-/** 3 to 30 characters, `a-z` and `0-9` only, the first a letter (BR58). The API checks again and refuses a generated number shape. */
+/** Exactly 3 lowercase letters `a-z` (BR58, rule of 2026-12-23). The API checks again. */
 export const UsernameSchema = z
   .string({ message: "Username harus berupa teks" })
-  .min(3, USERNAME_RULE_MESSAGE)
-  .max(30, USERNAME_RULE_MESSAGE)
-  .regex(/^[a-z][a-z0-9]*$/, USERNAME_RULE_MESSAGE);
+  .regex(/^[a-z]{3}$/, USERNAME_RULE_MESSAGE);

@@ -82,6 +82,7 @@ export const EmployeeImportIssueCodes = [
   "VALUE_UNMAPPED",
   "MANAGER_NOT_FOUND",
   "POSSIBLE_DUPLICATE_PERSON",
+  "USERNAME_NOT_GENERATED",
 ] as const satisfies readonly ContractSchema<"EmployeeImportIssueCode">[];
 export const EmployeeImportColumns = [
   "company_code",

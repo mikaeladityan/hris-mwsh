@@ -3,18 +3,17 @@ import { RequestMeUsernameSchema, toRequestMeUsername } from "./me.schema.js";
 
 describe("RequestMeUsernameSchema (BR58)", () => {
   test("a valid username passes and the converter builds the wire body", () => {
-    const values = RequestMeUsernameSchema.parse({ username: "budi.santoso".replace(".", "") });
-    expect(toRequestMeUsername(values)).toEqual({ username: "budisantoso" });
-    expect(RequestMeUsernameSchema.safeParse({ username: "a1b" }).success).toBe(true);
+    const values = RequestMeUsernameSchema.parse({ username: "man" });
+    expect(toRequestMeUsername(values)).toEqual({ username: "man" });
+    expect(RequestMeUsernameSchema.safeParse({ username: "ral" }).success).toBe(true);
+    expect(RequestMeUsernameSchema.safeParse({ username: "kuj" }).success).toBe(true);
   });
 
-  test("the browser refuses a short, long, upper-case, or digit-first value with Indonesian text", () => {
-    expect(RequestMeUsernameSchema.safeParse({ username: "ab" }).success).toBe(false);
-    expect(RequestMeUsernameSchema.safeParse({ username: "a".repeat(31) }).success).toBe(false);
-    expect(RequestMeUsernameSchema.safeParse({ username: "Budi" }).success).toBe(false);
-    expect(RequestMeUsernameSchema.safeParse({ username: "1budi" }).success).toBe(false);
-    expect(RequestMeUsernameSchema.safeParse({ username: "bu di" }).success).toBe(false);
-    const result = RequestMeUsernameSchema.safeParse({ username: "1budi" });
-    expect(result.success ? "" : result.error.issues[0]?.message).toBe("Username 3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.");
+  test("the browser refuses 2 or 4 letters, a digit, upper case, and a space with Indonesian text", () => {
+    for (const bad of ["ab", "abcd", "a1b", "123", "Man", "ma n", "ma_", "", "é1é"]) {
+      expect(RequestMeUsernameSchema.safeParse({ username: bad }).success, bad).toBe(false);
+    }
+    const result = RequestMeUsernameSchema.safeParse({ username: "ab1" });
+    expect(result.success ? "" : result.error.issues[0]?.message).toBe("Username tepat 3 huruf kecil, a sampai z.");
   });
 });

@@ -68,9 +68,11 @@ describe("converters build the generated request of each operation", () => {
 });
 
 test("the HR username form follows the same format as the own form (BR58)", () => {
-  expect(toRequestUserUsername(RequestUserUsernameSchema.parse({ username: "budi01" }))).toEqual({ username: "budi01" });
-  expect(RequestUserUsernameSchema.safeParse({ username: "Budi" }).success).toBe(false);
+  expect(toRequestUserUsername(RequestUserUsernameSchema.parse({ username: "man" }))).toEqual({ username: "man" });
+  expect(RequestUserUsernameSchema.safeParse({ username: "Man" }).success).toBe(false);
   expect(RequestUserUsernameSchema.safeParse({ username: "ab" }).success).toBe(false);
+  expect(RequestUserUsernameSchema.safeParse({ username: "abcd" }).success).toBe(false);
+  expect(RequestUserUsernameSchema.safeParse({ username: "ab1" }).success).toBe(false);
 });
 
 test("toUserQuery maps the filter state to the generated query", () => {
