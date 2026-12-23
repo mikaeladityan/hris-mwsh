@@ -461,6 +461,16 @@ WHERE parameter_key = @parameter_key AND scope_key = @scope_key
   AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < @effective_from::date
 ORDER BY effective_from ASC, id ASC;
 
+-- name: GlobalValueAt :one
+-- SP-BR3: the value of a global key on one day: the live version that covers the day. No row means the key has no
+-- version on that day, and the caller takes the code default. A cancelled version never applies.
+SELECT value
+FROM settings_parameter_versions
+WHERE parameter_key = @parameter_key AND scope_key = 'global' AND cancelled_at IS NULL
+  AND effective_from <= @day::date AND (effective_to IS NULL OR @day::date < effective_to)
+ORDER BY effective_from DESC, id DESC
+LIMIT 1;
+
 -- Scope targets (BR26) --------------------------------------------------------------------------------
 
 -- name: GetDivisionTarget :one
