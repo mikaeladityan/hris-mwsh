@@ -164,7 +164,7 @@ func TestSourceExecuteKeepsTheRunPrivateAndRefusesASecondAndAnExpiredRun(t *test
 	wantAppError(t, err, http.StatusConflict, "")
 
 	old := s.preview("2027-04-01,NATIONAL_HOLIDAY,Old")
-	mustExec(t, s.pool, `UPDATE import_runs SET expires_at = now() - interval '1 minute' WHERE id = $1`, old.ImportId)
+	expireImportRun(t, s.pool, old.ImportId)
 	_, err = s.svc.ExecuteSourceImport(s.as(s.hr), old.ImportId)
 	wantAppError(t, err, http.StatusBadRequest, "IMPORT_PREVIEW_EXPIRED")
 	if s.jobCount() != 1 {
