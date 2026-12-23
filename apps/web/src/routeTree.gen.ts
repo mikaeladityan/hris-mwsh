@@ -69,6 +69,7 @@ import { Route as applicationSystemSettingsParametersIndexRouteImport } from './
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
+import { Route as employeeMeAnnouncementsIdRouteImport } from './app/(employee)/me/announcements/$id'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
@@ -423,6 +424,12 @@ const employeeMeAnnouncementsIndexRoute =
     path: '/me/announcements/',
     getParentRoute: () => employeeRouteRoute,
   } as any)
+const employeeMeAnnouncementsIdRoute =
+  employeeMeAnnouncementsIdRouteImport.update({
+    id: '/me/announcements/$id',
+    path: '/me/announcements/$id',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
 const applicationEmployeeIdAssignmentsNewRoute =
   applicationEmployeeIdAssignmentsNewRouteImport.update({
     id: '/employee/$id/assignments/new',
@@ -532,6 +539,7 @@ export interface FileRoutesByFullPath {
   '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
@@ -601,6 +609,7 @@ export interface FileRoutesByTo {
   '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
@@ -674,6 +683,7 @@ export interface FileRoutesById {
   '/(application)/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/(application)/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/(employee)/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
@@ -746,6 +756,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/entry'
     | '/schedule/rosters/week'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id/'
     | '/calendar/changes/'
     | '/calendar/source/'
@@ -815,6 +826,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/entry'
     | '/schedule/rosters/week'
     | '/system-settings/approvals/$changeId'
+    | '/me/announcements/$id'
     | '/announcement/$id'
     | '/calendar/changes'
     | '/calendar/source'
@@ -887,6 +899,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/rosters/entry'
     | '/(application)/schedule/rosters/week'
     | '/(application)/system-settings/approvals/$changeId'
+    | '/(employee)/me/announcements/$id'
     | '/(application)/announcement/$id/'
     | '/(application)/calendar/changes/'
     | '/(application)/calendar/source/'
@@ -1346,6 +1359,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMeAnnouncementsIndexRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/(employee)/me/announcements/$id': {
+      id: '/(employee)/me/announcements/$id'
+      path: '/me/announcements/$id'
+      fullPath: '/me/announcements/$id'
+      preLoaderRoute: typeof employeeMeAnnouncementsIdRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(application)/employee/$id/assignments/new': {
       id: '/(application)/employee/$id/assignments/new'
       path: '/employee/$id/assignments/new'
@@ -1575,6 +1595,7 @@ interface employeeRouteRouteChildren {
   employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
+  employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
   employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
 }
 
@@ -1584,6 +1605,7 @@ const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeNotificationsRoute: employeeMeNotificationsRoute,
   employeeMeScheduleRoute: employeeMeScheduleRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
+  employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
   employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
 }
 

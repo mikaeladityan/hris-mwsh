@@ -1,7 +1,10 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
+import { errorAtom } from "@/shared/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/me/announcement/announcement.functions", () => ({
@@ -112,6 +115,24 @@ describe("own announcement hooks", () => {
         const { result } = renderHook(() => useRequiredAnnouncements(), { wrapper });
         await waitFor(() => expect(result.current.data?.items).toHaveLength(1));
         expect(vi.mocked(fns.ownAnnouncementListFn)).toHaveBeenCalledTimes(1);
+    });
+
+    it("toasts an unexpected error, and stays silent for VERSION_NOT_CURRENT (the page has its own notice)", async () => {
+        const store = createStore();
+        const { wrapper: base } = makeWrapper();
+        const wrapper = ({ children }: { children: ReactNode }) => <JotaiProvider store={store}>{base({ children })}</JotaiProvider>;
+        vi.mocked(fns.ownAnnouncementAcknowledgeFn)
+            .mockResolvedValueOnce({ ok: false, status: 409, message: "Versi lama", body: { code: "VERSION_NOT_CURRENT" } } as never)
+            .mockResolvedValueOnce({ ok: false, status: 500, message: "Gagal", body: {} } as never);
+        const { result } = renderHook(() => useActionAcknowledgeAnnouncement(), { wrapper });
+        await act(async () => {
+            await result.current.mutateAsync({ id: "a-1", version_id: "v-1", content_hash: "h" }).catch(() => undefined);
+        });
+        expect(store.get(errorAtom)?.message).toBe("");
+        await act(async () => {
+            await result.current.mutateAsync({ id: "a-1", version_id: "v-1", content_hash: "h" }).catch(() => undefined);
+        });
+        expect(store.get(errorAtom)?.message).toBe("Gagal");
     });
 
     // AC50: after an acknowledgement the feed resets to its first fetch, so no old cursor is reused.
