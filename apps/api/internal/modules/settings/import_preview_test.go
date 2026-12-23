@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -78,9 +79,28 @@ func uploadRequest(t *testing.T, name, content string) *http.Request {
 	return req
 }
 
+// previewAs does what the handler of T10 does: ask the service for the rules, read the upload with the platform
+// reader, map a file error to its AppError, then give the table to the service.
+func (f importFixture) previewAs(ctx context.Context, list, csv string) (contract.ResponseSettingsImportPreview, error) {
+	f.t.Helper()
+	spec, limits, err := f.svc.ImportUploadRules(ctx, list)
+	if err != nil {
+		return contract.ResponseSettingsImportPreview{}, err
+	}
+	table, _, err := csvimport.ReadUpload(uploadRequest(f.t, "import.csv", csv), spec, limits, csvimport.UploadOptions{})
+	if err != nil {
+		var fe *csvimport.FileError
+		if errors.As(err, &fe) {
+			return contract.ResponseSettingsImportPreview{}, fe.AppError()
+		}
+		return contract.ResponseSettingsImportPreview{}, err
+	}
+	return f.svc.PreviewImport(ctx, list, table)
+}
+
 func (f importFixture) preview(list, csv string) (contract.ResponseSettingsImportPreview, error) {
 	f.t.Helper()
-	return f.svc.PreviewImport(f.ctx, list, uploadRequest(f.t, "import.csv", csv))
+	return f.previewAs(f.ctx, list, csv)
 }
 
 func (f importFixture) mustPreview(list, csv string) contract.ResponseSettingsImportPreview {
@@ -136,7 +156,11 @@ func TestImportTemplateHasTheDocumentedHeaderPerList(t *testing.T) { // AC63
 	for list, want := range headers {
 		rec := httptest.NewRecorder()
 
-		if err := f.svc.ImportTemplate(f.ctx, list, rec); err != nil {
+		tpl, err := f.svc.ImportTemplate(f.ctx, list)
+		if err != nil {
+			t.Fatalf("%s: %v", list, err)
+		}
+		if err := csvimport.ServeTemplate(rec, tpl.Filename, tpl.Headers, tpl.Notes); err != nil {
 			t.Fatalf("%s: %v", list, err)
 		}
 
@@ -155,12 +179,14 @@ func TestImportTemplateHasTheDocumentedHeaderPerList(t *testing.T) { // AC63
 
 func TestImportTemplateOfAnUnknownListAnswers404AndCompaniesNeedTheAllKey(t *testing.T) {
 	f := newImportFixture(t)
-	appErr(t, f.svc.ImportTemplate(f.ctx, "divisions", httptest.NewRecorder()), http.StatusNotFound, "")
+	_, err := f.svc.ImportTemplate(f.ctx, "divisions")
+	appErr(t, err, http.StatusNotFound, "")
 
 	manager := f.staff(rbac.MasterDataManage)
 	ctx := f.asActor(manager, rbac.MasterDataManage)
-	appErr(t, f.svc.ImportTemplate(ctx, "companies", httptest.NewRecorder()), http.StatusForbidden, "")
-	if err := f.svc.ImportTemplate(ctx, "locations", httptest.NewRecorder()); err != nil {
+	_, err = f.svc.ImportTemplate(ctx, "companies")
+	appErr(t, err, http.StatusForbidden, "")
+	if _, err := f.svc.ImportTemplate(ctx, "locations"); err != nil {
 		t.Fatalf("locations template with the manage key: %v", err)
 	}
 }
@@ -411,12 +437,15 @@ func TestImportPreviewOfCompaniesNeedsTheAllCompaniesKey(t *testing.T) {
 	f := newImportFixture(t)
 	manager := f.staff(rbac.MasterDataManage)
 
-	_, err := f.svc.PreviewImport(f.asActor(manager, rbac.MasterDataManage), "companies", uploadRequest(t, "c.csv", "code,legal_name\r\nT01,Test\r\n"))
+	_, err := f.previewAs(f.asActor(manager, rbac.MasterDataManage), "companies", "code,legal_name\r\nT01,Test\r\n")
 
 	appErr(t, err, http.StatusForbidden, "")
 	if n := countRuns(t, f); n != 0 {
 		t.Fatalf("runs = %d, want 0", n)
 	}
-	_, err = f.svc.PreviewImport(f.ctx, "unknown-list", uploadRequest(t, "c.csv", "code\r\nA\r\n"))
+	_, err = f.previewAs(f.ctx, "unknown-list", "code\r\nA\r\n")
 	appErr(t, err, http.StatusNotFound, "")
+	// The service refuses a table for the same actor too, when the handler skipped the rules.
+	_, err = f.svc.PreviewImport(f.asActor(manager, rbac.MasterDataManage), "companies", &csvimport.Table{})
+	appErr(t, err, http.StatusForbidden, "")
 }

@@ -3,9 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"regexp"
 	"strconv"
 	"time"
@@ -78,24 +76,28 @@ func (s *Service) importLimits(ctx context.Context) (csvimport.Limits, error) {
 	return csvimport.Limits{MaxBytes: importMaxFileBytes, MaxRows: maxRows}, nil
 }
 
-// PreviewImport is the review step of an import (BR50). It reads the file, checks every row, checks the keys and the
-// references with batched queries, and stores a run in the state `previewed` with the valid rows as payload. It
-// writes no master data row and no activity line.
-func (s *Service) PreviewImport(ctx context.Context, list string, r *http.Request) (contract.ResponseSettingsImportPreview, error) {
-	user, def, err := importContext(ctx, list)
+// ImportUploadRules returns what the handler needs to read the upload: the column spec of the list and the limits
+// (BR43). It checks the list and the company rule first, so a refused actor never reads a file. The handler calls
+// csvimport.ReadUpload with the result and maps a *csvimport.FileError with its AppError method; the service stays
+// free of net/http (routes → handler → service → store).
+func (s *Service) ImportUploadRules(ctx context.Context, list string) (csvimport.Spec, csvimport.Limits, error) {
+	_, def, err := importContext(ctx, list)
 	if err != nil {
-		return contract.ResponseSettingsImportPreview{}, err
+		return csvimport.Spec{}, csvimport.Limits{}, err
 	}
 	limits, err := s.importLimits(ctx)
 	if err != nil {
-		return contract.ResponseSettingsImportPreview{}, err
+		return csvimport.Spec{}, csvimport.Limits{}, err
 	}
-	table, _, err := csvimport.ReadUpload(r, def.spec(), limits, csvimport.UploadOptions{})
+	return def.spec(), limits, nil
+}
+
+// PreviewImport is the review step of an import (BR50). It takes the table that the handler read with the rules of
+// ImportUploadRules, checks every row, checks the keys and the references with batched queries, and stores a run in
+// the state `previewed` with the valid rows as payload. It writes no master data row and no activity line.
+func (s *Service) PreviewImport(ctx context.Context, list string, table *csvimport.Table) (contract.ResponseSettingsImportPreview, error) {
+	user, def, err := importContext(ctx, list)
 	if err != nil {
-		var fe *csvimport.FileError
-		if errors.As(err, &fe) {
-			return contract.ResponseSettingsImportPreview{}, fe.AppError()
-		}
 		return contract.ResponseSettingsImportPreview{}, err
 	}
 	scope, err := s.scopeOf(ctx, user)

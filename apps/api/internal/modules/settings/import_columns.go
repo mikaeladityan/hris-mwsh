@@ -2,7 +2,6 @@ package settings
 
 import (
 	"context"
-	"net/http"
 	"slices"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -101,12 +100,19 @@ func importContext(ctx context.Context, list string) (auth.User, importList, err
 	return user, def, nil
 }
 
-// ImportTemplate sends the CSV template of a list: a byte-order mark, the header row, and one `#CONTOH` row (BR44).
-// It writes no activity line.
-func (s *Service) ImportTemplate(ctx context.Context, list string, w http.ResponseWriter) error {
+// ImportTemplateFile is the template of a list: the file name, the header row, and one `#CONTOH` row (BR44). The
+// handler sends it with csvimport.ServeTemplate. It writes no activity line.
+type ImportTemplateFile struct {
+	Filename string
+	Headers  []string
+	Notes    [][]string
+}
+
+// ImportTemplate checks the list and the company rule and returns the template content.
+func (s *Service) ImportTemplate(ctx context.Context, list string) (ImportTemplateFile, error) {
 	_, def, err := importContext(ctx, list)
 	if err != nil {
-		return err
+		return ImportTemplateFile{}, err
 	}
-	return csvimport.ServeTemplate(w, "templat-"+def.Name+".csv", def.headers(), [][]string{def.Example})
+	return ImportTemplateFile{Filename: "templat-" + def.Name + ".csv", Headers: def.headers(), Notes: [][]string{def.Example}}, nil
 }
