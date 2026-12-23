@@ -31,8 +31,19 @@ const sidebarUrls = (result: ReturnType<typeof setup>["result"]) =>
 describe("shared navigation visibility", () => {
     it("keeps own-account links and only the Dashboard for a user without keys", () => {
         const { result } = setup(user([]));
-        expect(result.current.accountItems.map(item => item.url)).toEqual(["/me", "/me/address"]);
+        // No employee_id: the profile pages of the backoffice layout, and no employee item (BR28, BR30).
+        expect(result.current.accountItems.map(item => item.url)).toEqual(["/account", "/account/address"]);
         expect(sidebarUrls(result)).toEqual(["/"]);
+    });
+
+    it("AC52: an account with an employee_id gets the shell pages, Jadwal Saya, and Buka Aplikasi Karyawan", () => {
+        const { result } = setup(user([], { employee_id: "0198f0c2-7a1e-7c3b-9d1e-2f6a8b4c5d70" }));
+        expect(result.current.accountItems.map(item => [item.title, item.url])).toEqual([
+            ["Profil Saya", "/me"],
+            ["Daftar Alamat", "/me/address"],
+            ["Jadwal Saya", "/me/schedule"],
+            ["Buka Aplikasi Karyawan", "/me/schedule"],
+        ]);
     });
 
     it("updates visible menus after permission changes", () => {
@@ -48,7 +59,8 @@ describe("shared navigation visibility", () => {
         const { result } = setup(user([], extra));
         expect(result.current.accountItems.map(item => item.url)).toContain("/settings");
         expect(sidebarUrls(result)).toEqual(["/", "/employee", "/organization/contracts/expiring", "/announcement",
-            "/calendar", "/calendar/changes", "/calendar/source", "/privacy-notice", "/user", "/settings",
+            "/calendar", "/calendar/changes", "/calendar/source", "/privacy-notice",
+            "/schedule/patterns", "/schedule/assignments", "/schedule/rosters/entry", "/schedule/cycles", "/user", "/settings",
             "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types",
             "/master-data/day-types", "/master-data/privacy-change-categories", "/system-settings", "/activity-log"]);
     });

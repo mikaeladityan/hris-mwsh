@@ -398,8 +398,8 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, or privacy-notice", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, or schedule", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
@@ -412,6 +412,12 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
+		// The schedule keys of platform/plannedwork (plan N5, T57).
+		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
+		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
+		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
+		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
@@ -434,9 +440,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	}
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
-	// and the source day type map of calendar BR23), six announcement values, and the three calendar import caps (T51).
-	if got.SeededParameterVersions != 22 {
-		t.Fatalf("seeded parameter versions = %d, want 22 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps)", got.SeededParameterVersions)
+	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51), and
+	// thirteen schedule values (plan N5, T57).
+	if got.SeededParameterVersions != 35 {
+		t.Fatalf("seeded parameter versions = %d, want 35 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

@@ -204,19 +204,19 @@ func (e CalendarChangeStatus) Valid() bool {
 
 // Defines values for CalendarEffect.
 const (
-	HALF CalendarEffect = "HALF"
-	OFF  CalendarEffect = "OFF"
-	WORK CalendarEffect = "WORK"
+	CalendarEffectHALF CalendarEffect = "HALF"
+	CalendarEffectOFF  CalendarEffect = "OFF"
+	CalendarEffectWORK CalendarEffect = "WORK"
 )
 
 // Valid indicates whether the value is a known member of the CalendarEffect enum.
 func (e CalendarEffect) Valid() bool {
 	switch e {
-	case HALF:
+	case CalendarEffectHALF:
 		return true
-	case OFF:
+	case CalendarEffectOFF:
 		return true
-	case WORK:
+	case CalendarEffectWORK:
 		return true
 	default:
 		return false
@@ -868,6 +868,399 @@ const (
 func (e ResponseSuccessFlagSuccess) Valid() bool {
 	switch e {
 	case ResponseSuccessFlagSuccessTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleArrangementRule.
+const (
+	ScheduleArrangementRuleALWAYSWFA ScheduleArrangementRule = "ALWAYS_WFA"
+	ScheduleArrangementRuleALWAYSWFO ScheduleArrangementRule = "ALWAYS_WFO"
+	ScheduleArrangementRuleSCHEDULED ScheduleArrangementRule = "SCHEDULED"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleArrangementRule enum.
+func (e ScheduleArrangementRule) Valid() bool {
+	switch e {
+	case ScheduleArrangementRuleALWAYSWFA:
+		return true
+	case ScheduleArrangementRuleALWAYSWFO:
+		return true
+	case ScheduleArrangementRuleSCHEDULED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBulkSkipReason.
+const (
+	ScheduleBulkSkipReasonATTENDANCEEXISTS  ScheduleBulkSkipReason = "ATTENDANCE_EXISTS"
+	ScheduleBulkSkipReasonCALENDAROFF       ScheduleBulkSkipReason = "CALENDAR_OFF"
+	ScheduleBulkSkipReasonNOTACTIVE         ScheduleBulkSkipReason = "NOT_ACTIVE"
+	ScheduleBulkSkipReasonNOTONBOARD        ScheduleBulkSkipReason = "NOT_ON_BOARD"
+	ScheduleBulkSkipReasonPERIODNOTDRAFT    ScheduleBulkSkipReason = "PERIOD_NOT_DRAFT"
+	ScheduleBulkSkipReasonSHIFTNOTINVERSION ScheduleBulkSkipReason = "SHIFT_NOT_IN_VERSION"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBulkSkipReason enum.
+func (e ScheduleBulkSkipReason) Valid() bool {
+	switch e {
+	case ScheduleBulkSkipReasonATTENDANCEEXISTS:
+		return true
+	case ScheduleBulkSkipReasonCALENDAROFF:
+		return true
+	case ScheduleBulkSkipReasonNOTACTIVE:
+		return true
+	case ScheduleBulkSkipReasonNOTONBOARD:
+		return true
+	case ScheduleBulkSkipReasonPERIODNOTDRAFT:
+		return true
+	case ScheduleBulkSkipReasonSHIFTNOTINVERSION:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCalendarEffect.
+const (
+	ScheduleCalendarEffectHALF ScheduleCalendarEffect = "HALF"
+	ScheduleCalendarEffectOFF  ScheduleCalendarEffect = "OFF"
+	ScheduleCalendarEffectWORK ScheduleCalendarEffect = "WORK"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCalendarEffect enum.
+func (e ScheduleCalendarEffect) Valid() bool {
+	switch e {
+	case ScheduleCalendarEffectHALF:
+		return true
+	case ScheduleCalendarEffectOFF:
+		return true
+	case ScheduleCalendarEffectWORK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCellKind.
+const (
+	ScheduleCellKindDAYOFF        ScheduleCellKind = "DAY_OFF"
+	ScheduleCellKindFOLLOWPATTERN ScheduleCellKind = "FOLLOW_PATTERN"
+	ScheduleCellKindSHIFT         ScheduleCellKind = "SHIFT"
+	ScheduleCellKindWORKMODE      ScheduleCellKind = "WORK_MODE"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCellKind enum.
+func (e ScheduleCellKind) Valid() bool {
+	switch e {
+	case ScheduleCellKindDAYOFF:
+		return true
+	case ScheduleCellKindFOLLOWPATTERN:
+		return true
+	case ScheduleCellKindSHIFT:
+		return true
+	case ScheduleCellKindWORKMODE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SchedulePatternType.
+const (
+	SchedulePatternTypeFIXED    SchedulePatternType = "FIXED"
+	SchedulePatternTypeFLEXIBLE SchedulePatternType = "FLEXIBLE"
+	SchedulePatternTypeSHIFT    SchedulePatternType = "SHIFT"
+)
+
+// Valid indicates whether the value is a known member of the SchedulePatternType enum.
+func (e SchedulePatternType) Valid() bool {
+	switch e {
+	case SchedulePatternTypeFIXED:
+		return true
+	case SchedulePatternTypeFLEXIBLE:
+		return true
+	case SchedulePatternTypeSHIFT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SchedulePlanReason.
+const (
+	HALFDAYNOOVERLAP  SchedulePlanReason = "HALF_DAY_NO_OVERLAP"
+	NOASSIGNMENT      SchedulePlanReason = "NO_ASSIGNMENT"
+	NOHOURSFORMODE    SchedulePlanReason = "NO_HOURS_FOR_MODE"
+	NOPATTERNVERSION  SchedulePlanReason = "NO_PATTERN_VERSION"
+	NOROSTERENTRY     SchedulePlanReason = "NO_ROSTER_ENTRY"
+	OUTSIDEEMPLOYMENT SchedulePlanReason = "OUTSIDE_EMPLOYMENT"
+)
+
+// Valid indicates whether the value is a known member of the SchedulePlanReason enum.
+func (e SchedulePlanReason) Valid() bool {
+	switch e {
+	case HALFDAYNOOVERLAP:
+		return true
+	case NOASSIGNMENT:
+		return true
+	case NOHOURSFORMODE:
+		return true
+	case NOPATTERNVERSION:
+		return true
+	case NOROSTERENTRY:
+		return true
+	case OUTSIDEEMPLOYMENT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SchedulePlanStatus.
+const (
+	SchedulePlanStatusDAYOFF              SchedulePlanStatus = "DAY_OFF"
+	SchedulePlanStatusNOSCHEDULEMATCH     SchedulePlanStatus = "NO_SCHEDULE_MATCH"
+	SchedulePlanStatusPLANNED             SchedulePlanStatus = "PLANNED"
+	SchedulePlanStatusSCHEDULEAMBIGUOUS   SchedulePlanStatus = "SCHEDULE_AMBIGUOUS"
+	SchedulePlanStatusSUBSTITUTEUNDEFINED SchedulePlanStatus = "SUBSTITUTE_UNDEFINED"
+)
+
+// Valid indicates whether the value is a known member of the SchedulePlanStatus enum.
+func (e SchedulePlanStatus) Valid() bool {
+	switch e {
+	case SchedulePlanStatusDAYOFF:
+		return true
+	case SchedulePlanStatusNOSCHEDULEMATCH:
+		return true
+	case SchedulePlanStatusPLANNED:
+		return true
+	case SchedulePlanStatusSCHEDULEAMBIGUOUS:
+		return true
+	case SchedulePlanStatusSUBSTITUTEUNDEFINED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleRevisionKind.
+const (
+	CORRECTION ScheduleRevisionKind = "CORRECTION"
+	NORMAL     ScheduleRevisionKind = "NORMAL"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleRevisionKind enum.
+func (e ScheduleRevisionKind) Valid() bool {
+	switch e {
+	case CORRECTION:
+		return true
+	case NORMAL:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleRosterStatus.
+const (
+	ScheduleRosterStatusAPPROVED  ScheduleRosterStatus = "APPROVED"
+	ScheduleRosterStatusDRAFT     ScheduleRosterStatus = "DRAFT"
+	ScheduleRosterStatusLOCKED    ScheduleRosterStatus = "LOCKED"
+	ScheduleRosterStatusSUBMITTED ScheduleRosterStatus = "SUBMITTED"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleRosterStatus enum.
+func (e ScheduleRosterStatus) Valid() bool {
+	switch e {
+	case ScheduleRosterStatusAPPROVED:
+		return true
+	case ScheduleRosterStatusDRAFT:
+		return true
+	case ScheduleRosterStatusLOCKED:
+		return true
+	case ScheduleRosterStatusSUBMITTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleRuleCode.
+const (
+	DOUBLEASSIGNMENT        ScheduleRuleCode = "DOUBLE_ASSIGNMENT"
+	EMPTYSHIFT              ScheduleRuleCode = "EMPTY_SHIFT"
+	EMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
+	INACTIVEEMPLOYEE        ScheduleRuleCode = "INACTIVE_EMPLOYEE"
+	MINREST                 ScheduleRuleCode = "MIN_REST"
+	MODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
+	MODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
+	MODEWITHOUTHOURS        ScheduleRuleCode = "MODE_WITHOUT_HOURS"
+	OVERLAP                 ScheduleRuleCode = "OVERLAP"
+	PLACEMENTMISMATCH       ScheduleRuleCode = "PLACEMENT_MISMATCH"
+	TIMEZONE                ScheduleRuleCode = "TIME_ZONE"
+	WEEKLYOFFCOUNT          ScheduleRuleCode = "WEEKLY_OFF_COUNT"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleRuleCode enum.
+func (e ScheduleRuleCode) Valid() bool {
+	switch e {
+	case DOUBLEASSIGNMENT:
+		return true
+	case EMPTYSHIFT:
+		return true
+	case EMPTYWORKMODE:
+		return true
+	case INACTIVEEMPLOYEE:
+		return true
+	case MINREST:
+		return true
+	case MODEARRANGEMENTMISMATCH:
+		return true
+	case MODEONDAYOFF:
+		return true
+	case MODEWITHOUTHOURS:
+		return true
+	case OVERLAP:
+		return true
+	case PLACEMENTMISMATCH:
+		return true
+	case TIMEZONE:
+		return true
+	case WEEKLYOFFCOUNT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleSeverity.
+const (
+	BLOCK ScheduleSeverity = "BLOCK"
+	WARN  ScheduleSeverity = "WARN"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleSeverity enum.
+func (e ScheduleSeverity) Valid() bool {
+	switch e {
+	case BLOCK:
+		return true
+	case WARN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleSkipReason.
+const (
+	ScheduleSkipReasonATTENDANCEEXISTS  ScheduleSkipReason = "ATTENDANCE_EXISTS"
+	ScheduleSkipReasonSHIFTNOTINVERSION ScheduleSkipReason = "SHIFT_NOT_IN_VERSION"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleSkipReason enum.
+func (e ScheduleSkipReason) Valid() bool {
+	switch e {
+	case ScheduleSkipReasonATTENDANCEEXISTS:
+		return true
+	case ScheduleSkipReasonSHIFTNOTINVERSION:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleTargetLevel.
+const (
+	COMPANY      ScheduleTargetLevel = "COMPANY"
+	DIVISION     ScheduleTargetLevel = "DIVISION"
+	EMPLOYEE     ScheduleTargetLevel = "EMPLOYEE"
+	EMPLOYEETYPE ScheduleTargetLevel = "EMPLOYEE_TYPE"
+	LOCATION     ScheduleTargetLevel = "LOCATION"
+	POSITION     ScheduleTargetLevel = "POSITION"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleTargetLevel enum.
+func (e ScheduleTargetLevel) Valid() bool {
+	switch e {
+	case COMPANY:
+		return true
+	case DIVISION:
+		return true
+	case EMPLOYEE:
+		return true
+	case EMPLOYEETYPE:
+		return true
+	case LOCATION:
+		return true
+	case POSITION:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleValidityStatus.
+const (
+	ScheduleValidityStatusACTIVE    ScheduleValidityStatus = "ACTIVE"
+	ScheduleValidityStatusCANCELLED ScheduleValidityStatus = "CANCELLED"
+	ScheduleValidityStatusENDED     ScheduleValidityStatus = "ENDED"
+	ScheduleValidityStatusUPCOMING  ScheduleValidityStatus = "UPCOMING"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleValidityStatus enum.
+func (e ScheduleValidityStatus) Valid() bool {
+	switch e {
+	case ScheduleValidityStatusACTIVE:
+		return true
+	case ScheduleValidityStatusCANCELLED:
+		return true
+	case ScheduleValidityStatusENDED:
+		return true
+	case ScheduleValidityStatusUPCOMING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleWorkMode.
+const (
+	WFA ScheduleWorkMode = "WFA"
+	WFO ScheduleWorkMode = "WFO"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleWorkMode enum.
+func (e ScheduleWorkMode) Valid() bool {
+	switch e {
+	case WFA:
+		return true
+	case WFO:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleWorkModeSource.
+const (
+	ARRANGEMENT ScheduleWorkModeSource = "ARRANGEMENT"
+	NONE        ScheduleWorkModeSource = "NONE"
+	ROSTERENTRY ScheduleWorkModeSource = "ROSTER_ENTRY"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleWorkModeSource enum.
+func (e ScheduleWorkModeSource) Valid() bool {
+	switch e {
+	case ARRANGEMENT:
+		return true
+	case NONE:
+		return true
+	case ROSTERENTRY:
 		return true
 	default:
 		return false
@@ -2476,6 +2869,21 @@ func (e MeGetPushSubscription200JSONResponseBodyStatus) Valid() bool {
 	}
 }
 
+// Defines values for MeGetSchedule200JSONResponseBodyStatus.
+const (
+	MeGetSchedule200JSONResponseBodyStatusSuccess MeGetSchedule200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the MeGetSchedule200JSONResponseBodyStatus enum.
+func (e MeGetSchedule200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case MeGetSchedule200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeDeleteSignature200JSONResponseBodyStatus.
 const (
 	MeDeleteSignature200JSONResponseBodyStatusSuccess MeDeleteSignature200JSONResponseBodyStatus = "success"
@@ -3145,6 +3553,552 @@ const (
 func (e RbacUpdateRolePermissions200JSONResponseBodyStatus) Valid() bool {
 	switch e {
 	case RbacUpdateRolePermissions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListAssignments200JSONResponseBodyStatus.
+const (
+	ScheduleListAssignments200JSONResponseBodyStatusSuccess ScheduleListAssignments200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListAssignments200JSONResponseBodyStatus enum.
+func (e ScheduleListAssignments200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleListAssignments200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreateAssignment201JSONResponseBodyStatus.
+const (
+	ScheduleCreateAssignment201JSONResponseBodyStatusSuccess ScheduleCreateAssignment201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreateAssignment201JSONResponseBodyStatus enum.
+func (e ScheduleCreateAssignment201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreateAssignment201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCancelAssignment200JSONResponseBodyStatus.
+const (
+	ScheduleCancelAssignment200JSONResponseBodyStatusSuccess ScheduleCancelAssignment200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCancelAssignment200JSONResponseBodyStatus enum.
+func (e ScheduleCancelAssignment200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCancelAssignment200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleEndAssignment200JSONResponseBodyStatus.
+const (
+	ScheduleEndAssignment200JSONResponseBodyStatusSuccess ScheduleEndAssignment200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleEndAssignment200JSONResponseBodyStatus enum.
+func (e ScheduleEndAssignment200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleEndAssignment200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListCycles200JSONResponseBodyStatus.
+const (
+	ScheduleListCycles200JSONResponseBodyStatusSuccess ScheduleListCycles200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListCycles200JSONResponseBodyStatus enum.
+func (e ScheduleListCycles200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleListCycles200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreateCycle201JSONResponseBodyStatus.
+const (
+	ScheduleCreateCycle201JSONResponseBodyStatusSuccess ScheduleCreateCycle201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreateCycle201JSONResponseBodyStatus enum.
+func (e ScheduleCreateCycle201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreateCycle201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleGetCycle200JSONResponseBodyStatus.
+const (
+	ScheduleGetCycle200JSONResponseBodyStatusSuccess ScheduleGetCycle200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleGetCycle200JSONResponseBodyStatus enum.
+func (e ScheduleGetCycle200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleGetCycle200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleUpdateCycle200JSONResponseBodyStatus.
+const (
+	ScheduleUpdateCycle200JSONResponseBodyStatusSuccess ScheduleUpdateCycle200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleUpdateCycle200JSONResponseBodyStatus enum.
+func (e ScheduleUpdateCycle200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleUpdateCycle200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleReplaceCycle200JSONResponseBodyStatus.
+const (
+	ScheduleReplaceCycle200JSONResponseBodyStatusSuccess ScheduleReplaceCycle200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleReplaceCycle200JSONResponseBodyStatus enum.
+func (e ScheduleReplaceCycle200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleReplaceCycle200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleLookupEmployees200JSONResponseBodyStatus.
+const (
+	ScheduleLookupEmployees200JSONResponseBodyStatusSuccess ScheduleLookupEmployees200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleLookupEmployees200JSONResponseBodyStatus enum.
+func (e ScheduleLookupEmployees200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleLookupEmployees200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleLookupPatternDefaults200JSONResponseBodyStatus.
+const (
+	ScheduleLookupPatternDefaults200JSONResponseBodyStatusSuccess ScheduleLookupPatternDefaults200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleLookupPatternDefaults200JSONResponseBodyStatus enum.
+func (e ScheduleLookupPatternDefaults200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleLookupPatternDefaults200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleLookupStartDate200JSONResponseBodyStatus.
+const (
+	ScheduleLookupStartDate200JSONResponseBodyStatusSuccess ScheduleLookupStartDate200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleLookupStartDate200JSONResponseBodyStatus enum.
+func (e ScheduleLookupStartDate200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleLookupStartDate200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListPatternsParamsSortBy.
+const (
+	SchedulePatternSortByCreatedAt ScheduleListPatternsParamsSortBy = "created_at"
+	SchedulePatternSortByName      ScheduleListPatternsParamsSortBy = "name"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListPatternsParamsSortBy enum.
+func (e ScheduleListPatternsParamsSortBy) Valid() bool {
+	switch e {
+	case SchedulePatternSortByCreatedAt:
+		return true
+	case SchedulePatternSortByName:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListPatternsParamsSortOrder.
+const (
+	SchedulePatternSortOrderAsc  ScheduleListPatternsParamsSortOrder = "asc"
+	SchedulePatternSortOrderDesc ScheduleListPatternsParamsSortOrder = "desc"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListPatternsParamsSortOrder enum.
+func (e ScheduleListPatternsParamsSortOrder) Valid() bool {
+	switch e {
+	case SchedulePatternSortOrderAsc:
+		return true
+	case SchedulePatternSortOrderDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListPatterns200JSONResponseBodyStatus.
+const (
+	ScheduleListPatterns200JSONResponseBodyStatusSuccess ScheduleListPatterns200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListPatterns200JSONResponseBodyStatus enum.
+func (e ScheduleListPatterns200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleListPatterns200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreatePattern201JSONResponseBodyStatus.
+const (
+	ScheduleCreatePattern201JSONResponseBodyStatusSuccess ScheduleCreatePattern201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreatePattern201JSONResponseBodyStatus enum.
+func (e ScheduleCreatePattern201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreatePattern201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleGetPattern200JSONResponseBodyStatus.
+const (
+	ScheduleGetPattern200JSONResponseBodyStatusSuccess ScheduleGetPattern200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleGetPattern200JSONResponseBodyStatus enum.
+func (e ScheduleGetPattern200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleGetPattern200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleUpdatePattern200JSONResponseBodyStatus.
+const (
+	ScheduleUpdatePattern200JSONResponseBodyStatusSuccess ScheduleUpdatePattern200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleUpdatePattern200JSONResponseBodyStatus enum.
+func (e ScheduleUpdatePattern200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleUpdatePattern200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreatePatternVersion201JSONResponseBodyStatus.
+const (
+	ScheduleCreatePatternVersion201JSONResponseBodyStatusSuccess ScheduleCreatePatternVersion201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreatePatternVersion201JSONResponseBodyStatus enum.
+func (e ScheduleCreatePatternVersion201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreatePatternVersion201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleUpdatePatternVersion200JSONResponseBodyStatus.
+const (
+	ScheduleUpdatePatternVersion200JSONResponseBodyStatusSuccess ScheduleUpdatePatternVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleUpdatePatternVersion200JSONResponseBodyStatus enum.
+func (e ScheduleUpdatePatternVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleUpdatePatternVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCancelPatternVersion200JSONResponseBodyStatus.
+const (
+	ScheduleCancelPatternVersion200JSONResponseBodyStatusSuccess ScheduleCancelPatternVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCancelPatternVersion200JSONResponseBodyStatus enum.
+func (e ScheduleCancelPatternVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCancelPatternVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListRosters200JSONResponseBodyStatus.
+const (
+	ScheduleListRosters200JSONResponseBodyStatusSuccess ScheduleListRosters200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListRosters200JSONResponseBodyStatus enum.
+func (e ScheduleListRosters200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleListRosters200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreateRoster201JSONResponseBodyStatus.
+const (
+	ScheduleCreateRoster201JSONResponseBodyStatusSuccess ScheduleCreateRoster201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreateRoster201JSONResponseBodyStatus enum.
+func (e ScheduleCreateRoster201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreateRoster201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleGetRosterBoard200JSONResponseBodyStatus.
+const (
+	ScheduleGetRosterBoard200JSONResponseBodyStatusSuccess ScheduleGetRosterBoard200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleGetRosterBoard200JSONResponseBodyStatus enum.
+func (e ScheduleGetRosterBoard200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleGetRosterBoard200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBulkFillRosters200JSONResponseBodyStatus.
+const (
+	ScheduleBulkFillRosters200JSONResponseBodyStatusSuccess ScheduleBulkFillRosters200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBulkFillRosters200JSONResponseBodyStatus enum.
+func (e ScheduleBulkFillRosters200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleBulkFillRosters200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleBulkFillRosters201JSONResponseBodyStatus.
+const (
+	ScheduleBulkFillRosters201JSONResponseBodyStatusSuccess ScheduleBulkFillRosters201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleBulkFillRosters201JSONResponseBodyStatus enum.
+func (e ScheduleBulkFillRosters201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleBulkFillRosters201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleGetRoster200JSONResponseBodyStatus.
+const (
+	ScheduleGetRoster200JSONResponseBodyStatusSuccess ScheduleGetRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleGetRoster200JSONResponseBodyStatus enum.
+func (e ScheduleGetRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleGetRoster200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleApproveRoster200JSONResponseBodyStatus.
+const (
+	ScheduleApproveRoster200JSONResponseBodyStatusSuccess ScheduleApproveRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleApproveRoster200JSONResponseBodyStatus enum.
+func (e ScheduleApproveRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleApproveRoster200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleListRosterCandidates200JSONResponseBodyStatus.
+const (
+	ScheduleListRosterCandidates200JSONResponseBodyStatusSuccess ScheduleListRosterCandidates200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleListRosterCandidates200JSONResponseBodyStatus enum.
+func (e ScheduleListRosterCandidates200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleListRosterCandidates200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCopyPreviousRoster200JSONResponseBodyStatus.
+const (
+	ScheduleCopyPreviousRoster200JSONResponseBodyStatusSuccess ScheduleCopyPreviousRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCopyPreviousRoster200JSONResponseBodyStatus enum.
+func (e ScheduleCopyPreviousRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCopyPreviousRoster200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCorrectRosterEntry201JSONResponseBodyStatus.
+const (
+	ScheduleCorrectRosterEntry201JSONResponseBodyStatusSuccess ScheduleCorrectRosterEntry201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCorrectRosterEntry201JSONResponseBodyStatus enum.
+func (e ScheduleCorrectRosterEntry201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCorrectRosterEntry201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleSaveRosterEntries200JSONResponseBodyStatus.
+const (
+	ScheduleSaveRosterEntries200JSONResponseBodyStatusSuccess ScheduleSaveRosterEntries200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleSaveRosterEntries200JSONResponseBodyStatus enum.
+func (e ScheduleSaveRosterEntries200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleSaveRosterEntries200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleLockRoster200JSONResponseBodyStatus.
+const (
+	ScheduleLockRoster200JSONResponseBodyStatusSuccess ScheduleLockRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleLockRoster200JSONResponseBodyStatus enum.
+func (e ScheduleLockRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleLockRoster200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleReturnRoster200JSONResponseBodyStatus.
+const (
+	ScheduleReturnRoster200JSONResponseBodyStatusSuccess ScheduleReturnRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleReturnRoster200JSONResponseBodyStatus enum.
+func (e ScheduleReturnRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleReturnRoster200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleCreateRosterRevision201JSONResponseBodyStatus.
+const (
+	ScheduleCreateRosterRevision201JSONResponseBodyStatusSuccess ScheduleCreateRosterRevision201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleCreateRosterRevision201JSONResponseBodyStatus enum.
+func (e ScheduleCreateRosterRevision201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleCreateRosterRevision201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduleSubmitRoster200JSONResponseBodyStatus.
+const (
+	ScheduleSubmitRoster200JSONResponseBodyStatusSuccess ScheduleSubmitRoster200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the ScheduleSubmitRoster200JSONResponseBodyStatus enum.
+func (e ScheduleSubmitRoster200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case ScheduleSubmitRoster200JSONResponseBodyStatusSuccess:
 		return true
 	default:
 		return false
@@ -5130,6 +6084,246 @@ type RequestRolePermission struct {
 	Permissions []string `json:"permissions"`
 }
 
+// RequestScheduleAssignmentCancel defines model for RequestScheduleAssignmentCancel.
+type RequestScheduleAssignmentCancel struct {
+	Reason ScheduleReason `json:"reason"`
+}
+
+// RequestScheduleAssignmentCreate It assigns a pattern to one target for a period and closes the previous live row of the same target (BR3). `target_id` is null for the level COMPANY (the company of the pattern); otherwise it is the id of the location, division, position, employee type, or employee. `valid_from` has not begun (no backdate). Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+type RequestScheduleAssignmentCreate struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// PatternId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	PatternId   Guid                `json:"pattern_id"`
+	TargetId    *Guid               `json:"target_id"`
+	TargetLevel ScheduleTargetLevel `json:"target_level"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom  ScheduleDate  `json:"valid_from"`
+	ValidUntil *ScheduleDate `json:"valid_until"`
+}
+
+// RequestScheduleAssignmentEnd The first day that the assignment no longer applies. It has not begun.
+type RequestScheduleAssignmentEnd struct {
+	// ValidUntil A calendar date, `YYYY-MM-DD`.
+	ValidUntil ScheduleDate `json:"valid_until"`
+}
+
+// RequestScheduleBulkFill BR36, BR53. With `dry_run` it saves nothing and answers 200 with the counts and the version pairs. Otherwise it creates or fills one DRAFT roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`). There are two sources that exclude each other: the value source (`employee_ids`, `weekdays`, `value`) or the Siklus source (`cycle_id`, with an optional `scope_employee_ids` that limits the members). A request with both, or with neither, answers 422 `VALIDATION_ERROR`. A real request (not a dry run) needs `scope_versions`: one entry for every `(period_start, employee_id)` pair that the fill reads, changes, or removes (BR60). A missing pair answers 422 `VALIDATION_ERROR`. A stale pair answers 409 `STALE_SCOPE` and nothing is saved. A Siklus that is not active answers 422 `CYCLE_INACTIVE`.
+type RequestScheduleBulkFill struct {
+	// CycleId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CycleId     *Guid   `json:"cycle_id,omitempty"`
+	DryRun      bool    `json:"dry_run"`
+	EmployeeIds *[]Guid `json:"employee_ids,omitempty"`
+
+	// FromPeriodStart A calendar date, `YYYY-MM-DD`.
+	FromPeriodStart ScheduleDate `json:"from_period_start"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// LocationId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationId       Guid                          `json:"location_id"`
+	ScopeEmployeeIds *[]Guid                       `json:"scope_employee_ids,omitempty"`
+	ScopeVersions    *[]ScheduleScopePeriodVersion `json:"scope_versions,omitempty"`
+
+	// UntilDate A calendar date, `YYYY-MM-DD`.
+	UntilDate ScheduleDate `json:"until_date"`
+
+	// Value The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1.
+	Value    *ScheduleCellValue `json:"value,omitempty"`
+	Weekdays *[]int             `json:"weekdays,omitempty"`
+}
+
+// RequestScheduleCycleCreate A Siklus of `weeks` weeks for the members at one location (BR52). 409 `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR` (a day number above 7 times `weeks`, weeks above the Settings maximum, a member of another company, a cell of a non-member).
+type RequestScheduleCycleCreate struct {
+	// AnchorDate A calendar date, `YYYY-MM-DD`.
+	AnchorDate ScheduleDate        `json:"anchor_date"`
+	Cells      []ScheduleCycleCell `json:"cells"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// LocationId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationId Guid              `json:"location_id"`
+	Members    []Guid            `json:"members"`
+	Name       ScheduleCycleName `json:"name"`
+	Weeks      int               `json:"weeks"`
+}
+
+// RequestScheduleCycleReplace A full replace of the header, the members, and the cells (D12). The location never changes. 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`.
+type RequestScheduleCycleReplace struct {
+	// AnchorDate A calendar date, `YYYY-MM-DD`.
+	AnchorDate ScheduleDate        `json:"anchor_date"`
+	Cells      []ScheduleCycleCell `json:"cells"`
+	Members    []Guid              `json:"members"`
+	Name       ScheduleCycleName   `json:"name"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+	Weeks      int                `json:"weeks"`
+}
+
+// RequestScheduleCycleUpdate Activate or deactivate a Siklus (AC129). There is no delete route.
+type RequestScheduleCycleUpdate struct {
+	Active bool `json:"active"`
+}
+
+// RequestScheduleEntriesSave It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result. Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`. With `scope_employee_ids` (BR60) the save replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee (422 `VALIDATION_ERROR` otherwise), compares those versions instead of `row_version` (409 `STALE_SCOPE`), and answers 422 `OUT_OF_SCOPE` for an entry of another employee.
+type RequestScheduleEntriesSave struct {
+	Entries []ScheduleEntryInput `json:"entries"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion       ScheduleRowVersion              `json:"row_version"`
+	ScopeEmployeeIds *[]Guid                         `json:"scope_employee_ids,omitempty"`
+	ScopeVersions    *[]ScheduleScopeEmployeeVersion `json:"scope_versions,omitempty"`
+}
+
+// RequestSchedulePatternCreate It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven `days` for each week of the cycle (BR61; `cycle_weeks` 1 is seven rows); a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2). Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+type RequestSchedulePatternCreate struct {
+	// CompanyId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CompanyId Guid `json:"company_id"`
+
+	// CycleAnchor A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+	CycleAnchor *SchedulePatternCycleAnchor `json:"cycle_anchor"`
+
+	// CycleWeeks The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+	CycleWeeks *SchedulePatternCycleWeeks `json:"cycle_weeks,omitempty"`
+
+	// Days At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
+	Days *[]ScheduleDay `json:"days,omitempty"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey  Guid                  `json:"idempotency_key"`
+	Name            string                `json:"name"`
+	PatternType     SchedulePatternType   `json:"pattern_type"`
+	Shifts          *[]ScheduleShiftInput `json:"shifts,omitempty"`
+	SubstituteEnd   *ScheduleTime         `json:"substitute_end"`
+	SubstituteStart *ScheduleTime         `json:"substitute_start"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom ScheduleDate `json:"valid_from"`
+}
+
+// RequestSchedulePatternUpdate The name and the active flag. The type and the company never change (BR1).
+type RequestSchedulePatternUpdate struct {
+	Active *bool   `json:"active,omitempty"`
+	Name   *string `json:"name,omitempty"`
+}
+
+// RequestScheduleRosterCopyPrevious `source_period_start` selects the period to copy (BR56); the default is the previous period. With `scope_employee_ids` (BR60) the copy replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee, compares those versions instead of `row_version` (409 `STALE_SCOPE`), and copies nothing when one is stale.
+type RequestScheduleRosterCopyPrevious struct {
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion       ScheduleRowVersion              `json:"row_version"`
+	ScopeEmployeeIds *[]Guid                         `json:"scope_employee_ids,omitempty"`
+	ScopeVersions    *[]ScheduleScopeEmployeeVersion `json:"scope_versions,omitempty"`
+
+	// SourcePeriodStart A calendar date, `YYYY-MM-DD`.
+	SourcePeriodStart *ScheduleDate `json:"source_period_start,omitempty"`
+}
+
+// RequestScheduleRosterCorrection It corrects one entry of a date that has begun, at most N days back (Settings), with a reason (BR18). The new revision is LOCKED at once. Errors: 409 `REVISION_OPEN`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`.
+type RequestScheduleRosterCorrection struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid           `json:"idempotency_key"`
+	Reason         ScheduleReason `json:"reason"`
+
+	// Value The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1.
+	Value ScheduleCellValue `json:"value"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate ScheduleDate `json:"work_date"`
+}
+
+// RequestScheduleRosterCreate Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11), or of `source_period_start` when it is set (BR56). The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists).
+type RequestScheduleRosterCreate struct {
+	CopyPrevious *bool `json:"copy_previous,omitempty"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// LocationId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationId Guid `json:"location_id"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart ScheduleDate `json:"period_start"`
+
+	// SourcePeriodStart A calendar date, `YYYY-MM-DD`.
+	SourcePeriodStart *ScheduleDate `json:"source_period_start,omitempty"`
+}
+
+// RequestScheduleRosterReturn defines model for RequestScheduleRosterReturn.
+type RequestScheduleRosterReturn struct {
+	Reason ScheduleReason `json:"reason"`
+}
+
+// RequestScheduleRosterRevision It copies the current LOCKED revision into a DRAFT revision (BR16). 409 `INVALID_STATE` without a current LOCKED revision, 409 `REVISION_OPEN` with an open one.
+type RequestScheduleRosterRevision struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+}
+
+// RequestScheduleRosterSubmit A reason for each fired WARN rule (BR15). 422 `BLOCK_FINDINGS` or `WARN_REASON_REQUIRED` refuses.
+type RequestScheduleRosterSubmit struct {
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion  ScheduleRowVersion   `json:"row_version"`
+	WarnReasons []ScheduleWarnReason `json:"warn_reasons"`
+}
+
+// RequestScheduleVersionCancel defines model for RequestScheduleVersionCancel.
+type RequestScheduleVersionCancel struct {
+	Reason ScheduleReason `json:"reason"`
+}
+
+// RequestScheduleVersionCreate It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of every active location of the company and after the start of the previous live version.
+type RequestScheduleVersionCreate struct {
+	// CycleAnchor A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+	CycleAnchor *SchedulePatternCycleAnchor `json:"cycle_anchor"`
+
+	// CycleWeeks The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+	CycleWeeks *SchedulePatternCycleWeeks `json:"cycle_weeks,omitempty"`
+
+	// Days At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
+	Days *[]ScheduleDay `json:"days,omitempty"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey  Guid                  `json:"idempotency_key"`
+	Shifts          *[]ScheduleShiftInput `json:"shifts,omitempty"`
+	SubstituteEnd   *ScheduleTime         `json:"substitute_end"`
+	SubstituteStart *ScheduleTime         `json:"substitute_start"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom ScheduleDate `json:"valid_from"`
+}
+
+// RequestScheduleVersionUpdate A full replace of an unbegun version (BR2, AC74). `row_version` guards it (D12), so it has no idempotency key. The end of the previous live version moves with `valid_from`.
+type RequestScheduleVersionUpdate struct {
+	// CycleAnchor A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+	CycleAnchor *SchedulePatternCycleAnchor `json:"cycle_anchor"`
+
+	// CycleWeeks The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+	CycleWeeks *SchedulePatternCycleWeeks `json:"cycle_weeks,omitempty"`
+
+	// Days At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
+	Days *[]ScheduleDay `json:"days,omitempty"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion      ScheduleRowVersion    `json:"row_version"`
+	Shifts          *[]ScheduleShiftInput `json:"shifts,omitempty"`
+	SubstituteEnd   *ScheduleTime         `json:"substitute_end"`
+	SubstituteStart *ScheduleTime         `json:"substitute_start"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom ScheduleDate `json:"valid_from"`
+}
+
 // RequestSettingsChangeApprove defines model for RequestSettingsChangeApprove.
 type RequestSettingsChangeApprove struct {
 	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
@@ -5659,6 +6853,9 @@ type ResponseAuthMe struct {
 		CreatedAt string     `json:"created_at"`
 		Division  *MasterRef `json:"division,omitempty"`
 		Email     string     `json:"email"`
+
+		// EmployeeId The employee that owns the account, or null when none does. Additive and optional (schedule BR26): the web guard picks the landing shell by it. It is not a permission.
+		EmployeeId *Guid `json:"employee_id"`
 
 		// Features Feature flags by name. HRIS has no flag yet; the API omits the field.
 		Features *map[string]bool `json:"features,omitempty"`
@@ -6208,6 +7405,26 @@ type ResponseMeProfile struct {
 	} `json:"profile"`
 }
 
+// ResponseMeSchedule The own planned work for 14 days from `from` (BR22). An account without an employee gets an empty `days` list and 200.
+type ResponseMeSchedule struct {
+	Days []ResponseMeScheduleDay `json:"days"`
+
+	// From A calendar date, `YYYY-MM-DD`.
+	From ScheduleDate `json:"from"`
+}
+
+// ResponseMeScheduleDay `planned` is the first occurrence of the day. `occurrences` lists every occurrence in time order, one for each period of the date (BR62); it holds one item for a day without split shifts.
+type ResponseMeScheduleDay struct {
+	CalendarDays []ScheduleCalendarDay  `json:"calendar_days"`
+	Occurrences  *[]SchedulePlannedWork `json:"occurrences,omitempty"`
+
+	// Planned The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`.
+	Planned SchedulePlannedWork `json:"planned"`
+
+	// RosterStatus The state of the roster that gave the entry of the day, or null when the pattern answered.
+	RosterStatus *ScheduleRosterStatus `json:"roster_status"`
+}
+
 // ResponseNotification defines model for ResponseNotification.
 type ResponseNotification struct {
 	CreatedAt jsontime.Time `json:"created_at"`
@@ -6560,6 +7777,348 @@ type ResponseRoleOption struct {
 	IsSystem bool   `json:"is_system"`
 	Name     string `json:"name"`
 	Slug     string `json:"slug"`
+}
+
+// ResponseScheduleAssignment defines model for ResponseScheduleAssignment.
+type ResponseScheduleAssignment struct {
+	CancelReason *string          `json:"cancel_reason"`
+	CancelledAt  *jsontime.Time   `json:"cancelled_at"`
+	Company      ScheduleNamedRef `json:"company"`
+	CreatedAt    jsontime.Time    `json:"created_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id      Guid `json:"id"`
+	Pattern struct {
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id          Guid                `json:"id"`
+		Name        string              `json:"name"`
+		PatternType SchedulePatternType `json:"pattern_type"`
+	} `json:"pattern"`
+
+	// Status The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED. The server computes it; it is not stored.
+	Status      ScheduleValidityStatus `json:"status"`
+	Target      ScheduleNamedRef       `json:"target"`
+	TargetLevel ScheduleTargetLevel    `json:"target_level"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom  ScheduleDate  `json:"valid_from"`
+	ValidUntil *ScheduleDate `json:"valid_until"`
+}
+
+// ResponseScheduleAssignmentList defines model for ResponseScheduleAssignmentList.
+type ResponseScheduleAssignmentList struct {
+	Items []ResponseScheduleAssignment `json:"items"`
+	Page  int                          `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseScheduleBoard The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50).
+type ResponseScheduleBoard struct {
+	CalendarDays     []ScheduleCalendarDay `json:"calendar_days"`
+	Company          ScheduleNamedRef      `json:"company"`
+	CorrectionReason *string               `json:"correction_reason"`
+
+	// EmployeeVersions The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy.
+	EmployeeVersions ScheduleEmployeeVersions `json:"employee_versions"`
+	Employees        []ScheduleBoardEmployee  `json:"employees"`
+	Entries          []ScheduleEntry          `json:"entries"`
+	Findings         []ScheduleFinding        `json:"findings"`
+	Id               *Guid                    `json:"id"`
+	IsCurrent        *bool                    `json:"is_current,omitempty"`
+	Location         ScheduleLocationRef      `json:"location"`
+	PatternVersionId *Guid                    `json:"pattern_version_id"`
+
+	// PeriodEnd A calendar date, `YYYY-MM-DD`.
+	PeriodEnd ScheduleDate `json:"period_end"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart   ScheduleDate           `json:"period_start"`
+	ReturnReason  *string                `json:"return_reason"`
+	RevisionKind  *ScheduleRevisionKind  `json:"revision_kind"`
+	RevisionNo    *int                   `json:"revision_no"`
+	Revisions     []ScheduleRevisionItem `json:"revisions"`
+	RowVersion    *ScheduleRowVersion    `json:"row_version"`
+	Shifts        []ScheduleShift        `json:"shifts"`
+	Status        *ScheduleRosterStatus  `json:"status"`
+	UpdatedAt     *jsontime.Time         `json:"updated_at"`
+	UpdatedByName *string                `json:"updated_by_name"`
+	WarnReasons   []ScheduleWarnReason   `json:"warn_reasons"`
+	WfaAreas      []ScheduleNamedRef     `json:"wfa_areas"`
+}
+
+// ResponseScheduleBulkFill defines model for ResponseScheduleBulkFill.
+type ResponseScheduleBulkFill struct {
+	CellsToChange int  `json:"cells_to_change"`
+	DryRun        bool `json:"dry_run"`
+
+	// RosterIds The rosters created or filled. Empty for a dry run.
+	RosterIds       []Guid `json:"roster_ids"`
+	RostersToCreate int    `json:"rosters_to_create"`
+
+	// ScopeVersions Only for a dry run (BR60): the version of every `(period_start, employee_id)` pair that the fill reads, changes, or removes. The real request sends them back.
+	ScopeVersions     *[]ScheduleScopePeriodVersion `json:"scope_versions,omitempty"`
+	SkippedAttendance int                           `json:"skipped_attendance"`
+
+	// SkippedCells The cells that the fill did not write, each with its reason (BR53, BR36).
+	SkippedCells        *[]ScheduleBulkSkippedCell `json:"skipped_cells,omitempty"`
+	SkippedMissingShift int                        `json:"skipped_missing_shift"`
+	SkippedPeriods      []ScheduleSkippedPeriod    `json:"skipped_periods"`
+}
+
+// ResponseScheduleCycle defines model for ResponseScheduleCycle.
+type ResponseScheduleCycle struct {
+	Active bool `json:"active"`
+
+	// AnchorDate A calendar date, `YYYY-MM-DD`.
+	AnchorDate ScheduleDate                `json:"anchor_date"`
+	Cells      []ResponseScheduleCycleCell `json:"cells"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id       Guid                  `json:"id"`
+	Location ScheduleLocationRef   `json:"location"`
+	Members  []ScheduleEmployeeRef `json:"members"`
+	Name     string                `json:"name"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+	UpdatedAt  jsontime.Time      `json:"updated_at"`
+	Weeks      int                `json:"weeks"`
+}
+
+// ResponseScheduleCycleCell defines model for ResponseScheduleCycleCell.
+type ResponseScheduleCycleCell struct {
+	DayNo int `json:"day_no"`
+
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+	IsDayOff   bool `json:"is_day_off"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo    *SchedulePeriodNo `json:"period_no,omitempty"`
+	ShiftCode   *string           `json:"shift_code"`
+	WfaAreaId   *Guid             `json:"wfa_area_id"`
+	WfaAreaName *string           `json:"wfa_area_name"`
+	WorkMode    *ScheduleWorkMode `json:"work_mode"`
+}
+
+// ResponseScheduleCycleList defines model for ResponseScheduleCycleList.
+type ResponseScheduleCycleList struct {
+	Items []ResponseScheduleCycleListItem `json:"items"`
+	Page  int                             `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseScheduleCycleListItem defines model for ResponseScheduleCycleListItem.
+type ResponseScheduleCycleListItem struct {
+	Active bool `json:"active"`
+
+	// AnchorDate A calendar date, `YYYY-MM-DD`.
+	AnchorDate ScheduleDate `json:"anchor_date"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                `json:"id"`
+	Location    ScheduleLocationRef `json:"location"`
+	MemberCount int                 `json:"member_count"`
+	Name        string              `json:"name"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+	Weeks      int                `json:"weeks"`
+}
+
+// ResponseScheduleEmployeeCandidateList defines model for ResponseScheduleEmployeeCandidateList.
+type ResponseScheduleEmployeeCandidateList struct {
+	Items []ScheduleEmployeeRef `json:"items"`
+	Page  int                   `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseScheduleEmployeeLookupItem defines model for ResponseScheduleEmployeeLookupItem.
+type ResponseScheduleEmployeeLookupItem struct {
+	// CompanyId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CompanyId      Guid   `json:"company_id"`
+	EmployeeNumber string `json:"employee_number"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// ResponseScheduleEmployeeLookupList defines model for ResponseScheduleEmployeeLookupList.
+type ResponseScheduleEmployeeLookupList struct {
+	Items []ResponseScheduleEmployeeLookupItem `json:"items"`
+	Page  int                                  `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseScheduleEntriesSaved The stored result of a save, replayed for a retry (BR32).
+type ResponseScheduleEntriesSaved struct {
+	Findings []ScheduleFinding `json:"findings"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+}
+
+// ResponseSchedulePattern defines model for ResponseSchedulePattern.
+type ResponseSchedulePattern struct {
+	Active    bool             `json:"active"`
+	Company   ScheduleNamedRef `json:"company"`
+	CreatedAt jsontime.Time    `json:"created_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                `json:"id"`
+	Name        string              `json:"name"`
+	PatternType SchedulePatternType `json:"pattern_type"`
+	UpdatedAt   jsontime.Time       `json:"updated_at"`
+
+	// Versions Every version, newest first, with its days or shifts.
+	Versions []ScheduleVersion `json:"versions"`
+}
+
+// ResponseSchedulePatternDefaults The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key.
+type ResponseSchedulePatternDefaults struct {
+	DefaultBreakMinutes ScheduleBreakMinutes `json:"default_break_minutes"`
+	DefaultBreakPaid    bool                 `json:"default_break_paid"`
+}
+
+// ResponseSchedulePatternList defines model for ResponseSchedulePatternList.
+type ResponseSchedulePatternList struct {
+	Items []ResponseSchedulePatternListItem `json:"items"`
+	Page  int                               `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSchedulePatternListItem defines model for ResponseSchedulePatternListItem.
+type ResponseSchedulePatternListItem struct {
+	Active              bool             `json:"active"`
+	Company             ScheduleNamedRef `json:"company"`
+	CreatedAt           jsontime.Time    `json:"created_at"`
+	CurrentVersionStart *ScheduleDate    `json:"current_version_start"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                `json:"id"`
+	Name        string              `json:"name"`
+	PatternType SchedulePatternType `json:"pattern_type"`
+}
+
+// ResponseScheduleRoster defines model for ResponseScheduleRoster.
+type ResponseScheduleRoster struct {
+	CalendarDays     []ScheduleCalendarDay `json:"calendar_days"`
+	Company          ScheduleNamedRef      `json:"company"`
+	CorrectionReason *string               `json:"correction_reason"`
+
+	// EmployeeVersions The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy.
+	EmployeeVersions *ScheduleEmployeeVersions `json:"employee_versions,omitempty"`
+
+	// Employees The employees of the board (placement at the location in the period, plus the added ones).
+	Employees []ScheduleBoardEmployee `json:"employees"`
+	Entries   []ScheduleEntry         `json:"entries"`
+	Findings  []ScheduleFinding       `json:"findings"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id        Guid                `json:"id"`
+	IsCurrent bool                `json:"is_current"`
+	Location  ScheduleLocationRef `json:"location"`
+
+	// PatternVersionId Null when the location has no SHIFT assignment, so the roster has no shift list (BR50).
+	PatternVersionId *Guid `json:"pattern_version_id"`
+
+	// PeriodEnd A calendar date, `YYYY-MM-DD`.
+	PeriodEnd ScheduleDate `json:"period_end"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart  ScheduleDate         `json:"period_start"`
+	ReturnReason *string              `json:"return_reason"`
+	RevisionKind ScheduleRevisionKind `json:"revision_kind"`
+	RevisionNo   int                  `json:"revision_no"`
+
+	// Revisions Every revision of the chain, newest first.
+	Revisions []ScheduleRevisionItem `json:"revisions"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+
+	// Shifts The shift list of the SHIFT version of the roster. Empty when `pattern_version_id` is null.
+	Shifts []ScheduleShift `json:"shifts"`
+
+	// Skipped Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read.
+	Skipped       *[]ScheduleSkippedEntry `json:"skipped,omitempty"`
+	Status        ScheduleRosterStatus    `json:"status"`
+	UpdatedAt     jsontime.Time           `json:"updated_at"`
+	UpdatedByName *string                 `json:"updated_by_name"`
+	WarnReasons   []ScheduleWarnReason    `json:"warn_reasons"`
+
+	// WfaAreas The active Area WFA items for the paint (BR49).
+	WfaAreas *[]ScheduleNamedRef `json:"wfa_areas,omitempty"`
+}
+
+// ResponseScheduleRosterList defines model for ResponseScheduleRosterList.
+type ResponseScheduleRosterList struct {
+	Items []ResponseScheduleRosterListItem `json:"items"`
+	Page  int                              `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseScheduleRosterListItem defines model for ResponseScheduleRosterListItem.
+type ResponseScheduleRosterListItem struct {
+	EmployeeCount int `json:"employee_count"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id        Guid                `json:"id"`
+	IsCurrent bool                `json:"is_current"`
+	Location  ScheduleLocationRef `json:"location"`
+
+	// PeriodEnd A calendar date, `YYYY-MM-DD`.
+	PeriodEnd ScheduleDate `json:"period_end"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart  ScheduleDate         `json:"period_start"`
+	RevisionKind ScheduleRevisionKind `json:"revision_kind"`
+	RevisionNo   int                  `json:"revision_no"`
+	Status       ScheduleRosterStatus `json:"status"`
+}
+
+// ResponseScheduleRosterState The roster after a state transition, a revision, or a correction.
+type ResponseScheduleRosterState struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id         Guid `json:"id"`
+	IsCurrent  bool `json:"is_current"`
+	RevisionNo int  `json:"revision_no"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion   `json:"row_version"`
+	Status     ScheduleRosterStatus `json:"status"`
+}
+
+// ResponseScheduleStartDate The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2), or null when no company applies. It also holds the own primary placement location of the actor (BR55), null for an account with no employee or no primary placement.
+type ResponseScheduleStartDate struct {
+	EarliestValidFrom *ScheduleDate `json:"earliest_valid_from"`
+	OwnLocationId     *Guid         `json:"own_location_id"`
+	OwnLocationName   *string       `json:"own_location_name"`
 }
 
 // ResponseSettingsChange defines model for ResponseSettingsChange.
@@ -7198,6 +8757,435 @@ type ResponseUserListItem struct {
 	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
+// ScheduleArrangementRule The rule that the Mode Kerja of an employee maps to through Settings (BR48). Null on the wire means no mapping.
+type ScheduleArrangementRule string
+
+// ScheduleBoardEmployee An employee of the board with the data that the filter and the paint need: the Divisi (BR60), the pattern type resolved on the first day of the period (A-U11; null when no pattern applies), and the arrangement rule of the Mode Kerja (BR48; null when no mapping applies).
+type ScheduleBoardEmployee struct {
+	ArrangementRule *ScheduleArrangementRule `json:"arrangement_rule"`
+	Division        *ScheduleNamedRef        `json:"division"`
+	EmployeeNumber  string                   `json:"employee_number"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                 `json:"id"`
+	Name        string               `json:"name"`
+	PatternType *SchedulePatternType `json:"pattern_type"`
+}
+
+// ScheduleBreakMinutes defines model for ScheduleBreakMinutes.
+type ScheduleBreakMinutes = int
+
+// ScheduleBulkSkipReason Why a cell of a bulk fill was not written (api.md). CALENDAR_OFF is a calendar OFF date (UX2-Q1). NOT_ON_BOARD and NOT_ACTIVE name an employee of the Siklus that is not on the board or not active. PERIOD_NOT_DRAFT is a period whose chain is not a DRAFT.
+type ScheduleBulkSkipReason string
+
+// ScheduleBulkSkippedCell defines model for ScheduleBulkSkippedCell.
+type ScheduleBulkSkippedCell struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart ScheduleDate `json:"period_start"`
+
+	// Reason Why a cell of a bulk fill was not written (api.md). CALENDAR_OFF is a calendar OFF date (UX2-Q1). NOT_ON_BOARD and NOT_ACTIVE name an employee of the Siklus that is not on the board or not active. PERIOD_NOT_DRAFT is a period whose chain is not a DRAFT.
+	Reason   ScheduleBulkSkipReason `json:"reason"`
+	WorkDate *ScheduleDate          `json:"work_date"`
+}
+
+// ScheduleCalendarDay A calendar day entry of the date for the location (BR8, BR22). The calendar module is not on this base: the default reader answers none until `calendar` registers.
+type ScheduleCalendarDay struct {
+	// CalendarEntryId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CalendarEntryId Guid                   `json:"calendar_entry_id"`
+	DayTypeName     string                 `json:"day_type_name"`
+	Effect          ScheduleCalendarEffect `json:"effect"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate  ScheduleDate  `json:"work_date"`
+	WorkFrom  *ScheduleTime `json:"work_from"`
+	WorkUntil *ScheduleTime `json:"work_until"`
+}
+
+// ScheduleCalendarEffect defines model for ScheduleCalendarEffect.
+type ScheduleCalendarEffect string
+
+// ScheduleCellKind The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37). WORK_MODE is a Tempat Kerja (BR46).
+type ScheduleCellKind string
+
+// ScheduleCellValue The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1.
+type ScheduleCellValue struct {
+	// Kind The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37). WORK_MODE is a Tempat Kerja (BR46).
+	Kind ScheduleCellKind `json:"kind"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo  *SchedulePeriodNo `json:"period_no,omitempty"`
+	ShiftCode *string           `json:"shift_code"`
+	WfaAreaId *Guid             `json:"wfa_area_id"`
+	WorkMode  *ScheduleWorkMode `json:"work_mode"`
+}
+
+// ScheduleCycleCell One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". A day number holds up to 3 cells, one for each period (`period_no`, BR62; a day off is one cell). Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions.
+type ScheduleCycleCell struct {
+	DayNo int `json:"day_no"`
+
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+	IsDayOff   bool `json:"is_day_off"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo  *SchedulePeriodNo `json:"period_no,omitempty"`
+	ShiftCode *string           `json:"shift_code"`
+	WfaAreaId *Guid             `json:"wfa_area_id"`
+	WorkMode  *ScheduleWorkMode `json:"work_mode"`
+}
+
+// ScheduleCycleName defines model for ScheduleCycleName.
+type ScheduleCycleName = string
+
+// ScheduleDate A calendar date, `YYYY-MM-DD`.
+type ScheduleDate = openapi_types.Date
+
+// ScheduleDay One weekday row of a FIXED or FLEXIBLE version (BR1). Weekday 1 is Monday and 7 is Sunday. A day off holds no time and no break. A FIXED working day holds `start_time` and `end_time`. A FLEXIBLE working day holds the start range (`earliest_start`, `latest_start`), the core hours, and `min_work_minutes`.
+type ScheduleDay struct {
+	BreakMinutes   int           `json:"break_minutes"`
+	BreakPaid      bool          `json:"break_paid"`
+	CoreEnd        *ScheduleTime `json:"core_end"`
+	CoreStart      *ScheduleTime `json:"core_start"`
+	EarliestStart  *ScheduleTime `json:"earliest_start"`
+	EndTime        *ScheduleTime `json:"end_time"`
+	IsDayOff       bool          `json:"is_day_off"`
+	LatestStart    *ScheduleTime `json:"latest_start"`
+	MinWorkMinutes *int          `json:"min_work_minutes"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo  *SchedulePeriodNo `json:"period_no,omitempty"`
+	StartTime *ScheduleTime     `json:"start_time"`
+
+	// WeekNo The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks` of the version (422 `VALIDATION_ERROR`).
+	WeekNo  *int `json:"week_no,omitempty"`
+	Weekday int  `json:"weekday"`
+}
+
+// ScheduleEmployeeRef defines model for ScheduleEmployeeRef.
+type ScheduleEmployeeRef struct {
+	EmployeeNumber string `json:"employee_number"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// ScheduleEmployeeVersions The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy.
+type ScheduleEmployeeVersions map[string]ScheduleScopeVersion
+
+// ScheduleEntry `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49). `period_no` is the period of the date (BR62; absent means 1); a date with split shifts has one entry for each period.
+type ScheduleEntry struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+	IsDayOff   bool `json:"is_day_off"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo    *SchedulePeriodNo `json:"period_no,omitempty"`
+	ShiftCode   *string           `json:"shift_code"`
+	ShiftId     *Guid             `json:"shift_id"`
+	WfaAreaId   *Guid             `json:"wfa_area_id"`
+	WfaAreaName *string           `json:"wfa_area_name"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate ScheduleDate      `json:"work_date"`
+	WorkMode *ScheduleWorkMode `json:"work_mode"`
+}
+
+// ScheduleEntryInput One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). Split shifts (BR62): a date may hold up to 3 entries of one employee, one for each period (`period_no`, absent means 1), numbered in time order with no overlap (422 `PERIOD_OVERLAP`). A day off is one entry with period 1 and no other entry on that date.
+type ScheduleEntryInput struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// PeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	PeriodNo  *SchedulePeriodNo `json:"period_no,omitempty"`
+	ShiftCode *string           `json:"shift_code"`
+	WfaAreaId *Guid             `json:"wfa_area_id"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate ScheduleDate      `json:"work_date"`
+	WorkMode *ScheduleWorkMode `json:"work_mode"`
+}
+
+// ScheduleFinding A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then `week_start` is the first day of the counted week.
+type ScheduleFinding struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid   `json:"employee_id"`
+	Message    string `json:"message"`
+
+	// RuleCode The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+	RuleCode  ScheduleRuleCode `json:"rule_code"`
+	Severity  ScheduleSeverity `json:"severity"`
+	WeekStart *ScheduleDate    `json:"week_start"`
+	WorkDate  *ScheduleDate    `json:"work_date"`
+}
+
+// ScheduleLocationRef defines model for ScheduleLocationRef.
+type ScheduleLocationRef struct {
+	Code string `json:"code"`
+
+	// CompanyId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CompanyId Guid `json:"company_id"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+
+	// TimeZone IANA zone of the location (`locations.time_zone`).
+	TimeZone string `json:"time_zone"`
+}
+
+// ScheduleNamedRef defines model for ScheduleNamedRef.
+type ScheduleNamedRef struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// SchedulePatternCycleAnchor A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+type SchedulePatternCycleAnchor = ScheduleDate
+
+// SchedulePatternCycleWeeks The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+type SchedulePatternCycleWeeks = int
+
+// SchedulePatternType defines model for SchedulePatternType.
+type SchedulePatternType string
+
+// SchedulePeriodNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+type SchedulePeriodNo = int
+
+// SchedulePlanReason The reason of NO_SCHEDULE_MATCH (BR6) or, for HALF_DAY_NO_OVERLAP, of DAY_OFF (BR10, AC15).
+type SchedulePlanReason string
+
+// SchedulePlanStatus defines model for SchedulePlanStatus.
+type SchedulePlanStatus string
+
+// SchedulePlannedWork The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`.
+type SchedulePlannedWork struct {
+	// ArrangementItemId The Mode Kerja item that gave the work place when `work_mode_source` is ARRANGEMENT.
+	ArrangementItemId *Guid  `json:"arrangement_item_id"`
+	AssignmentId      *Guid  `json:"assignment_id"`
+	BreakMinutes      *int   `json:"break_minutes"`
+	BreakPaid         *bool  `json:"break_paid"`
+	CalendarEntryIds  []Guid `json:"calendar_entry_ids"`
+
+	// CycleWeek The week of the pattern cycle that gave the hours (BR61). Null when no pattern day answered.
+	CycleWeek   *int           `json:"cycle_week"`
+	EndsAt      *jsontime.Time `json:"ends_at"`
+	HolidayWork bool           `json:"holiday_work"`
+	LocalEnd    *ScheduleTime  `json:"local_end"`
+	LocalStart  *ScheduleTime  `json:"local_start"`
+
+	// OccurrenceNo The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+	OccurrenceNo *SchedulePeriodNo `json:"occurrence_no,omitempty"`
+
+	// PatternType The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance).
+	PatternType      *SchedulePatternType `json:"pattern_type"`
+	PatternVersionId *Guid                `json:"pattern_version_id"`
+	PlannedMinutes   *int                 `json:"planned_minutes"`
+	Reason           *SchedulePlanReason  `json:"reason"`
+
+	// RequiredMinutes FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise.
+	RequiredMinutes    *int   `json:"required_minutes"`
+	RevisionNo         *int   `json:"revision_no"`
+	RosterEntryId      *Guid  `json:"roster_entry_id"`
+	RosterId           *Guid  `json:"roster_id"`
+	SettingsVersionIds []Guid `json:"settings_version_ids"`
+
+	// StartWindowEarliest FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered.
+	StartWindowEarliest *ScheduleTime `json:"start_window_earliest"`
+
+	// StartWindowLatest FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise.
+	StartWindowLatest *ScheduleTime      `json:"start_window_latest"`
+	StartsAt          *jsontime.Time     `json:"starts_at"`
+	Status            SchedulePlanStatus `json:"status"`
+	TimeZone          *string            `json:"time_zone"`
+
+	// WfaArea The Area WFA of the entry, with its name (BR49). Null when none.
+	WfaArea *ScheduleNamedRef `json:"wfa_area"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate ScheduleDate `json:"work_date"`
+
+	// WorkMode The planned work place (BR46, BR47). Null when none is planned.
+	WorkMode *ScheduleWorkMode `json:"work_mode"`
+
+	// WorkModeSource Where the planned work place came from (BR47): the roster entry, the work arrangement of the employee (Mode Kerja), or nothing.
+	WorkModeSource *ScheduleWorkModeSource `json:"work_mode_source,omitempty"`
+}
+
+// ScheduleReason defines model for ScheduleReason.
+type ScheduleReason = string
+
+// ScheduleRevisionItem defines model for ScheduleRevisionItem.
+type ScheduleRevisionItem struct {
+	CorrectionReason *string `json:"correction_reason"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id           Guid                 `json:"id"`
+	IsCurrent    bool                 `json:"is_current"`
+	LockedAt     *jsontime.Time       `json:"locked_at"`
+	LockedByName *string              `json:"locked_by_name"`
+	RevisionKind ScheduleRevisionKind `json:"revision_kind"`
+	RevisionNo   int                  `json:"revision_no"`
+	Status       ScheduleRosterStatus `json:"status"`
+}
+
+// ScheduleRevisionKind defines model for ScheduleRevisionKind.
+type ScheduleRevisionKind string
+
+// ScheduleRosterStatus defines model for ScheduleRosterStatus.
+type ScheduleRosterStatus string
+
+// ScheduleRowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+type ScheduleRowVersion = int
+
+// ScheduleRuleCode The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+type ScheduleRuleCode string
+
+// ScheduleScopeEmployeeVersion The base version of one scoped employee in the target roster (BR60).
+type ScheduleScopeEmployeeVersion struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// Version The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string.
+	Version ScheduleScopeVersion `json:"version"`
+}
+
+// ScheduleScopePeriodVersion The version of one `(period, employee)` pair that a bulk fill reads, changes, or removes (BR60). A period with no roster, or an employee with no entry, has the hash of the empty string.
+type ScheduleScopePeriodVersion struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart ScheduleDate `json:"period_start"`
+
+	// Version The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string.
+	Version ScheduleScopeVersion `json:"version"`
+}
+
+// ScheduleScopeVersion The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string.
+type ScheduleScopeVersion = string
+
+// ScheduleSeverity defines model for ScheduleSeverity.
+type ScheduleSeverity string
+
+// ScheduleShift A stored shift: every field of `ScheduleShiftInput` plus `id` and `used`. It is a flat object, not an `allOf` of the input, because the input has `additionalProperties: false` and the response validator would then reject `id` and `used`.
+type ScheduleShift struct {
+	BreakMinutes int    `json:"break_minutes"`
+	BreakPaid    bool   `json:"break_paid"`
+	Code         string `json:"code"`
+
+	// EndTime A local time, `HH:MM` (24 hours), with no zone.
+	EndTime     ScheduleTime `json:"end_time"`
+	EndsNextDay bool         `json:"ends_next_day"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+
+	// StartTime A local time, `HH:MM` (24 hours), with no zone.
+	StartTime ScheduleTime `json:"start_time"`
+
+	// Used True when the version has begun or an entry in any roster state refers to the shift (BR38).
+	Used bool `json:"used"`
+}
+
+// ScheduleShiftInput One shift of a SHIFT version (BR1). The code is unique in the version. A version edit matches a stored shift by its code; a used shift never changes (BR38, 422 `SHIFT_IN_USE`). A shift that ends on the next day sets `ends_next_day` and ends before it starts.
+type ScheduleShiftInput struct {
+	BreakMinutes int    `json:"break_minutes"`
+	BreakPaid    bool   `json:"break_paid"`
+	Code         string `json:"code"`
+
+	// EndTime A local time, `HH:MM` (24 hours), with no zone.
+	EndTime     ScheduleTime `json:"end_time"`
+	EndsNextDay bool         `json:"ends_next_day"`
+	Name        string       `json:"name"`
+
+	// StartTime A local time, `HH:MM` (24 hours), with no zone.
+	StartTime ScheduleTime `json:"start_time"`
+}
+
+// ScheduleSkipReason Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+type ScheduleSkipReason string
+
+// ScheduleSkippedEntry defines model for ScheduleSkippedEntry.
+type ScheduleSkippedEntry struct {
+	// EmployeeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EmployeeId Guid `json:"employee_id"`
+
+	// Reason Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+	Reason ScheduleSkipReason `json:"reason"`
+
+	// WorkDate A calendar date, `YYYY-MM-DD`.
+	WorkDate ScheduleDate `json:"work_date"`
+}
+
+// ScheduleSkippedPeriod defines model for ScheduleSkippedPeriod.
+type ScheduleSkippedPeriod struct {
+	// OpenRevision True when the chain holds an open revision.
+	OpenRevision *bool `json:"open_revision,omitempty"`
+
+	// PeriodStart A calendar date, `YYYY-MM-DD`.
+	PeriodStart ScheduleDate          `json:"period_start"`
+	Status      *ScheduleRosterStatus `json:"status"`
+}
+
+// ScheduleTargetLevel defines model for ScheduleTargetLevel.
+type ScheduleTargetLevel string
+
+// ScheduleTime A local time, `HH:MM` (24 hours), with no zone.
+type ScheduleTime = string
+
+// ScheduleValidityStatus The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED. The server computes it; it is not stored.
+type ScheduleValidityStatus string
+
+// ScheduleVersion defines model for ScheduleVersion.
+type ScheduleVersion struct {
+	CancelReason *string        `json:"cancel_reason"`
+	CancelledAt  *jsontime.Time `json:"cancelled_at"`
+
+	// CycleAnchor A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+	CycleAnchor *SchedulePatternCycleAnchor `json:"cycle_anchor"`
+
+	// CycleWeeks The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+	CycleWeeks *SchedulePatternCycleWeeks `json:"cycle_weeks,omitempty"`
+	Days       []ScheduleDay              `json:"days"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// RowVersion The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+	RowVersion ScheduleRowVersion `json:"row_version"`
+	Shifts     []ScheduleShift    `json:"shifts"`
+
+	// Status The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED. The server computes it; it is not stored.
+	Status          ScheduleValidityStatus `json:"status"`
+	SubstituteEnd   *ScheduleTime          `json:"substitute_end"`
+	SubstituteStart *ScheduleTime          `json:"substitute_start"`
+
+	// ValidFrom A calendar date, `YYYY-MM-DD`.
+	ValidFrom  ScheduleDate  `json:"valid_from"`
+	ValidUntil *ScheduleDate `json:"valid_until"`
+	VersionNo  int           `json:"version_no"`
+}
+
+// ScheduleWarnReason defines model for ScheduleWarnReason.
+type ScheduleWarnReason struct {
+	Reason ScheduleReason `json:"reason"`
+
+	// RuleCode The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+	RuleCode ScheduleRuleCode `json:"rule_code"`
+}
+
+// ScheduleWorkMode The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
+type ScheduleWorkMode string
+
+// ScheduleWorkModeSource Where the planned work place came from (BR47): the roster entry, the work arrangement of the employee (Mode Kerja), or nothing.
+type ScheduleWorkModeSource string
+
 // SettingsActorRef defines model for SettingsActorRef.
 type SettingsActorRef struct {
 	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
@@ -7771,6 +9759,14 @@ type MeDeletePushSubscription200JSONResponseBodyStatus string
 // MeGetPushSubscription200JSONResponseBodyStatus defines model for MeGetPushSubscription200JSONResponseBody.Status.
 type MeGetPushSubscription200JSONResponseBodyStatus string
 
+// MeGetScheduleParams defines parameters for MeGetSchedule.
+type MeGetScheduleParams struct {
+	From *ScheduleDate `form:"from,omitempty" json:"from,omitempty"`
+}
+
+// MeGetSchedule200JSONResponseBodyStatus defines model for MeGetSchedule200JSONResponseBody.Status.
+type MeGetSchedule200JSONResponseBodyStatus string
+
 // MeDeleteSignature200JSONResponseBodyStatus defines model for MeDeleteSignature200JSONResponseBody.Status.
 type MeDeleteSignature200JSONResponseBodyStatus string
 
@@ -7986,6 +9982,186 @@ type RbacGetRole200JSONResponseBodyStatus string
 
 // RbacUpdateRolePermissions200JSONResponseBodyStatus defines model for RbacUpdateRolePermissions200JSONResponseBody.Status.
 type RbacUpdateRolePermissions200JSONResponseBodyStatus string
+
+// ScheduleListAssignmentsParams defines parameters for ScheduleListAssignments.
+type ScheduleListAssignmentsParams struct {
+	Search      *string                 `form:"search,omitempty" json:"search,omitempty"`
+	PatternId   *Guid                   `form:"pattern_id,omitempty" json:"pattern_id,omitempty"`
+	TargetLevel *ScheduleTargetLevel    `form:"target_level,omitempty" json:"target_level,omitempty"`
+	Status      *ScheduleValidityStatus `form:"status,omitempty" json:"status,omitempty"`
+	Page        *int                    `form:"page,omitempty" json:"page,omitempty"`
+	Take        *int                    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ScheduleListAssignments200JSONResponseBodyStatus defines model for ScheduleListAssignments200JSONResponseBody.Status.
+type ScheduleListAssignments200JSONResponseBodyStatus string
+
+// ScheduleCreateAssignment201JSONResponseBodyStatus defines model for ScheduleCreateAssignment201JSONResponseBody.Status.
+type ScheduleCreateAssignment201JSONResponseBodyStatus string
+
+// ScheduleCancelAssignment200JSONResponseBodyStatus defines model for ScheduleCancelAssignment200JSONResponseBody.Status.
+type ScheduleCancelAssignment200JSONResponseBodyStatus string
+
+// ScheduleEndAssignment200JSONResponseBodyStatus defines model for ScheduleEndAssignment200JSONResponseBody.Status.
+type ScheduleEndAssignment200JSONResponseBodyStatus string
+
+// ScheduleListCyclesParams defines parameters for ScheduleListCycles.
+type ScheduleListCyclesParams struct {
+	LocationId *Guid   `form:"location_id,omitempty" json:"location_id,omitempty"`
+	Active     *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Search     *string `form:"search,omitempty" json:"search,omitempty"`
+	Page       *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take       *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ScheduleListCycles200JSONResponseBodyStatus defines model for ScheduleListCycles200JSONResponseBody.Status.
+type ScheduleListCycles200JSONResponseBodyStatus string
+
+// ScheduleCreateCycle201JSONResponseBodyStatus defines model for ScheduleCreateCycle201JSONResponseBody.Status.
+type ScheduleCreateCycle201JSONResponseBodyStatus string
+
+// ScheduleGetCycle200JSONResponseBodyStatus defines model for ScheduleGetCycle200JSONResponseBody.Status.
+type ScheduleGetCycle200JSONResponseBodyStatus string
+
+// ScheduleUpdateCycle200JSONResponseBodyStatus defines model for ScheduleUpdateCycle200JSONResponseBody.Status.
+type ScheduleUpdateCycle200JSONResponseBodyStatus string
+
+// ScheduleReplaceCycle200JSONResponseBodyStatus defines model for ScheduleReplaceCycle200JSONResponseBody.Status.
+type ScheduleReplaceCycle200JSONResponseBodyStatus string
+
+// ScheduleLookupEmployeesParams defines parameters for ScheduleLookupEmployees.
+type ScheduleLookupEmployeesParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ScheduleLookupEmployees200JSONResponseBodyStatus defines model for ScheduleLookupEmployees200JSONResponseBody.Status.
+type ScheduleLookupEmployees200JSONResponseBodyStatus string
+
+// ScheduleLookupPatternDefaults200JSONResponseBodyStatus defines model for ScheduleLookupPatternDefaults200JSONResponseBody.Status.
+type ScheduleLookupPatternDefaults200JSONResponseBodyStatus string
+
+// ScheduleLookupStartDateParams defines parameters for ScheduleLookupStartDate.
+type ScheduleLookupStartDateParams struct {
+	CompanyId *Guid `form:"company_id,omitempty" json:"company_id,omitempty"`
+}
+
+// ScheduleLookupStartDate200JSONResponseBodyStatus defines model for ScheduleLookupStartDate200JSONResponseBody.Status.
+type ScheduleLookupStartDate200JSONResponseBodyStatus string
+
+// ScheduleListPatternsParams defines parameters for ScheduleListPatterns.
+type ScheduleListPatternsParams struct {
+	Search      *string                              `form:"search,omitempty" json:"search,omitempty"`
+	PatternType *SchedulePatternType                 `form:"pattern_type,omitempty" json:"pattern_type,omitempty"`
+	CompanyId   *Guid                                `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Active      *bool                                `form:"active,omitempty" json:"active,omitempty"`
+	Page        *int                                 `form:"page,omitempty" json:"page,omitempty"`
+	Take        *int                                 `form:"take,omitempty" json:"take,omitempty"`
+	SortBy      *ScheduleListPatternsParamsSortBy    `form:"sortBy,omitempty" json:"sortBy,omitempty"`
+	SortOrder   *ScheduleListPatternsParamsSortOrder `form:"sortOrder,omitempty" json:"sortOrder,omitempty"`
+}
+
+// ScheduleListPatternsParamsSortBy defines parameters for ScheduleListPatterns.
+type ScheduleListPatternsParamsSortBy string
+
+// ScheduleListPatternsParamsSortOrder defines parameters for ScheduleListPatterns.
+type ScheduleListPatternsParamsSortOrder string
+
+// ScheduleListPatterns200JSONResponseBodyStatus defines model for ScheduleListPatterns200JSONResponseBody.Status.
+type ScheduleListPatterns200JSONResponseBodyStatus string
+
+// ScheduleCreatePattern201JSONResponseBodyStatus defines model for ScheduleCreatePattern201JSONResponseBody.Status.
+type ScheduleCreatePattern201JSONResponseBodyStatus string
+
+// ScheduleGetPattern200JSONResponseBodyStatus defines model for ScheduleGetPattern200JSONResponseBody.Status.
+type ScheduleGetPattern200JSONResponseBodyStatus string
+
+// ScheduleUpdatePattern200JSONResponseBodyStatus defines model for ScheduleUpdatePattern200JSONResponseBody.Status.
+type ScheduleUpdatePattern200JSONResponseBodyStatus string
+
+// ScheduleCreatePatternVersion201JSONResponseBodyStatus defines model for ScheduleCreatePatternVersion201JSONResponseBody.Status.
+type ScheduleCreatePatternVersion201JSONResponseBodyStatus string
+
+// ScheduleUpdatePatternVersion200JSONResponseBodyStatus defines model for ScheduleUpdatePatternVersion200JSONResponseBody.Status.
+type ScheduleUpdatePatternVersion200JSONResponseBodyStatus string
+
+// ScheduleCancelPatternVersion200JSONResponseBodyStatus defines model for ScheduleCancelPatternVersion200JSONResponseBody.Status.
+type ScheduleCancelPatternVersion200JSONResponseBodyStatus string
+
+// ScheduleListRostersParams defines parameters for ScheduleListRosters.
+type ScheduleListRostersParams struct {
+	LocationId *Guid                 `form:"location_id,omitempty" json:"location_id,omitempty"`
+	CompanyId  *Guid                 `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Status     *ScheduleRosterStatus `form:"status,omitempty" json:"status,omitempty"`
+	PeriodFrom *ScheduleDate         `form:"period_from,omitempty" json:"period_from,omitempty"`
+	PeriodTo   *ScheduleDate         `form:"period_to,omitempty" json:"period_to,omitempty"`
+	Page       *int                  `form:"page,omitempty" json:"page,omitempty"`
+	Take       *int                  `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ScheduleListRosters200JSONResponseBodyStatus defines model for ScheduleListRosters200JSONResponseBody.Status.
+type ScheduleListRosters200JSONResponseBodyStatus string
+
+// ScheduleCreateRoster201JSONResponseBodyStatus defines model for ScheduleCreateRoster201JSONResponseBody.Status.
+type ScheduleCreateRoster201JSONResponseBodyStatus string
+
+// ScheduleGetRosterBoardParams defines parameters for ScheduleGetRosterBoard.
+type ScheduleGetRosterBoardParams struct {
+	LocationId  Guid         `form:"location_id" json:"location_id"`
+	PeriodStart ScheduleDate `form:"period_start" json:"period_start"`
+}
+
+// ScheduleGetRosterBoard200JSONResponseBodyStatus defines model for ScheduleGetRosterBoard200JSONResponseBody.Status.
+type ScheduleGetRosterBoard200JSONResponseBodyStatus string
+
+// ScheduleBulkFillRosters200JSONResponseBodyStatus defines model for ScheduleBulkFillRosters200JSONResponseBody.Status.
+type ScheduleBulkFillRosters200JSONResponseBodyStatus string
+
+// ScheduleBulkFillRosters201JSONResponseBodyStatus defines model for ScheduleBulkFillRosters201JSONResponseBody.Status.
+type ScheduleBulkFillRosters201JSONResponseBodyStatus string
+
+// ScheduleGetRosterParams defines parameters for ScheduleGetRoster.
+type ScheduleGetRosterParams struct {
+	Revision *int `form:"revision,omitempty" json:"revision,omitempty"`
+}
+
+// ScheduleGetRoster200JSONResponseBodyStatus defines model for ScheduleGetRoster200JSONResponseBody.Status.
+type ScheduleGetRoster200JSONResponseBodyStatus string
+
+// ScheduleApproveRoster200JSONResponseBodyStatus defines model for ScheduleApproveRoster200JSONResponseBody.Status.
+type ScheduleApproveRoster200JSONResponseBodyStatus string
+
+// ScheduleListRosterCandidatesParams defines parameters for ScheduleListRosterCandidates.
+type ScheduleListRosterCandidatesParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// ScheduleListRosterCandidates200JSONResponseBodyStatus defines model for ScheduleListRosterCandidates200JSONResponseBody.Status.
+type ScheduleListRosterCandidates200JSONResponseBodyStatus string
+
+// ScheduleCopyPreviousRoster200JSONResponseBodyStatus defines model for ScheduleCopyPreviousRoster200JSONResponseBody.Status.
+type ScheduleCopyPreviousRoster200JSONResponseBodyStatus string
+
+// ScheduleCorrectRosterEntry201JSONResponseBodyStatus defines model for ScheduleCorrectRosterEntry201JSONResponseBody.Status.
+type ScheduleCorrectRosterEntry201JSONResponseBodyStatus string
+
+// ScheduleSaveRosterEntries200JSONResponseBodyStatus defines model for ScheduleSaveRosterEntries200JSONResponseBody.Status.
+type ScheduleSaveRosterEntries200JSONResponseBodyStatus string
+
+// ScheduleLockRoster200JSONResponseBodyStatus defines model for ScheduleLockRoster200JSONResponseBody.Status.
+type ScheduleLockRoster200JSONResponseBodyStatus string
+
+// ScheduleReturnRoster200JSONResponseBodyStatus defines model for ScheduleReturnRoster200JSONResponseBody.Status.
+type ScheduleReturnRoster200JSONResponseBodyStatus string
+
+// ScheduleCreateRosterRevision201JSONResponseBodyStatus defines model for ScheduleCreateRosterRevision201JSONResponseBody.Status.
+type ScheduleCreateRosterRevision201JSONResponseBodyStatus string
+
+// ScheduleSubmitRoster200JSONResponseBodyStatus defines model for ScheduleSubmitRoster200JSONResponseBody.Status.
+type ScheduleSubmitRoster200JSONResponseBodyStatus string
 
 // SettingsListChangesParams defines parameters for SettingsListChanges.
 type SettingsListChangesParams struct {
@@ -8434,6 +10610,63 @@ type RbacCreateRoleJSONRequestBody = RequestRole
 // RbacUpdateRolePermissionsJSONRequestBody defines body for RbacUpdateRolePermissions for application/json ContentType.
 type RbacUpdateRolePermissionsJSONRequestBody = RequestRolePermission
 
+// ScheduleCreateAssignmentJSONRequestBody defines body for ScheduleCreateAssignment for application/json ContentType.
+type ScheduleCreateAssignmentJSONRequestBody = RequestScheduleAssignmentCreate
+
+// ScheduleCancelAssignmentJSONRequestBody defines body for ScheduleCancelAssignment for application/json ContentType.
+type ScheduleCancelAssignmentJSONRequestBody = RequestScheduleAssignmentCancel
+
+// ScheduleEndAssignmentJSONRequestBody defines body for ScheduleEndAssignment for application/json ContentType.
+type ScheduleEndAssignmentJSONRequestBody = RequestScheduleAssignmentEnd
+
+// ScheduleCreateCycleJSONRequestBody defines body for ScheduleCreateCycle for application/json ContentType.
+type ScheduleCreateCycleJSONRequestBody = RequestScheduleCycleCreate
+
+// ScheduleUpdateCycleJSONRequestBody defines body for ScheduleUpdateCycle for application/json ContentType.
+type ScheduleUpdateCycleJSONRequestBody = RequestScheduleCycleUpdate
+
+// ScheduleReplaceCycleJSONRequestBody defines body for ScheduleReplaceCycle for application/json ContentType.
+type ScheduleReplaceCycleJSONRequestBody = RequestScheduleCycleReplace
+
+// ScheduleCreatePatternJSONRequestBody defines body for ScheduleCreatePattern for application/json ContentType.
+type ScheduleCreatePatternJSONRequestBody = RequestSchedulePatternCreate
+
+// ScheduleUpdatePatternJSONRequestBody defines body for ScheduleUpdatePattern for application/json ContentType.
+type ScheduleUpdatePatternJSONRequestBody = RequestSchedulePatternUpdate
+
+// ScheduleCreatePatternVersionJSONRequestBody defines body for ScheduleCreatePatternVersion for application/json ContentType.
+type ScheduleCreatePatternVersionJSONRequestBody = RequestScheduleVersionCreate
+
+// ScheduleUpdatePatternVersionJSONRequestBody defines body for ScheduleUpdatePatternVersion for application/json ContentType.
+type ScheduleUpdatePatternVersionJSONRequestBody = RequestScheduleVersionUpdate
+
+// ScheduleCancelPatternVersionJSONRequestBody defines body for ScheduleCancelPatternVersion for application/json ContentType.
+type ScheduleCancelPatternVersionJSONRequestBody = RequestScheduleVersionCancel
+
+// ScheduleCreateRosterJSONRequestBody defines body for ScheduleCreateRoster for application/json ContentType.
+type ScheduleCreateRosterJSONRequestBody = RequestScheduleRosterCreate
+
+// ScheduleBulkFillRostersJSONRequestBody defines body for ScheduleBulkFillRosters for application/json ContentType.
+type ScheduleBulkFillRostersJSONRequestBody = RequestScheduleBulkFill
+
+// ScheduleCopyPreviousRosterJSONRequestBody defines body for ScheduleCopyPreviousRoster for application/json ContentType.
+type ScheduleCopyPreviousRosterJSONRequestBody = RequestScheduleRosterCopyPrevious
+
+// ScheduleCorrectRosterEntryJSONRequestBody defines body for ScheduleCorrectRosterEntry for application/json ContentType.
+type ScheduleCorrectRosterEntryJSONRequestBody = RequestScheduleRosterCorrection
+
+// ScheduleSaveRosterEntriesJSONRequestBody defines body for ScheduleSaveRosterEntries for application/json ContentType.
+type ScheduleSaveRosterEntriesJSONRequestBody = RequestScheduleEntriesSave
+
+// ScheduleReturnRosterJSONRequestBody defines body for ScheduleReturnRoster for application/json ContentType.
+type ScheduleReturnRosterJSONRequestBody = RequestScheduleRosterReturn
+
+// ScheduleCreateRosterRevisionJSONRequestBody defines body for ScheduleCreateRosterRevision for application/json ContentType.
+type ScheduleCreateRosterRevisionJSONRequestBody = RequestScheduleRosterRevision
+
+// ScheduleSubmitRosterJSONRequestBody defines body for ScheduleSubmitRoster for application/json ContentType.
+type ScheduleSubmitRosterJSONRequestBody = RequestScheduleRosterSubmit
+
 // SettingsApproveChangeJSONRequestBody defines body for SettingsApproveChange for application/json ContentType.
 type SettingsApproveChangeJSONRequestBody = RequestSettingsChangeApprove
 
@@ -8745,6 +10978,9 @@ type ServerInterface interface {
 	// MeGetPushSubscription Check whether this browser is registered for the token account
 	// (GET /api/app/me/push/subscriptions/{endpoint_hash})
 	MeGetPushSubscription(w http.ResponseWriter, r *http.Request, endpointHash PushEndpointHash)
+	// MeGetSchedule Read the own planned work for 14 days ("Jadwal Saya")
+	// (GET /api/app/me/schedule)
+	MeGetSchedule(w http.ResponseWriter, r *http.Request, params MeGetScheduleParams)
 	// MeDeleteSignature Delete the signature
 	// (DELETE /api/app/me/signature)
 	MeDeleteSignature(w http.ResponseWriter, r *http.Request)
@@ -8883,6 +11119,105 @@ type ServerInterface interface {
 	// RbacUpdateRolePermissions Replace the permission keys of a Role
 	// (PUT /api/app/rbac/roles/{id}/permissions)
 	RbacUpdateRolePermissions(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleListAssignments List the pattern assignments
+	// (GET /api/app/schedule/assignments)
+	ScheduleListAssignments(w http.ResponseWriter, r *http.Request, params ScheduleListAssignmentsParams)
+	// ScheduleCreateAssignment Assign a pattern to a target
+	// (POST /api/app/schedule/assignments)
+	ScheduleCreateAssignment(w http.ResponseWriter, r *http.Request)
+	// ScheduleCancelAssignment Cancel an assignment that has not begun
+	// (POST /api/app/schedule/assignments/{id}/cancel)
+	ScheduleCancelAssignment(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleEndAssignment End an assignment
+	// (POST /api/app/schedule/assignments/{id}/end)
+	ScheduleEndAssignment(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleListCycles List the Siklus
+	// (GET /api/app/schedule/cycles)
+	ScheduleListCycles(w http.ResponseWriter, r *http.Request, params ScheduleListCyclesParams)
+	// ScheduleCreateCycle Create a Siklus
+	// (POST /api/app/schedule/cycles)
+	ScheduleCreateCycle(w http.ResponseWriter, r *http.Request)
+	// ScheduleGetCycle Get a Siklus with its members and cells
+	// (GET /api/app/schedule/cycles/{id})
+	ScheduleGetCycle(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleUpdateCycle Activate or deactivate a Siklus
+	// (PATCH /api/app/schedule/cycles/{id})
+	ScheduleUpdateCycle(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleReplaceCycle Replace the header, members, and cells of a Siklus
+	// (PUT /api/app/schedule/cycles/{id})
+	ScheduleReplaceCycle(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleLookupEmployees Look up employees for an assignment target
+	// (GET /api/app/schedule/lookups/employees)
+	ScheduleLookupEmployees(w http.ResponseWriter, r *http.Request, params ScheduleLookupEmployeesParams)
+	// ScheduleLookupPatternDefaults Look up the Settings defaults of the form "Atur Jam Kerja"
+	// (GET /api/app/schedule/lookups/pattern-defaults)
+	ScheduleLookupPatternDefaults(w http.ResponseWriter, r *http.Request)
+	// ScheduleLookupStartDate Look up the earliest start date and the own primary location
+	// (GET /api/app/schedule/lookups/start-date)
+	ScheduleLookupStartDate(w http.ResponseWriter, r *http.Request, params ScheduleLookupStartDateParams)
+	// ScheduleListPatterns List the work patterns
+	// (GET /api/app/schedule/patterns)
+	ScheduleListPatterns(w http.ResponseWriter, r *http.Request, params ScheduleListPatternsParams)
+	// ScheduleCreatePattern Create a work pattern with its first version
+	// (POST /api/app/schedule/patterns)
+	ScheduleCreatePattern(w http.ResponseWriter, r *http.Request)
+	// ScheduleGetPattern Get a work pattern with all versions
+	// (GET /api/app/schedule/patterns/{id})
+	ScheduleGetPattern(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleUpdatePattern Rename or deactivate a work pattern
+	// (PATCH /api/app/schedule/patterns/{id})
+	ScheduleUpdatePattern(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleCreatePatternVersion Add a version to a work pattern
+	// (POST /api/app/schedule/patterns/{id}/versions)
+	ScheduleCreatePatternVersion(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleUpdatePatternVersion Edit an unbegun version in place
+	// (PATCH /api/app/schedule/patterns/{id}/versions/{version_id})
+	ScheduleUpdatePatternVersion(w http.ResponseWriter, r *http.Request, id IdPath, versionId Guid)
+	// ScheduleCancelPatternVersion Cancel an unbegun version
+	// (POST /api/app/schedule/patterns/{id}/versions/{version_id}/cancel)
+	ScheduleCancelPatternVersion(w http.ResponseWriter, r *http.Request, id IdPath, versionId Guid)
+	// ScheduleListRosters List the rosters
+	// (GET /api/app/schedule/rosters)
+	ScheduleListRosters(w http.ResponseWriter, r *http.Request, params ScheduleListRostersParams)
+	// ScheduleCreateRoster Create revision 1 of a roster
+	// (POST /api/app/schedule/rosters)
+	ScheduleCreateRoster(w http.ResponseWriter, r *http.Request)
+	// ScheduleGetRosterBoard Get the board of a location and a period start
+	// (GET /api/app/schedule/rosters/board)
+	ScheduleGetRosterBoard(w http.ResponseWriter, r *http.Request, params ScheduleGetRosterBoardParams)
+	// ScheduleBulkFillRosters Fill many cells over many periods
+	// (POST /api/app/schedule/rosters/bulk-fill)
+	ScheduleBulkFillRosters(w http.ResponseWriter, r *http.Request)
+	// ScheduleGetRoster Get a roster with its board data
+	// (GET /api/app/schedule/rosters/{id})
+	ScheduleGetRoster(w http.ResponseWriter, r *http.Request, id IdPath, params ScheduleGetRosterParams)
+	// ScheduleApproveRoster Approve a SUBMITTED roster (SUBMITTED to APPROVED)
+	// (POST /api/app/schedule/rosters/{id}/approve)
+	ScheduleApproveRoster(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleListRosterCandidates Search employees to add to the board
+	// (GET /api/app/schedule/rosters/{id}/candidates)
+	ScheduleListRosterCandidates(w http.ResponseWriter, r *http.Request, id IdPath, params ScheduleListRosterCandidatesParams)
+	// ScheduleCopyPreviousRoster Replace the entries of a DRAFT with those of the previous period
+	// (POST /api/app/schedule/rosters/{id}/copy-previous)
+	ScheduleCopyPreviousRoster(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleCorrectRosterEntry Correct one entry of a LOCKED roster on a date that has begun
+	// (POST /api/app/schedule/rosters/{id}/corrections)
+	ScheduleCorrectRosterEntry(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleSaveRosterEntries Replace all entries of a DRAFT roster
+	// (PUT /api/app/schedule/rosters/{id}/entries)
+	ScheduleSaveRosterEntries(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleLockRoster Lock an APPROVED roster (APPROVED to LOCKED)
+	// (POST /api/app/schedule/rosters/{id}/lock)
+	ScheduleLockRoster(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleReturnRoster Return a SUBMITTED roster to DRAFT
+	// (POST /api/app/schedule/rosters/{id}/return)
+	ScheduleReturnRoster(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleCreateRosterRevision Start a revision of a LOCKED roster
+	// (POST /api/app/schedule/rosters/{id}/revisions)
+	ScheduleCreateRosterRevision(w http.ResponseWriter, r *http.Request, id IdPath)
+	// ScheduleSubmitRoster Submit a DRAFT roster (DRAFT to SUBMITTED)
+	// (POST /api/app/schedule/rosters/{id}/submit)
+	ScheduleSubmitRoster(w http.ResponseWriter, r *http.Request, id IdPath)
 	// SettingsListChanges List pending and decided changes
 	// (GET /api/app/settings/changes)
 	SettingsListChanges(w http.ResponseWriter, r *http.Request, params SettingsListChangesParams)
@@ -11521,6 +13856,39 @@ func (siw *ServerInterfaceWrapper) MeGetPushSubscription(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// MeGetSchedule operation middleware
+func (siw *ServerInterfaceWrapper) MeGetSchedule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params MeGetScheduleParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MeGetSchedule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MeDeleteSignature operation middleware
 func (siw *ServerInterfaceWrapper) MeDeleteSignature(w http.ResponseWriter, r *http.Request) {
 
@@ -13009,6 +15377,1242 @@ func (siw *ServerInterfaceWrapper) RbacUpdateRolePermissions(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RbacUpdateRolePermissions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleListAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleListAssignments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleListAssignmentsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pattern_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pattern_id", r.URL.Query(), &params.PatternId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pattern_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target_level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_level", r.URL.Query(), &params.TargetLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleListAssignments(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreateAssignment operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreateAssignment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreateAssignment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCancelAssignment operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCancelAssignment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCancelAssignment(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleEndAssignment operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleEndAssignment(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleEndAssignment(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleListCycles operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleListCycles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleListCyclesParams
+
+	// ------------- Optional query parameter "location_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "location_id", r.URL.Query(), &params.LocationId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "location_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleListCycles(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreateCycle operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreateCycle(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreateCycle(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleGetCycle operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleGetCycle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleGetCycle(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleUpdateCycle operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleUpdateCycle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleUpdateCycle(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleReplaceCycle operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleReplaceCycle(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleReplaceCycle(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleLookupEmployees operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleLookupEmployees(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleLookupEmployeesParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleLookupEmployees(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleLookupPatternDefaults operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleLookupPatternDefaults(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleLookupPatternDefaults(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleLookupStartDate operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleLookupStartDate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleLookupStartDateParams
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleLookupStartDate(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleListPatterns operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleListPatterns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleListPatternsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "pattern_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "pattern_type", r.URL.Query(), &params.PatternType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "pattern_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sortBy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sortBy", r.URL.Query(), &params.SortBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sortBy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sortBy", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sortOrder" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sortOrder", r.URL.Query(), &params.SortOrder, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sortOrder"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sortOrder", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleListPatterns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreatePattern operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreatePattern(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreatePattern(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleGetPattern operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleGetPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleGetPattern(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleUpdatePattern operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleUpdatePattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleUpdatePattern(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreatePatternVersion operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreatePatternVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreatePatternVersion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleUpdatePatternVersion operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleUpdatePatternVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", r.PathValue("version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleUpdatePatternVersion(w, r, id, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCancelPatternVersion operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCancelPatternVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "version_id" -------------
+	var versionId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "version_id", r.PathValue("version_id"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCancelPatternVersion(w, r, id, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleListRosters operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleListRosters(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleListRostersParams
+
+	// ------------- Optional query parameter "location_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "location_id", r.URL.Query(), &params.LocationId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "location_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "period_from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period_from", r.URL.Query(), &params.PeriodFrom, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period_from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period_from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "period_to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "period_to", r.URL.Query(), &params.PeriodTo, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period_to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period_to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleListRosters(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreateRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreateRoster(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreateRoster(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleGetRosterBoard operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleGetRosterBoard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleGetRosterBoardParams
+
+	// ------------- Required query parameter "location_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "location_id", r.URL.Query(), &params.LocationId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "location_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "period_start" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "period_start", r.URL.Query(), &params.PeriodStart, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "period_start"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "period_start", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleGetRosterBoard(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleBulkFillRosters operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleBulkFillRosters(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleBulkFillRosters(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleGetRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleGetRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleGetRosterParams
+
+	// ------------- Optional query parameter "revision" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "revision", r.URL.Query(), &params.Revision, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "revision"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "revision", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleGetRoster(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleApproveRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleApproveRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleApproveRoster(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleListRosterCandidates operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleListRosterCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ScheduleListRosterCandidatesParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleListRosterCandidates(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCopyPreviousRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCopyPreviousRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCopyPreviousRoster(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCorrectRosterEntry operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCorrectRosterEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCorrectRosterEntry(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleSaveRosterEntries operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleSaveRosterEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleSaveRosterEntries(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleLockRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleLockRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleLockRoster(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleReturnRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleReturnRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleReturnRoster(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleCreateRosterRevision operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleCreateRosterRevision(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleCreateRosterRevision(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleSubmitRoster operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleSubmitRoster(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleSubmitRoster(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15430,6 +19034,40 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/organization/contract-types/{id}", wrapper.OrganizationUpdateContractType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/organization/lookups/divisions", wrapper.OrganizationLookupDivisions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/organization/lookups/positions", wrapper.OrganizationLookupPositions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/me/schedule", wrapper.MeGetSchedule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/patterns", wrapper.ScheduleListPatterns)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/patterns", wrapper.ScheduleCreatePattern)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/patterns/{id}", wrapper.ScheduleGetPattern)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/schedule/patterns/{id}", wrapper.ScheduleUpdatePattern)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/patterns/{id}/versions", wrapper.ScheduleCreatePatternVersion)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/schedule/patterns/{id}/versions/{version_id}", wrapper.ScheduleUpdatePatternVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/patterns/{id}/versions/{version_id}/cancel", wrapper.ScheduleCancelPatternVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/assignments", wrapper.ScheduleListAssignments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/assignments", wrapper.ScheduleCreateAssignment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/assignments/{id}/end", wrapper.ScheduleEndAssignment)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/assignments/{id}/cancel", wrapper.ScheduleCancelAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/lookups/start-date", wrapper.ScheduleLookupStartDate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/lookups/pattern-defaults", wrapper.ScheduleLookupPatternDefaults)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/lookups/employees", wrapper.ScheduleLookupEmployees)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/rosters", wrapper.ScheduleListRosters)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters", wrapper.ScheduleCreateRoster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/rosters/board", wrapper.ScheduleGetRosterBoard)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/cycles", wrapper.ScheduleListCycles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/cycles", wrapper.ScheduleCreateCycle)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/cycles/{id}", wrapper.ScheduleGetCycle)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/schedule/cycles/{id}", wrapper.ScheduleUpdateCycle)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/app/schedule/cycles/{id}", wrapper.ScheduleReplaceCycle)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/bulk-fill", wrapper.ScheduleBulkFillRosters)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/rosters/{id}", wrapper.ScheduleGetRoster)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/entries", wrapper.ScheduleSaveRosterEntries)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/copy-previous", wrapper.ScheduleCopyPreviousRoster)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/candidates", wrapper.ScheduleListRosterCandidates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/submit", wrapper.ScheduleSubmitRoster)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/return", wrapper.ScheduleReturnRoster)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/approve", wrapper.ScheduleApproveRoster)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/lock", wrapper.ScheduleLockRoster)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/revisions", wrapper.ScheduleCreateRosterRevision)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/schedule/rosters/{id}/corrections", wrapper.ScheduleCorrectRosterEntry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/announcement/announcements", wrapper.AnnouncementList)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/announcement/announcements", wrapper.AnnouncementCreate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/announcement/announcements/{id}", wrapper.AnnouncementGet)
@@ -27397,6 +31035,130 @@ func (response MeGetPushSubscription504JSONResponse) VisitMeGetPushSubscriptionR
 	return err
 }
 
+type MeGetScheduleRequestObject struct {
+	Params MeGetScheduleParams
+}
+
+type MeGetScheduleResponseObject interface {
+	VisitMeGetScheduleResponse(w http.ResponseWriter) error
+}
+
+type MeGetSchedule200JSONResponse struct {
+	// Data The own planned work for 14 days from `from` (BR22). An account without an employee gets an empty `days` list and 200.
+	Data   ResponseMeSchedule                     `json:"data"`
+	Status MeGetSchedule200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response MeGetSchedule200JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response MeGetSchedule400JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MeGetSchedule401JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response MeGetSchedule403JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response MeGetSchedule422JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response MeGetSchedule429JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response MeGetSchedule500JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetSchedule504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response MeGetSchedule504JSONResponse) VisitMeGetScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MeDeleteSignatureRequestObject struct {
 }
 
@@ -34522,6 +38284,5397 @@ func (response RbacUpdateRolePermissions500JSONResponse) VisitRbacUpdateRolePerm
 type RbacUpdateRolePermissions504JSONResponse struct{ GatewayTimeoutJSONResponse }
 
 func (response RbacUpdateRolePermissions504JSONResponse) VisitRbacUpdateRolePermissionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignmentsRequestObject struct {
+	Params ScheduleListAssignmentsParams
+}
+
+type ScheduleListAssignmentsResponseObject interface {
+	VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type ScheduleListAssignments200JSONResponse struct {
+	Data   ResponseScheduleAssignmentList                   `json:"data"`
+	Status ScheduleListAssignments200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleListAssignments200JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleListAssignments400JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleListAssignments401JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleListAssignments403JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleListAssignments422JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleListAssignments429JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleListAssignments500JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListAssignments504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleListAssignments504JSONResponse) VisitScheduleListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignmentRequestObject struct {
+	Body *ScheduleCreateAssignmentJSONRequestBody
+}
+
+type ScheduleCreateAssignmentResponseObject interface {
+	VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreateAssignment201JSONResponse struct {
+	Data   ResponseScheduleAssignment                        `json:"data"`
+	Status ScheduleCreateAssignment201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreateAssignment201JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreateAssignment400JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreateAssignment401JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreateAssignment403JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreateAssignment404JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreateAssignment409JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreateAssignment413JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreateAssignment415JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreateAssignment422JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreateAssignment429JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreateAssignment500JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateAssignment504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreateAssignment504JSONResponse) VisitScheduleCreateAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignmentRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleCancelAssignmentJSONRequestBody
+}
+
+type ScheduleCancelAssignmentResponseObject interface {
+	VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCancelAssignment200JSONResponse struct {
+	Data   ResponseScheduleAssignment                        `json:"data"`
+	Status ScheduleCancelAssignment200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCancelAssignment200JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCancelAssignment400JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCancelAssignment401JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCancelAssignment403JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCancelAssignment404JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCancelAssignment409JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCancelAssignment413JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCancelAssignment415JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCancelAssignment422JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCancelAssignment429JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCancelAssignment500JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelAssignment504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCancelAssignment504JSONResponse) VisitScheduleCancelAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignmentRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleEndAssignmentJSONRequestBody
+}
+
+type ScheduleEndAssignmentResponseObject interface {
+	VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error
+}
+
+type ScheduleEndAssignment200JSONResponse struct {
+	Data   ResponseScheduleAssignment                     `json:"data"`
+	Status ScheduleEndAssignment200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleEndAssignment200JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleEndAssignment400JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleEndAssignment401JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleEndAssignment403JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleEndAssignment404JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleEndAssignment409JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleEndAssignment413JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleEndAssignment415JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleEndAssignment422JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleEndAssignment429JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleEndAssignment500JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleEndAssignment504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleEndAssignment504JSONResponse) VisitScheduleEndAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCyclesRequestObject struct {
+	Params ScheduleListCyclesParams
+}
+
+type ScheduleListCyclesResponseObject interface {
+	VisitScheduleListCyclesResponse(w http.ResponseWriter) error
+}
+
+type ScheduleListCycles200JSONResponse struct {
+	Data   ResponseScheduleCycleList                   `json:"data"`
+	Status ScheduleListCycles200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleListCycles200JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleListCycles400JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleListCycles401JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleListCycles403JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleListCycles404JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleListCycles422JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleListCycles429JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleListCycles500JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListCycles504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleListCycles504JSONResponse) VisitScheduleListCyclesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycleRequestObject struct {
+	Body *ScheduleCreateCycleJSONRequestBody
+}
+
+type ScheduleCreateCycleResponseObject interface {
+	VisitScheduleCreateCycleResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreateCycle201JSONResponse struct {
+	Data   ResponseScheduleCycle                        `json:"data"`
+	Status ScheduleCreateCycle201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreateCycle201JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreateCycle400JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreateCycle401JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreateCycle403JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreateCycle404JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreateCycle409JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreateCycle413JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreateCycle415JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreateCycle422JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreateCycle429JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreateCycle500JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateCycle504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreateCycle504JSONResponse) VisitScheduleCreateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycleRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type ScheduleGetCycleResponseObject interface {
+	VisitScheduleGetCycleResponse(w http.ResponseWriter) error
+}
+
+type ScheduleGetCycle200JSONResponse struct {
+	Data   ResponseScheduleCycle                     `json:"data"`
+	Status ScheduleGetCycle200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleGetCycle200JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleGetCycle400JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleGetCycle401JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleGetCycle403JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleGetCycle404JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleGetCycle422JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleGetCycle429JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleGetCycle500JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetCycle504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleGetCycle504JSONResponse) VisitScheduleGetCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycleRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleUpdateCycleJSONRequestBody
+}
+
+type ScheduleUpdateCycleResponseObject interface {
+	VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error
+}
+
+type ScheduleUpdateCycle200JSONResponse struct {
+	Data   ResponseScheduleCycle                        `json:"data"`
+	Status ScheduleUpdateCycle200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleUpdateCycle200JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleUpdateCycle400JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleUpdateCycle401JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleUpdateCycle403JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleUpdateCycle404JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleUpdateCycle413JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleUpdateCycle415JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleUpdateCycle422JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleUpdateCycle429JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleUpdateCycle500JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdateCycle504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleUpdateCycle504JSONResponse) VisitScheduleUpdateCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycleRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleReplaceCycleJSONRequestBody
+}
+
+type ScheduleReplaceCycleResponseObject interface {
+	VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error
+}
+
+type ScheduleReplaceCycle200JSONResponse struct {
+	Data   ResponseScheduleCycle                         `json:"data"`
+	Status ScheduleReplaceCycle200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleReplaceCycle200JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleReplaceCycle400JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleReplaceCycle401JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleReplaceCycle403JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleReplaceCycle404JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleReplaceCycle409JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleReplaceCycle413JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleReplaceCycle415JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleReplaceCycle422JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleReplaceCycle429JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleReplaceCycle500JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReplaceCycle504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleReplaceCycle504JSONResponse) VisitScheduleReplaceCycleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployeesRequestObject struct {
+	Params ScheduleLookupEmployeesParams
+}
+
+type ScheduleLookupEmployeesResponseObject interface {
+	VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error
+}
+
+type ScheduleLookupEmployees200JSONResponse struct {
+	Data   ResponseScheduleEmployeeLookupList               `json:"data"`
+	Status ScheduleLookupEmployees200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleLookupEmployees200JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleLookupEmployees400JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleLookupEmployees401JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleLookupEmployees403JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleLookupEmployees422JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleLookupEmployees429JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleLookupEmployees500JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupEmployees504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleLookupEmployees504JSONResponse) VisitScheduleLookupEmployeesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaultsRequestObject struct {
+}
+
+type ScheduleLookupPatternDefaultsResponseObject interface {
+	VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error
+}
+
+type ScheduleLookupPatternDefaults200JSONResponse struct {
+	// Data The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key.
+	Data   ResponseSchedulePatternDefaults                        `json:"data"`
+	Status ScheduleLookupPatternDefaults200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleLookupPatternDefaults200JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleLookupPatternDefaults400JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleLookupPatternDefaults401JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleLookupPatternDefaults403JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleLookupPatternDefaults429JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleLookupPatternDefaults500JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupPatternDefaults504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleLookupPatternDefaults504JSONResponse) VisitScheduleLookupPatternDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDateRequestObject struct {
+	Params ScheduleLookupStartDateParams
+}
+
+type ScheduleLookupStartDateResponseObject interface {
+	VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error
+}
+
+type ScheduleLookupStartDate200JSONResponse struct {
+	// Data The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2), or null when no company applies. It also holds the own primary placement location of the actor (BR55), null for an account with no employee or no primary placement.
+	Data   ResponseScheduleStartDate                        `json:"data"`
+	Status ScheduleLookupStartDate200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleLookupStartDate200JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleLookupStartDate400JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleLookupStartDate401JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleLookupStartDate404JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleLookupStartDate422JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleLookupStartDate429JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleLookupStartDate500JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLookupStartDate504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleLookupStartDate504JSONResponse) VisitScheduleLookupStartDateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatternsRequestObject struct {
+	Params ScheduleListPatternsParams
+}
+
+type ScheduleListPatternsResponseObject interface {
+	VisitScheduleListPatternsResponse(w http.ResponseWriter) error
+}
+
+type ScheduleListPatterns200JSONResponse struct {
+	Data   ResponseSchedulePatternList                   `json:"data"`
+	Status ScheduleListPatterns200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleListPatterns200JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleListPatterns400JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleListPatterns401JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleListPatterns403JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleListPatterns422JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleListPatterns429JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleListPatterns500JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListPatterns504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleListPatterns504JSONResponse) VisitScheduleListPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternRequestObject struct {
+	Body *ScheduleCreatePatternJSONRequestBody
+}
+
+type ScheduleCreatePatternResponseObject interface {
+	VisitScheduleCreatePatternResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreatePattern201JSONResponse struct {
+	Data   ResponseSchedulePattern                        `json:"data"`
+	Status ScheduleCreatePattern201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreatePattern201JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreatePattern400JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreatePattern401JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreatePattern403JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreatePattern404JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreatePattern409JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreatePattern413JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreatePattern415JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreatePattern422JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreatePattern429JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreatePattern500JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePattern504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreatePattern504JSONResponse) VisitScheduleCreatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPatternRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type ScheduleGetPatternResponseObject interface {
+	VisitScheduleGetPatternResponse(w http.ResponseWriter) error
+}
+
+type ScheduleGetPattern200JSONResponse struct {
+	Data   ResponseSchedulePattern                     `json:"data"`
+	Status ScheduleGetPattern200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleGetPattern200JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleGetPattern400JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleGetPattern401JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleGetPattern403JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleGetPattern404JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleGetPattern422JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleGetPattern429JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleGetPattern500JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetPattern504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleGetPattern504JSONResponse) VisitScheduleGetPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleUpdatePatternJSONRequestBody
+}
+
+type ScheduleUpdatePatternResponseObject interface {
+	VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error
+}
+
+type ScheduleUpdatePattern200JSONResponse struct {
+	Data   ResponseSchedulePattern                        `json:"data"`
+	Status ScheduleUpdatePattern200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleUpdatePattern200JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleUpdatePattern400JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleUpdatePattern401JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleUpdatePattern403JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleUpdatePattern404JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleUpdatePattern409JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleUpdatePattern413JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleUpdatePattern415JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleUpdatePattern422JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleUpdatePattern429JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleUpdatePattern500JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePattern504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleUpdatePattern504JSONResponse) VisitScheduleUpdatePatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersionRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleCreatePatternVersionJSONRequestBody
+}
+
+type ScheduleCreatePatternVersionResponseObject interface {
+	VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreatePatternVersion201JSONResponse struct {
+	Data   ResponseSchedulePattern                               `json:"data"`
+	Status ScheduleCreatePatternVersion201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreatePatternVersion201JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreatePatternVersion400JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreatePatternVersion401JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreatePatternVersion403JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreatePatternVersion404JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreatePatternVersion409JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreatePatternVersion413JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreatePatternVersion415JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreatePatternVersion422JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreatePatternVersion429JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreatePatternVersion500JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreatePatternVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreatePatternVersion504JSONResponse) VisitScheduleCreatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersionRequestObject struct {
+	Id        IdPath `json:"id"`
+	VersionId Guid   `json:"version_id"`
+	Body      *ScheduleUpdatePatternVersionJSONRequestBody
+}
+
+type ScheduleUpdatePatternVersionResponseObject interface {
+	VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error
+}
+
+type ScheduleUpdatePatternVersion200JSONResponse struct {
+	Data   ResponseSchedulePattern                               `json:"data"`
+	Status ScheduleUpdatePatternVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleUpdatePatternVersion200JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleUpdatePatternVersion400JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleUpdatePatternVersion401JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleUpdatePatternVersion403JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleUpdatePatternVersion404JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleUpdatePatternVersion409JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleUpdatePatternVersion413JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleUpdatePatternVersion415JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleUpdatePatternVersion422JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleUpdatePatternVersion429JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleUpdatePatternVersion500JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleUpdatePatternVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleUpdatePatternVersion504JSONResponse) VisitScheduleUpdatePatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersionRequestObject struct {
+	Id        IdPath `json:"id"`
+	VersionId Guid   `json:"version_id"`
+	Body      *ScheduleCancelPatternVersionJSONRequestBody
+}
+
+type ScheduleCancelPatternVersionResponseObject interface {
+	VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCancelPatternVersion200JSONResponse struct {
+	Data   ResponseSchedulePattern                               `json:"data"`
+	Status ScheduleCancelPatternVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCancelPatternVersion200JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCancelPatternVersion400JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCancelPatternVersion401JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCancelPatternVersion403JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCancelPatternVersion404JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCancelPatternVersion409JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCancelPatternVersion413JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCancelPatternVersion415JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCancelPatternVersion422JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCancelPatternVersion429JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCancelPatternVersion500JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCancelPatternVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCancelPatternVersion504JSONResponse) VisitScheduleCancelPatternVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRostersRequestObject struct {
+	Params ScheduleListRostersParams
+}
+
+type ScheduleListRostersResponseObject interface {
+	VisitScheduleListRostersResponse(w http.ResponseWriter) error
+}
+
+type ScheduleListRosters200JSONResponse struct {
+	Data   ResponseScheduleRosterList                   `json:"data"`
+	Status ScheduleListRosters200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleListRosters200JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleListRosters400JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleListRosters401JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleListRosters403JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleListRosters404JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleListRosters422JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleListRosters429JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleListRosters500JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosters504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleListRosters504JSONResponse) VisitScheduleListRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRequestObject struct {
+	Body *ScheduleCreateRosterJSONRequestBody
+}
+
+type ScheduleCreateRosterResponseObject interface {
+	VisitScheduleCreateRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreateRoster201JSONResponse struct {
+	Data   ResponseScheduleRoster                        `json:"data"`
+	Status ScheduleCreateRoster201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreateRoster201JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreateRoster400JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreateRoster401JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreateRoster403JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreateRoster404JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreateRoster409JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreateRoster413JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreateRoster415JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreateRoster422JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreateRoster429JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreateRoster500JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreateRoster504JSONResponse) VisitScheduleCreateRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoardRequestObject struct {
+	Params ScheduleGetRosterBoardParams
+}
+
+type ScheduleGetRosterBoardResponseObject interface {
+	VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error
+}
+
+type ScheduleGetRosterBoard200JSONResponse struct {
+	// Data The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50).
+	Data   ResponseScheduleBoard                           `json:"data"`
+	Status ScheduleGetRosterBoard200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleGetRosterBoard200JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleGetRosterBoard400JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleGetRosterBoard401JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleGetRosterBoard403JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleGetRosterBoard404JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleGetRosterBoard422JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleGetRosterBoard429JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleGetRosterBoard500JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterBoard504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleGetRosterBoard504JSONResponse) VisitScheduleGetRosterBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRostersRequestObject struct {
+	Body *ScheduleBulkFillRostersJSONRequestBody
+}
+
+type ScheduleBulkFillRostersResponseObject interface {
+	VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error
+}
+
+type ScheduleBulkFillRosters200JSONResponse struct {
+	Data   ResponseScheduleBulkFill                         `json:"data"`
+	Status ScheduleBulkFillRosters200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleBulkFillRosters200JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters201JSONResponse struct {
+	Data   ResponseScheduleBulkFill                         `json:"data"`
+	Status ScheduleBulkFillRosters201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleBulkFillRosters201JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleBulkFillRosters400JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleBulkFillRosters401JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleBulkFillRosters403JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleBulkFillRosters404JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleBulkFillRosters409JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleBulkFillRosters413JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleBulkFillRosters415JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleBulkFillRosters422JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleBulkFillRosters429JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleBulkFillRosters500JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleBulkFillRosters504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleBulkFillRosters504JSONResponse) VisitScheduleBulkFillRostersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRosterRequestObject struct {
+	Id     IdPath `json:"id"`
+	Params ScheduleGetRosterParams
+}
+
+type ScheduleGetRosterResponseObject interface {
+	VisitScheduleGetRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleGetRoster200JSONResponse struct {
+	Data   ResponseScheduleRoster                     `json:"data"`
+	Status ScheduleGetRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleGetRoster200JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleGetRoster400JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleGetRoster401JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleGetRoster403JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleGetRoster404JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleGetRoster422JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleGetRoster429JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleGetRoster500JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleGetRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleGetRoster504JSONResponse) VisitScheduleGetRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRosterRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type ScheduleApproveRosterResponseObject interface {
+	VisitScheduleApproveRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleApproveRoster200JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                    `json:"data"`
+	Status ScheduleApproveRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleApproveRoster200JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleApproveRoster400JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleApproveRoster401JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleApproveRoster403JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleApproveRoster404JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleApproveRoster409JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleApproveRoster413JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleApproveRoster415JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleApproveRoster422JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleApproveRoster429JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleApproveRoster500JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleApproveRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleApproveRoster504JSONResponse) VisitScheduleApproveRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidatesRequestObject struct {
+	Id     IdPath `json:"id"`
+	Params ScheduleListRosterCandidatesParams
+}
+
+type ScheduleListRosterCandidatesResponseObject interface {
+	VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error
+}
+
+type ScheduleListRosterCandidates200JSONResponse struct {
+	Data   ResponseScheduleEmployeeCandidateList                 `json:"data"`
+	Status ScheduleListRosterCandidates200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleListRosterCandidates200JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleListRosterCandidates400JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleListRosterCandidates401JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleListRosterCandidates403JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleListRosterCandidates404JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleListRosterCandidates422JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleListRosterCandidates429JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleListRosterCandidates500JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleListRosterCandidates504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleListRosterCandidates504JSONResponse) VisitScheduleListRosterCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRosterRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleCopyPreviousRosterJSONRequestBody
+}
+
+type ScheduleCopyPreviousRosterResponseObject interface {
+	VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCopyPreviousRoster200JSONResponse struct {
+	Data   ResponseScheduleRoster                              `json:"data"`
+	Status ScheduleCopyPreviousRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCopyPreviousRoster200JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCopyPreviousRoster400JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCopyPreviousRoster401JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCopyPreviousRoster403JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCopyPreviousRoster404JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCopyPreviousRoster409JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCopyPreviousRoster413JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCopyPreviousRoster415JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCopyPreviousRoster422JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCopyPreviousRoster429JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCopyPreviousRoster500JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCopyPreviousRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCopyPreviousRoster504JSONResponse) VisitScheduleCopyPreviousRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntryRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleCorrectRosterEntryJSONRequestBody
+}
+
+type ScheduleCorrectRosterEntryResponseObject interface {
+	VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCorrectRosterEntry201JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                         `json:"data"`
+	Status ScheduleCorrectRosterEntry201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCorrectRosterEntry201JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCorrectRosterEntry400JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCorrectRosterEntry401JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCorrectRosterEntry403JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCorrectRosterEntry404JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCorrectRosterEntry409JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCorrectRosterEntry413JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCorrectRosterEntry415JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCorrectRosterEntry422JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCorrectRosterEntry429JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCorrectRosterEntry500JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCorrectRosterEntry504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCorrectRosterEntry504JSONResponse) VisitScheduleCorrectRosterEntryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntriesRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleSaveRosterEntriesJSONRequestBody
+}
+
+type ScheduleSaveRosterEntriesResponseObject interface {
+	VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error
+}
+
+type ScheduleSaveRosterEntries200JSONResponse struct {
+	// Data The stored result of a save, replayed for a retry (BR32).
+	Data   ResponseScheduleEntriesSaved                       `json:"data"`
+	Status ScheduleSaveRosterEntries200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleSaveRosterEntries200JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleSaveRosterEntries400JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleSaveRosterEntries401JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleSaveRosterEntries403JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleSaveRosterEntries404JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleSaveRosterEntries409JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleSaveRosterEntries413JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleSaveRosterEntries415JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleSaveRosterEntries422JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleSaveRosterEntries429JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleSaveRosterEntries500JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSaveRosterEntries504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleSaveRosterEntries504JSONResponse) VisitScheduleSaveRosterEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRosterRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type ScheduleLockRosterResponseObject interface {
+	VisitScheduleLockRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleLockRoster200JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                 `json:"data"`
+	Status ScheduleLockRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleLockRoster200JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleLockRoster400JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleLockRoster401JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleLockRoster403JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleLockRoster404JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleLockRoster409JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleLockRoster413JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleLockRoster415JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleLockRoster422JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleLockRoster429JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleLockRoster500JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleLockRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleLockRoster504JSONResponse) VisitScheduleLockRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRosterRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleReturnRosterJSONRequestBody
+}
+
+type ScheduleReturnRosterResponseObject interface {
+	VisitScheduleReturnRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleReturnRoster200JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                   `json:"data"`
+	Status ScheduleReturnRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleReturnRoster200JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleReturnRoster400JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleReturnRoster401JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleReturnRoster403JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleReturnRoster404JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleReturnRoster409JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleReturnRoster413JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleReturnRoster415JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleReturnRoster422JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleReturnRoster429JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleReturnRoster500JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleReturnRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleReturnRoster504JSONResponse) VisitScheduleReturnRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevisionRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleCreateRosterRevisionJSONRequestBody
+}
+
+type ScheduleCreateRosterRevisionResponseObject interface {
+	VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error
+}
+
+type ScheduleCreateRosterRevision201JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                           `json:"data"`
+	Status ScheduleCreateRosterRevision201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleCreateRosterRevision201JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleCreateRosterRevision400JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleCreateRosterRevision401JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleCreateRosterRevision403JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleCreateRosterRevision404JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleCreateRosterRevision409JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleCreateRosterRevision413JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleCreateRosterRevision415JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleCreateRosterRevision422JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleCreateRosterRevision429JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleCreateRosterRevision500JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleCreateRosterRevision504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleCreateRosterRevision504JSONResponse) VisitScheduleCreateRosterRevisionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRosterRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *ScheduleSubmitRosterJSONRequestBody
+}
+
+type ScheduleSubmitRosterResponseObject interface {
+	VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error
+}
+
+type ScheduleSubmitRoster200JSONResponse struct {
+	// Data The roster after a state transition, a revision, or a correction.
+	Data   ResponseScheduleRosterState                   `json:"data"`
+	Status ScheduleSubmitRoster200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response ScheduleSubmitRoster200JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ScheduleSubmitRoster400JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response ScheduleSubmitRoster401JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ScheduleSubmitRoster403JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ScheduleSubmitRoster404JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ScheduleSubmitRoster409JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response ScheduleSubmitRoster413JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response ScheduleSubmitRoster415JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response ScheduleSubmitRoster422JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ScheduleSubmitRoster429JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response ScheduleSubmitRoster500JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleSubmitRoster504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response ScheduleSubmitRoster504JSONResponse) VisitScheduleSubmitRosterResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
@@ -42827,6 +51980,9 @@ type StrictServerInterface interface {
 	// MeGetPushSubscription Check whether this browser is registered for the token account
 	// (GET /api/app/me/push/subscriptions/{endpoint_hash})
 	MeGetPushSubscription(ctx context.Context, request MeGetPushSubscriptionRequestObject) (MeGetPushSubscriptionResponseObject, error)
+	// MeGetSchedule Read the own planned work for 14 days ("Jadwal Saya")
+	// (GET /api/app/me/schedule)
+	MeGetSchedule(ctx context.Context, request MeGetScheduleRequestObject) (MeGetScheduleResponseObject, error)
 	// MeDeleteSignature Delete the signature
 	// (DELETE /api/app/me/signature)
 	MeDeleteSignature(ctx context.Context, request MeDeleteSignatureRequestObject) (MeDeleteSignatureResponseObject, error)
@@ -42965,6 +52121,105 @@ type StrictServerInterface interface {
 	// RbacUpdateRolePermissions Replace the permission keys of a Role
 	// (PUT /api/app/rbac/roles/{id}/permissions)
 	RbacUpdateRolePermissions(ctx context.Context, request RbacUpdateRolePermissionsRequestObject) (RbacUpdateRolePermissionsResponseObject, error)
+	// ScheduleListAssignments List the pattern assignments
+	// (GET /api/app/schedule/assignments)
+	ScheduleListAssignments(ctx context.Context, request ScheduleListAssignmentsRequestObject) (ScheduleListAssignmentsResponseObject, error)
+	// ScheduleCreateAssignment Assign a pattern to a target
+	// (POST /api/app/schedule/assignments)
+	ScheduleCreateAssignment(ctx context.Context, request ScheduleCreateAssignmentRequestObject) (ScheduleCreateAssignmentResponseObject, error)
+	// ScheduleCancelAssignment Cancel an assignment that has not begun
+	// (POST /api/app/schedule/assignments/{id}/cancel)
+	ScheduleCancelAssignment(ctx context.Context, request ScheduleCancelAssignmentRequestObject) (ScheduleCancelAssignmentResponseObject, error)
+	// ScheduleEndAssignment End an assignment
+	// (POST /api/app/schedule/assignments/{id}/end)
+	ScheduleEndAssignment(ctx context.Context, request ScheduleEndAssignmentRequestObject) (ScheduleEndAssignmentResponseObject, error)
+	// ScheduleListCycles List the Siklus
+	// (GET /api/app/schedule/cycles)
+	ScheduleListCycles(ctx context.Context, request ScheduleListCyclesRequestObject) (ScheduleListCyclesResponseObject, error)
+	// ScheduleCreateCycle Create a Siklus
+	// (POST /api/app/schedule/cycles)
+	ScheduleCreateCycle(ctx context.Context, request ScheduleCreateCycleRequestObject) (ScheduleCreateCycleResponseObject, error)
+	// ScheduleGetCycle Get a Siklus with its members and cells
+	// (GET /api/app/schedule/cycles/{id})
+	ScheduleGetCycle(ctx context.Context, request ScheduleGetCycleRequestObject) (ScheduleGetCycleResponseObject, error)
+	// ScheduleUpdateCycle Activate or deactivate a Siklus
+	// (PATCH /api/app/schedule/cycles/{id})
+	ScheduleUpdateCycle(ctx context.Context, request ScheduleUpdateCycleRequestObject) (ScheduleUpdateCycleResponseObject, error)
+	// ScheduleReplaceCycle Replace the header, members, and cells of a Siklus
+	// (PUT /api/app/schedule/cycles/{id})
+	ScheduleReplaceCycle(ctx context.Context, request ScheduleReplaceCycleRequestObject) (ScheduleReplaceCycleResponseObject, error)
+	// ScheduleLookupEmployees Look up employees for an assignment target
+	// (GET /api/app/schedule/lookups/employees)
+	ScheduleLookupEmployees(ctx context.Context, request ScheduleLookupEmployeesRequestObject) (ScheduleLookupEmployeesResponseObject, error)
+	// ScheduleLookupPatternDefaults Look up the Settings defaults of the form "Atur Jam Kerja"
+	// (GET /api/app/schedule/lookups/pattern-defaults)
+	ScheduleLookupPatternDefaults(ctx context.Context, request ScheduleLookupPatternDefaultsRequestObject) (ScheduleLookupPatternDefaultsResponseObject, error)
+	// ScheduleLookupStartDate Look up the earliest start date and the own primary location
+	// (GET /api/app/schedule/lookups/start-date)
+	ScheduleLookupStartDate(ctx context.Context, request ScheduleLookupStartDateRequestObject) (ScheduleLookupStartDateResponseObject, error)
+	// ScheduleListPatterns List the work patterns
+	// (GET /api/app/schedule/patterns)
+	ScheduleListPatterns(ctx context.Context, request ScheduleListPatternsRequestObject) (ScheduleListPatternsResponseObject, error)
+	// ScheduleCreatePattern Create a work pattern with its first version
+	// (POST /api/app/schedule/patterns)
+	ScheduleCreatePattern(ctx context.Context, request ScheduleCreatePatternRequestObject) (ScheduleCreatePatternResponseObject, error)
+	// ScheduleGetPattern Get a work pattern with all versions
+	// (GET /api/app/schedule/patterns/{id})
+	ScheduleGetPattern(ctx context.Context, request ScheduleGetPatternRequestObject) (ScheduleGetPatternResponseObject, error)
+	// ScheduleUpdatePattern Rename or deactivate a work pattern
+	// (PATCH /api/app/schedule/patterns/{id})
+	ScheduleUpdatePattern(ctx context.Context, request ScheduleUpdatePatternRequestObject) (ScheduleUpdatePatternResponseObject, error)
+	// ScheduleCreatePatternVersion Add a version to a work pattern
+	// (POST /api/app/schedule/patterns/{id}/versions)
+	ScheduleCreatePatternVersion(ctx context.Context, request ScheduleCreatePatternVersionRequestObject) (ScheduleCreatePatternVersionResponseObject, error)
+	// ScheduleUpdatePatternVersion Edit an unbegun version in place
+	// (PATCH /api/app/schedule/patterns/{id}/versions/{version_id})
+	ScheduleUpdatePatternVersion(ctx context.Context, request ScheduleUpdatePatternVersionRequestObject) (ScheduleUpdatePatternVersionResponseObject, error)
+	// ScheduleCancelPatternVersion Cancel an unbegun version
+	// (POST /api/app/schedule/patterns/{id}/versions/{version_id}/cancel)
+	ScheduleCancelPatternVersion(ctx context.Context, request ScheduleCancelPatternVersionRequestObject) (ScheduleCancelPatternVersionResponseObject, error)
+	// ScheduleListRosters List the rosters
+	// (GET /api/app/schedule/rosters)
+	ScheduleListRosters(ctx context.Context, request ScheduleListRostersRequestObject) (ScheduleListRostersResponseObject, error)
+	// ScheduleCreateRoster Create revision 1 of a roster
+	// (POST /api/app/schedule/rosters)
+	ScheduleCreateRoster(ctx context.Context, request ScheduleCreateRosterRequestObject) (ScheduleCreateRosterResponseObject, error)
+	// ScheduleGetRosterBoard Get the board of a location and a period start
+	// (GET /api/app/schedule/rosters/board)
+	ScheduleGetRosterBoard(ctx context.Context, request ScheduleGetRosterBoardRequestObject) (ScheduleGetRosterBoardResponseObject, error)
+	// ScheduleBulkFillRosters Fill many cells over many periods
+	// (POST /api/app/schedule/rosters/bulk-fill)
+	ScheduleBulkFillRosters(ctx context.Context, request ScheduleBulkFillRostersRequestObject) (ScheduleBulkFillRostersResponseObject, error)
+	// ScheduleGetRoster Get a roster with its board data
+	// (GET /api/app/schedule/rosters/{id})
+	ScheduleGetRoster(ctx context.Context, request ScheduleGetRosterRequestObject) (ScheduleGetRosterResponseObject, error)
+	// ScheduleApproveRoster Approve a SUBMITTED roster (SUBMITTED to APPROVED)
+	// (POST /api/app/schedule/rosters/{id}/approve)
+	ScheduleApproveRoster(ctx context.Context, request ScheduleApproveRosterRequestObject) (ScheduleApproveRosterResponseObject, error)
+	// ScheduleListRosterCandidates Search employees to add to the board
+	// (GET /api/app/schedule/rosters/{id}/candidates)
+	ScheduleListRosterCandidates(ctx context.Context, request ScheduleListRosterCandidatesRequestObject) (ScheduleListRosterCandidatesResponseObject, error)
+	// ScheduleCopyPreviousRoster Replace the entries of a DRAFT with those of the previous period
+	// (POST /api/app/schedule/rosters/{id}/copy-previous)
+	ScheduleCopyPreviousRoster(ctx context.Context, request ScheduleCopyPreviousRosterRequestObject) (ScheduleCopyPreviousRosterResponseObject, error)
+	// ScheduleCorrectRosterEntry Correct one entry of a LOCKED roster on a date that has begun
+	// (POST /api/app/schedule/rosters/{id}/corrections)
+	ScheduleCorrectRosterEntry(ctx context.Context, request ScheduleCorrectRosterEntryRequestObject) (ScheduleCorrectRosterEntryResponseObject, error)
+	// ScheduleSaveRosterEntries Replace all entries of a DRAFT roster
+	// (PUT /api/app/schedule/rosters/{id}/entries)
+	ScheduleSaveRosterEntries(ctx context.Context, request ScheduleSaveRosterEntriesRequestObject) (ScheduleSaveRosterEntriesResponseObject, error)
+	// ScheduleLockRoster Lock an APPROVED roster (APPROVED to LOCKED)
+	// (POST /api/app/schedule/rosters/{id}/lock)
+	ScheduleLockRoster(ctx context.Context, request ScheduleLockRosterRequestObject) (ScheduleLockRosterResponseObject, error)
+	// ScheduleReturnRoster Return a SUBMITTED roster to DRAFT
+	// (POST /api/app/schedule/rosters/{id}/return)
+	ScheduleReturnRoster(ctx context.Context, request ScheduleReturnRosterRequestObject) (ScheduleReturnRosterResponseObject, error)
+	// ScheduleCreateRosterRevision Start a revision of a LOCKED roster
+	// (POST /api/app/schedule/rosters/{id}/revisions)
+	ScheduleCreateRosterRevision(ctx context.Context, request ScheduleCreateRosterRevisionRequestObject) (ScheduleCreateRosterRevisionResponseObject, error)
+	// ScheduleSubmitRoster Submit a DRAFT roster (DRAFT to SUBMITTED)
+	// (POST /api/app/schedule/rosters/{id}/submit)
+	ScheduleSubmitRoster(ctx context.Context, request ScheduleSubmitRosterRequestObject) (ScheduleSubmitRosterResponseObject, error)
 	// SettingsListChanges List pending and decided changes
 	// (GET /api/app/settings/changes)
 	SettingsListChanges(ctx context.Context, request SettingsListChangesRequestObject) (SettingsListChangesResponseObject, error)
@@ -45411,6 +54666,32 @@ func (sh *strictHandler) MeGetPushSubscription(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// MeGetSchedule operation middleware
+func (sh *strictHandler) MeGetSchedule(w http.ResponseWriter, r *http.Request, params MeGetScheduleParams) {
+	var request MeGetScheduleRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MeGetSchedule(ctx, request.(MeGetScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MeGetSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MeGetScheduleResponseObject); ok {
+		if err := validResponse.VisitMeGetScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MeDeleteSignature operation middleware
 func (sh *strictHandler) MeDeleteSignature(w http.ResponseWriter, r *http.Request) {
 	var request MeDeleteSignatureRequestObject
@@ -46720,6 +56001,989 @@ func (sh *strictHandler) RbacUpdateRolePermissions(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RbacUpdateRolePermissionsResponseObject); ok {
 		if err := validResponse.VisitRbacUpdateRolePermissionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleListAssignments operation middleware
+func (sh *strictHandler) ScheduleListAssignments(w http.ResponseWriter, r *http.Request, params ScheduleListAssignmentsParams) {
+	var request ScheduleListAssignmentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleListAssignments(ctx, request.(ScheduleListAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleListAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleListAssignmentsResponseObject); ok {
+		if err := validResponse.VisitScheduleListAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreateAssignment operation middleware
+func (sh *strictHandler) ScheduleCreateAssignment(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleCreateAssignmentRequestObject
+
+	var body ScheduleCreateAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreateAssignment(ctx, request.(ScheduleCreateAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreateAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreateAssignmentResponseObject); ok {
+		if err := validResponse.VisitScheduleCreateAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCancelAssignment operation middleware
+func (sh *strictHandler) ScheduleCancelAssignment(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleCancelAssignmentRequestObject
+
+	request.Id = id
+
+	var body ScheduleCancelAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCancelAssignment(ctx, request.(ScheduleCancelAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCancelAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCancelAssignmentResponseObject); ok {
+		if err := validResponse.VisitScheduleCancelAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleEndAssignment operation middleware
+func (sh *strictHandler) ScheduleEndAssignment(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleEndAssignmentRequestObject
+
+	request.Id = id
+
+	var body ScheduleEndAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleEndAssignment(ctx, request.(ScheduleEndAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleEndAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleEndAssignmentResponseObject); ok {
+		if err := validResponse.VisitScheduleEndAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleListCycles operation middleware
+func (sh *strictHandler) ScheduleListCycles(w http.ResponseWriter, r *http.Request, params ScheduleListCyclesParams) {
+	var request ScheduleListCyclesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleListCycles(ctx, request.(ScheduleListCyclesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleListCycles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleListCyclesResponseObject); ok {
+		if err := validResponse.VisitScheduleListCyclesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreateCycle operation middleware
+func (sh *strictHandler) ScheduleCreateCycle(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleCreateCycleRequestObject
+
+	var body ScheduleCreateCycleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreateCycle(ctx, request.(ScheduleCreateCycleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreateCycle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreateCycleResponseObject); ok {
+		if err := validResponse.VisitScheduleCreateCycleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleGetCycle operation middleware
+func (sh *strictHandler) ScheduleGetCycle(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleGetCycleRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleGetCycle(ctx, request.(ScheduleGetCycleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleGetCycle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleGetCycleResponseObject); ok {
+		if err := validResponse.VisitScheduleGetCycleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleUpdateCycle operation middleware
+func (sh *strictHandler) ScheduleUpdateCycle(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleUpdateCycleRequestObject
+
+	request.Id = id
+
+	var body ScheduleUpdateCycleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleUpdateCycle(ctx, request.(ScheduleUpdateCycleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleUpdateCycle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleUpdateCycleResponseObject); ok {
+		if err := validResponse.VisitScheduleUpdateCycleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleReplaceCycle operation middleware
+func (sh *strictHandler) ScheduleReplaceCycle(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleReplaceCycleRequestObject
+
+	request.Id = id
+
+	var body ScheduleReplaceCycleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleReplaceCycle(ctx, request.(ScheduleReplaceCycleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleReplaceCycle")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleReplaceCycleResponseObject); ok {
+		if err := validResponse.VisitScheduleReplaceCycleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleLookupEmployees operation middleware
+func (sh *strictHandler) ScheduleLookupEmployees(w http.ResponseWriter, r *http.Request, params ScheduleLookupEmployeesParams) {
+	var request ScheduleLookupEmployeesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleLookupEmployees(ctx, request.(ScheduleLookupEmployeesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleLookupEmployees")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleLookupEmployeesResponseObject); ok {
+		if err := validResponse.VisitScheduleLookupEmployeesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleLookupPatternDefaults operation middleware
+func (sh *strictHandler) ScheduleLookupPatternDefaults(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleLookupPatternDefaultsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleLookupPatternDefaults(ctx, request.(ScheduleLookupPatternDefaultsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleLookupPatternDefaults")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleLookupPatternDefaultsResponseObject); ok {
+		if err := validResponse.VisitScheduleLookupPatternDefaultsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleLookupStartDate operation middleware
+func (sh *strictHandler) ScheduleLookupStartDate(w http.ResponseWriter, r *http.Request, params ScheduleLookupStartDateParams) {
+	var request ScheduleLookupStartDateRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleLookupStartDate(ctx, request.(ScheduleLookupStartDateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleLookupStartDate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleLookupStartDateResponseObject); ok {
+		if err := validResponse.VisitScheduleLookupStartDateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleListPatterns operation middleware
+func (sh *strictHandler) ScheduleListPatterns(w http.ResponseWriter, r *http.Request, params ScheduleListPatternsParams) {
+	var request ScheduleListPatternsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleListPatterns(ctx, request.(ScheduleListPatternsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleListPatterns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleListPatternsResponseObject); ok {
+		if err := validResponse.VisitScheduleListPatternsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreatePattern operation middleware
+func (sh *strictHandler) ScheduleCreatePattern(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleCreatePatternRequestObject
+
+	var body ScheduleCreatePatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreatePattern(ctx, request.(ScheduleCreatePatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreatePattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreatePatternResponseObject); ok {
+		if err := validResponse.VisitScheduleCreatePatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleGetPattern operation middleware
+func (sh *strictHandler) ScheduleGetPattern(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleGetPatternRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleGetPattern(ctx, request.(ScheduleGetPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleGetPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleGetPatternResponseObject); ok {
+		if err := validResponse.VisitScheduleGetPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleUpdatePattern operation middleware
+func (sh *strictHandler) ScheduleUpdatePattern(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleUpdatePatternRequestObject
+
+	request.Id = id
+
+	var body ScheduleUpdatePatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleUpdatePattern(ctx, request.(ScheduleUpdatePatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleUpdatePattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleUpdatePatternResponseObject); ok {
+		if err := validResponse.VisitScheduleUpdatePatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreatePatternVersion operation middleware
+func (sh *strictHandler) ScheduleCreatePatternVersion(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleCreatePatternVersionRequestObject
+
+	request.Id = id
+
+	var body ScheduleCreatePatternVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreatePatternVersion(ctx, request.(ScheduleCreatePatternVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreatePatternVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreatePatternVersionResponseObject); ok {
+		if err := validResponse.VisitScheduleCreatePatternVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleUpdatePatternVersion operation middleware
+func (sh *strictHandler) ScheduleUpdatePatternVersion(w http.ResponseWriter, r *http.Request, id IdPath, versionId Guid) {
+	var request ScheduleUpdatePatternVersionRequestObject
+
+	request.Id = id
+	request.VersionId = versionId
+
+	var body ScheduleUpdatePatternVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleUpdatePatternVersion(ctx, request.(ScheduleUpdatePatternVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleUpdatePatternVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleUpdatePatternVersionResponseObject); ok {
+		if err := validResponse.VisitScheduleUpdatePatternVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCancelPatternVersion operation middleware
+func (sh *strictHandler) ScheduleCancelPatternVersion(w http.ResponseWriter, r *http.Request, id IdPath, versionId Guid) {
+	var request ScheduleCancelPatternVersionRequestObject
+
+	request.Id = id
+	request.VersionId = versionId
+
+	var body ScheduleCancelPatternVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCancelPatternVersion(ctx, request.(ScheduleCancelPatternVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCancelPatternVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCancelPatternVersionResponseObject); ok {
+		if err := validResponse.VisitScheduleCancelPatternVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleListRosters operation middleware
+func (sh *strictHandler) ScheduleListRosters(w http.ResponseWriter, r *http.Request, params ScheduleListRostersParams) {
+	var request ScheduleListRostersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleListRosters(ctx, request.(ScheduleListRostersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleListRosters")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleListRostersResponseObject); ok {
+		if err := validResponse.VisitScheduleListRostersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreateRoster operation middleware
+func (sh *strictHandler) ScheduleCreateRoster(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleCreateRosterRequestObject
+
+	var body ScheduleCreateRosterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreateRoster(ctx, request.(ScheduleCreateRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreateRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreateRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleCreateRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleGetRosterBoard operation middleware
+func (sh *strictHandler) ScheduleGetRosterBoard(w http.ResponseWriter, r *http.Request, params ScheduleGetRosterBoardParams) {
+	var request ScheduleGetRosterBoardRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleGetRosterBoard(ctx, request.(ScheduleGetRosterBoardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleGetRosterBoard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleGetRosterBoardResponseObject); ok {
+		if err := validResponse.VisitScheduleGetRosterBoardResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleBulkFillRosters operation middleware
+func (sh *strictHandler) ScheduleBulkFillRosters(w http.ResponseWriter, r *http.Request) {
+	var request ScheduleBulkFillRostersRequestObject
+
+	var body ScheduleBulkFillRostersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleBulkFillRosters(ctx, request.(ScheduleBulkFillRostersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleBulkFillRosters")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleBulkFillRostersResponseObject); ok {
+		if err := validResponse.VisitScheduleBulkFillRostersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleGetRoster operation middleware
+func (sh *strictHandler) ScheduleGetRoster(w http.ResponseWriter, r *http.Request, id IdPath, params ScheduleGetRosterParams) {
+	var request ScheduleGetRosterRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleGetRoster(ctx, request.(ScheduleGetRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleGetRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleGetRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleGetRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleApproveRoster operation middleware
+func (sh *strictHandler) ScheduleApproveRoster(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleApproveRosterRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleApproveRoster(ctx, request.(ScheduleApproveRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleApproveRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleApproveRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleApproveRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleListRosterCandidates operation middleware
+func (sh *strictHandler) ScheduleListRosterCandidates(w http.ResponseWriter, r *http.Request, id IdPath, params ScheduleListRosterCandidatesParams) {
+	var request ScheduleListRosterCandidatesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleListRosterCandidates(ctx, request.(ScheduleListRosterCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleListRosterCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleListRosterCandidatesResponseObject); ok {
+		if err := validResponse.VisitScheduleListRosterCandidatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCopyPreviousRoster operation middleware
+func (sh *strictHandler) ScheduleCopyPreviousRoster(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleCopyPreviousRosterRequestObject
+
+	request.Id = id
+
+	var body ScheduleCopyPreviousRosterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCopyPreviousRoster(ctx, request.(ScheduleCopyPreviousRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCopyPreviousRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCopyPreviousRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleCopyPreviousRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCorrectRosterEntry operation middleware
+func (sh *strictHandler) ScheduleCorrectRosterEntry(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleCorrectRosterEntryRequestObject
+
+	request.Id = id
+
+	var body ScheduleCorrectRosterEntryJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCorrectRosterEntry(ctx, request.(ScheduleCorrectRosterEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCorrectRosterEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCorrectRosterEntryResponseObject); ok {
+		if err := validResponse.VisitScheduleCorrectRosterEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleSaveRosterEntries operation middleware
+func (sh *strictHandler) ScheduleSaveRosterEntries(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleSaveRosterEntriesRequestObject
+
+	request.Id = id
+
+	var body ScheduleSaveRosterEntriesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleSaveRosterEntries(ctx, request.(ScheduleSaveRosterEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleSaveRosterEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleSaveRosterEntriesResponseObject); ok {
+		if err := validResponse.VisitScheduleSaveRosterEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleLockRoster operation middleware
+func (sh *strictHandler) ScheduleLockRoster(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleLockRosterRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleLockRoster(ctx, request.(ScheduleLockRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleLockRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleLockRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleLockRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleReturnRoster operation middleware
+func (sh *strictHandler) ScheduleReturnRoster(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleReturnRosterRequestObject
+
+	request.Id = id
+
+	var body ScheduleReturnRosterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleReturnRoster(ctx, request.(ScheduleReturnRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleReturnRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleReturnRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleReturnRosterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleCreateRosterRevision operation middleware
+func (sh *strictHandler) ScheduleCreateRosterRevision(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleCreateRosterRevisionRequestObject
+
+	request.Id = id
+
+	var body ScheduleCreateRosterRevisionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleCreateRosterRevision(ctx, request.(ScheduleCreateRosterRevisionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleCreateRosterRevision")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleCreateRosterRevisionResponseObject); ok {
+		if err := validResponse.VisitScheduleCreateRosterRevisionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleSubmitRoster operation middleware
+func (sh *strictHandler) ScheduleSubmitRoster(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request ScheduleSubmitRosterRequestObject
+
+	request.Id = id
+
+	var body ScheduleSubmitRosterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ScheduleSubmitRoster(ctx, request.(ScheduleSubmitRosterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleSubmitRoster")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleSubmitRosterResponseObject); ok {
+		if err := validResponse.VisitScheduleSubmitRosterResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -48259,675 +58523,910 @@ func (sh *strictHandler) AuthRefresh(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7P3rcttIti6KvkoerhWxpTkhWZbt6io71g9aom126TZJydWe1V5EikiJaIFINjIhmVWnIs6v8wDnz36D",
-	"8yL7TfaT7BgjL0jcSPAiWZIZHVFtEUDec9zHN/5sDfl4wmMWS9F6+2drQhM6ZpIl+Fc7jnkaD9mYxfIz",
-	"S0TI45N0fMmSMypH8EIYt962JvCH14rpmLXetmJ8oeW1EvbvNExY0Hork5R5LTEcsTGFr8ZhHI7Tcevt",
-	"S68lpxP4Kowlu2ZJ66+/vFY3mNF8GMxs+n8m7Kr1tvU/XmTTeqGeihcf0zBo/QU9JExMeCwYTvI9DT5S",
-	"ye7oFP4a8liyWMI/6WQShUMqQx6/+JfgMfzWrKdOkvDkPQ+mqruAiWESTqCh1tvW+YgRfvkvNpRESJ7Q",
-	"a0auaBixgGz5/fPTXvtjZ9Dp9U57/vZu6y8Pxtdj/06ZkA8zvja5TmkSkIRdpYIFRI4YSdQAyCW74gnD",
-	"n0Y0DiKWkITGu6RNxjS64smYBeTv/dMTcsmDKaGxuGOJIP6n8/OzQecfB52z8+7piQ/v/ztlyZTc0iiF",
-	"5qjENgWNQxn+wRLduSBblJxcHJHLqWQe4Qmh+hN+yxKyv7e3R4YjmtAhnNjtrMPuyef2Ufdw0D05uzj3",
-	"cRkPeHwVhUP5cJtsFm2oexbkLpQjNVHJExYQIalkZMs/OD35cNQ9OPcJjdWCj3mQRowMecCEOgYfeHIZ",
-	"BgGLH24CdDjkaSxJRIc3Aoc1Yck4FEAHyA2bki3/w2nvfffwsHPib3tEOt+EgsRcEjqU4a3ZuvpzteW3",
-	"D84H7f7g/dHpwa+dQ98j5peT0/NB56j7sfv+qAM/H3Y/d/vd05PBJ+x34Ixgl3Ru4VT5L+gkfEEnE58k",
-	"PJWM0Ejw7HCctfv93057h4ODT+2Tj51Br/NfF91e59And6MwYrlpjFPYwBGNrxkJpSABu6JpJMmECnHH",
-	"k8Aj7NuQTdTxxc4E4VeqiSjid1EIs2PjScSnjJH3vf1Xajs1yTkPx4yn3+FQBowGURgzM9r2WRcnxQL3",
-	"kqs1I3dUkITRAHa8cJc9MmZCABHz9ZSInpMmX91YsiSmEY7sgShYTNKYfZuwoWQBEtc0caiMoVwBZ+qQ",
-	"jumEbPndk/NO76R9NOh3ep87vRwNPuHyA0/j4AH3id9lA2Tf4BjxBG4VTyXsmRjyCZAOuB4fTi9ODvVI",
-	"z+g04jQ45/yIJtfs4QaMFJ8nuMLpBMYAaw/3KRSKXMOTKByHcN3P2l+OTtuHg/PT08FRu/cRr3b3GHhf",
-	"9pOa0TnnxzSeah4oHooJJlSa4VZTLBjncfvkC9KPTv+8r8d7EdNUjngS/sEe6LyccPL+wwcyTFjAYhnS",
-	"yCMxJ5eMJrDq/IbFigDHJIxvaRQG8Bf7NgERSj0nW/7FSfvi/NNpr/vfHThLBBlAKkeET1iCQxaKjqYC",
-	"SCG54gm5pIHTq0DulbCrhImRuXZCr4lIJxOeSBYcsyCk5yj1PcxG3iWhzPZtRAWhxD9QHe/AQPyMNAAV",
-	"tLeODpGyw9L0L87OTnvnncPBceew2x6cfzkzx/MzLCgO+wNKcQ9341CEUlwXZGTP3D68iVqkvLWjI1s+",
-	"ykRtINuauHlKIvEDJmkYCZzRX0acVhrAULbFOVAS2cVtliglTxI4FTJUEjQb0zCCf2hhXsgkjK9hccKg",
-	"mVBuxPtSE3+5wv7vSvpX3elPvloVQsnU0JartrTTIGTxkB3zANtnMSgev7euwgi1HK9lmLNw2spm4LaF",
-	"m/H2z8JWHNPkJuB3MZHsmyRhjHswjDhQDJFeCob0+n1v/+e3BNSr64RORsIjyH0vE0ZvhEd4zHYidssi",
-	"cplGEZMEBActMPo7xPfIJY8C4v/Hf0Av//EfvoeXLQrjG0H83+HHr1sjKSfi7YsX//f/5/+/jUI2PCYS",
-	"d0+dcS2V+eZN37PUed/be/2zI03jcRrxKID7IiZ0yFSX4RiYvZjGkn4j/v9Ld6062fY9IzK83t8n5QNH",
-	"uFqeq5DBbOCkwkDjKeFyxJKsexhWFEqW0AjXVdEjwZJbfIsZgVTpGZIwFPyChF5JIugtw6HSaxrGRF/t",
-	"SXoZhWK02/JaY/rtiMXXoGOCCrHntcZhbH55OecQHPDxhMbTbnAUKo0slGwsmh7zMf3WVe+/3NuzPdEk",
-	"odOW10rj8N8p0y+Aalvdd49dlS/hUB/wh7mD2FvDK6hp7ScqRuXbA9sa8TuW7AypYGTEvpH+p/bO/puf",
-	"jGSK+iSuEBz0UEbMw23/6pOtgEq6Ow7I//3//f+Rc7h+oINSuQ27PKFSsgT6+N+/7+38Qneuvv750+u/",
-	"/mdrzgYfUsnK42yTIY1YHNCEBFQyj/hfvnz5snN8vHN46EN3qufW2xY8btIHiMlV/Ux4GCs6Eo6ZR3of",
-	"DsirV69+KfWxA8/ndhTehqCurXxc3yxxXDuasmadV+x9KEBIt0TY7PqYB4z49mdfEYARKJBDFkZhfA0k",
-	"4qW3t7f3Dj/oMynD+FpoA4FPnYHsjum3geppkDWJNAaOHopD/05ppKiG1hORgrUvDrudkwNXKiVb73v7",
-	"f8MjtvzVX34xKy+/mdRAW9+q6MBVGkWDmivenEpUM+R8725f84iDmRYIYt+Fph5xJZ19lxtyQscs0Dta",
-	"vhthYO1BsJZwNSgJ9I32yISLUOK/Ij0H5NkJu2IJi4fqbhGYDZLD3IG5F6bQaMPP9Ki/y3qfA/uArvIi",
-	"wEICgDaE9yWVqXBFysNe+8N5y2v1Dz51Di+OOoctr3V28f6o2/+E/+5fnHV6/c4h/tH5xxnYnFpeq907",
-	"+NT93DmsFj9TOTpLOOjR5Vt/FSZC1l/piJae/m4ee604jaLW17+81mTEJZ/1SmGrnV7dPkxDlfufylGf",
-	"od2wfNIPqaTqaEf8OoyVqVBrkYrq6z+0qhpqPVQwK22bF4ac34SsfNpBkxPiHD6vXCnneQfVYtGtGGif",
-	"DXkciN1W2WvhtfQQ6vtwX1i2k1SwZN5Fcdb6QmiPirt92EZuyq3C6GvWo24Kczb8Qo85vyOGis2bzTEV",
-	"kiVAIf/y5uqZ5Z/FQEyFZGPn6SXnEaMxPAbj7kAZdwfGoFtBiZOULWEZLlt9vYohZAZ1kSOFpankCB18",
-	"qMnoQgs4ySjJvCNkiA6cHh5VCKr9KL22pm69Jj0esV3SB16lpDCqtDR1cYcRDcfEh+b83SrBVViSOmt0",
-	"mvDONA3olvTYndXyspOXX3z3sGQLVXW2D7Qe0J5MEn5Low8Rv6vm3+zqiqH/g9zx5OYq4newYL5RJHbV",
-	"6fE9tK2Tq4SPiT+JqAQx/wXVzftkq33YI3t7r37eLlM2IdlENGaixaH3JZtUHa47msQgSy/d8G+qgcq2",
-	"9VIMbhUfHai7y2N2etV6+3sjKcDeD+RQf5VYVFUfnl4rZ3ZNdheXqES+1OawZJAdocpby8SQRiiaVb5Z",
-	"xY5hlAOeBCyZ5yr3WjIcswHaqAcjniai+ovf7Sd1LN3p06ucW91MKobQZFHN8ag1YhiR6uR00D44737u",
-	"DD6dHh12epUyUvMVK0xbGzGc72cOXojwOnZVhvL4Vxar9YL+weOFhG73s2ZzKIuvaqFbXuvi7OD0uHvy",
-	"seW1Do5O+zWSqWnyAIlYe2gWxDZ3CMLt8Sk22evofyiXa4MGD4ChiArBgQ3DgAW5nd6ruhvjMGbz37qj",
-	"IVgNBuO57xZJTPah7suzY5u1A2p2oKF0YplMqxnHME0SFksdH6CZLIP3lRkXPDmSjYnk6XDERJktBHQ6",
-	"kNrH0oRuH9IpKOBGzkK+1fTbjnobvoMRDgJtP2vWr2RrsVF6LZ6E12HceNAw1FP1CZAQniZD1pwPmWb6",
-	"+N1nkHWq2FJTkSY3KiPfKFY5ALFg8YGhcbFyRNhoGsswWl+rlaJYdhjsiXKnlBuJl51YS9GsDKd31u7S",
-	"/Ot1as+CoUbH7ZOL9hEo4V9ODhqQn/6QT3KcqNl9r20OR95L4yolPg7FiAUDijduhom3SlpYxWzn9jx/",
-	"TcsM46xzcqjYRPvsrHf6Ga0Zvc7fOwfnBRPHQfvkoHN0VLSCzFq3+7LCV1C8ci+avGrCWzCo+eao+mW6",
-	"+7icMAUK7Wzd6YcPLa/122nv15bX+tQ++jBzL5AsndBx0XL2soHlrIrgOgPpn170DkAw0Bd07jDKx/BI",
-	"SS3ZGZvVRnc84Yk84FE6rjC+nMaMDPGZ2fsQ38c4Fu2CHCaMxaixKd1WvS+U+qZ+iK/Ca7Tc3jA2AY8r",
-	"GfLJtIJLu52Xj7rzNwYCYsiFtGPYJaf4jEaVynQto8yOUdkmUjhlmhLbn2YdMteU/T1tzWY8PUZ1uIVz",
-	"Yt8scGJ7aYWN978uOheKzl2cnCji1784OOhoq+6HdldTuV+7Z2dzzqJiCod0+msYB24nJ+gybx+B0tM9",
-	"bH+B0316dNRRmtBRp/2506DhDyoAp0J5ncdonCYZBKEMasmajv2bv2dUtnKNZZ/O2kM1keLytM+6sCL9",
-	"zw0W4TwJr69Z4n5uzPMZ0QGVB6LRGrSnRL1Kob0QyzziEHkzJUpoIdf0NrvASpQHP+JP21XC++ICNPCk",
-	"G71OzQVXc/YaXz3NVTVdsJ3O3EPJJuV79Fu7ez5LdjD3J5MiZu1NnSsd/GKR9qP7nz69PT72C5EBW7/v",
-	"vfwK4QFf/9/7v+/tvPq6/fb3vZ036qfKUAGIZkjoUB5Qya55MnVnddbpHbdPOifgBfrQ/UfncHDe6R23",
-	"vNbp+aca44Vx0H8ORXgZRjq+Kj8RX0VR+zooCD64jBgxnwqypY3P27vEH2GQuIok92kU+SRmLCC+sm2+",
-	"NebPt2Ma02vmk63Xe69mR1W3PDtBNZCW11K9tLwWjaKG8yqbCEahsr+M+F1lG8Y33Fbm5X46HtM6ldmY",
-	"oI2yrD/dJV0V9ZRGEV4/SqygkL1UuoLW02CppPrFW0WyW7t5u+ramTV7OqFCZsT3JfGb9o/xwCfPIH7C",
-	"zOgHiR4w0z1LQrj/mQ1zntdloj4g1H5RJA8mHjFw7GzojNniyTWNwz9wYcj73usqPt3Qh1narr+cLW9i",
-	"patsIA6spa2ZESd3zypNQ823NXIs4IuOXDGeZPGBOxe4cvhNXaJVgxKSJrKR6bKwjMqKBd6t+JqZQ7lY",
-	"71WXwRmPs9d572Xm07TbUTxYFcPLNmDWXauPbjnrdQanJ+9P2z1j/DF+g/5FH0xCKLWdfvjgvNI9sS/N",
-	"VtM7GGFuTA3luw3x+TIJx4KEEll7zBgEKEsSMSok4TEjEZNSxfQF4XUoCwG/TWwWaGhQloKPCU8ntfJ+",
-	"GECeDsYsQs860tr6d9FgwL6xYSoZGdMbJvA1HTRgMhJAKmF0OCLX0BdoBa/3K6iNafV769dDJVjcg1RR",
-	"KzxUDeNKe90X8Uqjp/4vFbY5QHGxemcVG4Zdze+xHIUi292Wl/mLGvga9WetbAVzA9EzqryT2XHsCpGy",
-	"g4KT1OQvDo67/b72250en0Fqks0Ow5t31Dk5bPdyPx6dHqj4fPfHc4hzPYfmjtvnB59aHvhhzectr3XY",
-	"Pu8MdIqt+fN95+PFCahrHz50Ds5zT79guozzU+f47Oj0S6dT/P2kfez+ed4t/2nmav6GYbePjk5/y346",
-	"7YGj2GsdXpwddQ/UUAcfuqjwd07Oe18GnX90++d9oEvnnePBUfe4e67mqHTR9tHgw9Hpb+7q9D+1YYHt",
-	"GnydTTXOEnYbMjyfNIoasLj8Z395xbuFpKF5OEaJgJXiMAqnU7dfPn1f8xNzEtErLKd5umYtIf/il2RM",
-	"A/aIaZqKAWveaZ6CLEIGbE+eSxKc9uZQgB4TaSQXPVm9NNYfls9W4iRWLnq6zHmYd75sHzUnzKa6lQ7W",
-	"e0wrvdIJPmhBJAa+gWz5+MMnldALWYvqBwztRzkf3x9GVAhUgjziA0exz4WkYEkZ0+EojFW6/W6WDgdv",
-	"TRImWCy17cBJp1NNb9FY56ZAZNef2IKn0/FMYvRf0JBIGQIUBNiS4GOW4QLU+5HYNzqeREyoWBhDoauo",
-	"jx5z6+2fxmpb+l7nMONiV7ZRb831zA52qwMtRYoRow5XuqKRYF+9eR4G86EZczaIGbz/I4uDvE33uI3k",
-	"/UMH/1E1N7y5FdaFjxfdQxNG/PPOa/zfy33IQ6Lg3h1TNBuNyRa84P+xe52Gwda2T5I0YjVpRu2dD1//",
-	"/PmvHffP14v8+XK/OktJ3blO/O+Upcp/UyCa+HywmEVqrsJjKUgf3y5RVtupaa9qyxzxpQ9XWds5zf5h",
-	"diB4JNs99Kp8rZ29w1rzk1fOBRDV5kf9qNxnMVjEEzJiNGBJnkrOjdJdeEcUoWhMivXe8Dtc2Xx+xH4p",
-	"P8K2P5Bc0qjGfPKNDiWxxlT1gTWjwt6RiAkgn1Tdmkxa9tXLPhEsljn5uHIXBNImu2XloWCmgSuDh7FC",
-	"FMBgvcYJWGqR+thbj9/lV+llxSLh6jQ8Sji6hu/qwNNGb8+4Zc7wcv177h0o9GZPVuEIZOc6vx+5O1J/",
-	"oe3JqxQIJwm/jFQcBY8R0mKX+IgwJXydWoyRo8JT503lHGsHPLBrYT1mmitonR8Oofp+yCKdINw8FmNY",
-	"4/3HyDsa8zgEr5FaFy018MT1ICT8Tidr41ruzozQUfOF3mgQhMphf5YbqGOd+Ol1JWt3R4keyGxhJhEd",
-	"MlgLlmS5k1rwgHXxiEiHIwjE9/8c029/+doe4g7hdcX+JvzOMYaXF0q7NV0IGdzfI/jhpZGv1CLmSMF+",
-	"JSlweML8q5xnIyVZMxu53WvrhbAdzTjTVlYumzgSRmWT4NMrCwUx+70fitzfhJNJk0VJJ0GTVS5qVnpv",
-	"su+zLu2G1JHBmaehb6QkI61o+cvL3KGwVxGTblf1IkwusKQQDIjf2niLorB6FX5jgdYxLMaZhtLxgUhZ",
-	"ECM/5/hMY72HTIcUh4L4qi9/NvVaWICZJPw60arAmH7TerE2us7Y9MReuSrMKnimHFgmaJEkaZybY5ah",
-	"laSYJKh2CVZFbRNMtJnDoUpnrozsXVh2XkS2mCtnO4tdEArcY2SXtv6MZ6JRmeKxKJrJvOZwK+SpwKNv",
-	"Fdu6nFaz2N1WxejyPGgWB5nJAnAKVbM/4tcQlHBbUEYOep32uUqEOFT/OOwcdfAfB0ed9gkaBj929f+f",
-	"XpxX3vUs8a60qLVOZBGl1/NtWSY+Gl6umtaxYv91TKxxzNasCK3Tm7rm+Y2zljJJGxgB+E11H44L9oDG",
-	"QxZ14ytecUbxWdQkhDpn0DDxgbNXIde6/WzeeO8rmMHt4/kENLizeixxpO6YsljSKuYEzxRzUmfFsCXT",
-	"F7j0Xu5tFxyRTUJRz+g1AKZJWu76jF5rGCWh+p7Auxi0ofyOKFDaCBAFt8qGI4hFHjMFLIVeR/iCqAUs",
-	"61ATTSjmpCHSmyZvGSF0AaZnlNSJsghiR1WbdVabvX2iHMQxSScTAzKkPMQeoS7yUPYjuo0V2BUlYsKG",
-	"IY0yZCq1uv/NA71oDhqV0Ot6xdOEJOw6jSji7CUqE14UXdH7P+dOwM9VJyAJb+lwesJlOGTt4Y0TA1eE",
-	"OLipcEhUilpUQ6I1fT/mckCHNzG/i1hwzYJm3xV2MhtfaQC1PVTudG5B5qZgT5S50Mb92Nggf6IaGsTY",
-	"0i7Cg6koCj9L11b6voIVW18aduUc1paLXdl6bUJ2RSbw3Bzp+vFvEqVXS5SeuXdPIls6N4Nql95ZRMO4",
-	"gOoXDpnF/M4gvzFEfm9bAXwBJUb4zpgT7XQhl2xIU8HIR056nX3z1P/nP1OfwEZM2FJ4f7lJzIWvK+DV",
-	"IUSdZbyAVOeRn14XQO6scykDXFwUs64wyOp06XXkN8/d5gOVrqyBkcqDuNTHoMISi0s7GOm1bUzW3D1Z",
-	"KHBRo0AuqCtIAxtVemIAJmK+4G1C4dP52nTiqdUqjLSwVHN35JANMUywnDpTTrb4Ou9sPRaJPDeoUoIu",
-	"JCJ41ce2Zl71MY7dk0Gv87nb+S2H4NWgwVVSXeY2vyx42VkqRp04QFzJaip2NBOA8+L8w87PhOkWiGq4",
-	"QFd/ep0bxk+vF6Nl/wXqSWc44vWmJlXpoyYMk0oWaB3HRnFjvIKHOg+A2tPhDREcn92xS5IwrMEgiAIC",
-	"VnbRSiuUjnFBJOSPCY1l/Rgx6KEuTHwQBmJVbMNxGJs/G2DfFZO33IF8nTNTjd7VlzRZdMIqDHagM3IG",
-	"SxoSyq3MHjKa8Y749QGamMq4IXSat0m/+ulNzir96qc3lTAiBRkLPW3nIxpX3NfCDMZKYMKeZ409CIzB",
-	"vCDeabvkgtHLoRjodDB10fU/9VaVIcgiesmiJfqZcAEmZyOE5r6u/rjSPZrw2zAeLpNaLmTCmCwSxDdv",
-	"5nxY2CU1fduap5bdGdj8rbuYBJXmPlWNRGFdg78s/xWGl3Enhfsedn+z23/N2D0XJj6zPsyldjW1L1TA",
-	"AvAXLdYpuHQpQC0ZER5H01L4Ao2zVCRVloHGWQmd4C2+8E0mFMvtuMjEYFP8m0faB6/2qpIFFhCs66C6",
-	"Hel2SRLufN5AgK3alWQ4Cm/n70hRKmXjCZcsHk4HN2y6pBk730bDAR+gE3rBE9SVRDmvha65k7Xn4fkx",
-	"9jLPnigdGWXOGejMKLvisfDI+95PthiSIj+hQC89WCOjcBjKaPqWSK17s0SfyaswigTxwVRn1sI3RSWC",
-	"UEwiOgUxUEFd0Axx20BfYowkRksqeAz/Y+ecvIAfdhQoBkboBinDbCZfJ+8U+gPJBWoX6CwJfSeyhL1U",
-	"ijCwUJxMCGXBtkiUkifZRdl7repjCDpGMEqwA8dw02O4blvve3/ziEXzLhtUZ0FlYOrzQI0y7wt1XzGW",
-	"TiNGNL2IubIVf3lWhW76vaobYnNNjOzZnA64RQ7Aq6u2f8DiwIRNNvOlV6LeVzrUi3Jy41bzEPfQkj5h",
-	"y4+yeoTWrbXgCAs4+MX0z2WbcyDTnZTMRVsr4J87eZSLtlRA9nbtJk2bUCpuSRXIW0ZyN7N4xxoSagVf",
-	"/HQYy5myBi0hmyDpU9JDoAQVyERU+YoJjdWWId947ZH+y5e69JP9DD1aNFb1WXJlHV/v/UL87mHn+Oz0",
-	"vHNy8GVgyxhWZYx/t6XrD0cMiikuuHa+NsANqPQV2PMlM4kCV6lME+YRFgkG0tia5muNfprCLk5X56xY",
-	"roOGy5cpN4uJNCwIZSaXaFEFGDueoREtZO3esCk8RH9JfA1/avQsaaB13hEfSLFPhhGjUMcxEyQQ66TA",
-	"onxTwkxRB+Mr10lqII27hQ6VQKVXBzBRfnFqf+ialIReYWUi6RHl0CdtK4K51ZXMnHP3BLJ38GesH6Lg",
-	"wMdh7K7ky40IshFBNiLIoxFBaqmjhRNRUWkLShFZ4NmsIVWEH5WTKmtD0cojXVIxpYGyUjgQKlCZFAgu",
-	"lrgTuqrnrapYqrUwFB5gUEDrftYSxSQJOYTeq9AoA3hvlEjP6KAGRhHITYVWZsdhzm1T1urc7aafFK9I",
-	"4+8WxmYphQ7W4LMsJVQ417K52wFDC9eCzZ+7zQtkJjbEY6lYuhLoybIGrIrTVoBmcU9VfqL5da84TNXD",
-	"9BYRcwuQ6c3ueHUK/gJ7s+QxtH6vRg6wyhmCc2shr1guzrcJVEgNqXVXyTbpVcjXam6Nt6yra9MsqNOZ",
-	"oZl8clUY3oi4E6ZSHsAymKDO8r736mcNCDgJd8eBn3lzf8lV1nQtzCr2LWsd/zTyOXa1S3yL562F8AzT",
-	"2ydXHCqgY+XTKvNaE6imyiIDf2Vo4YsQ5WVB7avkpKVLlpXP5/Kg+erLxWMwGiPRIw5TEYd+AZz4AtZ8",
-	"8y9LsaO4741vVY/9S2/1wvcKY7nHFHRDwsYTOSVbe0Ry8mavys2S1GIMN/dC2aEvRb2tbtX0EKhLKQZZ",
-	"xYOyyjjPhxgvAwVeiia0I58R8lNYo2qInWKOxTiNZDihiVQyJFGp5KoQ/UH/sw3N89X2WTAQrN+sJdg8",
-	"lo1AVK4qrF5TTsvGkV2GMU2msxNOVmBE2J/XQPTPA553FAjZovbOxZL/ahPWGgxT4REvuLXKNgnbBduK",
-	"Wwx7G3NdTRpeXGHLqpa+wVSWMphBCWzDU7Or4ZMhjWNu6sw1sxlJ7TEt39vvefdrV83CKT9uVdqOcyVF",
-	"mgx1MypZvk0ylGilL2uXKJbVDOjUR+gBX+/IYMxjORK+jTSGL5TTNpRowv95W5V9v2VZT3hJYo6e21CY",
-	"yvQK9dTaQP1Mq/F11HV1VAE06SZlLhbEYVtYUHhbVvPVy7huRXwV7bTEBwsr4pWWuaByLqIf6pbATLek",
-	"dpiBnM/kWkVQdEwEdg9tPh98Pxd6NysBYz3Shk6ZtdNpuGYNSfkqNPkpr3DdEh46wMjVmc9z4OUMBqyC",
-	"T8kMOGstEjlP6DSzWDC6z3w2J7zve69E3awtfvwaIpmM6qxicHRNVc+tGKv+MKE+Op4n4XeeFdK1Y66M",
-	"5B3GmQ9bKYjA+sBv6PriVNF/MmIJc40b8Ko1oqgttHCVNqxJVXuyRQLM+wN8X/jGNm4bzcRR1aIKCAzj",
-	"DFCwfAwuw0SO1g7kvbhauJR1XNdIKOvRqpA3vmBklZjdmU3PJbqrVsoQzeUMwSWN8bks9wUzJ64t0GDD",
-	"+6beX6fx/l88jJfCJf/+Vn+WCKAag/piGtWbXlOkPi7v4MwvFnc6TLD4AVzxOo5Y3926XA45u0h2dt2D",
-	"kNUB+b7ehzxWvDK9LShfxlyyevNZ1TorTW2BTZV80KzwSn46FVAEg6yquB1Eg+VZLYDG3CISUElV2Aqo",
-	"Zy+31xlKQ2MrqWgrRANLw/2wrsdCrr839VqaFM2Q7T6EEbuYRJwGVWVI78cqZmI7VgxFUFKFasrKhhZM",
-	"Bytc2cADTUJ380YNE8Kngrjg5TEXYJe5pfGQBbpWmFsIRrdTbw5Z3HW6BFNubmvI+4dmejDzzMHpYuZO",
-	"6tqdNaWyqqt1ZGnvWLNjKdFv4qC7zMBPmWsFMB3a9mbM9pi5mDKFjVf57oOlx+W1YnbX9POf502rNJxC",
-	"87NnWQCYMVlQppTNMplQGobByWzaJe0s80JpR8Vkpv0V05hm4QN8jzwmWFpuqGqR1iZCDuLlCupGdMFv",
-	"F2FITb+/G1Ep6GSydBMzuNSZU8ap4I8Sg2HChRi4lbfqXRRNTSsL2oXM+E4NhkphkCtGCKya5T0nuduM",
-	"fkGrlvlsjlXr/naodj7utW/o+G/qxF+Et8z3IOWhItLLcSgfd/5JbsAa3GUpL0KTyPEybpBjHDdhNwWf",
-	"qav0mFcVbDELWABKkcBlJlsq7CmLevpp21Oh+pIIqqBhl7yw+xUhPYWI9/sBfKgLTSqVsldhLGjMHDMa",
-	"C0KjKOPN8KlYYf5VIU2NYq4roE3m5H25y1o1+cJ5WfBkr+a2tzoD3g8deHIK2rqBjxvS2ESVbBUyQhol",
-	"g6ztEj2Xg/5IDmztGUvFqJ9e5ir8L0Az6WRi8AgHKjjTkPz8Cbykgv30Ok0ilbw0zDwgGEQPgNAsISm4",
-	"/Ld84YxnV3Fxsev01MeOfmVTSNTuSqUzs3+nNNIKMSRxp+Az+dw+6x46XWa5cMQ/u+h/Gvza+WILyPlF",
-	"ELY3P80Vcw2priRp/kjKifDJRe9IxTtIltCIdM/IiJvKY9oBpIcYCg0vF5QA4V7P19Zu2LRpwHJx23+F",
-	"T0uKqJmcbtqr2+6vzc/Xr3qMi5yxVI5mnSh+RV7+hEB8RejS/f3cmu3vV2nt+29+Cua1D8fqpzc70AdJ",
-	"Y1jWhAk4rGeIQIWrVOj757/l1eO/zRPN9EA8Nd8ZS9q7pENda/zATaqri7lcmejNle29tch8eca5gATo",
-	"LEiPV2myCY/Yslq1+XZW/+wqYXWwi4l6SCS/YTGiGot89hCETtkfzNtDzm9CVhXKi8/PoTEN5bdU7EP1",
-	"Oi3hXl3Yf1WP9lXwDX2dPfqzHP5qfh4Zomn+7Bchecql5ezBf7U3B4LW7WPGUI2bXqcGKCzWKnV8Kber",
-	"cUzNeteM4IRLtoqZ0mvdJaFkIC1Wq/SOYW+By5tfoEw1/k7rs7weaieiyFimglaj4TYZ0oHOaV5y9hG7",
-	"pkt6qapBdZ0GvRWWJtNhVglJW21284ZqHELr3MbF411WTaVcMAhlSYcmYkb/oU21TRYE0mf+G96fGVag",
-	"D50+bqU5uf0udRrNFq/pOD6lNZ+3ND12xRIWD1HKewSUbMlFEpDZkYGIm6jTX3755RdvoaJduZPotLrU",
-	"ucst7noO33dYn3mzPAdrCJVsLtx2AfZ87qBtcYRGuX5mOCbebMkD2CyFI9thfNs12azCfQsGxsICzEj0",
-	"bXAYa7fnSS2zGHJLdFcNCFRtYeHMpgNBlO8j/ELVWk0bE0ask1nacXcMzuxM2/dzBrLcprXI3svtZbW/",
-	"aqlp/abLoyxU8mPxTKEglDXf1juma+uILNh9ZcEQQ8b/tl+ZW1Ff+6ayUEg2w4ru6maywO44BKhsPEHe",
-	"hA5erPjiFMRnE/XQU7aTl4WERFhpx49kwafIVihN9pp+/62K539Lo8ivDO5whfZVicvToqoLlQuadftK",
-	"taxn+FFmqQT1ZM9UBFqATlwIltTLtjnraflkFpJBXHBXN4eAYC29iCWYdcFT5e+gUbSTHUkk78qJIVgc",
-	"5KNkAf8V3BU8dg+48MndiGmn6fY7QhEo1oDOhtI06iDMmhRKnVbijKp+SHRKODimQwlGSjU411O7Tods",
-	"tV35AcL28mFO1f3IJBybHlYJhJrdOkaM6noPdp1VS4Sq+rG7iwX0Oqa+mT5D895fnrV3L2PMLUUuZs3l",
-	"1nnOpawPaVx8QnU2ynlDyILiZkRzWNDqrIYiuhaPgenSiAgqU/3SiCapIEEYitCvBGi4r1i7JULbYAG+",
-	"iyMFOq6rOd0sO6ImK0J/XN21mPBYsHzhlKLqvViNEM+U+V6ofNNKFViKsQKmsXxL37MuUnGE17DWLBhc",
-	"Tue37GxAYZ3cmebazO3B3I3XdWTK9x0ryyBhTphIx4wkTKZJDLyA+OjTE76ukqCB3XeoMFIBPvdUtXoV",
-	"+X9HpzrtEH8UQEbK1IAh7LNY6PRgdPyCJ04Vr5kLOwkLdI6vdgOG8Y74MU6+8rIwIayHstSp81zBW4uu",
-	"+2J9Zc6s2ZpGyrtcSo7CIecWy3NX2y5J0wPTiSu4FIuDaiTccnwFCxp0VUMRhzQeCFP4qGwTFKzGO/oE",
-	"TldlkaUZ+/Y143N6EetKY2aLlq3Q3B04tzOhUdQEJLfyxtR622uLWyPLbEZ7s1e9QsPl2X2tnh9i0Tae",
-	"Y1b0uTyzRTEUy0tdwS+wbtq8trIKbSXmhEMxzcxdFFOnq4q+ZbX4Zw3FLdvvOP+M16RKpQxKSV1ZvRBE",
-	"DjgBs8aVqjWSxpJeQzFtQLTdooqtePCER4FGJyDXEb9U5Tvja7ZtgBgJxY/uRlxkXcWcRDy+ZlALOhRS",
-	"ZFXmqlSLpQQclgszLD23yl5NlfcmtSqNCmJ3Kd/tIlJBrlTb3/ll+Sj8i192g/l3U722SG91JD9gEZOs",
-	"on54j98Jop/ukrOEYRkdtBHA+fkXv8R9Vs9bVRXk6ubiOZJ3vs/3aRQd/xe2Da8wD48W+0ahH+LrGpe+",
-	"B6VzwGYD/7KDgD+uaBixwN+dm72pxuY1FOPNSj4CemaGsg56pkvTD4Z0Mqk6AudJytSOj1W5ABqTl1BH",
-	"GO66IGMqh6N3ILNKGvlgZphgQja+4mxBnbCyEP2cVyuwbEfPkZPZ93+JKnLz6sQ1KwU3o9hb6VE6Ceon",
-	"VEW45hb4yw86N/nc+uX6nnlVHDj5ao6kAGHAtK5zN3WKobXDR1QyIYktPmsKTXimHle+AtjdCPEtMerZ",
-	"lJ/gCekffOocXhx1DneJzycsznVT9R4Z8iRhCjv4kk052CWJrUScDQKDvdFsRnz9Y05buxvxiJFRCDa3",
-	"qQeGW5gNjrkCClgXmmh8/SuKVJSP+hIVIWwLl9N60bGwY8sM2nhmFqpc7e5fc4fJ7O4r/CgJG4aTENoY",
-	"XIXf7Gquu9JG/hYvs1fm2C3OPcpL0U/HAC9VZiZV9MQe1+rFKp+ieiJSPk2FfXam2ZTgVORwl+kPzb+k",
-	"0CjPLVnRsLfWy7G/9/IdiLZswqjMFXmwK+BlxAFkYSx5mX2+l/lD1Gf8rrLinhnUKgfDrZ+4iGFxPSUz",
-	"m3e4YlK6OouFuXozctW90gI3PlIOga44S/opeFLQxxKooxSEYxYjdwKPlkAseuV5sdLzGBSzgDOVqpMK",
-	"EK7YuOJkPGCZo1w/jQhLRdUiqJbf2HbctG1bh/+vORly99f8ci0b1J+axk2A5/qHbbIe1t1y0YKaO3vF",
-	"qlzukSptVN7Kno3XXRV3+Re9sgdg3a++twpdFqh5++C8+7ljc4KFSqBDvUYZScwNlzygUxBBPUXP/QL9",
-	"8XW1VaQCGW8gqp7xlo9MUpV43VY1XuF3CI3JN7U7pt8G9nPhW06CTkBbl+389HRw1O597PgkjIVkNKjy",
-	"/32rK56GEwzj68HQLNICkauFjz3d0aL7YySP2ZQ1jIkY8USq4rpXWgXAQAFI08zkbjiALqZmyEQGpSnC",
-	"P9AMxuhwlFHn509tm+2vczUXfR8eNf3IRrM3fN8mbi1zSJcmTPZUF9awNJ7ShErL2PRGGCZxxPlNWhFW",
-	"uKSpqLYHU0totsA/o5xPow7q4p+WP+V2eTMQ9nLkjQuiV2PzWU7gLPbu9mVN8Y0X7ANPxgeYVF5NAIsV",
-	"xkWW2Y6UUIz4nVDSplFZBIsDYcucK7hD8a6u1nmNuOnU3ZxtB9MPB6Y2ZUCn+VDRVz+9WSxUtKrrmn6a",
-	"rvJ3N9cWxlJ98x7WD1U1pNIRPI3z1fgdJXYEQGa2qO158SdjxtPqvf15SzBVb1YZAKEcPuw4Uko0ysXW",
-	"D5UvLWuVJD3jkga/1X5TU8R+BuOoRINfhznOMag0saktkBVtbJH3ZJeyQmdT/twseqrK5qQ+dFNZ5ti6",
-	"V7CSuRU7mhMjnQuocmQKLdmZVxvErDSQncDC5lXZyZawr/dMj9XXN9NB8O5iAK+kklkh2t5hv2Adya6j",
-	"Mq5PWByE8TVY0m9ZEqQMX5DWN4S3OmUKQRQQECEiUpfog2fgFw6FbaaJ9Wvdh9spHrxwCdQZ0oZ9Zzmc",
-	"5Xniil7uJmE/zvzmiSrFQZetY1nPC5/Fx8RxswvyeFhubWrKaezeSNd8qetLuiTER5Oic0Wd+1zvCFMB",
-	"IWmsLZIT7dHnce5zLFC89T9eq8gOHldyc37l8HKy9T9ebb/L8XM1YnXh7W9myEszeeILLRYPMtfbmILT",
-	"mUxoQsdMskTBQPF8QQu7Nk61C72gesLve/uvPNI+eP1qXcLE3BL2Jlu1slaUa5BfnBrmTfNVdTJW9hg+",
-	"RFH6+yolHwf3xmkWCIBuJJh4rdw1WuAA6vN9T/N8fOJokTTkR1UNDlZx+Yr8rroI2uOVfCsD6EuSayH/",
-	"O0esnItXvua5c1UWbPNut/KeOJdvrsycO/erx6MUPN7VQnNWyd+wDB3KkWd5jvE55lg+tcw0nhiVuef7",
-	"vIY78zA3o3CinePa9MzZeg8Vgb75svqL1FB0fXJDTKuPWLBceUeVld+Nr3gT4aBpIO4wDOYYO1xo7GWm",
-	"vYoWt8pyszhYUA5pVkxz8eoZy85A17dabgLH6mPVVJUo4MDWLzO4SRLyJJQVJPkci+epp5ngDkRaO1r1",
-	"L4gihzK8ARSeQelWKWFarh213KRnOhjwryKlcJapUBXVnk7ngjmb4hye4nWomE12VMpX2qU7zYPe7TyM",
-	"aaC8xQ6LVTnKunaiDp7E2eoQSvKb8r6LAb+CEsGAM63PhNDJBxOWhDywrmHQLqmsyIhb0sBg57MOF1oq",
-	"R8esNjm0/GBOTHNTAntMhTQXekaKxBWjMk3YDHDdas+Qu78fVBvkKqLXglxOsTbkLvnU6/ZNtRR4RKZM",
-	"Kl8VZK/zcShFVk9yt1WxhvXx22IqtFOjPLhxKuRApa7kqtBUxr0by4reDoWnoD5Ge6r2TRHTENmy4PJg",
-	"TtiuCoH3apFE6zSRUkzPQrs7ybLOZ0pMqRyZBHWdJVaRuBql11n6kFoTSOreJX061gXWIBYOnmts2oiG",
-	"Y+JDc1U5Gd5qKdi57JysRB1HzcZd5mwZ5tCt6hzhmXfY1J5qbvUsful4BqsRhWg0ANiTplWw2vqjD/CN",
-	"yeUX03g4X6CrzOl3VyTXllcY32wzqB1eTj7OnzDfMDObDqDCcqFeu+X/URjfOKllCCAOnm4HoIdPWLyW",
-	"smWLi375WmQPI/aVl9YAUa5SR63p7Sz3Puu+VpdjmyHUNMjQqpi/FjbWwfLLra+B9ZtGneKhSxEP9f0M",
-	"EgLZyUqSq2PXSspbgjaYj5PFb4cj/1fdkJX2SS1JXawFrA4X6x9zhohVZnI8TYZskKTx4p2qyfSxhV4a",
-	"1xlX2GTV9TKgWjPPtcXGsquYnYHcUcpN2rPuMgOp5RzKZkzD2dPK7OnmNFKjpg8NdQzo1BoHFqXw0/Pp",
-	"hNWeCIUstni7HfXdbEf20vVgiveBxTKZLj7IbEM62ED1aOHR2vmnanU94Hl5W1V12WWRRhWiCmIJpnLI",
-	"xzbDHvZBV1mlBI63zgoC/6SKYkZLMVEx6FGkJWYlssTcfgLKkHpLMEw6wveErezPhzcsUNrSJR3esDgg",
-	"MqHDG1BIwpgh7tfvH1OGVZC/zk66F+zfubA9Aw41w4CCRgODNbjYptbbh7HRNJZhtL5WC8QLpuoZauEc",
-	"o9w5tdfWnWdueA7JsPjNVSW59MHRrS8gDKwvhkJ5+xejjAfqmzVx4QeIetSTbBaLUTO6CiCcTKtbUDaw",
-	"mY1Cg8SWb1Olv3YBCH/Jxk3domN6s35Zhyehrojc/Fydqm8W1iqMdGK8QKqw4WLuiVl6SMuskZ1WoY/c",
-	"ehd2dyHtxJGzmkIH17pZVpDWDTzaOg8EOIyXGlJRaq56Z7HzAuvrnBbJJg4cffMIUOdDrwbG2Fqc9Oxz",
-	"C1yQhmcWSc0fk44RyMr1LA1ULUGWopzQyoaqpG0lKHjESOce0cK5Ak8Ix+wtkU7KgI7fsllUY/Sh/LSN",
-	"RatVxqqfT9vz55fTLKmfymUAbgRteF2P6OYE0ebabdBaTuhfWNR3BPuFxPllU1WreEylFL+Ujaf5oo35",
-	"LQtQIBrcnwjuhr8uxGXw2mRMJmGTiA6ZWOtQF6NEOKKMFD1VsfkeJGThUk/LdavOV9VG1lx9r47WNCa6",
-	"3fGEJzJLyyoK01E6jhe/tqZV+LoyCTwUciAYBLBKnlQrmvYxCWPE48agXBZFxO8cnx2dful0BudfzjqD",
-	"g9PDTr/a1QKZxeADGdyEl3OSzpRe6hsRaTfEKey6LfjG9w6o3/Od7vCpXbXlesbP890SxCjjV7oOtvqG",
-	"0Et+i5BANGHE7553jgdH3ePuud9smOBKXn6U8PWCayN1WRsX42YBSaX0uWePqjMhdwsKZ6F0BBtfmPuw",
-	"shtz0roM7N87I6HCy/c9kxFKw6kGo6xxFjTM4a2SWK54FPE7MVCSanXzC6jA82DaFkw2XwCN2qyBZW05",
-	"1LTCND2znKUhNTm7yux/SKflXQIOexPGQWO1yDT1K3w0S+xK0nhwFcZuMGhDQF/sYgkhtKh6Oe142UTt",
-	"ehcHuNBK3gfJyrZpfWRLtfl9JBLgDpBnDeruYMpohVDyATA/NNYjRPW8773aa8Ze60UQ2+ZPr22ToOJq",
-	"szfN+K9N9lmVo0c0uVb4fBjqQ+FfOvIIC3MP6eT782+HUZd3xplh82PVS6swvJOEJw3gK5vThqqvm5P4",
-	"xambIW3avCEGWk+YT/5h/QZXTA5HTd4WN+FkwoIBmISSMGCi+ScTKpqlVi8Mjb6YbtpL3WSUJLzW0cHN",
-	"F/tcf1TJIzXBNg072l4Obt09SoVNqNjFqoUvrKznnuKF7kN9dGpEhST7eyRJY4W4kTBFksiEXlcmNK+D",
-	"myhf/3q5SS3qP/KXtDZRkcX0Mqp7iBFhALucJkt4edXAPujPK00c2IFIsTrDcjQnZt8kBCIs97UWR0Zc",
-	"yFmEsVSIQa2Z565uvrHy1AqrmR/5zH3mMXiAZWVFh3tNFaGSXfP5yosZ4IF5X6e5wm+zMuztOyulyyyR",
-	"z7JErknzN3GXAzpdd0LJKqkN81MS8nvh7H15KwvRfHa+S6UQmLNTTaLbWItRvaHSABqkEayLZOt+10Gp",
-	"dVPn+pwvoJOvcAUNutKYx3IkXPK2koN60dpOubNUGJPVoJuu3nc3+Lg7+X2NPYdOPsisRJKmKX4Ra/TN",
-	"anJ/rWFiQpMM2HhlV06UXjfIv142ukAfa+zFHfksRGxnfWeddbOp3/uc28P1OM74ecLYiVZeC2d9FEZB",
-	"okqHLTVD23TFTGvSkJod4hlxETxiYqUBY7XFigHXHPzFDrEanpctbZMDa0dVWwyxobF24TV3EqeqyhVW",
-	"JZENEy7EwE2oqzBXz841qx1PQuObObx26V3Ctt2hVc2marcW6FF3pTt2Mk3z+zjrTBgorJm5j81ovGmq",
-	"rT7MAPgqqP5lmMjRggHJpv16sbuhV8Q0lEc1XUk5WRoJ9ZrFC+VtfFTvr5jP9C8exo3Uk8KatyYsEZB7",
-	"Oigkq1aW1xnxeG4FHnbFkoQFg/nx35MkhPM0oLm0tcWOzplqI5dAtHR4SRlFbj0iSxk1LvN0WfOdCyRX",
-	"WMXc7bInzOxHaQ/d02ApR6tyvZfDfjHrNA9qFwYvTAg/5hs7YLuqY4W5q1dMQJDcLxUoYWZFB6qRRZJ7",
-	"S2k2+ZaaTPN7i4PuOB6Bn7s0nGXxqKuptisYLEYLZgfSPhzG9QrU2E1LXefkXTltre0uQO6Xo8GLA4aX",
-	"iGcFsXUJ5BxojyYUQg32kwLbqKaFMEKi+m9aw2w1apEb05qA6evbrrKr8aT+Li0jm2H84rKcfAErCZdz",
-	"E9dMaP2CN6gl+WB918BdD7dpL0smjbmWAexmNLYNY6XuML6e4QDJyHzxQbAqBV0oaihgs0rZP5gzBMMH",
-	"InZVYUo/pFNBYL9UuRtAUfWN6d43oRh/sIQbWNiIKmyG6vKv9wS6vC725zph1u0qaVYsosKlUvKjOK6T",
-	"bOcWuRHfXS4s3tDvKxcqcJwLDQCQn+AMJCTgfWs7dPOkkFkwN85I3NZmnYhsyt/7LDiL/51PAajkt3Q4",
-	"PeEyrCrv5yOqzBB8+AhFc0UjwUyZdIN9hMD6MbeuRpWzfZlKqWG4IRSUBQqlDKHyfTPgDEIfobJholFI",
-	"Y+l0tvW+97KmskURLn9BX0w2t/ooXxxN9ePZqNbm6SBf5XFVf83C9V9zG3ygkjZn1H8tHCZniZwH7tJU",
-	"zzQb6GJFJwsHsqKU6SqHYAa2ePMl/J7VPtdV2xOW2eKhrQdzzzINu/6GVDctOf4IMOmSSrfMUnCCjbww",
-	"jVtr5pXIOySqVOVKj8e9Yc/NUV4mdWdwjpjRSHhoZgAfcclnv3I3olLQyWQBQaVGNjHdZaZg23ZjBL5s",
-	"0WZdb6BUV2FmnFo95gGw5sp3sRvv0MmETKgcgZLEJ0yVp9cVOXRNnNgZjcnTlhBwLmdDsoyZEPS6xnXI",
-	"6JJMvzbgoR6K3qiZLAZX7O+tj52TTq995GzB7PuolRrVQTYvvaoFq76ZWdP9/d6ybO6sLWu0+lozuYsY",
-	"luOgmiGl+HCpspi5T2ettKv05os6FkHzFQAvFrBOmHWgRIzeKkYV4dck4alkAkrfGppsnlgYfXBdozgM",
-	"odUWaIEEVNIqKbg+Iu4+A9UaBKOV1+57n9Wa3fy+OtjpXezi9FcXZIDKguVChCDo2JJEoQgvI5YV4YdD",
-	"l9A7ckyTmwC+hxoX6meszW99e47gWCiiCahaWfVgHEOhHhG6C8OssNBWRvpjHrPt2aU1q4/tA9RBa1xy",
-	"aLlCQ1VFgZaqLXRPhX+aE4YZpddsZZKah4VCGsvMP5NMDes9u3h/1O1/6hy2vFbnH2fdXuewgg3PYuaL",
-	"qmHrqKBYpRhnps1CDRorRBf0u0JBjnJBmvriNWajsv1cTF0skKj6WqlAIhJ+p9B1ChSJbNnNAxlR7962",
-	"DlPPETdLmqzOlrAhC29ZsGvLqVUUX3Qqv9muvCxcoUC7FGHT8mgFbaut85iNwFDGiqqPj5TwbSjKj0RR",
-	"6or5PBilqElVgdqEgoFx5prtEh+zu4ZpIniCV43GhE/ov1NG1CJnOqUhC3GgbMwIwqWvsA+t+UZwllzS",
-	"aF1e+ir6VyE0OvNYxK2hZUX361lLfGZVgmpffsAmyBN4PtB7TL8dsfhajjS26dwyC7k9y32//+ZNxffX",
-	"CU8nhTere7ph00YtRuyWRe5dvQ3ZnS3Nop2JlZd1zIM0YoVOqgeTMFlHkQsbBcPOL4vtaOZ+GRtTfpsK",
-	"pqc6nUu9NrP92qjuZQw9C0GPfOfgcLAyNi6L+JB5LlnweWGF8gHpzviXC+3MOSZqA5raGaAyylpTMELE",
-	"qtbrfqWGpvG3lnAwzYHHbIraWUD6bGJ8zw3jUH+UISHMh9fERZlfIHBpJE3VvldA1MS1dmbphAM5q9X4",
-	"EBhU1eIJgE5NbK+xGOCAKrb/sUKwLnLQlsZhbXoImrhMSjuzBjzW6lO0Ii5r4+PllO1erExHVSuz6v0M",
-	"K7wNfSZ1zWwrzmaFuOMIo6+WOEnt4c3MXJlS7aGq2nwMRBM9uiChV/JdbY1vC+OD7y076Hxto6php3J0",
-	"T2S83no2p8aKzm4OF0jpqxtWSVxdrlj4DNf+vKoTohqbGNGC54IDr3fuo4z1L6TXVMoPFe0vV1elzJiq",
-	"mm4OYz5XkzJFnNXJL7RdsqeVkFid05lVaDFLW6QDqBYvUsGljgI+ZIWDwmlfrcDBHJL+KMoczBxjVTBR",
-	"U3WCpkHI4qGjfizOqxrWr1dRsvdDM++7QsOYSpaENCov0AlwR4RJdsrbqQvrRgUY5lGu57+s5LmU6Da/",
-	"XL21wfGauTqygZID7sBsxW5ZQiydqsbYq9iDWSbBmFdZAO1OuAeqVMWhwk5oS9LnT/xMkTEVo7pMQ18D",
-	"QmU29SwqFA7C5/ZZ9xDtgwhbLJi0VnYLe4jclV+RSQpuTKDeRqhC7rtLTuWIJXehYCTXnYonxUBTnOhw",
-	"cMOm+ASWtapy/Qy8r6yFaplQTUS9BfPxyCUV7KfXaRLtNmdpGXyW09+8te+nlznTXXlwQgm8aA+A42ef",
-	"Y3aDOpVDmgAvNAbXCQ/B3wuH+IZNy4u1VP62brZZFGYqRh39gRLRSmvlttY4daa4YocKfqTMHu5ztLMG",
-	"2Lukw3ZtVKbKoRhQBE8r77ZO1yTqebFq7Vb7sEf29l692d4lPo2iCqcaIFXo2BRfd/ZWNfYWPtiFX1Md",
-	"sA3vi/APWwhMVyfXn+G9VXZ7jI6BL/hEFVMmgqPZPwrg5EUhiyURMowiwDgV+hTi92V7RRTVhW8vHhgE",
-	"jZkvq/bksaRG1IWqLmS+XcouuzQ+Rtbh3GjHJpkeegUaXpwDV4gq08Nh/pYYBsPjmqtiWaiqAyMIUMwp",
-	"UUFRpjWPXLIhTZHl2GZoAKdRSFXFQCX3C9MvRXMxsa3vEn9ExYBG0cDpcdEr+s69izg1dbN0wWDTDpVA",
-	"2Mk1Z4LQO1pF4isl0UVQ01fONIzYNa3NepuRb+h8NzN2rWxVUOR1mQqTY/qtq953PU+Z0l7c2QYuKHc4",
-	"VS24wl3Dm/G9Y/KcoXznQLy1YDItBShXC0+3BrS4JRGUqk7PGkazlqL/K7C8DZzVev2e8zNO8ntexMZa",
-	"zu8JN/W7060aXLkHJlinkzXciscjCGaTM9p+Vhh+mWrX+VayatfzLV8uUV/J1WmrFdqiZ00GvERZOlPh",
-	"tEnzbfA7m9yyIZ+wph/28eXmWWO59S/4P8sstd7jvrRHd5k6qV5L5ScZ607d49q7oZ83wacwK3SOnyiw",
-	"3Ko75DaZG19+NE5h56zWAO5Z6SRmBV8LjpJcxc5SnVe7cfmdaX6XD7Ha5uI+5HwrVU6QnPuxMm2UxbYg",
-	"GUvImE51ZdBcYARMS9kp2mddIiTAgcBz5VgK5bQ6eTQcT+j8cpjF2XTVV0Bp2d0AK6rVOZmxmGlgipvC",
-	"KIUqaArV1KEFHgWzWqj8kFyyK57oBcCVfUfySRy7VRE0LiNYyjtYpAxV7sESHJyOjMnm6a6a3YHMe9fY",
-	"O5cfzfeWLUon/XtKGRUbtXTZ5iGPg1Dmns6KDnqw0KIKtrjOqCImhjRSRc/mLNB8OKssaIh+00xzz1tL",
-	"uJJl8blIJZjcIArHoRyMeJqIXNd/25/Td+HczQ5Yql4m99RUDMeNc6otO20joHB9G7GqOrispQxc9xuJ",
-	"O9Motoyml31zOV0UoGeGwW0W6LvT4QLb82gItT4tj4NSO5HAa9WZ1lq1fMSGN4sgLxcmh5R6dkH0RaOM",
-	"16jhLTal+rSqrGXJ19nuPWmVhb3JSbQF8XSOSLmUStpMaVtWKSsmeq12AypJp1PDe4a6l8v9yrQ9reTV",
-	"ycYl5S93tpywc6MUmhtaoNoNw4YLR+KxEOoZQY7fgVB3rcZYVtaULmNDi7fe9169Qi+9az+1wSs6vAgP",
-	"AcG8KXI34oIR5XWMGQuUDttxMmoBFkklMFUlgcx1e1RauCmeqgwMbJavcGhNeybBi8UBc4rdB5XJXasZ",
-	"1O6LpFq9u0kzn/Hl1UHBcqRg3g03lEAvexP3p42RrQlzhIOqsk7BXW7eFiRUZhY8jrZ2bXZM1QFFl7NO",
-	"3jSfqvPaODqyGiUpi1krHcYmJOuI1yEnLSf7N8NXL4iSK1TFWEBx0DNdiCea+Nl5OGeoqf2hIbhKcfLd",
-	"9kmbwCsEXsHiA7uzFJGHUl4yRNoMp7i4UO7c7kO5MQfwsTBNeyEeB9dsiMN0xdNkDgyTDer5KUuR/Hl7",
-	"MZCl7wef3QiEKb9oj+dEPRLwJTOgM1NJvSqfPhdMW68G1ukdaK0Szckrvj2LsvK7mCWDLMe9Wn0aIJdt",
-	"vkc5deoIvoWmxmFsgpjKGyVYLML6q5HGoZy9ZCiSLMR9UHKq9JIp5chEIuSy9HMLlutVD9Jukjunwjo2",
-	"uWX2GK3q47INVVw9RpMoZEIOVhOE1SqopzjQQBlZaXTmdCeTlHmldOK/909PSB8/JQEfpojaAyqKi6ta",
-	"E9yZ69ernc2C9/axUDZ34x4DYeuxK5aweMhqC388Nms21sxfqK6h4IkclP0iv/zyyy/enHC9hxUvcWpF",
-	"Ju6M/j6EydwBeCy3JH8qH8dNQb6nDH71aRbz4/LvtTq0O4omm+/M6bFsvbvMj2Pjz8H4oDHRCruuY18q",
-	"Qffzrz5MlFfV2ZjLN6usVRA6rrG+BpkZrswD6mRaQ6RnDdmsqwFhaXbec2KcIZiFfagcf5P7YIa0qnhm",
-	"2qm4HbrYxQANmCNMaFow1Hkt8l05r6k8qlWFL7MKj4W0OLvymOiKA5pStp5ioq5NcQUEA8x7nUQ0jFVg",
-	"F2mbhDiVl5lgQVG05o8JFeTT+fER2Wq/f7lXYbmoh+pImCPErDNK5nGa55uz5TxZWVeZ/YUicPSJcYJw",
-	"9FGq923WJKZXRpK6jZXgZ+d5ETJ42uwEVS3aIuR47XAY66EjWZmcx0BOHDKyeub15vrXXn+jwNfetfsh",
-	"EA8QhF8iK8tov8v4OauoUH6ds/iFpvEKTenQchlGhSV7LJTpcVGk33hyY0DRHrnitEjGSQMlK9fcw2hc",
-	"S2hPa1ObzEavqjaZdqrUpnJE8IJqk40SfgzqVtVsckNcVfcyS/lYKJOztY+JND1IukLz8P5lgvcfMAB/",
-	"TqB99TwXISC1qrDBrSgGtOWQMw1gheSIqpjBZNQgVSwh2+aib2bEFm/k5gdRmycJHzIhakXxleTfSqnU",
-	"6dANB3pIrbhwWdbFdN2ir/nbsloCX47Uzo4YKKy46ncxgv7IBPLy4n5X7hdex1SmCXvoWgBpEmmp2hZb",
-	"aAQfAd81Bmrrp4hp9CGi1+X5idQCoOlgYpmk7Ks3D1HHfDer4+oq6RZ5LYpq0o2LZbIxIPvv9JJKGs/A",
-	"a4LMXPWuKe2ARVGIAk0gkJFL2pcCy6/FhJJED1MxyYAzhYWYMKqMyhXgVtUJzGZGM4J9Lc8tIsmFsTBp",
-	"1CoInV85mdZoxMZ/qcJ1+GUU7WTNqY+umcXS0oPZJb/BB76z2r4CcvTInoFYdmGX3xHqdsVTWdubsadj",
-	"aSlBRDocOftVHYS8KtZPPYCcjbUOg+q1z1CkYZ/5XSzcHTBh1lSfjCQTo7gcscS8J5ojjtfzZTvWrILR",
-	"jPFmEeK6jGAYXzvF4hcY9zrc7qEYJAwaGMpabM9NYeLawsTPDHlw0fLX6wJOKpXMzh9LW0LbHMXlzJjA",
-	"ub63qGTG8AhCfXJDWVighq9rUEfoUA6oqD7PiNKHzwfXCY1lDT50GkfAnR10EpfpOzypFhq7sDDOuCoG",
-	"Ub1QJVV1/Yh0teFNVee4MhU5E/H0nUBNLUngG4T8GLLqqmCVYEROa1nxO20ewXvI/sX0lWTfJjjsmW3z",
-	"KvSZi8kEEZUFIxGTkiXCI0F4HUrhEX+gitb5O75HXoJxY38PkFgSOoQXkT8OaQwindIjCb2S0BrOHW0f",
-	"FJqEfv737+2d/97b+WWw8/XPl97+3l//szVzrNbYUSHdfq+0hlnn4JDKitVF2ZLFAU2wCqdH/C9fvnzZ",
-	"OT7eOTz0YYFyRHrWiuQSmCv6ETGdiBGXmfSLKK5KxMRsJv1A7VTZMFUv/oXBCmZ/N0hQdTFrFY9sQkLz",
-	"mG9VbRG+yyR7SSN+TVgskynZ8rWs7HvE1+ZJ+KcJPEK3nvC3PQhZUVqCih5nV2Gs8J3Hu62Zg87Szp7I",
-	"aT3hsliD8M2estfWq8nZ5z2bH1/eCpWtrfDbNVXYet97+cu2EafNoFGLWa7/vnFJl7u3Kl5moeWJHcou",
-	"8cMgb8mFHfevI35JI1+lf+5mOh0spI8pgCKnsGL7mWWYJ8Q3iXi+zi2ts/w2DtRdVROyNSoXT61pduJU",
-	"B95iccAVHTp8Tu1Dzr5p1rUWxDNXLcf5eyYzdJCEnO7vaChnsVlxE04mc9isA8zgMnCbfOG17oxDKgt4",
-	"mt1iOGb/vUC2qqftBYL4bRHSF3+nNzSR1C9cuJ9el/gz3flj8PU/t17ofwO7/s+dr/+5/Z8zmfXnaly3",
-	"tkJ1UzaBKw7UVl0i382z8eEuAe3OEe1d0o6nKpcHut0tdVdc3yz/OmDDcIxnKBNDIVqx5amXPXMYZy15",
-	"3h5fmtohS6DkNwGLO/GVXBehzuNU3qaSiXcktGXVFMz5rhkH3PzhiEHiV86N3/Is1oBtuHqsPE2GrDue",
-	"8ER2hUiZEfBM873Of11A0ejBcbff7558bHmtw/Z5Z9A9+dw+6h62vNaXTrs3OL04H5x+GPTaJx87La/1",
-	"a/fk0HnlpH3sfnF4cXbUPYBWoCnTxPnp6eC4ffJlcNj+0p872DMFHNFczcl/VtZzAjptBgNwS6MwIAGg",
-	"JmocANBg55vTpowmC6QrOnP9wmgyFz1QNe8586jRgZyGe0ykkVx0DXtprD8sryKMiAkpBkp8D+Yjiifp",
-	"IqXFNfEcgHM3CQMm5ndgPplQsWi5DD02rzytqpEUupq//Livb2cexPlHKucv33+55zrM9/f25k8SG5l9",
-	"brxWmc2ddU4OFT1oH5x3P8M17l/04deaCvPav9GJb1lUKXmZJ3DJlJFcey8wbnyXdOhwRGClkJWTmCYJ",
-	"cAM/oJL6yvDu4zn2wR4/AUuPqgcxSaViGvCbyZnXFn31dVnQgp8VjlNmQBvyGI6QdarMs4RlyH3QWNWy",
-	"5nJInMWNuQyvQi2zfK3qR7BhmoRyilmqOhie0YQl7VSOymt71u53zk/J7atdEIUi4yyR/IbFuxieCM20",
-	"3upGsqmNpJy0/oIew/iKV9NGkBmGPJag0hOBB9xoUZ963T7CzIL4vucRDUiwrwT5IZ+YEkyXbERvQ27N",
-	"6MCb+9gPfq5Ki0qikXPEWzJmcsQDj0yoHHlELTUB1UV4hOmT5BGWJDwxPwNXzSI7CCJA4cA88mnvp+3d",
-	"f8ad0rEDxuv/Sf6pN/Ofrbfwb/XCP1se+SduLvy8u7tL/vJ3iWpDdWxb6MCf73kw9aGXb5LFMATxlvjf",
-	"drIhuVqCM1CoW2K8C/b4b/X3Xlp1yN/x3Xp8QwUAgRNWPwsWXe0IltyGQ6Yfuvg0vj62UHzfN41SdXsQ",
-	"KBf1ldhuKxYw4xOmfTSqwS3TSjueYkPbu/np7dBIcDNHaG3ME2xLjSVrCd5ToE6e2iUWaKtQYbm2YGYQ",
-	"1kP8njODd8SpZnPOAzrVIlRNiadvO9cpTYKs3M03mVCifjNTxpG9JT5PwusQuk7YVSqYQA8lcgft1fRP",
-	"9RsjRgNl55wkDL0/sB9YHFdZDVTlmvcfPoCxK2CxDOFmpnIE/xxSyVx76bZH/CueXIbBDh3KHSrQ/ID/",
-	"2hnSCb0Mo1BO4UdlU92BwnP+rs2AeNsydzHDWGu9be3tvtzdw9itCYvpJGy9bb3Cn1CuHyFheUEn4Qs6",
-	"mbzA9N1QTncifo1PdDKpPZXdAGR2/dYRv0bjvBMMLVDECKFjZdA2amJLMJoMR4YS0YJdwa0wkxHB6pas",
-	"62HVhsxsc23NElKO+LWZu2q1VKie4jVxzHfbRDnRu/1TVMCEpOMJbFrVgOBzG6BrR1Qxm/voV/LFej1k",
-	"VzSNJHm5S3zgu77qh/iS3jC0nlBJxlxI8nJvb2+PbCliE8YBv9uuGwk0lBtGoHpBS8/sOMHqPYbBVDeI",
-	"kYdGrnqzNy8O8avXMoEKeDP29/a0yCCZEuUwvE+x9Bf/0pavrN9mAnhRhqpSYyRt6roqXtSi/FIjtnxF",
-	"caB4xlC24lcESAOq2q/39uoGYlfqxXsa9BT1VJ+8nP/JRayB6v9ggfro1fyPPiDlDBi6rF7v78//4jOo",
-	"ebhbH2gY6a72f5n/4Tnnx+h2wGmhT/VNk6XoxpIlMY1QVFBfvZ7/1Ucq2R2dgnmHp2oLdfXL1tsW7Cox",
-	"ZAx3puW1JL0WCk0uI+awyy5ndajfIOLXbxNGVXp2NSt4MUQbCagyXMgqyf7fKUuRV75Po+j4v8i/+OUu",
-	"QTQrFB7hc4CtSmMkC1QZo7Ze7/1CuCl2ikShltMcaCuN5sXvdWJo4/s3+75gm6Xe/spfGJmk7K8SGdh/",
-	"SmQA5/V3frkKKQCN4F/8Eig87nrw2KnBXoNLDfV+o1Apba9fNujijE4jToNzzo/Alqu+e9NkPiKdgHEA",
-	"whSCkBpw3h+GZvUlTZQuYKgCHCaoVhkFq5CwoSYQJYWk9bZV1grmErsXf/6LX3aDv5pIwXir+sYYUCUM",
-	"g6idCSXYcqtIWnIS7cxI1Ccui7jLtQY6JCTGETxyGtTg2pxw+YGncfBDkYOeCfPFbdQe4YwwfA9iEMc8",
-	"jYdszGKZ+8PViAvpPygc/1//J1G6jyq5RDEa9JJF/I683PNQB1Jmi5evjKFs/6dtVakp4Xc6pBrXYsTv",
-	"YuOa9nTxJlW/3tQ+96wPSYeXEt+Wu5+ZheQEWOO1I3R4E/O7iAXXOEs1Hq0mEUy4QstKFrLnE5i9CjbC",
-	"wSkvibtUJAwqpDnnhWrDQfmCa7sfvyqvyy7pX5x1ev3OYecQJ4zh0NlrWPqpWs10SosZmmgss4e99ofz",
-	"ltfqH3zqHF4cdcCfdXbx/qjb/4T/7vzjDNxlYBbvHXzqfq4yhsO5g/Z2bmkCPeLxhRkroneY0CuYfPZL",
-	"3/HxZb+egalPjAq/dnQUl/tbOxmOwNeIUXTVinBWerexucNgNv353VX1Nwup6jXtC57I99PqHvIQdeYs",
-	"5H40OCMTsyv54NVZW9/Hni9Ua21oTP1yrptUf9ntbsvW15mzONVZkFUTgSvkTIHiX/hj87Fi+2380v55",
-	"iE08UdmjSHjWYgjJsYaNReQRWUSK3Agd+Qagw4oTzgtV4oTzWJtHvBrrx2nMiExoLFQxE3KXhMa077bi",
-	"YQSL5ePg21RM3LDnl4SCBQU5kHZbve+BgNDOQsoSnS2kMlN4Km3akpMepZqlMUljYO0xCQP4SdwZ/kjH",
-	"jLzeew2d/A062f8b9BJng7MeWtOxqsBRme61BS2ZXKVQ4njRL4bixmXC6I1ajGOa3AQwnCSNVAbW+97+",
-	"z3pggrze3yfcBFywKCD+JfrTSBsnla/QAF554rvLuzum3wbwIgsG9j0/17rfvjjsdk4OOhiLctTufez4",
-	"s8WUAxOgfZ9mp3J/jQxPL58U3V1V04vZXe42PTuFb2N0uke2oO4VZke6WgrGlABVxswyS4gzMjyTXyj/",
-	"MTzL+W3nMZMxjUF0bqhzvvgzzBmhyjcjwAR7R3s0VNzLVQU2k7NzVnojMAb09Gu+wxNiVR+i01JQCTXq",
-	"pmlnpHINFN9wFxXYAL+ynEPFWlsyrLjO/uvt2YT3I6tQD6sOQPbKi25wBma2Jy+irkoqnzWZ/FEo1kcm",
-	"i+RqJeF1AWrzwq19Vi3yqhwOXCUTYqRi+AyrVsTEif/CWt2GhlxF9DpLxNEEyirWGR2OA3LD2CRP1mwr",
-	"CRuGE0SWtXlNW+97r0GgBTDZEmFCyhfzyo4MdfqF+CenA2vwGXzu9Prd0xO/3JqC9Ilgdaea+NIqGlrZ",
-	"B7436Pyj2z/vNxJBDywlXiNZfFoSpMUoWV2QVNtk7IjPjURu/J2PUfR0hCklYJYO4iMRNi35f/GnSor4",
-	"S9H/iFUnr+a8CzqNxVDCAmE9H+DP/i45hOYARyMzfiRszG8r7CZI73OmE8k5CpFzZEjsw6IgL0s2vblv",
-	"VhCpE1y4Orr7upqhqiULBblG18WGKi1HlX4UwqKOt71qD0BEvGoltE18RSj8goeRfQO7ncmfLdxpqw/O",
-	"VQQf4Q3e+xElp+cqL/1IKiWPWZ0laFXfCJXD0drkA9cZkYMNUe6BRFh9Md+GtfAfnR782jn0lUZq0nRs",
-	"rsk1DWMhZ3olpMlRg9KrW9o5oVwSc+QO5eh9HFTrQbwWasLNvBY/JOVkQShZ8GwJ6EbhfExkvhOE8iGl",
-	"wpVUyxdUhS7VmxqBE6h3Mnsd1sMWBo7Ruoelg9q4Sz71iJBhFCGSqIAEQcvwCiFvxpeBTvdX6MCuYlo6",
-	"9CvPcDTqweC81z7pd8+VrVCZRycRnaLyOtRnX7MYmiiPvWU48IfmZrM5i47z+hF4ipnqhqnUunkKt2LD",
-	"VjZs5R7Zir6Q4JQyhPAemYsmh6tyFwWOs2MwdJZwaFWxAhLx+Jq5Tp65LGG2iwdHaYKAN3aOx2Hn8DIt",
-	"FdTFDXndkNd7JK/HHGhrhd/4kg5viOT3F4+0JlKr0GVnU1g7JzbkYyYciTogPgKaYXpJKIhg6Mx/uV8r",
-	"jVsf/XeUx1Uuxo8gjuuZbqTxWhOPSsvZCOMbbvEQNh6I73dIoCGQMb97xCzCNDOTR+SN+1fhNyby0V6C",
-	"8HiIeME/69wIG1eRBYvZiDCg9yKdsESwQLc0AYxInoqK9QvjLEHCTemAuDKdqYnP/DBg4wmXLB5OodiW",
-	"QvREN4PmM5mfIkEsRbK1v7fnNgGwWGiQorEqFIJf53nZYef47PS8c3LwZXBwevLhqHugfCPqA2ihqsyc",
-	"jkmL2JW0mbWpaMAmXaeLCZZT4H9Zykkun+LkdNDrHHTPup0TiGMjbTIGL1Bddka2hQ3yMtaXjzKTheus",
-	"ux+Bh5/ZW7xh4tVMvBQZumHjGzZ+j2z8zLiwnwgDzwh4bUZKH7eTXE6L9bMcpADbDMAEkHMLC2kKmsk0",
-	"0cCTyBNNsYpckgmwvREVI/W9Bp3TSeLwxZu9PYsnbrAWFB7jJKKxQqLyO/84O2p3T3wdo6QQjZKpqYgx",
-	"ZGEEMYr8KhuymI9r0LPvfj+uUpc9Xg984FSPybxjQcOscTtljVxg2yo8aOeafoLYAk/dRGr3Y3158O7V",
-	"2ESGPe2seVfJuqpOl5QjFiYarQfIphNR9uAJShlnmu/h8TUPRAvjOBWSXDIL8J/KNGEeYZFgoJGAJtML",
-	"gRkBwJT+UGuPNp9HpwApJMP3vZcvt+/P0PhIfEMPoqbYuW70lDo9xdYE2egpGz3lITAb9XlzCZaCarv3",
-	"KLMGmos2Eu3YohqViomqw+x+OYAqX0qzQGiUUJsOsQSPo6Rgu4pcg3nN5YhbPhgooZkkZduq2LMyOxVQ",
-	"23RRCk3zlZZxDeEUFsENnwGUPVq+wqAO3CWXOrFei5u1TarxYREAXe5O1UUxIRJYBQ/L1MxRh9p6/ge4",
-	"NY2A4gs7tCa0MrMRg7EqfteszaqpHEMD9f1E0cDW6a4CVHcKuf/ZYt8mETSn8T9n47aJpYati2R2AyXw",
-	"ey0hpxE0fMWTcavhIHLV05YeSke3AuRztfGYGm9LD+VQN7DaMEx9uaWHYQrkrzYMU/xu6WEc6QbWdEhW",
-	"PR91w3jquneeGK4oAup6yhuF+2kmhSPHB8Za8K8JJWQopk5jN+c5oNMlFey5kfqm952I85t0Uo9zq6q4",
-	"+Gp8WiG+AqBZoAFkSybhdULHWHzEDcbXJmCUbCrB6/JgQRbMVZmCWbBbUVVkf29ObI7u50hN6YGL1DSs",
-	"O7L/3O2NhV1YkejhsQOLvL0uG9zNR6Ih4s3JXXpbPjN/uU06+CQc3rDkvigaSAw7YH4Lr2upWVfq1KC8",
-	"3gQw2uaMDvS11SXuc+/pR4MgFGDwG0DFUF2ZUBMaG0Shatxe0TASZBhxwQKyFXMsW2eQtj1iysqS972/",
-	"zQla+MCT8YGa3BOnD85MVqQNeh03FOGxAfvbc212yFhBUKpf3/0f0ojFAU3sP+qd1B/CSLIEqjMagWYL",
-	"+DaU4Mv0bV1/L7xlfg6CN7W5hnSoLDdWasGQK55qDH201oAgIEyFNCQiKMmU7/eBHjXoPgd2Bg8stqwd",
-	"JZ6actWzDSEbJ/B9E133eK2se5rjuaG1j8x/O3QIh6Gr5rcKmmoezQE4b5sirPrC2G50uRZNGfMIh50P",
-	"7Ysji3FItuCMXVLB3oJ8hJVQ0zj8d8pIGAfsG0byohKJ+i8iB5UEyDxaCNScP2//2jmZQUw1eKL+635x",
-	"vPN9PhcMb7t2a4BdNMdm463ceCsfBHExu/eLEMNmwuV8YO4rqPxkwAshVl7Z+gafTo8OOz2f3NEkRsF4",
-	"yMeMXCV8THyoFg9yMXSa8FsK8ey61vXP2/V07iOTDpH7cWCz10Wdni1l+qHgsjO5JEN60dcIL+OyQlE1",
-	"spmrKpIhjWMuNVQZwJui4kMR4tQZl0lgzcqrkSiMAZJMcqjHrx1xeUnnoH3UOTls9wbdk8FFv+NjtNkv",
-	"2yqaGSHNVDhzGgcaIM32F/HhTT3VULhd6yEc9y5WPS+QsXURLl2ibCNabUSrhyCz6hI+iGj1ggoRXsfF",
-	"wpv1RrO28/6PKANl81+HjcdZ/Y1Q9NTNQplcke2qtt0sd4/LIft1t5jFMgmZe4MLUhToPcYyzn2MkTfH",
-	"Fn8VExpbp/+rn34i4GfTgKyQBn0XCqbywBFFCYKioc8pVoEVhMeRzrP2w3gYpQEb2Bd9p/auwnwSPE2G",
-	"TPnrPAJ3kguWeCRgwzCAf/DEBvxD7d6ZVvyOnvoKMftVZmxYsJnFw2cRDTO+QyVL1XQh+T13UNqKarv8",
-	"FY0E88oeg6dMpuFUTNdBofXN2lDnp06d9UbmCTLYvilBaSsBnXKNBBp11BkUGd2Z/lvi39EQFNjBmPno",
-	"zNTwGSq508SCC3I34iIr4yQkmyA0heshxfpIHgnj6ogvj7BvQBCgWdDaEY7bNK9yq94RfxzGzH9HfEWM",
-	"DfWGW0NooNAgUox0NyEmcpQwRiS9FHPcrXpFmjlbdR3Zxcih6qKP3248ng9KcNXSr4PimiO5cXs+Nrcn",
-	"brHdn7U6P7G6Mycv9/ZIKNkY6dGrn1FglKOCrHpltsHk+0xYQhSE0Gz0IJNZq57nkID2915mjw2iEM7z",
-	"XUPooF87Xwa9zkW/c+iTrT7mqbaVc8LEpyHNLiL7tM/Oeqef20eDD0env5nsIJbchkNwVjD2h47/ZVdX",
-	"DKM8yB1PbrBdt4CfrgEIZB26EXOdtSPN7h7CVYt9PU+HrV7HNbht9UZsTIsb0+J9RhCnl2MsXJAn5ms1",
-	"MGLLy5RUVpTfkmEj6ypDg3Hx5o0HElNJ2UQX+feHNB4oydWHRIk0i4SGblhSLIcK34JobfBOJca/37Bk",
-	"jhvYkM8fzwC6Hor3XKndD+YJXoWIzFeetYcCncszMEdODIo8CJFDHgeY7Qmhb8qPouiBKN/7rUNEPsYo",
-	"Yir0j3jzmNBIiECS6ly+SvACzzBkE/yMf0JRZI1kDuIf7q96p+BtNkCT74z9AZ3WIO9esuu06Jv+1D75",
-	"2BloIGf8BvFPhiwwi1/5Qf/irNPrdw71Nzg/F93ZXREes3wb/fPO2QCqhR1c9Hqdk3PdrerNbcWYKkpl",
-	"xs46J4fdk49aqkWyqlPOzJYUzBAg9f9tG/rpfzk5KJYKUA2AYjDLJtxWx2VDoddDoZ2CcLBpGxiUjYh6",
-	"3yVQ1AUuk2u03C7HawwPacBulLOkEbeJppm86Gkf2CiMGPEzytdelmRmH1qBmCfhdRgr2pijicB5Sk0d",
-	"tE8OOkdH7fdHHX8u1VTFUTZEc+UIR+Md3ajzG1r5AEHYeN4IvW89/kXC8ODPxJQ38gES6niqiLb6MLPi",
-	"wp0g5yVR2gik9IbF9VSqh42tg0o9kNFTDfi5hVOuS8CE5xtSuSGVD5QpDcftniTIcAxLa8KwXsyBRFBp",
-	"y+NQZmClNn0b7ZrgZTehxqpphTPH7wTkS8O/0Vbqa6sn/HAVRmxwE176FlebRhGW1HgzQ+7rYus6hurp",
-	"gh3kwn7UnNaDdzDkUTqOBS6ztNv26F3TT8+YKGsX29YcRjeAug7rlHMKd5d9Y8NUzjA3nsa5qjVvNdhw",
-	"rK2hwuSYQf0bdoewlZz4/05ZygDtAN7OUI9DQcJYMETz39KpupdT4qtBQdLLtmfXA7NdQjmFbBZEQrhL",
-	"QilZrAQqaG6MOAg8Ljrr0QvC6HCUiV3XCU8nXsEnbhN5qCCUjGmc0sg0BaREFYrTU1Pf7gHJCgOI73Sr",
-	"3+wRv3t8dto7H5ycDlQVnN7pb33f/V55ZOSIxuTVHhmHcSpZdRtnvc7nbuc3awGFVmDJXZ3aXfEtapKp",
-	"9XZuu/oxImSlMYDkY40Cz7r4dSRV9sOYAyIrRqSan4By5OFBs9oKoSAJlfrkwpb2Xzamvh198B5EPNU9",
-	"6y4byaf7j5YLmGVUd2xVkq9agXOxkUg3Eul9SqTg5iGWaj0Ug9Md1jO44zSS4YQmUkU8WQ6BP/kgZ/qW",
-	"JUn2TeoHCaOCxz7ZegkM742tw2aoPWZPhrFrCXA8a5AeMKSTXdKVChsaGJBL0oHc26E4LAf5mKqFY3nb",
-	"1g2bSIenbL8jDPZNfQEyd8x1NwGwkksaEJhXJe/50D3qDHQlNx8YgXnwqdM+7PTsI2QSr1++yn+YIT+7",
-	"n/ZOfxscdY+754qTmSAxGutxBpwJM8ZJVk6P3a2L2Zyp5mYym7E5BwrnzVDipfiNI5ibrp94JFjljFar",
-	"i+aKVRaxXCiRMRQiZTrKhcdMHftMrJNAeuWTSVDd8JV7TR+FdUNighzloP8Zj405X+F9chdV++rFn1aB",
-	"mR0DZpA4iK+uUi+NVQ0rHTTgq7qevnL+XYWxKhwIzCCE0mLZJeypF4GeFtlGTlg/vYtZgs461YMaMLSG",
-	"TONvmPnWkIr2TaGvqoyGCZUjJxfLrMfSOV8aAu4pOdkKe7oqgVRbtYkZe8IxY06lXFX66oGEXsnGQGpY",
-	"fT4WSLIvhuL2Hdg7EsHk/0rl1c7Pvkcuzj/s/Ezenx575KB39MEj/gEdjtjOAY9lwqO3JOY7KEtqmjVi",
-	"FKRakOpMtCnaIj2QaP8HwHonN+p5xs7hd/aNjicRisKqIRRJEa4NaJ2Zws6IJuHODU6UJbtDcevvkhOe",
-	"tw41JGDnZlnmEhWzPHliUgS8rLy2ZuA4n43pdK136pDfxcjt4ZgBo7eL/TBWUxWNvaDDA6v5gML2vvdq",
-	"z0M9x/o/Mk6q2fMwYSzWaeZZWTe0sWItUcXc5533Po7z6Ts41Dw2Ho5n6eHQqQ33fVmfpIej4HWwlpKE",
-	"32kSoHPqjHGm3R90er3TXh+D39683l6f5+GOKwbuOCD8/7roXHS0fah3cXICQXyFeOovJwcD8+hZOTAU",
-	"Udr4Lzb+i43/4gf2XzwQ+1qb/yLmCtsIH8z1Vbwl0rVXJajkeRk6JHJxJdAabjamk4mubP++t/+K8Fhn",
-	"FaGGN8vRUXJg/GBeCsVRHtpJ4QrXz8RLUT2lh3FTwN9T9gQKGGy4xAN4Iwx7eBBvhGYVD+uMcO/ag3oj",
-	"VMcbZ8TGGbFxRqzgjHgoAba5L6LsfNgln5R3wT9sn3e8X7snhx7UaPHX5VwQWENU+Rii8DKtdDDw60ZO",
-	"BkWXNj6G5+5juLd7YxB1dwoo1fU5aA62f5BHbIgZC7JAZw2MuEt8IWkiBwGVzCfjVEhyyZycd8TDpcEt",
-	"jYcswNYjEjhT1+0gUu3e9lvQh6mQ6hXHLIl1l9idgwysKlQqlwafsBgvqm40m4TMjy+Msxk4Blo0B/Jb",
-	"lkR0krc5tvv97seT487J+eD0c6d31D6bW8bJlCnPgK7v16JX7u95IoU567kGtLDsIG2MfBv17V7RH+Mb",
-	"t2YKVlCxRBUdQQrAZp10XwtKoPvMVNgwnDer64S0k0omJPH7FwcHHUS+yfwsQ6CRwtolZsPVKuHlkE7r",
-	"VKoCCiy0OFOdysqRv8whwe7v7e09MzBYu3brwIPV0oVShDeQsI8KEtbZG6VC6VuwJhwwTQeSNG5WnESd",
-	"ux68/uRvTy+N13F7YO08EBkwCzBMNPxCwpTXmUzodRhfbzSmeyoJAsrA/p65J4k6meuDTdZgRMad5SAe",
-	"Azi8clm5BWDhkiLQm4IS1pZLeOs6pUmQhx9WYRvCRn9smSCHbatdOWEeSoPJaSXQ2IjGQcQSnZkac8JT",
-	"eQmyns1P31ehGW40hHZhc4yxiEtASblIClWg7SaMIiLuQjkcEX51VfH+YbcPUEiH/grOqb6kSUZkWk8o",
-	"xKCWxvxA0QZPQ694YnjCcCMy0ylc4pjf3YMuoOy09SZTFtNLKDZk6Fk5oNTB1BDTeLhrvtiFkhYQSZkm",
-	"5vskZeRuxGJXxhlxgbRJMAlWI/xxAD/aLvENtKiiP2cWfnDBY/PERZUfyaHy5N0cGgs7DOhUH+2V5XUw",
-	"B/MpY/YfM+4pVF8h/9f/iUhfPgxrKsDMyRNyyaCowcs9b29vTxedsfVbweMBbgrTwSBGN4UKNo2h1ANc",
-	"Y8FoMhyBD0QOR9q2epVGkbqUWzIJrxM63iYaEVy1QbYmCbsKv1Ww/Y7uDeXwZmVrcAStgtp/xOJrOWq9",
-	"feko+tadUVNUJit721rQJ1vToDDEplljZu7Z3a5uNghvEfRtfQM1pqb1tfi9Kv683Ntbrn3BE/l+Wt1D",
-	"q3AHWl6LxdD+7xVP4PQPsFGv9S8exgNtqdOH4WvxOMKth9Z2bmkCnyFR6ONozIE4MW2rnz+kUXSiOlA/",
-	"/J2H8SGV2Q/6BH2dOdtTuOI1E6Zi6ExS/QVUZYHhY/Nt/NL+eYhNPE1DW44yrcB32wTpMb8ilnRvbGyP",
-	"rXCd2RnQsU1dNMOwzcMKhm0eNam8lGntmHGheadpwctVmdsybHlChbjjSQCIdKmQA5UdMjA/+yhHb3s5",
-	"PynFW5CFJ2TlliZJCDN3XaRb73s/ewipr6FEEjaJpiAI7O+99AiNBEcEBI2GP7X+6CblnyZKc3MKRkE5",
-	"PR3gauKCpzqTfn7NJ6yNqifJU2kr8OkJR2EOov81vI5bpUv8wd1V5axy2Sx2yEjN4AD4qmqKwA4FnNN4",
-	"qIsHwMJrH/ddGEgwhGQS067iCbtXPBlT6edzZjrHZ0enXzqdwcnF8ftOb9D5x6f2Rf88M5boI6vR+7OK",
-	"LcWjUC9DaafuvbqSC309EweymdU63Mb2NGycxhun8T3CUuMFxEQBc3gXY1lVFqGylrlEiSnDxPRYyRYb",
-	"0zDytH6cGbazcnsVfAnYDA/otJ7afWTyh0LRXxeNerb06YeqC7X0tbeSKhhwyjf6jCUCCzvBqVL1NsB/",
-	"pEtthvDENEW2uiftg/Pu5w7hCdGlMDqHhSzac2sFykmp6g/Ql6Enlkmq2oqmpCANizpiCasnBBcTrXE/",
-	"Rqz6wiCfCUr9umiRqh4WbGSmjcz0EJSzE4RSV37PUbmrhxGjHAdbMzuBwYLIDAVjValJSX5BXtzCXwGH",
-	"AfT5n+A/WHqvHZMwVmCe2DZW7gN6S8LYxCggrKgCMNDtoLZrlHQDJarGk1fWeWKCr9VTYyAA2ATLKbIP",
-	"Xu2SwzTBcIOh3KGChK7O/or47YPzQbs/eH90evArKMf12q4qRF+TkfWoiL8apC3psWEBFeKossOEUqAS",
-	"jYdwww023OA+NWhFr6qIay0PwBAu/F1VyN9RVGwWg1BE/+0wK+jTkE/sjEIheTKdqX2j71W/WIxB7Ga1",
-	"8Og1C2Y7XxWN+qS7/BEV6/wKrEjW9JZslOwnH36t9FG9n6vJijPCOhBZowHEH43u6FTs5P0ZgkyitBCT",
-	"hd6QzDVhPhioDxCw65ftmda1DzwZP100PzMRZxYrXmnlOkIv0SaC6l4iqIqn2iSAKlM3XJE1KGdjKiRL",
-	"XqQCWVtNxsMxvnQhWFIdmFQ+He2zLpFJOAaNBq7V/YYuPWS4zZ4TbvNmbrjNU5QACru9lmAPPF+bQI9H",
-	"xM1xR3QwA0LQCBaxoeRuMpUiDhUkRT14C21UsPExq6ckwErPEg6gCU+Rjx4zM/gV2aexUxm71UQ1u2Gl",
-	"uZO+32gd9GFfV9VOmtsRw3Ylv2Gx2Tb3jlSx3J2cT6l4BZT3w70F92Zzc8/rszC0re0CGmeLexGfyCXc",
-	"2MHuFT0uUBb/hSlAc2vYTpFfvtCv1um6XYnwn0K5oCWmTApT+dyU3mXJO/AfxIwFmPc4pBN6GUaAn6Ry",
-	"LUvq7TFrD2VbPN2sIHf4K9CD30ZM4VTblSRjSFZRqWa4NQXEcGcDEhKnUbRh3GuunU3taoNfLJ9NpPao",
-	"AROuvGUv9NapaxYxhYtWunAsnnvfdonP4kDn8F3RSOgkvpjb90OhD0zt7evEQV8P6MneQDX+Thys4xZS",
-	"u3i4uM+VGz+1aIE4fyHtkW0gCFcjCSCfcprM+FWu2oAuNOiGss9gZIl0L9O9ydXuscden0vstzuxlfNr",
-	"9TUGzomVeNQ+6wQFFKeenUdoI5vff+5/PJ8IZbK4enUnIy5LSAowvnQ8q37NXazOs44RzYaofr1msjqg",
-	"ZxtxTouS+ls9R56QuxEXUHuVxui+vuYxI0IC9kjCqM05xnoAKkoJxRa4bXrstcSyh3N6JqLHOkkVVXiH",
-	"G2K1wRtBTQSuSTPRZ3ULwAsl7dRbAmZITWTLpTAnp+eDzlH3Y/f9Ucfffkcak6RaggFug3M9vAfGJvhe",
-	"+fTP08GHu6l2cn0ePn1wNz6+Rxaxo+2VomjcokNJqLgP0SkIEiYEmxFOgCF2bfveI7tCoWRj0fguqVm0",
-	"/rLXhSYJXTlgzi4i2bKQidsbG+M9XRG72Mv7+rRaUDzoKi/VHJL7NUmYk/hMDBF2OqtDl6umNm69TYI4",
-	"jc1pWLf4bmiITRHPXAtFonCITzKi8PyDy09vVHmqNbFFYwnZKOTXP9YtVjdnjbe4NvO7bbtQQe65Ysfz",
-	"nBEqhmAtF/y+xYXnlYm9JqHBxgY9DcFh46R4hAFEDyRpvLCGqz/rAw77TB6q134koWPNREEv9IYobIjC",
-	"4kThmN64JMGFsls3eYhjnsZDZkvX1SbPQWmikMeCnF28P+r2P3UOCU9I5x9n3V7n0JhCIAIjYcNwErJY",
-	"YvkjBWJjEZInLA4UgAGEa0QsuMauVdatQUuepJcRlq4dABIgDEV9pZ+HgfObah/NyqEgFEASBVNJu2+J",
-	"P0wTwROLgM4nFEpN+DH7JgfmmR46VsHlqdDSmvbtDSOciULUuUzDCN2liI5II0iEYAFRDeXL6cGgMItw",
-	"RDG6EnGlbVl3ySWNdrHWu2TJ/9KL4pMbxiY6iixbZbvw6LDVJKm0gNDyiN4yaB52ofAcYz2vrDdoxMeM",
-	"DGkSIEDRL9u5EBo9LJ/c0igtlgm0hi6FORDzDIQAfUQqwROKcIZCVkm7aMzNnbpG3iG1yHXeIeN5sd6i",
-	"xr6ietfOSzd3a39JpGS1lLkODFCw3vWGKMGnd/EHbOvMfPY0vUmnd7G7+6t7lJwLD1cZz757vDYupsdm",
-	"P3d3RxG1khUdmAgLb1mwRNSu2/x8BMYwMMzB/ZCEGnhXM4MMoHGYJgm8AKjyl5Flizbeu4L2wrFEnlFP",
-	"O6E6csLvbIGhmEtoCZGGcuMyHxa730Kmcdhrfzj3SP/gU+fw4qhziKhE7d7Bp+5nh5Fsq+h0mlH8MCBQ",
-	"7EhP1kIQv957TbbaB6/2t6sI+UeWo+M/lJJQoGKrKgtForVBvniiRA4TEXhc3tF10LEXBboyp9Q0Fl5T",
-	"uNy+vvqDMFAyqK9v12BExchHifOdi80BFAFF2ilRpkzAHnchuYEsGNRzhY9eFkjV2/t7L7F8GpswKnMI",
-	"6FZR8Axp8rQYK0bO53sFYHSFzR4JrrInMP6OJZYSsm+hkALk2pc/qcJtphtLPIHSXukiK7meaUx4FLi/",
-	"EfZtApfa+c32hMQ64EyR6xrBXAHDaYMwzMwzZBbR2j93ev3u6QnGXx1c9Hqdk3M/Sx5ytjDHewzRf9+D",
-	"cnAzhXKeVLOWAth7MUh2Nq6cU6EO9Bvq8G1brQ5r1Xnk9f4v29UxYnaZ1sdF7s/87QzRGfmzMYRXT29V",
-	"1mZuvToveDErdH9kdk8ixuB+VsnGHVQsywbAb2NivB9JxTnAyFvYNzrMOItC6mogxKxie4y5DK/0FZ9t",
-	"e0SjCjAvsJAMpUcEd9WXUl2SQlUQY4PDZnzChiNeZ5k6yY2pkWXqAaON3zx/OCF3A9YXbpw7ahuL0COz",
-	"COV2Z9moylnE5UUaJ4wGO6qt+kDjA3h+ge8WCcGTvkhqSji7VSUVXMJNaPF6ow1RdVK10GGj8hdi1bP/",
-	"p4jS679eQMP1BoNMQQeNujQIi6YOiqyqdx64KnoVOz2myY17CME2UsNRJ6DCZYlAUXrdKqpVNY6f/Tdv",
-	"5jl+njoXXFm3cNrahCFsdIRFwhCSG0JzB4hQgdRhzaqAqc+Xi0sqUqi7hMfX1ghmPnEsVS/Jln9QfBwK",
-	"EsZDniRsKCGBuivJMGI0EXVVIYG0JeyW32irmzLdabuYjmcAfd32AM2QILy6Ygm5Svi4svIg2bImufe9",
-	"/VdoOg2FNqKFgrBvbDyR2fdodztr9/u/nfYOBwef2icfO4Ne578uINzC18nbt6AWqfH5djn/w9etmoW5",
-	"G4WRUvKuInptCshXkWyF6n5mNuO+seZMP0/ciraucHV7VHSpkE0GyqbAgnTPxQMgy01GXPIm+Shn+OKP",
-	"eEth4k8lpeQHQZvSiR4uCuNEn89V8z0qtaXjNJLhhCZSeeisf1IZIiF+jmknGT5X/rBQkJ/IcfiebL1+",
-	"ibz9y9Fp+3Bwfno6OGr3PnZ87U4Nx2C0st+8cb7pHrc/dgpfTCdMvCV/P+t89MjZyUeP/MYuz8gWOGlR",
-	"MrgLBduuTjuBbc/ucR2nH5vJqjoL5q4txOw/hJHu77m4zNS6rYWWXPSONqz+CbP67wA7re7S+gleURpI",
-	"wls6nO6ABjhktS4aX1/Py4g52JYIFl8fmeAGEZSCPZwW36rmdFQEKHkY6gatZ8CZ6BGC1RAjFkXkksYx",
-	"S8iQxrrmC0JZYBAedAq3lAz5mAmlb/mTiEogbmbCar4+8RVYLATIqHiMVIQxEwJaYDUxcWeqiRO1ZE8U",
-	"M9udwoo0TmOxmpCWQgzLwxK+pwprq48lUeeyAG+7oqMkf8eXiTHT7lUnduzdTO8s2dLVNfF4sOQW5nQV",
-	"xoFbrJNVA2l7JGFXqWCijOunKEdVvJKXM1dDVCu8ytNcKehdcopJKvwqw8gTb8nWy20dQKUDy1TgWCic",
-	"2F38042xMxFc8HM+0q4irI1KFdLGblk8K6TtHdnah7G4HRGugspy0V1VoWJu1dHKoLOGMWfvyNarbVX/",
-	"VLBEU3X/9IQcnJ58OOoenJPDU3Jyev6pe/LRne1LXTsEDGc4W57kQ/tsdBAsdXhFKAFHQRSxyFZQvYOQ",
-	"t8OXr+fFk5Up8L0WTHA6K0cFPZsqCjNnuWJtk0LgaAQG5qk+9U8mOux+F2kTILYJEPu+AWLW75KXRTRf",
-	"WLfikYrRizkVHXtMpkksAFQf9IQgY2Gf22fdQ51GOhzcsKm/S7oZoKVVO4QE1YBGEb9jgUeo6+/xx8zX",
-	"VTQCXifqp2L0dIs8OqNfOSYEWkmT7+BifqoS/W/sksAG5NduCekdLopIL+2WKIE9rbgvFxOU2C6nhMXB",
-	"hIexzOdl6IBP8zAnqtLYeKWcIheQeYlPfI2AAunamEtg28hVwjeWAH4XCzLmt0wQyXP1MdrI5+zXBQsC",
-	"NqYy8V4Zr6w785yO4Z9d9D8NDjufuwedwVH3uHuuhuY7F3EAygdLkEKo1pUXV2RuWLM9LNBURRGVUj6M",
-	"6u7XzpfBcbd/3D4/+FTOkiATluxUJUrU5Uj02HUoIOU3FaO+M9P7lWlLvT0Xi215XqsZNpy2iL7iGztu",
-	"rcS0liOKpBgPfc2moPZ6hUIXubVSGNnyP7ePuoftc1B7O73eac/3tO4aMEnDSPjbnguAO5PObFUQl21U",
-	"aaGFWgqzEHHZqqAo27tPk+cpKgbrk7CrhIlRngXmLhKaX0JBLgE8hCX3IVfmNvPFn4bdoIXmr1llntpE",
-	"sCGPA6JeyCUz5pIWdU6dY28aMWVBxtcuWcShzLjkRd5YxQW0v73MA+ZHUuamNjOkctalg647uqVP0NDT",
-	"jKksrqBa12CtbGCDNPljIk32GMizD0fWvGqVuJ7khMLa43myIAHSmu6G+mykzxzZ2YBA1IXuQXmlO1sl",
-	"NLv2cA0TLQ6xwGIQrOjBE+F1TGWasCZxe3378g8Yu2dXasOon03An3AO9Hp4agX/e7S3hsesQXuGCWXT",
-	"gBb1pYF6xHhl1nO1PFPj2BS3jZnryttkDa7dlpxRtZULkqwnzPXVEmGu+7PDXNtZOECqYt9yEQ397seT",
-	"9vlFrzO4OMPuTDiCXx/5mr/Tjyn69fE7ux1Csrpf257fR8+NNw7qZxM2uzaxwRXGeXJN4/APdVOpgD4c",
-	"+LYhjYcsmpmD7eB0mTAY9VXEchSvTNVOna4P8JO27f+xgmrZAaoBPxs0rWzhV3WsZ3tv29yE/Wyo6n0a",
-	"L/DIodvdpR+GRLoUroIempjYt2Ma02s2gzrCDU6ArsJVELOIYpCqC84wKpVsDalgO2EsWCxCGd6y7Rxh",
-	"JD2M2UmF0g4jzm/SifLCzyGaWPLrQA8L9/1eqZ/bk+r7uQiHuTVcg3xojgqBbzYy4oaaLV7HL3+GmtOz",
-	"MRWSJaj1LUrSKir7FSkbvKdDpLIB6uQGR7k9OD0570FKw/mXs86gezK46Hf82cRM2ccKxOz5w3MfMyHo",
-	"NVuPsTh3ZJ6twfjB6NWPVnRwnSSnvu4gAcHomidTHZ6JgZyrERZSErkaK56qmNn6yM6DCF/Pq6bhOoUv",
-	"U9jwaQlgG/3zKZPPThDKB5bXxAsE+Q/j+lyTo/A2EwgAUYsLRiIqJAkoAhODbySMia/+fxDQqVCVxXhA",
-	"px4JYx3wOZ5ATQUx5BPrraFDyROdmK5Bw+7COIA0SJWQ0mcSMiOFrsflu5PYNYPaxTlMB+pTNYDZxBrg",
-	"Vzt64oZqNIQ8dmZZrMil0Ihf/fRmOexjvUKDMGg1DRD6mIZBfYNrR2eGBgci/KOm1f03DkTzy2cJ0Vw8",
-	"NOuDaTb3MLtqniodyALIWzEXbgPg/MgAnDPKqHAJ44AInktnamo3RGzJJiT7e3hUzIF/5ELt8/Km2EVf",
-	"my/FssyNJLuRZO/fk2LP2324UcybpkJY5nOulWV/09gnPhUDfuW/VSE9ELA1CoUEU8JWFN4yjwwjLjAv",
-	"GpI/7e2BSNZtDxFKhCRC0kRX790lvynoJt2szROF1lQj2CC2oEXoCUtCHtjyipCBSSV7V+iO0ISRiF1J",
-	"wlM5X6htO4uwLKWuEf5wbo0l05xFVtkYvj5pf/aqkh7CfWS7sylz+ORruWabqVPIDUFaWvarC0ZE3G4u",
-	"mMhX60biAlKem4yH9s+t972fdQHASUSnuRf8MGDjCZcsHk5VcibQp4lidVYslLa4YYIehXc2W6b4JppT",
-	"u4ed47PT887JwRfM2+x1LvpYLa+XRowwWH7xVr3a7kPE4nHn5Hxw+rnTO2qf+Z560jk+Ozr90ukMPnRP",
-	"2kf+O5VdfnI6+Hv7ffu8fTL4cNobnLW7kMDqn/W6p73u+RdEcup3oHSgf9w+aX/s9AYHXw6OOvBD96R9",
-	"cN79DOjhHzq9zskB/vq+ffDrYfvcpK96xO+cHA7wl97FkTID/51eUknjrEYvmiqAOMdc6r23aa/8zoac",
-	"em71wCZe96cUqvSsXPXrC1VCgKJNkNJGtH4QbKIgyEcoqUzGVZjPopK2tUTUytntKELp1XMEYCPWVsrP",
-	"cwXbGVbaZ1xre11mRtenvxE9n5HN8Z4Fz0cpQFrXfSPx8UP3H53DwXmnd1wn7lXLiYtETD52o+izDLFc",
-	"Z3jlRmbbyGz3LbM5fv17F9hU6LeoiDSvFNe6ksSMBQZYGkS2rBZ+QGJOsnEohCZacM/rDlWNsUSjUwLu",
-	"PHbsmVahtTBWf3iFpEoBjAWIcUzHAHnvm/Au+Lf2MQ/GPJYjoUGmfdWQj+bWOSIkjs8NEGro7heMJsNR",
-	"q6YEIzq5i0UXvcdVK/l5OuLdrVyfEz4XerMplvxY5F7Ob0g6yYm+aoea086dBtQyCG9DMbMg+6KEMkcO",
-	"8+RtKQJ2aEe4IV5PmHiVN3Z9JMwe4g31enzUK3Du7xoJ14SLUH43wvUOPk9ofOMV2oHz24Sqndnhb6ja",
-	"hqpVUjV7wjdU7fFRtYlzf5ejaoVCTLqwQj058zGK3H9LfBpFWAnIv6MhqKIDqF2wBaMyjehwG1PDQUg2",
-	"QR22hHi8vUt8RVt8MoacI+1vl6GMmFM9jQYB1jZKIYzD6bZM6nJVUeAyfDYTa0boYJKNI25ynfXx01o6",
-	"NZuE7i9AQlU9riUHqb59wgHx9fQ+Fwv/5lnS+9xe6pO9DkeVubgbUv/I3E7V5W9cqp+n4xV0P//CHO+T",
-	"cxiwioTMSir6h732B125zRaFi7mP6HsOLts4FRLGi3YDGsaEkpOLI3I5rYLEyB1o5TT5bEv83GfViYqL",
-	"9Lx8NlUzXIf/JkjoldwAmW58MUvAYuDZqajhtSgNq3LG1Mizc3ExTiFu3AxN1egoEjejr6Mcq6PWIWBR",
-	"v5erhmlaynnaIV5SUc93hAKW9jiUkgWExyz/Yvuo12kffhn0L94fd8/P0Rt/DojOOjcTg9zz5SDGPAB3",
-	"PQwxlCRhqtJRzAm7DQMWDxkUsXy5PYf0KhiBjPSuK97ndTWLUWu0AbnYgFwsBnKhzg3etzsqSMxuWZLd",
-	"pzVQlJpKB3hmsXKPTR5R0o6u4oNHTP0biIQtlmw04ATOhnpusl74FZTgTabuMzqZJPyWRuQq4ncq6Jzd",
-	"6VK2OHX9WqGEqdKL9XtY1EeMoCCRus3afDik8SBgwzCYqzV/ZHL9hGDvhxSYvkvZ8U3439oIz0cGHH11",
-	"gcUqXXW4OqbGuq7hQGNH3aoUJHZJBpmC2cagbgVoE6QR8S/OINiO7O7ukt8+dXod08H/Iv8Hfv9/+CAW",
-	"7M8TCxRYzVqowYOqcs8LZOc+KJMB23me6twmFu8xUVF1G7+j/vcChbIXSrxi9QAOJxyFOiimN0XlzFQ4",
-	"GCWMES2OYR1aPmGxU9v5Hf5TsOQWrHRDqMgj3Dw2t8ijrmVbFBFRudziCQmlIEwMaYS7jq/SKwk1ooOU",
-	"Qc1bXdFA3So39434/c7Rh0H77Kx3+rl9hEl12KyroOr+MJGOVqqwYayn6hWqHpx3zjD17+Ci1+ucYIVb",
-	"NUFEStE9mZzIhMaCDlW9KCYFlKx9f9Ttf+oc+jomUbBEquXQMiv5F7+EPMq/eeR97+VP85hTW21nX7LJ",
-	"RlBdj6CqTxrGTbBh+Cxl1w1veFRx2uoSl0khIksuzip+L4veQMreCjZMk1CCI7H6hYhd06j81PCMr4sy",
-	"m4ThjavlNe6tM1E/khux3wC0qTuIGedC8oQJa2PwshRp9c+EUWG0feVDH2sXesy+SW0lURmAoC6ALR9N",
-	"D4TqFX9JttoHrzR3QSJuS65rjqYdQnpNdLFxIJDTOaS6h4uxOqV+GCVCjXajPWzYxYZdPLoqZHAwnxW3",
-	"QLpczye6MWoirjxdqWsw4uSIqoyhWVmeylqs00NB6dn23LaUprZFJYkYCPcwBIv9DBwBf1DBQtseSZjg",
-	"0a3mTnc8uUEDtqES/Ir4eg0Gag12Vel5PIy+y2GUSRy3VA3QhM6C7sQSsoUJpr+d9n79cHT620CrJFrl",
-	"6fR87cGDBgYI5QiV8lXivsg79qh08mU1c9x633sJ68DHk1QyQfwxlSwJaeTDo5+2tSVdUXusM+x7Wrvp",
-	"ngx6nc/dzm8+fD8JHU4tbOVVbeovqj+wJld6NUAHWtK3OIcH93GOT8iWpwa8YcPz2bDV2Dfcd8N975H7",
-	"qhtp6RCQNXXu1mzLSy7p8IW2mjVIsPDFVEg2fqu/eKvova+McorD9d63D5Q6E3CkpXzCYhJWoKD0LukQ",
-	"Yf1M9w+cIJHwiD3N8Nvnn24BZ0Ofi/XlWZhzvom9fUSxt2ZTkMb1eMSq69MBoaogcZX0aAaJMxhPIE6H",
-	"s0EDrKkIhUueIMCwgvkPA+FBFWztQ2Zq3Mrp4OuXYExMiLeQw6EEUSVxaynbNLXVPuyRvb1XbwDRMCZp",
-	"DAEnFnDPEUBfVxPQj8zQzwM7qR/JRO8QimwBVgaTUnujdjAr54C9bCJMnqxBQ1cILmxvBFRIQU2VK6sv",
-	"Rna81iStMUBjL6FQkFNDLPxKKGRvRYxs7YE9+uXeHhCWPB3IKE5GCvb3leFYF4bCO8kE0eYKNEFrxbF4",
-	"dDPMVItOUgN65RK/PNCVdEzWqhnXttEI94ps9SvjZOEu99T6rJem3ZsWXUN9noUafR+UtcBHfwwCu9Gs",
-	"HxcbQAJzz5xgjgAKqifMoyZKEaXPW36jTZsJu0qYGBHJb1gsykQd+4TqOgauGcRRDyKUEy7ZULJA/8IT",
-	"pZnj3GkUsYQEnCmTJ0ivOXhn0iYjPPXEALPkiXvv9KgzOOx+7va7pyeDT93Dw86JX03U1Qg1MYGhPH5y",
-	"jqN8fpR8XcGMG1q9odUPELKCdINQpV8rZMG1U+YqYKxqQ+WCAFXfyyI4PyHfu3/smQT8dmszrsK6X4aR",
-	"8hM3a9Bs1ufs06dpCjUTWZ8d9HCDovUIDaGHFfBZ1aTtd0PbDOkyrh3PPDCgNaUHIHiWfiyQyK8OZkGZ",
-	"EKoUYzPY+8UOsL08E6QAZz4rowOYtjYi2EYEewhEAefGNxO8ysTJfW+HRoJnMEiOt2SWiPZCJozNlNM+",
-	"Mks1zuHdR8bwQ8nGYlFyARM54QG0aygETRI6XZWMJJw7bMcjjA5HyqQbSkGGozAKEqYwFEEAf/ziwhN1",
-	"SFj7ikwYyzYA1/z7CwMzbqNB/GhyG38or+S6GP2zZfI/lNNxAeb5EKK9sTmXr6tKH13Pjb13peB5ZZ6v",
-	"i2IYA+1GPdioBw+ZcP441AN0ro1oEszCIWtnAhfKWiK93LFNEB2FJlxnl4q36OPAK71h1W6vTzQJFKDS",
-	"DyUEHTMh6DXrYcDIuiSgDYTZBsJsQQgze3QgsvSa8+AR0CbHkVHv/j9X6cb61Icqrgs9Ip6BjTCoaNWE",
-	"5wAjwyo8IOuumo+DbBXlr+VdNG3V4F8/Lr3TQX0hpE9sqN1GertXUvkpDBgIPGLE776zDJd9Nt8Pf+a8",
-	"+5Ttu9k8upKN12nd7WCqgY3QBWtixG6ZwtedJAybFaFkgmzFHBzDYXy9vbHv3hO0fK76kAq/Y0EoeUKG",
-	"FJK2r1jyCO28VYWXai7kYjWOwngYpQEbqJHkIjr02b7kPGI0XmuoytcnTSr0Cq/bBWR37knRgR8pLOSs",
-	"ov7Qdw8LKR8kjNC74smYDNFjDNktZugkjKMwZh4RnPjlHqEg0VR/RiTnNToNPjdN3nPNCnvbnkmFimw+",
-	"K8edmLYevWqy0TQeYxiJc4EbUrNGROvrKqqH7kC8QBwbmGltGh/muEXhOMRkvp9ek1/D92Tr9ctX2woC",
-	"lEY61S+XKnF22u+eQ5bEae+w0xv0z9tHHb8u/w0H4VL9ByB0pzjxJ+BKexRCE+4QCzLWvKGFG1q4ALYL",
-	"U2ohVJVVZ8mkdDWX9eqJ4xrI4LxCPm2ies8EvELemP09FSwgl1OTwTHXY6Zs9w6P2HjLllLnNt6yjbds",
-	"QW9ZY8FsddIzqzrHDMJSSTFUAMJ6KMa9i1nPrFjGmrRKE7L0ZDTLjdPrWYQsPSDFKwlbCcZ2z7Ormwjw",
-	"BjZ1Y/NbI6Cdnu36WlxnfuljTa19khhaPGLryy59GqkiP5IL4ZEkktS5D+aqk0GqbgxzYy8zeYFMaJjM",
-	"1y2VCVKjj9wniEhj5JCXT4IyrMNpAO1sxLqNWPcQHgZ9w5uJdHnKtZo419xuVjCGIZHD3xSenkFEbWgu",
-	"Wx1Q6Uc0leF6b8xkGzPZYmayB6Au3sx82h/mtq9TBnmW8scPlkPb6OY9fJRkxvqLMczLBRFk2L9Yj9QF",
-	"/a2RH/b3yVYoyYgKcpVGkUGzBFmCpxKaEduzjOfQWj6k+lFiM+ZG+WygGddA3Iz9/FkSuY3O9EBYuMUg",
-	"dazz9sC6lGBShvG1eKGyoOrLM/iqyL4P9NOfsDgI42sfMln8gA3DgAU+2dIV4gKPqAKh8C/2bQKXbHuX",
-	"+Iqis2Ag+WDMfFvgRg/BFJhTNdP8MQ3Y4HJa+aaOYs1Xpk7YVSowCvYqjCRLLDkOpcgSM1D3w+Crt8RX",
-	"pdEkCwZUksNO/8AjYVARJtbXHYNt70AvVLPSObhoOTM3i8GQ/XtLr2HLa+kFbH1tbIzPr+RS4fzZ8i71",
-	"+QO6A948/9o75nyps7U+x4C+1BvXwCNyDeh7j0RO33yzTw7dN6SuivbrR28TRoPZ1PzFn+of3Rxo1Jy6",
-	"O2wiVNHlcDyhQ0lETCdixG1pC0U0PV0vksYDNYsZZPMj01SzhmhOQJi1lMAMeekkZ+0SffqE4JBJGkbr",
-	"yW/e6OJPWxc3ZGNoLtK9UYoXWg6bXd4da9qyhDCYsSIdEyrEHU8CQq9pGGPB2Z+230LNnYTH185ja2R/",
-	"SfyLk/bF+afTXve/oUyNqe8umJKLhaRTobBgxhS6c0z42MEblQXAhlyT01LVBHjrb/iWmiFUABJM1Yon",
-	"GJdyya5podLCwaf2ycfOoPOPs27PjOuSDfmYCSPRYsM/64ryqlo82ANA2ARTQgIto8VBVfb9ZbuePrbV",
-	"gn8vGnlvBoQ8NdOzfC52hPsj1ZvK8xtP7gNXfVBXs6b0/ByWc53SJMDfr/BM7NCh3KEz+RG1pKAhS1L2",
-	"hNkcaVUGAW34MZcMbRwcm6ZRPdVW5fqfOdFWk9zQ7A3N3tDsx6YXwLn8HuR5bilfNK9CEpo/5GAYANlb",
-	"133jqRRhwEw5NVsDLhQkYlcSnrsFemdbYutLVd5vLLQqKLyxmz4eeq5O1xoNp+ZobUynjwzZye4MYDKK",
-	"IZ80tIWMqZAs2YHTYDxmM9FVwGHklz/yCZ8wbSpFpT/vgwKvm/FWVVQlB1lz/2/baE5wBdXMU5UPvgby",
-	"OTsm0d4AjMXU96D1MAKi6kz1/FzCrwuTW0cktj4HG8SCjXS3RGz10F7pJYncbBlubgT1eXPq5sp5ckRB",
-	"Nr1lCQwNKuNGXF10rIlL45z0p/z2eZ381cvtdyRgKGvBUkDoViwko0E9FVQxoxkVXFfI5usaG7ie7Cam",
-	"eRPTvFBMM0QcIlDHyre7NrH/NI6mxI/YNY0GMR2bqBqluvjGKaiMXqilkZjdsiQLGai7YyqCcS137KFE",
-	"lOcFArBmEcXEMj4VMWUTzviICFonCOW9CSmjUEieTGvNTCdc+101zQLBQokxEASovyYJv0O1a0+b+BX8",
-	"E0QxKvzLRWL/PukRNbI3SThKcoDXsKmF33R2jt+q41Rv+cH2b9j0ieX3/0CGKX1g1meYck71xjb16GxT",
-	"yhU0slRiTTE6RnVayOJuPtI+3Ob299kk8MiO5YGN7noG68NG2VjxHxmxNEdrfdTSXpwNqXxkpNLuzD2a",
-	"8ed7HTOT0+sKw7su+mQayVWnaxMcU3wNQqdJH5ThmJE/eFzIFHzfmxn9p0x95vA/jO3e9PY8jfd2Lddg",
-	"vTcHdWPc2yjSD2HvjzI6sE5d2jTbBDLFvFsw4q/ZSu8QvHs209v5bOz0Gzv9cnb61W/lHEM9mug94puO",
-	"0Gw0CAP4TYZjNgCxwvfWa8RfzxV8MGHleZrx1yWsGDv+sxVYNvLH/Rvy70364DfppEnoaFfqAAOMEAAy",
-	"Z3PBgPTFvICaYINFf8qC+39WMVn9vZeEfRsybBorEstRKAjE5JNJwq7Cb9u7xMl+9RW1RTrqWYqcI7hg",
-	"SlODsjMhHOg3SEL7s8JVcQG+W8Dq9wLvfe72KtjU9VmrikdrY7R6JEYrzm9IOtHWo8L1X8x8tTOHQM63",
-	"9K+FQAIaS2ZP90lME3AoKctcKOQ8QragE2DtpvsNZfwhKePGnP/4KeOyhv15lDFhVyxh8ZDtAIESL/68",
-	"CePgr3snkw44oA89+jmfwRwy2TNjhmLjolGOKPQxMz90QiVsY+tt63//Tnf++Ar/2dv5ZfD1z5fe61/+",
-	"+p+txqRvQ0R/SCKK9Rw3aDDPh+LihqooD0skUYpbjfC6tKqGyGIMPJU04tdgW79LQilZrDTiyymRzmMx",
-	"jYfoCd3eJTZuDz4AEVq+Q5CYUDIyZnLE3eSoN7PDUc6yUT6wTs3vYpYMxjxII1bX3pu9BahxLMJNQMqj",
-	"osD2cK0xsVTfBxbLJGTCs5VtIXbrhk39jWj7yCJVLFExe7e+uD7Ho/LnDZs2xujzb2mUsoE6tr6n1fZx",
-	"KIW2VzKaRCETcsCurhhyicFVwseYfzorFOUjywhqM3GVTWdKq0XaWiu9/sfWP/+5a//6z+3/rBJknwUt",
-	"WRPqiENHphtp7mlj++U28/7IywsF6DmLyqBujfREB30IFQTiRDezOMBMi0QhWYOGHXjoXqHElACA5wb1",
-	"XxkBFJGK0/Glqr1tK+6EOswE30I/CmDy+7p7bZ0cs9ygTGDKkCcJG8r57m6XrnXVIjw+6lYnGMLCDCJ2",
-	"y6KlgaPMOvShrSNsak5/azPV5jnQyjM4VBEANZ1lp6b1A4HF6hO9IkfRaL+ThN2G7G7DUp4oSzlT++cC",
-	"OKNpQF+NBbnLTK9+ib/oPuoNBp8NU0HyrUg+0vJQkJhLcgnbRSQnPHbirhNGgMvRy4iBmsRuWTIlIx4F",
-	"ipX4OV7o7xKdGLujWrOMrDYIPGFZ7ostDZCnW00TBC2XMTN9qnzm0fOVisoKTUaq96Wvvt7YUx6UUenF",
-	"X581xdztDbd66laWjEoDs5o4RojFlaHafKBYaVg5lmPtrtbmvL/3UpWKccalMGTNm6qV7P199X4RpB2R",
-	"ZV8r/FlkdbUsbi5iGLaRIZbjBABt/JJdp3Ex2+iX7V1ymAK1JwrrEeB3stErQ7sLP+a3D84H7f7g/dHp",
-	"wa8Adw5q2N/mpiwVmd1jtRjde4Cymf8zS6PKprVyFpVR3LfkyFyf4v3bRiK+v7f/xFCEV+RkBYqRW5/C",
-	"2mxSVjbR3/ecfWbu6UpceDml8cWf+l+6WFFlLU9MlsmGWSrlMaKKqii+aHBhgA+/9Mj73sv97XeExlyO",
-	"ckjxv6gUGsWkr0IWBYKMUyEJ+3dKI10WiYOXDl9ZShiYl4vzBJipVzkGu2tPA9Z+IV6996Pxam1RZ9Zs",
-	"smHKG6a8Ycrfhylr7xYlV6lME/agJlyXG78Y0njIotnVV9BvwFNhefM1k6oalgpGSMBxqOtt0eEN8uR9",
-	"1GtzTr0KpVbBbayR4R7gdDYM90EZrlr0DdutieaAxYk2bHfDdjds93uzXbyL98p1q3NZXmAg9wIQf0um",
-	"poRC/iiJKRuIv0fGJnIHb31+wE1Oy7NwAq6YybIYNmA12B/0RoDWlYCu9ub6w3KH+7sR1YeR6nNzfZ4o",
-	"gvntXIMTDI73RnjdCK8P4MiJ8bCtl5QuLMrOhxrUw9Th3BlidXJvqIOPg0Z76wc5xIXcABxuAA6XAzhc",
-	"P7loCHgoeCIHmAS5bnTDJ3nVH1Zwe56IimsV3Ays4rMU3jay2L1DKj6YJIahKTuqKFC9FdFCECKtzYH1",
-	"FPIi3tlsPp0DSBMVwaqkueCdzfAT7wgbTyI+ZYzArRKaZl9H/JJGPsGcAh2aQ9QANak3n/kmGhA6ZgGZ",
-	"MvmOXHI50oIfRLbOtmhiBsK5nnwjJIgHzKjbAO08an7hnJ31mST1RdzAOTwyG6PeF9giHpuYP0ML1pR4",
-	"LYGuUZmDua0nXef27QdGsNHibjOCZ0b5K3y08Zo8KIEya79G6mTO3IY+PTb65FCDdZOjxVBmEN5Bpdk6",
-	"KBDKNxJFABcLuUmvZ8PJmKO7QZO5F4qwHjAZc0A2HtSnjSMjs8t2P6SjKsN/vmDz9HLhN2LMfRKttaeB",
-	"m1O6yQd/pvngKxE2b0bUesJEGmEuOI3u6FRU5HD/134BB9qRi0p1HlW2tz2P4I9DI5hHBMd5CZbchkNG",
-	"aCT4rLRvmotAeYUh7jyV4Ok0GeG5FG8Sypkp3fNiVwp384dN5S6uQyPXyI8Upo25HoVEi423eeNGuTeW",
-	"0E8vx1ibqsjla5nBdUqTAH+/woOwo0jk0uHadzy5uQKFt5HU+5t9+/kWefqBhFazneuTVs1xIpOEw4A3",
-	"RrhHJ32Wt2h9KrVpe1FrXK5ciXLfDnkcKA9sZp/TI9Ymujl40DNNd+bkb0x390JQ1mO609u9UXiftuWu",
-	"SHDujdzMx+jMoUDTKNrJat3dWvjOOChp6XJUKItXiCeZHb9hbsXTsxWuvbjdRo67T7K7duOjvbob4+Pz",
-	"ND7eZXLQ9zA+Am7V/n6pYmcaRWTMKBDjKHIIL5Dmervimq2GhUv1w1oNi+uwsRpurIYbq+GjsBoW2fPD",
-	"Ww3n4BzONCg6aviPDVP0PKTO9ej8LkbQRs58ojo/j1mJNikgs1AKIiSbrG4ESEW+emeexlwIXdjwgf0U",
-	"CY++Yx0Ip/BD/mb9NmIxQfKkCpjaClW4KTSGHBc5tZDtaNIgbTKkUcQS658vG01UhDnGnNtGQHf0yCUb",
-	"0lRg9rJKbBQM3k+HI1W1GvsHEbxq3rrDgR7PY8e42X/jWBrePEtLg71PazEr4N0lYWxL1piDp01q6lgZ",
-	"uxseQoxS0ccGtErI3oKaOZITql+Ze07v4BYABXLPOZE8HY50DTbdEL6+cVw9IsuFovYZz4C/K/gF/NzA",
-	"OAGAJc5Zah+cdz93domLm8PGNIxyOJ0lcwHcCY0Oc6+KuNPPM0GhgRmtA3QGtnuja2907YeoHoAUpxkB",
-	"GprLWhRXX4B4uMPxGM+XXXs8Yqf63UcmMlg0xya3PZtH6y97vWmS0OmqNABaFmQr5iBZhPH1o4dPfapO",
-	"A7XQ6hKQIY2JFoabs+PyXTAASrV34COrUN+Whhba+yG44rPkiD9YvMQCnGbW3XqhbLw71wmN5UykMiKm",
-	"QrKxFYnBRFAt7vbYLb9h7aFsi4/Y7I9wP4+ZEPSa9dCjueoFxd0ApSPBpQw2sDs/GDqZukI6gAj91OpI",
-	"oDu+9upnDhx1V3fgjtZRhVQjX3nVQVCV951sgY8ci0fdhYJtg6GQSD4xVph8iGY1dfjI5A9GGgzrdqa9",
-	"Dvqw4eBPmYPf59W2tq206cVWeFWHGu6KCCZJwjDNT5k8eYT+ml1iv8ZBM5bDJTXBMx977ZPzTmfQ/9I/",
-	"7xwDUD8Z4bnIesh9dtj93O13T08Gn7qHh52TPLJ/+ZP9/WrK0l8fZbk3M12OBjwLzMENVdtY6p4S7UWq",
-	"9iCSVY3GNaJJMEvTMhq6KsB5yUj/on/WOTnsHJKrMBEShLBfHCEs5/RSOIVxBkfI72JRJNIHpxcn54Pj",
-	"9kn7Y+dw8P7LoHN8dnT6pdPxyZb98H3v5avtakL7iSaBws/dqHbL2F42KNUblOrFUKqJSMWExQEL1AG6",
-	"4gm55jxoaAHSpKaOIk0SfhVGTOM7K8Tq8q3XVXr1u49TvIJxmhE+E/lqLQZfDeG8cYVuBKx7pliKSqB8",
-	"FdMxmyNXLSw8JUwwuTOhQtxxJUbVB3C0z7o6rCzi10qPveTBVBmrwLjKU8l2CaYZg7lNvZKwq4SJEZH8",
-	"hmV5fermVFu7BZNnZkCPmCyaIT4XrHvV2oeIXq+cl6GXRidmbMztG4q3kEopmEYeMOdo3USPF4SzCpyE",
-	"RgTswTVFlTcFgQGPmDLi8DbS4kZa3EiLDx44p7J8TfTQugmnTo2oJ51to1g/cgraNzkej5WG2qySDRXd",
-	"UNENFf1uVFRRvNXpaCpHLyJ+Hcb1KvZZehmFw13SZ7KCbBr8G/PjkPObkCE4gwvqhe8K8BBjbyQKx6Fk",
-	"CXyGZS8TNmF4jaiUbDwxyWiv9ytSLdqpHB3hmO+V3Kkunjilg7XqM6GxGlYidEI1A/sxYjTQCZd9JncO",
-	"cM/roD/cc4FWmCFNkrCKBe9W5fbZJMu/HpK2bujY+ukYG6ZJKKett79/zcWV82sgInjfTaJVYHVsh7DB",
-	"FlUQtp0yOeOpnE/P2mSSMMFiSfzTJLwOY5+oc20dsogsyIJiNNw7PLnvP3wgw4QFLJYhjQh0Df8cUplL",
-	"H6wlXzDGe6VfPXW1ngIFy//Kb+C/LIaU2d9huF+9ikTfHCnjNxWEbC3kjqA37rELdhty9WDkygnZzQtC",
-	"iFMaMZpUyEOVVCwLNuFIfxrQtjGrRTNsOwQo0MF+XUkCzlTBySQ1QIWAirpjlNvhiA1vQI70jWLtV5Os",
-	"Y9Z6ilFrauQr0gK9WB7mi2cbpEFn8UfljH5YOvHE1Jf3nEshEzoh0qGv2uqi75Ba6MWZvr5uj4brEwj+",
-	"rVKXAI3YcVFWEQtH1YK85uLDNkmoZFaDysJla1QlIwdshI0HVZcSLpES34va5J6Lx6Y6baSXxyy94Kms",
-	"kV5CIVIIQtOIGEwI9XAV6SU/lj9bl4wmLIF7BkMDizUUCjJ27urgDtXBLuncsgQghQA6KlaxHcB0wRiW",
-	"GIsRijEowqRJ1HrbeoFWcT38Ygdo4vHMSnhEqY6eRX02POrScK7dDAEIV+Ivr2rMKGKFcgrtWQkBRMM4",
-	"nZB/8Uu3Ff3qTsSvK1o7xproBEgPESxiQ8kT4XyuaqZXfNhn0dWOKcFUxWLdRlhFAyYdQ3jkzFQ/91Tq",
-	"t1eE6FcLBs8IFSK8jscs10FySYcVXZxZB4ZngWi9Anim8Cx2mPCykqEeGWcr4+kK7/wmnbiLY6HEyl1f",
-	"YNw1ghrCWLEBN0zcbQbtqeUmOsapk7AhTwLhmZUliPgQ8jg7R8oBhD0JieUnbetMN1PRQ9uupfAIsMuE",
-	"Dt1/qhL0WS9BlkET2JL1FevCk2sah39QDcJQ6jaOeRoPcWH0pcp2h8aEpkHI4iHLOqZDSOGJWKBXU583",
-	"9g0GaTH8sjPvdFDR/wGNWBxQOBUslsDyPFu+3zlfwtNHhGixxlmJEQe6PSWCp8nQXe2hbrvqNCbhLR1O",
-	"QVeCO5NNWY5YCIbq25DdKbi6rKMJSpU4NKeXiWpqRzUFIsL/MwA=",
+	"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",
+	"RxPmxRDm8O3P//8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

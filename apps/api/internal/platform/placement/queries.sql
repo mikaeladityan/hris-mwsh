@@ -88,10 +88,11 @@ SELECT e.company_id,
        COALESCE(a.location_id, '')::text AS location_id,
        COALESCE(a.division_id, '')::text AS division_id,
        COALESCE(a.position_id, '')::text AS position_id,
-       COALESCE(a.employee_type_id, '')::text AS employee_type_id
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id,
+       COALESCE(a.work_arrangement_id, '')::text AS work_arrangement_id
 FROM employees e
 LEFT JOIN LATERAL (
-    SELECT location_id, division_id, position_id, employee_type_id
+    SELECT location_id, division_id, position_id, employee_type_id, work_arrangement_id
     FROM employee_assignments
     WHERE employee_id = e.id
       AND cancelled_at IS NULL

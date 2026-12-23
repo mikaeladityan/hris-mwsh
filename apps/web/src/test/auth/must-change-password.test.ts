@@ -24,6 +24,8 @@ const account = (flag: boolean | undefined, id = "acc-1"): ResponseAuthMeDTO["ac
   permissions: [],
   profile: { first_name: "Mika", last_name: null, photo: null },
   created_at: "2026-01-01T00:00:00.000Z",
+  // An account with an employee: its password page is in the employee shell (BR26). The account without one is in shell.landing.test.ts.
+  employee_id: "0198f0c2-7a1e-7c3b-9d1e-2f6a8b4c5d70",
   ...(flag === undefined ? {} : { must_change_password: flag }),
 });
 const answer = (flag: boolean | undefined, id?: string): ResponseAuthMeDTO => ({ account: account(flag, id) });
@@ -96,6 +98,7 @@ const USER: AuthUser = {
   role: "staff",
   permissions: [],
   profile: { first_name: "O", last_name: null, photo: null },
+  employee_id: "0198f0c2-7a1e-7c3b-9d1e-2f6a8b4c5d70",
 };
 
 describe("the API answer PASSWORD_CHANGE_REQUIRED redirects to /me/change-password (E-AC36)", () => {
@@ -119,6 +122,16 @@ describe("the API answer PASSWORD_CHANGE_REQUIRED redirects to /me/change-passwo
     vi.stubGlobal("location", { ...window.location, pathname: "/me/change-password", assign });
     expect(() => unwrapBff(fail(403, "x", { code: "PASSWORD_CHANGE_REQUIRED" }))).toThrow(ApiClientError);
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("AC59: an account without an employee_id goes to /account/change-password", () => {
+    jotaiStore.set(setSessionAtom, { user: { ...USER, employee_id: null } });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, pathname: "/employee", assign });
+
+    expect(() => unwrapBff(fail(403, "Ganti kata sandi", { code: "PASSWORD_CHANGE_REQUIRED" }))).toThrow(ApiClientError);
+
+    expect(assign).toHaveBeenCalledWith("/account/change-password");
   });
 
   it("ignores a 403 with another code", () => {

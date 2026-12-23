@@ -32,6 +32,11 @@ export interface AuthUser {
   features?: AuthFeatures;
   /** True while the account must change its default password (employee BR23). The API decides; the tab only guides. */
   must_change_password?: boolean;
+  /**
+   * The employee that owns the account, or null when none does (schedule BR26). Set only from a `/api/auth/me` answer.
+   * The web guard picks the landing shell by it. It is data, not a permission.
+   */
+  employee_id?: string | null;
 }
 
 /** The sign-in answer for the browser: the user only. The tokens stay on the BFF (ADR 0033 §2, BR2). */

@@ -43,6 +43,8 @@ tags:
     description: Calendars, entries, location assignments, change requests, and the holiday source.
   - name: privacy-notice
     description: Privacy notice versions, their review steps, and the publication.
+  - name: schedule
+    description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
 security:
   - bearerAuth: []
 paths:
@@ -240,6 +242,60 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
+  "/api/app/me/schedule":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1schedule"
+  "/api/app/schedule/patterns":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns"
+  "/api/app/schedule/patterns/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}"
+  "/api/app/schedule/patterns/{id}/versions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}"
+  "/api/app/schedule/patterns/{id}/versions/{version_id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1patterns~1{id}~1versions~1{version_id}~1cancel"
+  "/api/app/schedule/assignments":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments"
+  "/api/app/schedule/assignments/{id}/end":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1end"
+  "/api/app/schedule/assignments/{id}/cancel":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
+  "/api/app/schedule/lookups/start-date":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
+  "/api/app/schedule/lookups/pattern-defaults":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1pattern-defaults"
+  "/api/app/schedule/lookups/employees":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
+  "/api/app/schedule/rosters":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters"
+  "/api/app/schedule/rosters/board":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1board"
+  "/api/app/schedule/cycles":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles"
+  "/api/app/schedule/cycles/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles~1{id}"
+  "/api/app/schedule/rosters/bulk-fill":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1bulk-fill"
+  "/api/app/schedule/rosters/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}"
+  "/api/app/schedule/rosters/{id}/entries":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1entries"
+  "/api/app/schedule/rosters/{id}/copy-previous":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1copy-previous"
+  "/api/app/schedule/rosters/{id}/candidates":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1candidates"
+  "/api/app/schedule/rosters/{id}/submit":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1submit"
+  "/api/app/schedule/rosters/{id}/return":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1return"
+  "/api/app/schedule/rosters/{id}/approve":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1approve"
+  "/api/app/schedule/rosters/{id}/lock":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1lock"
+  "/api/app/schedule/rosters/{id}/revisions":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1revisions"
+  "/api/app/schedule/rosters/{id}/corrections":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1{id}~1corrections"
   "/api/app/announcement/announcements":
     $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements"
   "/api/app/announcement/announcements/{id}":

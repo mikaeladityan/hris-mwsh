@@ -108,6 +108,18 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 	return email, err
 }
 
+const getEmployeeIDOfAccount = `-- name: GetEmployeeIDOfAccount :one
+SELECT id FROM employees WHERE account_id = $1::text
+`
+
+// schedule BR26: the employee that owns the account. No row means none does; /auth/me answers null.
+func (q *Queries) GetEmployeeIDOfAccount(ctx context.Context, accountID string) (string, error) {
+	row := q.db.QueryRow(ctx, getEmployeeIDOfAccount, accountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
 SELECT id, account_id, family_id, expires_at, revoked_at, replaced_by_id
 FROM refresh_tokens

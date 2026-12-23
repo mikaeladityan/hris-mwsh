@@ -23,7 +23,7 @@ const listTab = (key: MasterDataList): MasterDataTab => ({ key, label: MASTER_DA
 /** The groups of Data Master (BR39). The page header and the sidebar both read this list. */
 export const MASTER_DATA_GROUPS: readonly MasterDataGroup[] = [
     { title: "Perusahaan & Lokasi", tabs: [listTab("companies"), listTab("location-types"), listTab("locations")] },
-    { title: "Penempatan", tabs: [listTab("assignment-types"), listTab("employee-types"), listTab("work-arrangements")] },
+    { title: "Penempatan", tabs: [listTab("assignment-types"), listTab("employee-types"), listTab("work-arrangements"), listTab("wfa-areas")] },
     {
         title: "Kontrak & Status",
         tabs: [{ key: "contract-types", label: "Jenis Kontrak", to: "/master-data/contract-types" }, listTab("status-change-reasons")],

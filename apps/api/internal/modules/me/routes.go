@@ -93,6 +93,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET /api/app/me/notifications/unread-count", h.countUnreadNotifications)
 	route("POST /api/app/me/notifications/{slug}/read", h.markNotificationRead, forbid)
 
+	route("GET /api/app/me/schedule", h.getSchedule)
+
 	route("GET /api/app/me/signature", h.getSignature)
 	route("POST /api/app/me/signature", h.uploadSignature, forbid, signatureBody)
 	route("DELETE /api/app/me/signature", h.deleteSignature, forbid)

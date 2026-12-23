@@ -17,6 +17,8 @@ type Placement struct {
 	DivisionID     string
 	PositionID     string
 	EmployeeTypeID string
+	// WorkArrangementID is the Mode Kerja item of the assignment. It is no Settings level: SubjectOf ignores it.
+	WorkArrangementID string
 }
 
 // PlacementSource reads the Placement of an employee. platform/placement implements it, and the wiring

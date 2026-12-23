@@ -21,6 +21,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -40,6 +41,9 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	}
 	if err := announcement.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: announcement module: %w", err)
+	}
+	if err := plannedwork.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: schedule parameters: %w", err)
 	}
 	return reg, nil
 }

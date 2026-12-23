@@ -38,5 +38,8 @@ func (Source) EffectivePlacement(ctx context.Context, d dbstore.DBTX, employeeID
 		DivisionID:     row.DivisionID,
 		PositionID:     row.PositionID,
 		EmployeeTypeID: row.EmployeeTypeID,
+		// The Mode Kerja item (Data Master list work_arrangement) of the assignment. The schedule reader maps it
+		// to a work place (schedule BR47, BR48, plan N24). Settings ignores it.
+		WorkArrangementID: row.WorkArrangementID,
 	}, true, nil
 }
