@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement/store"
@@ -28,12 +29,13 @@ type sEnv struct {
 
 // newSEnv syncs the real catalog (the first values), applies the overrides ({key: JSON value}), and builds a service
 // with a fresh reader, so the overrides are read at the first resolve. The Settings versions of this module are removed
-// at the end (the clone of the package keeps its rows).
+// at the end (the clone of the package keeps its rows). It also re-seeds the template versions of this module.
 func newSEnv(t *testing.T, overrides map[string]string) *sEnv {
 	t.Helper()
 	e := newEnv(t)
 	clean := func() {
 		mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key LIKE 'announcement.%'`)
+		mustExec(t, e.pool, `DELETE FROM template_versions WHERE template_key LIKE 'announcement.%'`)
 	}
 	clean()
 	t.Cleanup(clean)
@@ -57,6 +59,34 @@ func newSEnv(t *testing.T, overrides map[string]string) *sEnv {
 		svc:      announcement.NewService(e.pool, nil, clock, "Asia/Jakarta", settings.NewReader()),
 		ctx:      auth.WithUser(context.Background(), auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.CompanyAccessAll}}),
 		companyB: queryString(t, e.pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ANB', 'ANB', now()) RETURNING id`),
+	}
+}
+
+// The migrate date of the test template may be after the fixed clock, so newSEnv must seed the versions again.
+func TestNewSEnvSeedsTheTemplateVersionsBeforeTheClock(t *testing.T) {
+	e := newEnv(t)
+	// Seed the versions as cmd/migrate does on 2026-12-24, so the test does not depend on the rows of an earlier test.
+	mustExec(t, e.pool, `DELETE FROM template_versions WHERE template_key LIKE 'announcement.%'`)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), e.pool, reg, time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM template_versions WHERE template_key LIKE 'announcement.%' AND effective_from <= '2026-12-23'`); n != 0 {
+		t.Fatalf("%d announcement template versions are effective on 2026-12-23 before newSEnv, want 0", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM template_versions WHERE template_key LIKE 'announcement.%'`); n != 3 {
+		t.Fatalf("%d announcement template versions after the sync, want 3", n)
+	}
+	s := newSEnv(t, nil)
+	onDate := pgtype.Date{Time: time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC), Valid: true}
+	keys := []string{announcement.TemplatePublishedNotice, announcement.TemplateReminderNotice, announcement.TemplateScheduleCancelledNotice}
+	for _, key := range keys {
+		if _, err := store.New(s.pool).GetEffectiveTemplate(context.Background(), store.GetEffectiveTemplateParams{TemplateKey: key, OnDate: onDate}); err != nil {
+			t.Errorf("template %s has no version on 2026-12-23: %v", key, err)
+		}
 	}
 }
 
