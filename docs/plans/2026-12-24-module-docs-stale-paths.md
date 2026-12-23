@@ -52,6 +52,14 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| docs | T1 | claude:sonnet (Agent subagent) | `de9272c2` → `6cfa89e6` | `ls` of each new path; `bash /tmp/stale-paths/scan.sh` | 0 | Pointers of act-as, auth, activity-log, organization BR13, and rbac issues updated |
+| docs | T2 | claude:sonnet (Agent subagent) | `6cfa89e6` → `042b22cf` | `bash /tmp/stale-paths/scan.sh` | 0 | Notes in 3 READMEs, `act-as/ui.md`, 3 `flow.md`; "moved to" on 4 lines; hits 55 → 35, each remaining hit dated with a note, moved-to, or the correct `notification` "Not found" line |
+| fix self-review | T1 | claude:opus-5-5 | `042b22cf` → `946eac0b` | `rg MeProfilePage` (cut by `head`) | 0 | Replaced the executor claim on `/me` with a wrong claim of its own; see r1 F1 and L601 |
+| review DESIGN r1 | T1, T2 | codex:gpt-6.1-sol high (cli, read-only) | `946eac0b` | `codex exec -s read-only`, one inline slice of 201 lines | 0 | REVISE: F1–F3 medium, F4 low, all accepted; `docs/reviews/2026-12-24-module-docs-stale-paths-design-r1.md` |
+| fix r1 | T1, T2 | claude:opus-5-5 | `946eac0b` → `8fbfd78e` | `lessons.ts check` | 0 | `/me` shows `SessionsCard` via `MeProfilePage compact`; `AssertRoleAssignable` and `StampSessions` in `accountadmin`; act-as routes 89-94; lesson L601. Deviation from the plan Design: it named `rbac/service_account.go:179` and `RevokeSessions`, both wrong (r1 F2, F3) |
+| review DESIGN r2 | T1, T2 | codex:gpt-6.1-sol high (cli, read-only) | `8fbfd78e` | `codex exec -s read-only`, delta of 47 lines | 0 | APPROVED with F5 low (L601 index date, UTC vs WIB), accepted; `docs/reviews/2026-12-24-module-docs-stale-paths-design-r2.md` |
+| review DESIGN r3 | T1, T2 | codex:gpt-6.1-sol high (cli, read-only) | `f27dbb78` | scope-limited round on the F5 fix (review-loop step 7) | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-module-docs-stale-paths-design-r3.md` |
+| self-review ARC | T3 | claude:opus-5-5 | `f27dbb78` → this commit | each new pointer opened at its line; scope against the plan | 0 | No rule meaning changed; dated text kept. Follow-up: `lessons.ts new` writes the UTC date (`.agents/skills/lessons-learned/scripts/lessons.ts:66`). Lessons: L601 |
 
 ## Record
 
