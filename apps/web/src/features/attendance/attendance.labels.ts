@@ -72,6 +72,9 @@ export const CORRECTION_SOURCE_LABELS: Record<AttendanceCorrectionSourceDTO, str
   REQUEST: "Pengajuan Koreksi",
 };
 
+/** The name of a correction actor that the API gives as `null`. One wording on every screen (DS-W07); never the account id or "null" (DS-W08). */
+export const UNNAMED_ACTOR_LABEL = "Akun tanpa nama";
+
 export const EXCEPTION_STATUS_LABELS: Record<AttendanceExceptionStatusDTO, string> = {
   UPCOMING: "Akan Datang",
   ACTIVE: "Aktif",
