@@ -82,6 +82,19 @@ describe("changePasswordAsSession (SP-BR10)", () => {
     expect(cookies.write.mock.calls[0]?.[1]).toBe(7 * DAY);
   });
 
+  it("Redis cannot store the new session: 503 SESSION_UNAVAILABLE, a best-effort logout of the API session nobody holds, no cookie (review F1)", async () => {
+    const { deps, ctx, call, cookies } = await setup();
+    call.mockResolvedValueOnce(newSessionAnswer).mockResolvedValueOnce({});
+    const boom = () => Promise.reject(new Error("ECONNREFUSED"));
+    deps.store = createSessionStore({ get: boom, set: boom as never, expire: boom, del: boom }, { now: () => NOW });
+    const result = await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "x" } as never);
+    expect(result).toMatchObject({ ok: false, status: 503, body: { code: "SESSION_UNAVAILABLE" } });
+    expect(call.mock.calls[1]?.[0]).toBe("/api/auth/logout");
+    expect(call.mock.calls[1]?.[2]).toMatchObject({ body: { refreshToken: "NEW-REFRESH-SECRET" } });
+    expect(cookies.write).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain("SECRET");
+  });
+
   it("keeps the old session and the cookie on a wrong current password (401), and writes nothing new", async () => {
     const { deps, ctx, call, redis, sessionId, cookies } = await setup();
     call.mockRejectedValueOnce(new ApiClientError(401, "Current password is incorrect"));

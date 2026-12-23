@@ -101,6 +101,22 @@ describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-A
     expect(cookies.write).not.toHaveBeenCalled();
   });
 
+  it("ends the API session that no BFF holds: a best-effort logout with the new refresh token (review F1)", async () => {
+    const { deps, call } = setup((path) => (path === "/api/auth/logout" ? {} : answer()), brokenRedis());
+    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    const logout = call.mock.calls.find((c) => c[0] === "/api/auth/logout");
+    expect(logout?.[2]).toMatchObject({ body: { refreshToken: "REFRESH" } });
+  });
+
+  it("keeps the 503 answer when that logout fails too", async () => {
+    const { deps } = setup((path) => {
+      if (path === "/api/auth/logout") throw new TypeError("fetch failed");
+      return answer();
+    }, brokenRedis());
+    const result = await signIn(deps, { email: "mika@example.com", password: "pw" });
+    expect(result).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
+  });
+
   it("returns no token in the failure value", async () => {
     const { deps } = setup(() => answer(), brokenRedis());
     const result = await signIn(deps, { email: "mika@example.com", password: "pw" });

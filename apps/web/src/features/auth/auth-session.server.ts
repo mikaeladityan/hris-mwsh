@@ -68,7 +68,14 @@ export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Pro
     if (previous) await deps.store.destroy(previous);
     deps.cookies.write(id, cookieMaxAgeSeconds(session));
   } catch (error) {
-    if (error instanceof SessionError) return { ok: false, status: error.status, message: error.message, code: error.code };
+    if (error instanceof SessionError) {
+      // The API session exists, but no BFF session holds its token. End it now (best effort), so no live session stays that
+      // the person cannot see or use. Its own limits end it anyway if this call fails.
+      await deps.api
+        .call("/api/auth/logout", "post", { ...identityOf(deps), body: { refreshToken: session.refreshToken } })
+        .catch(() => undefined);
+      return { ok: false, status: error.status, message: error.message, code: error.code };
+    }
     throw error;
   }
   return { ok: true, user: session.user };

@@ -271,8 +271,18 @@ export async function changePasswordAsSession(
     return settleFailure(deps, ctx, error, true);
   }
   const now = deps.now?.() ?? Date.now();
-  const id = await deps.store.create({ accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
-  await deps.store.destroy(ctx.sessionId);
-  deps.cookies.write(id, cookieMaxAgeSeconds(answer));
+  try {
+    const id = await deps.store.create({ accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
+    await deps.store.destroy(ctx.sessionId);
+    deps.cookies.write(id, cookieMaxAgeSeconds(answer));
+  } catch (error) {
+    if (!(error instanceof SessionError)) throw error;
+    // The password changed and the API made a new session, but Redis cannot hold it (SP-BR23). End that session (best
+    // effort). The old key is dead on the API; the person signs in with the new password.
+    await deps.api
+      .call("/api/auth/logout", "post", { ...identityOf(ctx), body: { refreshToken: answer.refreshToken } })
+      .catch(() => undefined);
+    return { ok: false, status: error.status, message: error.message, body: { code: error.code } };
+  }
   return { ok: true, data: { changed: true } };
 }
