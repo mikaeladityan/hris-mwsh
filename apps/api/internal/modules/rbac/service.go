@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -21,6 +22,8 @@ type Service struct {
 	pool     *pgxpool.Pool
 	log      *slog.Logger
 	activity *activity.Writer
+	// jobs is the insert-only River client of the structure import (WithJobs); nil in a process that executes none.
+	jobs *river.Client[pgx.Tx]
 }
 
 // NewService returns the Service on the pool.
