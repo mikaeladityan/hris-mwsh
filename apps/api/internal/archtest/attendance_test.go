@@ -18,7 +18,7 @@ import (
 
 // Rule names of AC41 (BR30).
 const (
-	ruleAttendanceKeys  = "attendance-settings-keys"
+	ruleAttendanceKeys      = "attendance-settings-keys"
 	ruleAttendanceConstants = "attendance-constants-in-one-file"
 )
 
