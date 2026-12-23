@@ -191,9 +191,9 @@ func TestAC107_AFileNumberTakenAfterTheApproveFailsTheBatch(t *testing.T) {
 	}
 }
 
-// AC126 worker part: three rows with one name get the base, 2, and 3 in row order; a file number that equals an
-// existing username is NUMBER_TAKEN.
-func TestAC126_ThreeRowsWithOneNameGetTheBaseThen2Then3(t *testing.T) {
+// AC126 worker part: three rows with one name (Budi Santoso) get the base and the next two candidates in row order
+// (bus, bsa, bsn: BR58 item 5); a file number that equals an existing username is NUMBER_TAKEN.
+func TestAC126_ThreeRowsWithOneNameGetTheBaseThenTheNextCandidates(t *testing.T) {
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
 	b := e.approvedBatch(fixtureRow{}, fixtureRow{}, fixtureRow{})
@@ -202,7 +202,7 @@ func TestAC126_ThreeRowsWithOneNameGetTheBaseThen2Then3(t *testing.T) {
 		t.Fatalf("publish: %v", err)
 	}
 
-	for i, want := range []string{"budis", "budis2", "budis3"} {
+	for i, want := range []string{"bus", "bsa", "bsn"} {
 		got := queryString(t, e.pool, `SELECT l.identifier FROM login_identifiers l JOIN employees x ON x.account_id = l.account_id
 			WHERE l.kind = 'USERNAME' AND x.employee_number = $1`, []string{"MDL202612220001", "MDL202612220002", "MDL202612220003"}[i])
 		if got != want {
@@ -214,7 +214,7 @@ func TestAC126_ThreeRowsWithOneNameGetTheBaseThen2Then3(t *testing.T) {
 func TestAC126_AFileNumberEqualToAnExistingUsernameIsNumberTaken(t *testing.T) {
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
-	b := e.approvedBatch(fixtureRow{}, fixtureRow{number: "BUDIS"})
+	b := e.approvedBatch(fixtureRow{}, fixtureRow{number: "BUS"})
 	before := e.rows()
 	counter := e.counter(e.companyMDL)
 
