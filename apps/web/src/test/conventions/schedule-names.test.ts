@@ -19,7 +19,10 @@ function uiText(source: string): string[] {
     const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
     const quoted = [...withoutComments.matchAll(/(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((match) => match[2] ?? "");
     const jsxText = [...withoutComments.matchAll(/>([^<>{}\n]+)</g)].map((match) => match[1] ?? "");
-    return [...quoted, ...jsxText].filter((text) => /\s|^[A-Z]/.test(text.trim()) && !/^[@./]|^[a-z]+[A-Z_]/.test(text.trim()));
+    // An all-caps token such as DRAFT or PERIOD_NOT_DRAFT is a wire code of the contract, not UI text.
+    return [...quoted, ...jsxText].filter(
+        (text) => /\s|^[A-Z]/.test(text.trim()) && !/^[@./]|^[a-z]+[A-Z_]/.test(text.trim()) && !/^[A-Z][A-Z0-9_]*$/.test(text.trim()),
+    );
 }
 
 describe("AC126: UI names of the schedule feature (BR58)", () => {
@@ -39,9 +42,9 @@ describe("AC126: UI names of the schedule feature (BR58)", () => {
         expect(hits).toEqual([]);
     });
 
-    it("the sidebar group names the three menu items (UX-Q10)", () => {
+    it("the sidebar group names the four menu items (UX-Q10, T68)", () => {
         const group = SIDEBAR_GROUPS.find(({ label }) => label === "Jadwal Kerja");
-        expect(group?.items.map(({ title }) => title)).toEqual(["Pola Kerja", "Penetapan Pola", "Jadwal Mingguan"]);
+        expect(group?.items.map(({ title }) => title)).toEqual(["Pola Kerja", "Penetapan Pola", "Jadwal Mingguan", "Siklus"]);
         const text = [...(group?.keywords ?? []), ...(group?.items.map(({ title }) => title) ?? [])].join(" ");
         expect(text).not.toMatch(/roster|draft|pegawai/i);
     });
