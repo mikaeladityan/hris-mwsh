@@ -184,6 +184,16 @@ describe("refusals show only the cause that the employee may know (AC7, AC70, AC
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it("a 403 ACT_AS_BLOCKED shows the generic refusal and offers no Kirim Ulang (AB29, AC87)", async () => {
+    vi.mocked(attendanceService.clockIn).mockRejectedValue(new ApiClientError(403, "Aksi ini tidak tersedia saat act-as", { code: "ACT_AS_BLOCKED" }));
+    const { result } = await reachConfirm();
+    await act(async () => {
+      await result.current.send();
+    });
+    expect(result.current.notice).toMatchObject({ tone: "error", text: "Absen ditolak. Hubungi HR.", canResend: false });
+    expect(attendanceService.clockIn).toHaveBeenCalledTimes(1);
+  });
+
   it("SUSPICIOUS_PUNCH shows the generic text and names no flag", async () => {
     vi.mocked(attendanceService.clockIn).mockRejectedValue(
       new ApiClientError(422, "Mencurigakan", { code: "SUSPICIOUS_PUNCH", flag: "IMPLAUSIBLE_TRAVEL" }),

@@ -98,6 +98,19 @@ describe("correction command (BR22, BR42, AC54)", () => {
   });
 });
 
+describe("an act-as session (AB29, AC87)", () => {
+  it("a 403 ACT_AS_BLOCKED is a confirmed failure, never an uncertain state: no Kirim Ulang loop", async () => {
+    vi.mocked(attendanceService.correct).mockRejectedValue(new ApiClientError(403, "Aksi ini tidak tersedia saat act-as", { code: "ACT_AS_BLOCKED" }));
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useFormAttendanceCorrection(useCorrectionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...correction }).catch(() => undefined);
+    });
+    expect(result.current.uncertain).toBe(false);
+    expect(attendanceService.correct).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the other HR commands add their own key (S11)", () => {
   it("absence", async () => {
     vi.mocked(attendanceService.setAbsence).mockResolvedValue({} as never);
