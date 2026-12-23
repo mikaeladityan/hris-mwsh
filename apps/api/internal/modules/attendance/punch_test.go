@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -309,6 +310,111 @@ func TestChallengeRulesAC47(t *testing.T) {
 
 // BR12, BR8, AC9, AC10, AC78: WFA has no zone check. GPS and selfie are stored, accuracy still counts, and no note is
 // asked for. The area is a label.
+// Review of the QA fixes: a missing mode is WFO (the zone rule refuses a far punch), WFA keeps no zone check, and a
+// non-empty mode that attendance does not know is an error, never a silent WFO.
+func TestWorkModeRulesOfTheQAFix(t *testing.T) {
+	t.Run("missing mode is judged as WFO", func(t *testing.T) {
+		e := newEnv(t)
+		e.plan(workDay, "", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+		e.geofence(insideLat, insideLng, 100)
+		e.setSetting("attendance.flag.action", refuse("OUT_OF_ZONE"))
+		e.setNow(local(t, "2027-01-05 09:00:00"))
+		far := withNote(e.newPunch(e.worker()))
+		far.lat = insideLat + 0.36
+		wantStatus(t, e.clockIn(far), http.StatusUnprocessableEntity, "SUSPICIOUS_PUNCH")
+	})
+	t.Run("WFA keeps no zone check", func(t *testing.T) {
+		e := newEnv(t)
+		e.plan(workDay, "WFA", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+		e.geofence(insideLat, insideLng, 100)
+		e.setSetting("attendance.flag.action", refuse("OUT_OF_ZONE"))
+		e.setNow(local(t, "2027-01-05 09:00:00"))
+		far := withNote(e.newPunch(e.worker()))
+		far.lat = insideLat + 0.36
+		if res := e.mustIn(far); res.ZoneResult != "NOT_CHECKED" || res.WorkMode != "WFA" {
+			t.Fatalf("result = %+v", res)
+		}
+	})
+	t.Run("an unknown mode is an error", func(t *testing.T) {
+		e := newEnv(t)
+		e.plan(workDay, "WFH", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+		e.geofence(insideLat, insideLng, 100)
+		e.setNow(local(t, "2027-01-05 09:00:00"))
+		w := e.worker()
+		wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusInternalServerError, "INTERNAL_SERVER_ERROR")
+		if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_records`); n != 0 {
+			t.Fatalf("records = %d, want 0", n)
+		}
+		if _, err := e.svc().Today(context.Background(), w.acc); err == nil {
+			t.Fatal("today answered with an unknown work mode")
+		}
+	})
+}
+
+// The tomorrow fallback of /me/today returns the read error of tomorrow and does not hide it.
+func TestTodayFallbackPropagatesAReadError(t *testing.T) {
+	e := newEnv(t)
+	e.setSetting("attendance.clock_in.window_before_minutes", "180")
+	e.plan("2027-01-06", "WFH", [2]string{"2027-01-06 00:30:00", "2027-01-06 08:30:00"})
+	w := e.worker()
+	e.setNow(local(t, "2027-01-05 22:00:00"))
+	if _, err := e.svc().Today(context.Background(), w.acc); err == nil {
+		t.Fatal("today hid the read error of tomorrow")
+	}
+}
+
+// Every refusal after the target is known keeps the work date of the occurrence in its attempt row.
+func TestEveryRefusalKeepsTheWorkDate(t *testing.T) {
+	cases := []struct {
+		name   string
+		reason string
+		make   func(e *env, w worker) *punchOpts
+	}{
+		{"low accuracy", "LOW_ACCURACY", func(e *env, w worker) *punchOpts { o := e.newPunch(w); o.accuracy = 51; return o }},
+		{"challenge invalid", "CHALLENGE_INVALID", func(e *env, w worker) *punchOpts { o := e.newPunch(w); o.challenge = "no-such-challenge"; return o }},
+		{"suspicious punch", "SUSPICIOUS_PUNCH", func(e *env, w worker) *punchOpts {
+			e.setSetting("attendance.flag.action", refuse("OUT_OF_ZONE"))
+			o := withNote(e.newPunch(w))
+			o.lat = insideLat + 0.36
+			return o
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.plan(workDay, "WFO", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+			e.geofence(insideLat, insideLng, 100)
+			e.setNow(local(t, "2027-01-05 09:00:00"))
+			e.clockIn(c.make(e, e.worker()))
+			if got := queryString(t, e.pool, `SELECT COALESCE(work_date::text, 'null') FROM attendance_attempts WHERE reason::text = $1`, c.reason); got != workDay {
+				t.Fatalf("attempt work date = %q, want %s", got, workDay)
+			}
+		})
+	}
+}
+
+// A failure of the rebuild inside the punch transaction rolls back the punch, the record, the evidence row, and the
+// object that was stored. The seam is the planned work reader: a Clock In reads the next planned start only in the rebuild.
+func TestRebuildFailureRollsBackTheClockIn(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:30:00"})
+	e.geofence(insideLat, insideLng, 100)
+	e.setNow(local(t, "2027-01-05 09:00:00"))
+	w := e.worker()
+	e.planned.nextErr = errors.New("planned work reader is down")
+	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusInternalServerError, "INTERNAL_SERVER_ERROR")
+	for _, table := range []string{"attendance_records", "attendance_punches", "attendance_punch_evidence", "attendance_anomalies"} {
+		if n := queryInt(t, e.pool, `SELECT count(*)::int FROM `+table); n != 0 {
+			t.Fatalf("%s rows = %d, want 0 after the rollback", table, n)
+		}
+	}
+	if n := e.storage.count(); n != 0 {
+		t.Fatalf("stored selfies = %d, want 0 (the object of a failed punch is deleted)", n)
+	}
+	e.planned.nextErr = nil
+	e.mustIn(withNote(e.newPunch(w))) // the employee can punch again
+}
+
 // QA Q4, BR19: each live write sets the anomalies of the day at once. The 15-minute job is not needed for them.
 func TestLiveWritesSetTheAnomaliesAtOnceQ4(t *testing.T) {
 	e := newEnv(t)

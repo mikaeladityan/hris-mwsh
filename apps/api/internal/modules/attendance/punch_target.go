@@ -59,12 +59,16 @@ type target struct {
 
 // modeOf is the work mode that attendance applies. The reader may answer no mode (WorkModeNone: an arrangement with no entry
 // in schedule.work_mode.by_arrangement). Attendance then judges the punch as WFO, so the zone is checked. The record column
-// takes WFO or WFA only (data.md → Data rules).
-func modeOf(m plannedwork.WorkMode) plannedwork.WorkMode {
-	if m == plannedwork.WorkModeWFA {
-		return m
+// takes WFO or WFA only (data.md → Data rules). Only the none value maps to WFO: a mode that attendance does not know is an
+// error, never a silent WFO.
+func modeOf(m plannedwork.WorkMode) (plannedwork.WorkMode, error) {
+	switch m {
+	case plannedwork.WorkModeWFO, plannedwork.WorkModeWFA:
+		return m, nil
+	case plannedwork.WorkModeNone:
+		return plannedwork.WorkModeWFO, nil
 	}
-	return plannedwork.WorkModeWFO
+	return "", fmt.Errorf("attendance: unknown work mode %q from the planned work reader", string(m))
 }
 
 func occurrenceOf(a plannedwork.Answer, day time.Time) (target, error) {
@@ -72,8 +76,12 @@ func occurrenceOf(a plannedwork.Answer, day time.Time) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
+	mode, err := modeOf(a.WorkMode)
+	if err != nil {
+		return target{}, err
+	}
 	return target{
-		workDate: day, occurrenceNo: a.OccurrenceNo, workMode: string(modeOf(a.WorkMode)), timeZone: a.TimeZone, areaID: a.WfaAreaID,
+		workDate: day, occurrenceNo: a.OccurrenceNo, workMode: string(mode), timeZone: a.TimeZone, areaID: a.WfaAreaID,
 		assignmentID: a.AssignmentID, patternVersionID: a.PatternVersionID, rosterEntryID: a.RosterEntryID,
 		breakMinutes: a.BreakMinutes, window: w,
 	}, nil

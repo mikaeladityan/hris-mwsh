@@ -188,8 +188,9 @@ func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time) (
 }
 
 // rebuildRecordIn is the body of rebuildRecord inside the caller's transaction. A live write (a punch or a break) calls it
-// as its last step, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). The transaction
-// already holds the record row lock, so the SKIP LOCKED read does not skip it.
+// inside the punch transaction, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). A
+// failure rolls back the whole write. The transaction already holds the record row lock; Postgres never makes a
+// transaction wait for or skip its own row lock, so the SKIP LOCKED read finds the record.
 func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now time.Time) (skipped bool, err error) {
 	err = func() error {
 		q := store.New(tx)
