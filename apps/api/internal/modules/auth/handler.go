@@ -12,6 +12,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
@@ -28,21 +29,8 @@ type handler struct {
 	cookieDomain string
 }
 
-// device reads the caller from the request. The client IP is the one that the BFF saw (middleware.ClientIP).
-func device(r *http.Request) Device {
-	ip := middleware.ClientIPFrom(r.Context())
-	if ip == "" {
-		ip = "127.0.0.1"
-	}
-	ua := r.Header.Get("User-Agent")
-	if ua == "" {
-		ua = "unknown"
-	}
-	if runes := []rune(ua); len(runes) > maxUserAgent {
-		ua = string(runes[:maxUserAgent])
-	}
-	return Device{IP: ip, UserAgent: ua}
-}
+// device reads the caller from the request: the client IP and the browser user agent that the BFF forwarded.
+func device(r *http.Request) Device { return devicesession.DeviceFrom(r) }
 
 func decodeJSON(r *http.Request, into any) error {
 	if err := json.NewDecoder(r.Body).Decode(into); err != nil {
@@ -113,7 +101,11 @@ func (h *handler) refresh(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeJSON(r, &in); err != nil {
 		return err
 	}
-	res, err := h.svc.Refresh(r.Context(), h.refreshToken(r, in), device(r))
+	attemptID := ""
+	if in.AttemptId != nil {
+		attemptID = *in.AttemptId
+	}
+	res, err := h.svc.Refresh(r.Context(), h.refreshToken(r, in), attemptID, device(r))
 	if err != nil {
 		return err
 	}

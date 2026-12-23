@@ -545,7 +545,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (changes to an existing object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup, Kirim Ulang (send the same save again after an uncertain outcome, DS-M07). A create form finishes with the create verb of its object; an edit form finishes with Simpan."
+      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (changes to an existing object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Akhiri (end a Sesi of another Perangkat), Batal, Tutup, Kirim Ulang (send the same save again after an uncertain outcome, DS-M07). A create form finishes with the create verb of its object; an edit form finishes with Simpan."
     },
     {
       "id": "DS-W02",

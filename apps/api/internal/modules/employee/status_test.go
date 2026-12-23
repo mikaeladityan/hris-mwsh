@@ -450,7 +450,7 @@ func TestE_AC27_AnActorCannotChangeTheStateOfTheEmployeeThatOwnsItsAccount(t *te
 	h := newHTTPEnv(t)
 	e := h.created(h.body())
 	account := h.accountOf(e.Id)
-	// The create started the password period (BR37); the password change ends it with the flag (the CHECK of 00013).
+	// The create started the password period (BR37); the password change ends it with the flag (the CHECK of 00035).
 	mustExec(t, h.pool, `UPDATE accounts SET must_change_password = false, default_password_since = NULL WHERE id = $1`, account)
 	token := h.tokenFor(account, platformrbac.EmployeeRead, platformrbac.EmployeeStatusChange, platformrbac.CompanyAccessAll)
 

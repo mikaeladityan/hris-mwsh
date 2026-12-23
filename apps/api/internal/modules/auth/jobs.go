@@ -93,7 +93,8 @@ func (w *CleanupWorker) Work(ctx context.Context, job *river.Job[CleanupArgs]) e
 	if err != nil {
 		return err
 	}
-	w.log.InfoContext(ctx, "refresh token cleanup finished", "deleted", res.Deleted, "batches", res.Batches)
+	w.log.InfoContext(ctx, "refresh token cleanup finished", "deleted", res.Deleted, "batches", res.Batches,
+		"sessions_ended", res.SessionsEnded, "sessions_deleted", res.SessionsDeleted)
 	return nil
 }
 

@@ -96,8 +96,12 @@ func TestO_AC17_TheJobAppliesAFuturePrimaryChangeOnItsStartDate(t *testing.T) {
 	if res.Applied != 1 || e.roleOf(employeeID) != j2 {
 		t.Fatalf("O-AC17: on 2027-01-01 result = %+v role = %s, want 1 applied and %s", res, e.roleOf(employeeID), j2)
 	}
-	if e.sessionsOf(employeeID) != 0 {
-		t.Fatalf("O-AC17: sessions after the change = %d, want 0 (revoked)", e.sessionsOf(employeeID))
+	// SP-BR12: a Role change keeps the session; only the access tokens end (the stamp), so the person stays signed in.
+	if e.sessionsOf(employeeID) != 1 {
+		t.Fatalf("O-AC17: sessions after the change = %d, want 1 (kept, SP-BR12)", e.sessionsOf(employeeID))
+	}
+	if n := queryInt(e.t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND sessions_revoked_at IS NOT NULL`, e.accountOf(employeeID)); n != 1 {
+		t.Fatal("O-AC17: the revocation time is not stamped, so the old access token would stay valid")
 	}
 	// A rerun is safe: no candidate differs any more.
 	if res := e.runSync("2027-01-01"); res.Applied != 0 {
@@ -251,8 +255,8 @@ func TestO_AC42_TheJobAppliesTheChangeTheDayAfterTheCauseIsRemoved(t *testing.T)
 	if !e.live(rowID) {
 		t.Fatal("O-AC42: the row must stay live")
 	}
-	if e.sessionsOf(employeeID) != 0 {
-		t.Fatalf("O-AC42: sessions = %d, want 0 (revoked)", e.sessionsOf(employeeID))
+	if e.sessionsOf(employeeID) != 1 {
+		t.Fatalf("O-AC42: sessions = %d, want 1 (kept, SP-BR12)", e.sessionsOf(employeeID))
 	}
 }
 
@@ -316,8 +320,9 @@ func TestTheJobWaitsForTheLocksOfAJabatanChange(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the sync did not finish after the lock was released")
 	}
-	if e.roleOf(employeeID) != "role2" || e.sessionsOf(employeeID) != 0 {
-		t.Fatalf("role = %s sessions = %d, want role2 and 0", e.roleOf(employeeID), e.sessionsOf(employeeID))
+	// SP-BR12: the Role changes and the session stays; the stamp ends the access tokens only.
+	if e.roleOf(employeeID) != "role2" || e.sessionsOf(employeeID) != 1 {
+		t.Fatalf("role = %s sessions = %d, want role2 and 1", e.roleOf(employeeID), e.sessionsOf(employeeID))
 	}
 }
 

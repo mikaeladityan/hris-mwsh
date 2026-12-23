@@ -15,14 +15,14 @@ import (
 )
 
 // The username rules of employee BR58. This file is the one place of the rule: the live create and the Go
-// migration 00014 both call UsernameCandidates and AllocateUsername. A username is exactly 3 lowercase letters.
+// migration 00036 both call UsernameCandidates and AllocateUsername. A username is exactly 3 lowercase letters.
 const (
 	usernameLength = 3
 	// usernameMaxLostRaces is the number of lost races (not of candidates) that one allocation accepts.
 	usernameMaxLostRaces = 10
 )
 
-// usernameShape is the database CHECK of a username (00013): exactly 3 letters a to z.
+// usernameShape is the database CHECK of a username (00035): exactly 3 letters a to z.
 var usernameShape = regexp.MustCompile(`^[a-z]{3}$`)
 
 // ErrUsernameShape means that a candidate is outside the shape. It is a code defect, never user input.

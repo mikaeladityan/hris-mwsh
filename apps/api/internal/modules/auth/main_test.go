@@ -61,6 +61,29 @@ func passwordHash(t testing.TB) string {
 	return hashed
 }
 
+// testClock is the clock of the service under test. It follows the real time until a test sets it. A device session
+// test sets it to the instants of its scenario: the grace of 60 s, the idle end, and the absolute end are decided
+// against this clock (SP-AC3, SP-AC4, SP-AC7a).
+type testClock struct {
+	mu    sync.Mutex
+	fixed *time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fixed != nil {
+		return *c.fixed
+	}
+	return time.Now()
+}
+
+func (c *testClock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fixed = &t
+}
+
 // env is one module under test: the handler chain of cmd/api (BFF credential, client IP, request ID,
 // recover) around a mux that holds the auth routes.
 type env struct {
@@ -71,6 +94,7 @@ type env struct {
 	tokens *platformauth.Tokens
 	cfg    config.Config
 	d      deps.Deps
+	clk    *testClock
 	// checks counts the password checks of the login service of this env (AC89).
 	checks *atomic.Int64
 }
@@ -81,7 +105,7 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
-	mustExec(t, pool, `TRUNCATE logging_activities`)
+	mustExec(t, pool, `TRUNCATE logging_activities, notifications, auth_sessions`)
 
 	rank := 10
 	dbtest.SeedDivision(t, pool, "unit", "")
@@ -113,6 +137,7 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	clk := &testClock{}
 	d := deps.Deps{
 		Pool:     pool,
 		Redis:    rdb,
@@ -121,7 +146,7 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 		Tokens:   tokens,
 		Guard:    middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tokens, ActAs: rbac.NewActAsStore(rdb)}),
 		Validate: validate,
-		Now:      time.Now,
+		Now:      clk.Now,
 	}
 	mux := httpx.NewRouter()
 	checks := &atomic.Int64{}
@@ -130,7 +155,7 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 		return platformauth.VerifyPassword(hash, plain)
 	})
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, checks: checks}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, clk: clk, checks: checks}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

@@ -44,7 +44,7 @@ WHERE r.id = sqlc.arg(id)::text;
 
 -- name: InsertAccount :one
 -- The password period (BR37) starts when the account is created ACTIVE with the flag; a PENDING or SUSPENDED
--- account gets none (the CHECK of 00013 needs the flag and ACTIVE).
+-- account gets none (the CHECK of 00035 needs the flag and ACTIVE).
 INSERT INTO accounts (id, email, password, status, role_id, must_change_password, default_password_since, created_at, updated_at)
 VALUES (gen_random_uuid()::text, sqlc.arg(email), sqlc.arg(password), sqlc.arg(status)::"STATUS", sqlc.arg(role_id),
         sqlc.arg(must_change_password)::boolean,
@@ -53,7 +53,7 @@ VALUES (gen_random_uuid()::text, sqlc.arg(email), sqlc.arg(password), sqlc.arg(s
 RETURNING id;
 
 -- name: UpdateAccountStatus :execrows
--- The one status writer, so it keeps the period columns valid (the CHECKs of 00013, BR37 to BR39):
+-- The one status writer, so it keeps the period columns valid (the CHECKs of 00035, BR37 to BR39):
 -- a marked account (locked for the default password) stays SUSPENDED when the new status is ACTIVE, and the mark
 -- stays only while the account is SUSPENDED; the period runs only while the account is ACTIVE with the flag, and
 -- an existing period is kept (it never restarts on a repeated ACTIVE).
@@ -88,14 +88,6 @@ WHERE id = sqlc.arg(id)::text AND status = 'SUSPENDED' AND locked_for_default_pa
 -- BR56 (D12): the email changes only while it is still the placeholder, so a parallel call or a real email gives 0 rows.
 UPDATE accounts SET email = sqlc.arg(email)::text, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = sqlc.arg(id)::text AND email ~ '@no-email\.invalid$';
-
--- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL;
-
--- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
--- transaction that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = sqlc.arg(id)::text;
 
 -- name: DeleteAccountInStatus :execrows
 -- The status is checked again in the statement: a parallel status change must not purge an account in another
@@ -143,12 +135,6 @@ WHERE id = sqlc.arg(id)::text
 -- name: GetUsernameChangedAt :one
 SELECT username_changed_at FROM accounts WHERE id = sqlc.arg(id)::text;
 
--- name: RevokeRefreshTokensExceptFamily :exec
--- A self change keeps the session that made it and ends every other one (BR59 item 4). A token whose family has
--- no live row fails the next call (ReadAuthState).
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL AND family_id <> sqlc.arg(keep_family_id)::text;
-
 -- name: ListCompanyCodes :many
 -- Every company code, active or not: a username must not have the shape of a generated employee number (BR59 item 3).
 SELECT code FROM companies;
@@ -167,7 +153,7 @@ WHERE NOT EXISTS (
 ORDER BY a.created_at, a.id;
 
 -- name: DeleteUsernameIdentifiers :exec
--- Down of 00014 only.
+-- Down of 00036 only.
 DELETE FROM login_identifiers WHERE kind = 'USERNAME';
 
 -- ── company access list (ADR 0035, plan N3) ───────────────────────────────────

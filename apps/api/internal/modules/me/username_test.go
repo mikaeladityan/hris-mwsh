@@ -6,10 +6,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 )
 
 // T42, AC129, AB36, AB37 (employee BR58, BR59): the self-service change of a username.
@@ -40,19 +36,13 @@ func (e *env) addUsername(accountID, username string) {
 	mustExec(e.t, e.pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ($1, 'USERNAME', $2)`, username, accountID)
 }
 
-// sessionToken seeds a live refresh token family of the account and returns an access token of that family, as a
-// real session holds. A second family "other" is the session of another device.
-func (e *env) sessionToken(accountID string) string {
+// usernameSession seeds two live device sessions of the account (families "mine-<id>" and "other-<id>") and returns
+// an access token of the first one, as a real session holds.
+func (e *env) usernameSession(accountID string) string {
 	e.t.Helper()
-	dbtest.SeedRefreshToken(e.t, e.pool, "rt-mine-"+accountID, accountID, "mine-"+accountID, time.Hour, false)
-	dbtest.SeedRefreshToken(e.t, e.pool, "rt-other-"+accountID, accountID, "other-"+accountID, time.Hour, false)
-	tok, err := e.tokens.EncryptAccess(platformauth.AccessClaims{
-		Sub: accountID, Role: "staffrole", Email: accountID + "@example.test", Fid: "mine-" + accountID,
-	}, platformauth.IssueOptions{})
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	return tok
+	e.seedSession(accountID, "mine-"+accountID)
+	e.seedSession(accountID, "other-"+accountID)
+	return e.sessionToken(accountID, "mine-"+accountID)
 }
 
 func (e *env) familyRevoked(family string) bool {
@@ -78,7 +68,7 @@ func TestAC129_SelfChangeRetiresTheOldNameAndLimitsTheNext(t *testing.T) {
 	e = e.pushEnv(nil)
 	e.account("budi")
 	e.addUsername("budi", "bud")
-	tok := e.sessionToken("budi")
+	tok := e.usernameSession("budi")
 
 	rec := e.putUsername(tok, "bux")
 	wantStatus(t, rec, http.StatusOK)
@@ -139,7 +129,7 @@ func TestAC129_ARetiredNameCannotBeTakenAgain(t *testing.T) {
 	e = e.pushEnv(nil)
 	e.account("budi")
 	e.addUsername("budi", "bud")
-	tok := e.sessionToken("budi")
+	tok := e.usernameSession("budi")
 	wantStatus(t, e.putUsername(tok, "bux"), http.StatusOK)
 	wantError(t, e.putUsername(tok, "bud"), http.StatusConflict, "ConflictError", "USERNAME_TAKEN")
 	if e.activeUsername("budi") != "bux" {

@@ -13,12 +13,14 @@ import {
   type SessionCallDeps,
   type SessionCallOptions,
 } from "@/lib/session-call.server";
+import { warnOnEvictingRedisPolicy } from "@/lib/session-redis-policy.server";
 import {
   createSessionStore,
   requireSession,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
   tokensFromAuthSession,
+  type RefreshFn,
   type SessionData,
   type SessionStore,
 } from "@/lib/session.server";
@@ -35,6 +37,8 @@ export const sessionStore = (): SessionStore => {
   if (!cachedStore) {
     cachedRedis = new Redis(serverEnv().redisUrl, { maxRetriesPerRequest: 2 });
     cachedStore = createSessionStore(cachedRedis);
+    // One startup warning for an evicting policy (SP-BR18). It never blocks and never throws.
+    void warnOnEvictingRedisPolicy(cachedRedis, (message) => console.warn(message));
   }
   return cachedStore;
 };
@@ -55,6 +59,26 @@ export const currentClientIp = (): string =>
     trustedProxy: serverEnv().trustedProxy,
   });
 
+/** The browser user agent of the current request. The API stores it for the device list (api.md OI3). */
+export const currentClientUserAgent = (): string | undefined => getRequestHeader("user-agent") ?? undefined;
+
+/**
+ * The API refresh of the current request. The `attemptId` is part of the body, and a retry sends the same value (SP-BR6).
+ * The refresh token and the attemptId never go to a log.
+ */
+export const apiRefresh = (): RefreshFn => {
+  const clientIp = currentClientIp();
+  const clientUserAgent = currentClientUserAgent();
+  return async (refreshToken, attemptId) =>
+    tokensFromAuthSession(
+      await apiClient().call("/api/auth/refresh", "post", {
+        clientIp,
+        ...(clientUserAgent ? { clientUserAgent } : {}),
+        body: { refreshToken, attemptId },
+      }),
+    );
+};
+
 export const readSessionCookie = (): string | undefined => getCookie(SESSION_COOKIE);
 
 export const writeSessionCookie = (id: string, maxAgeSeconds: number): void =>
@@ -66,6 +90,7 @@ export const sessionCallDeps = (): SessionCallDeps => ({
   api: apiClient(),
   store: sessionStore(),
   cookies: { write: writeSessionCookie, clear: clearSessionCookie },
+  refresh: apiRefresh(),
 });
 
 /** The deps of `callRawAsSession` (the CSV downloads of the employee import). */
@@ -73,6 +98,7 @@ export const rawSessionCallDeps = (): RawSessionCallDeps => ({
   api: apiClient(),
   store: sessionStore(),
   cookies: { write: writeSessionCookie, clear: clearSessionCookie },
+  refresh: apiRefresh(),
 });
 
 /**
@@ -96,9 +122,7 @@ export const bffCall = <P extends ApiPath, M extends MethodsOf<P>>(
 export async function resolveSessionContext(): Promise<SessionCallContext> {
   const sessionId = readSessionCookie();
   const clientIp = currentClientIp();
-  const session: SessionData = await requireSession(sessionStore(), sessionId, async (refreshToken) => {
-    const fresh = await apiClient().call("/api/auth/refresh", "post", { clientIp, body: { refreshToken } });
-    return tokensFromAuthSession(fresh);
-  });
-  return { sessionId: sessionId as string, session, clientIp };
+  const clientUserAgent = currentClientUserAgent();
+  const session: SessionData = await requireSession(sessionStore(), sessionId, apiRefresh());
+  return { sessionId: sessionId as string, session, clientIp, ...(clientUserAgent ? { clientUserAgent } : {}) };
 }

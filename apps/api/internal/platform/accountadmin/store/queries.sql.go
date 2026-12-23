@@ -47,7 +47,7 @@ const deleteUsernameIdentifiers = `-- name: DeleteUsernameIdentifiers :exec
 DELETE FROM login_identifiers WHERE kind = 'USERNAME'
 `
 
-// Down of 00014 only.
+// Down of 00036 only.
 func (q *Queries) DeleteUsernameIdentifiers(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteUsernameIdentifiers)
 	return err
@@ -159,7 +159,7 @@ type InsertAccountParams struct {
 
 // ── writes ────────────────────────────────────────────────────────────────────
 // The password period (BR37) starts when the account is created ACTIVE with the flag; a PENDING or SUSPENDED
-// account gets none (the CHECK of 00013 needs the flag and ACTIVE).
+// account gets none (the CHECK of 00035 needs the flag and ACTIVE).
 func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertAccount,
 		arg.Email,
@@ -462,32 +462,6 @@ func (q *Queries) RetireUsernameIdentifier(ctx context.Context, accountID string
 	return result.RowsAffected(), nil
 }
 
-const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
-	return err
-}
-
-const revokeRefreshTokensExceptFamily = `-- name: RevokeRefreshTokensExceptFamily :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = $1::text AND revoked_at IS NULL AND family_id <> $2::text
-`
-
-type RevokeRefreshTokensExceptFamilyParams struct {
-	AccountID    string
-	KeepFamilyID string
-}
-
-// A self change keeps the session that made it and ends every other one (BR59 item 4). A token whose family has
-// no live row fails the next call (ReadAuthState).
-func (q *Queries) RevokeRefreshTokensExceptFamily(ctx context.Context, arg RevokeRefreshTokensExceptFamilyParams) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokensExceptFamily, arg.AccountID, arg.KeepFamilyID)
-	return err
-}
-
 const setPlaceholderAccountEmail = `-- name: SetPlaceholderAccountEmail :execrows
 UPDATE accounts SET email = $1::text, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = $2::text AND email ~ '@no-email\.invalid$'
@@ -501,20 +475,6 @@ type SetPlaceholderAccountEmailParams struct {
 // BR56 (D12): the email changes only while it is still the placeholder, so a parallel call or a real email gives 0 rows.
 func (q *Queries) SetPlaceholderAccountEmail(ctx context.Context, arg SetPlaceholderAccountEmailParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setPlaceholderAccountEmail, arg.Email, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1::text
-`
-
-// BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
-// transaction that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
 	if err != nil {
 		return 0, err
 	}
@@ -561,7 +521,7 @@ type UpdateAccountStatusParams struct {
 	ID     string
 }
 
-// The one status writer, so it keeps the period columns valid (the CHECKs of 00013, BR37 to BR39):
+// The one status writer, so it keeps the period columns valid (the CHECKs of 00035, BR37 to BR39):
 // a marked account (locked for the default password) stays SUSPENDED when the new status is ACTIVE, and the mark
 // stays only while the account is SUSPENDED; the period runs only while the account is ACTIVE with the flag, and
 // an existing period is kept (it never restarts on a repeated ACTIVE).

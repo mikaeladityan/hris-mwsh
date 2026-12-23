@@ -1,6 +1,7 @@
 // app/src/features/auth/auth.handlers.ts
 import { ACT_AS_BLOCKED_MESSAGE } from "@/lib/api-error";
 import { setBffHandlers } from "@/lib/bff-result";
+import { loginPathForSessionCode } from "@/lib/session-notice";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
 import { changePasswordPathFor } from "./auth.landing";
@@ -16,7 +17,12 @@ export function registerAuthHandlers(): void {
   if (registered) return;
   registered = true;
   setBffHandlers({
-    onSessionEnded: () => jotaiStore.set(clearSessionAtom),
+    onSessionEnded: (code) => {
+      jotaiStore.set(clearSessionAtom);
+      // A refresh 401 with a reason loads the login page with a fixed notice (SP-BR17). No reason: the route guard decides.
+      const path = loginPathForSessionCode(code);
+      if (path && typeof window !== "undefined") window.location.assign(path);
+    },
     onAccountInactive: () => {
       jotaiStore.set(clearSessionAtom);
       // Hard redirect (the handler runs outside React, with no router handle). The login route reads the notice param.

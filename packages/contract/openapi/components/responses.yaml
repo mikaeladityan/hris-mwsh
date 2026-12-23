@@ -2,7 +2,10 @@
 Unauthorized:
   description: >-
     No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations
-    also use it for bad credentials and refresh failures.
+    also use it for bad credentials and refresh failures. A refresh failure carries a stable `code` (session
+    persistence SP-BR17): `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`,
+    `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, or `SESSION_ENDED` (revoked, reason unknown). The
+    messages keep their text.
   content:
     application/json:
       schema:
@@ -10,7 +13,8 @@ Unauthorized:
 Forbidden:
   description: >-
     The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the
-    request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also
+    request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`, `REAUTH_REQUIRED` for the
+    guard `step-up`). Every `/api/app` route also
     answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the
     routes of the allowlist (employee BR23).
   content:

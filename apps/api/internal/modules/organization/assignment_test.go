@@ -251,7 +251,7 @@ func TestAnAddWritesOneActivityLogLineWithTheEmployeeNumberAndRowId(t *testing.T
 }
 
 // O-AC16 (BR12): the service calls the Jabatan rule in the transaction of the write. An effective primary change
-// to the pair of role2 gives the account role2 and revokes its sessions.
+// to the pair of role2 gives the account role2 and keeps its sessions (SP-BR12): only the access tokens end.
 func TestO_AC16_TheServiceAppliesTheJabatanOfAnEffectivePrimaryRow(t *testing.T) {
 	e := newEnv(t)
 	emp := e.employee(e.companyA, "ACTIVE")
@@ -266,8 +266,11 @@ func TestO_AC16_TheServiceAppliesTheJabatanOfAnEffectivePrimaryRow(t *testing.T)
 	if got := queryString(t, e.pool, `SELECT role_id FROM accounts WHERE id = $1`, account); got != "role2" {
 		t.Fatalf("role = %s, want role2", got)
 	}
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = $1 AND revoked_at IS NOT NULL`, account); n != 1 {
-		t.Fatalf("revoked tokens = %d, want 1", n)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = $1 AND revoked_at IS NOT NULL`, account); n != 0 {
+		t.Fatalf("revoked tokens = %d, want 0 (a Role change keeps the session)", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND sessions_revoked_at IS NOT NULL`, account); n != 1 {
+		t.Fatal("the revocation time is not stamped")
 	}
 }
 

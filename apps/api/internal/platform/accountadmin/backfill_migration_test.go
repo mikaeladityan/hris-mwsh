@@ -200,10 +200,10 @@ func TestAC133_AnAccountWithNoFreeCandidateIsLeftWithoutARow(t *testing.T) {
 	}
 }
 
-// doBlock returns the preflight DO block of 00013 (between the goose statement markers).
+// doBlock returns the preflight DO block of 00035 (between the goose statement markers).
 func doBlock(t *testing.T) string {
 	t.Helper()
-	raw, err := migrations.FS.ReadFile("00013_employee_import.sql")
+	raw, err := migrations.FS.ReadFile("00035_employee_import.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func doBlock(t *testing.T) string {
 	start := strings.Index(text, "-- +goose StatementBegin")
 	end := strings.Index(text, "-- +goose StatementEnd")
 	if start < 0 || end < start {
-		t.Fatal("the preflight block of 00013 was not found")
+		t.Fatal("the preflight block of 00035 was not found")
 	}
 	return text[start+len("-- +goose StatementBegin") : end]
 }
@@ -308,8 +308,8 @@ func TestTheRegisteredVersionsEqualTheMigrationFiles(t *testing.T) {
 		version, _ := strconv.ParseInt(m[1], 10, 64)
 		onDisk[version] = m[2]
 	}
-	if _, ok := onDisk[14]; !ok {
-		t.Fatal("00014_username_backfill.go is not on disk")
+	if _, ok := onDisk[36]; !ok {
+		t.Fatal("00036_username_backfill.go is not on disk")
 	}
 	if len(registered) != len(onDisk) {
 		t.Fatalf("registered versions %v, files %v: a gap", registered, onDisk)

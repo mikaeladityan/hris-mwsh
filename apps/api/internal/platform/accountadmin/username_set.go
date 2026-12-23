@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 )
@@ -113,9 +114,8 @@ func SetUsername(ctx context.Context, d DBTX, in SetUsernameInput) (SetUsernameR
 	}
 
 	if in.Self && in.KeepFamilyID != "" {
-		err = queries.RevokeRefreshTokensExceptFamily(ctx, store.RevokeRefreshTokensExceptFamilyParams{AccountID: in.AccountID, KeepFamilyID: in.KeepFamilyID})
-		if err != nil {
-			return SetUsernameResult{}, fmt.Errorf("accountadmin: revoke the other sessions: %w", err)
+		if err := devicesession.EndOthers(ctx, d, in.AccountID, in.KeepFamilyID, devicesession.ReasonRemote, time.Now()); err != nil {
+			return SetUsernameResult{}, fmt.Errorf("accountadmin: end the other sessions: %w", err)
 		}
 	} else if err := RevokeSessions(ctx, d, in.AccountID); err != nil {
 		return SetUsernameResult{}, err

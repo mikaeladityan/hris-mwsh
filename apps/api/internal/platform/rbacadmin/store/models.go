@@ -1950,6 +1950,22 @@ type AnnouncementVersion struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+type AuthSession struct {
+	ID                string
+	AccountID         string
+	FamilyID          string
+	StartedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	ReauthAt          pgtype.Timestamptz
+	DeviceLabel       string
+	UserAgent         pgtype.Text
+	Ip                pgtype.Text
+	LastIp            pgtype.Text
+	EndedAt           pgtype.Timestamptz
+	EndReason         pgtype.Text
+}
+
 type Calendar struct {
 	ID            string
 	CompanyID     string
@@ -2528,16 +2544,17 @@ type ReferenceListKind struct {
 }
 
 type RefreshToken struct {
-	ID           string
-	Jti          string
-	FamilyID     string
-	AccountID    string
-	ExpiresAt    pgtype.Timestamp
-	RevokedAt    pgtype.Timestamp
-	ReplacedByID pgtype.Text
-	UserAgent    pgtype.Text
-	Ip           pgtype.Text
-	CreatedAt    pgtype.Timestamp
+	ID                  string
+	Jti                 string
+	FamilyID            string
+	AccountID           string
+	ExpiresAt           pgtype.Timestamp
+	RevokedAt           pgtype.Timestamp
+	ReplacedByID        pgtype.Text
+	UserAgent           pgtype.Text
+	Ip                  pgtype.Text
+	CreatedAt           pgtype.Timestamp
+	RotationAttemptHash pgtype.Text
 }
 
 type Role struct {

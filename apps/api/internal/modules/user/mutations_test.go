@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 const strongPassword = "Password123!"
@@ -217,15 +218,19 @@ func TestChangeRole(t *testing.T) {
 	path := func(id string) string { return base + "/" + id + "/role" }
 	body := func(roleID string) map[string]any { return map[string]any{"role_id": roleID} }
 
-	t.Run("200 changes the Role, revokes the refresh tokens, stamps the revocation time", func(t *testing.T) {
+	t.Run("200 changes the Role, keeps the session, stamps the revocation time", func(t *testing.T) {
 		acc := e.account(1, "ACTIVE", roleRegular, "A")
-		e.refreshToken(acc, "fam-1")
+		e.deviceSession(acc, "fam-1")
 		d := data(t, e.do(http.MethodPatch, path(acc), e.superToken(), body(roleOther)), 200)
 		if d["role"].(map[string]any)["id"] != roleOther {
 			t.Fatalf("role = %v", d["role"])
 		}
-		if e.liveTokens(acc) != 0 {
-			t.Fatal("refresh tokens stay live after a Role change")
+		// SP-AC12, SP-BR12: the person stays signed in; only the access tokens end through the stamp.
+		if e.liveTokens(acc) != 1 {
+			t.Fatal("a Role change must keep the refresh token live")
+		}
+		if queryOne[int](e, `SELECT count(*)::int FROM auth_sessions WHERE account_id = $1 AND ended_at IS NULL`, acc) != 1 {
+			t.Fatal("a Role change must keep the session row live (ended_at null)")
 		}
 		if !queryOne[bool](e, `SELECT sessions_revoked_at IS NOT NULL FROM accounts WHERE id = $1`, acc) {
 			t.Fatal("sessions_revoked_at is not set (BR3)")
@@ -316,6 +321,39 @@ func TestChangeStatus(t *testing.T) {
 	})
 }
 
+// SP-AC11, SP-BR11: given an account with 3 sessions, when an administrator suspends it, all 3 end with
+// ACCOUNT_INACTIVE and each session answers 401 at once. The access tokens below are issued after the stamp, so the
+// only reason for the 401 is that their family is no longer live.
+func TestSPAC11_SuspendEndsEveryDeviceSession(t *testing.T) {
+	e := newEnv(t)
+	e.seedWorld()
+	acc := e.account(1, "ACTIVE", roleRegular, "A")
+	other := e.account(2, "ACTIVE", roleRegular, "B")
+	families := []string{"fam-a", "fam-b", "fam-c"}
+	for _, family := range families {
+		e.deviceSession(acc, family)
+	}
+	e.deviceSession(other, "fam-other")
+
+	wantStatus(t, e.do(http.MethodPatch, base+"/"+acc+"/status", e.superToken(), map[string]any{"status": "SUSPENDED"}), 200)
+
+	for _, family := range families {
+		if got := queryOne[string](e, `SELECT end_reason FROM auth_sessions WHERE family_id = $1`, family); got != "ACCOUNT_INACTIVE" {
+			t.Fatalf("session %s end_reason = %q, want ACCOUNT_INACTIVE", family, got)
+		}
+		tok, err := e.tokens.EncryptAccess(auth.AccessClaims{
+			Sub: acc, Role: "r", Email: email(acc), Perms: []string{rbac.UserRead, rbac.CompanyAccessAll}, Fid: family,
+		}, auth.IssueOptions{IssuedAt: time.Now().Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantStatus(t, e.do(http.MethodGet, base, tok, nil), 401)
+	}
+	if queryOne[int](e, `SELECT count(*)::int FROM auth_sessions WHERE account_id = $1 AND ended_at IS NULL`, other) != 1 || e.liveTokens(other) != 1 {
+		t.Fatal("the sessions of another account changed")
+	}
+}
+
 // ── POST /users/:id/reset-password ───────────────────────────────────────────
 
 func TestResetPassword(t *testing.T) {
@@ -323,7 +361,7 @@ func TestResetPassword(t *testing.T) {
 	e.seedWorld()
 	path := func(id string) string { return base + "/" + id + "/reset-password" }
 	acc := e.account(1, "ACTIVE", roleRegular, "A")
-	e.refreshToken(acc, "fam-r")
+	e.deviceSession(acc, "fam-r")
 
 	d := data(t, e.do(http.MethodPost, path(acc), e.superToken(), map[string]any{"password": "Adm1n$etPass!"}), 200)
 	if d["success"] != true || len(d) != 1 {
@@ -331,6 +369,10 @@ func TestResetPassword(t *testing.T) {
 	}
 	if e.liveTokens(acc) != 0 {
 		t.Fatal("refresh tokens stay live after a password reset")
+	}
+	// SP-BR11: the session row ends with ADMIN_RESET in the same transaction.
+	if got := queryOne[string](e, `SELECT end_reason FROM auth_sessions WHERE family_id = 'fam-r'`); got != "ADMIN_RESET" {
+		t.Fatalf("end_reason = %q, want ADMIN_RESET", got)
 	}
 	hash := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, acc)
 	if hash == "x" {

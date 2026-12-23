@@ -11,22 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const accountTokenIssuedAt = `-- name: AccountTokenIssuedAt :one
-SELECT (extract(epoch FROM GREATEST(clock_timestamp(), sessions_revoked_at + interval '1 millisecond')) * 1000)::float8 AS issued_ms
-FROM accounts
-WHERE id = $1
-`
-
-// BR4b: the `iat` of a token issued now. The Postgres clock, or 1 ms after the account revocation time when
-// that is later, so a revocation in the same millisecond never ends a token issued after it. Epoch milliseconds
-// cross the boundary so the value is the same instant in every session time zone.
-func (q *Queries) AccountTokenIssuedAt(ctx context.Context, id string) (float64, error) {
-	row := q.db.QueryRow(ctx, accountTokenIssuedAt, id)
-	var issued_ms float64
-	err := row.Scan(&issued_ms)
-	return issued_ms, err
-}
-
 const activeRefreshRateLimitAccount = `-- name: ActiveRefreshRateLimitAccount :one
 SELECT r.account_id
 FROM refresh_tokens r
@@ -54,6 +38,20 @@ func (q *Queries) ActiveRefreshRateLimitAccount(ctx context.Context, arg ActiveR
 	return account_id, err
 }
 
+const deleteEndedAuthSessions = `-- name: DeleteEndedAuthSessions :execrows
+DELETE FROM auth_sessions
+WHERE ended_at IS NOT NULL AND ended_at < $1::timestamptz
+`
+
+// SP-BR21, D11: a session row is deleted when it ended before the cutoff. A live row never qualifies.
+func (q *Queries) DeleteEndedAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEndedAuthSessions, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteExpiredRefreshTokens = `-- name: DeleteExpiredRefreshTokens :execrows
 DELETE FROM refresh_tokens
 WHERE id IN (
@@ -77,6 +75,67 @@ func (q *Queries) DeleteExpiredRefreshTokens(ctx context.Context, arg DeleteExpi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const endAuthSession = `-- name: EndAuthSession :execrows
+UPDATE auth_sessions
+SET ended_at = $1::timestamptz, end_reason = $2
+WHERE family_id = $3 AND ended_at IS NULL
+`
+
+type EndAuthSessionParams struct {
+	EndedAt   pgtype.Timestamptz
+	EndReason pgtype.Text
+	FamilyID  string
+}
+
+// SP-BR5, SP-BR20: the session row ends in the transaction that revokes its family, so reason and state agree.
+func (q *Queries) EndAuthSession(ctx context.Context, arg EndAuthSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endAuthSession, arg.EndedAt, arg.EndReason, arg.FamilyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endExpiredAuthSessions = `-- name: EndExpiredAuthSessions :one
+WITH ended AS (
+    UPDATE auth_sessions s
+    SET ended_at = $1::timestamptz,
+        end_reason = CASE WHEN s.absolute_expires_at <= $1::timestamptz THEN 'ABSOLUTE' ELSE 'IDLE' END
+    WHERE s.ended_at IS NULL
+      AND s.account_id = $2::text
+      AND (s.absolute_expires_at <= $1::timestamptz
+           OR NOT EXISTS (
+               SELECT 1 FROM refresh_tokens r
+               WHERE r.family_id = s.family_id
+                 AND r.revoked_at IS NULL
+                 AND r.expires_at > ($1::timestamptz AT TIME ZONE 'UTC')))
+    RETURNING s.family_id
+), revoked AS (
+    UPDATE refresh_tokens r
+    SET revoked_at = ($1::timestamptz AT TIME ZONE 'UTC')
+    WHERE r.revoked_at IS NULL AND r.family_id IN (SELECT family_id FROM ended)
+    RETURNING r.id
+)
+SELECT count(*)::bigint FROM ended
+`
+
+type EndExpiredAuthSessionsParams struct {
+	Now       pgtype.Timestamptz
+	AccountID string
+}
+
+// SP-BR21: marks the sessions of one account that nobody refreshed again, so the list never shows them. A session is
+// expired when its absolute end passed (ABSOLUTE) or its family has no live refresh row (IDLE). The refresh rows of a
+// marked family are revoked in the same statement. It returns the number of sessions that it ended. The caller holds
+// LockAccountSessions of the account, so no refresh renews a family between the read and the update (D14). The run order
+// puts this statement before the delete of expired refresh rows: the family must still have its rows to be read here.
+func (q *Queries) EndExpiredAuthSessions(ctx context.Context, arg EndExpiredAuthSessionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, endExpiredAuthSessions, arg.Now, arg.AccountID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const findCredentialByIdentifier = `-- name: FindCredentialByIdentifier :one
@@ -113,6 +172,38 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 	return email, err
 }
 
+const getAuthSessionByFamily = `-- name: GetAuthSessionByFamily :one
+SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
+FROM auth_sessions
+WHERE family_id = $1
+`
+
+type GetAuthSessionByFamilyRow struct {
+	ID                string
+	AccountID         string
+	StartedAt         pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	EndedAt           pgtype.Timestamptz
+	EndReason         pgtype.Text
+	DeviceLabel       string
+}
+
+// The device session of a family. No row means a family that the backfill skipped (data.md → Rollback).
+func (q *Queries) GetAuthSessionByFamily(ctx context.Context, familyID string) (GetAuthSessionByFamilyRow, error) {
+	row := q.db.QueryRow(ctx, getAuthSessionByFamily, familyID)
+	var i GetAuthSessionByFamilyRow
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.StartedAt,
+		&i.AbsoluteExpiresAt,
+		&i.EndedAt,
+		&i.EndReason,
+		&i.DeviceLabel,
+	)
+	return i, err
+}
+
 const getEmployeeIDOfAccount = `-- name: GetEmployeeIDOfAccount :one
 SELECT id FROM employees WHERE account_id = $1::text
 `
@@ -125,133 +216,106 @@ func (q *Queries) GetEmployeeIDOfAccount(ctx context.Context, accountID string) 
 	return id, err
 }
 
-const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
-SELECT id, account_id, family_id, expires_at, revoked_at, replaced_by_id
+const getRefreshTokenByID = `-- name: GetRefreshTokenByID :one
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
 FROM refresh_tokens
-WHERE jti = $1
+WHERE id = $1
 `
 
-type GetRefreshTokenByJTIRow struct {
-	ID           string
-	AccountID    string
-	FamilyID     string
-	ExpiresAt    pgtype.Timestamp
-	RevokedAt    pgtype.Timestamp
-	ReplacedByID pgtype.Text
+type GetRefreshTokenByIDRow struct {
+	ID                  string
+	Jti                 string
+	AccountID           string
+	FamilyID            string
+	ExpiresAt           pgtype.Timestamp
+	RevokedAt           pgtype.Timestamp
+	ReplacedByID        pgtype.Text
+	RotationAttemptHash pgtype.Text
 }
 
-func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefreshTokenByJTIRow, error) {
-	row := q.db.QueryRow(ctx, getRefreshTokenByJTI, jti)
-	var i GetRefreshTokenByJTIRow
+// The replacement row that `replaced_by_id` names: the grace rule reads its state and its attempt hash.
+func (q *Queries) GetRefreshTokenByID(ctx context.Context, id string) (GetRefreshTokenByIDRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenByID, id)
+	var i GetRefreshTokenByIDRow
 	err := row.Scan(
 		&i.ID,
+		&i.Jti,
 		&i.AccountID,
 		&i.FamilyID,
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.ReplacedByID,
+		&i.RotationAttemptHash,
 	)
 	return i, err
 }
 
-const getSessionAccount = `-- name: GetSessionAccount :one
-SELECT a.id,
-       a.email,
-       a.password,
-       a.status,
-       a.created_at,
-       r.slug AS role_slug,
-       r.permissions,
-       p.name AS position_name,
-       p.slug AS position_slug,
-       p.is_system,
-       d.name AS division_name,
-       d.slug AS division_slug,
-       u.first_name,
-       u.last_name,
-       u.photo,
-       a.must_change_password
-FROM accounts a
-JOIN roles r ON r.id = a.role_id
-JOIN positions p ON p.id = r.position_id
-JOIN divisions d ON d.id = r.division_id
-LEFT JOIN users u ON u.account_id = a.id
-WHERE a.id = $1
+const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
+FROM refresh_tokens
+WHERE jti = $1
 `
 
-type GetSessionAccountRow struct {
-	ID                 string
-	Email              string
-	Password           string
-	Status             STATUS
-	CreatedAt          pgtype.Timestamp
-	RoleSlug           string
-	Permissions        []string
-	PositionName       string
-	PositionSlug       string
-	IsSystem           bool
-	DivisionName       string
-	DivisionSlug       string
-	FirstName          pgtype.Text
-	LastName           pgtype.Text
-	Photo              pgtype.Text
-	MustChangePassword bool
+type GetRefreshTokenByJTIRow struct {
+	ID                  string
+	Jti                 string
+	AccountID           string
+	FamilyID            string
+	ExpiresAt           pgtype.Timestamp
+	RevokedAt           pgtype.Timestamp
+	ReplacedByID        pgtype.Text
+	RotationAttemptHash pgtype.Text
 }
 
-// The account with its Role, Position, Division, and profile: what login, refresh, and me answer. A user row
-// may be absent. The caller reads it under the account session lock when the result mints a token.
-func (q *Queries) GetSessionAccount(ctx context.Context, id string) (GetSessionAccountRow, error) {
-	row := q.db.QueryRow(ctx, getSessionAccount, id)
-	var i GetSessionAccountRow
+// `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6).
+func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefreshTokenByJTIRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenByJTI, jti)
+	var i GetRefreshTokenByJTIRow
 	err := row.Scan(
 		&i.ID,
-		&i.Email,
-		&i.Password,
-		&i.Status,
-		&i.CreatedAt,
-		&i.RoleSlug,
-		&i.Permissions,
-		&i.PositionName,
-		&i.PositionSlug,
-		&i.IsSystem,
-		&i.DivisionName,
-		&i.DivisionSlug,
-		&i.FirstName,
-		&i.LastName,
-		&i.Photo,
-		&i.MustChangePassword,
+		&i.Jti,
+		&i.AccountID,
+		&i.FamilyID,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.ReplacedByID,
+		&i.RotationAttemptHash,
 	)
 	return i, err
 }
 
-const insertRefreshToken = `-- name: InsertRefreshToken :one
-INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at, user_agent, ip)
-VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6)
-RETURNING id
+const listAccountsWithExpiredAuthSessions = `-- name: ListAccountsWithExpiredAuthSessions :many
+SELECT DISTINCT s.account_id
+FROM auth_sessions s
+WHERE s.ended_at IS NULL
+  AND (s.absolute_expires_at <= $1::timestamptz
+       OR NOT EXISTS (
+           SELECT 1 FROM refresh_tokens r
+           WHERE r.family_id = s.family_id
+             AND r.revoked_at IS NULL
+             AND r.expires_at > ($1::timestamptz AT TIME ZONE 'UTC')))
 `
 
-type InsertRefreshTokenParams struct {
-	Jti       string
-	FamilyID  string
-	AccountID string
-	ExpiresAt pgtype.Timestamp
-	UserAgent pgtype.Text
-	Ip        pgtype.Text
-}
-
-// `expires_at` is a `timestamp` without time zone and holds the UTC wall clock.
-func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertRefreshToken,
-		arg.Jti,
-		arg.FamilyID,
-		arg.AccountID,
-		arg.ExpiresAt,
-		arg.UserAgent,
-		arg.Ip,
-	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+// SP-BR21: the accounts that own a session that looks expired at `now`. The list is a hint, read without a lock. The
+// statement below decides, per account, under the account lock (D14, R1 s3-F1).
+func (q *Queries) ListAccountsWithExpiredAuthSessions(ctx context.Context, now pgtype.Timestamptz) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountsWithExpiredAuthSessions, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var account_id string
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockAccountSessions = `-- name: LockAccountSessions :exec
@@ -267,18 +331,19 @@ func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) err
 
 const revokeAccountRefreshFamily = `-- name: RevokeAccountRefreshFamily :execrows
 UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE family_id = $1 AND account_id = $2 AND revoked_at IS NULL
+SET revoked_at = $1::timestamp
+WHERE family_id = $2 AND account_id = $3 AND revoked_at IS NULL
 `
 
 type RevokeAccountRefreshFamilyParams struct {
+	RevokedAt pgtype.Timestamp
 	FamilyID  string
 	AccountID string
 }
 
 // Logout: only the family and the account that the authentic token names.
 func (q *Queries) RevokeAccountRefreshFamily(ctx context.Context, arg RevokeAccountRefreshFamilyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeAccountRefreshFamily, arg.FamilyID, arg.AccountID)
+	result, err := q.db.Exec(ctx, revokeAccountRefreshFamily, arg.RevokedAt, arg.FamilyID, arg.AccountID)
 	if err != nil {
 		return 0, err
 	}
@@ -287,13 +352,19 @@ func (q *Queries) RevokeAccountRefreshFamily(ctx context.Context, arg RevokeAcco
 
 const revokeCurrentRefreshToken = `-- name: RevokeCurrentRefreshToken :execrows
 UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE jti = $1 AND revoked_at IS NULL AND replaced_by_id IS NULL
+SET revoked_at = $1::timestamp
+WHERE jti = $2 AND revoked_at IS NULL AND replaced_by_id IS NULL
 `
 
-// C2: the atomic rotate. 0 rows means the token was used already: reuse.
-func (q *Queries) RevokeCurrentRefreshToken(ctx context.Context, jti string) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeCurrentRefreshToken, jti)
+type RevokeCurrentRefreshTokenParams struct {
+	RevokedAt pgtype.Timestamp
+	Jti       string
+}
+
+// C2: the atomic rotate. 0 rows means the token was used already: reuse. The time is the clock of the service, so the
+// grace rule compares two times of one clock (SP-BR6).
+func (q *Queries) RevokeCurrentRefreshToken(ctx context.Context, arg RevokeCurrentRefreshTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeCurrentRefreshToken, arg.RevokedAt, arg.Jti)
 	if err != nil {
 		return 0, err
 	}
@@ -302,14 +373,19 @@ func (q *Queries) RevokeCurrentRefreshToken(ctx context.Context, jti string) (in
 
 const revokeRefreshFamily = `-- name: RevokeRefreshFamily :execrows
 UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE family_id = $1 AND revoked_at IS NULL
+SET revoked_at = $1::timestamp
+WHERE family_id = $2 AND revoked_at IS NULL
 `
 
-// Reuse detection and an inactive account: every live row of the family. A revoked row stays until the cleanup
-// job deletes it, because reuse detection reads it until the token expires (C3).
-func (q *Queries) RevokeRefreshFamily(ctx context.Context, familyID string) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeRefreshFamily, familyID)
+type RevokeRefreshFamilyParams struct {
+	RevokedAt pgtype.Timestamp
+	FamilyID  string
+}
+
+// Reuse detection, an inactive account, and an idle or absolute end: every live row of the family. A revoked row
+// stays until the cleanup job deletes it, because reuse detection reads it until the token expires (C3).
+func (q *Queries) RevokeRefreshFamily(ctx context.Context, arg RevokeRefreshFamilyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRefreshFamily, arg.RevokedAt, arg.FamilyID)
 	if err != nil {
 		return 0, err
 	}
@@ -327,5 +403,23 @@ type SetRefreshTokenReplacedByParams struct {
 
 func (q *Queries) SetRefreshTokenReplacedBy(ctx context.Context, arg SetRefreshTokenReplacedByParams) error {
 	_, err := q.db.Exec(ctx, setRefreshTokenReplacedBy, arg.ReplacedByID, arg.ID)
+	return err
+}
+
+const touchAuthSession = `-- name: TouchAuthSession :exec
+UPDATE auth_sessions
+SET last_seen_at = $1::timestamptz, last_ip = $2
+WHERE family_id = $3 AND ended_at IS NULL
+`
+
+type TouchAuthSessionParams struct {
+	LastSeenAt pgtype.Timestamptz
+	LastIp     pgtype.Text
+	FamilyID   string
+}
+
+// last_seen_at and last_ip change only in a refresh transaction, so at most once per access token life (data.md).
+func (q *Queries) TouchAuthSession(ctx context.Context, arg TouchAuthSessionParams) error {
+	_, err := q.db.Exec(ctx, touchAuthSession, arg.LastSeenAt, arg.LastIp, arg.FamilyID)
 	return err
 }

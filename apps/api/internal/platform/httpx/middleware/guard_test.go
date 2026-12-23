@@ -194,6 +194,61 @@ func TestAuthenticateRefusesADeadFamily(t *testing.T) {
 	}
 }
 
+// SP-BR13, SP-AC15: RequireRecentAuth passes only for a device session with a password entry in the last 5 minutes,
+// inclusive. Every other case fails closed with 403 REAUTH_REQUIRED, before the handler runs.
+func TestRequireRecentAuth(t *testing.T) {
+	f := newFixture(t)
+	pool := dbtest.Pool(t)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	clock := at
+	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: f.tokens, ActAs: f.actAs, Now: func() time.Time { return clock }})
+	h := httpx.Chain(whoami(), guard.Authenticate, guard.RequireRecentAuth)
+	session := func(family, account string, reauth *time.Time, ended bool) {
+		t.Helper()
+		var endedAt, reason any
+		if ended {
+			endedAt, reason = at, "REMOTE"
+		}
+		if _, err := pool.Exec(t.Context(), `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label, reauth_at, ended_at, end_reason)
+			VALUES (gen_random_uuid()::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji', $3, $4, $5)`, account, family, reauth, endedAt, reason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	session("fam-midacc", "midacc", &at, false)
+	dbtest.SeedRefreshToken(t, pool, "rt-null", "midacc", "fam-null", time.Hour, false)
+	session("fam-null", "midacc", nil, false)
+	dbtest.SeedRefreshToken(t, pool, "rt-ended", "midacc", "fam-ended", time.Hour, false)
+	session("fam-ended", "midacc", &at, true)
+	dbtest.SeedRefreshToken(t, pool, "rt-norow", "midacc", "fam-norow", time.Hour, false)
+	family := func(fam string) func(*auth.AccessClaims) { return func(c *auth.AccessClaims) { c.Fid = fam } }
+
+	for name, c := range map[string]struct {
+		mutate func(*auth.AccessClaims)
+		after  time.Duration
+		want   int
+	}{
+		"inside the window":                      {family("fam-midacc"), 4*time.Minute + 59*time.Second, 200},
+		"at exactly 5 minutes":                   {family("fam-midacc"), 5 * time.Minute, 200},
+		"1 ms past the window":                   {family("fam-midacc"), 5*time.Minute + time.Millisecond, 403},
+		"never entered":                          {family("fam-null"), 0, 403},
+		"session ended":                          {family("fam-ended"), 0, 403},
+		"family with no session row":             {family("fam-norow"), 0, 403},
+		"token with no family":                   {family(""), 0, 403},
+		"entry of the family of another account": {family("fam-otheracc"), 0, 401},
+	} {
+		t.Run(name, func(t *testing.T) {
+			clock = at.Add(c.after)
+			rec := serve(h, get("/x", bearer(f.access(t, "midacc", c.mutate))...))
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, c.want, rec.Body.String())
+			}
+			if c.want == 403 {
+				wantError(t, rec, 403, "ForbiddenError", "REAUTH_REQUIRED", "")
+			}
+		})
+	}
+}
+
 func TestAuthenticateRefusesATokenIssuedBeforeTheAccountRevocation(t *testing.T) {
 	f := newFixture(t)
 	pool := dbtest.Pool(t)

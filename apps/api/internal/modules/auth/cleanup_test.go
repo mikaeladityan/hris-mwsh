@@ -256,5 +256,7 @@ func TestARevokedTokenInsideTheRetentionIsRefusedAsReuseNotAsUnknown(t *testing.
 	cleanup(t, e, time.Now())
 	rec := e.post("/api/auth/refresh", map[string]string{"refreshToken": rt})
 
-	wantError(t, rec, 401, "UnauthorizedError", "", "Refresh token reuse detected")
+	// The revoked row is inside the retention, so the token is known: the session ended with LOGOUT and the answer says so
+	// (SP-BR17). It is not "not recognized", which a deleted row would give.
+	wantError(t, rec, 401, "UnauthorizedError", "SESSION_ENDED", "Session ended")
 }

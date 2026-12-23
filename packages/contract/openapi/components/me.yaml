@@ -44,6 +44,84 @@ RequestMeUsername:
         Exactly 3 lowercase letters `a-z` (BR58, rule of 2026-12-23). A value of 2 or 4 letters, with a digit, with an
         uppercase letter, or with a space answers 422. A taken or retired value answers 409.
 
+RequestMeReauth:
+  type: object
+  description: The step-up entry (SP-BR12). One shared bound with `RequestLogin.password`.
+  required: [password]
+  properties:
+    password:
+      type: string
+      minLength: 1
+      maxLength: 128
+
+ResponseMeReauth:
+  type: object
+  required: [valid_until]
+  properties:
+    valid_until:
+      type: string
+      format: date-time
+      description: The end of the 5-minute step-up window.
+
+ResponseMeSession:
+  type: object
+  description: One live device session of the token account (SP-BR8).
+  required: [id, device_label, ip, last_ip, started_at, last_seen_at, expires_at, current]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    device_label:
+      type: string
+      maxLength: 80
+      description: Made once at sign-in from the browser user agent, for example "Chrome di Android". No user text.
+    ip:
+      type: [string, "null"]
+      maxLength: 45
+      description: The IP at sign-in. The API shortens the last block of an IPv4 address (`103.10.x.x`).
+    last_ip:
+      type: [string, "null"]
+      maxLength: 45
+      description: The IP of the latest refresh, shortened as `ip`.
+    started_at:
+      type: string
+      format: date-time
+    last_seen_at:
+      type: string
+      format: date-time
+      description: Changes at most once per access token life (15 minutes).
+    expires_at:
+      type: string
+      format: date-time
+      description: The absolute end of the session.
+    current:
+      type: boolean
+      description: True for the session of the token. The list hides "Akhiri Sesi" on this row.
+
+ResponseMeSessionList:
+  type: object
+  required: [items, step_up_valid_until]
+  properties:
+    items:
+      type: array
+      maxItems: 100
+      items:
+        $ref: "#/ResponseMeSession"
+    step_up_valid_until:
+      type: [string, "null"]
+      format: date-time
+      description: >-
+        The end of the step-up window of the current session, or null when it was never opened or has passed. The screen
+        shows the password field only when it is null or in the past.
+
+ResponseMeSessionsEnded:
+  type: object
+  required: [ended]
+  properties:
+    ended:
+      type: integer
+      minimum: 0
+      description: The number of other sessions that ended.
+
 ResponseMeProfile:
   type: object
   required: [account, profile]

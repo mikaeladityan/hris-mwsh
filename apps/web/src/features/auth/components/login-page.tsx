@@ -1,7 +1,9 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { brand } from "@/lib/brand";
+import { isSessionNotice } from "../login-notice";
 import { LoginForm } from "./login-form";
+import { SessionNoticeAlert } from "./session-notice-alert";
 
 export function LoginPage() {
   const { next, notice } = useSearch({ from: "/(auth)/login" });
@@ -43,6 +45,8 @@ export function LoginPage() {
             Akun di tab ini berganti karena login di tab lain. Masuk lagi.
           </div>
         )}
+
+        {isSessionNotice(notice) && <SessionNoticeAlert notice={notice} />}
 
         <Card className="rounded-md border border-border/60 bg-card/80 backdrop-blur-sm shadow-none">
           <CardHeader className="space-y-1 pt-8 pb-6 text-center">

@@ -1,4 +1,5 @@
 // The decision of `requireSessionMiddleware` without a framework import, so every branch has a test (BR4, AC5, AC19).
+import { noticeForSessionCode } from "./session-notice";
 import { SessionError } from "./session.server";
 
 export type SessionGuardDeps<T> = {
@@ -11,13 +12,18 @@ export type SessionGuardDeps<T> = {
 
 const NO_STORE = "private, no-store";
 
+/**
+ * The body carries the stable `code` (`SESSION_BUSY`, `SESSION_UNAVAILABLE`, `UNAUTHORIZED`, or the API reason code) and, for a
+ * reason that has one, the fixed `notice` enum for the login page (SP-BR17). It never carries free text for the URL.
+ */
 function sessionErrorResponse(error: SessionError): Response {
-  const code = error.status === 503 ? "SESSION_BUSY" : "UNAUTHORIZED";
+  const notice = error.status === 401 ? noticeForSessionCode(error.code) : undefined;
   return new Response(
     JSON.stringify({
       success: false,
       error: error.status === 503 ? "ServiceUnavailableError" : "UnauthorizedError",
-      code,
+      code: error.code,
+      ...(notice ? { notice } : {}),
       message: error.message,
     }),
     { status: error.status, headers: { "Content-Type": "application/json", "Cache-Control": NO_STORE } },

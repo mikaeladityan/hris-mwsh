@@ -10,7 +10,7 @@
 -- columns, the canonical email CHECK and unique index, the placeholder CHECK).
 -- Backfill (SQL only, BR57): the email canonical form, one EMAIL identifier per real email, one
 -- EMPLOYEE_NUMBER identifier per employee with an account. The USERNAME backfill is the Go migration
--- 00014_username_backfill.go (plan task T37): it calls UsernameCandidates and the allocator of accountadmin.
+-- 00036_username_backfill.go (plan task T37): it calls UsernameCandidates and the allocator of accountadmin.
 -- Seeds no row (the Settings parameters come from the catalog sync). "updated_at" keeps no database
 -- default, as in 00001, 00003, and 00006: a query sets it. Ids are TEXT with a UUID default.
 -- Times are TIMESTAMPTZ(3).

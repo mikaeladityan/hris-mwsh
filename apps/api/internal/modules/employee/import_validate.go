@@ -11,7 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 )
 
-// importMaxCellRunes is the limit of the text columns of employee_import_rows (a CHECK in 00013). The addresses
+// importMaxCellRunes is the limit of the text columns of employee_import_rows (a CHECK in 00035). The addresses
 // hold 500 characters, and grade, class, and job level hold 50 (the columns of employees).
 const importMaxCellRunes = 320
 

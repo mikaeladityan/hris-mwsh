@@ -534,8 +534,9 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id,
 		if n == 0 {
 			return errUserNotFound()
 		}
-		// BR3: the revocation time is written in this transaction, under the lock (L168).
-		if err := notFound(accountadmin.RevokeSessions(ctx, tx, id)); err != nil {
+		// BR3: the revocation time is written in this transaction, under the lock (L168). A Role change keeps the
+		// sessions: only the access tokens end, and the next request refreshes with the new Role (SP-BR12).
+		if err := notFound(accountadmin.StampSessions(ctx, tx, id)); err != nil {
 			return err
 		}
 		out, err = readUser(ctx, queries, id, scope)
@@ -617,7 +618,8 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, 
 		if n == 0 {
 			return errUserNotFound()
 		}
-		if err := notFound(accountadmin.RevokeSessions(ctx, tx, id)); err != nil {
+		// SP-BR11: every session ends with ADMIN_RESET.
+		if err := notFound(accountadmin.ResetSessions(ctx, tx, id)); err != nil {
 			return err
 		}
 		// The activity log never holds the password.

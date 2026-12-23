@@ -78,9 +78,18 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PATCH /api/app/me/password", h.changePassword, forbid)
 	route("PUT /api/app/me/username", h.setUsername, forbid)
 
+	// Device sessions (docs/modules/auth/api.md): no RequirePerm (S01 exception), each route reads or ends only the rows
+	// of the token account (S05). Order: ForbidActAs, the limiter, then RequireRecentAuth (SP-BR13, SP-BR19, SP-BR22).
+	route("GET /api/app/me/sessions", h.listSessions, forbid)
+	route("DELETE /api/app/me/sessions", h.endOtherSessions, forbid, middleware.RateLimit(endLimiter(d)), d.Guard.RequireRecentAuth)
+	route("DELETE /api/app/me/sessions/{id}", h.endSession, forbid, middleware.RateLimit(endLimiter(d)), d.Guard.RequireRecentAuth)
+	route("POST /api/app/me/reauth", h.reauth, forbid, middleware.RateLimit(reauthLimiter(d)),
+		middleware.BodyLimit(maxReauthBody, "Ukuran body kata sandi melebihi batas"))
+
 	route("GET /api/app/me/act-as", h.actAsStatus)
 	route("GET /api/app/me/act-as/targets", h.actAsTargets, capability)
-	route("POST /api/app/me/act-as/session", h.actAsStart, capability)
+	// Starting act-as is a highly sensitive operation: it needs a password entry in the last 5 minutes (SP-BR13, Q4).
+	route("POST /api/app/me/act-as/session", h.actAsStart, capability, d.Guard.RequireRecentAuth)
 	route("POST /api/app/me/act-as/session/resume", h.actAsResume, forbid)
 	route("DELETE /api/app/me/act-as/session", h.actAsEnd)
 

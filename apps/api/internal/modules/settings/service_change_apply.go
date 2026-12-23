@@ -30,6 +30,13 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, row store.L
 	case store.SettingsTargetTypeParameter:
 		from := dayOf(row.EffectiveFrom.Time)
 		target := scopeTarget{level: row.ScopeLevel, id: row.ScopeID}
+		// SP-BR3: a change that passed at the save is checked again here. Another change may have moved the other key
+		// since. A refusal rolls the approval back: the change stays pending and no version is written.
+		if row.Action != store.SettingsChangeActionCancel {
+			if err := s.checkSessionLimits(ctx, q, row.TargetKey, payload.Value, from); err != nil {
+				return err
+			}
+		}
 		switch row.Action {
 		case store.SettingsChangeActionCreate:
 			_, err := s.insertVersion(ctx, q, row.TargetKey, target, payload.Value, from, row.Reason, who)

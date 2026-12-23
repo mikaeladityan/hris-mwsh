@@ -101,9 +101,7 @@ func (s *Service) AssignRole(ctx context.Context, actor auth.User, accountID, ro
 		if updated == 0 {
 			return notFound("Account tidak ditemukan")
 		}
-		if err := q.RevokeAccountRefreshTokens(ctx, accountID); err != nil {
-			return err
-		}
+		// SP-BR12: a Role assignment keeps the sessions. The stamp ends the access tokens only; the refresh rows stay live.
 		stamped, err := q.StampAccountRevocation(ctx, accountID)
 		if err != nil {
 			return err

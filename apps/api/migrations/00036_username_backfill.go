@@ -49,7 +49,7 @@ func BackfillUsernames(ctx context.Context, tx pgx.Tx) (BackfillResult, error) {
 	return result, nil
 }
 
-// upUsernameBackfill is the goose Up of 00014. It runs outside the goose transaction, because it needs a pgx
+// upUsernameBackfill is the goose Up of 00036. It runs outside the goose transaction, because it needs a pgx
 // connection for the sqlc queries: it takes the connection of the pool, opens its own transaction, and commits
 // once. The version is recorded after the commit, and the work is safe to run again.
 func upUsernameBackfill(ctx context.Context, sqlDB *sql.DB) error {
@@ -65,7 +65,7 @@ func upUsernameBackfill(ctx context.Context, sqlDB *sql.DB) error {
 	return nil
 }
 
-// downUsernameBackfill deletes every USERNAME row. The 00013 Down drops the table anyway.
+// downUsernameBackfill deletes every USERNAME row. The 00035 Down drops the table anyway.
 func downUsernameBackfill(ctx context.Context, sqlDB *sql.DB) error {
 	return inPgxTx(ctx, sqlDB, func(tx pgx.Tx) error {
 		return store.New(tx).DeleteUsernameIdentifiers(ctx)
