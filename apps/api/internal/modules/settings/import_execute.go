@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -56,6 +57,42 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID, mode string
 			fmt.Sprintf("Impor %s dimulai: mode %s, %d baris valid", def.Name, mode, run.TotalRows))
 	})
 	return out, err
+}
+
+// ImportStatus reads the progress and the result of a run for the uploader (BR54). Another account, an unknown id,
+// another list, and a run that is still `previewed` answer 404. The counters of a run that is not finished are not
+// a result: the result shows only when the run is `completed`.
+func (s *Service) ImportStatus(ctx context.Context, list, importID string) (contract.ResponseSettingsImportStatus, error) {
+	user, def, err := importContext(ctx, list)
+	if err != nil {
+		return contract.ResponseSettingsImportStatus{}, err
+	}
+	scope := importrun.Scope{Module: importPayloadModule, ImportType: def.Name, OwnerAccountID: user.ID}
+	run, err := importrun.NewStore(s.pool).GetStatus(ctx, s.pool, scope, importID)
+	if errors.Is(err, importrun.ErrNotFound) || (err == nil && run.State == importrun.StatePreviewed) {
+		return contract.ResponseSettingsImportStatus{}, notFound("Impor tidak ditemukan")
+	}
+	if err != nil {
+		return contract.ResponseSettingsImportStatus{}, fmt.Errorf("read import status: %w", err)
+	}
+	out := contract.ResponseSettingsImportStatus{
+		ImportId: run.ID, Progress: run.Progress, State: contract.ImportRunState(run.State), TotalRows: run.TotalRows,
+	}
+	if run.FailedCode != "" {
+		code := run.FailedCode
+		out.FailedCode = &code
+	}
+	if run.State == importrun.StateCompleted && len(run.Result) > 0 {
+		var res contract.ResponseSettingsImportRunResult
+		if err := json.Unmarshal(run.Result, &res); err != nil {
+			return contract.ResponseSettingsImportStatus{}, fmt.Errorf("decode import result: %w", err)
+		}
+		if res.Issues == nil {
+			res.Issues = []contract.ImportRowIssue{}
+		}
+		out.Result = &res
+	}
+	return out, nil
 }
 
 // importExecuteError maps the errors of Enqueue to the reply of BR59. Any other error stays a 500.
