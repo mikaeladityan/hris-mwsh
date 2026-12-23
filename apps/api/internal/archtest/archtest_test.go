@@ -72,6 +72,73 @@ func TestCheckAcceptsTheAllowedDirection(t *testing.T) {
 	}
 }
 
+// ADR 0038 rule (a): a sub-package imports only core and store of its module.
+func TestSubpackageImportsCoreAndStoreOnly(t *testing.T) {
+	const sub = "internal/modules/employee/importer"
+	bad := []struct {
+		name string
+		pkgs []archtest.Package
+	}{
+		{"sub-package imports the module root", []archtest.Package{pkg(sub, "internal/modules/employee")}},
+		{"sub-package imports a sibling", []archtest.Package{pkg(sub, "internal/modules/employee/exporter")}},
+		{"core imports a sibling", []archtest.Package{pkg("internal/modules/employee/core", "internal/modules/employee/importer")}},
+		{"core imports a sub-package", []archtest.Package{pkg("internal/modules/employee/core", sub)}},
+		{"core imports the module root", []archtest.Package{pkg("internal/modules/employee/core", "internal/modules/employee")}},
+		{"nested core package imports a sub-package", []archtest.Package{pkg("internal/modules/employee/core/policy", sub)}},
+		{"nested package imports the module root", []archtest.Package{pkg(sub+"/parse", "internal/modules/employee")}},
+	}
+	for _, tc := range bad {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rules(archtest.Check(mod, tc.pkgs)); got != "subpackage-imports-core-and-store-only" {
+				t.Fatalf("rules = %q, want the sub-package rule", got)
+			}
+		})
+	}
+	// Positive control: core, store, own nested package, platform, and contract are allowed. The root may
+	// import every sub-package of its own module.
+	ok := []archtest.Package{
+		pkg(sub, "internal/modules/employee/core", "internal/modules/employee/store", sub+"/parse", "internal/platform/httpx", "internal/contract"),
+		pkg(sub+"/parse", sub),
+		pkg("internal/modules/employee/core", "internal/modules/employee/store"),
+		pkg("internal/modules/employee", sub, "internal/modules/employee/core", "internal/modules/employee/store"),
+	}
+	if vs := archtest.Check(mod, ok); len(vs) != 0 {
+		t.Fatalf("violations = %+v", vs)
+	}
+}
+
+// ADR 0038 rule (b): no package outside the module imports a sub-package. Another module is flagged
+// by both rules; app, cmd, and platform are flagged by the new rule alone. store stays importable.
+func TestSubpackageIsPrivateToModule(t *testing.T) {
+	const sub = "internal/modules/employee/importer"
+	cases := []struct {
+		name string
+		pkgs []archtest.Package
+		want string
+	}{
+		{"app imports a sub-package", []archtest.Package{pkg("internal/app", sub)}, "subpackage-is-private-to-module"},
+		{"cmd imports a sub-package", []archtest.Package{pkg("cmd/worker", sub)}, "subpackage-is-private-to-module"},
+		{"another module imports a sub-package", []archtest.Package{pkg("internal/modules/user", sub)}, "module-never-imports-module,subpackage-is-private-to-module"},
+		{"platform imports a sub-package", []archtest.Package{pkg("internal/platform/httpx", sub)}, "platform-never-imports-modules,subpackage-is-private-to-module"},
+		{"app imports core", []archtest.Package{pkg("internal/app", "internal/modules/employee/core")}, "subpackage-is-private-to-module"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rules(archtest.Check(mod, tc.pkgs)); got != tc.want {
+				t.Fatalf("rules = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// Positive control: app and cmd may import a module root and a store.
+	ok := []archtest.Package{
+		pkg("internal/app", "internal/modules/employee", "internal/modules/employee/store"),
+		pkg("cmd/worker", "internal/modules/employee"),
+	}
+	if vs := archtest.Check(mod, ok); len(vs) != 0 {
+		t.Fatalf("violations = %+v", vs)
+	}
+}
+
 func TestCheckIgnoresFixtureTree(t *testing.T) {
 	pkgs := []archtest.Package{pkg("internal/archtest/testdata/depguard/internal/platform/leak", "internal/modules")}
 	if vs := archtest.Check(mod, pkgs); len(vs) != 0 {

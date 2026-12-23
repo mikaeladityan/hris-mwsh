@@ -28,13 +28,13 @@ export type FileRouteDeps = {
   callDeps: SessionCallDeps;
 };
 
-const respond = (result: BffResult<unknown>, status: number): Response =>
+export const respond = (result: BffResult<unknown>, status: number): Response =>
   new Response(JSON.stringify(result), {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" },
   });
 
-const refuse = (status: number, message: string, code?: string): Response => {
+export const refuse = (status: number, message: string, code?: string): Response => {
   const failure: BffFailure = { ok: false, status, message, ...(code ? { body: { code } as Json } : {}) };
   return respond(failure, status);
 };

@@ -67,7 +67,13 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         }
     });
 
-    it("puts Data Master with its three submenus above Pengaturan (BR38, BR39, AC52)", () => {
+    it("shows Pengumuman for announcement:read only, and to a super-admin (T27)", () => {
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.read]))).has("Pengumuman")).toBe(true);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.announcement.manage]))).has("Pengumuman")).toBe(false);
+        expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true))).has("Pengumuman")).toBe(true);
+    });
+
+    it("puts Data Master with its five submenus above Pengaturan (BR38, BR39, AC52)", () => {
         const items = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).find((group) => group.label === "Administrasi")?.items ?? [];
         const index = items.findIndex((item) => item.title === "Data Master");
         expect(items[index + 1]?.title).toBe("Pengaturan");
@@ -75,6 +81,8 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             ["Perusahaan & Lokasi", "/master-data/companies"],
             ["Penempatan", "/master-data/assignment-types"],
             ["Kontrak & Status", "/master-data/contract-types"],
+            ["Kalender & Jadwal", "/master-data/day-types"],
+            ["Privasi", "/master-data/privacy-change-categories"],
         ]);
     });
 

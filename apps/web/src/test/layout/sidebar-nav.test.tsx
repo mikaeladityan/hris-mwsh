@@ -65,6 +65,14 @@ describe("sidebar navigation", () => {
         expect(screen.queryByRole("link", { name: "Struktur Organisasi" })).toBeNull();
     });
 
+    it("shows Pengumuman in the group Karyawan for announcement:read (T27)", () => {
+        state.permissions = [PERMISSIONS.announcement.read];
+        render(<SidebarNav />);
+        expect(screen.getByText("Karyawan")).toBeTruthy();
+        expect(screen.getByRole("link", { name: "Pengumuman" }).getAttribute("href")).toBe("/announcement");
+        expect(screen.queryByRole("link", { name: "Daftar Karyawan" })).toBeNull();
+    });
+
     it("marks only the current page active", () => {
         state.location = { pathname: "/user/abc", search: {} };
         state.permissions = [PERMISSIONS.user.read, PERMISSIONS.activityLog.read];
@@ -75,11 +83,11 @@ describe("sidebar navigation", () => {
 });
 
 describe("Data Master in the sidebar (BR38, BR39)", () => {
-    it("shows Data Master with its three submenus, and no Pengaturan, to master-data:manage only (AC52)", () => {
+    it("shows Data Master with its five submenus, and no Pengaturan, to master-data:manage only (AC52, AC62, AC63)", () => {
         state.permissions = [PERMISSIONS.masterData.manage];
         render(<SidebarNav />);
         fireEvent.click(screen.getByRole("button", { name: "Data Master" }));
-        expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status"]);
+        expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Dashboard", "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi"]);
         expect(screen.queryByText("Pengaturan")).toBeNull();
     });
 
@@ -95,6 +103,8 @@ describe("Data Master in the sidebar (BR38, BR39)", () => {
         ["/master-data/location-types", "Perusahaan & Lokasi"],
         ["/master-data/work-arrangements", "Penempatan"],
         ["/master-data/status-change-reasons", "Kontrak & Status"],
+        ["/master-data/day-types", "Kalender & Jadwal"],
+        ["/master-data/privacy-change-categories", "Privasi"],
     ])("opens the branch on %s and marks only %s active (AC56)", (pathname, title) => {
         state.location = { pathname, search: { active: true } };
         state.permissions = [PERMISSIONS.masterData.manage, PERMISSIONS.settings.read];

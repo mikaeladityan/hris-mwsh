@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/announcementread"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -24,6 +26,10 @@ type handler struct {
 	vapidPublicKey string
 	reader         *settings.Reader
 	zone           *time.Location
+	// announcements serves the own announcement routes (platform/announcementread).
+	announcements *announcementread.Service
+	// notice answers the two privacy notice routes (platform/privacynotice).
+	notice *privacynotice.Reader
 }
 
 // decodeBody reads a JSON body that the request validator accepted already.
@@ -40,10 +46,18 @@ func decodeBody(r *http.Request, into any) error {
 // act-as-capability, the body limit), the request validator, the handler. The validator never runs before
 // the 401 of authenticate or the 403 of a guard.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{svc: newService(d), vapidPublicKey: d.Config.VAPIDPublicKey, zone: pushZone(d.Config.BusinessTimeZone)}
+	h := &handler{
+		svc: newService(d), vapidPublicKey: d.Config.VAPIDPublicKey, zone: pushZone(d.Config.BusinessTimeZone),
+		announcements: announcementread.New(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone),
+	}
 	if d.Pusher != nil {
 		h.reader = d.Pusher.Reader
 	}
+	noticeSettings := h.reader
+	if noticeSettings == nil {
+		noticeSettings = settings.NewReader()
+	}
+	h.notice = privacynotice.New(noticeSettings, h.zone)
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, guards ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive}, guards...)
@@ -84,6 +98,15 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET /api/app/me/signature", h.getSignature)
 	route("POST /api/app/me/signature", h.uploadSignature, forbid, signatureBody)
 	route("DELETE /api/app/me/signature", h.deleteSignature, forbid)
+
+	// Own announcements (docs/modules/announcement/api.md #17 to #19): no RequirePerm (S01 exception); the employee is
+	// the one of the token account. Only the acknowledge route changes data, so only it refuses act-as.
+	route("GET /api/app/me/announcements", h.listAnnouncements)
+	route("GET /api/app/me/announcements/{id}", h.getAnnouncement)
+	route("POST /api/app/me/announcements/{id}/acknowledgements", h.acknowledgeAnnouncement, forbid,
+		middleware.RateLimit(acknowledgeLimiter(d)), middleware.BodyLimit(maxAcknowledgeBody, "Ukuran body konfirmasi melebihi batas"))
+	route("GET /api/app/me/privacy-notice", h.getPrivacyNotice)
+	route("POST /api/app/me/privacy-notice/acknowledgements", h.acknowledgePrivacyNotice, forbid)
 
 	route("GET /api/app/me/push/config", h.pushConfig)
 	route("PUT /api/app/me/push/subscriptions", h.registerPush, forbid, pushRegisterLimit, pushBody)

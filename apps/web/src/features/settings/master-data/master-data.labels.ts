@@ -2,7 +2,8 @@ import type { MasterDataList } from "../settings-access";
 
 /** The reference list kinds of the API (`/reference-lists/:kind/items`). */
 // The kind names of the API use underscores; the `$list` values use hyphens (`settings-access.ts`).
-export type ReferenceKind = "location_type" | "employee_type" | "work_arrangement" | "wfa_area" | "assignment_type" | "status_change_reason";
+export type ReferenceKind = "location_type" | "employee_type" | "work_arrangement" | "wfa_area" | "assignment_type" | "status_change_reason"
+    | "day_type" | "privacy_change_category";
 
 interface ListConfig {
     /** Text of the tab. */
@@ -23,6 +24,8 @@ export const MASTER_DATA_CONFIG: Record<MasterDataList, ListConfig> = {
     "wfa-areas": { label: "Area WFA", object: "Area WFA", kind: "wfa_area" },
     "assignment-types": { label: "Tipe Penempatan", object: "Tipe Penempatan", kind: "assignment_type" },
     "status-change-reasons": { label: "Alasan Perubahan Status", object: "Alasan Perubahan Status", kind: "status_change_reason" },
+    "day-types": { label: "Jenis Hari", object: "Jenis Hari", kind: "day_type" },
+    "privacy-change-categories": { label: "Kategori Perubahan Privasi", object: "Kategori Perubahan Privasi", kind: "privacy_change_category" },
 };
 
 const REFERENCE_KIND_OBJECTS: Record<string, string> = {
@@ -32,6 +35,8 @@ const REFERENCE_KIND_OBJECTS: Record<string, string> = {
     wfa_area: "Area WFA",
     assignment_type: "Tipe Penempatan",
     status_change_reason: "Alasan Perubahan Status",
+    day_type: "Jenis Hari",
+    privacy_change_category: "Kategori Perubahan Privasi",
 } satisfies Record<ReferenceKind, string>;
 
 /** The object name of a reference list kind. A kind that this screen does not list reads "Data". */

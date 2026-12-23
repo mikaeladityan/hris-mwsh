@@ -9,6 +9,8 @@ generate:
   # The request validator middleware reads the spec through GetSwagger (ADR 0032 §2, T8).
   embedded-spec: true
 output-options:
+  # Keep a schema that no path uses yet: the shared import schemas have no path (import-platform plan N2).
+  skip-prune: true
   # Every `date-time` field is a jsontime.Time: UTC with exactly three fraction digits, as the
   # TypeScript API wrote it (plan N6). time.Time would cut the trailing zeros.
   type-mapping:

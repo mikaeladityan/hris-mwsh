@@ -633,3 +633,5 @@ Lesson ids on staging differ from main for these lessons:
 | L593 | 2026-12-23 | frontend | A contract lock also updates apps/web/src/lib/api-paths.ts and contract-types.ts in the same commit. | contract, lock, api-paths, contract-types, parity, web | active |
 | L594 | 2026-12-23 | security | Add the security evidence file for any change under apps/api, also for a chore. | security, evidence, check:security, chore, apps/api, docs/reviews | active |
 | L595 | 2026-12-23 | shell | Edit files only with Edit or Write; never use sed -i, heredoc, python, or piped commands. | sed, heredoc, python, pipe, worker, edit, write, spec-rule | active |
+| L596 | 2026-12-23 | frontend | Load `frontend-design` before `frontend-ui` for every `apps/web` task that renders UI; skip only pure logic tasks. | frontend-design, SAP Fiori, floorplan, UI, skill, plan, REQUIRED SKILL | active |
+| L597 | 2026-12-23 | review | Paste each review slice of at most 400 diff lines into the prompt; never tell the reviewer to read ranges. | review, slice, excerpt, inline, blocked, codex, sed, fold, parallel, range | active |

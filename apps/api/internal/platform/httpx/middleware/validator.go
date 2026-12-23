@@ -20,6 +20,13 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
+// The default decoder of text/csv parses the file as CSV records and refuses a row with another column count, with
+// an error that has no line. The one route with a text/csv body (calendar source/csv) checks the file itself and
+// answers with the line of each problem (BR31), so the validator reads the body as text and checks its size.
+func init() {
+	openapi3filter.RegisterBodyDecoder("text/csv", openapi3filter.PlainBodyDecoder)
+}
+
 // issue is one entry of `details` of a validation error: the `{ code, path, message }` shape of the
 // zod issues that the TypeScript validator returned (ErrorBody in the spec).
 type issue struct {

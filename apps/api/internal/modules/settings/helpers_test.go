@@ -78,6 +78,9 @@ func newEnvConfig(t *testing.T, now func() time.Time, cfg config.Config) *env {
 		// workflow and template versions of earlier tests can go. Each test seeds its own.
 		`DELETE FROM workflow_versions`,
 		`DELETE FROM template_versions`,
+		// The template database holds the templates of the production catalog sync (announcement). A test
+		// counts only its own fixtures, so the catalog templates go too.
+		`DELETE FROM templates`,
 		`DELETE FROM locations`,
 		`DELETE FROM companies`,
 		`DELETE FROM reference_list_items`,

@@ -199,6 +199,8 @@ describe("Master data list: one list per $list", () => {
         ["wfa-areas", "wfa_area", "Area WFA"],
         ["assignment-types", "assignment_type", "Tipe Penempatan"],
         ["status-change-reasons", "status_change_reason", "Alasan Perubahan Status"],
+        ["day-types", "day_type", "Jenis Hari"],
+        ["privacy-change-categories", "privacy_change_category", "Kategori Perubahan Privasi"],
     ] as const)("reads the kind %s through %s and writes it in the add panel", (list, kind, object) => {
         renderList(list, ADMIN);
 

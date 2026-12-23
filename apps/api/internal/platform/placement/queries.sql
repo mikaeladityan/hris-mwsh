@@ -102,6 +102,45 @@ LEFT JOIN LATERAL (
 ) a ON true
 WHERE e.id = sqlc.arg(id)::text;
 
+-- name: ResolveAudienceEmployeeIDs :many
+-- Announcement audience (announcement BR6, BR8, D09): the ACTIVE employees that match, in one statement. The mode
+-- 'employees' keeps the listed ids and ignores the filters; the mode 'filters' needs the company (empty list = every
+-- company) and the effective assignment of the date (the GetEffectivePlacement predicate) to match each non-empty
+-- dimension. OR inside one list, AND between lists. The division filter takes the listed divisions and every
+-- descendant. An employee with no live row on the date has '' in each assignment column, so it matches only an empty
+-- dimension. The caller passes the safety limit + 1 as row_limit.
+WITH RECURSIVE division_tree(id) AS (
+    SELECT d::text FROM unnest(sqlc.arg(division_ids)::text[]) AS d
+    UNION
+    SELECT c.id FROM divisions c JOIN division_tree t ON c.parent_id = t.id
+)
+SELECT e.id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id
+    FROM employee_assignments
+    WHERE employee_id = e.id
+      AND cancelled_at IS NULL
+      AND period @> sqlc.arg(business_date)::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.status = 'ACTIVE'
+  AND CASE sqlc.arg(mode)::text
+    WHEN 'employees' THEN e.id = ANY(sqlc.arg(employee_ids)::text[])
+    ELSE (cardinality(sqlc.arg(company_ids)::text[]) = 0 OR e.company_id = ANY(sqlc.arg(company_ids)::text[]))
+      AND (cardinality(sqlc.arg(employee_type_ids)::text[]) = 0
+           OR COALESCE(a.employee_type_id, '') = ANY(sqlc.arg(employee_type_ids)::text[]))
+      AND (cardinality(sqlc.arg(position_ids)::text[]) = 0
+           OR COALESCE(a.position_id, '') = ANY(sqlc.arg(position_ids)::text[]))
+      AND (cardinality(sqlc.arg(location_ids)::text[]) = 0
+           OR COALESCE(a.location_id, '') = ANY(sqlc.arg(location_ids)::text[]))
+      AND (cardinality(sqlc.arg(division_ids)::text[]) = 0
+           OR COALESCE(a.division_id, '') IN (SELECT id FROM division_tree))
+  END
+ORDER BY e.id
+LIMIT sqlc.arg(row_limit)::int;
+
 -- ── Jabatan (BR12, T14) ───────────────────────────────────────────────────────
 
 -- name: GetJabatanOfPair :one

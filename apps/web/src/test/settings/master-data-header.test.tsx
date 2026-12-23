@@ -84,6 +84,8 @@ describe("groups of Data Master (BR39)", () => {
         ["Perusahaan & Lokasi", [["Perusahaan", "/master-data/companies"], ["Tipe Lokasi", "/master-data/location-types"], ["Lokasi", "/master-data/locations"]]],
         ["Penempatan", [["Tipe Penempatan", "/master-data/assignment-types"], ["Tipe Karyawan", "/master-data/employee-types"], ["Mode Kerja", "/master-data/work-arrangements"], ["Area WFA", "/master-data/wfa-areas"]]],
         ["Kontrak & Status", [["Jenis Kontrak", "/master-data/contract-types"], ["Alasan Perubahan Status", "/master-data/status-change-reasons"]]],
+        ["Kalender & Jadwal", [["Jenis Hari", "/master-data/day-types"]]],
+        ["Privasi", [["Kategori Perubahan Privasi", "/master-data/privacy-change-categories"]]],
     ])("%s has its tabs in order", (title, expected) => {
         const group = MASTER_DATA_GROUPS.find((entry) => entry.title === title);
         expect(group?.tabs.map((tab) => [tab.label, tab.to])).toEqual(expected);
@@ -91,7 +93,7 @@ describe("groups of Data Master (BR39)", () => {
 
     it("holds every list once, and Jenis Kontrak", () => {
         const keys = MASTER_DATA_GROUPS.flatMap((group) => group.tabs.map((tab) => tab.key));
-        expect(MASTER_DATA_GROUPS).toHaveLength(3);
+        expect(MASTER_DATA_GROUPS).toHaveLength(5);
         expect([...keys].sort()).toEqual([...MASTER_DATA_LISTS, "contract-types"].sort());
     });
 });
@@ -102,6 +104,8 @@ describe("header of a list: title, primary action, tabs (DS-F02)", () => {
         ["AC60", "/master-data/assignment-types", "Penempatan", ["Tipe Penempatan", "Tipe Karyawan", "Mode Kerja", "Area WFA"], "Tipe Penempatan"],
         ["AC55", "/master-data/status-change-reasons", "Kontrak & Status", ["Jenis Kontrak", "Alasan Perubahan Status"], "Alasan Perubahan Status"],
         ["AC56", "/master-data/locations", "Perusahaan & Lokasi", ["Perusahaan", "Tipe Lokasi", "Lokasi"], "Lokasi"],
+        ["AC62", "/master-data/day-types", "Kalender & Jadwal", ["Jenis Hari"], "Jenis Hari"],
+        ["AC63", "/master-data/privacy-change-categories", "Privasi", ["Kategori Perubahan Privasi"], "Kategori Perubahan Privasi"],
     ])("%s: %s shows the group and selects its tab", async (_ac, url, title, labels, current) => {
         await openAt(url);
 
