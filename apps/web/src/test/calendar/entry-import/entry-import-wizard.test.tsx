@@ -328,3 +328,71 @@ describe("step 3: Jalankan (C-AC82, C-AC86)", () => {
     expect(mocks.status.refetch).toHaveBeenCalled();
   });
 });
+
+// T61: the ui.md Elements rows that had no test (L230), and the rendering of a cell value as text (FS01).
+describe("rows without a test before T61 (ui.md Elements)", () => {
+  it("the file control refuses a file that is not a CSV and a file over max_file_kib, and does not upload", async () => {
+    render(<EntryImportWizard />);
+    typeReason("Libur 2027");
+    const input = screen.getByLabelText("Pilih berkas CSV");
+    fireEvent.change(input, { target: { files: [new File(["x"], "hari.xlsx")] } });
+    expect(await screen.findByText("Berkas harus berformat CSV.")).toBeTruthy();
+    const big = new File([new Uint8Array(257 * 1024)], "besar.csv", { type: "text/csv" });
+    fireEvent.change(input, { target: { files: [big] } });
+    expect(await screen.findByText(/Berkas melebihi batas 256 KB/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Unggah Berkas" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.preview.mutate).not.toHaveBeenCalled();
+  });
+
+  it("Kembali in step 2 goes to the worklist of own requests", () => {
+    mocks.preview.data = PREVIEW;
+    render(<EntryImportWizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/calendar/changes", search: { scope: "mine" } });
+  });
+
+  it("a warning issue shows its text and the label Peringatan, and counts as a valid row (C-AC72)", () => {
+    mocks.preview.data = {
+      ...PREVIEW,
+      error_rows: 0,
+      warning_rows: 1,
+      issues: [{ row_number: 6, column: "LOCATION_CODE", code: "LOCATION_SHARED_CALENDAR", severity: "WARNING" }],
+      issues_total: 1,
+    };
+    render(<EntryImportWizard />);
+    expect(screen.getByText("Kalender ini dipakai beberapa lokasi. Hari ini berlaku untuk semuanya.")).toBeTruthy();
+    expect(screen.getByText("Peringatan")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("renders a cell value and a calendar name as text, never as markup (FS01)", () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    mocks.preview.data = {
+      ...PREVIEW,
+      sample_rows: [{ row_number: 2, cells: { COMPANY_CODE: hostile, DATE: "2027-01-01" } }],
+      groups: [{ ...PREVIEW.groups[0]!, calendar: { id: CAL, name: hostile } }],
+    };
+    const { container } = render(<EntryImportWizard />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getAllByText(hostile).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a request name in the result is rendered as text, and an unknown issue code falls back to the generic text", () => {
+    mocks.search.import_id = ID;
+    const hostile = "<b>x</b>";
+    mocks.status.data = runStatus({
+      state: "completed",
+      progress: 100,
+      result: {
+        created: 1, updated: 0, skipped: 1, failed: 0,
+        issues: [{ row_number: 3, column: null, code: "SOMETHING_NEW", severity: "ERROR" }],
+        issues_total: 1,
+        requests: [{ change_id: ID, calendar: { id: CAL, name: hostile }, item_count: 1 }],
+      } as never,
+    });
+    const { container } = render(<EntryImportWizard />);
+    expect(container.querySelector("b")).toBeNull();
+    expect(screen.getByText(hostile)).toBeTruthy();
+    expect(screen.getByText("Baris tidak valid. Perbaiki baris ini, lalu unggah ulang.")).toBeTruthy();
+  });
+});
