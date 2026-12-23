@@ -134,8 +134,51 @@ version. The client reads the status code, not a flag, to choose the next screen
 | 422 | `VALIDATION_ERROR` | Value outside its schema (BR3, AC3, AC4); scope level not allowed (BR4, AC5); start date already begun at an active location (BR9, AC14); no reason (BR19, AC26); unknown placeholder (BR24, AC30); location without time zone or with an unknown zone (BR29, AC35) |
 | 429 | `TOO_MANY_REQUESTS` | Approval password limiter (AB9) |
 
+## Import (Data Master) — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). The shared schemas come from the platform contract `packages/contract/openapi/components/import.yaml` ([`import-platform/api.md`](../import-platform/api.md) §3): `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult`. A module may extend `ImportPreview` and `ImportRunResult` with `allOf`. The run is a row of `import_runs` with `module` = `settings` and `import_type` = the `{list}` value (platform BR10). Execute writes the activity line (S02, BR55); template and preview write none.
+
+`{list}` is one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons`: the same values as `MASTER_DATA_LISTS` in the web app. Another value answers 422 from the request validator, which checks the `list` enum of the contract before the handler runs (decision 2026-12-23). The service itself answers 404 for an unknown list, for a caller that skips the validator; 404 stays for a foreign or unknown run.
+
+| Method | Path | Permission | Consumer | Notes | AC |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/master-data/import/{list}/template` | `master-data:manage` (+ `company:access:all` for `companies`) | Button "Unduh Templat CSV" | CSV, BOM, CRLF; header row and one `#CONTOH` row (`ServeTemplate`); no activity line | AC63, AC77 |
+| POST | `/api/app/settings/master-data/import/{list}/preview` | same | Unggah step | Multipart `file`. The review: 201 `ImportPreview` extended with `actions` (`create`, `update`, `skip` counts of the valid rows). The issues hold the first 200 with the exact total; `KEY_EXISTS` is a `WARNING`. The valid rows are stored in `import_runs.payload` for 30 minutes. 400 file or header; 413 size or rows | AC64, AC70, AC71, AC76, AC85 |
+| POST | `/api/app/settings/master-data/import/{list}/execute` | same | "Jalankan Impor" after the confirm | Body `import_id`, `mode` = `skip` or `update`. 202 `ImportEnqueued`. Reply mapping in check order (BR59): 404 unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED` when the preview expired; 400 `ErrNoValidRows` of the platform when `valid_rows` is 0; 500 with the run still `previewed` when the enqueue transaction fails (BR52) | AC65, AC66, AC74, AC84 |
+| GET | `/api/app/settings/master-data/import/{list}/status/{import_id}` | same | Loader and result | `ImportRunStatus`: `state`, `progress` 0–100, `total_rows`, `failed_code` (fixed code), `result` (`ImportRunResult` extended with `rejected`). Uploader only, else 404; a `previewed` run is 404 | AC72, AC75, AC78 |
+
+No route returns a preview by id: the review stays in the page state. The page keeps `import_id` in its URL search once the job starts, so a reload resumes the polling (`ui.md` → Import). A finished run is readable for 7 days.
+
+Idempotency: execute changes the run from `previewed` to `queued` in one transaction with the unique job and the activity line (`importrun.Store.Enqueue`, `flow.md` → Delta: Data Master import). A repeat finds a run that is not `previewed` and answers 409 (BR52).
+
+### Import columns
+
+The header row is one ordered list per `{list}`, in the OpenAPI spec (the validator and the template read it). A column marked R is required; an empty required cell is a row error. Key columns are not updated. Update columns are changed only in mode `update`, and only when the cell is not empty (BR46).
+
+| `{list}` | Key | Columns in order | Update columns | Reference columns | Create check |
+|---|---|---|---|---|---|
+| `companies` | `code` | `code` R, `legal_name` R | `legal_name` | none | `code` format `^[A-Z0-9_-]{1,20}$`; `legal_name` 1–200 characters. Needs `company:access:all` (BR27) |
+| `locations` | `company_code` + `code` | `company_code` R, `code` R, `name` R, `location_type_code` R, `time_zone` R | `name`, `location_type_code`, `time_zone` | `company_code` → company in the access list; `location_type_code` → active item of `location_type` | Same checks as `CreateLocation`: code format, name length, IANA zone format and known zone |
+| `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons` | `code` (inside the kind) | `code` R, `name` R, `sort_order` | `name`, `sort_order` | none | Code format `^[A-Z0-9_-]{1,20}$`; name 1–200; `sort_order` an integer 0–9999. An empty `sort_order` on create is 0, the column default (ASSUMPTION) |
+
+The value `Asia/Jakarta` style of `time_zone` and the code format are the manual rules; the import adds none.
+
+Import error cases (`code` of the error body; texts are fixed Indonesian messages, E04):
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID` | Not a CSV, empty after the comment rows, wrong cell count; unknown, missing, or repeated header (names it) |
+| 400 | `IMPORT_PREVIEW_EXPIRED` (`importrun.CodePreviewExpired`) | Execute for a `previewed` run whose preview expired (30 minutes). It is not used for 0 valid rows |
+| 400 | `IMPORT_NO_VALID_ROWS` (`importrun.CodeNoValidRows`) | Execute for a run with 0 valid rows (platform BR21; the UI disables the button, so this is the API guard). The platform has no other code for `ErrNoValidRows`; the two codes of this table are shared by every import (`importrun.EnqueueError`) |
+| 403 | `FORBIDDEN` | Missing key (BR53) |
+| 404 | `NOT_FOUND` | An unknown, foreign, or other-list `import_id`; a status of another account or of a `previewed` run (BR54). An unknown `{list}` is 422 at the router (see above) |
+| 422 | `VALIDATION_ERROR` | `{list}` is not one of the seven values (the request validator); `mode` is not `skip` or `update` |
+| 409 | `CONFLICT` | Execute of a run that is not `previewed`: a second execute (BR52, BR59) |
+| 413 | `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT` | File over the byte limit, or over `master_data.import.max_rows` (BR43) |
+
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-22 | New path file `settings.yaml`; new rbac paths `/accounts/{id}/companies`; optional `company_access` on the account list; keys `settings:read`, `settings:manage`, `settings:approve`, `master-data:manage`, `company:access:all`; key `system:settings:manage` removed | yes for the removed key: the web route guard of `/system-settings` and the sidebar change in the same plan | [plan](../../plans/2026-12-22-settings.md) |
+| 2026-12-23 (planned) | Four paths under `/api/app/settings/master-data/import/{list}/` (template, preview, execute, status); parameter `master_data.import.max_rows`; no new permission key | no (additive) | [plan](../../plans/2026-12-23-master-data-import.md) |

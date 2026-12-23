@@ -77,7 +77,7 @@ WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 -- name: FailImportRun :execrows
 -- queued or active to failed, with a fixed code. The payload goes away (BR15). A run that is already final stays.
 UPDATE import_runs
-SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL, updated_at = sqlc.arg(now)::timestamptz
+SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL, result = NULL, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::uuid AND state IN ('queued', 'active');
 
 -- name: DeleteExpiredImportPreviews :execrows
