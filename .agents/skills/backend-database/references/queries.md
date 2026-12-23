@@ -168,6 +168,7 @@ other holders in a code comment.
 | `7_305_001` | `platform/placement` | Company lock of the manager cycle check (lock step 2) | company id |
 | `7_306_001` | `modules/organization` | Idempotency request | request key |
 | `7_307_001` | `modules/employee` | Idempotency request of the create (lock step 1) | request key |
+| `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 | `7_308_001` | `modules/calendar` | Calendar entries lock (final approval, expiry, reconcile, deactivation; `FOR SHARE` by an assignment insert; lock step 1) | calendar id |
 | `7_308_002` | `modules/calendar` | Idempotency request | request key |
 | `7_308_003` | `modules/privacynotice` | Version counter | none |

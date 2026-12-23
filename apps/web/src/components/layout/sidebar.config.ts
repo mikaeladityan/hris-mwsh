@@ -7,6 +7,7 @@ import {
   FileClock,
   Home,
   History,
+  Megaphone,
   ScrollText,
   Users,
   ShieldCheck,
@@ -71,6 +72,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       { title: "Daftar Karyawan", url: "/employee", icon: Contact, perm: PERMISSIONS.employee.read },
       { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+      { title: "Pengumuman", url: "/announcement", icon: Megaphone, perm: PERMISSIONS.announcement.read },
     ],
   },
   // Three items, one guard each (calendar/ui.md → Decisions → Menu). All read the same key as their route.

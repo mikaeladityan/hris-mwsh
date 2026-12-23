@@ -34,6 +34,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         description: "Melihat, mengelola data, dan mengubah status karyawan beserta penempatan dan kontraknya.",
     },
     {
+        id: "announcement", module: "announcement", label: "Pengumuman", breadcrumb: ["Karyawan", "Pengumuman"], prefixes: ["announcement:"],
+        description: "Melihat, menulis, dan menerbitkan pengumuman untuk karyawan beserta konfirmasi bacanya.",
+    },
+    {
         id: "calendar", module: "calendar", label: "Kalender", breadcrumb: ["Kalender", "Kalender Kerja"], prefixes: ["calendar:"],
         description: "Melihat kalender, mengajukan perubahan, dan menyetujui perubahan hari libur.",
     },

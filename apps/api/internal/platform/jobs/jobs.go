@@ -38,6 +38,14 @@ const (
 	KindNotificationPushFanout = "notification_push_fanout"
 	// KindNotificationPushSend sends one Web Push message to one subscription (BR41).
 	KindNotificationPushSend = "notification_push_send"
+	// KindAnnouncementPublishDue publishes the SCHEDULED announcement versions whose publish time came (announcement BR11).
+	KindAnnouncementPublishDue = "announcement_publish_due"
+	// KindAnnouncementExpireDue moves the PUBLISHED versions whose display end passed to EXPIRED (announcement BR12).
+	KindAnnouncementExpireDue = "announcement_expire_due"
+	// KindAnnouncementNotify writes the publish notifications of one chunk of recipients (announcement BR21).
+	KindAnnouncementNotify = "announcement_notify"
+	// KindAnnouncementRemind sends the acknowledgement reminders that are due (announcement BR22).
+	KindAnnouncementRemind = "announcement_remind"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
 )

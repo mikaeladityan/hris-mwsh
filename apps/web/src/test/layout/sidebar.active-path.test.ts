@@ -14,6 +14,11 @@ describe("isPathActive", () => {
         expect(isPathActive("/system-settings", "/system")).toBe(false);
     });
 
+    it("marks Pengumuman active on its create page and does not mark /announcement-archive (T27)", () => {
+        expect(isPathActive("/announcement/new", "/announcement")).toBe(true);
+        expect(isPathActive("/announcement-archive", "/announcement")).toBe(false);
+    });
+
     it("root path only matches exactly", () => {
         expect(isPathActive("/", "/")).toBe(true);
         expect(isPathActive("/user", "/")).toBe(false);
