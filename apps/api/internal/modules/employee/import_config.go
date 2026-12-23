@@ -7,14 +7,23 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 )
 
-// ImportTemplateFile returns the CSV template of BR27 with the required marks of the Settings list of the moment. It
+// ImportTemplateFile is the template of the import: the file name, the header row, and the two note rows (BR27, BR62).
+// The handler sends it with `csvimport.ServeTemplate`.
+type ImportTemplateFile struct {
+	Filename string
+	Headers  []string
+	Notes    [][]string
+}
+
+// ImportTemplate returns the CSV template of BR27 with the required marks of the Settings list of the moment. It
 // reads no batch and writes no activity line.
-func (s *Service) ImportTemplateFile(ctx context.Context) ([]byte, error) {
+func (s *Service) ImportTemplate(ctx context.Context) (ImportTemplateFile, error) {
 	required, err := s.hr.RequiredFields(ctx, s.pool, s.businessDate())
 	if err != nil {
-		return nil, fmt.Errorf("employee import: read the required fields: %w", err)
+		return ImportTemplateFile{}, fmt.Errorf("employee import: read the required fields: %w", err)
 	}
-	return BuildImportTemplate(required), nil
+	headers, notes := BuildImportTemplate(required)
+	return ImportTemplateFile{Filename: importTemplateFilename, Headers: headers, Notes: notes}, nil
 }
 
 // ImportConfig answers the import configuration (BR26, BR45): the one ordered column list with the required marks

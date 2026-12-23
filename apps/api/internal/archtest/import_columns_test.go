@@ -1,8 +1,6 @@
 package archtest_test
 
 import (
-	"bytes"
-	"encoding/csv"
 	"os"
 	"regexp"
 	"slices"
@@ -73,13 +71,12 @@ func readSpec(t *testing.T) string {
 
 func templateHeader(t *testing.T) []string {
 	t.Helper()
-	r := csv.NewReader(bytes.NewReader(employee.BuildImportTemplate(nil)))
-	r.FieldsPerRecord = -1
-	records, err := r.ReadAll()
-	if err != nil || len(records) == 0 {
-		t.Fatalf("template: %v, %d records", err, len(records))
+	// The template function returns the header row directly: a BOM in bytes would put it in the first header (BR62).
+	headers, _ := employee.BuildImportTemplate(nil)
+	if len(headers) == 0 {
+		t.Fatal("template: no header row")
 	}
-	return records[0]
+	return headers
 }
 
 func TestImportColumnsTheSpecEnumTheValidatorListAndTheTemplateHeaderAreOneList(t *testing.T) { // AC53

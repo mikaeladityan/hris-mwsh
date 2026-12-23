@@ -300,7 +300,7 @@ func TestAC138_TooManyColumnsOrAHugeCellAnswer413(t *testing.T) {
 // AC51 (row changed): the unchanged template has no data row. The platform answers 400 IMPORT_FILE_INVALID with the
 // detail "no data row".
 func TestAC51_TheUnchangedTemplateHasNoDataRowAndIsRefused(t *testing.T) {
-	_, err := parseImportFile(employee.BuildImportTemplate([]string{"birth_date", "phone"}), 500)
+	_, err := parseImportFile(templateBytes(t, []string{"birth_date", "phone"}), 500)
 
 	app := wantAppError(t, err, http.StatusBadRequest, employee.CodeImportFileInvalid)
 	if detail, _ := detailOf(t, app); detail != "no data row" {

@@ -194,17 +194,25 @@ func TestImportConfigHTTP(t *testing.T) {
 	}
 }
 
-// AC51 HTTP: the template is text/csv with the header row, the mark row, and the example row; the unchanged template
-// uploads as 400 "file kosong" and no batch exists.
+// AC51, AC142 HTTP (row changed, BR62): the template is text/csv with a UTF-8 BOM, the header row on line 1, the mark
+// row, and the example row, with CRLF line ends and no-store. The unchanged template uploads as 400
+// IMPORT_FILE_INVALID (no data row) and no batch exists.
 func TestImportTemplateHTTP(t *testing.T) {
 	h := newHTTPEnv(t)
 	token := h.importUploader(rbac.EmployeeImport)
 	rec := h.get(importBase+"/template", token)
 	wantStatus(t, rec, http.StatusOK)
-	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/csv") {
-		t.Fatalf("content type = %q, want text/csv", ct)
+	if ct := rec.Header().Get("Content-Type"); ct != "text/csv; charset=utf-8" {
+		t.Fatalf("content type = %q, want text/csv; charset=utf-8", ct)
 	}
-	records, err := csv.NewReader(bytes.NewReader(rec.Body.Bytes())).ReadAll()
+	if rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Header().Get("Content-Disposition"), "template-impor-karyawan.csv") {
+		t.Fatalf("headers = %v, want no-store and the file name template-impor-karyawan.csv", rec.Header())
+	}
+	body := rec.Body.Bytes()
+	if !bytes.HasPrefix(body, []byte{0xEF, 0xBB, 0xBF}) || !bytes.HasPrefix(body[3:], []byte(strings.Join(employee.ImportHeader(), ",")+"\r\n")) {
+		t.Fatalf("body starts with %.40q, want the BOM then the header of BR26 and CRLF", body)
+	}
+	records, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(body, []byte{0xEF, 0xBB, 0xBF}))).ReadAll()
 	if err != nil || len(records) != 3 {
 		t.Fatalf("template records = %d, err %v; want 3 rows", len(records), err)
 	}

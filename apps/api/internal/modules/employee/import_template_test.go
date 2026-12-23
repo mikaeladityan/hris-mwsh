@@ -2,24 +2,50 @@ package employee_test
 
 import (
 	"bytes"
-	"encoding/csv"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 )
 
-// readTemplate reads the template as CSV with the comment rows kept, so a test sees all three rows.
+// readTemplate returns the three rows of the template: the header, the mark row, and the example row.
 func readTemplate(t *testing.T, fields []string) [][]string {
 	t.Helper()
-	r := csv.NewReader(bytes.NewReader(employee.BuildImportTemplate(fields)))
-	r.FieldsPerRecord = -1
-	records, err := r.ReadAll()
-	if err != nil {
+	headers, notes := employee.BuildImportTemplate(fields)
+	return append([][]string{headers}, notes...)
+}
+
+// templateBytes is the file that the download sends: the platform writer adds the BOM and the CRLF line ends (BR62).
+func templateBytes(t testing.TB, fields []string) []byte {
+	t.Helper()
+	headers, notes := employee.BuildImportTemplate(fields)
+	var buf bytes.Buffer
+	if err := csvimport.WriteTemplate(&buf, headers, notes); err != nil {
 		t.Fatal(err)
 	}
-	return records
+	return buf.Bytes()
+}
+
+// AC142, BR62: the file starts with the bytes EF BB BF, then the header of BR26 on line 1, then the mark row and the
+// example row, every line ended by CRLF. The template that is uploaded unchanged has no data row (see AC51).
+func TestAC142_TheTemplateFileHasABOMCRLFAndTheThreeRows(t *testing.T) {
+	raw := templateBytes(t, []string{"birth_date"})
+
+	if !bytes.HasPrefix(raw, []byte{0xEF, 0xBB, 0xBF}) {
+		t.Fatalf("template starts with % x, want EF BB BF", raw[:3])
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw[3:]), "\r\n"), "\r\n")
+	if len(lines) != 3 || bytes.Count(raw, []byte("\r\n")) != 3 || strings.Contains(strings.ReplaceAll(string(raw), "\r\n", ""), "\n") {
+		t.Fatalf("template %q: want exactly three lines, each ended by CRLF", raw)
+	}
+	if lines[0] != strings.Join(employee.ImportHeader(), ",") {
+		t.Fatalf("line 1 = %q, want the header of BR26 right after the BOM", lines[0])
+	}
+	if !strings.HasPrefix(lines[1], "#WAJIB,") || !strings.HasPrefix(lines[2], "#MDL,") {
+		t.Fatalf("lines 2 and 3 start with %.12q and %.12q, want the #WAJIB mark row and the #MDL example row", lines[1], lines[2])
+	}
 }
 
 // AC51: the first row is the column list in order, the second row marks each column, the third row is the example.
@@ -118,8 +144,9 @@ func TestBR27_TheExampleRowHoldsTheMadeUpNIKAndAddress(t *testing.T) {
 	}
 }
 
+// BR27, BR62 (row changed: the bytes come from the platform writer, with a BOM).
 func TestBR27_TheTemplateEndsLinesWithCRLFAndHoldsNoValueOfAnEmployee(t *testing.T) {
-	raw := string(employee.BuildImportTemplate(nil))
+	raw := string(templateBytes(t, nil))
 
 	if strings.Count(raw, "\r\n") != 3 || strings.Contains(strings.ReplaceAll(raw, "\r\n", ""), "\n") {
 		t.Fatalf("template %q: want exactly three CRLF line ends", raw)

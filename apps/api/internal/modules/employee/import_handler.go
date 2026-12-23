@@ -27,18 +27,14 @@ func (h handler) importConfig(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// importTemplate is GET /import/template: a CSV file, not the JSON envelope (BR27).
+// importTemplate is GET /import/template: a CSV file, not the JSON envelope (BR27). `csvimport.ServeTemplate` writes the
+// UTF-8 BOM, the CRLF line ends, and the response headers (BR62).
 func (h handler) importTemplate(w http.ResponseWriter, r *http.Request) error {
-	file, err := h.svc.ImportTemplateFile(r.Context())
+	tpl, err := h.svc.ImportTemplate(r.Context())
 	if err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="template-impor-karyawan.csv"`)
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(file)
-	return nil
+	return csvimport.ServeTemplate(w, tpl.Filename, tpl.Headers, tpl.Notes)
 }
 
 // importUploadFields are the text fields that travel with the file: the two Talenta parameters (BR45, BR60). Any other
