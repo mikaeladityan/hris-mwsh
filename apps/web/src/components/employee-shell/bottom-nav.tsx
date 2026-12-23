@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { CalendarDays, Megaphone, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, Fingerprint, Megaphone, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface EmployeeNavItem {
@@ -15,6 +15,7 @@ export interface EmployeeNavItem {
  */
 export const EMPLOYEE_NAV_ITEMS: readonly EmployeeNavItem[] = [
     { label: "Jadwal", to: "/me/schedule", icon: CalendarDays },
+    { label: "Absensi", to: "/me/attendance", icon: Fingerprint },
     { label: "Pengumuman", to: "/me/announcements", icon: Megaphone },
     { label: "Akun", to: "/me", icon: UserRound },
 ];

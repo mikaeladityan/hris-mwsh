@@ -4186,6 +4186,478 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/attendance/me/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Today of the employee
+         * @description The periods of the date (A11, at most 3) with their records, `next_action` (the server picks the period, S10), the accuracy limit, and the break state. The data holds no flag name.
+         */
+        get: operations["attendanceMeToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/challenges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a one-time challenge for a punch
+         * @description A random one-time value bound to the account, with a life of 120 seconds (BR36). It has no body. The punch routes share one rate bucket of 20 requests a minute for each account (BR45).
+         */
+        post: operations["attendanceMeCreateChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/clock-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clock In
+         * @description `multipart/form-data` with the photo and the fields of the schema. The server picks the period (A11, S10). The check order is in api.md → The challenge flow. A flag with the action FLAG and no valid `note` gives 422 `NOTE_REQUIRED` and stores nothing (BR48). The replay of the same key and hash returns the first result with 200. The same key with another hash gives 409 `IDEMPOTENCY_CONFLICT`.
+         */
+        post: operations["attendanceMeClockIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/clock-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clock Out
+         * @description The same shape and the same checks as Clock In. The period is the open one (S10). A Clock Out for a record with a `close_reason` gives 422 `RECORD_CLOSED` (AC81, AC83). A Clock Out after the cut-off gives 422 `OUTSIDE_WINDOW` (BR15).
+         */
+        post: operations["attendanceMeClockOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/breaks/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Break
+         * @description A light punch (A12, D3): the key and the server time only. A break while another is open gives 409 `BREAK_ALREADY_OPEN`. Without an open record it gives 422 `NOT_CLOCKED_IN`.
+         */
+        post: operations["attendanceMeStartBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/breaks/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Break
+         * @description Without an open break it gives 422 `NO_OPEN_BREAK`. A total above the allowance sets BREAK_OVER and deducts nothing (BR14).
+         */
+        post: operations["attendanceMeEndBreak"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own month of days
+         * @description One month, no paging (D2). `month` defaults to the current month. The rows are the own rows only.
+         */
+        get: operations["attendanceMeHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/me/punches/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own selfie and point of a punch
+         * @description A short presigned URL (60 seconds, BR47). A punch of another employee and a missing punch give the same 404. It writes no activity line (AC38).
+         */
+        get: operations["attendanceMePunchEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List attendance records
+         * @description History for the manager in scope, HR, and Admin (BR28). `month` defaults to the current month. Above 2,000 matches the answer is 422 `FILTER_TOO_BROAD` (AC39). Sort keys have the tie-break `id` (D05).
+         */
+        get: operations["attendanceListRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/records/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a record
+         * @description The record without evidence. A record out of scope and a missing record give the same 404 body (AC62).
+         */
+        get: operations["attendanceGetRecord"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/records/{id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the evidence of a record
+         * @description Selfie URLs (60 seconds) and points of the punches of the record. Scope check first (404 outside), then the key (403). Each opening writes one activity line with the actor and the record id (BR27, BR34, AC37).
+         */
+        get: operations["attendanceGetRecordEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/records/{id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Correct a time of a record
+         * @description HR corrects an effective time or closes a break with a reason (BR22). HR cannot correct own record: 403. A stale `row_version` gives 409 `STALE_VERSION` (BR42). The response is the record after the correction. The correction and the activity line commit together (BR34).
+         */
+        post: operations["attendanceCorrectRecord"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/absences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set an absence for an occurrence
+         * @description Sets ABSENT and creates the record when none exists (BR20, BR22). HR cannot set an absence for own record. The response is the record.
+         */
+        post: operations["attendanceSetAbsence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/anomalies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the anomaly queue
+         * @description The open anomalies in scope. The sidebar count calls it with `take=1` and reads `total`. The default range is the last 7 days (ui.md).
+         */
+        get: operations["attendanceListAnomalies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee picker inside the scope
+         * @description `id`, `employee_number`, and `name` only, inside the scope of the reader. It needs `attendance:read` like the other attendance reads; it is not a global lookup.
+         */
+        get: operations["attendanceLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the locations with the current version */
+        get: operations["attendanceListGeofences"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofences/{locationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the versions and zones of a location */
+        get: operations["attendanceGetGeofenceLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofences/{locationId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a version with its zones
+         * @description Starts today or later. The service locks the location row and checks the zone count. An overlap gives 409. The version is the object of the activity line (BR34).
+         */
+        post: operations["attendanceCreateGeofenceVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofences/{locationId}/versions/{versionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an unused version that has not begun
+         * @description A version that a punch used, or that has begun, gives 409 `VERSION_IN_USE` (AC12).
+         */
+        post: operations["attendanceCancelGeofenceVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofence-exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the geofence exceptions */
+        get: operations["attendanceListGeofenceExceptions"];
+        put?: never;
+        /**
+         * Add a geofence exception
+         * @description The employee gets no zone check for the date range, with a reason (BR11). An overlap with a live exception gives 409. An end date at or before the start gives 422.
+         */
+        post: operations["attendanceCreateGeofenceException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/geofence-exceptions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a geofence exception with a reason */
+        post: operations["attendanceCancelGeofenceException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data pull as CSV
+         * @description UTF-8 BOM, CRLF, formula escape (S18, `export-csv`). `from` and `until` span at most 366 days (422 `RANGE_TOO_LONG`). The row cap is checked first. The file holds no selfie, no GPS, and no original time (BR29). Any `format` value is refused: the CSV is the only format (422, AC40). The export writes the activity log.
+         */
+        get: operations["attendanceExportCsv"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/export/print": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data pull as print data
+         * @description The same rows and the same checks as the CSV, as data for the print host (`print-report`, DS-P01).
+         */
+        get: operations["attendanceExportPrint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/attendance/reports/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Corrections per actor and month
+         * @description The report for Admin (A14, BR44): the actor, the month, the count, and the kinds. `month` defaults to the current month.
+         */
+        get: operations["attendanceReportCorrections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7440,6 +7912,491 @@ export interface components {
         };
         RequestPrivacyNoticeReject: {
             reason: string;
+        };
+        /** Format: date */
+        AttendanceDate: string;
+        /**
+         * @description The zone line of the status header: READY and NOT_CONFIGURED before a punch (WFO), FREE for WFA, and IN_ZONE or OUT_OF_ZONE after a punch.
+         * @enum {string}
+         */
+        AttendanceZoneState: "READY" | "NOT_CONFIGURED" | "FREE" | "IN_ZONE" | "OUT_OF_ZONE";
+        /** @description The period of the date, 1 to 3 (A11, schedule BR62). */
+        AttendanceOccurrenceNo: number;
+        /** Format: date-time */
+        AttendanceInstant: string;
+        /**
+         * @description The state of one period of the date on the phone card: DONE, IN_PROGRESS, NEXT (the period that `next_action` names), NOT_OPEN (the window has not opened), MISSING_CLOCK_OUT, or ABSENT.
+         * @enum {string}
+         */
+        AttendancePeriodState: "DONE" | "IN_PROGRESS" | "NEXT" | "NOT_OPEN" | "MISSING_CLOCK_OUT" | "ABSENT";
+        /** @enum {string} */
+        AttendanceDailyStatus: "PLANNED" | "IN_PROGRESS" | "COMPLETE" | "MISSING_CLOCK_OUT" | "NOT_CLOCKED_IN" | "ABSENT";
+        /** @description One period of the date on the phone card (A11). A split day lists two or three. */
+        AttendancePeriod: {
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            planned_start_at: components["schemas"]["AttendanceInstant"];
+            planned_end_at: components["schemas"]["AttendanceInstant"];
+            /** @description When the Clock In window of this period opens (BR3). */
+            window_opens_at?: components["schemas"]["AttendanceInstant"] | null;
+            state: components["schemas"]["AttendancePeriodState"];
+            record_id?: components["schemas"]["Guid"] | null;
+            daily_status?: components["schemas"]["AttendanceDailyStatus"] | null;
+            effective_in_at?: components["schemas"]["AttendanceInstant"] | null;
+            effective_out_at?: components["schemas"]["AttendanceInstant"] | null;
+            break_minutes: number;
+            late_minutes: number;
+            early_leave_minutes: number;
+        };
+        /** @enum {string} */
+        AttendanceNextActionKind: "CLOCK_IN" | "CLOCK_OUT" | "NONE";
+        /**
+         * @description Why the button is off (BR1, BR3, BR12, BR26). Null when the action is available.
+         * @enum {string}
+         */
+        AttendanceNextActionReason: "NO_PLANNED_WORK" | "DAY_OFF" | "OUTSIDE_EMPLOYMENT" | "NO_GEOFENCE" | "WINDOW_NOT_OPEN" | "PRIVACY_NOT_ACKNOWLEDGED" | "DAY_COMPLETE" | "RECORD_CLOSED";
+        /** @description The server picks the period (S10). The client never sends a period number. `opens_at` is the next window opening when the reason is WINDOW_NOT_OPEN. */
+        AttendanceNextAction: {
+            kind: components["schemas"]["AttendanceNextActionKind"];
+            occurrence_no?: components["schemas"]["AttendanceOccurrenceNo"] | null;
+            reason?: components["schemas"]["AttendanceNextActionReason"] | null;
+            opens_at?: components["schemas"]["AttendanceInstant"] | null;
+        };
+        /** @description The break section of the phone card (BR14). `allowance_minutes` is null when the answer holds none. */
+        AttendanceBreakState: {
+            open: boolean;
+            started_at?: components["schemas"]["AttendanceInstant"] | null;
+            total_minutes: number;
+            allowance_minutes?: number | null;
+            over_minutes?: number;
+        };
+        ResponseAttendanceToday: {
+            work_date: components["schemas"]["AttendanceDate"];
+            time_zone?: string | null;
+            work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
+            wfa_area_name?: string | null;
+            location_name?: string | null;
+            zone_state?: components["schemas"]["AttendanceZoneState"] | null;
+            periods: components["schemas"]["AttendancePeriod"][];
+            next_action: components["schemas"]["AttendanceNextAction"];
+            break?: components["schemas"]["AttendanceBreakState"];
+            /**
+             * Format: double
+             * @description The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it.
+             */
+            max_accuracy_m?: number;
+            clock_in_window_before_minutes?: number;
+            privacy_acknowledged?: boolean;
+        };
+        ResponseAttendanceChallenge: {
+            challenge: string;
+            expires_at: components["schemas"]["AttendanceInstant"];
+        };
+        /** Format: double */
+        AttendanceLatitude: number;
+        /** Format: double */
+        AttendanceLongitude: number;
+        /** @description The note of a punch, 10 to 500 characters (BR48). An empty note is a missing key. */
+        AttendanceNote: string;
+        /** @description Clock In or Clock Out as `multipart/form-data`. It holds the photo and the fields below and nothing else (BR2, BR5, BR35, BR46). `position_at` is the time that the device reported for the position (BR36). */
+        RequestAttendancePunch: {
+            /**
+             * Format: binary
+             * @description A live camera photo, 2 MiB at most (BR6, BR45). The server checks the magic bytes.
+             */
+            photo: string;
+            challenge: string;
+            latitude: components["schemas"]["AttendanceLatitude"];
+            longitude: components["schemas"]["AttendanceLongitude"];
+            /** Format: double */
+            accuracy_m: number;
+            position_at: components["schemas"]["AttendanceInstant"];
+            /** @description The random id that the browser keeps. The server stores only its hash (BR38). */
+            device_id: string;
+            idempotency_key: components["schemas"]["Guid"];
+            note?: components["schemas"]["AttendanceNote"];
+        };
+        /** @enum {string} */
+        AttendancePunchKind: "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END";
+        /** @enum {string} */
+        AttendanceZoneResult: "IN_ZONE" | "OUT_OF_ZONE" | "NOT_CHECKED";
+        /** @description The stored punch. The flags appear only as the zone result (BR48, AC70). `replayed` is true for the replay of a key (status 200). */
+        ResponseAttendancePunch: {
+            punch_id: components["schemas"]["Guid"];
+            record_id: components["schemas"]["Guid"];
+            kind: components["schemas"]["AttendancePunchKind"];
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            server_at: components["schemas"]["AttendanceInstant"];
+            /** @description The time of the punch as `HH:MM` in the zone of the location. */
+            local_time?: string;
+            work_mode?: components["schemas"]["ScheduleWorkMode"];
+            zone_result: components["schemas"]["AttendanceZoneResult"];
+            daily_status: components["schemas"]["AttendanceDailyStatus"];
+            late_minutes: number;
+            early_leave_minutes: number;
+            replayed: boolean;
+        };
+        /** @description A break punch is a light punch (A12). It holds the key only, and the server time is the time. */
+        RequestAttendanceBreak: {
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        ResponseAttendanceBreak: {
+            record_id: components["schemas"]["Guid"];
+            break_id?: components["schemas"]["Guid"];
+            kind: components["schemas"]["AttendancePunchKind"];
+            server_at: components["schemas"]["AttendanceInstant"];
+            break_minutes: number;
+            over_minutes: number;
+        };
+        /** @description A month `YYYY-MM`. */
+        AttendanceMonth: string;
+        /** @description The IANA name of the time zone of the work location, for example `Asia/Jakarta`. The screen shows a local time from an instant with it. In a list or a history day the field is optional on the wire, and the server always fills it. */
+        AttendanceTimeZone: string;
+        /** @enum {string} */
+        AttendanceAnomalyKind: "NOT_CLOCKED_IN" | "MISSING_CLOCK_OUT" | "OPEN_PAST_END" | "LATE" | "EARLY_LEAVE" | "OUT_OF_ZONE" | "BREAK_OVER" | "BREAK_OPEN" | "ABSENT";
+        AttendanceMyHistoryPeriod: {
+            record_id: components["schemas"]["Guid"];
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            planned_start_at: components["schemas"]["AttendanceInstant"];
+            planned_end_at: components["schemas"]["AttendanceInstant"];
+            daily_status: components["schemas"]["AttendanceDailyStatus"];
+            original_in_at?: components["schemas"]["AttendanceInstant"] | null;
+            original_out_at?: components["schemas"]["AttendanceInstant"] | null;
+            effective_in_at?: components["schemas"]["AttendanceInstant"] | null;
+            effective_out_at?: components["schemas"]["AttendanceInstant"] | null;
+            late_minutes: number;
+            early_leave_minutes: number;
+            break_minutes: number;
+            note?: string | null;
+            clock_in_punch_id?: components["schemas"]["Guid"] | null;
+            clock_out_punch_id?: components["schemas"]["Guid"] | null;
+            /** @description Only BREAK_OVER and MISSING_CLOCK_OUT show to the employee (ui.md). */
+            anomalies: components["schemas"]["AttendanceAnomalyKind"][];
+        };
+        /** @description One row per date. A date with several periods has one line for each period. */
+        AttendanceMyHistoryDay: {
+            work_date: components["schemas"]["AttendanceDate"];
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
+            periods: components["schemas"]["AttendanceMyHistoryPeriod"][];
+        };
+        /** @description One month, no paging (D2). At most 62 rows. */
+        ResponseAttendanceMyHistory: {
+            month: components["schemas"]["AttendanceMonth"];
+            days: components["schemas"]["AttendanceMyHistoryDay"][];
+        };
+        /** @description The selfie URL lives 60 seconds (BR47). The point is text for a link to an external map. */
+        AttendanceEvidenceItem: {
+            punch_id: components["schemas"]["Guid"];
+            kind: components["schemas"]["AttendancePunchKind"];
+            selfie_url: string;
+            selfie_url_expires_at: components["schemas"]["AttendanceInstant"];
+            latitude: components["schemas"]["AttendanceLatitude"];
+            longitude: components["schemas"]["AttendanceLongitude"];
+            position_at: components["schemas"]["AttendanceInstant"];
+        };
+        /** @description An empty `items` with `removed` true means the retention job deleted the evidence (BR25). The screen shows "Bukti sudah dihapus sesuai masa simpan." */
+        ResponseAttendanceEvidence: {
+            items: components["schemas"]["AttendanceEvidenceItem"][];
+            removed: boolean;
+        };
+        /** @enum {string} */
+        AttendanceRecordSort: "work_date" | "employee_number";
+        /** @enum {string} */
+        AttendanceSortOrder: "asc" | "desc";
+        AttendanceRecordRow: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            work_date: components["schemas"]["AttendanceDate"];
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            work_mode: components["schemas"]["ScheduleWorkMode"];
+            location_id: components["schemas"]["Guid"];
+            location_name: string;
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
+            daily_status: components["schemas"]["AttendanceDailyStatus"];
+            effective_in_at?: components["schemas"]["AttendanceInstant"] | null;
+            effective_out_at?: components["schemas"]["AttendanceInstant"] | null;
+            late_minutes: number;
+            early_leave_minutes: number;
+            break_minutes: number;
+            anomalies: components["schemas"]["AttendanceAnomalyKind"][];
+        };
+        ResponseAttendanceRecordList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["AttendanceRecordRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * @description The flags of BR40. The database keeps them in a CHECK list of `attendance_punches.flags`. Only HR and the Atasan in scope read the names (record detail). The employee never reads a flag name (BR48, AC70).
+         * @enum {string}
+         */
+        AttendanceFlag: "OUT_OF_ZONE" | "STALE_LOCATION" | "IMPLAUSIBLE_TRAVEL" | "DUPLICATE_PHOTO" | "NEW_DEVICE" | "SHARED_DEVICE" | "NON_MOBILE_AGENT";
+        /** @description A punch for HR. `effective_at` is the record time that a correction may have changed (BR21). Flags show to the readers of `attendance:read` only; evidence needs `attendance:evidence:read`. */
+        AttendancePunchView: {
+            id: components["schemas"]["Guid"];
+            kind: components["schemas"]["AttendancePunchKind"];
+            original_at: components["schemas"]["AttendanceInstant"];
+            effective_at?: components["schemas"]["AttendanceInstant"] | null;
+            zone_result: components["schemas"]["AttendanceZoneResult"];
+            /** Format: double */
+            accuracy_m?: number | null;
+            distance_m?: number | null;
+            flags: components["schemas"]["AttendanceFlag"][];
+            note?: string | null;
+            evidence_available: boolean;
+        };
+        AttendanceBreakView: {
+            id: components["schemas"]["Guid"];
+            start_punch_id?: components["schemas"]["Guid"];
+            end_punch_id?: components["schemas"]["Guid"] | null;
+            effective_start_at: components["schemas"]["AttendanceInstant"];
+            effective_end_at?: components["schemas"]["AttendanceInstant"] | null;
+        };
+        /** @enum {string} */
+        AttendanceCorrectionTarget: "IN" | "OUT" | "BREAK_START" | "BREAK_END" | "ABSENCE";
+        /** @enum {string} */
+        AttendanceCorrectionSource: "HR" | "REQUEST";
+        /**
+         * @description The kinds of the port `AttendanceRequestApplier` (README, Ports for Permohonan).
+         * @enum {string}
+         */
+        AttendanceRequestKind: "FORGOT_CLOCK_IN" | "FORGOT_CLOCK_OUT" | "DEVICE_OR_NETWORK_FAILURE" | "LATE_REASON" | "EARLY_LEAVE_REASON" | "OUT_OF_ZONE_REVIEW";
+        AttendanceCorrectionView: {
+            id: components["schemas"]["Guid"];
+            target: components["schemas"]["AttendanceCorrectionTarget"];
+            break_id?: components["schemas"]["Guid"] | null;
+            value_before?: components["schemas"]["AttendanceInstant"] | null;
+            value_after?: components["schemas"]["AttendanceInstant"] | null;
+            reason: string;
+            actor_account_id: string;
+            actor_name?: string | null;
+            source: components["schemas"]["AttendanceCorrectionSource"];
+            request_id?: string | null;
+            request_kind?: components["schemas"]["AttendanceRequestKind"] | null;
+            created_at: components["schemas"]["AttendanceInstant"];
+        };
+        AttendanceAnomalyView: {
+            id: components["schemas"]["Guid"];
+            kind: components["schemas"]["AttendanceAnomalyKind"];
+            since: components["schemas"]["AttendanceInstant"];
+            resolved_at?: components["schemas"]["AttendanceInstant"] | null;
+        };
+        /** @description The record without evidence. A record out of scope and a missing record give the same 404 body (AC62). `row_version` goes back in a correction (BR42). `own_record` is true when the reader is the employee of the record (HR cannot correct own attendance, BR22). */
+        ResponseAttendanceRecordDetail: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            work_date: components["schemas"]["AttendanceDate"];
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            work_mode: components["schemas"]["ScheduleWorkMode"];
+            wfa_area_name?: string | null;
+            location_id: components["schemas"]["Guid"];
+            location_name: string;
+            time_zone: components["schemas"]["AttendanceTimeZone"];
+            planned_start_at: components["schemas"]["AttendanceInstant"];
+            planned_end_at: components["schemas"]["AttendanceInstant"];
+            daily_status: components["schemas"]["AttendanceDailyStatus"];
+            close_reason?: string | null;
+            effective_in_at?: components["schemas"]["AttendanceInstant"] | null;
+            effective_out_at?: components["schemas"]["AttendanceInstant"] | null;
+            late_minutes: number;
+            early_leave_minutes: number;
+            break_minutes: number;
+            row_version: number;
+            own_record: boolean;
+            /** @description The refused attempts of the employee on the work date (BR41). */
+            refused_attempts: number;
+            punches: components["schemas"]["AttendancePunchView"][];
+            breaks: components["schemas"]["AttendanceBreakView"][];
+            corrections: components["schemas"]["AttendanceCorrectionView"][];
+            anomalies: components["schemas"]["AttendanceAnomalyView"][];
+        };
+        /**
+         * @description The targets that `POST /records/{id}/corrections` accepts. An absence has its own endpoint.
+         * @enum {string}
+         */
+        AttendanceCorrectableTarget: "IN" | "OUT" | "BREAK_START" | "BREAK_END";
+        /** @description A reason of 10 to 1,000 characters (BR22). */
+        AttendanceReason: string;
+        /** @description Correct an effective time or close a break (BR22). `new_time` is not in the future, an out time is after the in time, and a break lies between them. `break_id` is required for BREAK_START and BREAK_END and refused otherwise. A stale `row_version` gives 409 `STALE_VERSION` (BR42). */
+        RequestAttendanceCorrection: {
+            target: components["schemas"]["AttendanceCorrectableTarget"];
+            break_id?: components["schemas"]["Guid"];
+            new_time: components["schemas"]["AttendanceInstant"];
+            reason: components["schemas"]["AttendanceReason"];
+            row_version: number;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description Set ABSENT for an occurrence. It creates the record when none exists (BR20, BR22). */
+        RequestAttendanceAbsence: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["AttendanceDate"];
+            occurrence_no: components["schemas"]["AttendanceOccurrenceNo"];
+            reason: components["schemas"]["AttendanceReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        AttendanceAnomalyRow: {
+            id: components["schemas"]["Guid"];
+            record_id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            work_date: components["schemas"]["AttendanceDate"];
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
+            kind: components["schemas"]["AttendanceAnomalyKind"];
+            /** @description The late, early-leave, or break-over minutes when the kind has them. */
+            minutes?: number | null;
+            refused_attempts: number;
+            since: components["schemas"]["AttendanceInstant"];
+        };
+        ResponseAttendanceAnomalyList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["AttendanceAnomalyRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The picker row holds `id`, `employee_number`, and `name` only (api.md). */
+        AttendanceEmployeeOption: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            name: string;
+        };
+        ResponseAttendanceEmployeeLookup: {
+            items: components["schemas"]["AttendanceEmployeeOption"][];
+        };
+        AttendanceGeofenceLocationRow: {
+            location_id: components["schemas"]["Guid"];
+            location_name: string;
+            company_id: components["schemas"]["Guid"];
+            company_name: string;
+            active_version_id?: components["schemas"]["Guid"] | null;
+            active_valid_from?: components["schemas"]["AttendanceDate"] | null;
+            zone_count: number;
+        };
+        ResponseAttendanceGeofenceList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["AttendanceGeofenceLocationRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * @description The state of a geofence version on today's date. The server computes it; it is not stored.
+         * @enum {string}
+         */
+        AttendanceVersionState: "UPCOMING" | "ACTIVE" | "ENDED" | "CANCELLED";
+        /** @description Whole meters, 1 to 10,000 (BR11). */
+        AttendanceRadius: number;
+        AttendanceZone: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            latitude: components["schemas"]["AttendanceLatitude"];
+            longitude: components["schemas"]["AttendanceLongitude"];
+            radius_m: components["schemas"]["AttendanceRadius"];
+        };
+        AttendanceGeofenceVersion: {
+            id: components["schemas"]["Guid"];
+            valid_from: components["schemas"]["AttendanceDate"];
+            /** @description Exclusive end date. Null for an open version (L482). */
+            valid_until?: components["schemas"]["AttendanceDate"] | null;
+            state: components["schemas"]["AttendanceVersionState"];
+            /** @description True when a punch used the version. A used version is locked (BR11, AC12). */
+            in_use: boolean;
+            row_version: number;
+            zones: components["schemas"]["AttendanceZone"][];
+            created_at?: components["schemas"]["AttendanceInstant"];
+        };
+        ResponseAttendanceGeofenceLocation: {
+            location_id: components["schemas"]["Guid"];
+            location_name: string;
+            time_zone: string;
+            versions: components["schemas"]["AttendanceGeofenceVersion"][];
+        };
+        AttendanceZoneInput: {
+            name: string;
+            latitude: components["schemas"]["AttendanceLatitude"];
+            longitude: components["schemas"]["AttendanceLongitude"];
+            radius_m: components["schemas"]["AttendanceRadius"];
+        };
+        /** @description A new version with 1 to 100 zones. `valid_from` is today or later in the zone of the location. An overlap with a live version gives 409. A used version is never edited (BR11). */
+        RequestAttendanceGeofenceVersionCreate: {
+            valid_from: components["schemas"]["AttendanceDate"];
+            zones: components["schemas"]["AttendanceZoneInput"][];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestAttendanceGeofenceVersionCancel: {
+            row_version: number;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @enum {string} */
+        AttendanceExceptionStatus: "UPCOMING" | "ACTIVE" | "ENDED" | "CANCELLED";
+        /**
+         * @description One mode today (BR11).
+         * @enum {string}
+         */
+        AttendanceExceptionMode: "NO_ZONE_CHECK";
+        AttendanceGeofenceExceptionRow: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            mode: components["schemas"]["AttendanceExceptionMode"];
+            valid_from: components["schemas"]["AttendanceDate"];
+            /** @description Exclusive end date. */
+            valid_until: components["schemas"]["AttendanceDate"];
+            reason: string;
+            status: components["schemas"]["AttendanceExceptionStatus"];
+            created_by_account_id: string;
+            created_by_name?: string | null;
+            cancelled_at?: components["schemas"]["AttendanceInstant"] | null;
+            cancel_reason?: string | null;
+        };
+        ResponseAttendanceGeofenceExceptionList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["AttendanceGeofenceExceptionRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description `valid_until` is exclusive and after `valid_from` (422 otherwise). An overlap with a live exception of the employee gives 409. */
+        RequestAttendanceGeofenceExceptionCreate: {
+            employee_id: components["schemas"]["Guid"];
+            /**
+             * @description Optional. A missing `mode` means NO_ZONE_CHECK, the only mode today (BR11).
+             * @default NO_ZONE_CHECK
+             */
+            mode: components["schemas"]["AttendanceExceptionMode"];
+            valid_from: components["schemas"]["AttendanceDate"];
+            valid_until: components["schemas"]["AttendanceDate"];
+            reason: components["schemas"]["AttendanceReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestAttendanceGeofenceExceptionCancel: {
+            reason: components["schemas"]["AttendanceReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        AttendancePrintColumn: {
+            key: string;
+            label: string;
+        };
+        /** @description The same columns and rows as the CSV, for the print host (S18, DS-P01). It holds no selfie, no GPS, and no original time (BR29). `rows` are objects keyed by the column keys, with text values. */
+        ResponseAttendancePrint: {
+            from: components["schemas"]["AttendanceDate"];
+            until: components["schemas"]["AttendanceDate"];
+            division_name?: string | null;
+            generated_at: components["schemas"]["AttendanceInstant"];
+            columns: components["schemas"]["AttendancePrintColumn"][];
+            rows: {
+                [key: string]: string;
+            }[];
+            total: number;
+        };
+        AttendanceCorrectionReportKind: {
+            target: components["schemas"]["AttendanceCorrectionTarget"];
+            count: number;
+        };
+        AttendanceCorrectionReportRow: {
+            actor_account_id: string;
+            actor_name?: string | null;
+            month: components["schemas"]["AttendanceMonth"];
+            count: number;
+            kinds: components["schemas"]["AttendanceCorrectionReportKind"][];
+        };
+        ResponseAttendanceCorrectionReport: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["AttendanceCorrectionReportRow"][];
+            query: components["schemas"]["QueryEcho"];
         };
         /** @description One change request that the job made. */
         EntryImportRequest: {
@@ -16501,6 +17458,891 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The card of today. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceToday"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeCreateChallenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The challenge. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceChallenge"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeClockIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestAttendancePunch"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendancePunch"];
+                    };
+                };
+            };
+            /** @description The stored punch. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendancePunch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeClockOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestAttendancePunch"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendancePunch"];
+                    };
+                };
+            };
+            /** @description The stored punch. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendancePunch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeStartBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceBreak"];
+            };
+        };
+        responses: {
+            /** @description The started break. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceBreak"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeEndBreak: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceBreak"];
+            };
+        };
+        responses: {
+            /** @description The ended break. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceBreak"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMeHistory: {
+        parameters: {
+            query?: {
+                month?: components["schemas"]["AttendanceMonth"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceMyHistory"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceMePunchEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceEvidence"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceListRecords: {
+        parameters: {
+            query?: {
+                month?: components["schemas"]["AttendanceMonth"];
+                employee_id?: components["schemas"]["Guid"];
+                division_id?: components["schemas"]["Guid"];
+                work_mode?: components["schemas"]["ScheduleWorkMode"];
+                location_id?: components["schemas"]["Guid"];
+                sortBy?: components["schemas"]["AttendanceRecordSort"];
+                sortOrder?: components["schemas"]["AttendanceSortOrder"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceRecordList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceGetRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The record. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceRecordDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceGetRecordEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evidence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceEvidence"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceCorrectRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceCorrection"];
+            };
+        };
+        responses: {
+            /** @description The record after the correction. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceRecordDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceSetAbsence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceAbsence"];
+            };
+        };
+        responses: {
+            /** @description The record with the absence. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceRecordDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceListAnomalies: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["AttendanceAnomalyKind"];
+                division_id?: components["schemas"]["Guid"];
+                from?: components["schemas"]["AttendanceDate"];
+                until?: components["schemas"]["AttendanceDate"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The anomalies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceAnomalyList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceLookupEmployees: {
+        parameters: {
+            query?: {
+                search?: string;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceEmployeeLookup"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceListGeofences: {
+        parameters: {
+            query?: {
+                company_id?: components["schemas"]["Guid"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The locations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceGeofenceList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceGetGeofenceLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceGeofenceLocation"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceCreateGeofenceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceGeofenceVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description The new version. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AttendanceGeofenceVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceCancelGeofenceVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                locationId: components["schemas"]["Guid"];
+                versionId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceGeofenceVersionCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AttendanceGeofenceVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceListGeofenceExceptions: {
+        parameters: {
+            query?: {
+                employee_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["AttendanceExceptionStatus"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The exceptions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceGeofenceExceptionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceCreateGeofenceException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceGeofenceExceptionCreate"];
+            };
+        };
+        responses: {
+            /** @description The exception. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AttendanceGeofenceExceptionRow"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceCancelGeofenceException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAttendanceGeofenceExceptionCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled exception. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["AttendanceGeofenceExceptionRow"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceExportCsv: {
+        parameters: {
+            query: {
+                from: components["schemas"]["AttendanceDate"];
+                until: components["schemas"]["AttendanceDate"];
+                division_id?: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceExportPrint: {
+        parameters: {
+            query: {
+                from: components["schemas"]["AttendanceDate"];
+                until: components["schemas"]["AttendanceDate"];
+                division_id?: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The print data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendancePrint"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    attendanceReportCorrections: {
+        parameters: {
+            query?: {
+                month?: components["schemas"]["AttendanceMonth"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAttendanceCorrectionReport"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

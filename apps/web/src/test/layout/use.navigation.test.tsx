@@ -60,7 +60,9 @@ describe("shared navigation visibility", () => {
         expect(result.current.accountItems.map(item => item.url)).toContain("/settings");
         expect(sidebarUrls(result)).toEqual(["/", "/employee", "/organization/contracts/expiring", "/announcement",
             "/calendar", "/calendar/changes", "/calendar/source", "/privacy-notice",
-            "/schedule/patterns", "/schedule/assignments", "/schedule/rosters/entry", "/schedule/cycles", "/user", "/settings",
+            "/schedule/patterns", "/schedule/assignments", "/schedule/rosters/entry", "/schedule/cycles",
+            "/attendance/records", "/attendance/anomalies", "/attendance/geofences", "/attendance/geofence-exceptions",
+            "/attendance/export", "/attendance/reports/corrections", "/user", "/settings",
             "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types",
             "/master-data/day-types", "/master-data/privacy-change-categories", "/system-settings", "/activity-log"]);
     });

@@ -40,6 +40,15 @@ type httpEnv struct {
 }
 
 func newHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
+	return newHTTPEnvOpts(t, tweak)
+}
+
+// newHTTPEnvWith mounts the module with the options of schedule.Register.
+func newHTTPEnvWith(t *testing.T, opts ...schedule.Option) *httpEnv {
+	return newHTTPEnvOpts(t, nil, opts...)
+}
+
+func newHTTPEnvOpts(t *testing.T, tweak []func(*deps.Deps), opts ...schedule.Option) *httpEnv {
 	t.Helper()
 	e := newEnv(t)
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
@@ -69,7 +78,7 @@ func newHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
 	for _, f := range tweak {
 		f(&d)
 	}
-	schedule.Register(mux, d)
+	schedule.Register(mux, d, opts...)
 	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}
 }
 

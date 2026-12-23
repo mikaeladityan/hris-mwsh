@@ -1,0 +1,889 @@
+# Paths of the Attendance module (docs/modules/attendance/api.md). Company access scope: ADR 0035.
+# The routes under `/me/` carry `x-permission: "-"`: each handler reads the employee from the token and never from
+# the request (BR35). The rule S01 names this exception (plan task T5). Every other route needs its key.
+# Every body refuses an unknown field with 422 (BR46). A mutation takes an `idempotency_key` (S11).
+# Error codes (module codes inside `ErrorBody.code`): ALREADY_CLOCKED_IN, BREAK_ALREADY_OPEN, STALE_VERSION,
+# VERSION_IN_USE, IDEMPOTENCY_CONFLICT, PAYLOAD_TOO_LARGE, NO_PLANNED_WORK, DAY_OFF, OUTSIDE_EMPLOYMENT, NO_GEOFENCE,
+# OUTSIDE_WINDOW, LOW_ACCURACY, CHALLENGE_INVALID, NOTE_REQUIRED, SUSPICIOUS_PUNCH, PRIVACY_NOT_ACKNOWLEDGED,
+# NOT_CLOCKED_IN, NO_OPEN_BREAK, RECORD_CLOSED, FILTER_TOO_BROAD, RANGE_TOO_LONG, DEADLINE_PASSED, RATE_LIMITED.
+# The web server calls these paths with the BFF credential. The browser never calls them (ADR 0033).
+
+/api/app/attendance/me/today:
+  get:
+    operationId: attendanceMeToday
+    tags: [attendance]
+    summary: Today of the employee
+    description: >-
+      The periods of the date (A11, at most 3) with their records, `next_action` (the server picks the period, S10), the
+      accuracy limit, and the break state. The data holds no flag name.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The card of today.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceToday" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/challenges:
+  post:
+    operationId: attendanceMeCreateChallenge
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Ask a one-time challenge for a punch
+    description: >-
+      A random one-time value bound to the account, with a life of 120 seconds (BR36). It has no body. The punch routes
+      share one rate bucket of 20 requests a minute for each account (BR45).
+    x-permission: "-"
+    responses:
+      "201":
+        description: The challenge.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceChallenge" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/clock-in:
+  post:
+    operationId: attendanceMeClockIn
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Clock In
+    description: >-
+      `multipart/form-data` with the photo and the fields of the schema. The server picks the period (A11, S10). The
+      check order is in api.md → The challenge flow. A flag with the action FLAG and no valid `note` gives 422
+      `NOTE_REQUIRED` and stores nothing (BR48). The replay of the same key and hash returns the first result with 200.
+      The same key with another hash gives 409 `IDEMPOTENCY_CONFLICT`.
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendancePunch" }
+    responses:
+      "201":
+        description: The stored punch.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendancePunch" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendancePunch" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/clock-out:
+  post:
+    operationId: attendanceMeClockOut
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Clock Out
+    description: >-
+      The same shape and the same checks as Clock In. The period is the open one (S10). A Clock Out for a record with a
+      `close_reason` gives 422 `RECORD_CLOSED` (AC81, AC83). A Clock Out after the cut-off gives 422 `OUTSIDE_WINDOW` (BR15).
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendancePunch" }
+    responses:
+      "201":
+        description: The stored punch.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendancePunch" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendancePunch" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/breaks/start:
+  post:
+    operationId: attendanceMeStartBreak
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Start Break
+    description: >-
+      A light punch (A12, D3): the key and the server time only. A break while another is open gives 409
+      `BREAK_ALREADY_OPEN`. Without an open record it gives 422 `NOT_CLOCKED_IN`.
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceBreak" }
+    responses:
+      "201":
+        description: The started break.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceBreak" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/breaks/end:
+  post:
+    operationId: attendanceMeEndBreak
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: End Break
+    description: >-
+      Without an open break it gives 422 `NO_OPEN_BREAK`. A total above the allowance sets BREAK_OVER and deducts
+      nothing (BR14).
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceBreak" }
+    responses:
+      "200":
+        description: The ended break.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceBreak" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/history:
+  get:
+    operationId: attendanceMeHistory
+    tags: [attendance]
+    summary: Own month of days
+    description: One month, no paging (D2). `month` defaults to the current month. The rows are the own rows only.
+    x-permission: "-"
+    parameters:
+      - { name: month, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceMonth" } }
+    responses:
+      "200":
+        description: The month.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceMyHistory" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/me/punches/{id}/evidence:
+  get:
+    operationId: attendanceMePunchEvidence
+    tags: [attendance]
+    summary: Own selfie and point of a punch
+    description: >-
+      A short presigned URL (60 seconds, BR47). A punch of another employee and a missing punch give the same 404. It
+      writes no activity line (AC38).
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "200":
+        description: The evidence.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceEvidence" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/records:
+  get:
+    operationId: attendanceListRecords
+    tags: [attendance]
+    summary: List attendance records
+    description: >-
+      History for the manager in scope, HR, and Admin (BR28). `month` defaults to the current month. Above 2,000 matches
+      the answer is 422 `FILTER_TOO_BROAD` (AC39). Sort keys have the tie-break `id` (D05).
+    x-permission: "attendance:read"
+    parameters:
+      - { name: month, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceMonth" } }
+      - { name: employee_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: work_mode, in: query, schema: { $ref: "../components/schedule.yaml#/ScheduleWorkMode" } }
+      - { name: location_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: sortBy, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceRecordSort" } }
+      - { name: sortOrder, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceSortOrder" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The records.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceRecordList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/records/{id}:
+  get:
+    operationId: attendanceGetRecord
+    tags: [attendance]
+    summary: Get a record
+    description: >-
+      The record without evidence. A record out of scope and a missing record give the same 404 body (AC62).
+    x-permission: "attendance:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "200":
+        description: The record.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceRecordDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/records/{id}/evidence:
+  get:
+    operationId: attendanceGetRecordEvidence
+    tags: [attendance]
+    summary: Open the evidence of a record
+    description: >-
+      Selfie URLs (60 seconds) and points of the punches of the record. Scope check first (404 outside), then the key
+      (403). Each opening writes one activity line with the actor and the record id (BR27, BR34, AC37).
+    x-permission: "attendance:evidence:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "200":
+        description: The evidence.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceEvidence" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/records/{id}/corrections:
+  post:
+    operationId: attendanceCorrectRecord
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Correct a time of a record
+    description: >-
+      HR corrects an effective time or closes a break with a reason (BR22). HR cannot correct own record: 403. A stale
+      `row_version` gives 409 `STALE_VERSION` (BR42). The response is the record after the correction. The correction
+      and the activity line commit together (BR34).
+    x-permission: "attendance:correct"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceCorrection" }
+    responses:
+      "201":
+        description: The record after the correction.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceRecordDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/absences:
+  post:
+    operationId: attendanceSetAbsence
+    x-guards: [forbid-act-as]
+    tags: [attendance]
+    summary: Set an absence for an occurrence
+    description: >-
+      Sets ABSENT and creates the record when none exists (BR20, BR22). HR cannot set an absence for own record. The
+      response is the record.
+    x-permission: "attendance:correct"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceAbsence" }
+    responses:
+      "201":
+        description: The record with the absence.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceRecordDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/anomalies:
+  get:
+    operationId: attendanceListAnomalies
+    tags: [attendance]
+    summary: List the anomaly queue
+    description: >-
+      The open anomalies in scope. The sidebar count calls it with `take=1` and reads `total`. The default range is the
+      last 7 days (ui.md).
+    x-permission: "attendance:read"
+    parameters:
+      - { name: kind, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceAnomalyKind" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: from, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: until, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The anomalies.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceAnomalyList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/lookups/employees:
+  get:
+    operationId: attendanceLookupEmployees
+    tags: [attendance]
+    summary: Employee picker inside the scope
+    description: >-
+      `id`, `employee_number`, and `name` only, inside the scope of the reader. It needs `attendance:read` like the
+      other attendance reads; it is not a global lookup.
+    x-permission: "attendance:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    responses:
+      "200":
+        description: The employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceEmployeeLookup" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofences:
+  get:
+    operationId: attendanceListGeofences
+    tags: [attendance]
+    summary: List the locations with the current version
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The locations.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceGeofenceList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofences/{locationId}:
+  get:
+    operationId: attendanceGetGeofenceLocation
+    tags: [attendance]
+    summary: Get the versions and zones of a location
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - { name: locationId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "200":
+        description: The versions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceGeofenceLocation" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofences/{locationId}/versions:
+  post:
+    operationId: attendanceCreateGeofenceVersion
+    tags: [attendance]
+    summary: Create a version with its zones
+    description: >-
+      Starts today or later. The service locks the location row and checks the zone count. An overlap gives 409. The
+      version is the object of the activity line (BR34).
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - { name: locationId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceGeofenceVersionCreate" }
+    responses:
+      "201":
+        description: The new version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/AttendanceGeofenceVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofences/{locationId}/versions/{versionId}/cancel:
+  post:
+    operationId: attendanceCancelGeofenceVersion
+    tags: [attendance]
+    summary: Cancel an unused version that has not begun
+    description: A version that a punch used, or that has begun, gives 409 `VERSION_IN_USE` (AC12).
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - { name: locationId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: versionId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceGeofenceVersionCancel" }
+    responses:
+      "200":
+        description: The cancelled version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/AttendanceGeofenceVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofence-exceptions:
+  get:
+    operationId: attendanceListGeofenceExceptions
+    tags: [attendance]
+    summary: List the geofence exceptions
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - { name: employee_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: status, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceExceptionStatus" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The exceptions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceGeofenceExceptionList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: attendanceCreateGeofenceException
+    tags: [attendance]
+    summary: Add a geofence exception
+    description: >-
+      The employee gets no zone check for the date range, with a reason (BR11). An overlap with a live exception gives
+      409. An end date at or before the start gives 422.
+    x-permission: "attendance:geofence:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceGeofenceExceptionCreate" }
+    responses:
+      "201":
+        description: The exception.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/AttendanceGeofenceExceptionRow" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/geofence-exceptions/{id}/cancel:
+  post:
+    operationId: attendanceCancelGeofenceException
+    tags: [attendance]
+    summary: Cancel a geofence exception with a reason
+    x-permission: "attendance:geofence:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/attendance.yaml#/RequestAttendanceGeofenceExceptionCancel" }
+    responses:
+      "200":
+        description: The cancelled exception.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/AttendanceGeofenceExceptionRow" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/export:
+  get:
+    operationId: attendanceExportCsv
+    tags: [attendance]
+    summary: Data pull as CSV
+    description: >-
+      UTF-8 BOM, CRLF, formula escape (S18, `export-csv`). `from` and `until` span at most 366 days (422
+      `RANGE_TOO_LONG`). The row cap is checked first. The file holds no selfie, no GPS, and no original time (BR29).
+      Any `format` value is refused: the CSV is the only format (422, AC40). The export writes the activity log.
+    x-permission: "attendance:export"
+    parameters:
+      - { name: from, in: query, required: true, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: until, in: query, required: true, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The CSV file.
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/export/print:
+  get:
+    operationId: attendanceExportPrint
+    tags: [attendance]
+    summary: Data pull as print data
+    description: The same rows and the same checks as the CSV, as data for the print host (`print-report`, DS-P01).
+    x-permission: "attendance:export"
+    parameters:
+      - { name: from, in: query, required: true, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: until, in: query, required: true, schema: { $ref: "../components/attendance.yaml#/AttendanceDate" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The print data.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendancePrint" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/attendance/reports/corrections:
+  get:
+    operationId: attendanceReportCorrections
+    tags: [attendance]
+    summary: Corrections per actor and month
+    description: >-
+      The report for Admin (A14, BR44): the actor, the month, the count, and the kinds. `month` defaults to the current month.
+    x-permission: "attendance:audit:read"
+    parameters:
+      - { name: month, in: query, schema: { $ref: "../components/attendance.yaml#/AttendanceMonth" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: The report.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/attendance.yaml#/ResponseAttendanceCorrectionReport" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

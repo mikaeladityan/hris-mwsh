@@ -8,10 +8,20 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 const basePath = "/api/app/schedule"
+
+// Option changes the service that Register builds.
+type Option func(*Service)
+
+// WithAttendancePort makes Register use the port instead of the default that answers "none" (BR34, plan N6).
+// internal/app passes the port of the attendance module.
+func WithAttendancePort(p plannedwork.AttendancePort) Option {
+	return func(s *Service) { s.WithAttendance(p) }
+}
 
 // The limit of an import preview or execute per account (S15): the preview reads and checks a whole file, so a script
 // that uploads in a loop gets 429. The numbers equal those of the calendar import. The tests run with NODE_ENV "test",
@@ -58,8 +68,12 @@ func importLimiter(d deps.Deps, namespace string) middleware.RateLimitOptions {
 // Register mounts the pattern, version, assignment, lookup, roster, and Siklus routes. Each route chains authenticate,
 // requireActive, the permission check, the request validator, and the handler, so 401 comes before 403 and 403
 // before 422 (S01). Only the start-date lookup has no permission check.
-func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithJobs(d.Jobs)}
+func Register(mux *http.ServeMux, d deps.Deps, opts ...Option) {
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithJobs(d.Jobs)
+	for _, opt := range opts {
+		opt(svc)
+	}
+	h := handler{svc: svc}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := []httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive}

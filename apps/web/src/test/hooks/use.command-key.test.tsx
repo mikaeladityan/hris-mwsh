@@ -24,6 +24,41 @@ describe("useCommandKey", () => {
     expect(keys[2]).not.toBe(keys[1]);
   });
 
+  it("keeps the key while only a field outside the explicit key identity changes, and rotates it when the identity changes (attendance AC68)", async () => {
+    const identity = (payload: unknown) => ({ photo: (payload as { photo: string }).photo });
+    const { result } = renderHook(() => useCommandKey(undefined, identity));
+    const keys: string[] = [];
+    const run = async (key: string) => {
+      keys.push(key);
+      throw new Error("refused");
+    };
+    await act(async () => {
+      await result.current.send({ photo: "a", note: undefined }, run).catch(() => undefined);
+      await result.current.send({ photo: "a", note: "Macet di jalan tol" }, run).catch(() => undefined);
+      await result.current.send({ photo: "b", note: "Macet di jalan tol" }, run).catch(() => undefined);
+    });
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it("without an identity option the whole payload decides, as before", async () => {
+    const { result } = renderHook(() => useCommandKey());
+    const keys: string[] = [];
+    await act(async () => {
+      await result.current.send({ photo: "a", note: undefined }, async (key) => { keys.push(key); throw new Error("x"); }).catch(() => undefined);
+      await result.current.send({ photo: "a", note: "n" }, async (key) => { keys.push(key); throw new Error("x"); }).catch(() => undefined);
+    });
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it("adopt uses the same identity, so a taken-over key survives a change outside it", () => {
+    const identity = (payload: unknown) => ({ photo: (payload as { photo: string }).photo });
+    const { result } = renderHook(() => useCommandKey(undefined, identity));
+    act(() => result.current.adopt("kept-key", { photo: "a" }));
+    expect(result.current.keyFor({ photo: "a", note: "later" })).toBe("kept-key");
+    expect(result.current.keyFor({ photo: "b" })).not.toBe("kept-key");
+  });
+
   it("releases successful commands and only releases a key still active", async () => {
     const { result } = renderHook(() => useCommandKey());
     let resolveFirst: (value: string) => void = () => undefined;

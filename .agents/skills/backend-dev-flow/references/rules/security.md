@@ -14,7 +14,7 @@ The scan reads production Go code under `apps/api/cmd/` and `apps/api/internal/`
 
 | ID | Checks | Rule |
 |---|---|---|
-| BSEC001 | In `internal/modules/<module>/route.go` or `routes.go` (every module except `auth` and `me`): each direct `mux.Handle` registration names `RequirePerm` or `RequireAnyPerm`, or goes through a local `route(…)` or `protected(…)` helper; the file calls `RequirePerm` or `RequireAnyPerm` | S01 |
+| BSEC001 | In `internal/modules/<module>/route.go` or `routes.go` (every module except `auth` and `me`; the named exceptions are the lookup prefixes of `settings` and `organization` and the `/me/` prefix of `attendance`): each direct `mux.Handle` registration names `RequirePerm` or `RequireAnyPerm`, or goes through a local `route(…)` or `protected(…)` helper; the file calls `RequirePerm` or `RequireAnyPerm` | S01 |
 | BSEC002 | The same route files mention `Validate` (the request validator) | H02 |
 | BSEC003 | No `fmt.Sprintf` that builds `SELECT … FROM`, `INSERT INTO`, `UPDATE … SET`, or `DELETE FROM` | D04 |
 | BSEC004 | No `json:"password_hash"`, `passwordHash`, `refresh_token`, `refreshToken`, `access_token`, or `accessToken` tag in `internal/modules/` | H04 |
@@ -47,6 +47,7 @@ This section owns the S01 exception. Its tests: T02.
 
 - **Settings lookups.** The `GET` routes under `/api/app/settings/lookups/` in `apps/api/internal/modules/settings/routes.go` chain `Authenticate` and `RequireActive` and no key (ADR 0036 §8). They return active reference data only: a code, a name, and an id, filtered by the company scope of ADR 0035. `scripts/check-security-quality.ts` names this one BSEC001 exception; a new lookup route needs an ADR change.
 - **Self-service.** A handler under `apps/api/internal/modules/me/` has no `RequirePerm` (the scan skips `auth` and `me`). It takes the account id from the token and reads or writes only rows of that account (S05). Use it for "my profile", "change my password", "my address". Do not use it when a permission key fits, or when the handler reaches another account's row.
+- **Attendance self-service.** The routes under `/api/app/attendance/me/` in the `routes.go` file of the attendance module chain `Authenticate`, `RequireActive`, and `Validate`, with no `RequirePerm`, and carry `x-permission: "-"` (plan attendance D1, assumption A13; `modules/me` cannot import a module, A03). Each handler reads the employee from the token and never from the request (BR35, S05). `scripts/check-security-quality.ts` names this exception as an exact list of eight routes (method and path), not as a prefix. A ninth route needs a change of that list. Every other attendance route keeps `RequirePerm`, and the route file must still call it. A new self-service prefix outside `modules/me` needs a rule change reviewed by another model family.
 - **Public auth routes.** The `auth` module holds login, refresh, and logout. They still pass `BFFCredential`.
 - HRIS has no global lookup route. Every list route needs `RequirePerm`.
 

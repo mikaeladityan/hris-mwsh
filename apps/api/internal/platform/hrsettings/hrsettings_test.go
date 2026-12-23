@@ -30,6 +30,19 @@ func TestMain(m *testing.M) {
 // calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21),
 // and the six of the employee-import plan (T8 rework, r2 of 2026-12-23).
 var wantSeeds = map[string]string{
+	// The ten keys of attendance BR30 (data.md → Data rules). Each first value is the one of the README.
+	"attendance.anomaly.not_clocked_in_after_minutes": `60`,
+	"attendance.clock_in.window_before_minutes":       `180`,
+	"attendance.late.tolerance_minutes":               `0`,
+	"attendance.early_leave.tolerance_minutes":        `0`,
+	"attendance.break.fallback_allowance_minutes":     `45`,
+	"attendance.clock_out.cutoff_hours_after_end":     `12`,
+	"attendance.request.deadline_days":                `7`,
+	"attendance.evidence.retention_months":            `6`,
+	"attendance.gps.max_accuracy_meters":              `50`,
+	"attendance.flag.action": `{"OUT_OF_ZONE":"FLAG","STALE_LOCATION":"FLAG","IMPLAUSIBLE_TRAVEL":"FLAG","DUPLICATE_PHOTO":"FLAG",` +
+		`"NEW_DEVICE":"FLAG","SHARED_DEVICE":"FLAG","NON_MOBILE_AGENT":"FLAG"}`,
+
 	"master_data.import.max_rows":                 `1000`,
 	"calendar.import.max_rows":                    `500`,
 	"calendar.import.max_items":                   `100`,

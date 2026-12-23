@@ -418,6 +418,30 @@ func TestE_AC22_ACancelledEmployeeThatWasNeverActiveLosesItsAccount(t *testing.T
 	}
 }
 
+// Attendance plan N11 (data.md → Account deletion policy): an account with an attendance device row is never deleted.
+// The cancel answers 409 ACCOUNT_HAS_HISTORY and rolls back: the status, the link, and the account stay.
+func TestACancelOfAnEmployeeWhoseAccountHasAttendanceHistoryAnswers409AndChangesNothing(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.bodyOf("Budi Santoso", h.companyMDL, h.locMDL, "2027-01-05"))
+	account := h.accountOf(e.Id)
+	mustExec(t, h.pool, `INSERT INTO attendance_devices (account_id, device_hash) VALUES ($1, decode(repeat('cd', 32), 'hex'))`, account)
+
+	wantError(t, h.changeStatus(h.statusToken(), e.Id, "CANCELLED", h.reason("T_REASON", true)), http.StatusConflict, "ACCOUNT_HAS_HISTORY")
+
+	if got := h.employeeStatus(e.Id); got != "PRE_ONBOARDING" {
+		t.Fatalf("status = %s, want PRE_ONBOARDING after the refused cancel", got)
+	}
+	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1 AND account_id = $2`, e.Id, account); got != 1 {
+		t.Fatal("the employee lost the link to the account")
+	}
+	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM accounts WHERE id = $1`, account); got != 1 {
+		t.Fatal("the account was deleted")
+	}
+	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employee_status_history WHERE employee_id = $1 AND to_status = 'CANCELLED'`, e.Id); got != 0 {
+		t.Fatal("a refused cancel wrote a history row")
+	}
+}
+
 func TestE_AC15_AMoveToActiveChecksTheRequiredFieldsAgain(t *testing.T) {
 	h := newHTTPEnv(t)
 	token := h.statusToken()

@@ -1,0 +1,485 @@
+package attendance
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+)
+
+// Periodic job ids are fixed, so a restart keeps one schedule (J09).
+const (
+	statusRebuildJobID     = "attendance-status-rebuild"
+	evidenceRetentionJobID = "attendance-evidence-retention"
+	attemptsCleanupJobID   = "attendance-attempts-cleanup"
+)
+
+// ── args ─────────────────────────────────────────────────────────────────────
+
+func activeStates() []rivertype.JobState {
+	return []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+	}
+}
+
+// StatusRebuildArgs is the payload of the 15-minute status job. It has no field: one run at a time (J03).
+type StatusRebuildArgs struct{}
+
+// Kind is the job kind name (platform/jobs).
+func (StatusRebuildArgs) Kind() string { return jobs.KindAttendanceStatusRebuild }
+
+// InsertOpts: three attempts and one run at a time. A finished run does not block the next tick.
+func (StatusRebuildArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: statusJobMaxAttempts, UniqueOpts: river.UniqueOpts{ByState: activeStates()}}
+}
+
+// EvidenceRetentionArgs is the payload of the daily retention job. RunDate makes the run unique for each day (J03).
+type EvidenceRetentionArgs struct {
+	RunDate string `json:"run_date"`
+}
+
+// Kind is the job kind name (platform/jobs).
+func (EvidenceRetentionArgs) Kind() string { return jobs.KindAttendanceEvidenceRetention }
+
+// InsertOpts: five attempts; after the last failure the worker notifies the holders of attendance:correct (BR25).
+func (EvidenceRetentionArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: retentionJobMaxAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: activeStates()}}
+}
+
+// AttemptsCleanupArgs is the payload of the daily cleanup of refused-punch rows.
+type AttemptsCleanupArgs struct {
+	RunDate string `json:"run_date"`
+}
+
+// Kind is the job kind name (platform/jobs).
+func (AttemptsCleanupArgs) Kind() string { return jobs.KindAttendanceAttemptsCleanup }
+
+// InsertOpts: three attempts, one run for each day.
+func (AttemptsCleanupArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: statusJobMaxAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: activeStates()}}
+}
+
+// ── status rebuild ───────────────────────────────────────────────────────────
+
+// RebuildResult counts what one run of the status job did.
+type RebuildResult struct {
+	Created int // records made for a planned period with no punch
+	Rebuilt int // records that the rebuild read
+	Skipped int // records that another writer held (SKIP LOCKED)
+	Failed  int // an employee or a record that stopped with an error; the next run tries again
+}
+
+// rebuildStatus is the job of BR19 and BR20. Step one makes a record for each planned period that began more than the grace
+// ago and has none. Step two recomputes the status and the anomalies of every record of the last days. A rebuild equals the
+// live write: both use the same rules (recomputeRecord, clockOutCutoff).
+func (s *service) rebuildStatus(ctx context.Context) (RebuildResult, error) {
+	var res RebuildResult
+	now := s.now()
+	today := civil(now, s.zone)
+	from := today.AddDate(0, 0, -(rebuildLookbackDays - 1))
+
+	after := ""
+	for {
+		ids, err := store.New(s.pool).ListActiveEmployeeIDs(ctx, store.ListActiveEmployeeIDsParams{After: after, Take: jobBatchSize})
+		if err != nil {
+			return res, fmt.Errorf("attendance: list the employees: %w", err)
+		}
+		for _, id := range ids {
+			created, err := s.createDueRecords(ctx, id, from, today, now)
+			res.Created += created
+			if err != nil {
+				res.Failed++
+				s.log.WarnContext(ctx, "attendance status job: an employee failed", "employee_id", id, "error", err.Error())
+			}
+		}
+		if len(ids) < jobBatchSize {
+			break
+		}
+		after = ids[len(ids)-1]
+	}
+
+	recordIDs, err := store.New(s.pool).ListRecordIDsToRebuild(ctx, dateArg(from))
+	if err != nil {
+		return res, fmt.Errorf("attendance: list the records: %w", err)
+	}
+	for _, id := range recordIDs {
+		skipped, err := s.rebuildRecord(ctx, id, now)
+		switch {
+		case err != nil:
+			res.Failed++
+			s.log.WarnContext(ctx, "attendance status job: a record failed", "record_id", id, "error", err.Error())
+		case skipped:
+			res.Skipped++
+		default:
+			res.Rebuilt++
+		}
+	}
+	return res, nil
+}
+
+// createDueRecords makes the records of the periods that began more than the grace ago for one employee.
+func (s *service) createDueRecords(ctx context.Context, employeeID string, from, today, now time.Time) (int, error) {
+	existing, err := store.New(s.pool).ListRecordsOfDates(ctx, store.ListRecordsOfDatesParams{EmployeeID: employeeID, FromDate: dateArg(from), UntilDate: dateArg(today)})
+	if err != nil {
+		return 0, fmt.Errorf("attendance: read the records: %w", err)
+	}
+	have := map[string]bool{}
+	for _, r := range existing {
+		have[fmt.Sprintf("%s|%d", r.WorkDate.Time.Format(time.DateOnly), r.OccurrenceNo)] = true
+	}
+	cfg, err := s.loadSettings(ctx, s.pool, employeeID, today)
+	if err != nil {
+		return 0, err
+	}
+	created := 0
+	for day := from; !day.After(today); day = day.AddDate(0, 0, 1) {
+		answer, err := s.Planned.ResolveWork(ctx, s.pool, employeeID, day)
+		if err != nil {
+			return created, fmt.Errorf("attendance: planned work of %s: %w", day.Format(time.DateOnly), err)
+		}
+		if answer.Status != plannedwork.StatusPlanned {
+			continue
+		}
+		occ := answer.Occurrences
+		if len(occ) == 0 {
+			occ = []plannedwork.Answer{answer}
+		}
+		for _, o := range occ {
+			if have[fmt.Sprintf("%s|%d", day.Format(time.DateOnly), o.OccurrenceNo)] || !now.After(o.StartsAt.Add(cfg.NotClockedInAfter)) {
+				continue
+			}
+			err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+				if err := plannedwork.LockEmployeeShared(ctx, tx, employeeID); err != nil { // as a Clock In does (step 1)
+					return err
+				}
+				_, err := s.ensureRecord(ctx, tx, employeeID, day, o.OccurrenceNo)
+				return err
+			})
+			if err != nil {
+				return created, err
+			}
+			created++
+		}
+	}
+	return created, nil
+}
+
+// rebuildRecord recomputes one record in its own transaction. skipped is true when another writer holds the row.
+func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time) (skipped bool, err error) {
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		skipped, err = s.rebuildRecordIn(ctx, tx, id, now)
+		return err
+	})
+	return skipped, err
+}
+
+// rebuildRecordIn is the body of rebuildRecord inside the caller's transaction. A live write (a punch or a break) calls it
+// inside the punch transaction, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). A
+// failure rolls back the whole write. The transaction already holds the record row lock; Postgres never makes a
+// transaction wait for or skip its own row lock, so the SKIP LOCKED read finds the record.
+func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now time.Time) (skipped bool, err error) {
+	err = func() error {
+		q := store.New(tx)
+		rec, err := q.LockRecordForRebuild(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			skipped = true
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("attendance: lock the record: %w", err)
+		}
+		cfg, err := s.loadSettings(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
+		if err != nil {
+			return err
+		}
+		window := plannedWindow{Start: rec.PlannedStartAt.Time, End: rec.PlannedEndAt.Time, LatestStart: tsPtr(rec.LatestStartAt)}
+		if rec.RequiredMinutes.Valid {
+			n := int(rec.RequiredMinutes.Int32)
+			window.RequiredMinutes = &n
+		}
+		in, out := tsPtr(rec.EffectiveInAt), tsPtr(rec.EffectiveOutAt)
+		closed := rec.CloseReason.Valid
+
+		status := "PLANNED"
+		wanted := map[string]time.Time{}
+		switch {
+		case in == nil:
+			if due := window.Start.Add(cfg.NotClockedInAfter); now.After(due) {
+				status, wanted["NOT_CLOCKED_IN"] = "NOT_CLOCKED_IN", due
+			}
+		case out != nil:
+			status = "COMPLETE"
+		default:
+			status = "IN_PROGRESS"
+			cutoff, err := clockOutCutoffFor(ctx, s.Planned, tx, rec.EmployeeID, window, cfg.cutoff())
+			if err != nil {
+				return err
+			}
+			if closed || !clockOutOpen(now, cutoff) {
+				status = "MISSING_CLOCK_OUT"
+				if !closed {
+					wanted["MISSING_CLOCK_OUT"] = cutoff
+				} else {
+					wanted["MISSING_CLOCK_OUT"] = now
+				}
+			}
+			if due := window.End.Add(openPastEndAfter); now.After(due) {
+				wanted["OPEN_PAST_END"] = due
+			}
+		}
+		if in != nil && rec.LateMinutes > 0 {
+			wanted["LATE"] = *in
+		}
+		if out != nil && rec.EarlyLeaveMinutes > 0 {
+			wanted["EARLY_LEAVE"] = *out
+		}
+		if int(rec.BreakMinutes) > allowanceOf(rec.PlannedBreakMinutes, cfg.BreakFallback) {
+			wanted["BREAK_OVER"] = now
+		}
+		if rec.HasOpenBreak && (out != nil || closed || status == "MISSING_CLOCK_OUT") {
+			wanted["BREAK_OPEN"] = now
+		}
+		if rec.OutOfZone && in != nil {
+			wanted["OUT_OF_ZONE"] = *in
+		}
+
+		if err := q.SetRecordStatus(ctx, store.SetRecordStatusParams{Status: store.AttendanceDailyStatus(status), ID: id}); err != nil {
+			return fmt.Errorf("attendance: set the status: %w", err)
+		}
+		var unwanted []string
+		for _, kind := range []string{"NOT_CLOCKED_IN", "MISSING_CLOCK_OUT", "OPEN_PAST_END", "LATE", "EARLY_LEAVE", "BREAK_OVER", "BREAK_OPEN"} {
+			if since, ok := wanted[kind]; ok {
+				if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKind(kind), Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
+					return fmt.Errorf("attendance: set the anomaly: %w", err)
+				}
+			} else {
+				unwanted = append(unwanted, kind)
+			}
+		}
+		if since, ok := wanted["OUT_OF_ZONE"]; ok { // closed only by a request, so it is never resolved here
+			if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKindOUTOFZONE, Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
+				return fmt.Errorf("attendance: set the anomaly: %w", err)
+			}
+		}
+		if err := q.ResolveAnomalies(ctx, store.ResolveAnomaliesParams{RecordID: id, Kinds: unwanted}); err != nil {
+			return fmt.Errorf("attendance: resolve the anomalies: %w", err)
+		}
+		return nil
+	}()
+	return skipped, err
+}
+
+// ── evidence retention ───────────────────────────────────────────────────────
+
+// RetentionResult counts what one run of the retention job did.
+type RetentionResult struct {
+	Punches int // punches whose selfie object and GPS were deleted
+	Kept    int // punches kept because an open request names them
+	Failed  int // an object that could not be deleted; the row stays and the next run tries again
+}
+
+// retainEvidence deletes the selfie object and the GPS row of the punches whose work date is more than the retention
+// months ago (BR25, BR47), unless an open request names the punch (BR42). The times, the flags, and the corrections stay.
+// The object goes first: when its delete fails the row stays, so the next run finds it again.
+func (s *service) retainEvidence(ctx context.Context) (RetentionResult, error) {
+	var res RetentionResult
+	now := s.now()
+	today := civil(now, s.zone)
+	cfg, err := s.loadSettings(ctx, s.pool, "", today)
+	if err != nil {
+		return res, err
+	}
+	before := today.AddDate(0, -cfg.RetentionMonths, 0)
+
+	after := ""
+	for {
+		var batch int
+		err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+			q := store.New(tx)
+			rows, err := q.ListEvidenceDue(ctx, store.ListEvidenceDueParams{Before: dateArg(before), After: after, Take: jobBatchSize})
+			if err != nil {
+				return fmt.Errorf("attendance: list the evidence due: %w", err)
+			}
+			batch = len(rows)
+			if batch == 0 {
+				return nil
+			}
+			ids := make([]string, batch)
+			for i, r := range rows {
+				ids[i] = r.PunchID
+			}
+			after = ids[batch-1]
+			openRequests, err := s.Ports.OpenRequests.OpenRequestPunchIDs(ctx, tx, ids)
+			if err != nil {
+				return fmt.Errorf("attendance: read the open requests: %w", err)
+			}
+			for _, r := range rows {
+				if openRequests[r.PunchID] {
+					res.Kept++
+					continue
+				}
+				if err := s.storage.Delete(ctx, r.SelfieKey); err != nil {
+					res.Failed++
+					s.log.WarnContext(ctx, "attendance retention: an object was not deleted", "punch_id", r.PunchID, "error", err.Error())
+					continue
+				}
+				if err := q.DeleteEvidenceRow(ctx, r.PunchID); err != nil {
+					return fmt.Errorf("attendance: delete the evidence row: %w", err)
+				}
+				if err := q.MarkEvidenceRemoved(ctx, store.MarkEvidenceRemovedParams{RemovedAt: pgtype.Timestamptz{Time: now, Valid: true}, ID: r.PunchID}); err != nil {
+					return fmt.Errorf("attendance: mark the evidence removed: %w", err)
+				}
+				res.Punches++
+			}
+			return nil
+		})
+		if err != nil {
+			return res, err
+		}
+		if batch < jobBatchSize {
+			break
+		}
+	}
+	if res.Punches > 0 {
+		desc := fmt.Sprintf("Attendance evidence retention: %d punches (work date before %s), %d kept for an open request", res.Punches, before.Format(time.DateOnly), res.Kept)
+		if err := s.activity.LogAsTx(ctx, s.pool, jobActorEmail, "", activity.Delete, desc); err != nil {
+			return res, err
+		}
+	}
+	if res.Failed > 0 {
+		return res, fmt.Errorf("attendance: %d selfie objects were not deleted", res.Failed)
+	}
+	return res, nil
+}
+
+// notifyRetentionFailure tells the holders of attendance:correct that the retention job failed on its last attempt (BR25).
+func (s *service) notifyRetentionFailure(ctx context.Context) error {
+	holders, err := store.New(s.pool).ListAccountsWithPermission(ctx, rbac.AttendanceCorrect)
+	if err != nil {
+		return fmt.Errorf("attendance: read the holders: %w", err)
+	}
+	if len(holders) == 0 {
+		return nil
+	}
+	return notify.Insert(ctx, s.pool, holders, "Penghapusan bukti absen gagal",
+		"Pekerjaan harian penghapusan foto dan lokasi absen gagal setelah beberapa percobaan. Bukti lama masih tersimpan. Hubungi administrator.", "/attendance/records")
+}
+
+// ── attempts cleanup ─────────────────────────────────────────────────────────
+
+// cleanupAttempts deletes the refused-punch rows older than attemptRetention (BR41).
+func (s *service) cleanupAttempts(ctx context.Context) (int, error) {
+	n, err := store.New(s.pool).DeleteAttemptsOlderThan(ctx, pgtype.Timestamptz{Time: s.now().Add(-attemptRetention), Valid: true})
+	if err != nil {
+		return 0, fmt.Errorf("attendance: delete the old attempts: %w", err)
+	}
+	return int(n), nil
+}
+
+// ── workers ──────────────────────────────────────────────────────────────────
+
+// StatusRebuildWorker runs the periodic status job.
+type StatusRebuildWorker struct {
+	river.WorkerDefaults[StatusRebuildArgs]
+	svc *service
+}
+
+// Work rebuilds the status. A failed record is counted and tried again by the next run.
+func (w *StatusRebuildWorker) Work(ctx context.Context, _ *river.Job[StatusRebuildArgs]) error {
+	res, err := w.svc.rebuildStatus(ctx)
+	if err != nil {
+		return err
+	}
+	if recErr := river.RecordOutput(ctx, res); recErr != nil {
+		w.svc.log.WarnContext(ctx, "attendance status job: record output", "error", recErr.Error())
+	}
+	return nil
+}
+
+// EvidenceRetentionWorker runs the daily retention job.
+type EvidenceRetentionWorker struct {
+	river.WorkerDefaults[EvidenceRetentionArgs]
+	svc *service
+}
+
+// Work deletes the due evidence. After the last failed attempt it notifies the holders of attendance:correct (BR25).
+func (w *EvidenceRetentionWorker) Work(ctx context.Context, job *river.Job[EvidenceRetentionArgs]) error {
+	res, err := w.svc.retainEvidence(ctx)
+	if err != nil {
+		if job.Attempt >= job.MaxAttempts {
+			if nerr := w.svc.notifyRetentionFailure(ctx); nerr != nil {
+				w.svc.log.ErrorContext(ctx, "attendance retention: the failure notice failed", "error", nerr.Error())
+			}
+		}
+		return err
+	}
+	if recErr := river.RecordOutput(ctx, res); recErr != nil {
+		w.svc.log.WarnContext(ctx, "attendance retention: record output", "error", recErr.Error())
+	}
+	return nil
+}
+
+// AttemptsCleanupWorker runs the daily cleanup of attempts.
+type AttemptsCleanupWorker struct {
+	river.WorkerDefaults[AttemptsCleanupArgs]
+	svc *service
+}
+
+// Work deletes the old attempts.
+func (w *AttemptsCleanupWorker) Work(ctx context.Context, _ *river.Job[AttemptsCleanupArgs]) error {
+	n, err := w.svc.cleanupAttempts(ctx)
+	if err != nil {
+		return err
+	}
+	if recErr := river.RecordOutput(ctx, map[string]int{"deleted": n}); recErr != nil {
+		w.svc.log.WarnContext(ctx, "attendance attempts cleanup: record output", "error", recErr.Error())
+	}
+	return nil
+}
+
+// RegisterJobs adds the three workers of this module to workers and returns its periodic jobs (J01 to J03, J09). cmd/worker
+// passes the result to jobs.NewWorkerClient. The retention job needs the object storage in d.
+func RegisterJobs(workers *river.Workers, d deps.Deps, services Services) ([]*river.PeriodicJob, error) {
+	if err := services.validate(); err != nil {
+		return nil, err
+	}
+	if d.Storage == nil {
+		return nil, errors.New("attendance: the object storage is missing for the retention job")
+	}
+	svc := newService(d, services)
+	for _, w := range []struct {
+		name   string
+		worker func() error
+	}{
+		{"status rebuild", func() error { return river.AddWorkerSafely(workers, &StatusRebuildWorker{svc: svc}) }},
+		{"evidence retention", func() error { return river.AddWorkerSafely(workers, &EvidenceRetentionWorker{svc: svc}) }},
+		{"attempts cleanup", func() error { return river.AddWorkerSafely(workers, &AttemptsCleanupWorker{svc: svc}) }},
+	} {
+		if err := w.worker(); err != nil {
+			return nil, fmt.Errorf("attendance: register the %s worker: %w", w.name, err)
+		}
+	}
+	runDate := func() string { return d.Now().In(svc.zone).Format(time.DateOnly) }
+	return []*river.PeriodicJob{
+		river.NewPeriodicJob(river.PeriodicInterval(statusJobEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return StatusRebuildArgs{}, nil }, &river.PeriodicJobOpts{ID: statusRebuildJobID}),
+		river.NewPeriodicJob(river.PeriodicInterval(dailyJobEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return EvidenceRetentionArgs{RunDate: runDate()}, nil }, &river.PeriodicJobOpts{ID: evidenceRetentionJobID}),
+		river.NewPeriodicJob(river.PeriodicInterval(dailyJobEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return AttemptsCleanupArgs{RunDate: runDate()}, nil }, &river.PeriodicJobOpts{ID: attemptsCleanupJobID}),
+	}, nil
+}

@@ -49,6 +49,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "schedule", module: "schedule", family: "management", label: "Jadwal Kerja", breadcrumb: ["Jadwal Kerja", "Pola dan Roster"], prefixes: ["schedule:"],
         description: "Melihat dan mengelola pola kerja, penetapan pola, serta menyusun, menyetujui, dan mengunci roster toko.",
     },
+    {
+        id: "attendance", module: "attendance", label: "Absensi", breadcrumb: ["Absensi", "Riwayat dan Titik Absen"], prefixes: ["attendance:"],
+        description: "Melihat riwayat dan anomali absensi, membuka bukti, mengoreksi waktu, mengelola Titik Absen, menarik data, dan melihat laporan koreksi.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

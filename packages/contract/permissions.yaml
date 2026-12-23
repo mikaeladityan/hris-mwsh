@@ -215,3 +215,37 @@ permissions:
     level: full
     depends_on:
       - "privacy-notice:read"
+  - key: "attendance:read"
+    group: attendance
+    description: "Lihat riwayat absensi, detail catatan, antrean anomali, dan pilihan karyawan dalam cakupan"
+    level: view
+    depends_on: []
+  - key: "attendance:evidence:read"
+    group: attendance
+    description: "Buka bukti absen (foto selfie dan titik lokasi) karyawan dalam cakupan"
+    level: view
+    depends_on:
+      - "attendance:read"
+  - key: "attendance:correct"
+    group: attendance
+    description: "Koreksi waktu absen, tutup istirahat, dan tetapkan tidak hadir dengan alasan"
+    level: manage
+    depends_on:
+      - "attendance:read"
+  - key: "attendance:geofence:manage"
+    group: attendance
+    description: "Kelola versi dan zona Titik Absen per lokasi kerja dan pengecualian lokasi per karyawan"
+    level: manage
+    depends_on: []
+  - key: "attendance:export"
+    group: attendance
+    description: "Unduh data absensi dalam CSV dan cetak PDF untuk rentang tanggal"
+    level: view
+    depends_on:
+      - "attendance:read"
+  - key: "attendance:audit:read"
+    group: attendance
+    description: "Lihat laporan koreksi absensi per pelaku dan bulan"
+    level: view
+    depends_on:
+      - "attendance:read"

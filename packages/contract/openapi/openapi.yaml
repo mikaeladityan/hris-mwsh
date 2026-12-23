@@ -52,6 +52,8 @@ tags:
     description: Privacy notice versions, their review steps, and the publication.
   - name: schedule
     description: Work patterns, pattern assignments, store rosters, and the planned-work answer.
+  - name: attendance
+    description: Clock In and Clock Out with evidence, breaks, records, anomalies, corrections, geofences, and the data pull.
 security:
   - bearerAuth: []
 paths:
@@ -463,6 +465,54 @@ paths:
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1steps~1approve"
   "/api/app/privacy-notice/versions/{id}/steps/reject":
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1steps~1reject"
+  "/api/app/attendance/me/today":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1today"
+  "/api/app/attendance/me/challenges":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1challenges"
+  "/api/app/attendance/me/clock-in":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1clock-in"
+  "/api/app/attendance/me/clock-out":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1clock-out"
+  "/api/app/attendance/me/breaks/start":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1breaks~1start"
+  "/api/app/attendance/me/breaks/end":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1breaks~1end"
+  "/api/app/attendance/me/history":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1history"
+  "/api/app/attendance/me/punches/{id}/evidence":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1me~1punches~1{id}~1evidence"
+  "/api/app/attendance/records":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1records"
+  "/api/app/attendance/records/{id}":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1records~1{id}"
+  "/api/app/attendance/records/{id}/evidence":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1records~1{id}~1evidence"
+  "/api/app/attendance/records/{id}/corrections":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1records~1{id}~1corrections"
+  "/api/app/attendance/absences":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1absences"
+  "/api/app/attendance/anomalies":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1anomalies"
+  "/api/app/attendance/lookups/employees":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1lookups~1employees"
+  "/api/app/attendance/geofences":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofences"
+  "/api/app/attendance/geofences/{locationId}":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofences~1{locationId}"
+  "/api/app/attendance/geofences/{locationId}/versions":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofences~1{locationId}~1versions"
+  "/api/app/attendance/geofences/{locationId}/versions/{versionId}/cancel":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofences~1{locationId}~1versions~1{versionId}~1cancel"
+  "/api/app/attendance/geofence-exceptions":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofence-exceptions"
+  "/api/app/attendance/geofence-exceptions/{id}/cancel":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1geofence-exceptions~1{id}~1cancel"
+  "/api/app/attendance/export":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1export"
+  "/api/app/attendance/export/print":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1export~1print"
+  "/api/app/attendance/reports/corrections":
+    $ref: "./paths/attendance.yaml#/~1api~1app~1attendance~1reports~1corrections"
 components:
   schemas:
     ImportIssueSeverity:

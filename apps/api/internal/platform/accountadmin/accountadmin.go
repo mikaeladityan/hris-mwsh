@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -22,6 +23,18 @@ import (
 
 // DBTX is a pool or a transaction.
 type DBTX = store.DBTX
+
+const (
+	// CodeAccountHasHistory is the 409 code of a hard delete that history rows (attendance today) block (plan N11).
+	CodeAccountHasHistory = "ACCOUNT_HAS_HISTORY"
+
+	// pgForeignKeyViolation is a foreign key refusal with NO ACTION. pgRestrictViolation is the one of ON DELETE
+	// RESTRICT, which the attendance tables use: Postgres reports 23001, not 23503.
+	pgForeignKeyViolation = "23503"
+	pgRestrictViolation   = "23001"
+	// attendanceConstraintPrefix starts the name of every foreign key of the attendance tables.
+	attendanceConstraintPrefix = "attendance_"
+)
 
 // Status is the status of an account. The values equal the database enum "STATUS".
 type Status string
@@ -209,6 +222,12 @@ func Delete(ctx context.Context, d DBTX, accountID string, statuses ...Status) e
 		allowed[i] = string(s)
 	}
 	n, err := store.New(d).DeleteAccountInStatus(ctx, store.DeleteAccountInStatusParams{ID: accountID, Statuses: allowed})
+	// The attendance tables keep RESTRICT keys to accounts (attendance data.md, L290). An account with attendance rows
+	// is never deleted for good: the foreign key violation is a 409, not a 500.
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == pgForeignKeyViolation || pgErr.Code == pgRestrictViolation) && strings.HasPrefix(pgErr.ConstraintName, attendanceConstraintPrefix) {
+		return httpx.Conflict("Akun ini memiliki data absensi dan tidak dapat dihapus permanen", CodeAccountHasHistory, nil)
+	}
 	if err != nil {
 		return fmt.Errorf("accountadmin: delete account: %w", err)
 	}

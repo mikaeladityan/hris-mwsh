@@ -44,6 +44,12 @@ const (
 	PrivacyNoticeReviewSecurity = "privacy-notice:review:security"
 	PrivacyNoticeReviewLegal    = "privacy-notice:review:legal"
 	PrivacyNoticeApprove        = "privacy-notice:approve"
+	AttendanceRead              = "attendance:read"
+	AttendanceEvidenceRead      = "attendance:evidence:read"
+	AttendanceCorrect           = "attendance:correct"
+	AttendanceGeofenceManage    = "attendance:geofence:manage"
+	AttendanceExport            = "attendance:export"
+	AttendanceAuditRead         = "attendance:audit:read"
 )
 
 // Keys lists every permission key in catalog order.
@@ -86,6 +92,12 @@ var Keys = []string{
 	PrivacyNoticeReviewSecurity,
 	PrivacyNoticeReviewLegal,
 	PrivacyNoticeApprove,
+	AttendanceRead,
+	AttendanceEvidenceRead,
+	AttendanceCorrect,
+	AttendanceGeofenceManage,
+	AttendanceExport,
+	AttendanceAuditRead,
 }
 
 // Entry is one row of the permission catalog.
@@ -138,4 +150,10 @@ var Catalog = []Entry{
 	{PrivacyNoticeReviewSecurity, "privacyNotice", "Tinjau keamanan versi pemberitahuan privasi sebagai langkah persetujuan", "manage", []string{PrivacyNoticeRead}},
 	{PrivacyNoticeReviewLegal, "privacyNotice", "Tinjau aspek hukum versi pemberitahuan privasi sebagai langkah persetujuan", "manage", []string{PrivacyNoticeRead}},
 	{PrivacyNoticeApprove, "privacyNotice", "Setujui terbit versi pemberitahuan privasi pada langkah akhir", "full", []string{PrivacyNoticeRead}},
+	{AttendanceRead, "attendance", "Lihat riwayat absensi, detail catatan, antrean anomali, dan pilihan karyawan dalam cakupan", "view", nil},
+	{AttendanceEvidenceRead, "attendance", "Buka bukti absen (foto selfie dan titik lokasi) karyawan dalam cakupan", "view", []string{AttendanceRead}},
+	{AttendanceCorrect, "attendance", "Koreksi waktu absen, tutup istirahat, dan tetapkan tidak hadir dengan alasan", "manage", []string{AttendanceRead}},
+	{AttendanceGeofenceManage, "attendance", "Kelola versi dan zona Titik Absen per lokasi kerja dan pengecualian lokasi per karyawan", "manage", nil},
+	{AttendanceExport, "attendance", "Unduh data absensi dalam CSV dan cetak PDF untuk rentang tanggal", "view", []string{AttendanceRead}},
+	{AttendanceAuditRead, "attendance", "Lihat laporan koreksi absensi per pelaku dan bulan", "view", []string{AttendanceRead}},
 }

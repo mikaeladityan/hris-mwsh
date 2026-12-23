@@ -25,6 +25,7 @@ them in full.
 | `import-platform` | planned | Shared CSV import parts: Go reader and run record (`platform/csvimport`, `platform/importrun`), shared contract schemas, web upload, template, progress, and row error parts. No route of its own | [`import-platform/`](import-platform/README.md) |
 | `calendar` | planned (design written 2026-12-22) | Work calendars per company, holiday source sync, location links, approved change requests; reader `platform/calendar` | [`calendar/`](calendar/README.md) |
 | `privacy-notice` | planned (design written 2026-12-22) | Versioned privacy notice, review chain, employee acknowledgement, compliance reader for attendance | [`privacy-notice/`](privacy-notice/README.md) |
+| `attendance` | implemented | Clock In and Clock Out with GPS, a live selfie, and server time; breaks; daily status and anomalies; corrections; versioned zones per work location; evidence retention; data pull. Employee pages are mobile only | [`attendance/`](attendance/README.md) (plan [2026-12-23-attendance](../plans/2026-12-23-attendance.md)) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:

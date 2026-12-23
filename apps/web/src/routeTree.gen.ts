@@ -38,6 +38,9 @@ import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/m
 import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
 import { Route as employeeMePrivacyNoticeRouteImport } from './app/(employee)/me/privacy-notice'
 import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
+import { Route as ApiAttendanceClockInRouteImport } from './app/api/attendance/clock-in'
+import { Route as ApiAttendanceClockOutRouteImport } from './app/api/attendance/clock-out'
+import { Route as ApiAttendanceExportRouteImport } from './app/api/attendance/export'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesCalendarImportRouteImport } from './app/api/files/calendar-import'
 import { Route as ApiFilesCalendarImportTemplateRouteImport } from './app/api/files/calendar-import-template'
@@ -54,6 +57,13 @@ import { Route as ApiFilesSettingsMasterDataImportRouteImport } from './app/api/
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
 import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
+import { Route as applicationAttendanceAnomaliesIndexRouteImport } from './app/(application)/attendance/anomalies/index'
+import { Route as applicationAttendanceExportIndexRouteImport } from './app/(application)/attendance/export/index'
+import { Route as applicationAttendanceGeofenceExceptionsIndexRouteImport } from './app/(application)/attendance/geofence-exceptions/index'
+import { Route as applicationAttendanceGeofencesIndexRouteImport } from './app/(application)/attendance/geofences/index'
+import { Route as applicationAttendanceRecordsIndexRouteImport } from './app/(application)/attendance/records/index'
+import { Route as applicationAttendanceRecordsIdRouteImport } from './app/(application)/attendance/records/$id'
+import { Route as applicationAttendanceReportsCorrectionsRouteImport } from './app/(application)/attendance/reports/corrections'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
 import { Route as applicationCalendarChangesIdRouteImport } from './app/(application)/calendar/changes/$id'
 import { Route as applicationCalendarChangesImportRouteImport } from './app/(application)/calendar/changes/import'
@@ -84,6 +94,9 @@ import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './a
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
 import { Route as employeeMeAnnouncementsIdRouteImport } from './app/(employee)/me/announcements/$id'
+import { Route as employeeMeAttendanceIndexRouteImport } from './app/(employee)/me/attendance/index'
+import { Route as employeeMeAttendanceHistoryRouteImport } from './app/(employee)/me/attendance/history'
+import { Route as applicationAttendanceGeofencesLocationIdIndexRouteImport } from './app/(application)/attendance/geofences/$locationId/index'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationEmployeeImportBatchesIndexRouteImport } from './app/(application)/employee/import/batches/index'
 import { Route as applicationEmployeeImportBatchesIdRouteImport } from './app/(application)/employee/import/batches/$id'
@@ -91,6 +104,7 @@ import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(a
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
 import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
 import { Route as applicationSystemSettingsWorkflowsKeyIndexRouteImport } from './app/(application)/system-settings/workflows/$key/index'
+import { Route as applicationAttendanceGeofencesLocationIdVersionsNewRouteImport } from './app/(application)/attendance/geofences/$locationId/versions/new'
 import { Route as applicationSchedulePatternsIdVersionsNewRouteImport } from './app/(application)/schedule/patterns/$id/versions/new'
 import { Route as applicationSystemSettingsParametersKeyVersionsNewRouteImport } from './app/(application)/system-settings/parameters/$key/versions/new'
 import { Route as applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport } from './app/(application)/system-settings/workflows/$key/versions/new'
@@ -256,6 +270,21 @@ const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
   path: '/me/schedule',
   getParentRoute: () => employeeRouteRoute,
 } as any)
+const ApiAttendanceClockInRoute = ApiAttendanceClockInRouteImport.update({
+  id: '/api/attendance/clock-in',
+  path: '/api/attendance/clock-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAttendanceClockOutRoute = ApiAttendanceClockOutRouteImport.update({
+  id: '/api/attendance/clock-out',
+  path: '/api/attendance/clock-out',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAttendanceExportRoute = ApiAttendanceExportRouteImport.update({
+  id: '/api/attendance/export',
+  path: '/api/attendance/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
   path: '/api/files/avatar',
@@ -345,6 +374,48 @@ const applicationAnnouncementIdEditRoute =
   applicationAnnouncementIdEditRouteImport.update({
     id: '/announcement/$id/edit',
     path: '/announcement/$id/edit',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceAnomaliesIndexRoute =
+  applicationAttendanceAnomaliesIndexRouteImport.update({
+    id: '/attendance/anomalies/',
+    path: '/attendance/anomalies/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceExportIndexRoute =
+  applicationAttendanceExportIndexRouteImport.update({
+    id: '/attendance/export/',
+    path: '/attendance/export/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceGeofenceExceptionsIndexRoute =
+  applicationAttendanceGeofenceExceptionsIndexRouteImport.update({
+    id: '/attendance/geofence-exceptions/',
+    path: '/attendance/geofence-exceptions/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceGeofencesIndexRoute =
+  applicationAttendanceGeofencesIndexRouteImport.update({
+    id: '/attendance/geofences/',
+    path: '/attendance/geofences/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceRecordsIndexRoute =
+  applicationAttendanceRecordsIndexRouteImport.update({
+    id: '/attendance/records/',
+    path: '/attendance/records/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceRecordsIdRoute =
+  applicationAttendanceRecordsIdRouteImport.update({
+    id: '/attendance/records/$id',
+    path: '/attendance/records/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAttendanceReportsCorrectionsRoute =
+  applicationAttendanceReportsCorrectionsRouteImport.update({
+    id: '/attendance/reports/corrections',
+    path: '/attendance/reports/corrections',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationCalendarChangesIndexRoute =
@@ -527,6 +598,24 @@ const employeeMeAnnouncementsIdRoute =
     path: '/me/announcements/$id',
     getParentRoute: () => employeeRouteRoute,
   } as any)
+const employeeMeAttendanceIndexRoute =
+  employeeMeAttendanceIndexRouteImport.update({
+    id: '/me/attendance/',
+    path: '/me/attendance/',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const employeeMeAttendanceHistoryRoute =
+  employeeMeAttendanceHistoryRouteImport.update({
+    id: '/me/attendance/history',
+    path: '/me/attendance/history',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const applicationAttendanceGeofencesLocationIdIndexRoute =
+  applicationAttendanceGeofencesLocationIdIndexRouteImport.update({
+    id: '/attendance/geofences/$locationId/',
+    path: '/attendance/geofences/$locationId/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeIdAssignmentsNewRoute =
   applicationEmployeeIdAssignmentsNewRouteImport.update({
     id: '/employee/$id/assignments/new',
@@ -568,6 +657,12 @@ const applicationSystemSettingsWorkflowsKeyIndexRoute =
     id: '/workflows/$key/',
     path: '/workflows/$key/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationAttendanceGeofencesLocationIdVersionsNewRoute =
+  applicationAttendanceGeofencesLocationIdVersionsNewRouteImport.update({
+    id: '/attendance/geofences/$locationId/versions/new',
+    path: '/attendance/geofences/$locationId/versions/new',
+    getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSchedulePatternsIdVersionsNewRoute =
   applicationSchedulePatternsIdVersionsNewRouteImport.update({
@@ -620,6 +715,9 @@ export interface FileRoutesByFullPath {
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
+  '/api/attendance/export': typeof ApiAttendanceExportRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -645,6 +743,8 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/me/': typeof employeeMeIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
+  '/attendance/records/$id': typeof applicationAttendanceRecordsIdRoute
+  '/attendance/reports/corrections': typeof applicationAttendanceReportsCorrectionsRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
@@ -662,7 +762,13 @@ export interface FileRoutesByFullPath {
   '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
+  '/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
+  '/attendance/anomalies/': typeof applicationAttendanceAnomaliesIndexRoute
+  '/attendance/export/': typeof applicationAttendanceExportIndexRoute
+  '/attendance/geofence-exceptions/': typeof applicationAttendanceGeofenceExceptionsIndexRoute
+  '/attendance/geofences/': typeof applicationAttendanceGeofencesIndexRoute
+  '/attendance/records/': typeof applicationAttendanceRecordsIndexRoute
   '/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -676,13 +782,16 @@ export interface FileRoutesByFullPath {
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
+  '/me/attendance/': typeof employeeMeAttendanceIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/attendance/geofences/$locationId/versions/new': typeof applicationAttendanceGeofencesLocationIdVersionsNewRoute
   '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
@@ -706,6 +815,9 @@ export interface FileRoutesByTo {
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
+  '/api/attendance/export': typeof ApiAttendanceExportRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -731,6 +843,8 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/me': typeof employeeMeIndexRoute
   '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
+  '/attendance/records/$id': typeof applicationAttendanceRecordsIdRoute
+  '/attendance/reports/corrections': typeof applicationAttendanceReportsCorrectionsRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
@@ -748,7 +862,13 @@ export interface FileRoutesByTo {
   '/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
+  '/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
+  '/attendance/anomalies': typeof applicationAttendanceAnomaliesIndexRoute
+  '/attendance/export': typeof applicationAttendanceExportIndexRoute
+  '/attendance/geofence-exceptions': typeof applicationAttendanceGeofenceExceptionsIndexRoute
+  '/attendance/geofences': typeof applicationAttendanceGeofencesIndexRoute
+  '/attendance/records': typeof applicationAttendanceRecordsIndexRoute
   '/calendar/changes': typeof applicationCalendarChangesIndexRoute
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
@@ -762,13 +882,16 @@ export interface FileRoutesByTo {
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
+  '/me/attendance': typeof employeeMeAttendanceIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/attendance/geofences/$locationId': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/employee/import/batches': typeof applicationEmployeeImportBatchesIndexRoute
   '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/attendance/geofences/$locationId/versions/new': typeof applicationAttendanceGeofencesLocationIdVersionsNewRoute
   '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
@@ -796,6 +919,9 @@ export interface FileRoutesById {
   '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
   '/(employee)/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
   '/(employee)/me/schedule': typeof employeeMeScheduleRoute
+  '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
+  '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
+  '/api/attendance/export': typeof ApiAttendanceExportRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/calendar-import': typeof ApiFilesCalendarImportRoute
   '/api/files/calendar-import-template': typeof ApiFilesCalendarImportTemplateRoute
@@ -821,6 +947,8 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(employee)/me/': typeof employeeMeIndexRoute
   '/(application)/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
+  '/(application)/attendance/records/$id': typeof applicationAttendanceRecordsIdRoute
+  '/(application)/attendance/reports/corrections': typeof applicationAttendanceReportsCorrectionsRoute
   '/(application)/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
   '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
@@ -838,7 +966,13 @@ export interface FileRoutesById {
   '/(application)/settings/import/$target': typeof applicationSettingsImportTargetRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(employee)/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
+  '/(employee)/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
+  '/(application)/attendance/anomalies/': typeof applicationAttendanceAnomaliesIndexRoute
+  '/(application)/attendance/export/': typeof applicationAttendanceExportIndexRoute
+  '/(application)/attendance/geofence-exceptions/': typeof applicationAttendanceGeofenceExceptionsIndexRoute
+  '/(application)/attendance/geofences/': typeof applicationAttendanceGeofencesIndexRoute
+  '/(application)/attendance/records/': typeof applicationAttendanceRecordsIndexRoute
   '/(application)/calendar/changes/': typeof applicationCalendarChangesIndexRoute
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -852,13 +986,16 @@ export interface FileRoutesById {
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
+  '/(employee)/me/attendance/': typeof employeeMeAttendanceIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/(application)/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/(application)/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/(application)/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/(application)/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/(application)/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/(application)/attendance/geofences/$locationId/versions/new': typeof applicationAttendanceGeofencesLocationIdVersionsNewRoute
   '/(application)/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/(application)/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/(application)/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
@@ -885,6 +1022,9 @@ export interface FileRouteTypes {
     | '/me/notifications'
     | '/me/privacy-notice'
     | '/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
+    | '/api/attendance/export'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -910,6 +1050,8 @@ export interface FileRouteTypes {
     | '/user/'
     | '/me/'
     | '/announcement/$id/edit'
+    | '/attendance/records/$id'
+    | '/attendance/reports/corrections'
     | '/calendar/changes/$id'
     | '/calendar/changes/import'
     | '/calendar/changes/new'
@@ -927,7 +1069,13 @@ export interface FileRouteTypes {
     | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
     | '/me/announcements/$id'
+    | '/me/attendance/history'
     | '/announcement/$id/'
+    | '/attendance/anomalies/'
+    | '/attendance/export/'
+    | '/attendance/geofence-exceptions/'
+    | '/attendance/geofences/'
+    | '/attendance/records/'
     | '/calendar/changes/'
     | '/calendar/source/'
     | '/employee/$id/'
@@ -941,13 +1089,16 @@ export interface FileRouteTypes {
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
     | '/me/announcements/'
+    | '/me/attendance/'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
+    | '/attendance/geofences/$locationId/'
     | '/employee/import/batches/'
     | '/schedule/patterns/$id/'
     | '/system-settings/parameters/$key/'
     | '/system-settings/templates/$key/'
     | '/system-settings/workflows/$key/'
+    | '/attendance/geofences/$locationId/versions/new'
     | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
@@ -971,6 +1122,9 @@ export interface FileRouteTypes {
     | '/me/notifications'
     | '/me/privacy-notice'
     | '/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
+    | '/api/attendance/export'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -996,6 +1150,8 @@ export interface FileRouteTypes {
     | '/user'
     | '/me'
     | '/announcement/$id/edit'
+    | '/attendance/records/$id'
+    | '/attendance/reports/corrections'
     | '/calendar/changes/$id'
     | '/calendar/changes/import'
     | '/calendar/changes/new'
@@ -1013,7 +1169,13 @@ export interface FileRouteTypes {
     | '/settings/import/$target'
     | '/system-settings/approvals/$changeId'
     | '/me/announcements/$id'
+    | '/me/attendance/history'
     | '/announcement/$id'
+    | '/attendance/anomalies'
+    | '/attendance/export'
+    | '/attendance/geofence-exceptions'
+    | '/attendance/geofences'
+    | '/attendance/records'
     | '/calendar/changes'
     | '/calendar/source'
     | '/employee/$id'
@@ -1027,13 +1189,16 @@ export interface FileRouteTypes {
     | '/system-settings/templates'
     | '/system-settings/workflows'
     | '/me/announcements'
+    | '/me/attendance'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
+    | '/attendance/geofences/$locationId'
     | '/employee/import/batches'
     | '/schedule/patterns/$id'
     | '/system-settings/parameters/$key'
     | '/system-settings/templates/$key'
     | '/system-settings/workflows/$key'
+    | '/attendance/geofences/$locationId/versions/new'
     | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
@@ -1060,6 +1225,9 @@ export interface FileRouteTypes {
     | '/(employee)/me/notifications'
     | '/(employee)/me/privacy-notice'
     | '/(employee)/me/schedule'
+    | '/api/attendance/clock-in'
+    | '/api/attendance/clock-out'
+    | '/api/attendance/export'
     | '/api/files/avatar'
     | '/api/files/calendar-import'
     | '/api/files/calendar-import-template'
@@ -1085,6 +1253,8 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(employee)/me/'
     | '/(application)/announcement/$id/edit'
+    | '/(application)/attendance/records/$id'
+    | '/(application)/attendance/reports/corrections'
     | '/(application)/calendar/changes/$id'
     | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
@@ -1102,7 +1272,13 @@ export interface FileRouteTypes {
     | '/(application)/settings/import/$target'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(employee)/me/announcements/$id'
+    | '/(employee)/me/attendance/history'
     | '/(application)/announcement/$id/'
+    | '/(application)/attendance/anomalies/'
+    | '/(application)/attendance/export/'
+    | '/(application)/attendance/geofence-exceptions/'
+    | '/(application)/attendance/geofences/'
+    | '/(application)/attendance/records/'
     | '/(application)/calendar/changes/'
     | '/(application)/calendar/source/'
     | '/(application)/employee/$id/'
@@ -1116,13 +1292,16 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
     | '/(employee)/me/announcements/'
+    | '/(employee)/me/attendance/'
     | '/(application)/employee/$id/assignments/new'
     | '/(application)/employee/import/batches/$id'
+    | '/(application)/attendance/geofences/$locationId/'
     | '/(application)/employee/import/batches/'
     | '/(application)/schedule/patterns/$id/'
     | '/(application)/system-settings/parameters/$key/'
     | '/(application)/system-settings/templates/$key/'
     | '/(application)/system-settings/workflows/$key/'
+    | '/(application)/attendance/geofences/$locationId/versions/new'
     | '/(application)/schedule/patterns/$id/versions/new'
     | '/(application)/system-settings/parameters/$key/versions/new'
     | '/(application)/system-settings/workflows/$key/versions/new'
@@ -1134,6 +1313,9 @@ export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   employeeRouteRoute: typeof employeeRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
+  ApiAttendanceClockInRoute: typeof ApiAttendanceClockInRoute
+  ApiAttendanceClockOutRoute: typeof ApiAttendanceClockOutRoute
+  ApiAttendanceExportRoute: typeof ApiAttendanceExportRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
   ApiFilesCalendarImportRoute: typeof ApiFilesCalendarImportRoute
   ApiFilesCalendarImportTemplateRoute: typeof ApiFilesCalendarImportTemplateRoute
@@ -1355,6 +1537,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMeScheduleRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/api/attendance/clock-in': {
+      id: '/api/attendance/clock-in'
+      path: '/api/attendance/clock-in'
+      fullPath: '/api/attendance/clock-in'
+      preLoaderRoute: typeof ApiAttendanceClockInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/attendance/clock-out': {
+      id: '/api/attendance/clock-out'
+      path: '/api/attendance/clock-out'
+      fullPath: '/api/attendance/clock-out'
+      preLoaderRoute: typeof ApiAttendanceClockOutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/attendance/export': {
+      id: '/api/attendance/export'
+      path: '/api/attendance/export'
+      fullPath: '/api/attendance/export'
+      preLoaderRoute: typeof ApiAttendanceExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/avatar': {
       id: '/api/files/avatar'
       path: '/api/files/avatar'
@@ -1465,6 +1668,55 @@ declare module '@tanstack/react-router' {
       path: '/announcement/$id/edit'
       fullPath: '/announcement/$id/edit'
       preLoaderRoute: typeof applicationAnnouncementIdEditRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/anomalies/': {
+      id: '/(application)/attendance/anomalies/'
+      path: '/attendance/anomalies'
+      fullPath: '/attendance/anomalies/'
+      preLoaderRoute: typeof applicationAttendanceAnomaliesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/export/': {
+      id: '/(application)/attendance/export/'
+      path: '/attendance/export'
+      fullPath: '/attendance/export/'
+      preLoaderRoute: typeof applicationAttendanceExportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/geofence-exceptions/': {
+      id: '/(application)/attendance/geofence-exceptions/'
+      path: '/attendance/geofence-exceptions'
+      fullPath: '/attendance/geofence-exceptions/'
+      preLoaderRoute: typeof applicationAttendanceGeofenceExceptionsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/geofences/': {
+      id: '/(application)/attendance/geofences/'
+      path: '/attendance/geofences'
+      fullPath: '/attendance/geofences/'
+      preLoaderRoute: typeof applicationAttendanceGeofencesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/records/': {
+      id: '/(application)/attendance/records/'
+      path: '/attendance/records'
+      fullPath: '/attendance/records/'
+      preLoaderRoute: typeof applicationAttendanceRecordsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/records/$id': {
+      id: '/(application)/attendance/records/$id'
+      path: '/attendance/records/$id'
+      fullPath: '/attendance/records/$id'
+      preLoaderRoute: typeof applicationAttendanceRecordsIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/attendance/reports/corrections': {
+      id: '/(application)/attendance/reports/corrections'
+      path: '/attendance/reports/corrections'
+      fullPath: '/attendance/reports/corrections'
+      preLoaderRoute: typeof applicationAttendanceReportsCorrectionsRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/calendar/changes/': {
@@ -1677,6 +1929,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMeAnnouncementsIdRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/(employee)/me/attendance/': {
+      id: '/(employee)/me/attendance/'
+      path: '/me/attendance'
+      fullPath: '/me/attendance/'
+      preLoaderRoute: typeof employeeMeAttendanceIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/attendance/history': {
+      id: '/(employee)/me/attendance/history'
+      path: '/me/attendance/history'
+      fullPath: '/me/attendance/history'
+      preLoaderRoute: typeof employeeMeAttendanceHistoryRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(application)/attendance/geofences/$locationId/': {
+      id: '/(application)/attendance/geofences/$locationId/'
+      path: '/attendance/geofences/$locationId'
+      fullPath: '/attendance/geofences/$locationId/'
+      preLoaderRoute: typeof applicationAttendanceGeofencesLocationIdIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/employee/$id/assignments/new': {
       id: '/(application)/employee/$id/assignments/new'
       path: '/employee/$id/assignments/new'
@@ -1725,6 +1998,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings/workflows/$key/'
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/attendance/geofences/$locationId/versions/new': {
+      id: '/(application)/attendance/geofences/$locationId/versions/new'
+      path: '/attendance/geofences/$locationId/versions/new'
+      fullPath: '/attendance/geofences/$locationId/versions/new'
+      preLoaderRoute: typeof applicationAttendanceGeofencesLocationIdVersionsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
     }
     '/(application)/schedule/patterns/$id/versions/new': {
       id: '/(application)/schedule/patterns/$id/versions/new'
@@ -1832,6 +2112,8 @@ interface applicationRouteRouteChildren {
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationAnnouncementIdEditRoute: typeof applicationAnnouncementIdEditRoute
+  applicationAttendanceRecordsIdRoute: typeof applicationAttendanceRecordsIdRoute
+  applicationAttendanceReportsCorrectionsRoute: typeof applicationAttendanceReportsCorrectionsRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
   applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
@@ -1848,6 +2130,11 @@ interface applicationRouteRouteChildren {
   applicationScheduleRostersWeekRoute: typeof applicationScheduleRostersWeekRoute
   applicationSettingsImportTargetRoute: typeof applicationSettingsImportTargetRoute
   applicationAnnouncementIdIndexRoute: typeof applicationAnnouncementIdIndexRoute
+  applicationAttendanceAnomaliesIndexRoute: typeof applicationAttendanceAnomaliesIndexRoute
+  applicationAttendanceExportIndexRoute: typeof applicationAttendanceExportIndexRoute
+  applicationAttendanceGeofenceExceptionsIndexRoute: typeof applicationAttendanceGeofenceExceptionsIndexRoute
+  applicationAttendanceGeofencesIndexRoute: typeof applicationAttendanceGeofencesIndexRoute
+  applicationAttendanceRecordsIndexRoute: typeof applicationAttendanceRecordsIndexRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
   applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
@@ -1858,8 +2145,10 @@ interface applicationRouteRouteChildren {
   applicationScheduleRostersIndexRoute: typeof applicationScheduleRostersIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
   applicationEmployeeImportBatchesIdRoute: typeof applicationEmployeeImportBatchesIdRoute
+  applicationAttendanceGeofencesLocationIdIndexRoute: typeof applicationAttendanceGeofencesLocationIdIndexRoute
   applicationEmployeeImportBatchesIndexRoute: typeof applicationEmployeeImportBatchesIndexRoute
   applicationSchedulePatternsIdIndexRoute: typeof applicationSchedulePatternsIdIndexRoute
+  applicationAttendanceGeofencesLocationIdVersionsNewRoute: typeof applicationAttendanceGeofencesLocationIdVersionsNewRoute
   applicationSchedulePatternsIdVersionsNewRoute: typeof applicationSchedulePatternsIdVersionsNewRoute
   applicationSchedulePatternsIdVersionsVersionIdEditRoute: typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
 }
@@ -1887,6 +2176,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationAnnouncementIdEditRoute: applicationAnnouncementIdEditRoute,
+  applicationAttendanceRecordsIdRoute: applicationAttendanceRecordsIdRoute,
+  applicationAttendanceReportsCorrectionsRoute:
+    applicationAttendanceReportsCorrectionsRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,
   applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
@@ -1906,6 +2198,15 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationScheduleRostersWeekRoute: applicationScheduleRostersWeekRoute,
   applicationSettingsImportTargetRoute: applicationSettingsImportTargetRoute,
   applicationAnnouncementIdIndexRoute: applicationAnnouncementIdIndexRoute,
+  applicationAttendanceAnomaliesIndexRoute:
+    applicationAttendanceAnomaliesIndexRoute,
+  applicationAttendanceExportIndexRoute: applicationAttendanceExportIndexRoute,
+  applicationAttendanceGeofenceExceptionsIndexRoute:
+    applicationAttendanceGeofenceExceptionsIndexRoute,
+  applicationAttendanceGeofencesIndexRoute:
+    applicationAttendanceGeofencesIndexRoute,
+  applicationAttendanceRecordsIndexRoute:
+    applicationAttendanceRecordsIndexRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
   applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
@@ -1919,10 +2220,14 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationEmployeeIdAssignmentsNewRoute,
   applicationEmployeeImportBatchesIdRoute:
     applicationEmployeeImportBatchesIdRoute,
+  applicationAttendanceGeofencesLocationIdIndexRoute:
+    applicationAttendanceGeofencesLocationIdIndexRoute,
   applicationEmployeeImportBatchesIndexRoute:
     applicationEmployeeImportBatchesIndexRoute,
   applicationSchedulePatternsIdIndexRoute:
     applicationSchedulePatternsIdIndexRoute,
+  applicationAttendanceGeofencesLocationIdVersionsNewRoute:
+    applicationAttendanceGeofencesLocationIdVersionsNewRoute,
   applicationSchedulePatternsIdVersionsNewRoute:
     applicationSchedulePatternsIdVersionsNewRoute,
   applicationSchedulePatternsIdVersionsVersionIdEditRoute:
@@ -1940,7 +2245,9 @@ interface employeeRouteRouteChildren {
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
   employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
+  employeeMeAttendanceHistoryRoute: typeof employeeMeAttendanceHistoryRoute
   employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
+  employeeMeAttendanceIndexRoute: typeof employeeMeAttendanceIndexRoute
 }
 
 const employeeRouteRouteChildren: employeeRouteRouteChildren = {
@@ -1951,7 +2258,9 @@ const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeScheduleRoute: employeeMeScheduleRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
   employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
+  employeeMeAttendanceHistoryRoute: employeeMeAttendanceHistoryRoute,
   employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
+  employeeMeAttendanceIndexRoute: employeeMeAttendanceIndexRoute,
 }
 
 const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
@@ -1962,6 +2271,9 @@ const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   employeeRouteRoute: employeeRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
+  ApiAttendanceClockInRoute: ApiAttendanceClockInRoute,
+  ApiAttendanceClockOutRoute: ApiAttendanceClockOutRoute,
+  ApiAttendanceExportRoute: ApiAttendanceExportRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
   ApiFilesCalendarImportRoute: ApiFilesCalendarImportRoute,
   ApiFilesCalendarImportTemplateRoute: ApiFilesCalendarImportTemplateRoute,

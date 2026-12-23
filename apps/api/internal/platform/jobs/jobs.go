@@ -52,6 +52,12 @@ const (
 	KindAnnouncementNotify = "announcement_notify"
 	// KindAnnouncementRemind sends the acknowledgement reminders that are due (announcement BR22).
 	KindAnnouncementRemind = "announcement_remind"
+	// KindAttendanceStatusRebuild rebuilds the daily status and the anomalies of the last days, every 15 minutes (attendance BR19).
+	KindAttendanceStatusRebuild = "attendance_status_rebuild"
+	// KindAttendanceEvidenceRetention deletes the selfie and the GPS of a punch after the retention months (attendance BR25).
+	KindAttendanceEvidenceRetention = "attendance_evidence_retention"
+	// KindAttendanceAttemptsCleanup deletes the refused-punch rows older than 90 days (attendance BR41).
+	KindAttendanceAttemptsCleanup = "attendance_attempts_cleanup"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
 	// KindSettingsMasterDataImport writes the valid rows of a Data Master import of the settings module (settings BR42, BR51).

@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
@@ -36,6 +38,13 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "cmdworker"))
 }
 
+// noStorage is the object storage of a test that stores nothing.
+type noStorage struct{}
+
+func (noStorage) Put(context.Context, string, []byte, string) error                 { return nil }
+func (noStorage) Delete(context.Context, string) error                              { return nil }
+func (noStorage) PresignGet(context.Context, string, time.Duration) (string, error) { return "", nil }
+
 // strangerArgs is a job kind that no module registered.
 type strangerArgs struct{}
 
@@ -50,12 +59,12 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{RefreshTokenRetentionDays: 30}
-	workers, periodic, err := buildJobs(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+	workers, periodic, err := buildJobs(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, noStorage{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 14 {
-		t.Fatalf("periodic jobs = %d, want 14 (refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup)", len(periodic))
+	if len(periodic) != 17 {
+		t.Fatalf("periodic jobs = %d, want 17 (refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup, attendance status rebuild, attendance evidence retention, attendance attempts cleanup)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {
@@ -94,6 +103,9 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"push fan-out", notify.FanoutArgs{NotificationIDs: []string{"n1"}}, false},
 		{"push send", notify.SendArgs{NotificationID: "n1", SubscriptionID: "s1"}, false},
 		{"import run cleanup", importrun.CleanupArgs{}, false},
+		{"attendance status rebuild", attendance.StatusRebuildArgs{}, false},
+		{"attendance evidence retention", attendance.EvidenceRetentionArgs{RunDate: "2027-01-05"}, false},
+		{"attendance attempts cleanup", attendance.AttemptsCleanupArgs{RunDate: "2027-01-05"}, false},
 		{"a kind nobody registered", strangerArgs{}, true},
 	} {
 		sp, err := tx.Begin(ctx)

@@ -257,7 +257,8 @@ are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
   Use `httpx.WriteSuccess` and `*httpx.AppError`.
 - Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: a
   self-service route in `internal/modules/me/` touches only the token's account rows and has no
-  `RequirePerm` (S01, S05).
+  `RequirePerm` (S01, S05). A second exception: the attendance routes under `/api/app/attendance/me/`
+  read the employee from the token and have no `RequirePerm` (S01, `security.md`).
 - Long work runs in a River worker in `cmd/worker`. A job that must commit with its data uses
   `InsertTx` (ADR 0034).
 - Tests use a real Postgres and Redis through `internal/platform/db/dbtest` (one cloned database

@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/logging"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
 )
 
 func main() {
@@ -62,7 +63,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	workers, periodic, err := buildJobs(cfg, pool, logger, sender)
+	// The retention job deletes selfie objects. The S3 client makes no network call at start (as in cmd/api).
+	objects, err := storage.New(storage.Config{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey,
+	})
+	if err != nil {
+		return err
+	}
+	workers, periodic, err := buildJobs(cfg, pool, logger, sender, objects)
 	if err != nil {
 		return err
 	}
