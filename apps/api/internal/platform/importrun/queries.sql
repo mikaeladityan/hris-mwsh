@@ -70,8 +70,15 @@ WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 -- name: FailImportRun :execrows
 -- queued or active to failed, with a fixed code. The payload goes away (BR15). A run that is already final stays.
 UPDATE import_runs
-SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL, updated_at = sqlc.arg(now)::timestamptz
+SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL, result = NULL, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::uuid AND state IN ('queued', 'active');
+
+-- name: SaveImportRunPartial :execrows
+-- The counters of the chunks done, written in the chunk transaction beside the progress. A retry reads them from the
+-- run and goes on. Complete replaces them; Fail clears them. It matches an active run only.
+UPDATE import_runs
+SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 
 -- name: DeleteExpiredImportPreviews :execrows
 -- Cleanup (BR16): one batch of previews that passed expires_at.

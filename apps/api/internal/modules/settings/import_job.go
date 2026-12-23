@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -55,22 +53,7 @@ func NewImportWorker(d deps.Deps) *ImportWorker {
 // of the run (J05, BR14). On a final failure the partial counters go, so a failed run has an empty result (AC87).
 func (w *ImportWorker) Work(ctx context.Context, job *river.Job[ImportArgs]) error {
 	err := w.svc.runImport(ctx, job.Args)
-	out := importrun.HandleWorkError(ctx, importrun.NewStore(w.svc.pool).WithClock(w.svc.now), job.Args.ImportID, job.Attempt, job.MaxAttempts, err)
-	if err != nil {
-		w.svc.clearPartialResult(ctx, job.Args.ImportID)
-	}
-	return out
-}
-
-func (s *Service) clearPartialResult(ctx context.Context, importID string) {
-	id, err := uuid.Parse(importID)
-	if err != nil {
-		return
-	}
-	// The run may have failed in the same call, with the context already done: use one that outlives it.
-	if err := store.New(s.pool).ImportClearPartialResult(context.WithoutCancel(ctx), pgtype.UUID{Bytes: id, Valid: true}); err != nil {
-		s.log.WarnContext(ctx, "import: clear partial result", "error", err)
-	}
+	return importrun.HandleWorkError(ctx, importrun.NewStore(w.svc.pool).WithClock(w.svc.now), job.Args.ImportID, job.Attempt, job.MaxAttempts, err)
 }
 
 // runImport reads the run, writes the chunks from the first one that is not written, and completes the run. A run that
@@ -108,7 +91,11 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 		if err := writeImportChunk(ctx, store.New(tx), def, rows[span.From:span.To], run.Mode, args.ActorEmail, &res); err != nil {
 			return err
 		}
-		return savePartialResult(ctx, tx, run.ID, res)
+		body, err := json.Marshal(res)
+		if err != nil {
+			return fmt.Errorf("marshal partial import result: %w", err)
+		}
+		return st.SavePartialTx(ctx, tx, run.ID, body)
 	})
 	if err != nil {
 		return err
@@ -147,17 +134,4 @@ func resumeResult(run importrun.Run) (importResult, error) {
 		return importResult{}, fmt.Errorf("%w: preview does not decode", importrun.ErrInvalidPayload)
 	}
 	return importResult{Issues: []contract.ImportRowIssue{}, Rejected: preview.ErrorRows}, nil
-}
-
-// savePartialResult stores the counters in the chunk transaction, so a retry goes on from the chunks done.
-func savePartialResult(ctx context.Context, tx pgx.Tx, runID string, res importResult) error {
-	id, err := uuid.Parse(runID)
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(res)
-	if err != nil {
-		return err
-	}
-	return store.New(tx).ImportSavePartialResult(ctx, store.ImportSavePartialResultParams{Result: body, ID: pgtype.UUID{Bytes: id, Valid: true}})
 }

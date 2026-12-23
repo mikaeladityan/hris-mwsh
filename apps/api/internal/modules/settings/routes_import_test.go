@@ -70,14 +70,16 @@ func TestImportRoutesAnswer401And403(t *testing.T) { // AC77, AC88
 	calls := func(list string) []struct {
 		method, path string
 		body         any
-	} { return []struct {
-		method, path string
-		body         any
-	}{
-		{"GET", importBase + "/" + list + "/template", nil},
-		{"POST", importBase + "/" + list + "/execute", map[string]any{"import_id": missingID}},
-		{"GET", importBase + "/" + list + "/status/" + missingID, nil},
-	} }
+	} {
+		return []struct {
+			method, path string
+			body         any
+		}{
+			{"GET", importBase + "/" + list + "/template", nil},
+			{"POST", importBase + "/" + list + "/execute", map[string]any{"import_id": missingID}},
+			{"GET", importBase + "/" + list + "/status/" + missingID, nil},
+		}
+	}
 	for _, list := range allImportLists {
 		for _, c := range calls(list) {
 			wantError(t, f.do(c.method, c.path, "", c.body), http.StatusUnauthorized, "")

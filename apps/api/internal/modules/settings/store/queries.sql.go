@@ -1389,15 +1389,6 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 	return i, err
 }
 
-const importClearPartialResult = `-- name: ImportClearPartialResult :exec
-UPDATE import_runs SET result = NULL WHERE id = $1::uuid AND state = 'failed'
-`
-
-func (q *Queries) ImportClearPartialResult(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, importClearPartialResult, id)
-	return err
-}
-
 const importCompaniesByCodes = `-- name: ImportCompaniesByCodes :many
 
 SELECT id, code, legal_name, active
@@ -1650,22 +1641,6 @@ func (q *Queries) ImportLocationKeys(ctx context.Context, arg ImportLocationKeys
 		return nil, err
 	}
 	return items, nil
-}
-
-const importSavePartialResult = `-- name: ImportSavePartialResult :exec
-UPDATE import_runs SET result = $1::jsonb WHERE id = $2::uuid AND state = 'active'
-`
-
-type ImportSavePartialResultParams struct {
-	Result []byte
-	ID     pgtype.UUID
-}
-
-// The counters of the chunks done, in the chunk transaction. The platform keeps no partial result, so a retry reads
-// this value and goes on from it. Complete replaces it; a failed run has it cleared (AC87).
-func (q *Queries) ImportSavePartialResult(ctx context.Context, arg ImportSavePartialResultParams) error {
-	_, err := q.db.Exec(ctx, importSavePartialResult, arg.Result, arg.ID)
-	return err
 }
 
 const importUpdateCompanies = `-- name: ImportUpdateCompanies :many

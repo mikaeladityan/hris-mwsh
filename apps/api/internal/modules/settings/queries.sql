@@ -266,14 +266,6 @@ FROM (SELECT unnest(@codes::text[]) AS code, unnest(@names::text[]) AS name, unn
 WHERE i.kind = @kind::text AND i.code = t.code
 RETURNING i.code;
 
--- name: ImportSavePartialResult :exec
--- The counters of the chunks done, in the chunk transaction. The platform keeps no partial result, so a retry reads
--- this value and goes on from it. Complete replaces it; a failed run has it cleared (AC87).
-UPDATE import_runs SET result = @result::jsonb WHERE id = @id::uuid AND state = 'active';
-
--- name: ImportClearPartialResult :exec
-UPDATE import_runs SET result = NULL WHERE id = @id::uuid AND state = 'failed';
-
 -- Lookups (BR32, ADR 0036 decision 8) ----------------------------------------------------------------
 
 -- name: LookupCompanies :many
