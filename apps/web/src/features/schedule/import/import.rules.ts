@@ -16,7 +16,7 @@ const ENVELOPE_BYTES = 64 * KIB;
 
 export const ASSIGNMENT_IMPORT_UPLOAD_PATH = "/api/files/schedule-assignment-import";
 export const ASSIGNMENT_IMPORT_TEMPLATE_PATH = "/api/files/schedule-assignment-import-template";
-export const ASSIGNMENT_IMPORT_TEMPLATE_FILENAME = "template-penetapan-pola-kerja.csv";
+export const ASSIGNMENT_IMPORT_TEMPLATE_FILENAME = "template-penetapan-pola.csv";
 
 /** Upload of the assignment CSV: the file only, no text field (the preview body has no other part). */
 export const ASSIGNMENT_IMPORT_UPLOAD_RULE: CsvUploadRule = {

@@ -102,7 +102,7 @@ const MATRIX: Record<string, Entry> = {
     "View patterns, assignments, jadwal mingguan, Siklus (schedule:read)": covered("../layout/sidebar.permissions.test.ts", "hides the Jadwal Kerja group from a user without schedule:read"),
     "Create or change pattern, version, assignment (schedule:manage)": covered("pattern-list.test.tsx", "hides every action from a user with schedule:read only"),
     "Atur Jam Kerja (the quick form calls the pattern and assignment routes: schedule:manage)": pending("the route guard of /schedule/patterns/new has no test (T72 reviews the permission layers)"),
-    "Import assignments from CSV: template, preview, execute, status (schedule:manage)": pending("owned by the import task T50, outside the UX delta"),
+    "Import assignments from CSV: template, preview, execute, status (schedule:manage)": covered("import/import-button.test.tsx", "shows for schedule:manage and opens the import page"),
     "Edit, copy, fill, submit jadwal mingguan of the own location (schedule:roster:manage)": pending("the screen tests fake <Can>; no test of the hidden palette for a reader (T72)"),
     "Add, edit, or deactivate a Siklus of the own location (schedule:roster:manage)": covered(CYCLE, "a reader sees the grid without the palette"),
     "Return or approve a jadwal mingguan (schedule:roster:approve)": pending("the screen tests fake <Can> (T72)"),
