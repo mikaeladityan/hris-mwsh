@@ -134,10 +134,48 @@ func validateItems(items []ChangeItemInput) ([]changeItem, error) {
 	return out, nil
 }
 
+// The kinds of an item fault. The submit shows the message of the fault as a 422. The entry import maps the kind and
+// the field to the code of a row issue (calendar BR43: one validation function for both).
+const (
+	faultAction         = "ACTION"
+	faultRequired       = "REQUIRED"
+	faultForbidden      = "FORBIDDEN"
+	faultName           = "NAME"
+	faultEffect         = "EFFECT"
+	faultTimeRequired   = "TIME_REQUIRED"
+	faultTimeNotAllowed = "TIME_NOT_ALLOWED"
+	faultTimeInvalid    = "TIME_INVALID"
+	faultTimeOrder      = "TIME_ORDER"
+	faultTypes          = "TYPES"
+	faultNoChange       = "NO_CHANGE"
+)
+
+// itemFault is the first rule that one item breaks: the field, the kind, and the text of the 422.
+type itemFault struct {
+	Field   string
+	Kind    string
+	Message string
+}
+
+func newFault(field, kind, message string) *itemFault {
+	return &itemFault{Field: field, Kind: kind, Message: message}
+}
+
+// validateItem is checkItem with the 422 of item i.
 func validateItem(i int, in ChangeItemInput) (changeItem, error) {
+	item, fault := checkItem(in)
+	if fault != nil {
+		return changeItem{}, itemIssue(i, fault.Field, fault.Message)
+	}
+	return item, nil
+}
+
+// checkItem checks the shape of one item without reading the database (BR38, BR28). The submit and the entry
+// import both call it, so a row and a manual item follow one rule set (BR43).
+func checkItem(in ChangeItemInput) (changeItem, *itemFault) {
 	rules, ok := itemRules[in.Action]
 	if !ok {
-		return changeItem{}, itemIssue(i, "action", "Aksi harus ADD, MOVE, REMOVE, atau CHANGE")
+		return changeItem{}, newFault("action", faultAction, "Aksi harus ADD, MOVE, REMOVE, atau CHANGE")
 	}
 	present := map[string]bool{
 		"entry_id": in.EntryID != nil, "entry_date": in.EntryDate != nil, "effect": in.Effect != nil,
@@ -146,9 +184,9 @@ func validateItem(i int, in ChangeItemInput) (changeItem, error) {
 	for _, field := range itemFieldOrder {
 		switch {
 		case rules[field] == fieldRequired && !present[field]:
-			return changeItem{}, itemIssue(i, field, fmt.Sprintf("Wajib diisi untuk aksi %s", in.Action))
+			return changeItem{}, newFault(field, faultRequired, fmt.Sprintf("Wajib diisi untuk aksi %s", in.Action))
 		case rules[field] == fieldForbidden && present[field]:
-			return changeItem{}, itemIssue(i, field, fmt.Sprintf("Tidak boleh diisi untuk aksi %s", in.Action))
+			return changeItem{}, newFault(field, faultForbidden, fmt.Sprintf("Tidak boleh diisi untuk aksi %s", in.Action))
 		}
 	}
 
@@ -156,7 +194,7 @@ func validateItem(i int, in ChangeItemInput) (changeItem, error) {
 	if in.EntryID != nil {
 		item.EntryID = strings.TrimSpace(*in.EntryID)
 		if item.EntryID == "" {
-			return changeItem{}, itemIssue(i, "entry_id", "Wajib diisi")
+			return changeItem{}, newFault("entry_id", faultRequired, "Wajib diisi")
 		}
 	}
 	if in.EntryDate != nil {
@@ -165,30 +203,30 @@ func validateItem(i int, in ChangeItemInput) (changeItem, error) {
 	if in.DayTypeID != nil {
 		item.DayTypeID = strings.TrimSpace(*in.DayTypeID)
 		if item.DayTypeID == "" {
-			return changeItem{}, itemIssue(i, "day_type_id", "Wajib diisi")
+			return changeItem{}, newFault("day_type_id", faultRequired, "Wajib diisi")
 		}
 	}
 	if in.Name != nil {
 		name := strings.TrimSpace(*in.Name)
 		if n := utf8.RuneCountInString(name); n < 1 || n > maxNameRunes {
-			return changeItem{}, itemIssue(i, "name", fmt.Sprintf("Nama harus 1 sampai %d karakter", maxNameRunes))
+			return changeItem{}, newFault("name", faultName, fmt.Sprintf("Nama harus 1 sampai %d karakter", maxNameRunes))
 		}
 		item.Name = name
 	}
-	types, err := cleanTypeIDs(i, in.EmployeeTypeIDs)
-	if err != nil {
-		return changeItem{}, err
+	types, fault := cleanTypeIDs(in.EmployeeTypeIDs)
+	if fault != nil {
+		return changeItem{}, fault
 	}
 	item.EmployeeTypes = types
 
 	if in.Effect != nil {
 		item.Effect = *in.Effect
 	}
-	if err := checkEffectAndTimes(i, in, &item); err != nil {
-		return changeItem{}, err
+	if fault := checkEffectAndTimes(in, &item); fault != nil {
+		return changeItem{}, fault
 	}
 	if in.Action == ActionChange && item.Effect == "" && item.DayTypeID == "" && item.Name == "" && len(item.EmployeeTypes) == 0 {
-		return changeItem{}, itemIssue(i, "effect", "Perubahan harus mengubah efek, tipe hari, nama, atau tipe karyawan")
+		return changeItem{}, newFault("effect", faultNoChange, "Perubahan harus mengubah efek, tipe hari, nama, atau tipe karyawan")
 	}
 	return item, nil
 }
@@ -196,41 +234,41 @@ func validateItem(i int, in ChangeItemInput) (changeItem, error) {
 // checkEffectAndTimes applies BR28: HALF has a work-from time, a work-until time, or both, and from is before
 // until; OFF and WORK have no time. A time with no effect is refused (a CHANGE sends times only with its effect;
 // ADD and CHANGE are the only actions that can send an effect, and MOVE and REMOVE forbid the times too).
-func checkEffectAndTimes(i int, in ChangeItemInput, item *changeItem) error {
+func checkEffectAndTimes(in ChangeItemInput, item *changeItem) *itemFault {
 	hasTime := in.WorkFrom != nil || in.WorkUntil != nil
 	if in.Effect == nil {
 		if hasTime {
-			return itemIssue(i, "work_from", "Jam hanya boleh diisi bersama efek")
+			return newFault("work_from", faultTimeNotAllowed, "Jam hanya boleh diisi bersama efek")
 		}
 		return nil
 	}
 	switch item.Effect {
 	case effectOff, effectWork:
 		if hasTime {
-			return itemIssue(i, "work_from", fmt.Sprintf("Efek %s tidak memakai jam", item.Effect))
+			return newFault("work_from", faultTimeNotAllowed, fmt.Sprintf("Efek %s tidak memakai jam", item.Effect))
 		}
 		return nil
 	case effectHalf:
 	default:
-		return itemIssue(i, "effect", "Efek harus OFF, WORK, atau HALF")
+		return newFault("effect", faultEffect, "Efek harus OFF, WORK, atau HALF")
 	}
 	if !hasTime {
-		return itemIssue(i, "work_from", "Efek HALF harus punya jam mulai, jam selesai, atau keduanya")
+		return newFault("work_from", faultTimeRequired, "Efek HALF harus punya jam mulai, jam selesai, atau keduanya")
 	}
 	if in.WorkFrom != nil {
 		if !validClock(*in.WorkFrom) {
-			return itemIssue(i, "work_from", "Jam harus berformat HH:MM")
+			return newFault("work_from", faultTimeInvalid, "Jam harus berformat HH:MM")
 		}
 		item.WorkFrom = *in.WorkFrom
 	}
 	if in.WorkUntil != nil {
 		if !validClock(*in.WorkUntil) {
-			return itemIssue(i, "work_until", "Jam harus berformat HH:MM")
+			return newFault("work_until", faultTimeInvalid, "Jam harus berformat HH:MM")
 		}
 		item.WorkUntil = *in.WorkUntil
 	}
 	if item.WorkFrom != "" && item.WorkUntil != "" && item.WorkFrom >= item.WorkUntil {
-		return itemIssue(i, "work_until", "Jam selesai harus setelah jam mulai")
+		return newFault("work_until", faultTimeOrder, "Jam selesai harus setelah jam mulai")
 	}
 	return nil
 }
@@ -245,15 +283,15 @@ func validClock(s string) bool {
 }
 
 // cleanTypeIDs returns the sorted unique ids. The scope key `*` is not an id; the empty list means every type.
-func cleanTypeIDs(i int, ids []string) ([]string, error) {
+func cleanTypeIDs(ids []string) ([]string, *itemFault) {
 	if len(ids) > maxTypeIDs {
-		return nil, itemIssue(i, "employee_type_ids", fmt.Sprintf("Paling banyak %d tipe karyawan", maxTypeIDs))
+		return nil, newFault("employee_type_ids", faultTypes, fmt.Sprintf("Paling banyak %d tipe karyawan", maxTypeIDs))
 	}
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
 		if id == "" || id == allTypesScope {
-			return nil, itemIssue(i, "employee_type_ids", "Tipe karyawan tidak valid")
+			return nil, newFault("employee_type_ids", faultTypes, "Tipe karyawan tidak valid")
 		}
 		out = append(out, id)
 	}

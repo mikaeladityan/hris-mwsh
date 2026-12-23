@@ -44,6 +44,29 @@ func sourceRunLimiter(d deps.Deps) middleware.RateLimitOptions {
 	}
 }
 
+// The limit of a CSV import preview per account (S15): the preview reads and checks a whole file, so a script that
+// uploads in a loop gets 429.
+const (
+	importPreviewRateMax    = 20
+	importPreviewRateWindow = 5 * time.Minute
+)
+
+// importPreviewLimiter sets the limiter of the import preview routes. The tests turn it off with NODE_ENV "test".
+func importPreviewLimiter(d deps.Deps) middleware.RateLimitOptions {
+	return middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: "calendar-import-preview",
+		MaxRequests: importPreviewRateMax, Window: importPreviewRateWindow, BlockDuration: importPreviewRateWindow,
+		Enabled: d.Config.Env != "test", EnableBlocking: false, EnableLogging: d.Config.IsProduction(),
+	}
+}
+
+// importExecuteLimiter sets the limiter of the import execute routes (S15).
+func importExecuteLimiter(d deps.Deps) middleware.RateLimitOptions {
+	o := importPreviewLimiter(d)
+	o.Namespace = "calendar-import-execute"
+	return o
+}
+
 // Register mounts the module routes on the mux. Each route is registered with its method and chains, in this
 // order: authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01).
@@ -86,6 +109,36 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/source/runs", h.listSourceRuns, read)
 	route("POST "+basePath+"/source/runs", h.startSourceRun, manage, middleware.RateLimit(sourceRunLimiter(d)))
 	route("GET "+basePath+"/source/days", h.listSourceDays, read)
-	// The upload: the body is text/csv up to 64 KiB (S06). The type is checked before the validator reads the body.
-	route("POST "+basePath+"/source/csv", h.uploadSourceCSV, manage, middleware.BodyLimit(MaxSourceCSVBytes, "Berkas CSV terlalu besar"), requireCSV)
+
+	// The source CSV import (calendar BR51): template, config, and preview. Each needs `calendar:manage`: `calendar:read`
+	// alone gets 403. The preview is multipart with the body limit (S06, S19) and a rate limit (S15), and reads the
+	// database only.
+	route("GET "+basePath+"/import/source/template", h.getSourceImportTemplate, manage)
+	route("GET "+basePath+"/import/source/config", h.getSourceImportConfig, manage)
+	route("POST "+basePath+SourceImportPreviewPath, h.previewSourceImport, manage,
+		middleware.RateLimit(importPreviewLimiter(d)),
+		middleware.BodyLimit(MaxSourceCSVBytes+sourceImportMultipartOverhead, "Berkas CSV terlalu besar"), requireMultipart)
+	route("POST "+basePath+"/import/source/execute", h.executeSourceImport, manage, middleware.RateLimit(importExecuteLimiter(d)))
+	route("GET "+basePath+"/import/source/status/{import_id}", h.getSourceImportStatus, manage)
+
+	// The entry CSV import (calendar BR40 to BR53). All routes need `calendar:manage`. The preview and the execute are
+	// rate limited (S15), and the preview has a body limit and a path in `uploadPaths` (S06, S19).
+	route("GET "+basePath+"/import/entries/config", h.getEntryImportConfig, manage)
+	route("GET "+basePath+"/import/entries/template", h.getEntryImportTemplate, manage)
+	route("POST "+basePath+EntryImportPreviewPath, h.previewEntryImport, manage,
+		middleware.RateLimit(importPreviewLimiter(d)), middleware.BodyLimit(entryImportMaxBody, "Berkas CSV terlalu besar"), requireMultipart)
+	route("POST "+basePath+"/import/entries/execute", h.executeEntryImport, manage, middleware.RateLimit(importExecuteLimiter(d)))
+	route("GET "+basePath+"/import/entries/status/{import_id}", h.getEntryImportStatus, manage)
+}
+
+// SourceImportPreviewPath and EntryImportPreviewPath are the paths of the preview routes under the module base. app.go
+// lists the full paths in `uploadPaths` (S06, S19).
+const (
+	SourceImportPreviewPath = "/import/source/preview"
+	EntryImportPreviewPath  = "/import/entries/preview"
+)
+
+// UploadPaths are the module routes with a multipart body, for the upload list of the application.
+func UploadPaths() []string {
+	return []string{basePath + SourceImportPreviewPath, basePath + EntryImportPreviewPath}
 }
