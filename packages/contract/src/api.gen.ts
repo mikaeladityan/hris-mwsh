@@ -6990,6 +6990,7 @@ export interface components {
             employee_number: string;
             employee_name: string;
             work_date: components["schemas"]["AttendanceDate"];
+            time_zone?: components["schemas"]["AttendanceTimeZone"];
             kind: components["schemas"]["AttendanceAnomalyKind"];
             /** @description The late, early-leave, or break-over minutes when the kind has them. */
             minutes?: number | null;
