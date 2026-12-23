@@ -117,7 +117,7 @@ func TestEntryExecuteRefusesAnEmptyAnExpiredAndAForeignRun(t *testing.T) {
 	wantAppError(t, err, http.StatusBadRequest, "IMPORT_NO_VALID_ROWS")
 
 	old := j.hrPreview(j.twoCalendarRows()...)
-	mustExec(t, j.pool, `UPDATE import_runs SET expires_at = now() - interval '1 minute' WHERE id = $1`, old.ImportId)
+	expireImportRun(t, j.pool, old.ImportId)
 	_, err = j.executeAs(j.as(j.hr), old.ImportId)
 	wantAppError(t, err, http.StatusBadRequest, "IMPORT_PREVIEW_EXPIRED")
 
