@@ -452,6 +452,8 @@ Status: `planned`. Source: [`schedule`](../schedule/README.md) BR11, BR14, BR18,
 | `schedule.rest.weekly_days_off` | `schedule` | integer, unit days | 0 to 7 | global, company | no | 1 (the rule WEEKLY_OFF_COUNT warns when the count differs) | planned |
 | `schedule.rest.min_hours_between_shifts` | `schedule` | integer, unit hours | 0 to 48 | global, company | no | 11 | planned |
 | `schedule.rest.weekly_window_days` | `schedule` | integer, unit days | 1 to 31 (the week length of WEEKLY_OFF_COUNT) | global, company | no | 7 | planned |
+| `schedule.import.max_rows` | `schedule` | integer, unit rows | 1 to 5,000 | global | no | 2,000 | implemented (schedule BR45) |
+| `schedule.import.max_file_bytes` | `schedule` | integer, unit bytes | 1,024 to 5,242,880 | global | no | 1,048,576 | implemented (schedule BR45) |
 
 ## Delta: announcement parameters and templates
 

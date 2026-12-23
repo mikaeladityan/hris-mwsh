@@ -1,6 +1,6 @@
 # Schedule
 
-Status: implemented (2026-12-23, solo mode), including the UX delta (the weekly grid, the Siklus, names). The assignment CSV import (BR40 to BR45, AC86 to AC102) is `planned` and moves to the follow-up branch `feature/schedule-import` (plan tasks T43 to T54). Built tasks are in the plan ledger.
+Status: implemented (2026-12-23, solo mode), including the UX delta (the weekly grid, the Siklus, names). The assignment CSV import (BR40 to BR45, AC86 to AC102) is `implemented` on the follow-up branch `feature/schedule-import` (plan tasks T43 to T55). Built tasks are in the plan ledger.
 Owner modules: backend `apps/api/internal/modules/schedule/`, contract `packages/contract/openapi/paths/schedule.yaml`, form schemas `packages/shared/src/schedule/`, frontend `apps/web/src/features/schedule/` (routes in `apps/web/src/app/(application)/schedule/` and, for "Jadwal Saya", in the new employee shell group `apps/web/src/app/(employee)/`)
 Shared code: reader `apps/api/internal/platform/plannedwork/`. The self-service route is in module `me` (`GET /api/app/me/schedule`).
 Base path: `/api/app/schedule`

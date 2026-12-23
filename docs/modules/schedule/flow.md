@@ -200,7 +200,7 @@ sequenceDiagram
   S-->>W: 201 import_id, counts, row errors
   B->>W: Jalankan Impor
   W->>S: POST execute (import_id)
-  S->>DB: InsertTx unique job by import_id, activity summary
+  S->>DB: InsertTx unique job by import_id, activity line "Mulai impor penetapan" (S02); the job later writes "Impor penetapan pola" with the counts (AC100)
   S-->>W: 202 queued
   loop poll until completed or failed
     W->>S: GET status
