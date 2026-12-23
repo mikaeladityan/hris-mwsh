@@ -199,7 +199,7 @@ Job `employee-import-platform` (README → Import platform adoption delta). No m
 
 - `employee_import_rows.row_number` holds `csvimport.Row.Number`, the source line of the file (BR68). It stays unique in the batch, so the key `(batch_id, row_number)`, the publish order, and the idempotency key of BR35 keep their meaning. A batch staged before the deploy keeps its data-row numbers until it ends (A-ADP1).
 - `employee_import_rows.issues` keeps its stored items `{severity, column, code}` and its CHECK (array, at most 30 items). The API adds `row_number` from the row when it answers `ImportRowIssue` (BR64). So a batch staged before the deploy reads without a change.
-- The staged cells are the trimmed cells of `csvimport.Read` (BR60). The stored values were trimmed before too, so `content_hash` (row number and cells, `api.md`) stays stable inside one batch; it is computed and recomputed from the stored rows.
+- The "raw cell" columns hold the trimmed file text (`import_stage.go:64`, `:269`), before the tidy and the mapping; "raw" means "as the file said", not "untrimmed". `csvimport.Read` trims the cells before the module sees them (BR60), so the stored values keep their meaning. `content_hash` (row number and cells, `api.md`) is computed and recomputed from the stored rows, so it stays stable inside one batch. A leading tab or carriage return is removed by the trim, not stored (AC144).
 
 ## Queries
 

@@ -166,15 +166,17 @@ sequenceDiagram
     participant C as csvimport.ReadUpload
     participant S as StageImport
     U->>H: multipart file, company_code, work_arrangement
-    H->>C: Spec{AllowUnknown}, Limits{5 MiB, max_rows}, Fields
-    C-->>H: Table (canonical as typed, trimmed cells, Row.Number = source line) or FileError
+    H->>H: read Settings employee.import.max_rows (1 to 2,000)
+    H->>C: HRIS Spec with Choose, Limits{5 MiB, max_rows}, Fields
+    C->>C: header line: Choose → Talenta spec when the 35 Talenta headers match in order without case, else the HRIS spec; matchHeader (bad header → FileError with line)
+    C-->>H: Table (canonical headers, trimmed cells, Row.Number = source line) or FileError
     H->>H: FileError → fe.AppError() (400 or 413)
     H->>S: Table and fields
-    S->>S: match header: 35 Talenta headers in order → TALENTA, else the HRIS list without case; bad header → FileError IMPORT_HEADER_INVALID
-    S->>S: map cells to the 27 columns, then the staging sequence above (BR28 checks, csvimport.CheckFormula with the BR48 phone rule)
+    S->>S: Talenta → map to the 27 cells and drop the 8 discarded columns at once (S19)
+    S->>S: the staging sequence above (BR28 checks, csvimport.CheckFormula with the BR48 phone rule)
 ```
 
-The check order is size, text type, format, cells per row, row count, then the module header match (approach A). The order of the platform for the other modules does not change.
+The check order is the platform order: size, text type, column and cell limits per line, header (with `Choose`), cells per row, row count (approach B, BR69). A module without `Choose` reads as before.
 
 ### Submit, approve, and publish sequence (BR31–BR35)
 
