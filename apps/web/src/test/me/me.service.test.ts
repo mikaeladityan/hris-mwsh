@@ -5,6 +5,7 @@ vi.mock("@/features/me/me.functions", () => ({
     meUpdateProfileFn: vi.fn(),
     meChangePasswordFn: vi.fn(),
     mePhotoDeleteFn: vi.fn(),
+    meSetUsernameFn: vi.fn(),
 }));
 vi.mock("@/features/me/file-upload", () => ({ postFile: vi.fn() }));
 
@@ -46,6 +47,18 @@ describe("meService", () => {
         vi.mocked(fns.mePhotoDeleteFn).mockResolvedValueOnce(ok(null));
         await meService.deletePhoto();
         expect(fns.mePhotoDeleteFn).toHaveBeenCalledWith({ data: {} });
+    });
+
+    it("setUsername sends the body and returns the profile (T48)", async () => {
+        vi.mocked(fns.meSetUsernameFn).mockResolvedValueOnce(ok({ account: { username: "budi01" } }));
+        await expect(meService.setUsername({ username: "budi01" })).resolves.toEqual({ account: { username: "budi01" } });
+        expect(vi.mocked(fns.meSetUsernameFn).mock.calls).toEqual([[{ data: { body: { username: "budi01" } } }]]);
+    });
+
+    it("setUsername throws ApiClientError with the status and the body of a 409", async () => {
+        const body = { code: "USERNAME_CHANGE_TOO_SOON", details: { next_allowed_at: "2027-01-15T03:00:00Z" } };
+        vi.mocked(fns.meSetUsernameFn).mockResolvedValueOnce({ ok: false, status: 409, message: "Terlalu cepat", body } as never);
+        await expect(meService.setUsername({ username: "budi01" })).rejects.toMatchObject({ status: 409, body });
     });
 
     it("throws ApiClientError for a refused call", async () => {

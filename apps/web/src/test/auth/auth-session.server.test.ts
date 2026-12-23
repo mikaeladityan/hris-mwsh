@@ -76,7 +76,7 @@ const sessionOf = (over: Partial<SessionData> = {}): SessionData => ({
 describe("signIn (ADR 0033 §2, §7; BR2, BR12; AC3, AC14)", () => {
   it("returns only the user to the browser and sets only the session cookie", async () => {
     const { deps, cookies } = setup(() => AUTH_SESSION);
-    const result = await signIn(deps, { email: "mika@example.com", password: "pw" });
+    const result = await signIn(deps, { identifier: "mika@example.com", password: "pw" });
 
     expect(result).toEqual({ ok: true, user: USER });
     const text = JSON.stringify(result);
@@ -90,15 +90,15 @@ describe("signIn (ADR 0033 §2, §7; BR2, BR12; AC3, AC14)", () => {
 
   it("keeps the tokens in Redis under the hash of the ID", async () => {
     const { deps, store, cookies } = setup(() => AUTH_SESSION);
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     const id = cookies.write.mock.calls[0][0];
     expect(await store.read(id)).toMatchObject({ accountId: "acc-1", accessToken: "ACCESS-TOKEN-SECRET", refreshToken: "REFRESH-TOKEN-SECRET" });
   });
 
   it("calls the public login path without a Bearer token", async () => {
     const { deps, calls } = setup(() => AUTH_SESSION);
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
-    expect(calls).toEqual([{ path: "/api/auth/login", method: "post", accessToken: undefined, body: { email: "mika@example.com", password: "pw" } }]);
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
+    expect(calls).toEqual([{ path: "/api/auth/login", method: "post", accessToken: undefined, body: { identifier: "mika@example.com", password: "pw" } }]);
   });
 
   it("rotates the ID when a session cookie exists: a new ID, and the old key is gone", async () => {
@@ -106,7 +106,7 @@ describe("signIn (ADR 0033 §2, §7; BR2, BR12; AC3, AC14)", () => {
     const seeded = await store.create(sessionOf({ accountId: "someone-else" }));
     setCookie(seeded);
 
-    await signIn(deps, { email: "mika@example.com", password: "pw" });
+    await signIn(deps, { identifier: "mika@example.com", password: "pw" });
 
     const fresh = cookies.write.mock.calls[0][0];
     expect(fresh).not.toBe(seeded);
@@ -118,7 +118,7 @@ describe("signIn (ADR 0033 §2, §7; BR2, BR12; AC3, AC14)", () => {
     const { deps, cookies } = setup(() => {
       throw new ApiClientError(401, "Email atau kata sandi salah", { code: "UNAUTHORIZED" });
     });
-    const result = await signIn(deps, { email: "mika@example.com", password: "bad" });
+    const result = await signIn(deps, { identifier: "mika@example.com", password: "bad" });
     expect(result).toEqual({ ok: false, status: 401, message: "Email atau kata sandi salah" });
     expect(cookies.write).not.toHaveBeenCalled();
   });
@@ -127,14 +127,14 @@ describe("signIn (ADR 0033 §2, §7; BR2, BR12; AC3, AC14)", () => {
     const { deps } = setup(() => {
       throw new ApiClientError(429, "Terlalu banyak percobaan", null);
     });
-    expect(await signIn(deps, { email: "a@b.id", password: "x" })).toMatchObject({ ok: false, status: 429 });
+    expect(await signIn(deps, { identifier: "a@b.id", password: "x" })).toMatchObject({ ok: false, status: 429 });
   });
 
   it("rethrows an error that is not an API answer", async () => {
     const { deps } = setup(() => {
       throw new TypeError("fetch failed");
     });
-    await expect(signIn(deps, { email: "a@b.id", password: "x" })).rejects.toBeInstanceOf(TypeError);
+    await expect(signIn(deps, { identifier: "a@b.id", password: "x" })).rejects.toBeInstanceOf(TypeError);
   });
 });
 

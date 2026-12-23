@@ -10,6 +10,7 @@ vi.mock("@/features/user/user.functions", () => ({
     userResetPasswordFn: vi.fn(),
     userHardDeleteFn: vi.fn(),
     userRoleOptionsFn: vi.fn(),
+    userSetUsernameFn: vi.fn(),
 }));
 
 import * as fns from "@/features/user/user.functions";
@@ -95,6 +96,19 @@ describe("userService.hardDelete", () => {
         vi.mocked(fns.userHardDeleteFn).mockResolvedValueOnce(ok({}));
         await userService.hardDelete("u1");
         expect(fns.userHardDeleteFn).toHaveBeenCalledWith({ data: { params: { id: "u1" } } });
+    });
+});
+
+describe("userService.setUsername (T48)", () => {
+    it("sends the id and the body", async () => {
+        vi.mocked(fns.userSetUsernameFn).mockResolvedValueOnce(ok({ success: true }));
+        await expect(userService.setUsername("u1", { username: "budi01" })).resolves.toEqual({ success: true });
+        expect(vi.mocked(fns.userSetUsernameFn).mock.calls).toEqual([[{ data: { params: { id: "u1" }, body: { username: "budi01" } } }]]);
+    });
+
+    it("throws ApiClientError with the status of a 409", async () => {
+        vi.mocked(fns.userSetUsernameFn).mockResolvedValueOnce({ ok: false, status: 409, message: "Taken" } as never);
+        await expect(userService.setUsername("u1", { username: "budi01" })).rejects.toMatchObject({ status: 409 });
     });
 });
 

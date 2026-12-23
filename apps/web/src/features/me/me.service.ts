@@ -2,11 +2,12 @@ import { unwrapBff } from "@/lib/bff-result";
 import type {
     RequestMePasswordDTO as RequestChangePasswordDTO,
     RequestMeProfileDTO as RequestUpdateProfileDTO,
+    RequestMeUsernameDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
 } from "@/lib/contract-types";
 import { postFile } from "./file-upload";
-import { meChangePasswordFn, mePhotoDeleteFn, meProfileFn, meUpdateProfileFn } from "./me.functions";
+import { meChangePasswordFn, mePhotoDeleteFn, meProfileFn, meSetUsernameFn, meUpdateProfileFn } from "./me.functions";
 
 export const getProfile = async (): Promise<ResponseMeProfileDTO> =>
     unwrapBff(await meProfileFn({ data: {} }));
@@ -14,7 +15,11 @@ export const getProfile = async (): Promise<ResponseMeProfileDTO> =>
 export const updateProfile = async (body: RequestUpdateProfileDTO): Promise<ResponseMeProfileDTO> =>
     unwrapBff(await meUpdateProfileFn({ data: { body } }));
 
-export const changePassword = async (body: RequestChangePasswordDTO): Promise<void> => {
+/** Set the own username (BR59). The reply is the profile with the new `username`. */
+export const setUsername = async (body: RequestMeUsernameDTO): Promise<ResponseMeProfileDTO> =>
+    unwrapBff(await meSetUsernameFn({ data: { body } }));
+
+export const changePassword =async (body: RequestChangePasswordDTO): Promise<void> => {
     unwrapBff(await meChangePasswordFn({ data: { body } }));
 };
 

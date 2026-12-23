@@ -1,4 +1,4 @@
-import type { ResponseEmployeeListItemDTO } from "@/lib/contract-types";
+import type { ResponseEmployeeDTO, ResponseEmployeeListItemDTO } from "@/lib/contract-types";
 
 // A new status in the contract fails `typecheck` here (FU07). Wording follows `employee/ui.md`.
 export const EMPLOYEE_STATUS_LABELS: Record<ResponseEmployeeListItemDTO["status"], string> = {
@@ -33,6 +33,31 @@ export const EMPLOYEE_ACCOUNT_STATUS_LABELS: Record<"PENDING" | "ACTIVE" | "SUSP
 export const EMPLOYEE_GENDER_LABELS: Record<"MALE" | "FEMALE", string> = {
     MALE: "Laki-laki",
     FEMALE: "Perempuan",
+};
+
+// The fixed lists of the personal columns (BR49). A new value in the contract fails `typecheck` here (FU07).
+export const EMPLOYEE_RELIGION_LABELS: Record<NonNullable<ResponseEmployeeDTO["religion"]>, string> = {
+    ISLAM: "Islam",
+    CHRISTIAN: "Kristen",
+    CATHOLIC: "Katolik",
+    HINDU: "Hindu",
+    BUDDHIST: "Buddha",
+    CONFUCIAN: "Konghucu",
+    OTHERS: "Lainnya",
+};
+
+export const EMPLOYEE_MARITAL_STATUS_LABELS: Record<NonNullable<ResponseEmployeeDTO["marital_status"]>, string> = {
+    SINGLE: "Belum menikah",
+    MARRIED: "Menikah",
+    DIVORCED: "Cerai hidup",
+    WIDOWED: "Cerai mati",
+};
+
+export const EMPLOYEE_BLOOD_TYPE_LABELS: Record<NonNullable<ResponseEmployeeDTO["blood_type"]>, string> = {
+    A: "A",
+    B: "B",
+    AB: "AB",
+    O: "O",
 };
 
 // Semantic tokens only (DS palette gate). The text always carries the meaning, never the color alone (DS-A05).

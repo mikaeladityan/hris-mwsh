@@ -67,7 +67,7 @@ describe("act-as caches across login and logout (F1)", () => {
     seedActAsCaches(qc);
 
     const { result } = renderHook(() => useFormAuth(), { wrapper });
-    result.current.login.mutate({ email: "budi@example.test", password: "x" });
+    result.current.login.mutate({ identifier: "budi@example.test", password: "x" });
 
     await waitFor(() => expect(result.current.login.isSuccess).toBe(true));
     expect(qc.getQueryData([ACT_AS_KEY, "status"])).toBeUndefined();

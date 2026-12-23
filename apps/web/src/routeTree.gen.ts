@@ -23,8 +23,12 @@ import { Route as applicationSettingsIndexRouteImport } from './app/(application
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesEmployeeImportRouteImport } from './app/api/files/employee-import'
+import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api/files/employee-import-credentials'
+import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
+import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(application)/me/change-password/index'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
@@ -34,6 +38,8 @@ import { Route as applicationSystemSettingsParametersIndexRouteImport } from './
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
+import { Route as applicationEmployeeImportBatchesIndexRouteImport } from './app/(application)/employee/import/batches/index'
+import { Route as applicationEmployeeImportBatchesIdRouteImport } from './app/(application)/employee/import/batches/$id'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
 import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
 import { Route as applicationSystemSettingsWorkflowsKeyIndexRouteImport } from './app/(application)/system-settings/workflows/$key/index'
@@ -117,6 +123,23 @@ const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   path: '/api/files/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesEmployeeImportRoute = ApiFilesEmployeeImportRouteImport.update({
+  id: '/api/files/employee-import',
+  path: '/api/files/employee-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesEmployeeImportCredentialsRoute =
+  ApiFilesEmployeeImportCredentialsRouteImport.update({
+    id: '/api/files/employee-import-credentials',
+    path: '/api/files/employee-import-credentials',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesEmployeeImportTemplateRoute =
+  ApiFilesEmployeeImportTemplateRouteImport.update({
+    id: '/api/files/employee-import-template',
+    path: '/api/files/employee-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   id: '/api/files/signature',
   path: '/api/files/signature',
@@ -126,6 +149,12 @@ const applicationEmployeeIdIndexRoute =
   applicationEmployeeIdIndexRouteImport.update({
     id: '/employee/$id/',
     path: '/employee/$id/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationEmployeeImportIndexRoute =
+  applicationEmployeeImportIndexRouteImport.update({
+    id: '/employee/import/',
+    path: '/employee/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationMeAddressIndexRoute =
@@ -182,6 +211,18 @@ const applicationEmployeeIdAssignmentsNewRoute =
     path: '/employee/$id/assignments/new',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationEmployeeImportBatchesIndexRoute =
+  applicationEmployeeImportBatchesIndexRouteImport.update({
+    id: '/employee/import/batches/',
+    path: '/employee/import/batches/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationEmployeeImportBatchesIdRoute =
+  applicationEmployeeImportBatchesIdRouteImport.update({
+    id: '/employee/import/batches/$id',
+    path: '/employee/import/batches/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSystemSettingsParametersKeyIndexRoute =
   applicationSystemSettingsParametersKeyIndexRouteImport.update({
     id: '/parameters/$key/',
@@ -229,6 +270,9 @@ export interface FileRoutesByFullPath {
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
@@ -239,6 +283,7 @@ export interface FileRoutesByFullPath {
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/me/change-password/': typeof applicationMeChangePasswordIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
@@ -246,6 +291,8 @@ export interface FileRoutesByFullPath {
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
@@ -260,6 +307,9 @@ export interface FileRoutesByTo {
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
@@ -270,6 +320,7 @@ export interface FileRoutesByTo {
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
+  '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
   '/me/change-password': typeof applicationMeChangePasswordIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
@@ -277,6 +328,8 @@ export interface FileRoutesByTo {
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/employee/import/batches': typeof applicationEmployeeImportBatchesIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
@@ -294,6 +347,9 @@ export interface FileRoutesById {
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
@@ -304,6 +360,7 @@ export interface FileRoutesById {
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/me/change-password/': typeof applicationMeChangePasswordIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
@@ -311,6 +368,8 @@ export interface FileRoutesById {
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/(application)/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/(application)/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/(application)/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/(application)/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
@@ -328,6 +387,9 @@ export interface FileRouteTypes {
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/activity-log/'
     | '/employee/'
@@ -338,6 +400,7 @@ export interface FileRouteTypes {
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id/'
+    | '/employee/import/'
     | '/me/address/'
     | '/me/change-password/'
     | '/system-settings/approvals/'
@@ -345,6 +408,8 @@ export interface FileRouteTypes {
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
     | '/employee/$id/assignments/new'
+    | '/employee/import/batches/$id'
+    | '/employee/import/batches/'
     | '/system-settings/parameters/$key/'
     | '/system-settings/templates/$key/'
     | '/system-settings/workflows/$key/'
@@ -359,6 +424,9 @@ export interface FileRouteTypes {
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/activity-log'
     | '/employee'
@@ -369,6 +437,7 @@ export interface FileRouteTypes {
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id'
+    | '/employee/import'
     | '/me/address'
     | '/me/change-password'
     | '/system-settings/approvals'
@@ -376,6 +445,8 @@ export interface FileRouteTypes {
     | '/system-settings/templates'
     | '/system-settings/workflows'
     | '/employee/$id/assignments/new'
+    | '/employee/import/batches/$id'
+    | '/employee/import/batches'
     | '/system-settings/parameters/$key'
     | '/system-settings/templates/$key'
     | '/system-settings/workflows/$key'
@@ -392,6 +463,9 @@ export interface FileRouteTypes {
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/(application)/activity-log/'
     | '/(application)/employee/'
@@ -402,6 +476,7 @@ export interface FileRouteTypes {
     | '/(application)/organization/contracts/expiring'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/employee/$id/'
+    | '/(application)/employee/import/'
     | '/(application)/me/address/'
     | '/(application)/me/change-password/'
     | '/(application)/system-settings/approvals/'
@@ -409,6 +484,8 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
     | '/(application)/employee/$id/assignments/new'
+    | '/(application)/employee/import/batches/$id'
+    | '/(application)/employee/import/batches/'
     | '/(application)/system-settings/parameters/$key/'
     | '/(application)/system-settings/templates/$key/'
     | '/(application)/system-settings/workflows/$key/'
@@ -421,6 +498,9 @@ export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesEmployeeImportRoute: typeof ApiFilesEmployeeImportRoute
+  ApiFilesEmployeeImportCredentialsRoute: typeof ApiFilesEmployeeImportCredentialsRoute
+  ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
@@ -524,6 +604,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiFilesAvatarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/files/employee-import': {
+      id: '/api/files/employee-import'
+      path: '/api/files/employee-import'
+      fullPath: '/api/files/employee-import'
+      preLoaderRoute: typeof ApiFilesEmployeeImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-credentials': {
+      id: '/api/files/employee-import-credentials'
+      path: '/api/files/employee-import-credentials'
+      fullPath: '/api/files/employee-import-credentials'
+      preLoaderRoute: typeof ApiFilesEmployeeImportCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-template': {
+      id: '/api/files/employee-import-template'
+      path: '/api/files/employee-import-template'
+      fullPath: '/api/files/employee-import-template'
+      preLoaderRoute: typeof ApiFilesEmployeeImportTemplateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/files/signature': {
       id: '/api/files/signature'
       path: '/api/files/signature'
@@ -536,6 +637,13 @@ declare module '@tanstack/react-router' {
       path: '/employee/$id'
       fullPath: '/employee/$id/'
       preLoaderRoute: typeof applicationEmployeeIdIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/employee/import/': {
+      id: '/(application)/employee/import/'
+      path: '/employee/import'
+      fullPath: '/employee/import/'
+      preLoaderRoute: typeof applicationEmployeeImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/me/address/': {
@@ -599,6 +707,20 @@ declare module '@tanstack/react-router' {
       path: '/employee/$id/assignments/new'
       fullPath: '/employee/$id/assignments/new'
       preLoaderRoute: typeof applicationEmployeeIdAssignmentsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/employee/import/batches/': {
+      id: '/(application)/employee/import/batches/'
+      path: '/employee/import/batches'
+      fullPath: '/employee/import/batches/'
+      preLoaderRoute: typeof applicationEmployeeImportBatchesIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/employee/import/batches/$id': {
+      id: '/(application)/employee/import/batches/$id'
+      path: '/employee/import/batches/$id'
+      fullPath: '/employee/import/batches/$id'
+      preLoaderRoute: typeof applicationEmployeeImportBatchesIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/parameters/$key/': {
@@ -706,9 +828,12 @@ interface applicationRouteRouteChildren {
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
+  applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationMeChangePasswordIndexRoute: typeof applicationMeChangePasswordIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
+  applicationEmployeeImportBatchesIdRoute: typeof applicationEmployeeImportBatchesIdRoute
+  applicationEmployeeImportBatchesIndexRoute: typeof applicationEmployeeImportBatchesIndexRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -727,10 +852,15 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
+  applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
   applicationMeChangePasswordIndexRoute: applicationMeChangePasswordIndexRoute,
   applicationEmployeeIdAssignmentsNewRoute:
     applicationEmployeeIdAssignmentsNewRoute,
+  applicationEmployeeImportBatchesIdRoute:
+    applicationEmployeeImportBatchesIdRoute,
+  applicationEmployeeImportBatchesIndexRoute:
+    applicationEmployeeImportBatchesIndexRoute,
 }
 
 const applicationRouteRouteWithChildren =
@@ -740,6 +870,10 @@ const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesEmployeeImportRoute: ApiFilesEmployeeImportRoute,
+  ApiFilesEmployeeImportCredentialsRoute:
+    ApiFilesEmployeeImportCredentialsRoute,
+  ApiFilesEmployeeImportTemplateRoute: ApiFilesEmployeeImportTemplateRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport

@@ -95,7 +95,7 @@ const pickDay = (placeholder: RegExp, day: string) => {
 
 function fillValid() {
     fireEvent.change(screen.getByLabelText(/Nama Lengkap/), { target: { value: "Budi Santoso" } });
-    fireEvent.change(screen.getByLabelText(/^Email\*?$/), { target: { value: "budi@example.test" } });
+    fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "budi@example.test" } });
     pickDay(/^Tanggal Bergabung$/, "15");
     pickDay(/^Tanggal Lahir$/, "10");
     pick(/Perusahaan/, "PT Maju");
@@ -129,7 +129,8 @@ describe("create page layout (E-AC11, DS-F04, DS-O01)", () => {
     it("marks the always-required fields and the fields of form-config as required (E-AC14)", () => {
         renderPage();
         const labelOf = (text: string) => screen.getByText(new RegExp(`^${text}\\*?$`));
-        for (const text of ["Nama Lengkap", "Email", "Tanggal Bergabung", "Perusahaan", "Divisi", "Posisi", "Lokasi", "Tipe Karyawan", "Mode Kerja"]) {
+        // The email is optional since r2 (BR43, AC88): it is no longer in this list.
+        for (const text of ["Nama Lengkap", "Tanggal Bergabung", "Perusahaan", "Divisi", "Posisi", "Lokasi", "Tipe Karyawan", "Mode Kerja"]) {
             expect(labelOf(text).textContent, text).toContain("*");
         }
         // Tanggal Lahir comes from form-config here; Telepon and Atasan are optional.
@@ -199,6 +200,47 @@ describe("client and server field errors (E-AC14, E-AC17)", () => {
         fillValid();
         submit();
         expect(await screen.findByText("Email sudah dipakai akun lain")).toBeTruthy();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe("optional email (BR43, AC88 UI)", () => {
+    it("AC88 UI: the field is labeled optional, has no required mark, and shows its helper text", () => {
+        renderPage();
+        expect(screen.getByLabelText("Email (opsional)")).toBeTruthy();
+        expect(screen.getByText("Email (opsional)").textContent).not.toContain("*");
+        expect(screen.getByText("Kosongkan bila karyawan belum punya email. Karyawan masuk dengan nomor karyawan.")).toBeTruthy();
+    });
+
+    it("AC88 UI: an empty email is accepted and the body carries no email key", async () => {
+        renderPage();
+        fillValid();
+        fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "" } });
+        submit();
+        await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+        const body = mocks.create.mock.calls[0]![0] as Record<string, unknown>;
+        expect("email" in body && body.email !== undefined).toBe(false);
+        expect(mocks.navigate).toHaveBeenCalled();
+    });
+
+    it("AC88 UI: a typed email with a bad shape stops in the browser", async () => {
+        renderPage();
+        fillValid();
+        fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "budi" } });
+        submit();
+        expect(await screen.findByText("Email tidak valid")).toBeTruthy();
+        expect(mocks.create).not.toHaveBeenCalled();
+    });
+
+    it("AC88 UI: a 422 for the reserved domain shows 'Email tidak valid.' on the field", async () => {
+        mocks.create.mockRejectedValue(
+            new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: "email", message: "Email tidak valid." }] }),
+        );
+        renderPage();
+        fillValid();
+        fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "budi@no-email.invalid" } });
+        submit();
+        expect(await screen.findByText("Email tidak valid.")).toBeTruthy();
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 });
