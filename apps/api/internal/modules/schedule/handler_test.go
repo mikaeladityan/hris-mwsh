@@ -198,7 +198,7 @@ func TestCompanyScope(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 	if _, err := e.svc.CreateAssignment(e.ctx, contract.RequestScheduleAssignmentCreate{
-		IdempotencyKey: key(), PatternId: pattern, TargetLevel: contract.COMPANY, ValidFrom: date("2027-04-10"),
+		IdempotencyKey: key(), PatternId: pattern, TargetLevel: contract.ScheduleTargetLevelCOMPANY, ValidFrom: date("2027-04-10"),
 	}); err != nil {
 		t.Fatalf("assign: %v", err)
 	}

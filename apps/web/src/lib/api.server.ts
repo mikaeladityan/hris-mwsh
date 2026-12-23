@@ -155,8 +155,8 @@ export function createApiClient(deps: ApiClientDeps) {
     },
 
     /**
-     * Like `call`, for an operation that answers with a file (a CSV template). Returns the response of a 2xx answer
-     * with its body unread, so the caller can stream it. Same checks and errors as `call`.
+     * Like `call`, for an operation that answers with a file (a CSV template or an import credential file). Returns
+     * the response of a 2xx answer with its body unread, so the caller can stream it. Same checks and errors as `call`.
      */
     async callRaw<P extends ApiPath, M extends MethodsOf<P>>(path: P, method: M, options: CallOptions<P, M>): Promise<Response> {
       const response = await send(path, method, options, "text/csv, application/json");
@@ -166,6 +166,9 @@ export function createApiClient(deps: ApiClientDeps) {
     },
   };
 }
+
+/** The options of `callRaw`: no request body, because a download sends none. */
+export type RawCallOptions<P extends ApiPath, M extends MethodsOf<P>> = Omit<CallOptions<P, M>, "body" | "formData">;
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 

@@ -76,7 +76,7 @@ func SessionUser(row AccountRow) contract.AuthSessionUser {
 	}
 	return contract.AuthSessionUser{
 		Id:          row.ID,
-		Email:       row.Email,
+		Email:       &row.Email,
 		Status:      contract.Status(row.Status),
 		Role:        row.RoleSlug,
 		Position:    contract.MasterRef{Name: row.PositionName, Slug: row.PositionSlug},
@@ -225,6 +225,26 @@ func EndAll(ctx context.Context, d DBTX, accountID, reason string, now time.Time
 		EndedAt: tstz(now), EndReason: db.TextOrNull(reason), AccountID: accountID,
 	}); err != nil {
 		return fmt.Errorf("devicesession: end sessions: %w", err)
+	}
+	return nil
+}
+
+// EndOthers ends every session of the account except the one of keepFamilyID, with one reason, and revokes the refresh
+// rows of the ended families (a self change of the username keeps the caller's session). The caller holds the account
+// lock and the transaction.
+func EndOthers(ctx context.Context, d DBTX, accountID, keepFamilyID, reason string, now time.Time) error {
+	q := store.New(d)
+	families, err := q.EndOtherAuthSessions(ctx, store.EndOtherAuthSessionsParams{
+		EndedAt: tstz(now), EndReason: db.TextOrNull(reason), AccountID: accountID, KeepFamilyID: keepFamilyID,
+	})
+	if err != nil {
+		return fmt.Errorf("devicesession: end other sessions: %w", err)
+	}
+	if len(families) == 0 {
+		return nil
+	}
+	if err := q.RevokeRefreshFamilies(ctx, store.RevokeRefreshFamiliesParams{RevokedAt: UTC(now), AccountID: accountID, FamilyIds: families}); err != nil {
+		return fmt.Errorf("devicesession: revoke other families: %w", err)
 	}
 	return nil
 }

@@ -30,7 +30,7 @@ func notFoundAssignment() *httpx.AppError {
 // the key of the exclusion constraint. A COMPANY target has no id and uses the company id as its key.
 func targetColumns(level contract.ScheduleTargetLevel, targetID *string, companyID string) (store.InsertAssignmentParams, string, error) {
 	p := store.InsertAssignmentParams{TargetLevel: store.ScheduleTargetLevel(level)}
-	if level == contract.COMPANY {
+	if level == contract.ScheduleTargetLevelCOMPANY {
 		if targetID != nil {
 			return p, "", invalid("target_id", "Target perusahaan tidak memakai id")
 		}
@@ -41,15 +41,15 @@ func targetColumns(level contract.ScheduleTargetLevel, targetID *string, company
 	}
 	id := pgtype.Text{String: *targetID, Valid: true}
 	switch level {
-	case contract.LOCATION:
+	case contract.ScheduleTargetLevelLOCATION:
 		p.LocationID = id
-	case contract.DIVISION:
+	case contract.ScheduleTargetLevelDIVISION:
 		p.DivisionID = id
-	case contract.POSITION:
+	case contract.ScheduleTargetLevelPOSITION:
 		p.PositionID = id
-	case contract.EMPLOYEETYPE:
+	case contract.ScheduleTargetLevelEMPLOYEETYPE:
 		p.EmployeeTypeID = id
-	case contract.EMPLOYEE:
+	case contract.ScheduleTargetLevelEMPLOYEE:
 		p.EmployeeID = id
 	default:
 		return p, "", invalid("target_level", "Tingkat target tidak dikenal")

@@ -8,6 +8,7 @@ import type {
     RequestEmployeeStatusChangeDTO,
     RequestEmployeeUpdateDTO,
     ResponseEmployeeDTO,
+    ResponseOkDTO,
 } from "@/lib/contract-types";
 import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
 import { hasFieldIssues } from "@/lib/utils/error";
@@ -94,4 +95,27 @@ export function useActionEmployee(id: string) {
     });
 
     return { changeStatus };
+}
+
+/**
+ * Enable again the account that the password deadline disabled (BR39). No confirm dialog: the action is routine and
+ * reversible (DS-M03). The detail and the User list reload, because the account state changes.
+ */
+export function useActionEmployeeAccount(id: string) {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const reactivate = useMutation<ResponseOkDTO, ApiClientError, void>({
+        mutationFn: () => employeeService.reactivateAccount(id),
+        onSuccess: () => {
+            setNotif({ title: "Aktifkan Kembali Akun", message: "Akun diaktifkan kembali" });
+            qc.invalidateQueries({ queryKey: EMPLOYEE_KEY, type: "all" });
+            qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
+        },
+        // A 409 means the account is not locked by the deadline or the employee is not ACTIVE: the API message says which.
+        onError: (err) => setErr({ message: err.message }),
+    });
+
+    return { reactivate };
 }

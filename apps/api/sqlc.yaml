@@ -31,6 +31,17 @@ sql:
         emit_json_tags: false
   - engine: postgresql
     schema: migrations
+    queries: internal/platform/rbacadmin/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/rbacadmin/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
     queries: internal/platform/devicesession/queries.sql
     gen:
       go:

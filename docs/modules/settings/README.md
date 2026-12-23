@@ -430,11 +430,24 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
 | `employee.number.format` | `employee` | object | `{"width": integer 1 to 9}` | global | no | `{"width":4}` | implemented |
-| `employee.required_fields` | `employee` | object | `{"fields": [enum birth_date, gender, phone, personal_email], unique}` | global | no | `{"fields":["birth_date","phone","personal_email"]}` | implemented |
+| `employee.required_fields` | `employee` | object | `{"fields": [enum birth_date, gender, phone, personal_email], unique}` | global | no | `{"fields":["birth_date","phone"]}` (r2: `personal_email` removed from the seed; a Talenta file cannot supply it, BR9 of `docs/modules/employee/README.md`; an existing database keeps its stored value) | implemented |
 | `organization.assignment.priority` | `organization` | object | one integer 1 to 1000 per assignment type code | global | no | `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}` | implemented |
 | `organization.contract.expiry_window_days` | `organization` | integer, unit days | 1 to 365 | global | no | 30 | implemented |
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
+
+**Revision r2 (2026-12-23, user decisions of the same day):** `employee.import.max_rows` has the first value **1,000** (was 500; the upper bound 2,000 stays until the measurement of 1,000 rows, BR52); `employee.import.retention_days` is replaced by `employee.import.expiry_days` (first value 7: a batch with no action expires after 7 days, and the staged rows are deleted at the final state, so no retention window exists); `employee.import.max_new_positions` is new. The plan task T8 may already hold the three r1 keys in a track worktree (not on this branch); it must change then (hand-off report). No release holds the old keys, so no value migration is needed. No other Settings rule changes; Talenta status names are not a Settings value (the import matches the reference items of `employee_type`; an alias parameter is an open item of `ARC`).
+
+The job `employee-import` (`docs/modules/employee/README.md` → Import delta) registers five more parameters (three of r1, `max_new_positions` added by r2, `credential_ttl_hours` added by r2b, `retention_days` replaced by `expiry_days`). The encryption key of the credential file is not a Settings value: it is the secret `IMPORT_CREDENTIAL_KEY` in the process configuration. Each has the global scope level only, is not sensitive, and has no approval flow. They are `implemented` (plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)). `employee.password_change.deadline_days` is a user decision (30 days); the two import numbers are ASSUMPTION A13 of the employee README, accepted at its Ready.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `employee.import.max_rows` | `employee` | integer, unit rows | 1 to 2000 (the upper bound keeps the publish transaction and the 2 MiB file limit in step) | global | no | 1000 | implemented |
+| `employee.import.expiry_days` **(r2, replaces `employee.import.retention_days`)** | `employee` | integer, unit days | 1 to 30 | global | no | 7 | implemented |
+| `employee.import.credential_ttl_hours` **(r2b, new)** | `employee` | integer, unit hours | 1 to 72 (an undownloaded credential file is deleted after this time; the accounts stay) | global | no | 24 | implemented |
+| `employee.import.max_new_positions` **(r2, new)** | `employee` | integer, unit positions | 0 to 200 (0 turns the creation of positions by an import off) | global | no | 20 | implemented |
+| `employee.username.self_change_interval_days` **(r3, new; category "Akun")** | `employee` | integer, unit days | 0 to 365 (the wait after an own username change; 0 turns the limit off; an HR change ignores it) | global | no | 90 **[Guessing: proposal for the DESIGN review]** | implemented |
+| `employee.password_change.deadline_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | implemented |
 
 ## Delta: schedule parameters
 

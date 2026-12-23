@@ -23,7 +23,12 @@ export const meChangePasswordFn = createServerFn({ method: "POST" })
   // this device (SP-BR10): the BFF stores it and rotates the cookie, and the browser gets no token.
   .handler(({ data, context }) => changePasswordAsSession(sessionCallDeps(), context, data.body));
 
-export const mePhotoDeleteFn = createServerFn({ method: "POST" })
+export const meSetUsernameFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/me/username", "put">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/me/username", "put", data));
+
+export const mePhotoDeleteFn =createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/me/photo", "delete">())
   .handler(({ data, context }) => bffCall(context, "/api/app/me/photo", "delete", data));

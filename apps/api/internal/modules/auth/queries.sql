@@ -1,6 +1,11 @@
--- name: FindCredentialByEmail :one
--- The first read of a login: the password hash and the status. The session row is read again under the lock.
-SELECT id, password, status FROM accounts WHERE email = $1;
+-- name: FindCredentialByIdentifier :one
+-- The first read of a login: the password hash and the status of the account that holds the identifier (an
+-- email, an employee number, or a username; employee BR43, BR58). A retired username is ignored (BR59). The
+-- value is the canonical form (accountadmin.LoginIdentifier). The session row is read again under the lock.
+SELECT a.id, a.password, a.status
+FROM login_identifiers li
+JOIN accounts a ON a.id = li.account_id
+WHERE li.identifier = $1 AND li.retired_at IS NULL;
 
 -- name: GetEmployeeIDOfAccount :one
 -- schedule BR26: the employee that owns the account. No row means none does; /auth/me answers null.

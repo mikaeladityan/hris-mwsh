@@ -58,6 +58,12 @@ type Config struct {
 	// LogValue leave it out, and a refusal names the variable, never the value.
 	NewAccountDefaultPassword string `env:"NEW_ACCOUNT_DEFAULT_PASSWORD"`
 
+	// ImportCredentialKey is the key that encrypts the credential file of an import (employee BR55): 32 bytes in
+	// standard base64. It is optional: when it is empty the API and the worker start, and an import action that needs
+	// it answers 503 IMPORT_CREDENTIAL_KEY_MISSING. A value that is set must decode to 32 bytes, or Load fails. No
+	// log or error holds it (S03): String and LogValue leave it out, and a refusal names the variable only.
+	ImportCredentialKey string `env:"IMPORT_CREDENTIAL_KEY"`
+
 	// CORSOrigins is the comma-separated list of origins that the origin guard of refresh and logout
 	// accepts (x-guards: origin). Read it through AllowedOrigins.
 	CORSOrigins string `env:"CORS_ORIGINS"`
@@ -95,10 +101,26 @@ type Config struct {
 	HolidaySourceMaxBytes int64 `env:"HOLIDAY_SOURCE_MAX_BYTES" envDefault:"1048576"`
 }
 
+// ImportCredentialKeyEnabled reports whether the key of the credential file is set. Load has already checked it.
+// An import action that needs the key answers 503 with IMPORT_CREDENTIAL_KEY_MISSING when it is not set.
+func (c Config) ImportCredentialKeyEnabled() bool { return c.ImportCredentialKey != "" }
+
+// ImportCredentialKeyBytes decodes the key of the credential file. The error names the variable, never the value.
+func (c Config) ImportCredentialKeyBytes() ([]byte, error) {
+	key, err := base64.StdEncoding.Strict().DecodeString(c.ImportCredentialKey)
+	if err != nil || len(key) != importCredentialKeyBytes {
+		return nil, fmt.Errorf("IMPORT_CREDENTIAL_KEY must be %d bytes encoded as standard base64", importCredentialKeyBytes)
+	}
+	return key, nil
+}
+
 // PushEnabled reports whether the VAPID settings are present. Load has already checked them.
 func (c Config) PushEnabled() bool { return c.VAPIDPublicKey != "" }
 
 const minBFFSecretLen = 32
+
+// importCredentialKeyBytes is the size of the key of the credential file (AES-256).
+const importCredentialKeyBytes = 32
 
 var pasetoKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
@@ -184,6 +206,12 @@ func (c Config) validate() error {
 	}
 	if c.S3PresignedTTLSec <= 0 {
 		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
+	}
+	// The key is optional so that an existing deployment starts without it. A value that is set must be valid.
+	if c.ImportCredentialKey != "" {
+		if _, err := c.ImportCredentialKeyBytes(); err != nil {
+			return err
+		}
 	}
 	if err := c.checkDefaultPassword(); err != nil {
 		return err

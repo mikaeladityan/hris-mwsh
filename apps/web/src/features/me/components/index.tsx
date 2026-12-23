@@ -12,6 +12,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { useMe, useFormMe } from "../use.me";
 import { SessionsCard } from "../sessions/components/sessions-card";
 import { SignatureCard } from "../signature/components/signature-card";
+import { UsernameForm } from "./username-form";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
@@ -110,6 +111,9 @@ export function MeProfilePage({ compact = false }: MeProfilePageProps = {}) {
                             }}
                             isPending={updateProfile.isPending}
                         />
+                        <div className="mt-6 border-t border-border pt-6">
+                            <UsernameForm username={me.account.username} nextChangeAt={me.account.username_next_change_at} />
+                        </div>
                     </CardContent>
                 </Card>
 

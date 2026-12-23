@@ -160,11 +160,11 @@ func TestEntryPreviewResolvesTheTargetCalendar(t *testing.T) {
 	}
 	// C-AC72: LJKT uses the default calendar of a company with two locations. The warning does not block.
 	findIssue(t, p, 9, "LOCATION_CODE", "LOCATION_SHARED_CALENDAR")
-	if is := findIssue(t, p, 9, "LOCATION_CODE", "LOCATION_SHARED_CALENDAR"); is.Severity != contract.WARNING {
+	if is := findIssue(t, p, 9, "LOCATION_CODE", "LOCATION_SHARED_CALENDAR"); is.Severity != contract.ImportIssueSeverityWARNING {
 		t.Fatalf("severity = %s, want WARNING", is.Severity)
 	}
-	noIssueAt(t, p, 9, contract.ERROR)
-	noIssueAt(t, p, 3, contract.WARNING) // one location uses Cabang: not shared
+	noIssueAt(t, p, 9, contract.ImportIssueSeverityERROR)
+	noIssueAt(t, p, 3, contract.ImportIssueSeverityWARNING) // one location uses Cabang: not shared
 	if p.TotalRows != 9 || p.ValidRows != 6 || p.ErrorRows != 3 || p.WarningRows != 1 {
 		t.Fatalf("counts = total %d valid %d error %d warning %d, want 9, 6, 3, 1", p.TotalRows, p.ValidRows, p.ErrorRows, p.WarningRows)
 	}
@@ -214,8 +214,8 @@ func TestEntryPreviewChecksTheTimesOfEachEffect(t *testing.T) {
 	findIssue(t, p, 5, "WORK_FROM", "TIME_INVALID")
 	findIssue(t, p, 6, "WORK_UNTIL", "TIME_ORDER")
 	findIssue(t, p, 9, "EFFECT", "EFFECT_INVALID")
-	noIssueAt(t, p, 7, contract.ERROR)
-	noIssueAt(t, p, 8, contract.ERROR)
+	noIssueAt(t, p, 7, contract.ImportIssueSeverityERROR)
+	noIssueAt(t, p, 8, contract.ImportIssueSeverityERROR)
 	if p.ValidRows != 2 {
 		t.Fatalf("valid rows = %d, want 2", p.ValidRows)
 	}
@@ -269,8 +269,8 @@ func TestEntryPreviewRefusesADateThatBegunAtAnyLocation(t *testing.T) {
 	findIssue(t, p, 2, "DATE", "DATE_BEGUN")
 	findIssue(t, p, 3, "DATE", "DATE_BEGUN")
 	findIssue(t, p, 6, "DATE", "DATE_BEGUN")
-	noIssueAt(t, p, 4, contract.ERROR)
-	noIssueAt(t, p, 5, contract.ERROR)
+	noIssueAt(t, p, 4, contract.ImportIssueSeverityERROR)
+	noIssueAt(t, p, 5, contract.ImportIssueSeverityERROR)
 	if p.ValidRows != 2 {
 		t.Fatalf("valid rows = %d, want 2", p.ValidRows)
 	}
@@ -299,7 +299,7 @@ func TestEntryPreviewFindsDuplicatesInTheFileAndLiveEntries(t *testing.T) {
 	findIssue(t, p, 8, "DATE", "ENTRY_EXISTS")
 	findIssue(t, p, 9, "DATE", "ENTRY_EXISTS")
 	for _, ok := range []int{2, 4, 6, 7, 10, 11} {
-		noIssueAt(t, p, ok, contract.ERROR)
+		noIssueAt(t, p, ok, contract.ImportIssueSeverityERROR)
 	}
 	if p.ValidRows != 6 || p.ErrorRows != 4 {
 		t.Fatalf("counts = valid %d error %d, want 6 and 4", p.ValidRows, p.ErrorRows)

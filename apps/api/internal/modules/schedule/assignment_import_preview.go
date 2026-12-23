@@ -113,15 +113,15 @@ func loadAssignmentLookups(ctx context.Context, q *store.Queries, scope rbac.Sco
 		companyCodes = appendKey(companyCodes, codeKey(r.Company))
 		patternNames = appendKey(patternNames, nameKey(r.Pattern))
 		switch contract.ScheduleTargetLevel(strings.ToUpper(r.Level)) {
-		case contract.LOCATION:
+		case contract.ScheduleTargetLevelLOCATION:
 			locationCodes = appendKey(locationCodes, codeKey(r.Target))
-		case contract.EMPLOYEE:
+		case contract.ScheduleTargetLevelEMPLOYEE:
 			employeeNumbers = appendKey(employeeNumbers, codeKey(r.Target))
-		case contract.EMPLOYEETYPE:
+		case contract.ScheduleTargetLevelEMPLOYEETYPE:
 			typeCodes = appendKey(typeCodes, codeKey(r.Target))
-		case contract.DIVISION:
+		case contract.ScheduleTargetLevelDIVISION:
 			divisionNames = appendKey(divisionNames, nameKey(r.Target))
-		case contract.POSITION:
+		case contract.ScheduleTargetLevelPOSITION:
 			positionNames = appendKey(positionNames, nameKey(r.Target))
 		}
 	}
@@ -230,9 +230,9 @@ func (lk *assignmentLookups) resolve(r assignmentImportRow, issues *csvimport.Is
 		return fail(colTargetLevel, issueLevelInvalid)
 	}
 	switch {
-	case level == contract.COMPANY && r.Target != "":
+	case level == contract.ScheduleTargetLevelCOMPANY && r.Target != "":
 		return fail(colTarget, issueTargetNotAllowed)
-	case level != contract.COMPANY && r.Target == "":
+	case level != contract.ScheduleTargetLevelCOMPANY && r.Target == "":
 		return fail(colTarget, issueTargetRequired)
 	}
 	from, ok := parseImportDay(r.From)
@@ -288,15 +288,15 @@ func (lk *assignmentLookups) targetOf(level contract.ScheduleTargetLevel, target
 		return "", issueTargetAmbiguous
 	}
 	switch level {
-	case contract.LOCATION:
+	case contract.ScheduleTargetLevelLOCATION:
 		if id, ok := lk.locations[[2]string{companyID, codeKey(target)}]; ok {
 			return id, ""
 		}
-	case contract.EMPLOYEETYPE:
+	case contract.ScheduleTargetLevelEMPLOYEETYPE:
 		if id, ok := lk.types[codeKey(target)]; ok {
 			return id, ""
 		}
-	case contract.EMPLOYEE:
+	case contract.ScheduleTargetLevelEMPLOYEE:
 		e, ok := lk.employees[codeKey(target)]
 		switch {
 		case !ok:
@@ -305,9 +305,9 @@ func (lk *assignmentLookups) targetOf(level contract.ScheduleTargetLevel, target
 		case lk.scope.Allows(e.CompanyID):
 			return "", issueTargetCompanyOther
 		}
-	case contract.DIVISION:
+	case contract.ScheduleTargetLevelDIVISION:
 		return one(lk.divisions[nameKey(target)])
-	case contract.POSITION:
+	case contract.ScheduleTargetLevelPOSITION:
 		return one(lk.positions[nameKey(target)])
 	default:
 		return "", ""

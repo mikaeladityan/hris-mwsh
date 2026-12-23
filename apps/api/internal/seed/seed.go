@@ -235,9 +235,13 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, opts Options) e
 			return fmt.Errorf("seed: find the superadmin role: %w", err)
 		}
 		// Login lower-cases the email, so the account keeps it lower-case or it could never sign in.
-		accountID, err := q.UpsertSeedAccount(ctx, store.UpsertSeedAccountParams{Email: strings.ToLower(strings.TrimSpace(opts.Email)), Password: hash, RoleID: roleID})
+		email := strings.ToLower(strings.TrimSpace(opts.Email))
+		accountID, err := q.UpsertSeedAccount(ctx, store.UpsertSeedAccountParams{Email: email, Password: hash, RoleID: roleID})
 		if err != nil {
 			return fmt.Errorf("seed: upsert the Super Admin account: %w", err)
+		}
+		if err := q.InsertSeedEmailIdentifier(ctx, store.InsertSeedEmailIdentifierParams{Identifier: email, AccountID: accountID}); err != nil {
+			return fmt.Errorf("seed: insert the Super Admin login identifier: %w", err)
 		}
 		if err := q.InsertSeedProfile(ctx, store.InsertSeedProfileParams{AccountID: accountID, FirstName: superadminFirstName}); err != nil {
 			return fmt.Errorf("seed: insert the Super Admin profile: %w", err)

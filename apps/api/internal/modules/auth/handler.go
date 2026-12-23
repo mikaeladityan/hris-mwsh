@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -73,12 +72,22 @@ func (h *handler) refreshToken(r *http.Request, body contract.RequestRefresh) st
 }
 
 func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
-	// The request validator checked `format: email` and the lengths before this handler runs.
+	// The request validator checked the lengths before this handler runs.
 	var in contract.RequestLogin
 	if err := decodeJSON(r, &in); err != nil {
 		return err
 	}
-	session, err := h.svc.Login(r.Context(), strings.ToLower(string(in.Email)), in.Password, device(r))
+	// T49: exactly one of `identifier` and `email`; `identifier` is read first and `email` is its alias.
+	if (in.Identifier == nil) == (in.Email == nil) {
+		return httpx.Validation("Send exactly one of identifier and email", nil)
+	}
+	login := ""
+	if in.Identifier != nil {
+		login = *in.Identifier
+	} else {
+		login = *in.Email
+	}
+	session, err := h.svc.Login(r.Context(), login, in.Password, device(r))
 	if err != nil {
 		return err
 	}

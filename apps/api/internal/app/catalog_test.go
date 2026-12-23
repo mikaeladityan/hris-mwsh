@@ -386,7 +386,7 @@ func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
 }
 
 // BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The parameters
-// are the three Web Push keys of module me (BR35), owned by "notification", and the six hr-core keys of
+// are the three Web Push keys of module me (BR35), owned by "notification", and the twelve hr-core and import keys of
 // platform/hrsettings, owned by "employee" and "organization" (plan N8). The invariants of issue #11 stay in
 // code and have no entry.
 func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { // AC43, BR35
@@ -409,7 +409,10 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"auth.session_absolute_days", "auth.session_idle_days",
 		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
-		"employee.number.format", "employee.required_fields",
+		"employee.import.credential_ttl_hours", "employee.import.expiry_days", "employee.import.max_new_positions",
+		"employee.import.max_rows",
+		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
+		"employee.username.self_change_interval_days",
 		"master_data.import.max_rows",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
@@ -445,10 +448,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
 	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
-	// fifteen schedule values (plan N5, T57, and the two import caps of T44), and the Data Master import row cap
-	// (settings BR43).
-	if got.SeededParameterVersions != 38 {
-		t.Fatalf("seeded parameter versions = %d, want 38 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, and the import row cap)", got.SeededParameterVersions)
+	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
+	// (settings BR43), and six employee-import values.
+	if got.SeededParameterVersions != 44 {
+		t.Fatalf("seeded parameter versions = %d, want 44 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, and six employee import keys)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

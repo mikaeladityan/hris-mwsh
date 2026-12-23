@@ -36,6 +36,7 @@ func TestEveryRouteAnswers401And403(t *testing.T) {
 		{"PATCH", base + "/" + target + "/role", map[string]any{"role_id": roleOther}, "user:update"},
 		{"PATCH", base + "/" + target + "/status", map[string]any{"status": "SUSPENDED"}, "user:update"},
 		{"POST", base + "/" + target + "/reset-password", map[string]any{"password": strongPassword}, "user:update"},
+		{"POST", base + "/" + target + "/username", map[string]any{"username": "abc01"}, "user:update"},
 		{"DELETE", base + "/" + target + "/hard", nil, "user:delete"},
 		{"GET", base + "/" + target + "/act-as-grant", nil, "user:read"},
 		{"PUT", base + "/" + target + "/act-as-grant", map[string]any{"division_ids": []string{divFin}}, "user:update"},

@@ -1,8 +1,15 @@
 // The sign-in form schema stays in @hris/shared (forms only); the answer types come from the generated contract.
 import type { ResponseAuthMeDTO } from "@/lib/contract-types";
+import type { toRequestLogin } from "@hris/shared/auth/auth.schema";
 
 export { RequestLoginSchema, toRequestLogin } from "@hris/shared/auth/auth.schema";
-export type { RequestLoginDTO, ResponseAuthMeDTO } from "@/lib/contract-types";
+export type { ResponseAuthMeDTO } from "@/lib/contract-types";
+
+/**
+ * The sign-in body the web sends: `identifier` and `password`. The converter `satisfies` the contract `RequestLogin`
+ * (which also allows the deprecated `email` alias), so this type narrows the wire type and never mirrors it.
+ */
+export type RequestLoginDTO = ReturnType<typeof toRequestLogin>;
 
 /** Feature flags of the `/api/auth/me` answer. */
 export type AuthFeatures = NonNullable<ResponseAuthMeDTO["account"]["features"]>;
@@ -16,7 +23,8 @@ export interface AuthProfile {
 
 export interface AuthUser {
   id: string;
-  email: string;
+  /** Null for an account with the hidden placeholder email (BR43). The screens show no email then. */
+  email: string | null;
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
   /** Slug of the account's Role (Jabatan = Division × Position). Same value as the token claim `role`. */
   role: string;

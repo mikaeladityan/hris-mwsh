@@ -1,13 +1,21 @@
 # Schemas of /api/auth (packages/shared/src/auth/auth.schema.ts, apps/api/src/modules/auth/auth.service.ts).
 RequestLogin:
   type: object
-  required: [email, password]
+  description: >-
+    Exactly one of `identifier` and `email` is required (the service answers 422 otherwise).
+    `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
+  required: [password]
   properties:
+    identifier:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: The login email, the employee number, or the username. The API lower-cases it.
     email:
       type: string
-      format: email
+      minLength: 1
       maxLength: 100
-      description: The API lower-cases it.
+      description: The API lower-cases it. Deprecated alias of `identifier`; it has no email format check.
     password:
       type: string
       minLength: 1
@@ -47,7 +55,8 @@ AuthSessionUser:
     id:
       type: string
     email:
-      type: string
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
     status:
       $ref: "./common.yaml#/Status"
     role:

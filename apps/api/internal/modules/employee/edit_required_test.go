@@ -39,7 +39,7 @@ func (h *httpEnv) storedPersonal(id string) string {
 // BR9 intent: the minimum data stays. An edit never clears a field of employee.required_fields.
 func TestE_AC14_AnEditThatClearsAFieldOfTheSettingsRequiredListAnswers422NamesTheFieldAndChangesNothing(t *testing.T) {
 	h := newHTTPEnv(t)
-	e := h.created(h.body()) // the seeded list: birth_date, phone, personal_email; all three are set
+	e := h.created(h.body()) // the seeded list: birth_date, phone; both are set
 	token := h.managerToken()
 	before, activity := h.storedPersonal(e.Id), h.rows().activity
 
@@ -47,7 +47,6 @@ func TestE_AC14_AnEditThatClearsAFieldOfTheSettingsRequiredListAnswers422NamesTh
 		{`{"phone":null}`, "phone"},
 		{`{"phone":""}`, "phone"},
 		{`{"birth_date":null}`, "birth_date"},
-		{`{"personal_email":null}`, "personal_email"},
 		{`{"preferred_name":"Bud","phone":null}`, "phone"}, // one valid key does not hide the cleared one
 	} {
 		rec := h.patch(token, e.Id, tc.body)

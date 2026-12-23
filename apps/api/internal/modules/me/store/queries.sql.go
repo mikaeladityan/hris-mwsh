@@ -500,7 +500,10 @@ SELECT u.id AS user_id,
        d.name AS division_name, d.slug AS division_slug,
        p.name AS position_name, p.slug AS position_slug,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       a.must_change_password
+       a.must_change_password,
+       a.username_changed_at,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM users u
 JOIN accounts a ON a.id = u.account_id
 JOIN roles r ON r.id = a.role_id
@@ -526,6 +529,8 @@ type GetProfileRow struct {
 	Phone              pgtype.Text
 	Whatsapp           pgtype.Text
 	MustChangePassword bool
+	UsernameChangedAt  pgtype.Timestamptz
+	Username           string
 }
 
 // Queries of the `me` module: the self-service routes under /api/app/me. Every query takes the
@@ -553,6 +558,8 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 		&i.Phone,
 		&i.Whatsapp,
 		&i.MustChangePassword,
+		&i.UsernameChangedAt,
+		&i.Username,
 	)
 	return i, err
 }

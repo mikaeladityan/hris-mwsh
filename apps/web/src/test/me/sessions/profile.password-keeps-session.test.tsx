@@ -22,6 +22,9 @@ vi.mock("@/features/me/use.me", () => ({
     deletePhoto: { mutate: vi.fn(), isPending: false },
   }),
 }));
+vi.mock("@/features/me/use.me-username", () => ({
+  useFormMeUsername: () => ({ setUsername: { mutateAsync: vi.fn(), isPending: false } }),
+}));
 vi.mock("@/features/auth/use.auth", () => ({ useActionAuth: () => ({ logout: { mutate: mocks.logout, isPending: false } }) }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/me/signature/components/signature-card", () => ({ SignatureCard: () => null }));

@@ -7,10 +7,10 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -54,10 +54,14 @@ func (s *service) profile(ctx context.Context, accountID string) (contract.Respo
 func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contract.ResponseMeProfile, error) {
 	var out contract.ResponseMeProfile
 	out.Account.Id = row.AccountID
-	out.Account.Email = openapi_types.Email(row.Email)
+	out.Account.Email = &row.Email
 	out.Account.Status = contract.Status(row.Status)
 	out.Account.CreatedAt = iso(row.CreatedAt)
 	out.Account.MustChangePassword = &row.MustChangePassword
+	if row.Username != "" {
+		out.Account.Username = &row.Username
+	}
+	out.Account.UsernameNextChangeAt = s.usernameNextChange(ctx, row)
 	out.Account.Role.Slug = row.RoleSlug
 	out.Account.Role.Name = row.DivisionName + roleNameSeparator + row.PositionName
 	out.Account.Role.Division = contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug}
@@ -179,6 +183,11 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 			return httpx.Unauthorized("Current password is incorrect", "")
 		}
 		firstLogin = stored.MustChangePassword
+		// The change ends the password period (BR37) before it clears the flag: the period has one writer,
+		// accountadmin (plan N5), and the CHECK of the table needs the flag while a period runs.
+		if err := accountadmin.ClearPeriod(ctx, tx, accountID); err != nil {
+			return err
+		}
 		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
 			return err
 		}

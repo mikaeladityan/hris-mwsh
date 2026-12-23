@@ -6,6 +6,7 @@ import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,11 +16,13 @@ import { ApiClientError } from "@/lib/api-error";
 import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { EmployeeDetailTabs } from "@hris/shared/employee/employee-detail-query.schema";
-import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_GENDER_LABELS, EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_STYLES } from "../employee.labels";
+import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_STYLES } from "../employee.labels";
 import { AssignmentTab } from "@/features/organization/components/assignment-tab";
 import { ContractTab } from "@/features/organization/components/contract-tab";
 import { useEmployeeDetail } from "../use.employee";
 import { EmployeeEditPanel } from "./employee-edit-panel";
+import { Fact } from "./employee-fact";
+import { AccountGroup, PersonalDataGroup } from "./employee-personal-fields";
 import { StatusDialog } from "./status-dialog";
 import { StatusHistory } from "./status-history";
 
@@ -37,20 +40,6 @@ const EMPTY = "—";
 // INACTIVE and CANCELLED are final: the record is read-only (BR7, E-AC10).
 const FINAL_STATUSES = ["INACTIVE", "CANCELLED"];
 const calendarDate = (value: string | null) => (value ? formatCalendarDate(new Date(value)) : EMPTY);
-
-const Fact = ({ label, value }: { label: string; value: string }) => (
-    <div className="flex flex-col gap-0.5">
-        <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt>
-        <dd className="text-sm text-foreground">{value}</dd>
-    </div>
-);
-
-const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <section aria-label={title} className="space-y-3">
-        <h2 className="text-sm font-bold text-foreground">{title}</h2>
-        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</dl>
-    </section>
-);
 
 /**
  * `/employee/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, Kontrak, and Riwayat Status.
@@ -93,6 +82,10 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                     <div className="flex flex-wrap items-center gap-3">
                         <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">{title}</h1>
                         <StatusPill className={EMPLOYEE_STATUS_STYLES[employee.status]}>{EMPLOYEE_STATUS_LABELS[employee.status]}</StatusPill>
+                        {/* An INACTIVE employee with a resign date came from an import of a former employee (AC95). */}
+                        {employee.status === "INACTIVE" && employee.resign_date && (
+                            <StatusPill className="border-border bg-muted text-muted-foreground">Nonaktif (impor)</StatusPill>
+                        )}
                     </div>
                     {!isFinal && (
                         <div className="flex items-center gap-2">
@@ -120,6 +113,15 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 </dl>
             </div>
 
+            {employee.account?.locked_for_default_password && (
+                <Alert variant="warning">
+                    <AlertTitle>Akun dinonaktifkan</AlertTitle>
+                    <AlertDescription>
+                        Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <Tabs value={active} onValueChange={(next) => onTabChange(next as Tab)}>
                 <TabsList>
                     <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
@@ -130,18 +132,8 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <Card className="mt-4 rounded-md border-border shadow-none">
                     <CardContent className="p-4 md:p-6">
                         <TabsContent value="ringkasan" className="space-y-8">
-                            <Group title="Data Pribadi">
-                                <Fact label="Nama" value={employee.full_name} />
-                                <Fact label="Panggilan" value={employee.preferred_name ?? EMPTY} />
-                                <Fact label="Lahir" value={calendarDate(employee.birth_date)} />
-                                <Fact label="Jenis Kelamin" value={employee.gender ? EMPLOYEE_GENDER_LABELS[employee.gender] : EMPTY} />
-                                <Fact label="Telepon" value={employee.phone ?? EMPTY} />
-                                <Fact label="Email Pribadi" value={employee.personal_email ?? EMPTY} />
-                            </Group>
-                            <Group title="Akun">
-                                <Fact label="Email" value={employee.account?.email ?? EMPTY} />
-                                <Fact label="Status Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
-                            </Group>
+                            <PersonalDataGroup employee={employee} />
+                            <AccountGroup employee={employee} />
                         </TabsContent>
                         <TabsContent value="penempatan">
                             <AssignmentTab employeeId={employee.id} asOf={asOf} onAsOfChange={(next) => onAsOfChange?.(next)} />

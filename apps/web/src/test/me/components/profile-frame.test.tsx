@@ -15,7 +15,8 @@ vi.mock("@/features/me/use.me", () => ({
     }),
     useFormMe: () => ({ updateProfile: idleMutation, changePassword: idleMutation, uploadPhoto: idleMutation, deletePhoto: idleMutation }),
 }));
-vi.mock("@/features/auth/use.auth", () => ({ useActionAuth: () => ({ logout: idleMutation }) }));
+vi.mock("@/features/me/use.me-username", () => ({ useFormMeUsername: () => ({ setUsername: idleMutation }) }));
+vi.mock("@/features/auth/use.auth",() => ({ useActionAuth: () => ({ logout: idleMutation }) }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/me/signature/components/signature-card", () => ({ SignatureCard: () => null }));
 // The card has its own tests (`src/test/me/sessions/`); this test is about the photo.

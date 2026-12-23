@@ -76,6 +76,7 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST /api/app/me/photo", h.uploadPhoto, forbid, photoBody)
 	route("DELETE /api/app/me/photo", h.deletePhoto, forbid)
 	route("PATCH /api/app/me/password", h.changePassword, forbid)
+	route("PUT /api/app/me/username", h.setUsername, forbid)
 
 	// Device sessions (docs/modules/auth/api.md): no RequirePerm (S01 exception), each route reads or ends only the rows
 	// of the token account (S05). Order: ForbidActAs, the limiter, then RequireRecentAuth (SP-BR13, SP-BR19, SP-BR22).

@@ -58,6 +58,19 @@ UPDATE auth_sessions
 SET ended_at = sqlc.arg(ended_at)::timestamptz, end_reason = sqlc.arg(end_reason)
 WHERE account_id = sqlc.arg(account_id) AND ended_at IS NULL;
 
+-- name: EndOtherAuthSessions :many
+-- Ends every live session row of the account except the one of the given family (a username change of the owner).
+-- It returns the families, so the caller revokes their refresh rows in the same transaction.
+UPDATE auth_sessions
+SET ended_at = sqlc.arg(ended_at)::timestamptz, end_reason = sqlc.arg(end_reason)
+WHERE account_id = sqlc.arg(account_id) AND family_id <> sqlc.arg(keep_family_id)::text AND ended_at IS NULL
+RETURNING family_id;
+
+-- name: RevokeRefreshFamilies :exec
+UPDATE refresh_tokens
+SET revoked_at = sqlc.arg(revoked_at)::timestamp
+WHERE account_id = sqlc.arg(account_id) AND family_id = ANY(sqlc.arg(family_ids)::text[]) AND revoked_at IS NULL;
+
 -- name: RevokeAccountRefreshTokens :exec
 UPDATE refresh_tokens
 SET revoked_at = sqlc.arg(revoked_at)::timestamp

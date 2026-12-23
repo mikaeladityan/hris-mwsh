@@ -255,7 +255,7 @@ describe("Create `/employee/new` (employee/ui.md → Elements → Create)", () =
         expect(optionsOf(/Atasan/)).toEqual(["Sari Atasan (MDL1)"]);
 
         fireEvent.change(screen.getByLabelText(/Nama Lengkap/), { target: { value: "Budi Santoso" } });
-        fireEvent.change(screen.getByLabelText(/^Email\*?$/), { target: { value: "budi@example.test" } });
+        fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "budi@example.test" } });
         pickDay(/^Tanggal Bergabung$/, "15");
         pick(/Divisi/, "Produksi");
         pick(/Posisi/, "Operator");
@@ -270,14 +270,14 @@ describe("Create `/employee/new` (employee/ui.md → Elements → Create)", () =
 
     it("Create: text fields are Nama Lengkap, Nama Panggilan, Tanggal Lahir, Jenis Kelamin, Telepon, Email Pribadi, Tanggal Bergabung, and Email (E-AC14, E-AC17)", () => {
         renderWith(<EmployeeCreate />, MANAGE);
-        for (const label of [/Nama Lengkap/, /Nama Panggilan/, /Telepon/, /Email Pribadi/, /^Email\*?$/]) expect(screen.getByLabelText(label), String(label)).toBeTruthy();
+        for (const label of [/Nama Lengkap/, /Nama Panggilan/, /Telepon/, /Email Pribadi/, /^Email \(opsional\)$/]) expect(screen.getByLabelText(label), String(label)).toBeTruthy();
         for (const label of [/^Tanggal Lahir$/, /^Tanggal Bergabung$/]) expect(screen.getByRole("button", { name: label }), String(label)).toBeTruthy();
         expect(screen.getByRole("combobox", { name: /Jenis Kelamin/ })).toBeTruthy();
     });
 
     async function submitValid() {
         fireEvent.change(screen.getByLabelText(/Nama Lengkap/), { target: { value: "Budi Santoso" } });
-        fireEvent.change(screen.getByLabelText(/^Email\*?$/), { target: { value: "budi@example.test" } });
+        fireEvent.change(screen.getByLabelText("Email (opsional)"), { target: { value: "budi@example.test" } });
         pickDay(/^Tanggal Bergabung$/, "15");
         pick(/Perusahaan/, "PT Maju");
         pick(/Divisi/, "Produksi");

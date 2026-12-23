@@ -49,6 +49,47 @@ func (q *Queries) EndAccountAuthSessions(ctx context.Context, arg EndAccountAuth
 	return result.RowsAffected(), nil
 }
 
+const endOtherAuthSessions = `-- name: EndOtherAuthSessions :many
+UPDATE auth_sessions
+SET ended_at = $1::timestamptz, end_reason = $2
+WHERE account_id = $3 AND family_id <> $4::text AND ended_at IS NULL
+RETURNING family_id
+`
+
+type EndOtherAuthSessionsParams struct {
+	EndedAt      pgtype.Timestamptz
+	EndReason    pgtype.Text
+	AccountID    string
+	KeepFamilyID string
+}
+
+// Ends every live session row of the account except the one of the given family (a username change of the owner).
+// It returns the families, so the caller revokes their refresh rows in the same transaction.
+func (q *Queries) EndOtherAuthSessions(ctx context.Context, arg EndOtherAuthSessionsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, endOtherAuthSessions,
+		arg.EndedAt,
+		arg.EndReason,
+		arg.AccountID,
+		arg.KeepFamilyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var family_id string
+		if err := rows.Scan(&family_id); err != nil {
+			return nil, err
+		}
+		items = append(items, family_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getSessionAccount = `-- name: GetSessionAccount :one
 
 SELECT a.id,
@@ -201,6 +242,23 @@ type RevokeAccountRefreshTokensParams struct {
 
 func (q *Queries) RevokeAccountRefreshTokens(ctx context.Context, arg RevokeAccountRefreshTokensParams) error {
 	_, err := q.db.Exec(ctx, revokeAccountRefreshTokens, arg.RevokedAt, arg.AccountID)
+	return err
+}
+
+const revokeRefreshFamilies = `-- name: RevokeRefreshFamilies :exec
+UPDATE refresh_tokens
+SET revoked_at = $1::timestamp
+WHERE account_id = $2 AND family_id = ANY($3::text[]) AND revoked_at IS NULL
+`
+
+type RevokeRefreshFamiliesParams struct {
+	RevokedAt pgtype.Timestamp
+	AccountID string
+	FamilyIds []string
+}
+
+func (q *Queries) RevokeRefreshFamilies(ctx context.Context, arg RevokeRefreshFamiliesParams) error {
+	_, err := q.db.Exec(ctx, revokeRefreshFamilies, arg.RevokedAt, arg.AccountID, arg.FamilyIds)
 	return err
 }
 

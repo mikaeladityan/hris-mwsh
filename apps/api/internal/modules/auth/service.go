@@ -17,6 +17,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -78,10 +79,15 @@ type service struct {
 	issuer devicesession.Issuer
 	// pusher adds a Web Push job to the reuse notification. It may be nil: rows only.
 	pusher *notify.Pusher
+	// verify is the one password check of a login. A test gives a counting check (AC89).
+	verify passwordVerifier
 }
 
+// passwordVerifier checks a plain password against an argon2id hash.
+type passwordVerifier func(hash, plain string) (bool, error)
+
 func newService(d deps.Deps) *service {
-	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, pusher: d.Pusher}
+	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, pusher: d.Pusher, verify: platformauth.VerifyPassword}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -131,9 +137,12 @@ func (s *service) logActivity(ctx context.Context, email, kind, description stri
 	}
 }
 
-// Login checks the credentials and opens a session: one refresh token row in a new family.
-func (s *service) Login(ctx context.Context, email, password string, dev Device) (contract.AuthSession, error) {
-	attemptKey := loginAttemptKey(email, dev.IP)
+// Login checks the credentials and opens a session: one refresh token row in a new family. The identifier is an
+// email, an employee number, or a username in any case (employee BR43, BR58). Its canonical form is the key of the
+// rate limit and of the lookup, so every spelling shares one counter and one account.
+func (s *service) Login(ctx context.Context, identifier, password string, dev Device) (contract.AuthSession, error) {
+	identifier = accountadmin.LoginIdentifier(accountadmin.KindEmail, identifier)
+	attemptKey := loginAttemptKey(identifier, dev.IP)
 	if err := s.assertLoginRateLimit(ctx, attemptKey, loginAttemptMax); err != nil {
 		return contract.AuthSession{}, err
 	}
@@ -141,7 +150,7 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		return contract.AuthSession{}, err
 	}
 
-	cred, err := store.New(s.pool).FindCredentialByEmail(ctx, email)
+	cred, err := store.New(s.pool).FindCredentialByIdentifier(ctx, identifier)
 	found := err == nil
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return contract.AuthSession{}, fmt.Errorf("auth: find account: %w", err)
@@ -151,12 +160,15 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		hash = cred.Password
 	}
 	// A hash that cannot be read is a failed sign-in, never a pass (BR9).
-	valid, _ := platformauth.VerifyPassword(hash, password)
+	valid, _ := s.verify(hash, password)
 	if !found || !isActive(cred.Status) || !valid {
 		return contract.AuthSession{}, invalidCredentials()
 	}
 
-	var session contract.AuthSession
+	var (
+		session contract.AuthSession
+		actor   string
+	)
 	// D14: the password check above is slow and runs outside the lock. The token is created under the account lock
 	// that suspend, password reset, role change, and refresh take, after the account is read again. A change that
 	// committed in between is seen here, and no token is created for it. The Role is read and the issue time is
@@ -174,6 +186,7 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 		if err != nil {
 			return err
 		}
+		actor = row.Email
 		now := s.now()
 		limits, err := authsettings.ReadLimits(ctx, s.reader, tx, now)
 		if err != nil {
@@ -190,7 +203,8 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 	if err := s.rdb.Del(ctx, attemptKey).Err(); err != nil {
 		s.log.WarnContext(ctx, "could not reset the login counter", "error", err.Error())
 	}
-	s.logActivity(ctx, session.User.Email, activity.Login, activityLogin)
+	// The account email is the actor name, also for a login by number or username (the placeholder is unique).
+	s.logActivity(ctx, actor, activity.Login, activityLogin)
 	return session, nil
 }
 

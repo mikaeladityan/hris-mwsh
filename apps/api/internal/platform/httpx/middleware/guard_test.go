@@ -625,6 +625,35 @@ func TestE_AC36_AccountWithoutTheFlagIsNotRefused(t *testing.T) {
 	}
 }
 
+// AC112, AB33, L381: a flag set after the token was issued refuses the next call, once the update commits. The
+// guard reads the flag from the database on each request: a transaction that holds the account row with an
+// uncommitted flag does not change the answer, and the commit does.
+func TestAC112_AFlagSetAfterTheTokenRefusesTheNextCall(t *testing.T) {
+	f := newFixture(t)
+	tok := f.access(t, "midacc")
+	h := f.mustChangeMux("GET /api/app/employee/employees")
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("before the flag = %d, want 200", code)
+	}
+
+	tx, err := dbtest.Pool(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	if _, err := tx.Exec(t.Context(), `UPDATE accounts SET must_change_password = true WHERE id = 'midacc'`); err != nil {
+		t.Fatal(err)
+	}
+	// The account row is locked by the open transaction. The read of the guard is not blocked and sees the committed value.
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("with an uncommitted flag = %d, want 200", code)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantError(t, serve(h, request(http.MethodGet, "/api/app/employee/employees", "", bearer(tok)...)), 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED", "")
+}
+
 // seedGuardCompanies adds companies CA and CB to the fixture and links accounts to them.
 // companies is not in ResetAccessData, so the helper empties it first (account_companies goes with accounts).
 func seedGuardCompanies(t *testing.T, links map[string][]string) {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ContractSchema } from "../lib/contract.ts";
+import { UsernameSchema } from "../lib/username.js";
 
 // Form of the own-profile screen.
 export const RequestMeProfileSchema = z.object({
@@ -18,6 +19,13 @@ export const toRequestMeProfile = (values: z.output<typeof RequestMeProfileSchem
     phone: values.phone,
     whatsapp: values.whatsapp,
   }) satisfies ContractSchema<"RequestMeProfile">;
+
+// Form of the own username (BR58, BR59).
+export const RequestMeUsernameSchema = z.object({ username: UsernameSchema }).strict();
+export type RequestMeUsernameFormValues = z.input<typeof RequestMeUsernameSchema>;
+
+export const toRequestMeUsername = (values: z.output<typeof RequestMeUsernameSchema>) =>
+  ({ username: values.username }) satisfies ContractSchema<"RequestMeUsername">;
 
 // Form of the change-password dialog.
 export const RequestMePasswordSchema = z.object({

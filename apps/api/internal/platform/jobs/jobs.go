@@ -30,7 +30,13 @@ const (
 	KindSettingsExpireChanges = "settings_expire_changes"
 	// KindEmployeeStart moves the PRE_ONBOARDING employees whose join date came to ACTIVE (employee BR5, BR12).
 	KindEmployeeStart = "employee_start"
-	// KindOrganizationJabatanSync gives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
+	// KindEmployeePasswordDeadline disables the accounts that kept the default password past the deadline (employee BR37, BR38).
+	KindEmployeePasswordDeadline = "employee_password_deadline"
+	// KindEmployeeImportPublish creates the employees of one approved import batch in one transaction (employee BR32).
+	KindEmployeeImportPublish = "employee_import_publish"
+	// KindEmployeeImportCleanup expires the idle import batches and deletes the stale credential files (employee BR36, BR55).
+	KindEmployeeImportCleanup = "employee_import_cleanup"
+	// KindOrganizationJabatanSyncgives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
 	KindOrganizationJabatanSync = "organization_jabatan_sync"
 	// KindOrganizationContractExpiry warns the HR accounts about contracts that end soon (organization BR22).
 	KindOrganizationContractExpiry = "organization_contract_expiry"

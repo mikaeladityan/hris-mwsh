@@ -16,7 +16,7 @@ import { AccountGroup, PersonalGroup, PlacementGroup, type EmployeeCreateFormVal
 // The session command adds one `idempotency_key` per attempt (FS10, FS12), so the form holds none.
 const EmployeeCreateFormSchema = RequestEmployeeCreateSchema.omit({ idempotency_key: true });
 // Fields the create form always requires; `form-config` adds the Settings list `employee.required_fields` (BR9).
-const ALWAYS_REQUIRED = ["full_name", "email", "join_date", "company_id", "division_id", "position_id", "location_id", "employee_type_id", "work_arrangement_id"];
+const ALWAYS_REQUIRED = ["full_name", "join_date", "company_id", "division_id", "position_id", "location_id", "employee_type_id", "work_arrangement_id"];
 
 const SAVE_FAILED_MESSAGE = "Karyawan belum tersimpan. Coba lagi.";
 const FORBIDDEN_MESSAGE = "Anda tidak punya izin membuat karyawan dengan data ini.";

@@ -37,6 +37,12 @@ export type SessionData = SessionTokens & {
   accountId: string;
   actAs?: ActAsState;
   /**
+   * True while the account must change its default password (BR23, BR54). Set at sign-in from the login reply and
+   * cleared by a successful password change. The BFF refuses every call off the allowlist while it is true; the API
+   * stays the authority. Absent in a session saved before this field shipped, which counts as false.
+   */
+  mustChangePassword?: boolean;
+  /**
    * The 128-bit id of the refresh attempt that runs or failed (32 hex characters). It is written BEFORE the API call and
    * cleared after the answer is stored. A retry resends it, so the API can tell the retry from a stolen token (SP-BR6).
    */

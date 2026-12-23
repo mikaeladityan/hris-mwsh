@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -18,17 +19,16 @@ func TestValidatorChecksTheEmailFormat(t *testing.T) {
 		`"bad"`, `"a@b"`, `"a@@example.test"`, `"@example.test"`, `"a@example.t"`, `".a@example.test"`,
 		`"a..b@example.test"`, `"a b@example.test"`, `"a@exa mple.test"`, `"a@-example.test"`, `""`,
 	} {
+		// T49 (BR43): the login field `email` is a deprecated alias of `identifier` with no format check, because
+		// it can hold an employee number or a username. Only an empty value fails (minLength 1).
 		t.Run("login "+email, func(t *testing.T) {
 			rec := serve(h, request(http.MethodPost, "/api/auth/login", `{"password":"pw","email":`+email+`}`, "Content-Type", "application/json"))
-			wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "Validasi gagal")
-			list := issues(t, decode(t, rec))
-			if !hasIssueAt(list, "email") {
-				t.Fatalf("no issue at email: %s", rec.Body.String())
+			if email == `""` {
+				wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "Validasi gagal")
+				return
 			}
-			for _, issue := range list {
-				if p, _ := issue["path"].([]any); len(p) == 1 && p[0] == "email" && issue["code"] != "invalid_format" && email != `""` {
-					t.Fatalf("code = %v, want invalid_format: %s", issue["code"], rec.Body.String())
-				}
+			if rec.Code != 200 {
+				t.Fatalf("status = %d, want 200 (no format check on the login identifier): %s", rec.Code, rec.Body.String())
 			}
 		})
 		t.Run("create user "+email, func(t *testing.T) {
@@ -50,12 +50,13 @@ func TestValidatorChecksTheEmailFormat(t *testing.T) {
 	}
 }
 
-// The message is the default of zod, as the login handler answered before.
+// The issue has the code invalid_format and names the email rule. The login body no longer carries the check (T49),
+// so the test reads the user create body.
 func TestValidatorEmailIssueMessage(t *testing.T) {
 	h := httpx.Chain(bodyEcho(), specValidator(t))
-	rec := serve(h, request(http.MethodPost, "/api/auth/login", `{"password":"pw","email":"bad"}`, "Content-Type", "application/json"))
+	rec := serve(h, request(http.MethodPost, "/api/app/users", `{"password":"Password1!","role_id":"00000000-0000-4000-8000-000000000001","first_name":"Ana","email":"bad"}`, "Content-Type", "application/json"))
 	list := issues(t, decode(t, rec))
-	if len(list) != 1 || list[0]["code"] != "invalid_format" || list[0]["message"] != "Invalid email address" {
-		t.Fatalf("issues = %v, want one invalid_format issue \"Invalid email address\"", list)
+	if message, _ := list[0]["message"].(string); len(list) != 1 || list[0]["code"] != "invalid_format" || !strings.Contains(message, "Invalid email address") {
+		t.Fatalf("issues = %v, want one invalid_format issue that names \"Invalid email address\"", list)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -383,6 +384,30 @@ func TestChangePasswordWaitsOnTheAccountSessionLock(t *testing.T) {
 	}
 	if flagOf(e, "f1") {
 		t.Fatal("the flag stays true")
+	}
+}
+
+// AC77 password part (BR37): the first-login change ends the password period together with the flag, so the
+// deadline job does not lock the account later. A refused change keeps the period.
+func TestAC77_PasswordChangeEndsThePasswordPeriod(t *testing.T) {
+	e := flaggedEnv(t)
+	mustExec(t, e.pool, `UPDATE accounts SET default_password_since = now() - interval '5 days' WHERE id = 'f1'`)
+	periodSet := func() bool {
+		return scanOne[bool](t, e.pool, `SELECT default_password_since IS NOT NULL FROM accounts WHERE id = 'f1'`)
+	}
+
+	wantStatus(t, e.as(e.token("f1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": defaultPassword}), 422)
+	if !periodSet() || !flagOf(e, "f1") {
+		t.Fatal("a refused change ended the period or cleared the flag")
+	}
+
+	wantStatus(t, e.as(e.token("f1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}), 200)
+	if periodSet() || flagOf(e, "f1") {
+		t.Fatalf("after the change: period set = %v, flag = %v; want neither", periodSet(), flagOf(e, "f1"))
+	}
+	locked, err := accountadmin.LockForDeadline(t.Context(), e.pool, "f1", time.Now().AddDate(0, 0, 1))
+	if err != nil || locked {
+		t.Fatalf("LockForDeadline after the change = %v, %v; want false", locked, err)
 	}
 }
 

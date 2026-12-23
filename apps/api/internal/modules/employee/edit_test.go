@@ -89,7 +89,6 @@ func TestE_AC6_ABodyWithACompanyOrAFieldOfTheRecordAnswers422AndTheCompanyStays(
 		`{"employee_number":"MDL-1"}`,
 		`{"join_date":"2020-01-01"}`,
 		`{"status":"ACTIVE"}`,
-		`{"nik":"3201010101010001"}`,
 		`{"bank_account":"1234567"}`,
 		`{"full_name":"Ok","id":"x"}`,
 		`{}`,
@@ -157,7 +156,7 @@ func TestE_AC28_TheActivityLineOfAnEditNamesTheFieldsAndHoldsNoValue(t *testing.
 			t.Fatalf("activity line %q lacks %q", line, want)
 		}
 	}
-	for _, banned := range []string{"1991-02-03", "1990-05-01", "private.person", string(in.Email), "test.local"} {
+	for _, banned := range []string{"1991-02-03", "1990-05-01", "private.person", string(*in.Email), "test.local"} {
 		if strings.Contains(line, banned) {
 			t.Fatalf("activity line %q holds the value %q", line, banned)
 		}

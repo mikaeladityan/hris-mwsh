@@ -10,14 +10,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function that makes two or
@@ -37,7 +41,49 @@ type Service struct {
 	hr *hrsettings.Policy
 	// placement writes the first assignment (BR8).
 	placement *placement.Writer
+	// credentialKey is the 32-byte key of the credential file of an import (BR55). It is nil when
+	// IMPORT_CREDENTIAL_KEY is not set. It never reaches a log, a database row, or an error.
+	credentialKey []byte
+	// hashPasswords hashes the initial passwords of an import. It is nil in production (the real pool of
+	// hashImportPasswords); a test sets a function that watches the state of the pool.
+	hashPasswords func(context.Context, []string) ([]string, error)
+	// importJobs is the River client that inserts the publish job of an approved batch (BR32). It is nil in a
+	// process that approves nothing; the approve then refuses, so no batch is APPROVED without its job (J02).
+	importJobs *river.Client[pgx.Tx]
+	// pusher adds a push fan-out job to the notification of the password deadline job (BR38). A nil pusher writes
+	// the notification rows only.
+	pusher *notify.Pusher
 }
+
+// WithPusher sets the pusher of the deadline job notification (BR34). A nil pusher is valid. It returns the service.
+func (s *Service) WithPusher(p *notify.Pusher) *Service {
+	s.pusher = p
+	return s
+}
+
+// newServiceFromDeps builds the Service of the API and of the worker, with the credential key of the configuration.
+// config.Load already refused a key that is set and is not 32 bytes in base64, so a decode error cannot happen
+// here; it would leave the key empty, and the publish would then refuse to create accounts.
+func newServiceFromDeps(d deps.Deps) *Service {
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword,
+		hrsettings.NewPolicy(settings.NewReader()))
+	svc.SetImportJobs(d.Jobs)
+	svc.WithPusher(d.Pusher)
+	if d.Config.ImportCredentialKeyEnabled() {
+		if key, err := d.Config.ImportCredentialKeyBytes(); err == nil {
+			svc.SetImportCredentialKey(key)
+		}
+	}
+	return svc
+}
+
+// SetImportJobs sets the River client of the approve call (BR32). A nil client means that this process inserts no
+// publish job.
+func (s *Service) SetImportJobs(client *river.Client[pgx.Tx]) { s.importJobs = client }
+
+// SetImportCredentialKey sets the key that encrypts the credential file of an import (BR55). A nil key means that
+// the deployment has none: a batch that creates accounts is then not published.
+func (s *Service) SetImportCredentialKey(key []byte) { s.credentialKey = key }
 
 // defaultBusinessZone is the zone of platform/config when BUSINESS_TIME_ZONE is not set.
 const defaultBusinessZone = "Asia/Jakarta"

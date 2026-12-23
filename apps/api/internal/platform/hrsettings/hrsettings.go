@@ -1,9 +1,9 @@
-// Package hrsettings holds the six Settings parameters of the hr-core job (employee and organization) and the
-// Policy that reads them. It also holds the catalog entries of the calendar and privacy-notice modules
-// (hrsettings_calendar.go, hrsettings_privacy.go): four parameters, two workflow processes, and the
-// notification templates. It is a platform package, so the modules all use it with no module-to-module import
-// (A02, A04, A08). The code holds no value (BR25): every number below is a first value that the catalog sync
-// writes once, and HR changes it in Settings.
+// Package hrsettings holds the twelve Settings parameters of the hr-core and employee-import jobs (employee and
+// organization) and the Policy that reads them. It also holds the catalog entries of the calendar and
+// privacy-notice modules (hrsettings_calendar.go, hrsettings_privacy.go): four parameters, two workflow
+// processes, and the notification templates. It is a platform package, so the modules all use it with no
+// module-to-module import (A02, A04, A08). The code holds no value (BR25): every number below is a first value
+// that the catalog sync writes once, and HR changes it in Settings.
 package hrsettings
 
 import (
@@ -17,8 +17,20 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The six keys. Each is declared in RegisterCatalog (BR35).
+// The twelve keys. Each is declared in RegisterCatalog (BR35).
 var (
+	// KeyEmployeeImportMaxRows is the most data rows that one employee import file may hold (employee BR24).
+	KeyEmployeeImportMaxRows = settings.NewKey("employee.import.max_rows")
+	// KeyEmployeeImportExpiryDays is how many days a batch with no action waits before it expires (employee BR36 r2).
+	KeyEmployeeImportExpiryDays = settings.NewKey("employee.import.expiry_days")
+	// KeyEmployeeImportMaxNewPositions is the most positions that one import may create (employee BR40 r2).
+	KeyEmployeeImportMaxNewPositions = settings.NewKey("employee.import.max_new_positions")
+	// KeyEmployeeImportCredentialTTLHours is how many hours an undownloaded credential file is kept (employee BR55).
+	KeyEmployeeImportCredentialTTLHours = settings.NewKey("employee.import.credential_ttl_hours")
+	// KeyEmployeeUsernameSelfChangeIntervalDays is the wait after an own username change (employee BR58).
+	KeyEmployeeUsernameSelfChangeIntervalDays = settings.NewKey("employee.username.self_change_interval_days")
+	// KeyEmployeePasswordChangeDeadlineDays is how many days an account may keep the default password (employee BR37).
+	KeyEmployeePasswordChangeDeadlineDays = settings.NewKey("employee.password_change.deadline_days")
 	// KeyEmployeeNumberFormat is {"width": 1..9}: the digits of the per-company sequence of an employee number.
 	KeyEmployeeNumberFormat = settings.NewKey("employee.number.format")
 	// KeyEmployeeRequiredFields is {"fields": [...]}: the optional employee fields that a create needs.
@@ -35,11 +47,83 @@ var (
 	KeyMasterDataImportMaxRows = settings.NewKey("master_data.import.max_rows")
 )
 
-// RegisterCatalog adds the six parameters to the registry (plan N8). Each has the global scope level only and no
+// RegisterCatalog adds the twelve parameters to the registry (plan N8). Each has the global scope level only and no
 // approval flow. The seeds are the decisions of the start bundle of 2026-12-22.
 func RegisterCatalog(reg *settings.Registry) error {
 	global := []settings.ScopeLevel{settings.LevelGlobal}
 	params := []settings.Parameter{
+		{
+			Key:         KeyEmployeeImportMaxRows,
+			OwnerModule: "employee",
+			Name:        "Batas baris impor karyawan",
+			Description: "Jumlah baris data paling banyak dalam satu berkas impor karyawan.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "rows",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":2000}`),
+			Limits:      json.RawMessage(`{"min":1,"max":2000}`),
+			FirstValue:  json.RawMessage(`1000`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeeImportExpiryDays,
+			OwnerModule: "employee",
+			Name:        "Masa berlaku batch impor karyawan",
+			Description: "Jumlah hari batch impor tanpa tindakan menunggu sebelum kedaluwarsa. Baris sementara dihapus saat batch mencapai status akhir.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "days",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":30}`),
+			Limits:      json.RawMessage(`{"min":1,"max":30}`),
+			FirstValue:  json.RawMessage(`7`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeeImportMaxNewPositions,
+			OwnerModule: "employee",
+			Name:        "Batas jabatan baru per impor karyawan",
+			Description: "Jumlah jabatan baru paling banyak yang boleh dibuat oleh satu impor karyawan. Angka 0 mematikan pembuatan jabatan oleh impor.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "positions",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":0,"maximum":200}`),
+			Limits:      json.RawMessage(`{"min":0,"max":200}`),
+			FirstValue:  json.RawMessage(`20`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeeImportCredentialTTLHours,
+			OwnerModule: "employee",
+			Name:        "Masa simpan berkas kredensial impor",
+			Description: "Jumlah jam berkas kredensial yang belum diunduh disimpan sebelum dihapus. Akun tetap ada.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "hours",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":72}`),
+			Limits:      json.RawMessage(`{"min":1,"max":72}`),
+			FirstValue:  json.RawMessage(`24`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeeUsernameSelfChangeIntervalDays,
+			OwnerModule: "employee",
+			Name:        "Jeda ganti username sendiri",
+			Description: "Jumlah hari yang harus ditunggu setelah karyawan mengganti username sendiri. Angka 0 mematikan batas. Perubahan oleh HR tidak memakai batas ini.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "days",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":0,"maximum":365}`),
+			Limits:      json.RawMessage(`{"min":0,"max":365}`),
+			FirstValue:  json.RawMessage(`90`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeePasswordChangeDeadlineDays,
+			OwnerModule: "employee",
+			Name:        "Batas hari ganti password default",
+			Description: "Jumlah hari paling lama akun boleh memakai password default sebelum akun dinonaktifkan.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "days",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":365}`),
+			Limits:      json.RawMessage(`{"min":1,"max":365}`),
+			FirstValue:  json.RawMessage(`30`),
+			ScopeLevels: global,
+		},
 		{
 			Key:         KeyEmployeeNumberFormat,
 			OwnerModule: "employee",
@@ -60,7 +144,7 @@ func RegisterCatalog(reg *settings.Registry) error {
 			ValueSchema: json.RawMessage(`{"type":"object","required":["fields"],"additionalProperties":false,` +
 				`"properties":{"fields":{"type":"array","uniqueItems":true,` +
 				`"items":{"enum":["birth_date","gender","phone","personal_email"]}}}}`),
-			FirstValue:  json.RawMessage(`{"fields":["birth_date","phone","personal_email"]}`),
+			FirstValue:  json.RawMessage(`{"fields":["birth_date","phone"]}`),
 			ScopeLevels: global,
 		},
 		{
@@ -176,6 +260,38 @@ func (p *Policy) FixedTermMaxYears(ctx context.Context, d placement.DBTX, busine
 // ExpiryWindowDays returns W of organization BR22.
 func (p *Policy) ExpiryWindowDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
 	return p.integer(ctx, d, KeyContractExpiryWindowDays, businessDate)
+}
+
+// ImportMaxRows returns the row limit of one import file (employee BR24). A missing value is an error: the code
+// holds no default (BR19).
+func (p *Policy) ImportMaxRows(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportMaxRows, businessDate)
+}
+
+// ImportExpiryDays returns the days that a batch with no action waits before it expires (employee BR36 r2).
+func (p *Policy) ImportExpiryDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportExpiryDays, businessDate)
+}
+
+// ImportMaxNewPositions returns the most positions that one import may create (employee BR40 r2).
+func (p *Policy) ImportMaxNewPositions(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportMaxNewPositions, businessDate)
+}
+
+// ImportCredentialTTLHours returns the hours that an undownloaded credential file is kept (employee BR55).
+func (p *Policy) ImportCredentialTTLHours(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportCredentialTTLHours, businessDate)
+}
+
+// UsernameSelfChangeIntervalDays returns the days to wait after an own username change; 0 turns the limit off
+// (employee BR58).
+func (p *Policy) UsernameSelfChangeIntervalDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeUsernameSelfChangeIntervalDays, businessDate)
+}
+
+// PasswordDeadlineDays returns the days that an account may keep the default password (employee BR37).
+func (p *Policy) PasswordDeadlineDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeePasswordChangeDeadlineDays, businessDate)
 }
 
 // NumberWidth returns the digits of the per-company sequence of an employee number (employee BR3). A missing

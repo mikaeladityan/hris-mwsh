@@ -77,6 +77,8 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1photo"
   "/api/app/me/password":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1password"
+  "/api/app/me/username":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1username"
   "/api/app/me/reauth":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1reauth"
   "/api/app/me/sessions":
@@ -135,6 +137,8 @@ paths:
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
   "/api/app/users/{id}/reset-password":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
+  "/api/app/users/{id}/username":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1username"
   "/api/app/users/{id}/hard":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1hard"
   "/api/app/users/{id}/act-as-grant":
@@ -259,6 +263,32 @@ paths:
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status-history"
   "/api/app/employee/form-config":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1form-config"
+  "/api/app/employee/import/config":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1config"
+  "/api/app/employee/import/template":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1template"
+  "/api/app/employee/import/batches":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches"
+  "/api/app/employee/import/batches/{id}":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}"
+  "/api/app/employee/import/batches/{id}/rows":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1rows"
+  "/api/app/employee/import/batches/{id}/submit":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1submit"
+  "/api/app/employee/import/batches/{id}/approve":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1approve"
+  "/api/app/employee/import/batches/{id}/reject":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1reject"
+  "/api/app/employee/import/batches/{id}/cancel":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1cancel"
+  "/api/app/employee/import/batches/{id}/credentials":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1credentials"
+  "/api/app/employee/employees/{id}/sensitive":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1sensitive"
+  "/api/app/employee/employees/{id}/account/email":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1email"
+  "/api/app/employee/employees/{id}/account/reactivate":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1reactivate"
   "/api/app/organization/employees/{id}/assignments":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1assignments"
   "/api/app/organization/assignments/{id}/cancel":

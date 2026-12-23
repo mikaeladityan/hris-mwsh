@@ -60,7 +60,8 @@ export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Pro
   }
 
   const tokens = tokensFromAuthSession(session, now);
-  const data = { accountId: session.user.id, ...tokens };
+  // The flag locks the session to the change-password step in the BFF too (BR54 item 6).
+  const data = { accountId: session.user.id, ...tokens, mustChangePassword: session.user.must_change_password === true };
   try {
     const previous = deps.cookies.read();
     const id = previous ? await deps.store.rotate(previous, data) : await deps.store.create(data);
