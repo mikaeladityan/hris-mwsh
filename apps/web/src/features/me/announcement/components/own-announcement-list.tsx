@@ -45,7 +45,7 @@ function AnnouncementRow({ row, onOpen }: { row: ResponseOwnAnnouncementItemDTO;
 
 /**
  * `/me/announcements` of the employee shell (announcement ui.md → My announcements, AC37, AC50): a card per row, pending
- * first, infinite scroll with an opaque cursor. The cursor is never in the URL (FS11).
+ * first, infinite scroll with an opaque cursor. The opaque cursor stays in the query state, not in the URL.
  */
 export function OwnAnnouncementList() {
     usePageTitle("Pengumuman Saya");

@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("AC54: the rows and the title badge", () => {
-    it("lists 5 rows and the badge '5+' when there are 7 pending (next_cursor is set)", () => {
+    it("lists 5 rows and the badge '5+' when the fetch returns 5 rows and a next_cursor (at least 6 pending)", () => {
         state.result = answer(rows(5), "cursor-6");
         render(<RequiredCard />);
         expect(screen.getAllByRole("listitem")).toHaveLength(5);

@@ -360,7 +360,7 @@ export type ResponseOwnAnnouncementDTO = Schema<"ResponseOwnAnnouncement">;
 export type RequestAnnouncementAcknowledgeDTO = Schema<"RequestAnnouncementAcknowledge">;
 export type ResponseAnnouncementAcknowledgementDTO = Schema<"ResponseAnnouncementAcknowledgement">;
 export type QueryOwnAnnouncementListDTO = OperationQuery<"/api/app/me/announcements", "get">;
-export type QueryAnnouncementAudienceCountDTO =OperationQuery<"/api/app/announcement/audience-count", "get">;
+export type QueryAnnouncementAudienceCountDTO = OperationQuery<"/api/app/announcement/audience-count", "get">;
 export type QueryAnnouncementEmployeeLookupDTO = OperationQuery<"/api/app/announcement/employee-lookup", "get">;
 // ── Import platform (shared schemas, no path) ──
 export type ImportIssueSeverityDTO = Schema<"ImportIssueSeverity">;
