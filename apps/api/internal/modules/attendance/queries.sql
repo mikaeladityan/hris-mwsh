@@ -428,6 +428,10 @@ WHERE (sqlc.arg(has_all_companies)::bool OR e.company_id = ANY(sqlc.arg(company_
         SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
           AND ea.period @> r.work_date AND ea.division_id = sqlc.narg(division_id)::text));
 
+-- name: GetDivisionName :one
+-- The division of the data pull, for the title of the print (BR29).
+SELECT name FROM divisions WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: GetRecordInScope :one
 SELECT r.id, r.employee_id, e.company_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
        w.name AS wfa_area_name, r.location_id, l.name AS location_name, r.time_zone, r.planned_start_at, r.planned_end_at,
