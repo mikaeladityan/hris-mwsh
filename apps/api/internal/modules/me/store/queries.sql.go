@@ -523,9 +523,12 @@ func (q *Queries) GetPushSubscriptionByHash(ctx context.Context, arg GetPushSubs
 
 const getUserIDByAccount = `-- name: GetUserIDByAccount :one
 
+
 SELECT id FROM users WHERE account_id = $1
 `
 
+// The end of every session, the revocation time, and the new session of a password change are in
+// platform/devicesession (shared with the admin revoke sites).
 // ---------------------------------------------------------------- address
 func (q *Queries) GetUserIDByAccount(ctx context.Context, accountID string) (string, error) {
 	row := q.db.QueryRow(ctx, getUserIDByAccount, accountID)
@@ -918,17 +921,6 @@ func (q *Queries) MarkNotificationRead(ctx context.Context, arg MarkNotification
 	return result.RowsAffected(), nil
 }
 
-const revokeAccountRefreshTokens = `-- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = $1 AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeAccountRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeAccountRefreshTokens, accountID)
-	return err
-}
-
 const setAccountPassword = `-- name: SetAccountPassword :exec
 UPDATE accounts
 SET password = $1, must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
@@ -1004,22 +996,6 @@ func (q *Queries) SetUserPhoto(ctx context.Context, arg SetUserPhotoParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :one
-UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
-WHERE id = $1
-RETURNING id
-`
-
-// BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction
-// that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, stampAccountRevocation, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
 }
 
 const updateAddress = `-- name: UpdateAddress :one

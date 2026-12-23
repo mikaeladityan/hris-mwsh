@@ -9,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -54,19 +56,35 @@ func LockSessions(ctx context.Context, d DBTX, accountID string) error {
 	return nil
 }
 
-// RevokeSessions revokes every refresh token of the account and writes the revocation time (BR3). The caller
-// holds the session lock. It returns ErrNotFound for an unknown account.
+// RevokeSessions ends every session of the account because it is no longer active (suspend, deactivate): it revokes
+// every refresh token, marks every session row `ACCOUNT_INACTIVE`, and writes the revocation time (BR3, SP-BR11). The
+// caller holds the session lock. It returns ErrNotFound for an unknown account.
 func RevokeSessions(ctx context.Context, d DBTX, accountID string) error {
-	queries := store.New(d)
-	if err := queries.RevokeRefreshTokens(ctx, accountID); err != nil {
-		return fmt.Errorf("accountadmin: revoke refresh tokens: %w", err)
+	return endSessions(ctx, d, accountID, devicesession.ReasonAccountInactive)
+}
+
+// ResetSessions is RevokeSessions for an administrator password reset: the end reason is `ADMIN_RESET` (SP-BR11).
+func ResetSessions(ctx context.Context, d DBTX, accountID string) error {
+	return endSessions(ctx, d, accountID, devicesession.ReasonAdminReset)
+}
+
+func endSessions(ctx context.Context, d DBTX, accountID, reason string) error {
+	if err := devicesession.EndAll(ctx, d, accountID, reason, time.Now()); err != nil {
+		return err
 	}
-	n, err := queries.StampAccountRevocation(ctx, accountID)
-	if err != nil {
-		return fmt.Errorf("accountadmin: stamp revocation: %w", err)
-	}
-	if n == 0 {
-		return ErrNotFound
+	return StampSessions(ctx, d, accountID)
+}
+
+// StampSessions writes the revocation time of the account and revokes nothing: every access token issued before it
+// answers 401, and the BFF refreshes once with the live refresh token, so the new Role applies on the next request
+// (SP-BR12, user answer Q3). A Role change or assignment calls it. The caller holds the session lock. It returns
+// ErrNotFound for an unknown account.
+func StampSessions(ctx context.Context, d DBTX, accountID string) error {
+	if err := devicesession.Stamp(ctx, d, accountID); err != nil {
+		if errors.Is(err, devicesession.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
 	}
 	return nil
 }

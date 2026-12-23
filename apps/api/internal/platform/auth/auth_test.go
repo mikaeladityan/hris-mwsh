@@ -200,6 +200,60 @@ func TestEncryptRefreshRoundTrip(t *testing.T) {
 	}
 }
 
+// SP-BR4: the refresh token expires at the time that the caller names, and the access token reads back its `exp`.
+func TestEncryptRefreshTakesTheExpiryFromTheCaller(t *testing.T) {
+	tk := newTokens(t, loadCurrent(t).Key)
+	want := time.Now().Add(36 * time.Hour).Truncate(time.Millisecond)
+	tok, err := tk.EncryptRefresh(RefreshClaims{Sub: "a", JTI: NewJTI(), FID: NewFamilyID(), ExpiresAt: want})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tk.DecryptRefresh(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.ExpiresAt.Equal(want) {
+		t.Fatalf("exp = %v, want %v", got.ExpiresAt, want)
+	}
+}
+
+// SP-BR1: an expired refresh token is still authentic. ReadRefresh gives its claims so the route can name the reason;
+// DecryptRefresh refuses it.
+func TestReadRefreshAcceptsAnExpiredToken(t *testing.T) {
+	tk := newTokens(t, loadCurrent(t).Key)
+	tok, err := tk.EncryptRefresh(RefreshClaims{Sub: "a", JTI: NewJTI(), FID: NewFamilyID(), ExpiresAt: time.Now().Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tk.DecryptRefresh(tok); err == nil {
+		t.Fatal("DecryptRefresh accepted an expired token")
+	}
+	got, err := tk.ReadRefresh(tok)
+	if err != nil || got.Sub != "a" {
+		t.Fatalf("ReadRefresh = %+v, %v", got, err)
+	}
+	access, err := tk.EncryptAccess(AccessClaims{Sub: "a"}, IssueOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tk.ReadRefresh(access); err == nil {
+		t.Fatal("ReadRefresh accepted an access token")
+	}
+}
+
+func TestAccessTokenReadsBackItsExpiry(t *testing.T) {
+	tk := newTokens(t, loadCurrent(t).Key)
+	exp := time.Now().Add(10 * time.Minute).Truncate(time.Millisecond)
+	tok, err := tk.EncryptAccess(AccessClaims{Sub: "a"}, IssueOptions{ExpiresAt: exp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := tk.DecryptAccess(tok)
+	if err != nil || got.ExpiresAt == nil || !got.ExpiresAt.Equal(exp) {
+		t.Fatalf("claims = %+v, %v; want exp %v", got, err, exp)
+	}
+}
+
 func TestIdentifiers(t *testing.T) {
 	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(NewJTI()) {
 		t.Error("jti is not 64 hex characters")

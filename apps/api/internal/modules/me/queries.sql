@@ -55,18 +55,8 @@ UPDATE accounts
 SET password = sqlc.arg(password), must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = sqlc.arg(id);
 
--- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = $1 AND revoked_at IS NULL;
-
--- name: StampAccountRevocation :one
--- BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction
--- that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
-WHERE id = $1
-RETURNING id;
+-- The end of every session, the revocation time, and the new session of a password change are in
+-- platform/devicesession (shared with the admin revoke sites).
 
 -- ---------------------------------------------------------------- address
 

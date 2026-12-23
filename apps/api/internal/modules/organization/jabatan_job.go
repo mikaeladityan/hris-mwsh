@@ -175,7 +175,8 @@ func (s *JabatanSync) syncOne(ctx context.Context, employeeID string, day time.T
 		if n != 1 {
 			return fmt.Errorf("set account jabatan: account %s not found", emp.AccountID.String)
 		}
-		if err := accountadmin.RevokeSessions(ctx, tx, emp.AccountID.String); err != nil {
+		// A Role change keeps the sessions (SP-BR12): only the access tokens end.
+		if err := accountadmin.StampSessions(ctx, tx, emp.AccountID.String); err != nil {
 			return err
 		}
 		description := fmt.Sprintf("Jabatan akun karyawan %s (%s) diubah ke jabatan %s karena penugasan utama %s mulai berlaku",

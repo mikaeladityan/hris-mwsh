@@ -1401,17 +1401,6 @@ func (q *Queries) PositionNameTaken(ctx context.Context, arg PositionNameTakenPa
 	return taken, err
 }
 
-const revokeAccountRefreshTokens = `-- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = now() AT TIME ZONE 'UTC'
-WHERE account_id = $1 AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeAccountRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeAccountRefreshTokens, accountID)
-	return err
-}
-
 const roleExistsForPair = `-- name: RoleExistsForPair :one
 SELECT EXISTS (SELECT 1 FROM roles WHERE division_id = $1 AND position_id = $2) AS found
 `

@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
@@ -46,6 +47,9 @@ type service struct {
 	// defaultPassword is the password of every new account. It is compared with a new password and never
 	// stored, logged, or returned (S25).
 	defaultPassword string
+	// reader resolves the Settings keys, and issuer mints the session that a password change opens (SP-BR10).
+	reader *settings.Reader
+	issuer devicesession.Issuer
 }
 
 func newService(d deps.Deps) *service {
@@ -68,7 +72,9 @@ func newService(d deps.Deps) *service {
 	}
 	s.activity = activity.New(d.Pool, s.log)
 	s.calendar = plannedwork.NoCalendar{}
-	s.planned = plannedwork.NewReader(plannedwork.WithSettings(settings.NewReader()), plannedwork.WithCalendar(s.calendar))
+	s.reader = settings.NewReader()
+	s.issuer = devicesession.Issuer{Tokens: d.Tokens, AccessTTL: time.Duration(d.Config.AccessTokenTTLSec) * time.Second}
+	s.planned = plannedwork.NewReader(plannedwork.WithSettings(s.reader), plannedwork.WithCalendar(s.calendar))
 	s.zone = pushZone(d.Config.BusinessTimeZone)
 	return s
 }

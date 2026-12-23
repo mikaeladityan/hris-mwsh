@@ -267,6 +267,72 @@ func TestRevokeSessions(t *testing.T) {
 	}
 }
 
+// seedDeviceSession gives the account one live refresh row and its auth_sessions row.
+func seedDeviceSession(t *testing.T, pool *pgxpool.Pool, account, family string) {
+	t.Helper()
+	dbtest.SeedRefreshToken(t, pool, "rt-"+family, account, family, time.Hour, false)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label)
+		VALUES ('s-' || $2::text, $1, $2, now(), now(), now() + interval '90 days', 'Perangkat uji')`, account, family); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// SP-BR11: each revoke site writes the reason of its event on the session row, in the same transaction as the revoke.
+func TestSessionEndReasons(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name   string
+		call   func(context.Context, accountadmin.DBTX, string) error
+		reason string
+	}{
+		{"an inactive account", accountadmin.RevokeSessions, "ACCOUNT_INACTIVE"},
+		{"an administrator password reset", accountadmin.ResetSessions, "ADMIN_RESET"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			pool := seed(t)
+			seedDeviceSession(t, pool, "target", "fam-t")
+			seedDeviceSession(t, pool, "actor", "fam-a")
+			if err := inTx(t, pool, func(tx pgx.Tx) error { return c.call(ctx, tx, "target") }); err != nil {
+				t.Fatal(err)
+			}
+			var reason *string
+			if err := pool.QueryRow(ctx, `SELECT end_reason FROM auth_sessions WHERE family_id = 'fam-t'`).Scan(&reason); err != nil || reason == nil || *reason != c.reason {
+				t.Fatalf("end_reason = %v, %v, want %s", reason, err, c.reason)
+			}
+			var other *string
+			if err := pool.QueryRow(ctx, `SELECT end_reason FROM auth_sessions WHERE family_id = 'fam-a'`).Scan(&other); err != nil || other != nil {
+				t.Fatalf("another account's session ended: %v, %v", other, err)
+			}
+		})
+	}
+}
+
+// SP-BR12: a Role change stamps the account and ends nothing. The refresh row and the session row stay live.
+func TestStampSessionsKeepsTheSession(t *testing.T) {
+	ctx := context.Background()
+	pool := seed(t)
+	seedDeviceSession(t, pool, "target", "fam-t")
+
+	if err := inTx(t, pool, func(tx pgx.Tx) error { return accountadmin.StampSessions(ctx, tx, "target") }); err != nil {
+		t.Fatal(err)
+	}
+
+	var stamped bool
+	if err := pool.QueryRow(ctx, `SELECT sessions_revoked_at IS NOT NULL FROM accounts WHERE id = 'target'`).Scan(&stamped); err != nil || !stamped {
+		t.Fatalf("stamped = %v, %v", stamped, err)
+	}
+	var live int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM refresh_tokens WHERE family_id = 'fam-t' AND revoked_at IS NULL)
+		+ (SELECT count(*) FROM auth_sessions WHERE family_id = 'fam-t' AND ended_at IS NULL)`).Scan(&live); err != nil || live != 2 {
+		t.Fatalf("live rows = %d, %v, want 2 (the refresh row and the session row)", live, err)
+	}
+	err := inTx(t, pool, func(tx pgx.Tx) error { return accountadmin.StampSessions(ctx, tx, "nope") })
+	if !errors.Is(err, accountadmin.ErrNotFound) {
+		t.Fatalf("unknown account: %v, want ErrNotFound", err)
+	}
+}
+
 func TestSetStatus(t *testing.T) {
 	ctx := context.Background()
 	pool := seed(t)

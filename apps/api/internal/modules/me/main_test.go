@@ -266,6 +266,10 @@ func withBearer(tok string) reqOpt {
 	return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+tok) }
 }
 
+func withHeader(key, value string) reqOpt {
+	return func(r *http.Request) { r.Header.Set(key, value) }
+}
+
 // do sends one request through the handler chain. A non-nil body is sent as JSON.
 func (e *env) do(method, path string, body any, opts ...reqOpt) *httptest.ResponseRecorder {
 	e.t.Helper()
