@@ -1,12 +1,15 @@
 # Activity log
 
-Status: implemented; retention change implemented ([2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), branch `bugfix/data-retention`, Full); bounded list count implemented ([2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md), branch `feature/activity-log-bounded-count`, Full)
+Status: implemented; retention change implemented (`2026-11-24-data-retention`, branch `bugfix/data-retention`, Full); bounded list count implemented (`2026-11-25-activity-log-bounded-count`, branch `feature/activity-log-bounded-count`, Full)
+
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
+
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
 Decision record: [`0012-data-retention`](../../architecture/0012-data-retention.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
-Plans: [2026-11-24-data-retention](../../plans/2026-11-24-data-retention.md), [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md)
+Plans: `2026-11-24-data-retention`, `2026-11-25-activity-log-bounded-count`
 Legacy docs (history): `apps/api/docs/application/activity-log/`
 
 ## Purpose
@@ -17,11 +20,11 @@ job deletes older rows, and no job or user can delete newer rows.
 
 ## Problem and impact
 
-The plan holds the discovery record: [plan → Discovery](../../plans/2026-11-24-data-retention.md#discovery)
+The plan holds the discovery record: plan `2026-11-24-data-retention` → Discovery
 (problem, findings with sources, weak points, coverage). In short: a semiannual job truncates the
 whole table, and the manual clean can delete any row. Both break the audit trail.
 
-Bounded list count (#441): [plan → Discovery](../../plans/2026-11-25-activity-log-bounded-count.md#discovery). In short: every list request
+Bounded list count (#441): plan `2026-11-25-activity-log-bounded-count` → Discovery. In short: every list request
 counts all matching rows (5,000,000 rows → list p95 729.9 ms at concurrency 25,
 `docs/benchmarks/2026-11-25-large-data.md`), and the list order has no tie-breaker.
 
@@ -127,20 +130,20 @@ No model of this module belongs to a scope, so the AB4 cross-scope row of the te
 
 ## Coverage
 
-See [plan → Discovery → Coverage](../../plans/2026-11-24-data-retention.md#coverage): every category is Clear.
+See plan `2026-11-24-data-retention` → Discovery → Coverage: every category is Clear.
 
 ## Clarifications
 
-See [plan → Discovery → Clarifications](../../plans/2026-11-24-data-retention.md#clarifications).
+See plan `2026-11-24-data-retention` → Discovery → Clarifications.
 Design session 2026-11-24: D2 → presets 365, 730, 1095 hari and a custom value of at least 365 (user).
 
-Bounded list count: [plan → Discovery → Clarifications](../../plans/2026-11-25-activity-log-bounded-count.md#clarifications) (Q1–Q5, ASSUMPTION A1).
+Bounded list count: plan `2026-11-25-activity-log-bounded-count` → Discovery → Clarifications (Q1–Q5, ASSUMPTION A1).
 Design session 2026-11-25: Q-D1 → the response keeps `total` (at most 10,000) and adds `total_capped: boolean` (user).
 
 ## Ready
 
 Ready: 2026-11-24, user (plan → Discovery → Ready).
-Ready (bounded list count): 2026-11-25, user ([plan → Discovery → Ready](../../plans/2026-11-25-activity-log-bounded-count.md#ready)).
+Ready (bounded list count): 2026-11-25, user (plan `2026-11-25-activity-log-bounded-count` → Discovery → Ready).
 
 ## Delta: company access scope (discovery 2026-12-22, branch `feature/company-access-scope`, tier Full)
 

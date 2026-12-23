@@ -18,7 +18,7 @@ Contract: `packages/shared/src/activity-log/activity-log.schema.ts`. Envelope an
 
 ## Change of `GET /` (implemented, bounded list count)
 
-Plan: [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-log-bounded-count.md).
+Plan: `2026-11-25-activity-log-bounded-count`.
 
 - Order: `created_at` newest first, then `id` highest first ([README BR7](README.md#business-rules)). The query has no sort parameter.
 - `total`: the number of matching rows, at most 10,000 (`MAX_LIST_WINDOW`).
