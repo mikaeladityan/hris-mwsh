@@ -3,7 +3,7 @@
 Status: implemented (login, refresh, logout, refresh token retention)
 (`2026-11-16-refresh-token-retention`, branch `feature/refresh-token-retention`)
 
-Records before 2026-12-21 (plans, benchmarks, QA reports) were not imported into this repo (commit `40f88c54`).
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
 
 Owner modules: backend `apps/api/src/modules/auth/` (cleanup job: `apps/api/src/modules/auth/cleanup/`); contract `packages/shared/src/auth/`
 Base path: `/api/auth`

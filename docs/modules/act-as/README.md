@@ -2,7 +2,7 @@
 
 Status: implemented (`2026-11-17-act-as`, branch `feature/act-as`)
 
-Records before 2026-12-21 (plans, benchmarks, QA reports) were not imported into this repo (commit `40f88c54`).
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
 
 Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/me/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)

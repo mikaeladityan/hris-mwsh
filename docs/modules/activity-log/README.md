@@ -2,7 +2,7 @@
 
 Status: implemented; retention change implemented (`2026-11-24-data-retention`, branch `bugfix/data-retention`, Full); bounded list count implemented (`2026-11-25-activity-log-bounded-count`, branch `feature/activity-log-bounded-count`, Full)
 
-Records before 2026-12-21 (plans, benchmarks, QA reports) were not imported into this repo (commit `40f88c54`).
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
 
 Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
 contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
