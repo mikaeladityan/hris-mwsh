@@ -50,6 +50,7 @@ A smaller `newEnv` is a possible later refactor, not part of this bug fix.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| verify | T1, T2 | claude:sonnet | 2d1455cd | `bun run --cwd apps/api test` (whole suite, `-timeout 30m`) | 0 | 440s; `employee` ok in 248.9s, `announcement` ok in 223.6s; output `/tmp/next/flaky/suite2.txt` |
 
 ## Record
 
