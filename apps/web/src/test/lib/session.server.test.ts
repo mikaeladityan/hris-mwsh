@@ -154,7 +154,8 @@ describe("refresh under a Redis lock (ADR 0033 §6, ASSUMPTION A1)", () => {
     const [a, b] = await Promise.all([first, second]);
 
     expect(refresh).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledWith("refresh-1");
+    // The refresh also gets the attemptId of the attempt (SP-BR6); `session-refresh.server.test.ts` covers it.
+    expect(refresh).toHaveBeenCalledWith("refresh-1", expect.stringMatching(/^[0-9a-f]{32}$/));
     expect(a.accessToken).toBe("access-2");
     expect(b.accessToken).toBe("access-2");
     expect((await store.read(id))?.refreshToken).toBe("refresh-2");
@@ -202,11 +203,11 @@ describe("refresh under a Redis lock (ADR 0033 §6, ASSUMPTION A1)", () => {
     expect(await store.read(id)).not.toBeNull();
   });
 
-  it("keeps the session and rethrows when the refresh fails for another reason, and releases the lock", async () => {
+  it("keeps the session and answers 503 SESSION_BUSY when the refresh fails for another reason (SP-BR16), and releases the lock", async () => {
     const { redis, store } = newStore();
     const id = await store.create(sessionData({ accessExpiresAt: NOW + 1_000 }));
     const boom = Object.assign(new Error("api down"), { status: 503 });
-    await expect(requireSession(store, id, vi.fn(async () => { throw boom; }))).rejects.toBe(boom);
+    await expect(requireSession(store, id, vi.fn(async () => { throw boom; }))).rejects.toMatchObject({ status: 503, code: "SESSION_BUSY" });
     expect(await store.read(id)).not.toBeNull();
     expect([...redis.data.keys()].filter((k) => k.includes("lock"))).toEqual([]);
   });

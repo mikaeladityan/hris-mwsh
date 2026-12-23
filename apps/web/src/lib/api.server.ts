@@ -9,6 +9,17 @@ import { apiPathAllows, isApiPath, type ApiPath, type HttpMethod } from "@/lib/a
 /** Header names are not fixed by the contract; the Go `BFFCredential` and client-IP middleware read exactly these. */
 export const BFF_SECRET_HEADER = "X-BFF-Secret";
 export const BFF_CLIENT_IP_HEADER = "X-Client-IP";
+/** The browser user agent, for the device label of a session (api.md OI3). The API trusts it only behind the BFF secret. */
+export const BFF_CLIENT_USER_AGENT_HEADER = "X-Client-User-Agent";
+/** The contract limit of `X-Client-User-Agent`. */
+const CLIENT_USER_AGENT_MAX = 500;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
+
+/** A header value that cannot split the header: no control characters, trimmed, at most 500 characters. */
+const cleanUserAgent = (value: string | undefined): string | undefined => {
+  const clean = (value ?? "").replace(CONTROL_CHARACTERS, "").trim().slice(0, CLIENT_USER_AGENT_MAX);
+  return clean === "" ? undefined : clean;
+};
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const PARAM_PATTERN = /\{([A-Za-z0-9_]+)\}/g;
@@ -39,6 +50,8 @@ export type CallOptions<P extends ApiPath, M extends MethodsOf<P>> = {
   /** Access token of the session. Omit for a public call (login). */
   accessToken?: string;
   clientIp: string;
+  /** The user agent of the browser. The API stores it for the device list. */
+  clientUserAgent?: string;
   params?: PathParamsOf<Operation<P, M>> extends never ? never : PathParamsOf<Operation<P, M>>;
   query?: QueryOf<Operation<P, M>> extends never ? never : QueryOf<Operation<P, M>>;
   body?: JsonBodyOf<Operation<P, M>>;
@@ -108,6 +121,8 @@ export function createApiClient(deps: ApiClientDeps) {
       });
       // Only a valid IP goes to the API (BR7): the API then never reads a spoofed or broken value.
       if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
+      const userAgent = cleanUserAgent(options.clientUserAgent);
+      if (userAgent) headers.set(BFF_CLIENT_USER_AGENT_HEADER, userAgent);
       if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
       if (hasBody) headers.set("Content-Type", "application/json");
       else if (options.textBody !== undefined) headers.set("Content-Type", "text/csv");

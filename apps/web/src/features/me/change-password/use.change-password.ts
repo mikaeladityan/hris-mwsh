@@ -5,6 +5,7 @@ import type { ApiClientError } from "@/lib/api-error";
 import type { RequestMePasswordDTO } from "@/lib/contract-types";
 import { notificationAtom } from "@/shared/store";
 import * as meService from "../me.service";
+import { SESSIONS_KEY } from "../sessions/sessions.queries";
 
 /**
  * Change the own password. On success the API has cleared `must_change_password`; the tab clears its copy of the flag
@@ -20,6 +21,8 @@ export function useFormChangePassword() {
         mutationFn: (body) => meService.changePassword(body),
         onSuccess: () => {
             markPasswordChanged(store, qc);
+            // Every other session ended: the cached device list is stale (SP-BR10).
+            qc.invalidateQueries({ queryKey: [SESSIONS_KEY], type: "all" });
             setNotif({ title: "Ganti Kata Sandi", message: "Kata sandi diganti" });
         },
     });
