@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
-import { postPunch, type PunchInput } from "@/features/attendance/punch-upload";
+import { postPunch, type PunchInput } from "@/features/attendance/file-upload";
 
 afterEach(() => vi.unstubAllGlobals());
 

@@ -4,7 +4,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api-error";
 import type { QueryAttendanceExportDTO } from "@/lib/contract-types";
 import { printFailureMessage, printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { downloadAttendanceCsv } from "./attendance-export";
+import { downloadAttendanceCsv } from "./file-upload";
 import { renderAttendancePrint } from "./attendance-print";
 import * as attendanceService from "./attendance.service";
 

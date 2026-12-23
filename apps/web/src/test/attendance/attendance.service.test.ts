@@ -24,11 +24,11 @@ vi.mock("@/features/attendance/attendance.functions", () => ({
   attendanceExportPrintFn: vi.fn(),
   attendanceCorrectionReportFn: vi.fn(),
 }));
-vi.mock("@/features/attendance/punch-upload", () => ({ postPunch: vi.fn() }));
+vi.mock("@/features/attendance/file-upload", () => ({ postPunch: vi.fn() }));
 
 import { ApiClientError } from "@/lib/api-error";
 import * as fns from "@/features/attendance/attendance.functions";
-import * as upload from "@/features/attendance/punch-upload";
+import * as upload from "@/features/attendance/file-upload";
 import * as attendanceService from "@/features/attendance/attendance.service";
 
 const ok = (data: unknown) => ({ ok: true, data }) as never;

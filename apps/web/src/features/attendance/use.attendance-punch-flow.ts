@@ -4,7 +4,7 @@ import type { AttendanceZoneResultDTO, ResponseAttendancePunchDTO } from "@/lib/
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { getDeviceId } from "./device-id";
 import { POSITION_TEXT, PositionError, readPosition, type PositionReading } from "./geolocation";
-import type { PunchInput, PunchKind } from "./punch-upload";
+import type { PunchInput, PunchKind } from "./file-upload";
 import { punchRefusalText } from "./today.logic";
 import { useActionAttendanceChallenge, useActionAttendancePunch } from "./use.attendance-actions";
 

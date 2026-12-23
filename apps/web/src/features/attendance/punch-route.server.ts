@@ -5,7 +5,7 @@
 import { respond, refuse, type FileRouteDeps } from "@/features/me/file-route.server";
 import { isCsrfAllowed } from "@/lib/csrf";
 import { SessionError } from "@/lib/session.server";
-import type { PunchKind } from "./punch-upload";
+import type { PunchKind } from "./file-upload";
 import { callAsSession, type SessionCallContext } from "@/lib/session-call.server";
 
 const MIB = 1024 * 1024;

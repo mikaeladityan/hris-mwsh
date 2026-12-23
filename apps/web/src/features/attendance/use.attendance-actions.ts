@@ -13,7 +13,7 @@ import type {
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ATTENDANCE_KEY } from "./attendance.queries";
 import * as attendanceService from "./attendance.service";
-import type { PunchInput, PunchKind } from "./punch-upload";
+import type { PunchInput, PunchKind } from "./file-upload";
 
 // ── ACTION — employee, own rows ───────────────────────────────────────────────
 // The punch screen owns its errors: NOTE_REQUIRED opens the step Catatan, a lost answer shows Kirim Ulang, and a refusal

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseAttendancePunchDTO, ResponseAttendanceTodayDTO } from "@/lib/contract-types";
-import type { PunchKind } from "@/features/attendance/punch-upload";
+import type { PunchKind } from "@/features/attendance/file-upload";
 import { actionBarState, earlyLeaveMinutes, messageStrip } from "@/features/attendance/today.logic";
 import { useAttendanceToday } from "@/features/attendance/use.attendance";
 import { PunchFlow } from "../punch-flow/punch-flow";

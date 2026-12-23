@@ -6,11 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
-vi.mock("@/features/attendance/attendance-export", () => ({ downloadAttendanceCsv: vi.fn() }));
+vi.mock("@/features/attendance/file-upload", () => ({ downloadAttendanceCsv: vi.fn() }));
 vi.mock("@/features/attendance/attendance.service", () => ({ exportPrint: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: vi.fn(), printFailureMessage: (error: unknown) => (error instanceof Error ? error.message : "Gagal") }));
 
-import { downloadAttendanceCsv } from "@/features/attendance/attendance-export";
+import { downloadAttendanceCsv } from "@/features/attendance/file-upload";
 import * as attendanceService from "@/features/attendance/attendance.service";
 import { useActionAttendanceExport } from "@/features/attendance/use.attendance-export";
 import { printHtmlInHost } from "@/lib/utils/print-host";

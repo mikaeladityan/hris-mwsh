@@ -3,7 +3,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { ResponseAttendancePunchDTO } from "@/lib/contract-types";
-import type { PunchKind } from "@/features/attendance/punch-upload";
+import type { PunchKind } from "@/features/attendance/file-upload";
 import { usePunchFlow, type PunchStep } from "@/features/attendance/use.attendance-punch-flow";
 import { ConfirmStep, LocationStep, NoteStep, PhotoStep } from "./punch-steps";
 

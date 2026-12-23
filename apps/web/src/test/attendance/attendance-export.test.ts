@@ -5,7 +5,7 @@ vi.mock("@/lib/utils/table-report", () => ({ downloadTableReportCsv: vi.fn() }))
 import { ApiClientError } from "@/lib/api-error";
 import type { ResponseAttendancePrintDTO } from "@/lib/contract-types";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
-import { downloadAttendanceCsv, exportCsvUrl } from "@/features/attendance/attendance-export";
+import { downloadAttendanceCsv, exportCsvUrl } from "@/features/attendance/file-upload";
 import { renderAttendancePrint } from "@/features/attendance/attendance-print";
 
 afterEach(() => {

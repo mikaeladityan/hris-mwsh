@@ -56,7 +56,7 @@ import {
   attendanceRecordListFn,
   attendanceTodayFn,
 } from "./attendance.functions";
-import { postPunch, type PunchInput } from "./punch-upload";
+import { postPunch, type PunchInput } from "./file-upload";
 
 // ── Employee, own rows ────────────────────────────────────────────────────────
 export const today = async (): Promise<ResponseAttendanceTodayDTO> => unwrapBff(await attendanceTodayFn({ data: {} }));
