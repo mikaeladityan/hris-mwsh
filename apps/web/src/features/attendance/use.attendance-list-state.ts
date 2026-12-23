@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   defaultAnomalyRange,
   type AnomaliesSearch,
+  type CorrectionsReportSearch,
   type ExceptionsSearch,
   type GeofencesSearch,
   type RecordsSearch,
@@ -81,6 +82,25 @@ export function useExceptionsListState() {
     setPage: (page: number) => patch({ page }),
     setEmployee: (employee_id?: string) => patch({ employee_id, page: 1 }),
     setStatus: (status?: ExceptionsSearch["status"]) => patch({ status, page: 1 }),
+  };
+}
+
+// ── /attendance/reports/corrections ───────────────────────────────────────────
+export function useCorrectionsReportListState() {
+  const navigate = useNavigate({ from: "/attendance/reports/corrections" });
+  const search = useSearch({ from: "/(application)/attendance/reports/corrections" });
+  const patch = (next: Partial<CorrectionsReportSearch>) =>
+    void navigate({ search: (prev: CorrectionsReportSearch) => ({ ...prev, ...next }) });
+  const queryParams = useMemo(
+    () => ({ month: search.month ?? currentMonth(Date.now()), page: search.page ?? 1, take: ATTENDANCE_PAGE_SIZE }),
+    [search],
+  );
+  return {
+    queryParams,
+    page: queryParams.page,
+    take: queryParams.take,
+    setPage: (page: number) => patch({ page }),
+    setMonth: (month: string) => patch({ month, page: 1 }),
   };
 }
 
