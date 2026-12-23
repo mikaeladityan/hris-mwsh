@@ -27,13 +27,13 @@ func registerContractTypeRoutes(mux *http.ServeMux, d deps.Deps, h handler) {
 	// `/contract-types/{id}`, so it clashes with none of the three routes above.
 	importBody := middleware.BodyLimit(importBodyLimit, "Ukuran berkas impor melebihi batas")
 	mux.Handle("GET /api/app/organization/contract-types/import/template", httpx.Chain(httpx.Handler(h.importTemplate),
-		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+		d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), d.Validate))
 	mux.Handle("POST /api/app/organization/contract-types/import/preview", httpx.Chain(httpx.Handler(h.importPreview),
-		d.Guard.Authenticate, d.Guard.RequireActive, manage, importBody, d.Validate))
+		d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), importBody, d.Validate))
 	mux.Handle("POST /api/app/organization/contract-types/import/execute", httpx.Chain(httpx.Handler(h.importExecute),
-		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+		d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), d.Validate))
 	mux.Handle("GET /api/app/organization/contract-types/import/status/{import_id}", httpx.Chain(httpx.Handler(h.importStatus),
-		d.Guard.Authenticate, d.Guard.RequireActive, manage, d.Validate))
+		d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), d.Validate))
 
 	mux.Handle("GET /api/app/organization/lookups/contract-types", httpx.Chain(httpx.Handler(h.lookupContractTypes),
 		d.Guard.Authenticate, d.Guard.RequireActive, d.Validate))
