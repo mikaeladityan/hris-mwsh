@@ -716,3 +716,118 @@ These gaps exist in the built code. No task covers them yet.
 | Gap | Module | Status |
 |---|---|---|
 | The 90-day hard delete of `employee_create_requests` has no task (`data.md` → Delete strategy). The same gap holds for `contract_expiry_notices` and `organization_requests` of `organization` | `employee`, `organization` | not implemented |
+
+## Import platform adoption delta (job `employee-import-platform`, discovery 2026-12-24)
+
+Status: discovery (branch `refactor/employee-import-platform`, tier Full: a backend track, a frontend track, and a contract change). Input: PRD row "Employee import adopts the CSV import platform" (`docs/prd/README.md`); plan note N7 of [`2026-12-23-csv-import-platform`](../../plans/2026-12-23-csv-import-platform.md). New rows continue the numbering: BR60 and up, AC137 and up, AB38 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
+
+### Adoption: problem and impact
+
+- Problem: the employee import has its own CSV reader (`import_parse.go`), template writer (`import_template.go`), issue type (`ResponseEmployeeImportIssue`), file routes, and upload screen. The CSV import platform (`docs/modules/import-platform/`) now holds the same parts for every other import. Two readers mean two sets of file rules, two sets of tests, and two fixes for one CSV bug.
+- Who has it: the developers of the imports (maintenance); HR operators see the same import with small, listed changes.
+- Outcome: the employee import reads its file with `csvimport`, writes its template with `csvimport`, sends its row issues in the shared issue shape, and uses the shared web parts where they fit. Its batch tables, approval flow, publish job, Talenta mapping, and credential file stay as they are.
+- Success signal: `import_parse.go` and `import_template.go` hold no CSV reading or writing of their own; every existing import test passes, changed only where a row below changes the behavior; the four `IMPORT_*` file codes keep their status codes.
+- Non-goals: the shared `ImportWizard`, `ImportProgress`, and `importrun` (the employee batch has its own states, approval, and all-or-nothing publish; `import-platform` BR20, `flow.md` → all-or-nothing); a change of the batch states, permissions, Settings parameters, Talenta mapping, row rules BR28 to BR59, or the credential file; the Data Master import screens.
+- Affected: `apps/api/internal/modules/employee/` (import files), `packages/contract/openapi/components/employee.yaml` and `paths/employee.yaml`, `apps/web/src/features/employee/import/`, `apps/web/src/app/api/files/employee-import*.ts`, and additive props in `apps/web/src/components/import/` when Q4 needs them.
+
+### Adoption: codebase findings
+
+- [Certain] `ParseImportFile` (`import_parse.go:118`) and `csvimport.Read` (`platform/csvimport/read.go:58`) share the check order (size, type, header, rows), the BOM strip, the comma or semicolon from the header line, `#` comment rows, blank rows, and the four codes `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT` (`read.go:16`).
+- [Certain] Differences that the adoption changes or must keep:
+  1. Row number. Employee: the index among data rows, from 1 (`import_parse.go:26`, contract `ResponseEmployeeImportRow.row_number` minimum 1). Platform: the source line of the file (`table.go:19`, `ImportRowIssue.row_number` minimum 2). The template has two comment rows, so its first data row is line 4. Decided Q2: the source line.
+  2. Header match. Employee: exact names (`import_parse.go:190`). Platform: without case and edge spaces (import-platform BR4). No employee AC refuses a header for its case (AC49 refuses unknown names only).
+  3. Cells. Employee keeps the raw cell and checks the formula start on the raw and the trimmed text (`import_validate.go:75`). Platform trims every cell in `Read` (`read.go:133`); `CheckFormula` still looks past leading white space (`formula.go:15`). A cell that only starts with a tab and then plain text stops being an error. The staged value is trimmed in both, so no tab reaches a stored value.
+  4. New platform limits: 100 columns and 4,096 bytes per cell give 413 `IMPORT_FILE_TOO_LARGE` (`limits.go:19`). Talenta has 35 columns; the employee column limits are lower than 4,096 (`importCellLimit`), so only a cell over 4,096 bytes moves from the row issue `TOO_LONG` to a refused file.
+  5. File error text. Employee answers fixed Indonesian messages ("Ukuran berkas melebihi 5 MiB", `import_parse.go:54`) and `details.header`. `FileError.AppError` answers fixed English messages and `details.detail` and `details.line` (`errors.go:8`). The employee web shows `error.message` today. Schedule and calendar map the codes to Indonesian on the web (`features/schedule/import/import-messages.ts:33`, `features/calendar/entry-import-messages.ts:40`, `features/calendar/source-import-messages.ts:26`); the shared `importUploadErrorMessage` (`components/import/import-error-messages.ts:17`) shows `error.message`, so the Data Master import screens show the English text today. Decided Q3: one shared code map; the Data Master bug is a new PRD row.
+  6. Template. `csvimport.WriteTemplate` adds a UTF-8 BOM (import-platform BR9); `BuildImportTemplate` writes none (`import_template.go:23`). The marks row `#WAJIB` and the example row `#...` already meet the platform rule "note rows start with `#`".
+  7. Talenta detection reads the header before the column list is known (`DetectImportFormat`, `import_parse.go:91`). `csvimport.Spec` needs the column list before `Read`. This is a design point for `ARC`, not a user question.
+  8. Upload. The handler uses `ParseMultipartForm` and `io.ReadAll` with its own limit (`import_handler.go:47`). `csvimport.ReadUpload` reads the multipart field `file` and declared text fields (`upload.go:29`, import-platform BR25), so it can carry `company_code` and `work_arrangement`.
+- [Certain] Issue shape. `ResponseEmployeeImportIssue` is `{severity, column, code}` with enum types, nested in `ResponseEmployeeImportRow.issues` (`components/employee.yaml:888`, `:975`). `ImportRowIssue` is `{row_number, column, code, severity, params?}` with `column` and `code` as strings (`components/import.yaml:10`). import-platform `api.md:85` planned the switch: "It may switch `issues` to `ImportRowIssue` later." The issues are stored as JSONB in `employee_import_rows.issues` (migration `00035_employee_import.sql`), and the staged rows live at most `employee.import.expiry_days` (BR36). Decided Q1: `ImportRowIssue`.
+- [Certain] Web. The shared parts are `CsvUploadPanel`, `TemplateDownloadButton`, `CsvRulesAlert`, `ImportRowErrors`, `ImportProgress`, `ImportSteps`, `ImportLoadFailedAlert`, `RetryAlert`, and the message helpers (`components/import/`). The employee import uses none of them. Its upload step (`import-step-upload.tsx`, 238 lines) reads the first line of the chosen file to show the Talenta fields before the upload (BR45 hint); `CsvUploadPanel` keeps the file inside and calls `onFile` only on its upload button (`csv-upload-panel.tsx:25`), so it has no hook for that hint. The review step is a server-paged row table with state tabs (`import-rows-table.tsx`); `ImportRowErrors` pages a flat list of at most 200 issues on the client. Decided Q4: `CsvUploadPanel` with additive props, `TemplateDownloadButton`, and the message helpers.
+- [Certain] BFF. The employee file routes have their own handler (`features/employee/import/import-file-route.server.ts`, 138 lines). The shared `handleCsvUpload` and `handleCsvDownload` (`lib/import-file-route.server.ts:46`, `:91`) do the same checks with declared fields; plan note N3 of the platform plan says the employee follow-up switches to them. The credential download (one-time, encrypted, BR55) stays its own route.
+- [Certain] `origin/main` has no migration `00035_employee_import.sql` (checked 2026-12-24). No production batch exists. Only the staging server can hold batches staged before this change.
+- Practice: CSV has no standard header case rule; RFC 4180 treats the header as ordinary field text (<https://www.rfc-editor.org/rfc/rfc4180>). The platform chose a match without case (import-platform BR4).
+- Practice: OWASP CSV Injection names `=`, `+`, `-`, `@`, tab, and carriage return as the dangerous first characters of a cell (<https://owasp.org/www-community/attacks/CSV_Injection>). Both readers apply it; BR48 keeps the stricter phone rule of the employee import.
+
+### Adoption: challenge (weak points)
+
+1. The issue switch (Q1) is a breaking wire change inside a nested row list. `column` and `code` lose their enum types on the wire, and `row_number` repeats the number of its row. Evidence: `components/employee.yaml:888` versus `components/import.yaml:10`. A cheaper path keeps the wire shape and shares only the Go type; the PRD row then stays half done.
+2. The shared web parts fit the upload step only. The review, approval, and result screens have no shared counterpart (evidence above). "Its screens use the shared web parts" can only mean the upload step, the template button, and the message helpers.
+3. The platform file messages are English (finding 5). Adopting `AppError` as it is turns the employee upload errors from Indonesian to English. This is a regression unless the web maps the codes.
+4. In-flight batches. A batch staged before the deploy holds the old row numbers and the old issue JSON (finding: JSONB). It lives at most 7 days (BR36), and only the staging server can hold one (finding: `origin/main`). See ASSUMPTION A-ADP1.
+
+### Adoption: business rules
+
+| ID | Rule | Source | Owner | Status |
+|---|---|---|---|---|
+| BR60 | The employee import reads the uploaded file with `csvimport.ReadUpload` and `csvimport.Read`. The limits are 5 MiB (`ImportMaxFileBytes`) and `employee.import.max_rows`. The platform rules apply: check order, BOM, separator, comment rows, blank rows, header match without case and edge spaces, 100 columns, 4,096 bytes per cell, trimmed cells. The Talenta detection (BR45) and the column mapping to the 27 cells stay in the module. | PRD row; import-platform BR2 to BR5, BR7 | service + handler | draft |
+| BR61 | The four file codes keep their status codes: 413 `IMPORT_FILE_TOO_LARGE`, 413 `IMPORT_ROW_LIMIT`, 400 `IMPORT_HEADER_INVALID`, 400 `IMPORT_FILE_INVALID`. No batch exists after a refused file. The screen shows a fixed Indonesian text per code from one shared map in `apps/web/src/components/import/`; it never shows the server message of these codes (user answer Q3). | BR24, AC46, AC47, AC49; finding 5 | handler + web | draft |
+| BR62 | The template download uses `csvimport.ServeTemplate`: a UTF-8 BOM, the header row of BR26, the row `#WAJIB/OPSIONAL`, and the row `#CONTOH`, with CRLF line ends. The content of BR27 does not change. | BR27; import-platform BR9 | handler | draft |
+| BR63 | The formula check uses `csvimport.CheckFormula`. The phone exception of BR48 stays: only `+` followed by 6 to 19 digits. | BR28, BR48; import-platform BR7 | service | draft |
+| BR64 | A row issue on the wire is `ImportRowIssue` (`row_number`, `column`, `code`, `severity`, optional `params`); `ResponseEmployeeImportIssue` goes away. The enum `EmployeeImportIssueCode` stays in the contract as the list of codes, and the web message map is typed by it. | User answer Q1; PRD row; import-platform `api.md:85` | contract + service + web | draft |
+| BR68 | The row number of a row, of its issues, and of `failed_row_number` is the source line of the file (import-platform BR6): the header is line 1, and comment and blank lines count. The screen shows it as "Baris N". | User answer Q2 | service + web | draft |
+| BR65 | The employee upload step uses `CsvUploadPanel`, `TemplateDownloadButton`, and the shared message helpers. `CsvUploadPanel` gets additive, optional props: a callback when a file is chosen, and a reason that keeps the upload button disabled; a module that does not pass them sees no change. The Talenta hint (BR45) shows before the upload. The batch list, the batch detail, the review table, the approval dialogs, the result, and the credential button stay employee parts. | User answer Q4; PRD row; import-platform BR20 | web | draft |
+| BR66 | The two employee CSV file routes (upload and template) use `handleCsvUpload` and `handleCsvDownload` with the declared fields `company_code` and `work_arrangement`. The credential route stays its own (BR55). | Platform plan N3 | BFF | draft |
+| BR67 | Behavior not named in BR60 to BR66 stays the same: every existing import test passes unchanged, except a test that asserts a row above (row number, header case, message text, BOM, issue shape). | Refactor rule (`docs/ai-development-flow.md` §2.0, `refactor`) | all | draft |
+
+### Adoption: acceptance criteria
+
+| ID | Rule | Example | Screen | Test |
+|---|---|---|---|---|
+| AC137 | BR60 | Given a HRIS-template file whose header is `Company_Code;FULL_NAME;...` (other case, semicolons), when U uploads it, then the batch is STAGED and every header maps to its canonical column name of BR26. | `/employee/import` | service test |
+| AC138 | BR60 | Given a file with 101 columns, or one cell of 4,097 bytes, then the reply is 413 `IMPORT_FILE_TOO_LARGE` and no batch exists. | `/employee/import` | service test |
+| AC139 | BR60 | Given the 35 Talenta headers in another case, with `company_code` and `work_arrangement`, then the batch is STAGED with source `TALENTA`, and no financial value is staged (AC93 still holds). | `/employee/import` | service test |
+| AC140 | BR61 | Given a file over 5 MiB, 1,001 data rows, a header `password`, or an XLSX file, then the replies are 413 `IMPORT_FILE_TOO_LARGE`, 413 `IMPORT_ROW_LIMIT`, 400 `IMPORT_HEADER_INVALID`, and 400 `IMPORT_FILE_INVALID`, and no batch exists. | `/employee/import` | route test |
+| AC141 | BR61 | Given the reply 400 `IMPORT_HEADER_INVALID`, then the upload step shows the fixed Indonesian text of that code from the shared map, not the server message. | `/employee/import` | UI test |
+| AC142 | BR62 | Given U holds `employee:import`, when U downloads the template, then the file starts with the bytes `EF BB BF`, the next line is the header of BR26, and the template uploaded unchanged answers 400 `IMPORT_FILE_INVALID` (no data row). | `/employee/import` | route test |
+| AC143 | BR63 | Given cells `=1+1` in `full_name`, `+6281234567` in `phone`, and `+62 812` in `phone`, then the issues are `FORMULA_CHARACTER`, none, and `INVALID_PHONE`. | `/employee/import` | service test |
+| AC144 | BR63 | Given the cell `<tab>Budi` in `full_name`, then the row has no `FORMULA_CHARACTER` issue and the staged name is `Budi`. (Today it is an error; finding 3.) | `/employee/import` | service test |
+| AC145 | BR64 | Given a template file whose first data row (line 4) has no `full_name`, then the row list answers that row with an issue `{column: full_name, code: REQUIRED, severity: ERROR}` and the row number 4 ("Baris 4"). | `/employee/import` | service test |
+| AC146 | BR65 | Given a Talenta file is chosen, then the company and work arrangement fields show before the upload, and the upload button stays disabled until both are set (today's behavior, BR45). | `/employee/import` | UI test |
+| AC147 | BR66 | Given an upload with an extra field `role`, or two files, then the BFF answers 400 and calls no API. Without a session, 401. | - | BFF test |
+| AC149 | BR68 | Given a file with a header, a comment line, a blank line, and then two data rows, then the data rows have the numbers 4 and 5. | `/employee/import` | service test |
+| AC150 | BR65 | Given the import page of Data Master, schedule, or calendar, then its upload panel behaves as before the change (no new prop passed). | - | UI test (existing suites) |
+| AC148 | BR67 | Given the employee import test suites of `staging` before the change, then they pass on the branch, except the tests that the rows above change; each changed test names its row. | - | go test + vitest |
+
+### Adoption: abuse cases
+
+| ID | Abuse | Guard |
+|---|---|---|
+| AB38 | A user sends a file with one huge quoted cell or thousands of columns to exhaust memory. | The 5 MiB limit reader and the 100-column and 4,096-byte cell limits (BR60, AC138). |
+| AB39 | A user hides a formula behind leading spaces (` =HYPERLINK(...)`). | Trimmed cells and `CheckFormula` (BR63); the stored value is trimmed. |
+| AB40 | A header name with control characters or 10,000 characters lands in the error detail. | `shortName` cuts it to 64 runes and drops control characters (`read.go`); the screen shows only the fixed text of the code (BR61). |
+| AB41 | A crafted multipart request adds fields that the API does not expect. | `handleCsvUpload` forwards only declared fields (BR66, AC147); `ReadUpload` refuses undeclared fields (import-platform BR25). |
+
+### Adoption: coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | PRD row; findings |
+| C2 | Actors, permissions, scope | Clear | No change: BR25, BR30 |
+| C3 | Scope and non-goals | Clear | User answers Q3, Q4 |
+| C4 | Rules and examples | Clear | User answers Q1 to Q3; BR60 to BR68 with AC137 to AC150 |
+| C5 | Data, lifecycle, delete strategy | Clear | No table change; JSONB shape follows Q1 |
+| C6 | States and transitions | N/A | The batch states do not change (BR29) |
+| C7 | UX flow and list mode | Clear | User answers Q3, Q4; list modes do not change |
+| C8 | Edge, failure, abuse | Clear | AB38 to AB41; in-flight batches A-ADP1 |
+| C9 | Integrations and background work | Clear | The publish job does not change (BR32) |
+| C10 | Non-functional, privacy | Clear | Limits BR60; no cell text in messages (AB40) |
+| C11 | Impact on modules and contract | Clear | User answer Q1; findings |
+| C12 | Terminology | Clear | `docs/product-context.md`; import-platform terms |
+| C13 | Completion signal | Clear | AC137 to AC150 |
+
+### Adoption: clarifications
+
+#### Session 2026-12-24
+
+- Q1 (contract, issue shape) → A: option 1. `issues[]` items become `ImportRowIssue`; the enum `EmployeeImportIssueCode` stays for the web message map (BR64).
+- Q2 (row number) → A: option 1. The source line of the file; the first data row of the template is "Baris 4" (BR68).
+- Q3 (file error text) → A: option 1. One shared map of the four `IMPORT_*` codes in `apps/web/src/components/import/`, used by employee. A new PRD row records the English text of the Data Master import screens; this branch does not fix it (BR61).
+- Q4 (web parts) → A: option 1. `CsvUploadPanel` with additive props (file chosen callback, disabled reason), `TemplateDownloadButton`, and the message helpers (BR65).
+- ASSUMPTION A-ADP1 (in-flight batches): a batch staged on the staging server before the deploy keeps its data-row numbers until it ends (at most 7 days, BR36). The read path still reads its stored issue JSON without a failure. No migration rewrites it, and no production batch exists (finding: `origin/main`).
+
+### Adoption Ready
+
+Ready: 2026-12-24, user (adoption delta). 9 rules (BR60 to BR68), 14 examples (AC137 to AC150), 4 abuse cases (AB38 to AB41), 1 ASSUMPTION (A-ADP1). Round 1 (Q1 to Q4) holds user decisions.
+
+SA hand-off: the adoption changes one screen (the upload step of the import wizard) and the issue lines of the review table ("Baris N"). `ui.md` gets the delta in the design phase (`feature-design` step 6 part A); PRD row `ready`, Next `SA`. Open points for `ARC`: the Talenta detection before `csvimport.Read` (finding 7); the read of a stored issue JSON without `row_number` (A-ADP1); the 201 reply of the employee upload through `handleCsvUpload`, which answers 200 on success (`lib/import-file-route.server.ts`).
