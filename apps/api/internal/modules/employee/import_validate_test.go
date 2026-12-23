@@ -301,6 +301,11 @@ func TestAC95_TheResignDateRule(t *testing.T) {
 	if got := issueKeys(validate(bad)); !slices.Equal(got, []string{"resign_date:INVALID_DATE"}) {
 		t.Fatalf("bad resign date: %v", got)
 	}
+	// BR46 reads the presence of the Resign Date: an unreadable date gives its own error and no Settings-required error.
+	badWithSettings := rowWith(change{contract.EmployeeImportColumnBirthDate: "", contract.EmployeeImportColumnResignDate: "30-06-2024"})
+	if got := issueKeys(validate(badWithSettings, "birth_date", "gender")); !slices.Equal(got, []string{"resign_date:INVALID_DATE"}) {
+		t.Fatalf("bad resign date with Settings fields: %v, want only resign_date:INVALID_DATE", got)
+	}
 }
 
 // BR45: a text that matches no entry of a fixed list is a WARNING and the field stays empty.

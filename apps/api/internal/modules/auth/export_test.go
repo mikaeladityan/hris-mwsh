@@ -1,9 +1,13 @@
 package auth
 
-// SetVerifyPassword replaces the password check of a login and returns the function that restores it.
-// A test uses it to count the checks of a login (employee AC89). The tests of this package do not run in parallel.
-func SetVerifyPassword(f func(hash, plain string) (bool, error)) (restore func()) {
-	old := verifyPassword
-	verifyPassword = f
-	return func() { verifyPassword = old }
+import (
+	"net/http"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+)
+
+// RegisterWithVerifier mounts the auth routes with a given password check. A test uses it to count the checks of
+// a login (employee AC89). The check belongs to the service of that mount, so no package state changes.
+func RegisterWithVerifier(mux *http.ServeMux, d deps.Deps, verify func(hash, plain string) (bool, error)) {
+	register(mux, d, verify)
 }

@@ -107,7 +107,7 @@ func (c Config) ImportCredentialKeyEnabled() bool { return c.ImportCredentialKey
 
 // ImportCredentialKeyBytes decodes the key of the credential file. The error names the variable, never the value.
 func (c Config) ImportCredentialKeyBytes() ([]byte, error) {
-	key, err := base64.StdEncoding.DecodeString(c.ImportCredentialKey)
+	key, err := base64.StdEncoding.Strict().DecodeString(c.ImportCredentialKey)
 	if err != nil || len(key) != importCredentialKeyBytes {
 		return nil, fmt.Errorf("IMPORT_CREDENTIAL_KEY must be %d bytes encoded as standard base64", importCredentialKeyBytes)
 	}

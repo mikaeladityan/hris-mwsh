@@ -84,6 +84,9 @@ func TestAC117_LoadRefusesAnInvalidCredentialKey(t *testing.T) {
 		{"31 bytes", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHg=="},
 		{"short", "c2hvcnQ="},
 		{"33 bytes", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g"},
+		// The last character carries two padding bits that must be zero: this text decodes to the same 32 bytes as
+		// goodImportKey, so only the strict decoder refuses it.
+		{"non-canonical padding bits", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9="},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setRequired(t)

@@ -56,10 +56,8 @@ type ImportRules struct {
 // It reads no database, so the master data, the duplicates, the Jabatan, and the manager are checked by the staging
 // service. A cell has at most one issue. The first character is read before any trim.
 func ValidateImportRow(row ImportRow, r ImportRules) []ImportIssue {
-	resigned := false
-	if v := strings.TrimSpace(row.Value(contract.EmployeeImportColumnResignDate)); v != "" {
-		_, resigned = parseImportDate(v)
-	}
+	// BR46: the Resign Date is present. Its own format error is judged by cellIssue, not here.
+	resigned := strings.TrimSpace(row.Value(contract.EmployeeImportColumnResignDate)) != ""
 	var issues []ImportIssue
 	for i, column := range importColumns {
 		required := column.Required || (!resigned && ImportColumnRequired(column, r.SettingsFields))
