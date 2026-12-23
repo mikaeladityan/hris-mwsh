@@ -65,7 +65,21 @@ func newSEnv(t *testing.T, overrides map[string]string) *sEnv {
 // The migrate date of the test template may be after the fixed clock, so newSEnv must seed the versions again.
 func TestNewSEnvSeedsTheTemplateVersionsBeforeTheClock(t *testing.T) {
 	e := newEnv(t)
-	mustExec(t, e.pool, `UPDATE template_versions SET effective_from = '2026-12-24' WHERE template_key LIKE 'announcement.%'`)
+	// Seed the versions as cmd/migrate does on 2026-12-24, so the test does not depend on the rows of an earlier test.
+	mustExec(t, e.pool, `DELETE FROM template_versions WHERE template_key LIKE 'announcement.%'`)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), e.pool, reg, time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM template_versions WHERE template_key LIKE 'announcement.%' AND effective_from <= '2026-12-23'`); n != 0 {
+		t.Fatalf("%d announcement template versions are effective on 2026-12-23 before newSEnv, want 0", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM template_versions WHERE template_key LIKE 'announcement.%'`); n != 3 {
+		t.Fatalf("%d announcement template versions after the sync, want 3", n)
+	}
 	s := newSEnv(t, nil)
 	onDate := pgtype.Date{Time: time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC), Valid: true}
 	keys := []string{announcement.TemplatePublishedNotice, announcement.TemplateReminderNotice, announcement.TemplateScheduleCancelledNotice}
