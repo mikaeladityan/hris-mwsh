@@ -7185,54 +7185,6 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
-  /api/app/calendar/source/csv:
-    post:
-      operationId: calendarUploadSourceCsv
-      tags:
-        - calendar
-      summary: Upload a holiday CSV
-      description: 'Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.'
-      x-permission: calendar:manage
-      requestBody:
-        required: true
-        content:
-          text/csv:
-            schema:
-              $ref: '#/components/schemas/RequestCalendarSourceCsv'
-      responses:
-        '201':
-          description: The run and its counts.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessEnvelope'
-                  - type: object
-                    required:
-                      - data
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ResponseCalendarSourceCsv'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
-        '415':
-          $ref: '#/components/responses/UnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '504':
-          $ref: '#/components/responses/GatewayTimeout'
   /api/app/calendar/import/source/template:
     get:
       operationId: calendarImportSourceTemplate
@@ -12808,38 +12760,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ResponseCalendarSourceDay'
-    RequestCalendarSourceCsv:
-      type: string
-      maxLength: 65536
-      description: 'A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31).'
-    ResponseCalendarSourceCsv:
-      type: object
-      required:
-        - run_id
-        - status
-        - rows_fetched
-        - requests_created
-        - skipped_overrides
-        - skipped_past
-      properties:
-        run_id:
-          $ref: '#/components/schemas/Guid'
-        status:
-          type: string
-          enum:
-            - SUCCEEDED
-        rows_fetched:
-          type: integer
-          minimum: 0
-        requests_created:
-          type: integer
-          minimum: 0
-        skipped_overrides:
-          type: integer
-          minimum: 0
-        skipped_past:
-          type: integer
-          minimum: 0
     CalendarImportColumn:
       type: object
       description: One column of the import file. The screen reads the columns from the config and keeps no copy.

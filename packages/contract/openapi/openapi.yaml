@@ -258,8 +258,6 @@ paths:
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1runs"
   "/api/app/calendar/source/days":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1days"
-  "/api/app/calendar/source/csv":
-    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1csv"
   "/api/app/calendar/import/source/template":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1template"
   "/api/app/calendar/import/source/config":

@@ -2192,26 +2192,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/calendar/source/csv": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Upload a holiday CSV
-         * @description Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.
-         */
-        post: operations["calendarUploadSourceCsv"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/app/calendar/import/source/template": {
         parameters: {
             query?: never;
@@ -4186,17 +4166,6 @@ export interface components {
         };
         ResponseCalendarSourceDayList: {
             items: components["schemas"]["ResponseCalendarSourceDay"][];
-        };
-        /** @description A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). */
-        RequestCalendarSourceCsv: string;
-        ResponseCalendarSourceCsv: {
-            run_id: components["schemas"]["Guid"];
-            /** @enum {string} */
-            status: "SUCCEEDED";
-            rows_fetched: number;
-            requests_created: number;
-            skipped_overrides: number;
-            skipped_past: number;
         };
         /** @description One column of the import file. The screen reads the columns from the config and keeps no copy. */
         CalendarImportColumn: {
@@ -9507,42 +9476,6 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            422: components["responses"]["ValidationFailed"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["InternalError"];
-            504: components["responses"]["GatewayTimeout"];
-        };
-    };
-    calendarUploadSourceCsv: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "text/csv": components["schemas"]["RequestCalendarSourceCsv"];
-            };
-        };
-        responses: {
-            /** @description The run and its counts. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ResponseCalendarSourceCsv"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Conflict"];
-            413: components["responses"]["PayloadTooLarge"];
-            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

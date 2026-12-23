@@ -34,7 +34,7 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 | 15 | `GET /source/runs` | `calendar:read` | 200 (last 20, no paging) | 401, 403 | AC40, AC51 |
 | 16 | `POST /source/runs` | `calendar:manage` | 202 | 401, 403, 409 `SYNC_RUNNING`, 409 `SYNC_DISABLED`, 429 | AC45, AC51 |
 | 17 | `GET /source/days?year` | `calendar:read` | 200 | 401, 403, 422 | AC34 |
-| 18 | `POST /source/csv` (retired, see T65) | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64 |
+| 18 | `POST /source/csv` (removed, T65) | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64 |
 | 19 | `GET /import/source/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC84 |
 | 20 | `GET /import/entries/config` | `calendar:manage` | 200 | 401, 403 | AC77, AC83 |
 | 21 | `GET /import/entries/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC83 |
@@ -157,11 +157,7 @@ Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`
 
 ### 18. `POST /source/csv` (retired)
 
-Replaced by the import type `source`: endpoints 19 and 25 to 28. The built route stays until the rework tasks T52 and T63 and the web rework have moved every caller. The contract task T65 removes it from the spec. Until then it keeps its body: content type `text/csv`, up to 64 KiB, columns `date`, `kind`, `name`, one transaction (BR37), 201 with `run_id`, `status`, `rows_fetched`, `requests_created`, `skipped_overrides`, `skipped_past`, 422 with `errors[]` (`line`, `code`) on a bad file, and 409 `SYNC_RUNNING`.
-
-Built today (T21):
-
-Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. A company that follows the source and has no approval flow answers 422 `NO_APPROVAL_FLOW` and stores nothing. Any other failed transaction stores nothing, not even the run row, and answers 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
+Removed from the spec and the code by the contract task T65 (2026-12-23). The import type `source` replaces it: endpoints 19 and 25 to 28. The job of endpoint 27 keeps the one-transaction rule (BR37) and the year coverage (the set of years of the file dates). The route has no caller left.
 
 ### Notes on endpoints 14 to 18 (built in T19 to T21)
 
@@ -173,8 +169,8 @@ These are accepted deviations and clarifications. The code is the source for the
 4. `next_run_at` in endpoint 14 is null when the kill switch is off.
 5. The worker had no job client. `cmd/worker/jobs.go` builds an insert-only client, so a SYNC request can queue its escalation job in the same transaction (J02).
 6. The route of endpoint 16 allows 5 starts per account in 10 minutes (namespace `calendar-source-run`).
-7. The route of endpoint 18 needs the permission `calendar:manage`. It has no rate limiter: the body limit (64 KiB), the issue cap, and the single active run guard bound the cost.
-8. Platform change for endpoint 18. The Sanitize middleware now allows the content type `text/csv`, and the request validator reads a `text/csv` body as plain bytes (`PlainBodyDecoder`). Without both, a production upload answers 415, and the strict default decoder gives no line numbers.
+7. History of endpoint 18 (removed in T65): it needed `calendar:manage` and had no rate limiter. The body limit (64 KiB), the issue cap, and the single active run guard bounded the cost.
+8. History of endpoint 18: the Sanitize middleware allows the content type `text/csv`, and the request validator reads a `text/csv` body as plain bytes (`PlainBodyDecoder`). No route uses it now.
 9. A bad file lists at most 20 issues (`line`, `code`). Codes: `FILE_TOO_LARGE`, `ENCODING`, `MALFORMED`, `HEADER`, `COLUMN_COUNT`, `DATE_INVALID`, `DATE_RANGE`, `KIND_INVALID`, `NAME_EMPTY`, `NAME_TOO_LONG`, `NAME_FORMULA` (a name that starts with `=`, `+`, `-`, or `@`, AB11), `NAME_CONTROL`, `DUPLICATE_DATE`, `TOO_MANY_DAYS`, `NO_ROWS`. A repeated date is an issue, so the snapshot has one row per date.
 
 

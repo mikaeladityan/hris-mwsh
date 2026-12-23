@@ -574,47 +574,6 @@
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
-/api/app/calendar/source/csv:
-  post:
-    operationId: calendarUploadSourceCsv
-    tags: [calendar]
-    summary: Upload a holiday CSV
-    description: >-
-      Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422
-      with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the
-      same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests,
-      and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A
-      worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction
-      stores nothing and answers 500.
-    x-permission: "calendar:manage"
-    requestBody:
-      required: true
-      content:
-        text/csv:
-          schema: { $ref: "../components/calendar.yaml#/RequestCalendarSourceCsv" }
-    responses:
-      "201":
-        description: The run and its counts.
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: "../components/common.yaml#/SuccessEnvelope"
-                - type: object
-                  required: [data]
-                  properties:
-                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceCsv" }
-      "400": { $ref: "../components/responses.yaml#/BadRequest" }
-      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
-      "403": { $ref: "../components/responses.yaml#/Forbidden" }
-      "409": { $ref: "../components/responses.yaml#/Conflict" }
-      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
-      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
-      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
-      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
-      "500": { $ref: "../components/responses.yaml#/InternalError" }
-      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
-
 # ----- CSV import (delta 2026-12-23, docs/modules/calendar/api.md endpoints 19 to 28) -----
 # Every operation needs `calendar:manage`. A run of another account, another module, or another import type answers
 # 404 (BR47). The row issue is the platform `ImportRowIssue`. Error codes: IMPORT_FILE_INVALID, IMPORT_HEADER_INVALID,

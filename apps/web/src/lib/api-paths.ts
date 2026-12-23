@@ -114,7 +114,6 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/calendar/source/status": ["get"],
   "/api/app/calendar/source/runs": ["get", "post"],
   "/api/app/calendar/source/days": ["get"],
-  "/api/app/calendar/source/csv": ["post"],
   "/api/app/calendar/import/source/template": ["get"],
   "/api/app/calendar/import/source/config": ["get"],
   "/api/app/calendar/import/source/preview": ["post"],

@@ -753,38 +753,8 @@ ResponseCalendarSourceDayList:
       items:
         $ref: "#/ResponseCalendarSourceDay"
 
-RequestCalendarSourceCsv:
-  type: string
-  maxLength: 65536
-  description: >-
-    A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`.
-    A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31).
-
-ResponseCalendarSourceCsv:
-  type: object
-  required: [run_id, status, rows_fetched, requests_created, skipped_overrides, skipped_past]
-  properties:
-    run_id:
-      $ref: "./common.yaml#/Guid"
-    status:
-      type: string
-      enum: [SUCCEEDED]
-    rows_fetched:
-      type: integer
-      minimum: 0
-    requests_created:
-      type: integer
-      minimum: 0
-    skipped_overrides:
-      type: integer
-      minimum: 0
-    skipped_past:
-      type: integer
-      minimum: 0
-
 # ----- CSV import (delta 2026-12-23, docs/modules/calendar/api.md endpoints 19 to 28) -----
-# Built on the shared schemas of `import.yaml` with `allOf`. The old `RequestCalendarSourceCsv` and
-# `ResponseCalendarSourceCsv` stay until the contract task T65 removes them with `POST /source/csv`.
+# Built on the shared schemas of `import.yaml` with `allOf`.
 CalendarImportColumn:
   type: object
   description: One column of the import file. The screen reads the columns from the config and keeps no copy.

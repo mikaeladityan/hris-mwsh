@@ -183,7 +183,6 @@ export type ResponseCalendarSourceRunDTO = Schema<"ResponseCalendarSourceRun">;
 export type ResponseCalendarSourceRunListDTO = Schema<"ResponseCalendarSourceRunList">;
 export type ResponseCalendarSourceDayListDTO = Schema<"ResponseCalendarSourceDayList">;
 export type QueryCalendarSourceDayDTO = OperationQuery<"/api/app/calendar/source/days", "get">;
-export type ResponseCalendarSourceCsvDTO = Schema<"ResponseCalendarSourceCsv">;
 export type CalendarImportColumnDTO = Schema<"CalendarImportColumn">;
 export type RequestCalendarImportExecuteDTO = Schema<"RequestCalendarImportExecute">;
 export type ResponseCalendarEntryImportConfigDTO = Schema<"ResponseCalendarEntryImportConfig">;
