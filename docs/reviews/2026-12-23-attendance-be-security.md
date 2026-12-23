@@ -122,6 +122,6 @@ Findings: no must-fix finding. One should-fix finding (SEC-1: an unbounded User-
 
 Remediation: SEC-1 fixed in `68a6e21a` with the test first. Observation 1 goes to ARC as a contract change request; the `be` track adds `ForbidActAs` to the four geofence writes when the spec lists the guard.
 
-Re-review: the fix of finding 1 is in `68a6e21a`. `TestLongUserAgentIsCutNotRefused` failed before the fix (`/tmp/next/att-be/t20-red-ua.txt`) and passes after it. The attendance package (90 s), lint, gofmt, sqlc diff, archtest, and the parity package pass alone with `-race` after the fix. The scan output of `bun run check:security` is recorded in the T21 hand-off.
+Re-review: the fix of finding 1 is in `68a6e21a`. `TestLongUserAgentIsCutNotRefused` failed before the fix (`/tmp/next/att-be/t20-red-ua.txt`) and passes after it. The attendance package (90 s), lint, gofmt, sqlc diff, archtest, and the parity package pass alone with `-race` after the fix. Scan from the fork SHA of the track (`98da0689`): `security-quality: PASS (122 changed files, 1 security scope(s))`. Scan from the merge base with `origin/staging` (`c5337ded`): `EVIDENCE Evidence is missing frontend-security-review`, because the contract lock commits changed two files under `apps/web/src/lib` (`api-paths.ts`, `contract-types.ts`) and the FE track owns the frontend evidence file. The `be` range has no other frontend change; the scan from the merge base passes when the FE evidence file is merged.
 
 Status: PASS
