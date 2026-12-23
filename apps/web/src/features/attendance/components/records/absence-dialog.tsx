@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
-import { AttendanceReasonSchema } from "@hris/shared/attendance/common.schema";
+import type { z } from "zod";
+import { RequestAttendanceAbsenceSchema } from "@hris/shared/attendance/absence.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
@@ -12,7 +12,7 @@ import type { ResponseAttendanceRecordDetailDTO } from "@/lib/contract-types";
 import { useFormAttendanceAbsence, type AbsenceCommand, type AbsenceSlot } from "@/features/attendance/use.attendance-commands";
 
 // The form holds the reason only. The employee, the date, and the period come from the record that the page shows (BR20, BR22).
-const AbsenceFormSchema = z.object({ reason: AttendanceReasonSchema });
+const AbsenceFormSchema = RequestAttendanceAbsenceSchema.pick({ reason: true });
 type AbsenceFormValues = z.input<typeof AbsenceFormSchema>;
 
 type Props = {
@@ -52,7 +52,7 @@ export function AbsenceDialog({ detail, slot, open, onClose }: Props) {
             {detail.employee_number} · {detail.employee_name}, periode {detail.occurrence_no}. Alasan wajib diisi dan tercatat di log aktivitas.
           </DialogDescription>
         </DialogHeader>
-        <Form methods={form} onSubmit={flow.onSubmit} className="flex flex-col gap-4">
+        <Form methods={form} noValidate onSubmit={flow.onSubmit} className="flex flex-col gap-4">
           <SubmitFlowNotices flow={flow} />
           <fieldset disabled={flow.readOnly}>
             <TextareaForm name="reason" control={form.control} label="Alasan" maxLength={1000} required error={form.formState.errors.reason} />

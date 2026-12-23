@@ -157,7 +157,7 @@ export function NoteStep({ zone, sending, onSend }: NoteStepProps) {
     defaultValues: { note: "" },
   });
   return (
-    <Form methods={form} onSubmit={form.handleSubmit((values) => onSend(values.note))} className="flex flex-col gap-3">
+    <Form methods={form} noValidate onSubmit={form.handleSubmit((values) => onSend(values.note))} className="flex flex-col gap-3">
       <p className="text-sm text-foreground">{noteStepText(zone)}</p>
       <TextareaForm
         name="note"

@@ -1,6 +1,12 @@
 import { useMemo } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { defaultAnomalyRange, type AnomaliesSearch, type RecordsSearch } from "./attendance.search";
+import {
+  defaultAnomalyRange,
+  type AnomaliesSearch,
+  type ExceptionsSearch,
+  type GeofencesSearch,
+  type RecordsSearch,
+} from "./attendance.search";
 import { ATTENDANCE_PAGE_SIZE } from "./attendance.queries";
 import { currentMonth } from "./history.logic";
 
@@ -35,6 +41,46 @@ export function useAnomaliesListState() {
     setDivision: (division_id?: string) => patch({ division_id, page: 1 }),
     setRange: (from?: string, until?: string) => patch({ from, until, page: 1 }),
     reset: () => patch({ kind: undefined, division_id: undefined, from: undefined, until: undefined, page: 1 }),
+  };
+}
+
+// ── /attendance/geofences ─────────────────────────────────────────────────────
+export function useGeofencesListState() {
+  const navigate = useNavigate({ from: "/attendance/geofences/" });
+  const search = useSearch({ from: "/(application)/attendance/geofences/" });
+  const patch = (next: Partial<GeofencesSearch>) =>
+    void navigate({ search: (prev: GeofencesSearch) => ({ ...prev, ...next }) });
+  const queryParams = useMemo(
+    () => ({ company_id: search.company_id, page: search.page ?? 1, take: ATTENDANCE_PAGE_SIZE }),
+    [search],
+  );
+  return {
+    queryParams,
+    page: queryParams.page,
+    take: queryParams.take,
+    setPage: (page: number) => patch({ page }),
+    setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
+  };
+}
+
+// ── /attendance/geofence-exceptions ───────────────────────────────────────────
+export function useExceptionsListState() {
+  const navigate = useNavigate({ from: "/attendance/geofence-exceptions/" });
+  const search = useSearch({ from: "/(application)/attendance/geofence-exceptions/" });
+  const patch = (next: Partial<ExceptionsSearch>) =>
+    void navigate({ search: (prev: ExceptionsSearch) => ({ ...prev, ...next }) });
+  // The default list shows the active exceptions (ui.md → List state in the URL).
+  const queryParams = useMemo(
+    () => ({ employee_id: search.employee_id, status: search.status ?? ("ACTIVE" as const), page: search.page ?? 1, take: ATTENDANCE_PAGE_SIZE }),
+    [search],
+  );
+  return {
+    queryParams,
+    page: queryParams.page,
+    take: queryParams.take,
+    setPage: (page: number) => patch({ page }),
+    setEmployee: (employee_id?: string) => patch({ employee_id, page: 1 }),
+    setStatus: (status?: ExceptionsSearch["status"]) => patch({ status, page: 1 }),
   };
 }
 

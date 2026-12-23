@@ -92,7 +92,7 @@ export function CorrectionPanel({ detail, slot, open, onClose, onReload }: Props
             {detail.employee_number} · {detail.employee_name}
           </SheetDescription>
         </SheetHeader>
-        <Form methods={form} onSubmit={flow.onSubmit} className="flex flex-col gap-4 p-4">
+        <Form methods={form} noValidate onSubmit={flow.onSubmit} className="flex flex-col gap-4 p-4">
           <SubmitFlowNotices flow={flow} />
           {stale && (
             <StaleVersionAlert
