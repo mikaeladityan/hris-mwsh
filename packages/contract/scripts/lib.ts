@@ -21,6 +21,7 @@ interface RawOperation {
   responses?: Record<string, unknown>;
   "x-permission"?: string | string[];
   "x-permission-also"?: string;
+  "x-guards"?: string[];
 }
 
 export interface RawSpec {
@@ -38,6 +39,8 @@ export interface Operation {
   permission: string | string[] | undefined;
   /** The extra key the route also needs (`x-permission-also`), after `permission`. */
   permissionAlso: string | undefined;
+  /** The extra guards of the route (`x-guards`). */
+  guards: string[];
   security: Array<Record<string, string[]>>;
   responses: Record<string, unknown>;
 }
@@ -60,6 +63,7 @@ export function listOperations(spec: RawSpec): Operation[] {
         tags: op.tags ?? [],
         permission: op["x-permission"],
         permissionAlso: op["x-permission-also"],
+        guards: op["x-guards"] ?? [],
         security: op.security ?? spec.security ?? [],
         responses: op.responses ?? {},
       });

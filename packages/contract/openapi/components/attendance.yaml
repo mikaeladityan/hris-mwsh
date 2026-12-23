@@ -132,11 +132,13 @@ AttendanceNote:
 
 AttendanceLatitude:
   type: number
+  format: double
   minimum: -90
   maximum: 90
 
 AttendanceLongitude:
   type: number
+  format: double
   minimum: -180
   maximum: 180
 
@@ -282,6 +284,7 @@ ResponseAttendanceToday:
       $ref: "#/AttendanceBreakState"
     max_accuracy_m:
       type: number
+      format: double
       description: The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it.
     clock_in_window_before_minutes:
       type: integer
@@ -323,6 +326,7 @@ RequestAttendancePunch:
       $ref: "#/AttendanceLongitude"
     accuracy_m:
       type: number
+      format: double
       minimum: 0
       maximum: 100000
     position_at:
@@ -614,6 +618,7 @@ AttendancePunchView:
       $ref: "#/AttendanceZoneResult"
     accuracy_m:
       type: [number, "null"]
+      format: double
     distance_m:
       type: [integer, "null"]
     flags:
