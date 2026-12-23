@@ -2,8 +2,6 @@ package organization
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
@@ -65,82 +63,31 @@ func (w *ContractTypeImportWorker) Work(ctx context.Context, job *river.Job[Cont
 	return importrun.HandleWorkError(ctx, importrun.NewStore(w.svc.pool).WithClock(w.svc.now), job.Args.ImportID, job.Attempt, job.MaxAttempts, err)
 }
 
-// runContractTypeImport reads the run, writes the chunks from the first one that is not written, and completes the
-// run. A run that is gone or already final cancels the job and writes nothing.
+// runContractTypeImport gives the shared job flow of platform/importrun the chunk write and the result of this module.
+// A run that is gone or already final cancels the job and writes nothing.
 func (s *Service) runContractTypeImport(ctx context.Context, args ContractTypeImportArgs) error {
-	if args.ImportID == "" || args.ActorID == "" {
-		return fmt.Errorf("%w: import args are not valid", importrun.ErrInvalidPayload)
-	}
-	st := importrun.NewStore(s.pool).WithClock(s.now)
-	run, err := st.Get(ctx, s.pool, importrun.Scope{Module: importModule, ImportType: importType, OwnerAccountID: args.ActorID}, args.ImportID)
-	if errors.Is(err, importrun.ErrNotFound) {
-		return river.JobCancel(fmt.Errorf("import run %s is gone", args.ImportID))
-	}
-	if err != nil {
-		return err
-	}
-	if run.State != importrun.StateQueued && run.State != importrun.StateActive {
-		return river.JobCancel(fmt.Errorf("import run %s is %s", run.ID, run.State))
-	}
-	var rows []importRow
-	if err := json.Unmarshal(run.Payload, &rows); err != nil || len(rows) == 0 {
-		return fmt.Errorf("%w: payload does not decode", importrun.ErrInvalidPayload)
-	}
-	if err := st.Start(ctx, run.ID); err != nil {
-		return river.JobCancel(err)
-	}
-	res, err := resumeImportResult(run)
-	if err != nil {
-		return err
-	}
-
-	spans := importrun.FixedSpans(len(rows), importChunkSize)
-	err = importrun.RunChunks(ctx, s.pool, st, run, spans, func(ctx context.Context, tx pgx.Tx, span importrun.Span) error {
-		if err := writeImportChunk(ctx, store.New(tx), rows[span.From:span.To], run.Mode, args.ActorEmail, &res); err != nil {
-			return err
-		}
-		body, err := json.Marshal(res)
-		if err != nil {
-			return fmt.Errorf("marshal partial import result: %w", err)
-		}
-		return st.SavePartialTx(ctx, tx, run.ID, body)
+	return importrun.RunJob(ctx, s.pool, importrun.NewStore(s.pool).WithClock(s.now), importrun.JobSpec[importRow, importResult]{
+		Scope:     importrun.Scope{Module: importModule, ImportType: importType, OwnerAccountID: args.ActorID},
+		ImportID:  args.ImportID,
+		ChunkSize: importChunkSize,
+		NewResult: func(run importrun.Run) (importResult, error) {
+			rejected, err := importrun.PreviewErrorRows(run)
+			return importResult{Issues: []contract.ImportRowIssue{}, Rejected: rejected}, err
+		},
+		Normalize: func(res *importResult) {
+			if res.Issues == nil {
+				res.Issues = []contract.ImportRowIssue{}
+			}
+		},
+		Write: func(ctx context.Context, tx pgx.Tx, run importrun.Run, rows []importRow, res *importResult) error {
+			return writeImportChunk(ctx, store.New(tx), rows, run.Mode, args.ActorEmail, res)
+		},
+		Finish: func(ctx context.Context, res importResult) {
+			actor := auth.WithUser(ctx, auth.User{ID: args.ActorID, Email: args.ActorEmail})
+			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor jenis kontrak selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
+				res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
+		},
 	})
-	if err != nil {
-		return err
-	}
-	body, err := json.Marshal(res)
-	if err != nil {
-		return fmt.Errorf("marshal import result: %w", err)
-	}
-	if err := st.Complete(ctx, run.ID, body); err != nil {
-		return err
-	}
-	actor := auth.WithUser(ctx, auth.User{ID: args.ActorID, Email: args.ActorEmail})
-	s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor jenis kontrak selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
-		res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
-	return nil
-}
-
-// resumeImportResult is the running result of a run: the counters that an earlier attempt saved, or a new result with
-// the rejected count of the review.
-func resumeImportResult(run importrun.Run) (importResult, error) {
-	if len(run.Result) > 0 {
-		var res importResult
-		if err := json.Unmarshal(run.Result, &res); err != nil {
-			return importResult{}, fmt.Errorf("%w: partial result does not decode", importrun.ErrInvalidPayload)
-		}
-		if res.Issues == nil {
-			res.Issues = []contract.ImportRowIssue{}
-		}
-		return res, nil
-	}
-	var preview struct {
-		ErrorRows int `json:"error_rows"`
-	}
-	if err := json.Unmarshal(run.Preview, &preview); err != nil {
-		return importResult{}, fmt.Errorf("%w: preview does not decode", importrun.ErrInvalidPayload)
-	}
-	return importResult{Issues: []contract.ImportRowIssue{}, Rejected: preview.ErrorRows}, nil
 }
 
 // failRow counts a row that the job could not write and keeps its issue, the first 200 (settings BR51). It holds the
