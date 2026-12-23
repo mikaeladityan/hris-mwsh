@@ -77,7 +77,9 @@ export function ImportStepUpload({ onUploaded }: ImportStepUploadProps) {
     const [companyCode, workArrangement] = useWatch({ control, name: ["company_code", "work_arrangement"] });
 
     // A 400 `IMPORT_PARAMETERS_REQUIRED` means the server saw a Talenta file that the hint missed: show the two fields.
-    const showParams = isTalenta || apiErrorCode(upload.error) === "IMPORT_PARAMETERS_REQUIRED";
+    // The state stays until the user changes the file, so a later error (for example 429) does not hide the fields (BR45).
+    const [serverWantsParams, setServerWantsParams] = useState(false);
+    const showParams = isTalenta || serverWantsParams || apiErrorCode(upload.error) === "IMPORT_PARAMETERS_REQUIRED";
     const paramsReady = companyCode !== "" && workArrangement !== "";
 
     const onSelect = (next: File | null) => {
@@ -86,6 +88,7 @@ export function ImportStepUpload({ onUploaded }: ImportStepUploadProps) {
         const token = readToken.current;
         setFile(next);
         setIsTalenta(false);
+        setServerWantsParams(false);
         if (!next) {
             setReading(false);
             return;
@@ -100,7 +103,12 @@ export function ImportStepUpload({ onUploaded }: ImportStepUploadProps) {
     const submit = (chosen: File) => {
         upload.mutate(
             { file: chosen, params: showParams ? { company_code: companyCode, work_arrangement: workArrangement } : undefined },
-            { onSuccess: (batch) => onUploaded(batch.id) },
+            {
+                onSuccess: (batch) => onUploaded(batch.id),
+                onError: (error) => {
+                    if (apiErrorCode(error) === "IMPORT_PARAMETERS_REQUIRED") setServerWantsParams(true);
+                },
+            },
         );
     };
 

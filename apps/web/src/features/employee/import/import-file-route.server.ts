@@ -3,7 +3,7 @@
 // `handleCsvUpload` and `handleCsvDownload` with these rules. No framework import: `app/api/files/employee-import*.ts` builds
 // the deps, so every refusal has a test. A route never forwards a request that failed a check. The credential download
 // streams: no copy of a file stays here (BR55).
-import type { CsvDownloadRule, CsvUploadRule } from "@/lib/import-file-route.server";
+import { handleCsvDownload, handleCsvUpload, type CsvDownloadRule, type CsvUploadRule } from "@/lib/import-file-route.server";
 import { isCsrfAllowed } from "@/lib/csrf";
 import type { BffFailure, BffResult, Json } from "@/lib/bff-result";
 import { SessionError } from "@/lib/session.server";
@@ -28,6 +28,14 @@ export const EMPLOYEE_IMPORT_UPLOAD_RULE: CsvUploadRule = {
 export const EMPLOYEE_IMPORT_DOWNLOAD_RULE: CsvDownloadRule = {
   apiPath: "/api/app/employee/import/template",
 };
+
+/** The handler of `POST /api/files/employee-import`: the platform upload with the employee rule. The route file calls it. */
+export const handleImportUpload = (deps: ImportFileRouteDeps, request: Request): Promise<Response> =>
+  handleCsvUpload(deps, request, EMPLOYEE_IMPORT_UPLOAD_RULE);
+
+/** The handler of `GET /api/files/employee-import-template`: the platform download with the employee rule. */
+export const handleImportTemplate = (deps: ImportFileRouteDeps, request: Request): Promise<Response> =>
+  handleCsvDownload(deps, request, EMPLOYEE_IMPORT_DOWNLOAD_RULE);
 
 const BATCH_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PASS_THROUGH_HEADERS = ["Content-Type", "Content-Disposition", "Cache-Control"] as const;

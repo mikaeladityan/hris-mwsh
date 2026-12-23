@@ -2,18 +2,20 @@ import { describe, expect, it, vi } from "vitest";
 import { SessionError, type SessionData } from "@/lib/session.server";
 import type { SessionCallContext } from "@/lib/session-call.server";
 import {
-    EMPLOYEE_IMPORT_DOWNLOAD_RULE,
-    EMPLOYEE_IMPORT_UPLOAD_RULE,
     IMPORT_FILE_LIMIT_BYTES,
     handleImportCredentials,
+    handleImportTemplate,
+    handleImportUpload,
     type ImportFileRouteDeps,
 } from "@/features/employee/import/import-file-route.server";
-import { handleCsvDownload, handleCsvUpload } from "@/lib/import-file-route.server";
 
-// BR66, AC147: the upload and the template routes run through the platform handlers `handleCsvUpload` and
-// `handleCsvDownload` with the employee rules. The credential route keeps its own handler (BR55).
-const handleImportUpload = (deps: ImportFileRouteDeps, request: Request) => handleCsvUpload(deps, request, EMPLOYEE_IMPORT_UPLOAD_RULE);
-const handleImportTemplate = (deps: ImportFileRouteDeps, request: Request) => handleCsvDownload(deps, request, EMPLOYEE_IMPORT_DOWNLOAD_RULE);
+// BR66, AC147: these tests call the production handlers that the two route files call, so a wrong rule fails them. The
+// route files themselves are tested at the end of this file through their `Route` object. The credential route keeps its own
+// handler (BR55).
+
+// The real route files take their deps from this module; the wiring tests below replace it with the fake deps of `setup`.
+const routeDeps = vi.hoisted(() => ({ current: undefined as unknown }));
+vi.mock("@/features/employee/import/import-file-route-deps.server", () => ({ importFileRouteDeps: () => routeDeps.current }));
 
 const ORIGIN = "https://hris.example.test";
 const MIB = 1024 * 1024;
@@ -287,5 +289,34 @@ describe("handleImportCredentials (BR55, AB32)", () => {
         const { deps, callRaw } = setup({ session: false });
         expect((await handleImportCredentials(deps, postRequest(url))).status).toBe(401);
         expect(callRaw).not.toHaveBeenCalled();
+    });
+});
+
+// AC147, BR66: the two route files, called through their `Route` object with fake deps. A route that calls a wrong handler or
+// a wrong rule fails here.
+type RouteHandlers = { server: { handlers: Record<string, (context: { request: Request }) => Promise<Response>> } };
+const handlersOf = (route: unknown) => (route as { options: RouteHandlers }).options.server.handlers;
+
+describe("the route files of the employee import (AC147)", () => {
+    it("POST /api/files/employee-import refuses an undeclared field and forwards a valid upload to the batches path", async () => {
+        const { deps, call } = setup();
+        routeDeps.current = deps;
+        call.mockResolvedValue({ id: BATCH_ID });
+        const { Route } = await import("@/app/api/files/employee-import");
+        const post = handlersOf(Route).POST;
+        expect((await post({ request: await uploadRequest({ fields: { role: "ADMIN" } }) })).status).toBe(400);
+        expect(call).not.toHaveBeenCalled();
+        expect((await post({ request: await uploadRequest({ fields: { company_code: "MWSH" } }) })).status).toBe(200);
+        expect(call.mock.calls[0].slice(0, 2)).toEqual(["/api/app/employee/import/batches", "post"]);
+    });
+
+    it("GET /api/files/employee-import-template reads the template path of the API", async () => {
+        const { deps, callRaw } = setup();
+        routeDeps.current = deps;
+        callRaw.mockResolvedValue(csvAnswer());
+        const { Route } = await import("@/app/api/files/employee-import-template");
+        const response = await handlersOf(Route).GET({ request: getRequest("/api/files/employee-import-template") });
+        expect(response.status).toBe(200);
+        expect(callRaw.mock.calls[0].slice(0, 2)).toEqual(["/api/app/employee/import/template", "get"]);
     });
 });

@@ -55,8 +55,15 @@ describe("importErrorMessage: the Indonesian text of each code", () => {
     });
 
     // BR61, AC141: the four file codes show the fixed Indonesian text of the shared map, never the English API message.
-    it.each(Object.entries(IMPORT_FILE_ERROR_MESSAGES))("AC141 maps %s to the text of the shared map", (code, text) => {
-        expect(importErrorMessage(apiError(code === "IMPORT_FILE_TOO_LARGE" || code === "IMPORT_ROW_LIMIT" ? 413 : 400, "English API message", code))).toBe(text);
+    // The four codes and the texts are listed here, so a lost code or a changed text of the map fails this test.
+    it.each([
+        [400, "IMPORT_FILE_INVALID", "Berkas tidak dapat dibaca sebagai CSV. Simpan ulang sebagai CSV, lalu unggah lagi."],
+        [400, "IMPORT_HEADER_INVALID", "Judul kolom tidak sesuai templat. Unduh templat CSV, lalu isi ulang."],
+        [413, "IMPORT_FILE_TOO_LARGE", "Berkas melebihi batas ukuran, 100 kolom, atau 4.096 byte per sel. Kecilkan berkas, lalu unggah lagi."],
+        [413, "IMPORT_ROW_LIMIT", "Berkas melebihi batas jumlah baris. Pecah berkas, lalu unggah lagi."],
+    ])("AC141 maps %i %s to its fixed text", (status, code, text) => {
+        expect(importErrorMessage(apiError(status, "English API message", code))).toBe(text);
+        expect(IMPORT_FILE_ERROR_MESSAGES[code as keyof typeof IMPORT_FILE_ERROR_MESSAGES]).toBe(text);
     });
 
     it("AC141 keeps the BFF message of a refusal that has no file code (for example PAYLOAD_TOO_LARGE)", () => {
