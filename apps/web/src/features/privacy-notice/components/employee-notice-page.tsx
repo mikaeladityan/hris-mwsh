@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiErrorCode } from "@/lib/api-error";
 import type { ResponseMePrivacyNoticeDTO } from "@/lib/contract-types";
-import { ParseDate } from "@/lib/utils";
+import { formatCalendarDate, ParseDate } from "@/lib/utils";
 import { useActionPrivacyNoticeAcknowledge, useMePrivacyNotice } from "../use.privacy-notice";
 
 type NoticeVersion = NonNullable<ResponseMePrivacyNoticeDTO["version"]>;
 
-const NOTHING_REQUIRED = "Tidak ada pemberitahuan baru yang perlu Anda baca.";
+// `grace_ends_on` is a calendar day (`YYYY-MM-DD`): shown without a time zone shift.
+const dueDateLabel = (date: string): string => formatCalendarDate(new Date(date));
+
+const NOTHING_REQUIRED ="Tidak ada pemberitahuan baru yang perlu Anda baca.";
 
 // The text is plain: React escapes it, and `whitespace-pre-wrap` keeps the line breaks (P-AC31).
 function NoticeText({ version }: { version: NoticeVersion }) {
@@ -74,7 +77,8 @@ export function EmployeeNoticePage() {
     const justDone = acknowledge.isSuccess;
     // P-AC21, P-AC36: another version is current now. The hook already reloaded the status; the page says so.
     const stale = apiErrorCode(acknowledge.error) === "VERSION_NOT_CURRENT";
-    // Grace (BR11): required and compliant by an older acknowledgement, and the current version is not acknowledged yet.
+    // Grace (BR11): the API names the first date with `compliant` false, and only while the grace makes the employee
+    // compliant. D = 0 has no date, so no reminder state exists (P-AC39).
     const inGrace = data.required && data.compliant && data.acknowledged_at === null && !justDone;
 
     return (
@@ -99,10 +103,12 @@ export function EmployeeNoticePage() {
                 </p>
             )}
 
-            {inGrace && version !== null && (
+            {inGrace && version !== null && data.grace_ends_on !== null && (
                 <Alert role="status">
                     <AlertTriangle aria-hidden="true" />
-                    <AlertDescription>Pemberitahuan versi {version.version_no} akan segera wajib diakui.</AlertDescription>
+                    <AlertDescription>
+                        Pemberitahuan versi {version.version_no} mulai wajib diakui pada {dueDateLabel(data.grace_ends_on)}.
+                    </AlertDescription>
                 </Alert>
             )}
 

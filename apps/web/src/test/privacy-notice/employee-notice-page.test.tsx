@@ -33,6 +33,7 @@ const status = (over: Partial<ResponseMePrivacyNoticeDTO> = {}): ResponseMePriva
     applicable: true,
     required: true,
     compliant: false,
+    grace_ends_on: null,
     required_version_id: "v-4",
     version: version(),
     acknowledged_at: null,
@@ -115,10 +116,10 @@ describe("P-AC13 and P-AC20: no employee", () => {
 });
 
 describe("P-AC16 and P-AC38: the grace state", () => {
-    it("shows an Alert, the text, and no button", () => {
-        state.mine = loaded(status({ required: true, compliant: true, acknowledged_at: null }));
+    it("shows an Alert with the date from grace_ends_on, the text, and no button", () => {
+        state.mine = loaded(status({ required: true, compliant: true, acknowledged_at: null, grace_ends_on: "2027-03-08" }));
         render(<EmployeeNoticePage />);
-        expect(screen.getByText(/Pemberitahuan versi 4 akan segera wajib diakui/)).toBeTruthy();
+        expect(screen.getByText("Pemberitahuan versi 4 mulai wajib diakui pada 08/03/2027.")).toBeTruthy();
         expect(screen.getByText(/Baris satu/)).toBeTruthy();
         expect(button()).toBeNull();
     });
@@ -128,7 +129,7 @@ describe("P-AC39: D = 0 has no reminder", () => {
     it("shows the button at once and no grace Alert when compliant is false", () => {
         render(<EmployeeNoticePage />);
         expect(button()).toBeTruthy();
-        expect(screen.queryByText(/akan segera wajib diakui/)).toBeNull();
+        expect(screen.queryByText(/mulai wajib diakui/)).toBeNull();
     });
 });
 

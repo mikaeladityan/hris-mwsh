@@ -7,7 +7,7 @@ Scope: apps/web/src/features/me/announcement, apps/web/src/features/privacy-noti
 
 Skill: frontend-security-review
 
-Findings: 0 blocking findings. 3 nits, all accepted (list below).
+Findings: 0 blocking findings. 3 nits: 2 accepted, 1 resolved (list below). The small additive BE change (`grace_ends_on`, one nullable date in the response of an existing self-service route; no new route, no new input) is in the commit `2797e983`; its test run is in the final report.
 
 Remediation: none needed.
 
@@ -46,5 +46,5 @@ Scan: CI
 | # | Severity | Disposition | Note |
 |---|---|---|---|
 | 1 | nit | accepted | The banner hides on `/me/privacy-notice` itself, because the page holds the button. The design says "every employee page". The banner follows `compliant` on all other pages |
-| 2 | nit | accepted | The grace `Alert` has no date. `GET /api/app/me/privacy-notice` returns no grace end date or grace days, and an employee cannot read the Settings parameter. The text is "akan segera wajib diakui". Open question to the orchestrator |
+| 2 | nit | resolved | The grace `Alert` first had no date, because the API returned none. The API now returns `grace_ends_on` (commit `2797e983`, computed by the reader from stored rows only), and the `Alert` shows it. The employee reads no Settings value |
 | 3 | nit | accepted | The home card sits in the card slot, which `MySchedulePage` renders only after the schedule loads. A failed schedule read hides the card too. The page stays usable, as the design requires |
