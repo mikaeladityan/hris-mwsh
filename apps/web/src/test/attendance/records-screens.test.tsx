@@ -263,8 +263,8 @@ describe("the detail: what it shows", () => {
     const punches = screen.getAllByRole("table")[0]!;
     const cells = within(punches).getAllByRole("cell").map((cell) => cell.textContent);
     expect(cells).toContain("Absen Masuk");
-    expect(cells).toContain("2027-01-05 09:40");
-    expect(cells).toContain("2027-01-05 09:12");
+    expect(cells).toContain("2027-01-05 09:40 WIB");
+    expect(cells).toContain("2027-01-05 09:12 WIB");
     expect(cells).toContain("Di luar titik absen");
     expect(cells).toContain("Di Luar Titik Absen, Perangkat Baru");
     expect(cells).toContain("<script>alert(1)</script> macet");
@@ -276,7 +276,21 @@ describe("the detail: what it shows", () => {
     show(<RecordDetail id={ID} />, [PERMISSIONS.attendance.read]);
     const corrections = screen.getAllByRole("table")[1]!;
     const text = corrections.textContent ?? "";
-    for (const part of ["Waktu Masuk", "2027-01-05 09:40", "2027-01-05 09:12", "Lupa absen masuk", "Sari HR", "HR"]) expect(text).toContain(part);
+    for (const part of ["Waktu Masuk", "2027-01-05 09:40 WIB", "2027-01-05 09:12 WIB", "2027-01-05 16:00 WIB", "Lupa absen masuk", "Sari HR", "HR"]) {
+      expect(text).toContain(part);
+    }
+  });
+
+  it("shows every time of the detail in the time_zone of the record with its label, never the zone of the browser (WITA)", () => {
+    state.detail = { ...state.detail, data: detailOf({ time_zone: "Asia/Makassar" }) };
+    show(<RecordDetail id={ID} />, [PERMISSIONS.attendance.read]);
+    const punches = within(screen.getAllByRole("table")[0]!).getAllByRole("cell").map((cell) => cell.textContent);
+    expect(punches).toContain("2027-01-05 10:40 WITA");
+    expect(punches).toContain("2027-01-05 10:12 WITA");
+    const corrections = screen.getAllByRole("table")[1]?.textContent ?? "";
+    expect(corrections).toContain("2027-01-05 17:00 WITA");
+    expect(document.body.textContent).toContain("Jadwal 10:00 WITA - 18:30 WITA");
+    expect(document.body.textContent).toContain("Efektif 10:12 WITA - 18:35 WITA");
   });
 
   it("shows the refused attempts of the day (AC52) and no deduction word (AC24)", () => {

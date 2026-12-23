@@ -23,7 +23,7 @@ import {
   PUNCH_KIND_LABELS,
   ZONE_RESULT_LABELS,
 } from "@/features/attendance/attendance.labels";
-import { formatClock, formatDateHeading } from "@/features/attendance/today.logic";
+import { formatClockWithZone, formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceRecord } from "@/features/attendance/use.attendance";
 import { canChangeRecord } from "@/features/attendance/record-access";
 import { useAbsenceSlot, useCorrectionSlot } from "@/features/attendance/use.attendance-commands";
@@ -36,7 +36,7 @@ const EMPTY = "—";
 function formatDateTime(instant: string | null | undefined, zone: string): string {
   if (!instant) return EMPTY;
   const date = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date(instant));
-  return `${date} ${formatClock(instant, zone)}`;
+  return `${date} ${formatClockWithZone(instant, zone)}`;
 }
 
 const head = (label: string) => <TableHead className="text-[9px] font-black uppercase">{label}</TableHead>;
@@ -210,8 +210,8 @@ export function RecordDetail({ id }: { id: string }) {
         </CardHeader>
         <CardContent className="overflow-auto">
           <p className="mb-2 text-xs tabular-nums text-muted-foreground">
-            Jadwal {formatClock(detail.planned_start_at, detail.time_zone)} - {formatClock(detail.planned_end_at, detail.time_zone)} · Efektif{" "}
-            {formatClock(detail.effective_in_at, detail.time_zone)} - {formatClock(detail.effective_out_at, detail.time_zone)}
+            Jadwal {formatClockWithZone(detail.planned_start_at, detail.time_zone)} - {formatClockWithZone(detail.planned_end_at, detail.time_zone)} ·
+            Efektif {formatClockWithZone(detail.effective_in_at, detail.time_zone)} - {formatClockWithZone(detail.effective_out_at, detail.time_zone)}
           </p>
           <PunchesTable detail={detail} />
         </CardContent>
