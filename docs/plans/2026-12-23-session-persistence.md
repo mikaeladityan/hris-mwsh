@@ -120,8 +120,8 @@ Notes:
 - Team mode: `solo` (`bun run team:whoami`, 2026-12-23)
 - Positions: `SA=solo developer; ARC=solo developer; BE=solo developer; FE=solo developer; QA=solo developer` (solo: the one developer)
 - QA report: `docs/qa/2026-12-23-session-persistence.md`
-- Contract SHA: `PENDING (recorded by the ledger row "contract lock")`
-- Fork SHA: `PENDING (equals the Contract SHA: the plan has contract tasks, flow §6.1)`
+- Contract SHA: `5f95fde2` (`feat(auth): lock the session persistence contract`)
+- Fork SHA: `5f95fde2` (equals the Contract SHA: the plan has contract tasks, flow §6.1; `be` and `fe` fork from it)
 - Base commit: `staging` merged at the start of this track (`git merge --no-ff origin/staging`, shared import platform PR #95 included)
 - Environment per track: `contract = database hris_sess_contract(_test), Redis 6402 (apps/api/.env, .env.test); be and fe = PENDING`
 
@@ -129,6 +129,7 @@ Notes:
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| contract lock | T4 | claude:sonnet-5-5 | `038707d6` → `5f95fde2` | `bun run --cwd packages/contract gate`; `bun run --cwd packages/shared gate`; `bun run --cwd apps/api gate`; `bun scripts/check-parity.ts --strict`; `bunx turbo run typecheck --filter=@hris/web`; `bun run --cwd apps/api typecheck` (`go build ./...`); `go test ./migrations/...` on a database clone (4 tests: backfill and reconcile and second run, constraints, guarded Down and roll-forward, security-rollback SQL with both zero-count checks) | 0 each | Migration `00034_auth_sessions.sql` (applied on `hris_sess_contract` and `hris_sess_contract_test`); spec, generated Go, TypeScript, and sqlc files; `platform/authsettings` (two sensitive keys, code default 7 and 90); header constant `HeaderClientUserAgent`; `RequestMeReauthSchema`; web `api-paths.ts` and `contract-types.ts` (L593). **Expected red until T8:** `internal/parity` (`TestTheMuxHasNoRouteThatTheContractLacks`, `TestEveryOperationAnswers401WithoutAToken`, `TestGuards`) fails only for the four new `me` routes that BE registers (`GET/DELETE /api/app/me/sessions`, `DELETE /api/app/me/sessions/{id}`, `POST /api/app/me/reauth`) |
 | self-review ARC | T5 | claude:sonnet-5-5 | `ac59dcc2` → this commit | RFC 9700 and ASVS 5.0 V7 re-read from the official text (`curl` of `rfc9700.txt` and `0x16-V7-Session-Management.md`, `grep`) | 0 | README Practice fixed (RFC wording; ASVS 7.5.2 for ending sessions, 7.5.3 for act-as; 7.4.3, 7.3.1, 7.2.4 added). Consumers: `login`, `refresh`, `logout` = BFF `auth-session.server.ts` (T11); `me/password` answer `AuthSession` = BFF password server function (T11); `me/reauth`, `me/sessions` (list, end one, end all), act-as start = `features/me/sessions/` and the step-up dialog (T11, T12). Every new endpoint has a consumer |
 | start bundle | – | claude:sonnet-5-5 | `ac59dcc2` → this commit | docs only | – | Mode 1 (Full execution), user standing instruction 2026-12-23. DESIGN+PLAN reviewed by codex rounds 1–5, round 5 `APPROVED`. User answers: 90-day maximum, 7-day idle, role change keeps the session, password change keeps the current device. Execution Context filled. PRD row `ready` → `planned` |
 | discovery | T1 | claude:sonnet-5-5 | `b7bc70d9` → `c5e2c147` | docs only | – | README `SP` sections |
