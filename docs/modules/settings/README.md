@@ -200,8 +200,8 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
 | BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
-| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
-| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens five submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi" (the last two: user decision 2026-12-23, calendar and privacy-notice). The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. Kalender & Jadwal: Jenis Hari (the schedule reference lists join it later). Privasi: Kategori Perubahan Privasi. | Q30; Q31; user 2026-12-23 | web navigation | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 
 ## Acceptance criteria
@@ -259,7 +259,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC49 | BR37 | Given an act-as session, when the actor submits a value of `test.max_items` (not sensitive), then the version is saved and its history row names the target as maker and the real actor; a value of `test.rate` (sensitive) answers 403 `ACT_AS_BLOCKED`. | - | service test |
 | AC50 | BR37 | Given an act-as session as a checker, when the actor approves or rejects a pending change, then the reply is 403 `ACT_AS_BLOCKED` and the change stays pending. | - | service test |
 | AC51 | BR34, BR6 | Given a cached value for division C through its parent D, when C moves under division E that has its own version, then the next read for C returns the version of E. | - | reader test |
-| AC52 | BR38, BR40 | Given an account with only `master-data:manage`, when the sidebar shows, then Data Master holds the three submenus and Pengaturan is absent. | sidebar | component test |
+| AC52 | BR38, BR40 | Given an account with only `master-data:manage`, when the sidebar shows, then Data Master holds the five submenus and Pengaturan is absent. | sidebar | component test |
 | AC53 | BR38 | Given an account with only `settings:read`, when it opens `/master-data/companies`, then the page redirects to `/`, and the sidebar has no Data Master. | `/master-data/$list` | route test |
 | AC54 | BR39 | Given a master data administrator, when it opens the submenu "Perusahaan & Lokasi", then the tabs are Perusahaan, Tipe Lokasi, Lokasi in this order, and Perusahaan is selected. | `/master-data/companies` | component test |
 | AC55 | BR39 | Given a master data administrator, when it opens the submenu "Kontrak & Status", then the tabs are Jenis Kontrak and Alasan Perubahan Status. | `/master-data/contract-types` | component test |
@@ -269,8 +269,10 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC59 | BR39 | Given a master data administrator, when it types "mode kerja" in "Cari menu", then the result is the submenu Penempatan. | sidebar search | component test |
 | AC60 | BR39 | Given a master data administrator, when it opens the submenu "Penempatan", then the tabs are Tipe Penempatan, Tipe Karyawan, Mode Kerja in this order, and Tipe Penempatan is selected. | `/master-data/assignment-types` | component test |
 | AC61 | BR39 | Given Lokasi with the search "Jakarta", a company filter, and the status Nonaktif, when the administrator opens the tab Perusahaan before or after the search reaches the URL, then the search is empty, the status is Aktif, and the URL holds no `search` and no `company_id`, also 500 ms later. | `/master-data/companies` | component test |
+| AC62 | BR38, BR39 | Given a master data administrator, when it opens the submenu "Kalender & Jadwal", then the only tab is Jenis Hari, it is selected, and only that submenu is active. | `/master-data/day-types` | component test |
+| AC63 | BR38, BR39 | Given a master data administrator, when it opens the submenu "Privasi", then the only tab is Kategori Perubahan Privasi, it is selected, and only that submenu is active. | `/master-data/privacy-change-categories` | component test |
 
-QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC61 and BR38–BR40.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC63 and BR38–BR40.
 
 ## Abuse cases
 
@@ -447,6 +449,57 @@ The job `employee-import` (`docs/modules/employee/README.md` → Import delta) r
 | `employee.username.self_change_interval_days` **(r3, new; category "Akun")** | `employee` | integer, unit days | 0 to 365 (the wait after an own username change; 0 turns the limit off; an HR change ignores it) | global | no | 90 **[Guessing: proposal for the DESIGN review]** | planned |
 | `employee.password_change.deadline_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | planned |
 
+## Delta: announcement parameters and templates
+
+Status: `planned`. Source: [`announcement`](../announcement/README.md) BR8, BR12, BR22, BR23, BR27 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). Plan: [`docs/plans/2026-12-22-announcement.md`](../../plans/2026-12-22-announcement.md).
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `announcement.ack_required_default` | `announcement` | boolean | `true` or `false` | global | no | `true` [Menebak] | planned |
+| `announcement.default_display_days` | `announcement` | integer, unit days | 1 to 365 | global | no | 14 [Menebak] | planned |
+| `announcement.reminder_offsets` | `announcement` | object | `{"days": [integer 0 to 30], unique, up to 5 items}` | global | no | `{"days":[1]}` [Menebak] | planned |
+| `announcement.max_recipients` | `announcement` | integer, unit employees | 1 to 20,000 | global | no | 5,000 [Menebak] | planned |
+| `announcement.max_listed_employees` | `announcement` | integer, unit employees | 1 to 1,000 | global | no | 500 [Menebak] | planned |
+| `announcement.reminder_hour` | `announcement` | integer, hour of day in `Asia/Jakarta` | 0 to 23 | global | no | 8 [Menebak] | planned |
+
+The last three rows were added on 2026-12-23 (legacy review, user decision Q3). The six parameters of the owner module `announcement` form its category in the planned category view (the category name is "Pengumuman"; the view itself is built by the Settings module, not by this delta). The delta adds no generic parameter outside that category and changes no other row. The user plans a later revision of the Settings module per built module.
+
+Three templates of kind "notification text" (Settings BR24: only the placeholders that the kind allows). Each first version is written by the catalog sync (`Template.FirstTitle`, `FirstBody`).
+
+| Template key | Used by | Placeholders | Status |
+|---|---|---|---|
+| `announcement.published_notice` | the publish notice to each recipient | title, due date | planned |
+| `announcement.reminder_notice` | the daily reminder | title, due date | planned |
+| `announcement.schedule_cancelled_notice` | a scheduled publish that found no recipient (announcement `flow.md`) | title | planned |
+
+The three parameters are not sensitive, so the catalog sync writes their first value once (decision A12 of the Web Push job). A reader fails closed on `ErrNoValue`. The key prefix `announcement.` is the module name, as the other entries.
+## Delta: calendar and privacy-notice
+
+Status: `planned`. Source: [`calendar`](../calendar/README.md) BR23–BR33 and [`privacy-notice`](../privacy-notice/README.md) BR3, BR6, BR11, BR21. Settings gets data only. No Settings code, table, or route changes. The plan names the seed migration.
+
+| Item | Delta |
+|---|---|
+| Reference list kinds | `day_type` (seed: `HOLIDAY_NATIONAL` "Libur Nasional", `COLLECTIVE_LEAVE` "Cuti Bersama", `HOLIDAY_LOCAL` "Libur Daerah", `HOLIDAY_COMPANY` "Libur Perusahaan", `MALL_CLOSURE` "Libur Mall", `SUBSTITUTE_WORKDAY` "Hari Kerja Pengganti"); `privacy_change_category` (seed: `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECT_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`) |
+| Master data `$list` | Two new URL values: `day-types` and `privacy-change-categories`. Their kind names use underscores |
+| Workflow processes | `calendar.change_approval` (approver key `calendar:approve`; one first step; time limit 72 hours [Guessing]; escalation key `company:access:all`); `privacy_notice.publication` (approver keys `privacy-notice:review:security`, `privacy-notice:review:legal`, `privacy-notice:approve`; three first steps; 72 hours [Guessing]; escalation key `company:access:all`) |
+| Notification templates | One template key per event of each module (submitted, step decision, rejected, published, escalated). Allowed placeholders follow the existing pending-change templates: `maker_name`, `subject`, `step_order`, `decision`, `checker_name` |
+| Reader | None changes. The new modules read through `platform/settings` `Reader.Resolve` |
+
+New parameter keys (global scope level only, no approval flow):
+
+| Key | Owner module | Value type | Schema (limits) | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|
+| `calendar.sync.enabled` | `calendar` | boolean | true or false | no | true | planned |
+| `calendar.sync.years_ahead` | `calendar` | integer, unit years | 0 to 2 | no | 1 | planned |
+| `calendar.source_day_types` | `calendar` | object | keys `NATIONAL_HOLIDAY` and `COLLECTIVE_LEAVE`; each value is a day type code of 1 to 50 characters and an active item of the kind `day_type` | no | `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}` | implemented (calendar BR23) |
+| `calendar.import.max_rows` | `calendar` | integer, unit rows | 1 to 2,000 | no | 500 | planned (delta 2026-12-23, calendar BR45) |
+| `calendar.import.max_items` | `calendar` | integer, unit items | 1 to 100 | no | 100 | planned (delta 2026-12-23, calendar BR45) |
+| `calendar.import.max_file_kib` | `calendar` | integer, unit KiB | 16 to 2,048 | no | 256 | planned (delta 2026-12-23, calendar BR45) |
+| `privacy_notice.material_categories` | `privacy-notice` | object | `{"codes": [string], unique}`; each code is an active item of `privacy_change_category` | no | the first five seed categories [Guessing] | planned |
+| `privacy_notice.ack_grace_days` | `privacy-notice` | integer, unit days | 0 to 90 | no | 0 | planned |
+
+`privacy_notice.material_categories` is non-sensitive on purpose: a sensitive key cannot have a first value (BR14). ARC confirms in the plan. The outbound host of the holiday source is process configuration, not a Settings parameter (calendar BR30): a user must never set a URL.
+
 ## Delta: Data Master menu
 
 Status: implemented (`docs/plans/2026-12-23-data-master-menu.md`). Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
@@ -475,7 +528,7 @@ Findings (the code before this change, `e3ad584`):
 - Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/side-navigation/usage; read in the local copy of the `sap-fiori` skill). DS-L06 sets the same limit.
 - Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report, https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/list-report-floorplan-sap-fiori-element/usage). A select hides its options until it opens (same edition, Select → When to Use, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/select/usage).
 
-Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC61). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC61).
+Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC63). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC63).
 
 Ready: 2026-12-23, user.
 

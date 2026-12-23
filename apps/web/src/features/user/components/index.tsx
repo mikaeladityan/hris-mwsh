@@ -20,6 +20,7 @@ import { useRoleOptions, useUserQuery, useUserTableState } from "../use.user";
 import { STATUS_OPTIONS, USER_STATUS } from "../user.schema";
 import type { ResponseUserListItemDTO } from "@/lib/contract-types";
 import { UserColumns, type UserRowAction } from "./table/columns";
+import { CompanyFilter } from "./filter-bar";
 import { CreateUserDialog } from "./dialogs/create";
 import { EditProfileDialog } from "./dialogs/edit-profile";
 import { ChangeRoleDialog } from "./dialogs/change-role";
@@ -111,13 +112,17 @@ function UserFullView() {
     );
 
     const hasActiveFilters =
-        Boolean(table.search) || Boolean(table.status) || Boolean(table.roleId);
+        Boolean(table.search) || Boolean(table.status) || Boolean(table.roleId) || Boolean(table.withoutCompany);
 
     const resetFilters = () => {
         table.setSearch("");
         table.setStatus(undefined);
         table.setRole(undefined);
+        table.setWithoutCompany(undefined);
     };
+
+    // AC1: an empty list with no filter means no account inside the company scope of the caller (DS-G06).
+    const noAccountInScope = !isLoading && !isError && items.length === 0 && !hasActiveFilters;
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -140,7 +145,7 @@ function UserFullView() {
             <Card className="border-border rounded-md shadow-none">
                 <CardContent className="p-4 md:p-6 space-y-4">
                     <div className="bg-muted/50 p-4 rounded-md border border-border space-y-3">
-                        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
+                        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto_auto] md:items-center">
                             <div className="relative col-span-2 md:col-span-1">
                                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                                 <Input
@@ -168,6 +173,7 @@ function UserFullView() {
                                 placeholder="Semua Jabatan"
                                 className="min-w-[140px]"
                             />
+                            <CompanyFilter withoutCompany={table.withoutCompany} onChange={table.setWithoutCompany} />
                             {hasActiveFilters && (
                                 <Button
                                     variant="ghost"
@@ -186,6 +192,10 @@ function UserFullView() {
                             <TableLoadError object="user" onRetry={() => void refetch()} />
                         ) : isLoading ? (
                             <TableSkeleton />
+                        ) : noAccountInScope ? (
+                            <p className="py-10 text-center text-sm text-muted-foreground">
+                                Tidak ada user pada perusahaan Anda.
+                            </p>
                         ) : (
                             <DataTable
                                 tableId="user-management-list"

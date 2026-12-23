@@ -58,7 +58,11 @@ export function OrgChartPanel({ access }: { access: RbacAccess }) {
                     onToggleCollapseAll={() => setCollapsed(allCollapsed ? new Set() : collapsibleIds(tree))}
                     onCreateRoot={() => setCreateRootOpen(true)}
                 />
-                {access.chartReadOnly && (
+                {access.needsCompanyAll ? (
+                    <p role="note" className="rounded-md border border-info/25 bg-info/10 px-3 py-2 text-xs text-foreground">
+                        Perubahan struktur dan hak akses berlaku untuk semua perusahaan. Hubungi administrator grup.
+                    </p>
+                ) : access.chartReadOnly && (
                     <p className="rounded-md border border-info/25 bg-info/10 px-3 py-2 text-xs text-foreground">
                         Mode lihat. Anda bisa membuka divisi dan jabatan
                         {access.canAssignAccount ? ", serta memindahkan akun ke jabatan," : ""} tetapi tidak bisa mengubah struktur.

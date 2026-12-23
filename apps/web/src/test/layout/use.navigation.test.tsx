@@ -47,7 +47,9 @@ describe("shared navigation visibility", () => {
     it.each([{ is_system: true }, { permissions: ["*"] }, { role: "developer" }])("preserves bypass permissions %o", extra => {
         const { result } = setup(user([], extra));
         expect(result.current.accountItems.map(item => item.url)).toContain("/settings");
-        expect(sidebarUrls(result)).toEqual(["/", "/employee", "/organization/contracts/expiring", "/user", "/settings",
-            "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types", "/system-settings", "/activity-log"]);
+        expect(sidebarUrls(result)).toEqual(["/", "/employee", "/organization/contracts/expiring", "/announcement",
+            "/calendar", "/calendar/changes", "/calendar/source", "/privacy-notice", "/user", "/settings",
+            "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types",
+            "/master-data/day-types", "/master-data/privacy-change-categories", "/system-settings", "/activity-log"]);
     });
 });

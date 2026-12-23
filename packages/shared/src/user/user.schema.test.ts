@@ -39,6 +39,27 @@ describe("converters build the generated request of each operation", () => {
     });
   });
 
+  test("create carries company_ids when the form sets them and omits the key otherwise", () => {
+    const COMPANY = "22222222-2222-4222-8222-222222222222";
+    const withCompanies = RequestUserSchema.parse({
+      email: "a@b.co",
+      password: "Abcdef1!",
+      first_name: "Ana",
+      role_id: ROLE,
+      status: "ACTIVE",
+      company_ids: [COMPANY],
+    });
+    expect(toRequestUserCreate(withCompanies).company_ids).toEqual([COMPANY]);
+    expect("company_ids" in toRequestUserCreate(values)).toBe(false);
+  });
+
+  test("company_ids rejects a duplicate id and a value that is not a guid", () => {
+    const base = { email: "a@b.co", password: "Abcdef1!", first_name: "A", role_id: ROLE, status: "ACTIVE" as const };
+    const COMPANY = "22222222-2222-4222-8222-222222222222";
+    expect(RequestUserSchema.safeParse({ ...base, company_ids: [COMPANY, COMPANY] }).success).toBe(false);
+    expect(RequestUserSchema.safeParse({ ...base, company_ids: ["x"] }).success).toBe(false);
+  });
+
   test("profile, role, and status pick only their own fields", () => {
     expect(toRequestUserProfile(values)).toEqual({ first_name: "Ana", last_name: null });
     expect(toRequestUserRole(values)).toEqual({ role_id: ROLE });
@@ -54,5 +75,12 @@ test("the HR username form follows the same format as the own form (BR58)", () =
 
 test("toUserQuery maps the filter state to the generated query", () => {
   const filters = QueryUserSchema.parse({ search: "ana", status: "ACTIVE", page: "2" });
-  expect(toUserQuery(filters)).toEqual({ search: "ana", role_id: undefined, status: "ACTIVE", page: 2, take: 25 });
+  expect(toUserQuery(filters)).toEqual({ search: "ana", role_id: undefined, status: "ACTIVE", without_company: undefined, page: 2, take: 25 });
+});
+
+test("without_company parses from the URL and reaches the generated query", () => {
+  const filters = QueryUserSchema.parse({ without_company: "true" });
+  expect(filters.without_company).toBe(true);
+  expect(toUserQuery(filters).without_company).toBe(true);
+  expect(QueryUserSchema.parse({}).without_company).toBeUndefined();
 });

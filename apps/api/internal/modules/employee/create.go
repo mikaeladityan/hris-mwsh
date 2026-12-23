@@ -271,7 +271,7 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 
 	// BR17: the number and the id only; no personal value and no email.
 	description := fmt.Sprintf("Karyawan baru %s (%s) dibuat dengan akun login dan penugasan utama", number, employeeID)
-	if err := s.activity.LogTx(ctx, tx, activity.Create, description); err != nil {
+	if err := s.activity.LogTxCompanies(ctx, tx, []string{company.ID}, activity.Create, description); err != nil {
 		return "", err
 	}
 	return employeeID, nil

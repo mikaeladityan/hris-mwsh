@@ -26,16 +26,32 @@ func (q *Queries) CountAccountsInDivision(ctx context.Context, divisionID string
 }
 
 const countAccountsPerRole = `-- name: CountAccountsPerRole :many
-SELECT role_id, count(*)::int AS account_count FROM accounts GROUP BY role_id
+SELECT a.role_id, count(*)::int AS account_count
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE $1::boolean
+   OR (
+       EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+       AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+       AND NOT p.is_system
+   )
+GROUP BY a.role_id
 `
+
+type CountAccountsPerRoleParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+}
 
 type CountAccountsPerRoleRow struct {
 	RoleID       string
 	AccountCount int32
 }
 
-func (q *Queries) CountAccountsPerRole(ctx context.Context) ([]CountAccountsPerRoleRow, error) {
-	rows, err := q.db.Query(ctx, countAccountsPerRole)
+// Accounts inside the company scope only (rbac BR-R3). scope_all counts every account.
+func (q *Queries) CountAccountsPerRole(ctx context.Context, arg CountAccountsPerRoleParams) ([]CountAccountsPerRoleRow, error) {
+	rows, err := q.db.Query(ctx, countAccountsPerRole, arg.ScopeAll, arg.CompanyIds)
 	if err != nil {
 		return nil, err
 	}
@@ -126,20 +142,41 @@ const countRbacAccounts = `-- name: CountRbacAccounts :one
 SELECT count(*)::int AS total
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
-WHERE ($1::text IS NULL OR a.role_id = $1::text)
-  AND ($2::text IS NULL
-        OR strpos(lower(a.email), lower($2::text)) > 0
-        OR strpos(lower(u.first_name), lower($2::text)) > 0
-        OR strpos(lower(u.last_name), lower($2::text)) > 0)
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (
+      $1::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND ($3::boolean OR r.slug <> 'developer')
+  AND ($4::text IS NULL OR a.role_id = $4::text)
+  AND ($5::text IS NULL
+        OR strpos(lower(a.email), lower($5::text)) > 0
+        OR strpos(lower(u.first_name), lower($5::text)) > 0
+        OR strpos(lower(u.last_name), lower($5::text)) > 0)
 `
 
 type CountRbacAccountsParams struct {
-	RoleID pgtype.Text
-	Search pgtype.Text
+	ScopeAll      bool
+	CompanyIds    []string
+	ActorIsSystem bool
+	RoleID        pgtype.Text
+	Search        pgtype.Text
 }
 
+// The same WHERE as ListRbacAccounts, so `total` counts visible rows only (BR-R2).
 func (q *Queries) CountRbacAccounts(ctx context.Context, arg CountRbacAccountsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countRbacAccounts, arg.RoleID, arg.Search)
+	row := q.db.QueryRow(ctx, countRbacAccounts,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.ActorIsSystem,
+		arg.RoleID,
+		arg.Search,
+	)
 	var total int32
 	err := row.Scan(&total)
 	return total, err
@@ -985,28 +1022,42 @@ SELECT a.id, a.email, u.first_name AS user_first_name, u.last_name AS user_last_
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        -- company_access (ADR 0035 §3): the all-companies key, or a system Position, which passes every key check.
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
-       (SELECT count(*)::int FROM account_companies ac WHERE ac.account_id = a.id) AS company_count
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
-WHERE ($1::text IS NULL OR a.id = $1::text)
-  AND ($2::text IS NULL OR a.role_id = $2::text)
-  AND ($3::text IS NULL
-        OR strpos(lower(a.email), lower($3::text)) > 0
-        OR strpos(lower(u.first_name), lower($3::text)) > 0
-        OR strpos(lower(u.last_name), lower($3::text)) > 0)
+WHERE ($3::text IS NULL OR a.id = $3::text)
+  AND (
+      $1::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND ($4::boolean OR r.slug <> 'developer')
+  AND ($5::text IS NULL OR a.role_id = $5::text)
+  AND ($6::text IS NULL
+        OR strpos(lower(a.email), lower($6::text)) > 0
+        OR strpos(lower(u.first_name), lower($6::text)) > 0
+        OR strpos(lower(u.last_name), lower($6::text)) > 0)
 ORDER BY a.email ASC
-LIMIT $5::int OFFSET $4::int
+LIMIT $8::int OFFSET $7::int
 `
 
 type ListRbacAccountsParams struct {
-	AccountID pgtype.Text
-	RoleID    pgtype.Text
-	Search    pgtype.Text
-	RowOffset int32
-	RowLimit  int32
+	ScopeAll      bool
+	CompanyIds    []string
+	AccountID     pgtype.Text
+	ActorIsSystem bool
+	RoleID        pgtype.Text
+	Search        pgtype.Text
+	RowOffset     int32
+	RowLimit      int32
 }
 
 type ListRbacAccountsRow struct {
@@ -1025,9 +1076,15 @@ type ListRbacAccountsRow struct {
 
 // Account assignment -----------------------------------------------------------------------------
 // account_id narrows to one row. It returns no password, token, or status (spec §8).
+// Company scope (rbac BR-R2, user BR1): scope_all shows every account. Otherwise the account list touches
+// company_ids, and the account holds no all key and no system Position. A non-system actor never sees a developer
+// account. company_count counts the companies inside the scope only.
 func (q *Queries) ListRbacAccounts(ctx context.Context, arg ListRbacAccountsParams) ([]ListRbacAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listRbacAccounts,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.AccountID,
+		arg.ActorIsSystem,
 		arg.RoleID,
 		arg.Search,
 		arg.RowOffset,
@@ -1093,22 +1150,33 @@ SELECT r.id, r.slug, r.permissions, r.created_at, r.updated_at,
        d.id AS division_id, d.name AS division_name, d.slug AS division_slug,
        p.id AS position_id, p.name AS position_name, p.slug AS position_slug,
        p.rank AS position_rank, p.is_system AS position_is_system, p.is_cross_division AS position_is_cross_division,
-       (SELECT count(*) FROM accounts a WHERE a.role_id = r.id)::int AS account_count
+       (SELECT count(*) FROM accounts a
+         WHERE a.role_id = r.id
+           AND (
+               $1::boolean
+               OR (
+                   EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+                   AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+                   AND NOT p.is_system
+               )
+           ))::int AS account_count
 FROM roles r
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
-WHERE ($1::text IS NULL OR r.id = $1::text)
-  AND ($2::text IS NULL OR r.division_id = $2::text)
-  AND ($3::text IS NULL OR r.position_id = $3::text)
-  AND ($4::text IS NULL
-        OR strpos(lower(r.slug), lower($4::text)) > 0
-        OR strpos(lower(d.name), lower($4::text)) > 0
-        OR strpos(lower(p.name), lower($4::text)) > 0)
+WHERE ($3::text IS NULL OR r.id = $3::text)
+  AND ($4::text IS NULL OR r.division_id = $4::text)
+  AND ($5::text IS NULL OR r.position_id = $5::text)
+  AND ($6::text IS NULL
+        OR strpos(lower(r.slug), lower($6::text)) > 0
+        OR strpos(lower(d.name), lower($6::text)) > 0
+        OR strpos(lower(p.name), lower($6::text)) > 0)
 ORDER BY d.name ASC, p.name ASC, r.id ASC
-LIMIT $6::int OFFSET $5::int
+LIMIT $8::int OFFSET $7::int
 `
 
 type ListRolesParams struct {
+	ScopeAll   bool
+	CompanyIds []string
 	RoleID     pgtype.Text
 	DivisionID pgtype.Text
 	PositionID pgtype.Text
@@ -1136,9 +1204,12 @@ type ListRolesRow struct {
 }
 
 // Role -------------------------------------------------------------------------------------------
-// role_id narrows to one row. The Account count is a count, never the Accounts.
+// role_id narrows to one row. The Account count is a count, never the Accounts. It counts the accounts inside the
+// company scope (rbac BR-R3); scope_all counts every account, as the delete guard needs (BR-R5).
 func (q *Queries) ListRoles(ctx context.Context, arg ListRolesParams) ([]ListRolesRow, error) {
 	rows, err := q.db.Query(ctx, listRoles,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.RoleID,
 		arg.DivisionID,
 		arg.PositionID,

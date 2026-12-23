@@ -136,7 +136,7 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 			}
 		}
 		description := fmt.Sprintf("Data pribadi karyawan %s (%s) diubah: %s", row.EmployeeNumber, row.ID, strings.Join(changed, ", "))
-		if err := s.activity.LogTx(ctx, tx, activity.Update, description); err != nil {
+		if err := s.activity.LogTxCompanies(ctx, tx, []string{row.CompanyID}, activity.Update, description); err != nil {
 			return err
 		}
 		out, err = s.viewOn(ctx, q, id, pgDate(s.businessDate()))

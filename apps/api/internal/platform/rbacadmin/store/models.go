@@ -11,6 +11,94 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnnouncementAudienceMode string
+
+const (
+	AnnouncementAudienceModeFilters   AnnouncementAudienceMode = "filters"
+	AnnouncementAudienceModeEmployees AnnouncementAudienceMode = "employees"
+)
+
+func (e *AnnouncementAudienceMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AnnouncementAudienceMode(s)
+	case string:
+		*e = AnnouncementAudienceMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AnnouncementAudienceMode: %T", src)
+	}
+	return nil
+}
+
+type NullAnnouncementAudienceMode struct {
+	AnnouncementAudienceMode AnnouncementAudienceMode
+	Valid                    bool // Valid is true if AnnouncementAudienceMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAnnouncementAudienceMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.AnnouncementAudienceMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AnnouncementAudienceMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAnnouncementAudienceMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AnnouncementAudienceMode), nil
+}
+
+type AnnouncementVersionStatus string
+
+const (
+	AnnouncementVersionStatusDRAFT      AnnouncementVersionStatus = "DRAFT"
+	AnnouncementVersionStatusSCHEDULED  AnnouncementVersionStatus = "SCHEDULED"
+	AnnouncementVersionStatusPUBLISHED  AnnouncementVersionStatus = "PUBLISHED"
+	AnnouncementVersionStatusSUPERSEDED AnnouncementVersionStatus = "SUPERSEDED"
+	AnnouncementVersionStatusEXPIRED    AnnouncementVersionStatus = "EXPIRED"
+	AnnouncementVersionStatusARCHIVED   AnnouncementVersionStatus = "ARCHIVED"
+)
+
+func (e *AnnouncementVersionStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AnnouncementVersionStatus(s)
+	case string:
+		*e = AnnouncementVersionStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AnnouncementVersionStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAnnouncementVersionStatus struct {
+	AnnouncementVersionStatus AnnouncementVersionStatus
+	Valid                     bool // Valid is true if AnnouncementVersionStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAnnouncementVersionStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AnnouncementVersionStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AnnouncementVersionStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAnnouncementVersionStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AnnouncementVersionStatus), nil
+}
+
 type BloodType string
 
 const (
@@ -53,6 +141,482 @@ func (ns NullBloodType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.BloodType), nil
+}
+
+type CalendarChangeAction string
+
+const (
+	CalendarChangeActionADD    CalendarChangeAction = "ADD"
+	CalendarChangeActionMOVE   CalendarChangeAction = "MOVE"
+	CalendarChangeActionREMOVE CalendarChangeAction = "REMOVE"
+	CalendarChangeActionCHANGE CalendarChangeAction = "CHANGE"
+)
+
+func (e *CalendarChangeAction) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarChangeAction(s)
+	case string:
+		*e = CalendarChangeAction(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarChangeAction: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarChangeAction struct {
+	CalendarChangeAction CalendarChangeAction
+	Valid                bool // Valid is true if CalendarChangeAction is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarChangeAction) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarChangeAction, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarChangeAction.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarChangeAction) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarChangeAction), nil
+}
+
+type CalendarChangeOrigin string
+
+const (
+	CalendarChangeOriginMANUAL CalendarChangeOrigin = "MANUAL"
+	CalendarChangeOriginSYNC   CalendarChangeOrigin = "SYNC"
+)
+
+func (e *CalendarChangeOrigin) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarChangeOrigin(s)
+	case string:
+		*e = CalendarChangeOrigin(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarChangeOrigin: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarChangeOrigin struct {
+	CalendarChangeOrigin CalendarChangeOrigin
+	Valid                bool // Valid is true if CalendarChangeOrigin is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarChangeOrigin) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarChangeOrigin, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarChangeOrigin.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarChangeOrigin) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarChangeOrigin), nil
+}
+
+type CalendarChangeStatus string
+
+const (
+	CalendarChangeStatusPENDING    CalendarChangeStatus = "PENDING"
+	CalendarChangeStatusAPPROVED   CalendarChangeStatus = "APPROVED"
+	CalendarChangeStatusREJECTED   CalendarChangeStatus = "REJECTED"
+	CalendarChangeStatusEXPIRED    CalendarChangeStatus = "EXPIRED"
+	CalendarChangeStatusCANCELLED  CalendarChangeStatus = "CANCELLED"
+	CalendarChangeStatusSUPERSEDED CalendarChangeStatus = "SUPERSEDED"
+)
+
+func (e *CalendarChangeStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarChangeStatus(s)
+	case string:
+		*e = CalendarChangeStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarChangeStatus: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarChangeStatus struct {
+	CalendarChangeStatus CalendarChangeStatus
+	Valid                bool // Valid is true if CalendarChangeStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarChangeStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarChangeStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarChangeStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarChangeStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarChangeStatus), nil
+}
+
+type CalendarEffect string
+
+const (
+	CalendarEffectOFF  CalendarEffect = "OFF"
+	CalendarEffectWORK CalendarEffect = "WORK"
+	CalendarEffectHALF CalendarEffect = "HALF"
+)
+
+func (e *CalendarEffect) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarEffect(s)
+	case string:
+		*e = CalendarEffect(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarEffect: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarEffect struct {
+	CalendarEffect CalendarEffect
+	Valid          bool // Valid is true if CalendarEffect is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarEffect) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarEffect, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarEffect.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarEffect) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarEffect), nil
+}
+
+type CalendarEntryOrigin string
+
+const (
+	CalendarEntryOriginSOURCE CalendarEntryOrigin = "SOURCE"
+	CalendarEntryOriginMANUAL CalendarEntryOrigin = "MANUAL"
+)
+
+func (e *CalendarEntryOrigin) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarEntryOrigin(s)
+	case string:
+		*e = CalendarEntryOrigin(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarEntryOrigin: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarEntryOrigin struct {
+	CalendarEntryOrigin CalendarEntryOrigin
+	Valid               bool // Valid is true if CalendarEntryOrigin is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarEntryOrigin) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarEntryOrigin, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarEntryOrigin.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarEntryOrigin) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarEntryOrigin), nil
+}
+
+type CalendarEntryStatus string
+
+const (
+	CalendarEntryStatusLIVE      CalendarEntryStatus = "LIVE"
+	CalendarEntryStatusCANCELLED CalendarEntryStatus = "CANCELLED"
+)
+
+func (e *CalendarEntryStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarEntryStatus(s)
+	case string:
+		*e = CalendarEntryStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarEntryStatus: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarEntryStatus struct {
+	CalendarEntryStatus CalendarEntryStatus
+	Valid               bool // Valid is true if CalendarEntryStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarEntryStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarEntryStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarEntryStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarEntryStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarEntryStatus), nil
+}
+
+type CalendarRunStatus string
+
+const (
+	CalendarRunStatusQUEUED    CalendarRunStatus = "QUEUED"
+	CalendarRunStatusRUNNING   CalendarRunStatus = "RUNNING"
+	CalendarRunStatusSUCCEEDED CalendarRunStatus = "SUCCEEDED"
+	CalendarRunStatusFAILED    CalendarRunStatus = "FAILED"
+	CalendarRunStatusSKIPPED   CalendarRunStatus = "SKIPPED"
+)
+
+func (e *CalendarRunStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarRunStatus(s)
+	case string:
+		*e = CalendarRunStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarRunStatus: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarRunStatus struct {
+	CalendarRunStatus CalendarRunStatus
+	Valid             bool // Valid is true if CalendarRunStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarRunStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarRunStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarRunStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarRunStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarRunStatus), nil
+}
+
+type CalendarSourceDayKind string
+
+const (
+	CalendarSourceDayKindNATIONALHOLIDAY CalendarSourceDayKind = "NATIONAL_HOLIDAY"
+	CalendarSourceDayKindCOLLECTIVELEAVE CalendarSourceDayKind = "COLLECTIVE_LEAVE"
+)
+
+func (e *CalendarSourceDayKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarSourceDayKind(s)
+	case string:
+		*e = CalendarSourceDayKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarSourceDayKind: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarSourceDayKind struct {
+	CalendarSourceDayKind CalendarSourceDayKind
+	Valid                 bool // Valid is true if CalendarSourceDayKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarSourceDayKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarSourceDayKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarSourceDayKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarSourceDayKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarSourceDayKind), nil
+}
+
+type CalendarSourceKind string
+
+const (
+	CalendarSourceKindAPI CalendarSourceKind = "API"
+	CalendarSourceKindCSV CalendarSourceKind = "CSV"
+)
+
+func (e *CalendarSourceKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarSourceKind(s)
+	case string:
+		*e = CalendarSourceKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarSourceKind: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarSourceKind struct {
+	CalendarSourceKind CalendarSourceKind
+	Valid              bool // Valid is true if CalendarSourceKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarSourceKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarSourceKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarSourceKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarSourceKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarSourceKind), nil
+}
+
+type CalendarSourceTrigger string
+
+const (
+	CalendarSourceTriggerSCHEDULE CalendarSourceTrigger = "SCHEDULE"
+	CalendarSourceTriggerMANUAL   CalendarSourceTrigger = "MANUAL"
+	CalendarSourceTriggerUPLOAD   CalendarSourceTrigger = "UPLOAD"
+)
+
+func (e *CalendarSourceTrigger) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarSourceTrigger(s)
+	case string:
+		*e = CalendarSourceTrigger(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarSourceTrigger: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarSourceTrigger struct {
+	CalendarSourceTrigger CalendarSourceTrigger
+	Valid                 bool // Valid is true if CalendarSourceTrigger is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarSourceTrigger) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarSourceTrigger, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarSourceTrigger.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarSourceTrigger) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarSourceTrigger), nil
+}
+
+type CalendarStepStatus string
+
+const (
+	CalendarStepStatusWAITING  CalendarStepStatus = "WAITING"
+	CalendarStepStatusAPPROVED CalendarStepStatus = "APPROVED"
+	CalendarStepStatusREJECTED CalendarStepStatus = "REJECTED"
+	CalendarStepStatusSKIPPED  CalendarStepStatus = "SKIPPED"
+	CalendarStepStatusEXPIRED  CalendarStepStatus = "EXPIRED"
+)
+
+func (e *CalendarStepStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = CalendarStepStatus(s)
+	case string:
+		*e = CalendarStepStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for CalendarStepStatus: %T", src)
+	}
+	return nil
+}
+
+type NullCalendarStepStatus struct {
+	CalendarStepStatus CalendarStepStatus
+	Valid              bool // Valid is true if CalendarStepStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullCalendarStepStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.CalendarStepStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.CalendarStepStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullCalendarStepStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.CalendarStepStatus), nil
 }
 
 type EmployeeImportRowState string
@@ -450,6 +1014,135 @@ func (ns NullNotificationType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.NotificationType), nil
+}
+
+type PrivacyNoticeDecisionKind string
+
+const (
+	PrivacyNoticeDecisionKindAPPROVED PrivacyNoticeDecisionKind = "APPROVED"
+	PrivacyNoticeDecisionKindREJECTED PrivacyNoticeDecisionKind = "REJECTED"
+)
+
+func (e *PrivacyNoticeDecisionKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrivacyNoticeDecisionKind(s)
+	case string:
+		*e = PrivacyNoticeDecisionKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrivacyNoticeDecisionKind: %T", src)
+	}
+	return nil
+}
+
+type NullPrivacyNoticeDecisionKind struct {
+	PrivacyNoticeDecisionKind PrivacyNoticeDecisionKind
+	Valid                     bool // Valid is true if PrivacyNoticeDecisionKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrivacyNoticeDecisionKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrivacyNoticeDecisionKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrivacyNoticeDecisionKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrivacyNoticeDecisionKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrivacyNoticeDecisionKind), nil
+}
+
+type PrivacyNoticeStatus string
+
+const (
+	PrivacyNoticeStatusDRAFT     PrivacyNoticeStatus = "DRAFT"
+	PrivacyNoticeStatusINREVIEW  PrivacyNoticeStatus = "IN_REVIEW"
+	PrivacyNoticeStatusPUBLISHED PrivacyNoticeStatus = "PUBLISHED"
+)
+
+func (e *PrivacyNoticeStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrivacyNoticeStatus(s)
+	case string:
+		*e = PrivacyNoticeStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrivacyNoticeStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPrivacyNoticeStatus struct {
+	PrivacyNoticeStatus PrivacyNoticeStatus
+	Valid               bool // Valid is true if PrivacyNoticeStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrivacyNoticeStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrivacyNoticeStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrivacyNoticeStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrivacyNoticeStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrivacyNoticeStatus), nil
+}
+
+type PrivacyNoticeStepStatus string
+
+const (
+	PrivacyNoticeStepStatusWAITING  PrivacyNoticeStepStatus = "WAITING"
+	PrivacyNoticeStepStatusAPPROVED PrivacyNoticeStepStatus = "APPROVED"
+	PrivacyNoticeStepStatusREJECTED PrivacyNoticeStepStatus = "REJECTED"
+	PrivacyNoticeStepStatusSKIPPED  PrivacyNoticeStepStatus = "SKIPPED"
+)
+
+func (e *PrivacyNoticeStepStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PrivacyNoticeStepStatus(s)
+	case string:
+		*e = PrivacyNoticeStepStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PrivacyNoticeStepStatus: %T", src)
+	}
+	return nil
+}
+
+type NullPrivacyNoticeStepStatus struct {
+	PrivacyNoticeStepStatus PrivacyNoticeStepStatus
+	Valid                   bool // Valid is true if PrivacyNoticeStepStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPrivacyNoticeStepStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.PrivacyNoticeStepStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PrivacyNoticeStepStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPrivacyNoticeStepStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PrivacyNoticeStepStatus), nil
 }
 
 type Religion string
@@ -891,6 +1584,239 @@ type Address struct {
 	UpdatedAt  pgtype.Timestamp
 }
 
+type Announcement struct {
+	ID                  string
+	AudienceMode        AnnouncementAudienceMode
+	AllCompanies        bool
+	RecipientsFixedAt   pgtype.Timestamptz
+	RecipientsFixedDate pgtype.Date
+	CreatedByAccountID  string
+	CreatedByName       string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type AnnouncementAcknowledgement struct {
+	ID             string
+	AnnouncementID string
+	VersionID      string
+	RecipientID    string
+	EmployeeID     string
+	AccountID      string
+	ContentHash    string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+type AnnouncementAudienceCompany struct {
+	AnnouncementID string
+	CompanyID      string
+}
+
+type AnnouncementAudienceDivision struct {
+	AnnouncementID string
+	DivisionID     string
+}
+
+type AnnouncementAudienceEmployee struct {
+	AnnouncementID string
+	EmployeeID     string
+}
+
+type AnnouncementAudienceEmployeeType struct {
+	AnnouncementID   string
+	EmployeeTypeKind string
+	EmployeeTypeID   string
+}
+
+type AnnouncementAudienceLocation struct {
+	AnnouncementID string
+	LocationID     string
+}
+
+type AnnouncementAudiencePosition struct {
+	AnnouncementID string
+	PositionID     string
+}
+
+type AnnouncementRecipient struct {
+	ID             string
+	AnnouncementID string
+	EmployeeID     string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type AnnouncementReminder struct {
+	VersionID   string
+	RecipientID string
+	OffsetDays  int32
+	SentAt      pgtype.Timestamptz
+}
+
+type AnnouncementRequest struct {
+	ActorAccountID string
+	IdempotencyKey string
+	RequestHash    []byte
+	Action         string
+	AnnouncementID string
+	VersionID      string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type AnnouncementVersion struct {
+	ID               string
+	AnnouncementID   string
+	Number           int32
+	Title            string
+	Body             string
+	Status           AnnouncementVersionStatus
+	AckRequired      bool
+	DueDate          pgtype.Date
+	DisplayEndsAt    pgtype.Timestamptz
+	PublishAt        pgtype.Timestamptz
+	PublishedAt      pgtype.Timestamptz
+	ContentHash      pgtype.Text
+	SettingsVersions []byte
+	EndedAt          pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type Calendar struct {
+	ID            string
+	CompanyID     string
+	Name          string
+	IsDefault     bool
+	FollowsSource bool
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type CalendarChange struct {
+	ID                string
+	CalendarID        string
+	Status            CalendarChangeStatus
+	Origin            CalendarChangeOrigin
+	SourceRunID       pgtype.Text
+	MakerAccountID    pgtype.Text
+	Reason            string
+	WorkflowVersionID string
+	SubmittedAt       pgtype.Timestamptz
+	DecidedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+type CalendarChangeItem struct {
+	ChangeID        string
+	Seq             int16
+	Action          CalendarChangeAction
+	EntryID         pgtype.Text
+	EntryDate       pgtype.Date
+	Effect          NullCalendarEffect
+	WorkFrom        pgtype.Time
+	WorkUntil       pgtype.Time
+	DayTypeKind     string
+	DayTypeID       pgtype.Text
+	Name            pgtype.Text
+	EmployeeTypeIds []string
+}
+
+type CalendarChangeStep struct {
+	ChangeID             string
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission pgtype.Text
+	TimeLimitHours       pgtype.Int4
+	Status               CalendarStepStatus
+	DueAt                pgtype.Timestamptz
+	MakerAccountID       pgtype.Text
+	DecidedBy            pgtype.Text
+	DecidedAt            pgtype.Timestamptz
+	Reason               pgtype.Text
+	EscalatedAt          pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type CalendarEntry struct {
+	ID                  string
+	CalendarID          string
+	EntryDate           pgtype.Date
+	Effect              CalendarEffect
+	WorkFrom            pgtype.Time
+	WorkUntil           pgtype.Time
+	DayTypeKind         string
+	DayTypeID           string
+	Name                string
+	Status              CalendarEntryStatus
+	Origin              CalendarEntryOrigin
+	SourceDate          pgtype.Date
+	SourceName          pgtype.Text
+	SourceDayKind       NullCalendarSourceDayKind
+	MovedFromEntryID    pgtype.Text
+	ReplacesEntryID     pgtype.Text
+	CreatedByChangeID   string
+	CancelledByChangeID pgtype.Text
+	CancelledAt         pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type CalendarEntryScope struct {
+	EntryID    string
+	CalendarID string
+	EntryDate  pgtype.Date
+	ScopeKey   string
+	Live       bool
+}
+
+type CalendarLocationAssignment struct {
+	ID         string
+	LocationID string
+	CalendarID string
+	CompanyID  string
+	Period     pgtype.Range[pgtype.Date]
+	CreatedBy  string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+type CalendarRequest struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ChangeID       string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type CalendarSourceDay struct {
+	RunID      string
+	SourceDate pgtype.Date
+	DayKind    CalendarSourceDayKind
+	Name       string
+	FetchedAt  pgtype.Timestamptz
+}
+
+type CalendarSourceRun struct {
+	ID               string
+	Trigger          CalendarSourceTrigger
+	Kind             CalendarSourceKind
+	Status           CalendarRunStatus
+	StartedBy        pgtype.Text
+	StartedAt        pgtype.Timestamptz
+	FinishedAt       pgtype.Timestamptz
+	ErrorCode        pgtype.Text
+	RowsFetched      int32
+	RequestsCreated  int32
+	SkippedOverrides int32
+	SkippedPast      int32
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type CalendarSourceRunYear struct {
+	RunID string
+	Year  int16
+}
+
 type Company struct {
 	ID        string
 	Code      string
@@ -1130,6 +2056,27 @@ type EmployeeStatusHistory struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type ImportRun struct {
+	ID             pgtype.UUID
+	Module         string
+	ImportType     string
+	OwnerAccountID string
+	State          string
+	Progress       int16
+	TotalRows      int32
+	ChunkTotal     int32
+	ChunksDone     int32
+	Mode           pgtype.Text
+	PayloadHash    string
+	Preview        []byte
+	Payload        []byte
+	Result         []byte
+	FailedCode     pgtype.Text
+	ExpiresAt      pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type Location struct {
 	ID               string
 	CompanyID        string
@@ -1150,6 +2097,7 @@ type LoggingActivity struct {
 	Activity    LogActivities
 	Description string
 	CreatedAt   pgtype.Timestamp
+	CompanyID   pgtype.Text
 }
 
 type LoginIdentifier struct {
@@ -1190,6 +2138,95 @@ type Position struct {
 	IsSystem        bool
 	CreatedAt       pgtype.Timestamp
 	UpdatedAt       pgtype.Timestamp
+}
+
+type PrivacyNoticeAcknowledgement struct {
+	ID             string
+	EmployeeID     string
+	VersionID      string
+	ContentHash    string
+	AccountID      string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+type PrivacyNoticeCounter struct {
+	Singleton bool
+	LastNo    int32
+}
+
+type PrivacyNoticeDecision struct {
+	ID             string
+	VersionID      string
+	Round          int32
+	StepOrder      int16
+	ActorAccountID string
+	Decision       PrivacyNoticeDecisionKind
+	Reason         pgtype.Text
+	DecidedAt      pgtype.Timestamptz
+}
+
+type PrivacyNoticeNotice struct {
+	VersionID string
+	AccountID string
+	SentAt    pgtype.Timestamptz
+}
+
+type PrivacyNoticeRequest struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	VersionID      string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type PrivacyNoticeStep struct {
+	VersionID            string
+	Round                int32
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission pgtype.Text
+	TimeLimitHours       pgtype.Int4
+	Status               PrivacyNoticeStepStatus
+	DueAt                pgtype.Timestamptz
+	AuthorAccountID      string
+	DecidedBy            pgtype.Text
+	DecidedAt            pgtype.Timestamptz
+	EscalatedAt          pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type PrivacyNoticeVersion struct {
+	ID                string
+	VersionNo         pgtype.Int4
+	Title             string
+	Body              string
+	Status            PrivacyNoticeStatus
+	SubmitRound       int32
+	Material          pgtype.Bool
+	ContentHash       pgtype.Text
+	AuthorAccountID   string
+	SubmittedAt       pgtype.Timestamptz
+	PublishedAt       pgtype.Timestamptz
+	WorkflowVersionID pgtype.Text
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+type PrivacyNoticeVersionCategory struct {
+	VersionID    string
+	CategoryKind string
+	CategoryID   string
+}
+
+type PrivacyNoticeVersionCompany struct {
+	VersionID string
+	CompanyID string
+}
+
+type PrivacyNoticeVersionEmployeeType struct {
+	VersionID        string
+	EmployeeTypeKind string
+	EmployeeTypeID   string
 }
 
 type PushSubscription struct {

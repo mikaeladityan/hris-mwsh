@@ -990,6 +990,110 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+# Privacy notice self-service (docs/modules/privacy-notice/api.md endpoints 9 and 10). The logic lives in
+# `platform/privacynotice`; the handler only calls it (A02, A08). Own employee only (S01, S05).
+/api/app/me/privacy-notice:
+  get:
+    operationId: meGetPrivacyNotice
+    tags: [me]
+    summary: Read the privacy notice status of the token account
+    description: >-
+      `applicable` is false for an account with no employee. The route answers 200 with `applicable: false`, and 401
+      only for no session, so the shell banner can always call it. The data comes from `platform/privacynotice`
+      `Status` on the business date.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The status and the current version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNotice"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/privacy-notice/acknowledgements:
+  post:
+    operationId: meAcknowledgePrivacyNotice
+    tags: [me]
+    summary: Acknowledge the current privacy notice version
+    description: >-
+      The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token
+      account, refuses an act-as session with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. Order of
+      the checks: (1) a row exists for this employee, this `version_id`, and this `content_hash` answers 200 with
+      that row, even when a newer version exists; (2) a `version_id` or hash that is not the current version answers
+      409 `VERSION_NOT_CURRENT` and the body names the current version; (3) an insert with `ON CONFLICT DO NOTHING`
+      answers 201 for a new row, or 200 with the existing row if a parallel request won (D14).
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/privacy-notice.yaml#/RequestMePrivacyNoticeAcknowledgement"
+    responses:
+      "200":
+        description: The acknowledgement already exists.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNoticeAcknowledgement"
+      "201":
+        description: The new acknowledgement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNoticeAcknowledgement"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/app/me/signature:
   get:
     operationId: meGetSignature
@@ -1108,3 +1212,136 @@
         $ref: "../components/responses.yaml#/InternalError"
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
+
+# Own announcements (docs/modules/announcement/api.md, endpoints 17 to 19). Logic: `platform/announcementread`.
+# No route takes an employee id or an account id: the employee is the one of the token account (BR17).
+/api/app/me/announcements:
+  get:
+    operationId: meListAnnouncements
+    tags: [me]
+    summary: List the announcements that the token account received
+    description: >-
+      The versions PUBLISHED or EXPIRED of the own recipient rows. The order is pending acknowledgement first, then
+      `published_at` descending, then id descending. The page is a keyset page: `cursor` is the opaque `next_cursor` of the
+      previous answer and a client never builds it. A malformed cursor answers 422. The list has no `page` and no total.
+      `filter=pending` keeps only PUBLISHED versions that require acknowledgement and have no own acknowledgement; it feeds
+      the home card (BR29). An unknown `filter` value answers 422. An account with no employee gets an empty list.
+    x-permission: "-"
+    parameters:
+      - { name: cursor, in: query, schema: { type: string, minLength: 1, maxLength: 500 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 20, default: 10 } }
+      - name: filter
+        in: query
+        schema:
+          type: string
+          enum: [pending]
+          x-enum-varnames: [OwnFilterPending]
+    responses:
+      "200":
+        description: A keyset page of own announcements.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseOwnAnnouncementList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/me/announcements/{id}:
+  get:
+    operationId: meGetAnnouncement
+    tags: [me]
+    summary: Read one own announcement
+    description: >-
+      The id is the announcement id. The answer holds the current visible version and the own acknowledgement of it. An
+      account with no employee, a row that is not own, an announcement with no visible version (only DRAFT, SCHEDULED, or ARCHIVED
+      versions), and an unknown id all answer the same 404 (AC32).
+    x-permission: "-"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The own announcement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseOwnAnnouncement" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/me/announcements/{id}/acknowledgements:
+  post:
+    operationId: meAcknowledgeAnnouncement
+    tags: [me]
+    summary: Acknowledge the exact version of an own announcement
+    description: >-
+      The body names `version_id` and `content_hash` only; an employee id or any other key answers 422 (AC30). The first
+      acknowledgement answers 201. A repeat of the same recipient, version, and hash answers 200 with the same row, also when
+      a newer version exists (BR16). A recipient with no row for the version, and an old version, an expired version, a
+      version that does not require acknowledgement, or another hash, answer 409 `VERSION_NOT_CURRENT`, and the body names the
+      current version (BR15). An account with no employee or a row that is not own answers 404. An act-as session answers 403
+      `ACT_AS_BLOCKED`. The route has an account rate limit (S15, 429).
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/announcement.yaml#/RequestAnnouncementAcknowledge" }
+    responses:
+      "200":
+        description: A repeat. The existing acknowledgement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementAcknowledgement" }
+      "201":
+        description: The new acknowledgement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/announcement.yaml#/ResponseAnnouncementAcknowledgement" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+

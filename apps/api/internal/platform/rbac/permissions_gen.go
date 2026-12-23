@@ -6,28 +6,39 @@ package rbac
 
 // Permission keys.
 const (
-	SettingsRead          = "settings:read"
-	SettingsManage        = "settings:manage"
-	SettingsApprove       = "settings:approve"
-	EmployeeRead          = "employee:read"
-	EmployeeManage        = "employee:manage"
-	EmployeeStatusChange  = "employee:status:change"
-	EmployeeImport        = "employee:import"
-	EmployeeImportApprove = "employee:import:approve"
-	EmployeeSensitiveRead = "employee:sensitive:read"
-	MasterDataManage      = "master-data:manage"
-	CompanyAccessAll      = "company:access:all"
-	SystemDivisionManage  = "system:division:manage"
-	SystemPositionManage  = "system:position:manage"
-	SystemRoleManage      = "system:role:manage"
-	SystemAccountAssign   = "system:account:assign"
-	MasterUserRead        = "master:user:read"
-	ActivityLogRead       = "activity_log:read"
-	ActivityLogClean      = "activity_log:clean"
-	UserRead              = "user:read"
-	UserCreate            = "user:create"
-	UserUpdate            = "user:update"
-	UserDelete            = "user:delete"
+	SettingsRead                = "settings:read"
+	SettingsManage              = "settings:manage"
+	SettingsApprove             = "settings:approve"
+	EmployeeRead                = "employee:read"
+	EmployeeManage              = "employee:manage"
+	EmployeeStatusChange        = "employee:status:change"
+	EmployeeImport              = "employee:import"
+	EmployeeImportApprove       = "employee:import:approve"
+	EmployeeSensitiveRead       = "employee:sensitive:read"
+	MasterDataManage            = "master-data:manage"
+	CompanyAccessAll            = "company:access:all"
+	SystemDivisionManage        = "system:division:manage"
+	SystemPositionManage        = "system:position:manage"
+	SystemRoleManage            = "system:role:manage"
+	SystemAccountAssign         = "system:account:assign"
+	MasterUserRead              = "master:user:read"
+	ActivityLogRead             = "activity_log:read"
+	ActivityLogClean            = "activity_log:clean"
+	UserRead                    = "user:read"
+	UserCreate                  = "user:create"
+	UserUpdate                  = "user:update"
+	UserDelete                  = "user:delete"
+	AnnouncementRead            = "announcement:read"
+	AnnouncementManage          = "announcement:manage"
+	AnnouncementPublish         = "announcement:publish"
+	CalendarRead                = "calendar:read"
+	CalendarManage              = "calendar:manage"
+	CalendarApprove             = "calendar:approve"
+	PrivacyNoticeRead           = "privacy-notice:read"
+	PrivacyNoticeManage         = "privacy-notice:manage"
+	PrivacyNoticeReviewSecurity = "privacy-notice:review:security"
+	PrivacyNoticeReviewLegal    = "privacy-notice:review:legal"
+	PrivacyNoticeApprove        = "privacy-notice:approve"
 )
 
 // Keys lists every permission key in catalog order.
@@ -54,6 +65,17 @@ var Keys = []string{
 	UserCreate,
 	UserUpdate,
 	UserDelete,
+	AnnouncementRead,
+	AnnouncementManage,
+	AnnouncementPublish,
+	CalendarRead,
+	CalendarManage,
+	CalendarApprove,
+	PrivacyNoticeRead,
+	PrivacyNoticeManage,
+	PrivacyNoticeReviewSecurity,
+	PrivacyNoticeReviewLegal,
+	PrivacyNoticeApprove,
 }
 
 // Entry is one row of the permission catalog.
@@ -90,4 +112,15 @@ var Catalog = []Entry{
 	{UserCreate, "user", "Tambah user baru", "manage", []string{UserRead}},
 	{UserUpdate, "user", "Edit profil, posisi, status, reset password, suspend user", "manage", []string{UserRead}},
 	{UserDelete, "user", "Hapus permanen user", "full", []string{UserRead}},
+	{AnnouncementRead, "announcement", "Lihat pengumuman, versi, penerima, dan status konfirmasi baca", "view", nil},
+	{AnnouncementManage, "announcement", "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf", "manage", []string{AnnouncementRead}},
+	{AnnouncementPublish, "announcement", "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman", "full", []string{AnnouncementManage}},
+	{CalendarRead, "calendar", "Lihat kalender, hari libur, penautan lokasi, dan permintaan perubahan", "view", nil},
+	{CalendarManage, "calendar", "Kelola kalender, ajukan perubahan, tautkan lokasi, dan jalankan sinkronisasi libur", "manage", []string{CalendarRead}},
+	{CalendarApprove, "calendar", "Setujui atau tolak permintaan perubahan kalender", "full", []string{CalendarRead}},
+	{PrivacyNoticeRead, "privacyNotice", "Lihat versi pemberitahuan privasi dan status pengakuannya", "view", nil},
+	{PrivacyNoticeManage, "privacyNotice", "Buat, ubah, hapus draf, dan ajukan versi pemberitahuan privasi", "manage", []string{PrivacyNoticeRead}},
+	{PrivacyNoticeReviewSecurity, "privacyNotice", "Tinjau keamanan versi pemberitahuan privasi sebagai langkah persetujuan", "manage", []string{PrivacyNoticeRead}},
+	{PrivacyNoticeReviewLegal, "privacyNotice", "Tinjau aspek hukum versi pemberitahuan privasi sebagai langkah persetujuan", "manage", []string{PrivacyNoticeRead}},
+	{PrivacyNoticeApprove, "privacyNotice", "Setujui terbit versi pemberitahuan privasi pada langkah akhir", "full", []string{PrivacyNoticeRead}},
 }

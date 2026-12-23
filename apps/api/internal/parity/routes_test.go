@@ -89,10 +89,20 @@ func TestEveryPermissionKeyIsEnforced(t *testing.T) {
 			}
 
 			for _, key := range op.Perms {
+				keys := []string{key}
+				if op.Also != "" {
+					// The route chains a second RequirePerm: the first key alone answers 403 with the second key.
+					rec := r.send(op.Method, op.concrete(), testSecret, r.userToken(false, key))
+					body := readError(t, rec)
+					if rec.Code != http.StatusForbidden || body.Message != permissionMessage([]string{op.Also}) {
+						t.Errorf("with key %s only: status = %d %+v, want 403 %q", key, rec.Code, body, permissionMessage([]string{op.Also}))
+					}
+					keys = append(keys, op.Also)
+				}
 				// system-only routes refuse a plain account even with the key; see TestGuards.
-				rec := r.send(op.Method, op.concrete(), testSecret, r.userToken(op.has("system-only"), key))
+				rec := r.send(op.Method, op.concrete(), testSecret, r.userToken(op.has("system-only"), keys...))
 				if rec.Code == http.StatusForbidden || rec.Code == http.StatusUnauthorized {
-					t.Errorf("with key %s: status = %d %s, want the permission check to pass", key, rec.Code, rec.Body.String())
+					t.Errorf("with keys %v: status = %d %s, want the permission check to pass", keys, rec.Code, rec.Body.String())
 				}
 			}
 

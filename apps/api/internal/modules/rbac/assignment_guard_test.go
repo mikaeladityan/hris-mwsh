@@ -61,7 +61,7 @@ func (e *env) assignment(key, divisionID, positionID string, cancelled bool) {
 // because the foreign key keeps the history. The pair of an unused Division deletes (positive control).
 func TestDivisionHardDeleteRefusesWhenAnAssignmentUsesIt(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	free := e.fixture("asg-free", fixtureOptions{})
 
 	live := e.division("Asg Live", "asg-live", "", false)
@@ -91,7 +91,7 @@ func TestDivisionHardDeleteRefusesWhenAnAssignmentUsesIt(t *testing.T) {
 // guard stops the delete. The ranks do not change after the refusal.
 func TestPositionDeleteRefusesWhenAnAssignmentUsesIt(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	free := e.fixture("asgp-free", fixtureOptions{})
 	rank := 20_001
 	used := e.position("Asg Pos", "asg-pos", &rank, false)
@@ -112,7 +112,7 @@ func TestPositionDeleteRefusesWhenAnAssignmentUsesIt(t *testing.T) {
 // The count in the message is the count of rows that use the Division, not a fixed text.
 func TestDivisionDeleteMessageCountsEveryAssignmentRow(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	free := e.fixture("asgc-free", fixtureOptions{})
 	division := e.division("Asg Count", "asg-count", "", false)
 	for i := range 3 {

@@ -173,6 +173,25 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (s
 	return id, err
 }
 
+const insertAccountCompanies = `-- name: InsertAccountCompanies :exec
+INSERT INTO account_companies (account_id, company_id)
+SELECT $1::text, c.company_id
+FROM unnest($2::text[]) AS c(company_id)
+ON CONFLICT (account_id, company_id) DO NOTHING
+`
+
+type InsertAccountCompaniesParams struct {
+	AccountID  string
+	CompanyIds []string
+}
+
+// Adds the ids to the company access list of one account. A link that exists stays once (the primary key
+// is the pair), so the statement never answers 23505.
+func (q *Queries) InsertAccountCompanies(ctx context.Context, arg InsertAccountCompaniesParams) error {
+	_, err := q.db.Exec(ctx, insertAccountCompanies, arg.AccountID, arg.CompanyIds)
+	return err
+}
+
 const insertLoginIdentifier = `-- name: InsertLoginIdentifier :exec
 
 INSERT INTO login_identifiers (identifier, kind, account_id)
@@ -241,6 +260,38 @@ func (q *Queries) ListAccountsForUsernameBackfill(ctx context.Context) ([]ListAc
 	for rows.Next() {
 		var i ListAccountsForUsernameBackfillRow
 		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCompanyActiveByIds = `-- name: ListCompanyActiveByIds :many
+
+SELECT id, active FROM companies WHERE id = ANY($1::text[])
+`
+
+type ListCompanyActiveByIdsRow struct {
+	ID     string
+	Active bool
+}
+
+// ── company access list (ADR 0035, plan N3) ───────────────────────────────────
+// One row per known id, with its active flag. An id with no row is unknown.
+func (q *Queries) ListCompanyActiveByIds(ctx context.Context, ids []string) ([]ListCompanyActiveByIdsRow, error) {
+	rows, err := q.db.Query(ctx, listCompanyActiveByIds, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompanyActiveByIdsRow{}
+	for rows.Next() {
+		var i ListCompanyActiveByIdsRow
+		if err := rows.Scan(&i.ID, &i.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

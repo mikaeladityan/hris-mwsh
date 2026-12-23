@@ -44,6 +44,8 @@ export type CallOptions<P extends ApiPath, M extends MethodsOf<P>> = {
   body?: JsonBodyOf<Operation<P, M>>;
   /** A multipart body (a file upload). The wrapper sets no `Content-Type`: `fetch` adds the boundary. Not with `body`. */
   formData?: FormData;
+  /** A `text/csv` body (the holiday source upload, `calendar/api.md` endpoint 18). Not with `body` or `formData`. */
+  textBody?: string;
 };
 
 export type ApiClientDeps = {
@@ -83,17 +85,13 @@ export function createApiClient(deps: ApiClientDeps) {
   const doFetch = deps.fetch ?? fetch;
   const apiOrigin = new URL(deps.apiUrl).origin;
 
-  return {
-    /**
-     * Call one operation of the contract. Throws `ApiPathError` before any network I/O when the path is not a key of
-     * `paths`, the method is not defined for it, a param is unsafe, or the final URL leaves the API origin.
-     * Throws `ApiClientError` for a non-2xx answer. Returns `data` of the success envelope.
-     */
-    async call<P extends ApiPath, M extends MethodsOf<P>>(
-      path: P,
-      method: M,
-      options: CallOptions<P, M>,
-    ): Promise<SuccessOf<Operation<P, M>>> {
+  /** One request to the API: the path checks, the headers, and the fetch. The two public calls differ in the answer only. */
+  async function send<P extends ApiPath, M extends MethodsOf<P>>(
+    path: P,
+    method: M,
+    options: CallOptions<P, M>,
+    accept: string,
+  ): Promise<Response> {
       if (typeof path !== "string" || !isApiPath(path)) throw new ApiPathError("Path is not in the API contract");
       if (!apiPathAllows(path, method)) throw new ApiPathError("Method is not defined for this path");
 
@@ -105,60 +103,49 @@ export function createApiClient(deps: ApiClientDeps) {
 
       const hasBody = options.body !== undefined;
       const headers = new Headers({
-        Accept: "application/json",
+        Accept: accept,
         [BFF_SECRET_HEADER]: deps.bffSecret,
       });
       // Only a valid IP goes to the API (BR7): the API then never reads a spoofed or broken value.
       if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
       if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
       if (hasBody) headers.set("Content-Type", "application/json");
+      else if (options.textBody !== undefined) headers.set("Content-Type", "text/csv");
 
-      const response = await doFetch(url.toString(), {
+      return doFetch(url.toString(), {
         method: method.toUpperCase(),
         headers,
-        body: hasBody ? JSON.stringify(options.body) : options.formData,
+        body: hasBody ? JSON.stringify(options.body) : (options.textBody ?? options.formData),
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
+  }
 
+  return {
+    /**
+     * Call one operation of the contract. Throws `ApiPathError` before any network I/O when the path is not a key of
+     * `paths`, the method is not defined for it, a param is unsafe, or the final URL leaves the API origin.
+     * Throws `ApiClientError` for a non-2xx answer. Returns `data` of the success envelope.
+     */
+    async call<P extends ApiPath, M extends MethodsOf<P>>(
+      path: P,
+      method: M,
+      options: CallOptions<P, M>,
+    ): Promise<SuccessOf<Operation<P, M>>> {
+      const response = await send(path, method, options, "application/json");
       const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null);
       if (!response.ok) throw new ApiClientError(response.status, errorMessage(payload, response.status), payload);
       const data = payload && typeof payload === "object" && "data" in payload ? payload.data : payload;
       return data as SuccessOf<Operation<P, M>>;
     },
 
-    // ── Raw response (T25: the CSV downloads of the employee import) ──
-    // Same allowlist, same origin check, same credentials as `call()`. The body is not parsed, so a file streams through.
     /**
-     * Call one operation and return the `Response` with its body unread. A non-2xx answer throws `ApiClientError`
-     * with the JSON error body, like `call()`.
+     * Like `call`, for an operation that answers with a file (a CSV template or an import credential file). Returns
+     * the response of a 2xx answer with its body unread, so the caller can stream it. Same checks and errors as `call`.
      */
-    async callRaw<P extends ApiPath, M extends MethodsOf<P>>(
-      path: P,
-      method: M,
-      options: RawCallOptions<P, M>,
-    ): Promise<Response> {
-      if (typeof path !== "string" || !isApiPath(path)) throw new ApiPathError("Path is not in the API contract");
-      if (!apiPathAllows(path, method)) throw new ApiPathError("Method is not defined for this path");
-
-      const url = new URL(
-        `${fillPath(path, options.params as Record<string, unknown> | undefined)}${toQueryString(options.query as Record<string, unknown> | undefined)}`,
-        apiOrigin,
-      );
-      if (url.origin !== apiOrigin) throw new ApiPathError("URL leaves the API origin");
-
-      const headers = new Headers({ Accept: "text/csv, application/json", [BFF_SECRET_HEADER]: deps.bffSecret });
-      if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
-      if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
-
-      const response = await doFetch(url.toString(), {
-        method: method.toUpperCase(),
-        headers,
-        redirect: "error",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+    async callRaw<P extends ApiPath, M extends MethodsOf<P>>(path: P, method: M, options: CallOptions<P, M>): Promise<Response> {
+      const response = await send(path, method, options, "text/csv, application/json");
       if (response.ok) return response;
-
       const payload: unknown = await response.json().catch(() => null);
       throw new ApiClientError(response.status, errorMessage(payload, response.status), payload);
     },

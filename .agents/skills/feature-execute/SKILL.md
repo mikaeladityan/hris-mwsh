@@ -90,7 +90,8 @@ Take tasks in `Depends` order. For each task:
 1. Team mode: run the position check (§1). Announce: `Invoking <skill> for <T#> <layer>.`
    Mode 2: wait for the go-ahead before each layer.
 2. Load every `REQUIRED SKILL` of the task in full. A skill loaded earlier in this context does
-   not need a reload unless it changed.
+   not need a reload unless it changed. A task that renders UI loads `frontend-design` before
+   `frontend-ui`. If the row omits it, add it to the row and load it. Do not skip it.
 3. **RED** — where `docs/conventions/testing-policy.md` requires TDD, write the test and run it.
    It must fail for the expected reason. Keep the output. Backend, contract and form schemas, and
    frontend service, hooks, and logic need TDD. Presentation-only UI uses visual evidence.

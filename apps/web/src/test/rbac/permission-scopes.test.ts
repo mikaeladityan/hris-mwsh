@@ -25,6 +25,24 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("system:division:manage")).id).toBe("system-management");
     });
 
+    test("the announcement keys share one scope (N4)", () => {
+        for (const key of ["announcement:read", "announcement:manage", "announcement:publish"]) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "announcement", module: "announcement", label: "Pengumuman" });
+        }
+    });
+
+    test("each of the eight calendar and privacy-notice keys has its own scope (T31)", () => {
+        for (const key of ["calendar:read", "calendar:manage", "calendar:approve"]) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "calendar", module: "calendar", label: "Kalender" });
+        }
+        for (const key of [
+            "privacy-notice:read", "privacy-notice:manage", "privacy-notice:review:security",
+            "privacy-notice:review:legal", "privacy-notice:approve",
+        ]) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "privacy-notice", module: "privacyNotice", label: "Pemberitahuan Privasi" });
+        }
+    });
+
     test("an unknown key falls back to the Lainnya scope", () => {
         expect(classifyPermission(permission("payroll:read"))).toMatchObject({ id: "unknown", label: "Lainnya", module: "payroll" });
     });

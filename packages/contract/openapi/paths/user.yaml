@@ -20,6 +20,13 @@
         in: query
         schema:
           $ref: "../components/common.yaml#/Status"
+      - name: without_company
+        in: query
+        description: >-
+          When true, only accounts with an empty company list. A caller without the all-companies scope
+          gets an empty page, because it never sees such an account.
+        schema:
+          type: boolean
       - name: page
         in: query
         schema:
@@ -35,7 +42,9 @@
           default: 25
     responses:
       "200":
-        description: A page of users.
+        description: >-
+          A page of users inside the company access scope of the caller. An account is visible to a caller
+          without the all-companies scope when its company list touches the caller scope.
         content:
           application/json:
             schema:

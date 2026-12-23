@@ -3,7 +3,6 @@ package user
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -17,33 +16,16 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// assertInScope answers 404 for an account of an employee in a company outside the scope of the actor (ADR 0035,
-// BR59). An account with no employee has no company and is in scope.
-func assertInScope(ctx context.Context, d store.DBTX, actor auth.User, accountID string) error {
-	company, err := store.New(d).GetAccountEmployeeCompany(ctx, accountID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("user: read the employee company: %w", err)
-	}
-	scope, err := rbac.CompanyScope(ctx, d, actor)
-	if err != nil {
+// setUsernameTx is the HR change of a username (BR59 item 1): no interval, username_changed_at stays. The own account
+// answers 403, a protected account 403, and an account outside the company scope 404 (ADR 0035; the scope check comes
+// before every 403 rule, as the other User menu writes do). One transaction under the account session lock; every
+// session of the target ends.
+func (h *handler) setUsernameTx(ctx context.Context, pool *pgxpool.Pool, actor auth.User, id, username string) error {
+	if _, err := assertInScope(ctx, pool, actor, id); err != nil {
 		return err
 	}
-	if !scope.Allows(company) {
-		return errUserNotFound()
-	}
-	return nil
-}
-
-// setUsernameTx is the HR change of a username (BR59 item 1): no interval, username_changed_at stays. The own account
-// answers 403, a protected or out-of-scope account 403 or 404 as the other User menu writes do. One transaction under
-// the account session lock; every session of the target ends.
-func (h *handler) setUsernameTx(ctx context.Context, pool *pgxpool.Pool, actor auth.User, id, username string) error {
 	if err := fetchManageable(ctx, store.New(pool), id, actor.ID); err != nil {
 		return err
 	}
@@ -54,7 +36,7 @@ func (h *handler) setUsernameTx(ctx context.Context, pool *pgxpool.Pool, actor a
 		if err := recheckManageableLocked(ctx, store.New(tx), id, actor.ID); err != nil {
 			return err
 		}
-		if err := assertInScope(ctx, tx, actor, id); err != nil {
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
 			return err
 		}
 		res, err := accountadmin.SetUsername(ctx, tx, accountadmin.SetUsernameInput{AccountID: id, Username: username})
@@ -68,7 +50,7 @@ func (h *handler) setUsernameTx(ctx context.Context, pool *pgxpool.Pool, actor a
 			return nil
 		}
 		// BR59 item 6: the account id, the way (hr), and no name.
-		return h.activity.LogTx(ctx, tx, activity.Update, "User username changed (hr): "+id)
+		return logAccountTx(ctx, tx, h.activity, id, activity.Update, "User username changed (hr): "+id)
 	})
 }
 

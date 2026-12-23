@@ -47,10 +47,15 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND ($2::boolean
        OR (r.division_id = ANY($3::text[]) AND p.rank > $4::int))
-  AND ($5::text IS NULL
-       OR u.first_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR u.last_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR a.email ILIKE '%' || $5::text || '%' ESCAPE '\')
+  AND ($5::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL($6::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
+  AND ($7::text IS NULL
+       OR u.first_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || $7::text || '%' ESCAPE '\')
 `
 
 type CountActAsTargetsParams struct {
@@ -58,6 +63,8 @@ type CountActAsTargetsParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 	Search        pgtype.Text
 }
 
@@ -67,6 +74,8 @@ func (q *Queries) CountActAsTargets(ctx context.Context, arg CountActAsTargetsPa
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.Search,
 	)
 	var column_1 int32
@@ -560,6 +569,32 @@ func (q *Queries) InsertSignature(ctx context.Context, arg InsertSignatureParams
 	return i, err
 }
 
+const listAccountCompanyIds = `-- name: ListAccountCompanyIds :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// The companies on the access list of one account: the tags of an act-as start or end entry (BR-L1, BR-L8). An
+// account with an empty list gives no row, so the entry stays untagged.
+func (q *Queries) ListAccountCompanyIds(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIds, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActAsTargets = `-- name: ListActAsTargets :many
 SELECT a.id, a.email, u.first_name, u.last_name, d.name AS division_name, p.name AS position_name
 FROM accounts a
@@ -572,12 +607,17 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND ($2::boolean
        OR (r.division_id = ANY($3::text[]) AND p.rank > $4::int))
-  AND ($5::text IS NULL
-       OR u.first_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR u.last_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR a.email ILIKE '%' || $5::text || '%' ESCAPE '\')
+  AND ($5::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL($6::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
+  AND ($7::text IS NULL
+       OR u.first_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || $7::text || '%' ESCAPE '\')
 ORDER BY u.first_name ASC, a.email ASC
-LIMIT $7::int OFFSET $6::int
+LIMIT $9::int OFFSET $8::int
 `
 
 type ListActAsTargetsParams struct {
@@ -585,6 +625,8 @@ type ListActAsTargetsParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 	Search        pgtype.Text
 	Skip          int32
 	Take          int32
@@ -607,6 +649,8 @@ func (q *Queries) ListActAsTargets(ctx context.Context, arg ListActAsTargetsPara
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.Search,
 		arg.Skip,
 		arg.Take,

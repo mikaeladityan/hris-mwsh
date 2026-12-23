@@ -123,3 +123,66 @@ permissions:
     level: full
     depends_on:
       - "user:read"
+  - key: "announcement:read"
+    group: announcement
+    description: "Lihat pengumuman, versi, penerima, dan status konfirmasi baca"
+    level: view
+    depends_on: []
+  - key: "announcement:manage"
+    group: announcement
+    description: "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf"
+    level: manage
+    depends_on:
+      - "announcement:read"
+  - key: "announcement:publish"
+    group: announcement
+    description: "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman"
+    level: full
+    depends_on:
+      - "announcement:manage"
+  - key: "calendar:read"
+    group: calendar
+    description: "Lihat kalender, hari libur, penautan lokasi, dan permintaan perubahan"
+    level: view
+    depends_on: []
+  - key: "calendar:manage"
+    group: calendar
+    description: "Kelola kalender, ajukan perubahan, tautkan lokasi, dan jalankan sinkronisasi libur"
+    level: manage
+    depends_on:
+      - "calendar:read"
+  - key: "calendar:approve"
+    group: calendar
+    description: "Setujui atau tolak permintaan perubahan kalender"
+    level: full
+    depends_on:
+      - "calendar:read"
+  - key: "privacy-notice:read"
+    group: privacyNotice
+    description: "Lihat versi pemberitahuan privasi dan status pengakuannya"
+    level: view
+    depends_on: []
+  - key: "privacy-notice:manage"
+    group: privacyNotice
+    description: "Buat, ubah, hapus draf, dan ajukan versi pemberitahuan privasi"
+    level: manage
+    depends_on:
+      - "privacy-notice:read"
+  - key: "privacy-notice:review:security"
+    group: privacyNotice
+    description: "Tinjau keamanan versi pemberitahuan privasi sebagai langkah persetujuan"
+    level: manage
+    depends_on:
+      - "privacy-notice:read"
+  - key: "privacy-notice:review:legal"
+    group: privacyNotice
+    description: "Tinjau aspek hukum versi pemberitahuan privasi sebagai langkah persetujuan"
+    level: manage
+    depends_on:
+      - "privacy-notice:read"
+  - key: "privacy-notice:approve"
+    group: privacyNotice
+    description: "Setujui terbit versi pemberitahuan privasi pada langkah akhir"
+    level: full
+    depends_on:
+      - "privacy-notice:read"

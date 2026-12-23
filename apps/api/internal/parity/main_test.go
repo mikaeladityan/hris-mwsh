@@ -41,7 +41,9 @@ type operation struct {
 	// Public is true for an operation with `security: []`.
 	Public bool
 	// Perms is x-permission: empty for "-", one key, or a list (any one opens the route).
-	Perms  []string
+	Perms []string
+	// Also is x-permission-also: a second key that the route needs after Perms (ADR 0035), or "".
+	Also   string
 	Guards []string
 }
 
@@ -109,6 +111,9 @@ func operations(t testing.TB) []operation {
 				}
 			default:
 				t.Fatalf("%s %s has no readable x-permission (S01): %v", method, path, perm)
+			}
+			if also, ok := extension(t, op, "x-permission-also").(string); ok {
+				o.Also = also
 			}
 			if guards, ok := extension(t, op, "x-guards").([]any); ok {
 				for _, g := range guards {

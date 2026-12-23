@@ -53,6 +53,19 @@ type ColumnsOptions = {
     currentUserId?: string;
 };
 
+/**
+ * Text of the column Perusahaan (`ui.md`, AC21). `company_all` wins over the count; a missing count reads as an empty
+ * list. A non-all caller never receives an account with an empty list (`user/api.md`).
+ */
+export const companyLabel = ({
+    company_all,
+    company_count,
+}: Pick<ResponseUserListItemDTO, "company_all" | "company_count">): string => {
+    if (company_all) return "Semua perusahaan";
+    if (company_count !== undefined && company_count > 0) return `${company_count} perusahaan`;
+    return "Belum ada perusahaan";
+};
+
 export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
     {
         id: "email",
@@ -98,6 +111,11 @@ export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsO
         cell: ({ row }) => (
             <Badge variant={statusVariant(row.original.status)}>{row.original.status}</Badge>
         ),
+    },
+    {
+        id: "company",
+        header: "PERUSAHAAN",
+        cell: ({ row }) => <span className="text-xs text-muted-foreground">{companyLabel(row.original)}</span>,
     },
     ...(isSystem
         ? [

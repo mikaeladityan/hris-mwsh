@@ -158,6 +158,52 @@ export type QuerySettingsLookupCompanyDTO = OperationQuery<"/api/app/settings/lo
 export type QuerySettingsLookupLocationDTO = OperationQuery<"/api/app/settings/lookups/locations", "get">;
 export type QuerySettingsLookupReferenceItemDTO = OperationQuery<"/api/app/settings/lookups/reference-lists/{kind}", "get">;
 
+// ── Calendar ──
+export type ResponseCalendarListItemDTO = Schema<"ResponseCalendarListItem">;
+export type ResponseCalendarListDTO = Schema<"ResponseCalendarList">;
+export type ResponseCalendarDTO = Schema<"ResponseCalendar">;
+export type RequestCalendarCreateDTO = Schema<"RequestCalendarCreate">;
+export type RequestCalendarUpdateDTO = Schema<"RequestCalendarUpdate">;
+export type QueryCalendarListDTO = OperationQuery<"/api/app/calendar/calendars", "get">;
+export type ResponseCalendarEntryDTO = Schema<"ResponseCalendarEntry">;
+export type ResponseCalendarEntryListDTO = Schema<"ResponseCalendarEntryList">;
+export type QueryCalendarEntryDTO = OperationQuery<"/api/app/calendar/calendars/{id}/entries", "get">;
+export type ResponseCalendarAssignmentDTO = Schema<"ResponseCalendarAssignment">;
+export type ResponseCalendarAssignmentListDTO = Schema<"ResponseCalendarAssignmentList">;
+export type RequestLocationAssignmentCreateDTO = Schema<"RequestLocationAssignmentCreate">;
+export type ResponseCalendarChangeListItemDTO = Schema<"ResponseCalendarChangeListItem">;
+export type ResponseCalendarChangeListDTO = Schema<"ResponseCalendarChangeList">;
+export type ResponseCalendarChangeDTO = Schema<"ResponseCalendarChange">;
+export type ResponseCalendarChangeItemDTO = Schema<"ResponseCalendarChangeItem">;
+export type ResponseCalendarChangeStepDTO = Schema<"ResponseCalendarChangeStep">;
+export type RequestCalendarChangeCreateDTO = Schema<"RequestCalendarChangeCreate">;
+export type RequestCalendarChangeItemDTO = Schema<"RequestCalendarChangeItem">;
+export type RequestCalendarChangeRejectDTO = Schema<"RequestCalendarChangeReject">;
+export type QueryCalendarChangeListDTO = OperationQuery<"/api/app/calendar/changes", "get">;
+export type ResponseCalendarSourceStatusDTO = Schema<"ResponseCalendarSourceStatus">;
+export type ResponseCalendarSourceRunDTO = Schema<"ResponseCalendarSourceRun">;
+export type ResponseCalendarSourceRunListDTO = Schema<"ResponseCalendarSourceRunList">;
+export type ResponseCalendarSourceDayListDTO = Schema<"ResponseCalendarSourceDayList">;
+export type QueryCalendarSourceDayDTO = OperationQuery<"/api/app/calendar/source/days", "get">;
+export type ResponseCalendarSourceCsvDTO = Schema<"ResponseCalendarSourceCsv">;
+
+// ── Privacy notice (HR and reviewers) ──
+export type ResponsePrivacyNoticeVersionListItemDTO = Schema<"ResponsePrivacyNoticeVersionListItem">;
+export type ResponsePrivacyNoticeVersionListDTO = Schema<"ResponsePrivacyNoticeVersionList">;
+export type ResponsePrivacyNoticeVersionDTO = Schema<"ResponsePrivacyNoticeVersion">;
+export type ResponsePrivacyNoticeStepDTO = Schema<"ResponsePrivacyNoticeStep">;
+export type ResponsePrivacyNoticeHistoryDTO = Schema<"ResponsePrivacyNoticeHistory">;
+export type RequestPrivacyNoticeVersionCreateDTO = Schema<"RequestPrivacyNoticeVersionCreate">;
+export type RequestPrivacyNoticeVersionUpdateDTO = Schema<"RequestPrivacyNoticeVersionUpdate">;
+export type RequestPrivacyNoticeSubmitDTO = Schema<"RequestPrivacyNoticeSubmit">;
+export type RequestPrivacyNoticeRejectDTO = Schema<"RequestPrivacyNoticeReject">;
+export type QueryPrivacyNoticeVersionListDTO = OperationQuery<"/api/app/privacy-notice/versions", "get">;
+
+// ── Privacy notice (employee self-service) ──
+export type ResponseMePrivacyNoticeDTO = Schema<"ResponseMePrivacyNotice">;
+export type RequestMePrivacyNoticeAcknowledgementDTO = Schema<"RequestMePrivacyNoticeAcknowledgement">;
+export type ResponseMePrivacyNoticeAcknowledgementDTO = Schema<"ResponseMePrivacyNoticeAcknowledgement">;
+
 // ── Employee ──
 export type RequestEmployeeCreateDTO = Schema<"RequestEmployeeCreate">;
 export type RequestEmployeeUpdateDTO = Schema<"RequestEmployeeUpdate">;
@@ -205,3 +251,34 @@ export type ResponseContractTypeDTO = Schema<"ResponseContractType">;
 export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
 export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
 export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
+
+// ── Announcement (HR side; the employee side adds its aliases in part B) ──
+export type AnnouncementVersionStatus = Schema<"AnnouncementVersionStatus">;
+export type ResponseAnnouncementAudienceSummaryDTO = Schema<"ResponseAnnouncementAudienceSummary">;
+export type ResponseAnnouncementListItemDTO =Schema<"ResponseAnnouncementListItem">;
+export type ResponseAnnouncementListDTO = Schema<"ResponseAnnouncementList">;
+export type RequestAnnouncementCreateDTO = Schema<"RequestAnnouncementCreate">;
+export type RequestAnnouncementUpdateDTO = Schema<"RequestAnnouncementUpdate">;
+export type RequestAnnouncementPublishDTO = Schema<"RequestAnnouncementPublish">;
+export type RequestAnnouncementScheduleDTO = Schema<"RequestAnnouncementSchedule">;
+export type RequestAnnouncementExpireDTO = Schema<"RequestAnnouncementExpire">;
+export type RequestAnnouncementArchiveDTO = Schema<"RequestAnnouncementArchive">;
+export type ResponseAnnouncementDTO = Schema<"ResponseAnnouncement">;
+export type ResponseAnnouncementVersionDTO = Schema<"ResponseAnnouncementVersion">;
+export type ResponseAnnouncementRecipientListDTO = Schema<"ResponseAnnouncementRecipientList">;
+export type ResponseAnnouncementRecipientDTO = Schema<"ResponseAnnouncementRecipient">;
+export type ResponseAnnouncementVersionSummaryDTO = Schema<"ResponseAnnouncementVersionSummary">;
+export type ResponseAnnouncementAudienceCountDTO = Schema<"ResponseAnnouncementAudienceCount">;
+export type ResponseAnnouncementEmployeeLookupDTO = Schema<"ResponseAnnouncementEmployeeLookup">;
+export type ResponseAnnouncementFormConfigDTO = Schema<"ResponseAnnouncementFormConfig">;
+export type QueryAnnouncementAudienceCountDTO = OperationQuery<"/api/app/announcement/audience-count", "get">;
+export type QueryAnnouncementEmployeeLookupDTO = OperationQuery<"/api/app/announcement/employee-lookup", "get">;
+// ── Import platform (shared schemas, no path) ──
+export type ImportIssueSeverityDTO = Schema<"ImportIssueSeverity">;
+export type ImportRowIssueDTO = Schema<"ImportRowIssue">;
+export type ImportRunStateDTO = Schema<"ImportRunState">;
+export type ImportSampleRowDTO = Schema<"ImportSampleRow">;
+export type ImportPreviewDTO = Schema<"ImportPreview">;
+export type ImportEnqueuedDTO = Schema<"ImportEnqueued">;
+export type ImportRunResultDTO = Schema<"ImportRunResult">;
+export type ImportRunStatusDTO = Schema<"ImportRunStatus">;

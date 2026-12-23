@@ -7,7 +7,7 @@ import { ACT_AS_ENDED_CODE, type BffFailure, type BffResult, type Json } from "@
 import type { SessionData, SessionStore } from "@/lib/session.server";
 
 export type SessionCallDeps = {
-  api: Pick<ApiClient, "call">;
+  api: Pick<ApiClient, "call" | "callRaw">;
   store: SessionStore;
   cookies: { write(id: string, maxAgeSeconds: number): void; clear(): void };
   now?: () => number;
@@ -133,7 +133,7 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
   }
 }
 
-// ── Raw response (T25: the CSV downloads of the employee import) ──
+// ── Raw response (the CSV template and the import downloads) ──
 export type RawSessionCallDeps = SessionStateDeps & { api: Pick<ApiClient, "callRaw"> };
 export type RawSessionCallOptions<P extends ApiPath, M extends MethodsOf<P>> = Omit<RawCallOptions<P, M>, "accessToken" | "clientIp">;
 export type RawBffResult = { ok: true; response: Response } | BffFailure;

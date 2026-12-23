@@ -93,7 +93,7 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 		if err := req.finish(ctx, q, resultChange, id); err != nil {
 			return err
 		}
-		if err := s.logActivity(ctx, tx, activity.Create, `Perubahan "`+nc.targetKey+`" diajukan untuk persetujuan`); err != nil {
+		if err := s.logActivityFor(ctx, tx, nc.governingCompany, activity.Create, `Perubahan "`+nc.targetKey+`" diajukan untuk persetujuan`); err != nil {
 			return err
 		}
 		out, err = s.loadChangeResponse(ctx, q, scope, user, id)

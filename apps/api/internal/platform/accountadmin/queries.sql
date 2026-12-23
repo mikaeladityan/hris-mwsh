@@ -169,3 +169,17 @@ ORDER BY a.created_at, a.id;
 -- name: DeleteUsernameIdentifiers :exec
 -- Down of 00014 only.
 DELETE FROM login_identifiers WHERE kind = 'USERNAME';
+
+-- ── company access list (ADR 0035, plan N3) ───────────────────────────────────
+
+-- name: ListCompanyActiveByIds :many
+-- One row per known id, with its active flag. An id with no row is unknown.
+SELECT id, active FROM companies WHERE id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: InsertAccountCompanies :exec
+-- Adds the ids to the company access list of one account. A link that exists stays once (the primary key
+-- is the pair), so the statement never answers 23505.
+INSERT INTO account_companies (account_id, company_id)
+SELECT sqlc.arg(account_id)::text, c.company_id
+FROM unnest(sqlc.arg(company_ids)::text[]) AS c(company_id)
+ON CONFLICT (account_id, company_id) DO NOTHING;

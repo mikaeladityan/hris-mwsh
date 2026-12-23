@@ -129,6 +129,13 @@ describe("sidebar group Karyawan (employee/ui.md Screen flow)", () => {
         ]);
     });
 
+    it("keeps the employee items exact when the account also holds announcement:read; Pengumuman follows them (T27)", () => {
+        const group = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.employee.read, PERMISSIONS.announcement.read])).find(
+            (g) => g.label === "Karyawan",
+        );
+        expect(group?.items.map((item) => item.title)).toEqual(["Daftar Karyawan", "Kontrak Segera Habis", "Pengumuman"]);
+    });
+
     it("hides the whole group without employee:read", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.employee.manage, PERMISSIONS.masterData.manage]));
         expect(groups.some((g) => g.label === "Karyawan")).toBe(false);

@@ -169,7 +169,7 @@ func (s *Service) expireOnDecide(ctx context.Context, tx pgx.Tx, q *store.Querie
 		return conflict("Perubahan sudah diputuskan")
 	}
 	// S02: the expiry changes state, so it writes the activity log in the same transaction.
-	if err := s.logActivity(ctx, tx, activity.Update, `Perubahan "`+run.row.TargetKey+`" kedaluwarsa saat diputuskan (`+run.row.ID+`)`); err != nil {
+	if err := s.logActivityFor(ctx, tx, run.row.RowCompanyID, activity.Update, `Perubahan "`+run.row.TargetKey+`" kedaluwarsa saat diputuskan (`+run.row.ID+`)`); err != nil {
 		return err
 	}
 	return s.notifyMaker(ctx, tx, q, run.row, "Sistem", decisionExpired, run.today)
@@ -263,7 +263,7 @@ func (s *Service) finishDecision(ctx context.Context, tx pgx.Tx, q *store.Querie
 	if err := run.req.finish(ctx, q, resultChange, run.row.ID); err != nil {
 		return err
 	}
-	if err := s.logActivity(ctx, tx, activity.Update, `Perubahan "`+run.row.TargetKey+`" `+what); err != nil {
+	if err := s.logActivityFor(ctx, tx, run.row.RowCompanyID, activity.Update, `Perubahan "`+run.row.TargetKey+`" `+what); err != nil {
 		return err
 	}
 	detail, err := s.loadDetail(ctx, q, run.scope, run.user, run.row.ID)
