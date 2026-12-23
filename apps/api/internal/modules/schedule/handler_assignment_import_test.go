@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
@@ -333,5 +334,121 @@ func TestAssignmentImportPreviewAndExecuteAreRateLimitedPerIP(t *testing.T) {
 	}
 	if !limited {
 		t.Fatal("no 429 on the execute from one IP with 72 calls of 12 accounts")
+	}
+}
+
+// ipEnv is an import HTTP env with the limiter on and `tokens`, one for each of five accounts. Each account stays under
+// its own limit of 20, so only the limit for each IP can answer 429.
+type ipEnv struct {
+	e      *httpEnv
+	tokens []string
+}
+
+func newIPEnv(t *testing.T) *ipEnv {
+	t.Helper()
+	e := newImportHTTPEnv(t, func(d *deps.Deps) {
+		d.Redis = dbtest.Redis(t, redisSlot)
+		d.Config.Env = "development"
+	})
+	out := &ipEnv{e: e}
+	for n := 0; n < 5; n++ {
+		id := fmt.Sprintf("acc-ipx-%d", n)
+		dbtest.SeedAccount(t, e.pool, id, "ACTIVE", "role")
+		dbtest.SeedRefreshToken(t, e.pool, "rt-"+id, id, "fam-"+id, time.Hour, false)
+		tok, err := e.tokens.EncryptAccess(
+			auth.AccessClaims{Sub: id, Role: "r", Perms: []string{"schedule:manage", "company:access:all"}, Email: id + "@example.test", Fid: "fam-" + id},
+			auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.tokens = append(out.tokens, tok)
+	}
+	return out
+}
+
+// execute posts an execute call as account n through h, with the socket address and the headers given. The import id
+// is unknown, so a call that passes the limiters answers 404.
+func (x *ipEnv) execute(h http.Handler, n int, remoteAddr string, header map[string]string) int {
+	x.e.t.Helper()
+	req := httptest.NewRequest("POST", apiImportExecute, strings.NewReader(`{"import_id":"00000000-0000-4000-8000-000000000001"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+x.tokens[n])
+	req.RemoteAddr = remoteAddr
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+// exhaust sends calls from the accounts 0 to 3 in turn, with 17 calls for each (under the limit of 20 for an account,
+// over the limit of 60 for an IP). It answers whether a call got 429. header is called with the call number.
+func (x *ipEnv) exhaust(h http.Handler, remoteAddr string, header func(call int) map[string]string) bool {
+	x.e.t.Helper()
+	for call := 0; call < 68; call++ {
+		var hd map[string]string
+		if header != nil {
+			hd = header(call)
+		}
+		if x.execute(h, call%4, remoteAddr, hd) == http.StatusTooManyRequests {
+			return true
+		}
+	}
+	return false
+}
+
+// S15: behind the BFF the bucket is the X-Client-IP that the BFF sent, not the socket address (which is the BFF
+// itself). An IP that is limited does not limit another IP.
+func TestAssignmentImportIPLimitKeysOnTheTrustedBFFClientIP(t *testing.T) {
+	x := newIPEnv(t)
+	h := middleware.BFFCredential("test-secret")(middleware.ClientIP()(x.e.handler))
+	bff := func(ip string) func(int) map[string]string {
+		return func(int) map[string]string {
+			return map[string]string{middleware.HeaderBFFSecret: "test-secret", middleware.HeaderClientIP: ip}
+		}
+	}
+	const socket = "10.0.0.1:4000" // the BFF host, the same for every client
+
+	if !x.exhaust(h, socket, bff("203.0.113.7")) {
+		t.Fatal("no 429 for one client IP sent by the BFF")
+	}
+	if code := x.execute(h, 4, socket, bff("203.0.113.8")(0)); code == http.StatusTooManyRequests {
+		t.Fatal("another client IP behind the same BFF socket is limited: the bucket is the socket address")
+	}
+}
+
+// S15: without the BFF headers the bucket is the socket address (RemoteAddr), and another address has its own bucket.
+func TestAssignmentImportIPLimitFallsBackToRemoteAddr(t *testing.T) {
+	x := newIPEnv(t)
+	if !x.exhaust(x.e.handler, "198.51.100.1:5000", nil) {
+		t.Fatal("no 429 for one socket address")
+	}
+	if code := x.execute(x.e.handler, 4, "198.51.100.2:5000", nil); code == http.StatusTooManyRequests {
+		t.Fatal("another socket address is limited with the first")
+	}
+	// The port is not part of the bucket: a new connection of the same host stays limited.
+	if code := x.execute(x.e.handler, 4, "198.51.100.1:5999", nil); code != http.StatusTooManyRequests {
+		t.Fatalf("same host, new port = %d, want 429", code)
+	}
+}
+
+// S15: a caller cannot choose its own bucket. X-Forwarded-For and X-Real-IP are never read, and X-Client-IP counts only
+// after the BFF credential passed (the platform ClientIP middleware).
+func TestAssignmentImportIPLimitCannotBeEvadedWithForgedHeaders(t *testing.T) {
+	x := newIPEnv(t)
+	// ClientIP alone, as a call that has not passed BFFCredential: the header is not trusted.
+	h := middleware.ClientIP()(x.e.handler)
+	forged := func(call int) map[string]string {
+		ip := fmt.Sprintf("192.0.2.%d", call+1)
+		return map[string]string{"X-Forwarded-For": ip, "X-Real-IP": ip, "Forwarded": "for=" + ip, middleware.HeaderClientIP: ip}
+	}
+	if !x.exhaust(h, "198.51.100.9:6000", forged) {
+		t.Fatal("a new forged address on each call evaded the IP limit")
+	}
+	// And on the bare handler (no ClientIP middleware at all) the forwarded headers change nothing.
+	if x2 := newIPEnv(t); !x2.exhaust(x2.e.handler, "198.51.100.10:6000", forged) {
+		t.Fatal("a forged header evaded the IP limit without the middleware")
 	}
 }
