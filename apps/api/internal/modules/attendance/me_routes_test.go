@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // S01 (A13): every self-service route answers 401 with no token, and 403 for an account with no employee. A route with a
@@ -24,6 +25,24 @@ func TestSelfServiceRoutesAnswer401(t *testing.T) {
 	tok := e.tokenOf(account)
 	for _, r := range routes {
 		wantStatus(t, e.do(r.method, apiBase+r.path, tok, bodyFor(r.method)), http.StatusForbidden, "")
+	}
+}
+
+// S20, security review T20: a refresh token is no Bearer for the self-service routes, and a token that is not a PASETO
+// token gives 401 too.
+func TestRefreshTokenAndGarbageAreNoBearer(t *testing.T) {
+	e := newEnv(t)
+	w := e.office()
+	refresh, err := e.tokens.EncryptRefresh(auth.RefreshClaims{Sub: w.acc, JTI: "jti-1", FID: "fam-x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tok := range []string{refresh, "not-a-token", "v4.local.AAAA"} {
+		for _, r := range []struct{ method, path string }{
+			{"GET", "/me/today"}, {"POST", "/me/challenges"}, {"POST", "/me/breaks/start"}, {"GET", "/records"}, {"POST", "/geofence-exceptions"},
+		} {
+			wantStatus(t, e.do(r.method, apiBase+r.path, tok, bodyFor(r.method)), http.StatusUnauthorized, "")
+		}
 	}
 }
 

@@ -494,6 +494,22 @@ func TestDeviceFlagsAC50(t *testing.T) {
 	}
 }
 
+// S06, security review T20: the columns user_agent hold 500 characters. A longer User-Agent header must not turn a punch
+// into a 500. The service cuts it.
+func TestLongUserAgentIsCutNotRefused(t *testing.T) {
+	e := newEnv(t)
+	w := e.office()
+	o := withNote(e.newPunch(w))
+	o.agent = mobileAgent + strings.Repeat("x", 700)
+	res := e.mustIn(o)
+	if n := queryInt(t, e.pool, `SELECT char_length(user_agent) FROM attendance_punches WHERE id = $1`, res.PunchID); n != 500 {
+		t.Fatalf("stored user agent = %d characters, want 500", n)
+	}
+	if n := queryInt(t, e.pool, `SELECT max(char_length(user_agent)) FROM attendance_devices`); n != 500 {
+		t.Fatalf("stored device user agent = %d characters, want 500", n)
+	}
+}
+
 // AC51, BR39, BR40: a desktop agent sets NON_MOBILE_AGENT. FLAG keeps the punch, REFUSE answers 422 naming the flag.
 func TestNonMobileAgentAC51(t *testing.T) {
 	e := newEnv(t)

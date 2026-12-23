@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -60,7 +61,7 @@ func (h handler) punch(w http.ResponseWriter, r *http.Request, kind contract.Att
 	if err != nil {
 		return err
 	}
-	in := punchInput{kind: kind, user: user, photo: photo, userAgent: r.UserAgent(), ip: middleware.ClientIPFrom(r.Context())}
+	in := punchInput{kind: kind, user: user, photo: photo, userAgent: cutRunes(r.UserAgent(), userAgentMaxChars), ip: middleware.ClientIPFrom(r.Context())}
 	form := r.MultipartForm.Value
 	field := func(name string) string {
 		if v := form[name]; len(v) > 0 {
@@ -92,6 +93,14 @@ func (h handler) punch(w http.ResponseWriter, r *http.Request, kind contract.Att
 	}
 	httpx.WriteSuccess(w, status, view)
 	return nil
+}
+
+// cutRunes keeps the first n characters of s.
+func cutRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 func parseFloatField(raw, name string) (float64, error) {
