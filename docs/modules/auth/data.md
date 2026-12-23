@@ -142,7 +142,8 @@ erDiagram
 
 One goose file, additive: `CREATE TABLE auth_sessions`, `ALTER TABLE refresh_tokens ADD COLUMN rotation_attempt_hash` (nullable, no default; rollback `DROP COLUMN`), its indexes, and a backfill that inserts one row per existing live family from
 `refresh_tokens` (`started_at` = the earliest row of the family, `absolute_expires_at` = `started_at` + the absolute limit of the day, `last_seen_at` = the
-latest row, `device_label` from the stored `user_agent`). A family with no live row gets no row. The migration is additive (a new table and a nullable column), so an old API instance still **runs** against the new schema. It does **not** keep the new guarantees:
+latest row, `device_label` = "Perangkat tidak dikenal": the stored `user_agent` of an old row is the BFF HTTP client, not a browser (api.md → OI3), so no real label exists; the real label starts at the next sign-in. The absolute limit is the literal 90 days: the key is sensitive, has no version at migration time, and 90 is its maximum). A family with no live row gets no row.
+Migration file: `apps/api/migrations/00034_auth_sessions.sql` (attendance holds 00030–00033). The migration is additive (a new table and a nullable column), so an old API instance still **runs** against the new schema. It does **not** keep the new guarantees:
 an old instance rotates a refresh token without writing `rotation_attempt_hash` and without an `auth_sessions` row update, so a lost refresh answer rotated by an old instance has no grace and
 is reuse (the behavior of today, not a new loss). Rollout therefore has a fixed order (plan N1): migration, then **every** API instance replaced before the BFF starts to send `attemptId`; no old and new API
 instances serve `/api/auth/refresh` at the same time after the cut-over. Production runs only `migrate deploy`.
@@ -186,7 +187,8 @@ family that has none. Stale `last_seen_at` values are fine.
 **Security rollback (the new build has a security bug).** The soft rollback above leaves the sessions the bug may have affected. The runbook then adds one fixed SQL step in a single transaction. **Mandatory precondition (review d4-F1): no API instance, new or old, serves traffic while the SQL runs.** Order: (1) the BFF is rolled back first as in the soft rollback; (2) **stop every new API instance and confirm that none is running** (the process list and the health check of each host answer "down"; a refresh that is still in flight commits or aborts before its process ends, so wait for the drain); (3) run the SQL below; (4) run the check below; (5) only then start the old API. A refresh cannot commit after the SQL, so no token escapes the revoke and the stamp. The drain is not optional; without it the step does not give the guarantee, and the runbook says so:
 `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE revoked_at IS NULL AND created_at >= '<release time>'` and
 `UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id IN (SELECT DISTINCT account_id FROM refresh_tokens WHERE created_at >= '<release time>')`.
-(`refresh_tokens.created_at` is UTC, `TIMESTAMP(3)`; `00001_hris_init.sql:115-126`.) It signs out every family that the new build created or rotated since the release (all active users, in practice) and
+(`refresh_tokens.created_at` is UTC, `TIMESTAMP(3)`; `00001_hris_init.sql:115-126`.) **Write `<release time>` as a UTC value:** `'2026-12-23 08:00:00'` for `refresh_tokens.created_at`,
+and `'2026-12-23 08:00:00+00'` for the `accounts.sessions_revoked_at` comparison (a `timestamptz`; a literal with no offset reads in the time zone of the session). The SQL and both zero-count checks are tested on a database clone in `apps/api/migrations/auth_sessions_test.go`. It signs out every family that the new build created or rotated since the release (all active users, in practice) and
 leaves the families that the new build never touched.
 
 Check after the SQL, in the same session, before the old API starts: `SELECT count(*) FROM refresh_tokens WHERE revoked_at IS NULL AND created_at >= '<release time>'` must return **0**, and
@@ -201,8 +203,8 @@ after the deploy window. The backfill makes this case empty for live families.
 
 | Key | Type, unit | Default | Limits (code) | Scope | Sensitive |
 |---|---|---|---|---|---|
-| `auth.session_idle_days` | integer, days | 7 (user answer Q2) | 1 up to the **current** `auth.session_absolute_days`; the save of either key validates against the other key's current value (a pending change is checked again at approval) | global only | yes (maker–checker) |
-| `auth.session_absolute_days` | integer, days | 90 | 7–90 (90 is the user's maximum, Q1; a higher value needs a code change and an ADR) | global only | yes (maker–checker) |
+| `auth.session_idle_days` | integer, days | 7 (user answer Q2). Code default in `platform/authsettings` while the key has no version: a sensitive key cannot carry a first value (settings BR14), as `notification.push_content_mode` | 1 up to the **current** `auth.session_absolute_days`; the save of either key validates against the other key's current value (a pending change is checked again at approval) | global only | yes (maker–checker) |
+| `auth.session_absolute_days` | integer, days | 90 (code default in `platform/authsettings`, same reason) | 7–90 (90 is the user's maximum, Q1; a higher value needs a code change and an ADR) | global only | yes (maker–checker) |
 
 Code invariants with no key: access token 15 min (`ACCESS_TOKEN_TTL_SEC`, as built), grace 60 s, step-up window 5 min, refresh and login limits,
 cookie flags, 30-day retention. Reason: each is a security control. A business user must not be able to lengthen them in a screen. The two keys are

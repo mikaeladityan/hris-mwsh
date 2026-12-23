@@ -3,7 +3,7 @@
 Date: 2026-12-23 · Branch: `feature/session-persistence` (flow §2.0, base `staging`) · Tier: Full
 Modules: [auth](../modules/auth/README.md) (also touches `me`, `user`, `rbac`, `settings`, `notification`, web BFF)
 
-Status: **Ready passed 2026-12-23; plan not yet approved** (the start bundle, flow §5, is the next stop). Decisions: absolute 90 days (user Q1),
+Status: **start bundle recorded 2026-12-23 (mode 1); contract tasks T4 and T5 in progress.** Decisions: absolute 90 days (user Q1),
 idle **7 days** (user Q2), a role change keeps the session and new permissions apply on the next request (user Q3), step-up for ending other sessions and starting
 act-as (ARC Q4), a password change keeps the current device and revokes every other session (user Q5), Redis AOF everysec + `noeviction` as a deployment requirement and
 the BFF fails closed (ARC O1). `ui.md` is written.
@@ -106,29 +106,31 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING`
-- Orchestrator: `PENDING`
+- Execution mode: `1 = Full execution` (start bundle 2026-12-23: user standing instruction "build everything, merge when CI is green")
+- Transport: `Orca` (workers dispatched by the coordinator; import rules `/tmp/next/import-common.md`)
+- Orchestrator: `orca_session_id:e1805c75-6c1a-462e-9602-94b262d30517`
 - Doc author: `claude:claude-sonnet-5-5` (Orca worker, this draft)
-- Doc reviewer: `PENDING` (another model family; the auth change touches security, so this review is required)
-- Main executor: `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Code reviewer: `PENDING`
+- Doc reviewer: `codex` (another model family): DESIGN+PLAN rounds 1–5, inline slices, round 5 `APPROVED`
+- Main executor: `claude:claude-sonnet-5-5` (Orca worker)
+- Parallel executors: `be = PENDING; fe = PENDING` (set by the coordinator at the track dispatch)
+- Code reviewer: `codex` (another model family; the auth change needs this review and a security review)
 - Review cap: `PENDING`
-- Finish: `PENDING`
+- Finish: `PR into staging; merge when CI is green (user standing instruction 2026-12-23)`
 - GitHub tracking: `PENDING`
 - Team mode: `solo` (`bun run team:whoami`, 2026-12-23)
-- Positions: `SA=PENDING; ARC=PENDING; BE=PENDING; FE=PENDING; QA=PENDING` (solo: the one developer)
+- Positions: `SA=solo developer; ARC=solo developer; BE=solo developer; FE=solo developer; QA=solo developer` (solo: the one developer)
 - QA report: `docs/qa/2026-12-23-session-persistence.md`
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
-- Base commit: `PENDING`
-- Environment per track: `PENDING`
+- Contract SHA: `PENDING (recorded by the ledger row "contract lock")`
+- Fork SHA: `PENDING (equals the Contract SHA: the plan has contract tasks, flow §6.1)`
+- Base commit: `staging` merged at the start of this track (`git merge --no-ff origin/staging`, shared import platform PR #95 included)
+- Environment per track: `contract = database hris_sess_contract(_test), Redis 6402 (apps/api/.env, .env.test); be and fe = PENDING`
 
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| self-review ARC | T5 | claude:sonnet-5-5 | `ac59dcc2` → this commit | RFC 9700 and ASVS 5.0 V7 re-read from the official text (`curl` of `rfc9700.txt` and `0x16-V7-Session-Management.md`, `grep`) | 0 | README Practice fixed (RFC wording; ASVS 7.5.2 for ending sessions, 7.5.3 for act-as; 7.4.3, 7.3.1, 7.2.4 added). Consumers: `login`, `refresh`, `logout` = BFF `auth-session.server.ts` (T11); `me/password` answer `AuthSession` = BFF password server function (T11); `me/reauth`, `me/sessions` (list, end one, end all), act-as start = `features/me/sessions/` and the step-up dialog (T11, T12). Every new endpoint has a consumer |
+| start bundle | – | claude:sonnet-5-5 | `ac59dcc2` → this commit | docs only | – | Mode 1 (Full execution), user standing instruction 2026-12-23. DESIGN+PLAN reviewed by codex rounds 1–5, round 5 `APPROVED`. User answers: 90-day maximum, 7-day idle, role change keeps the session, password change keeps the current device. Execution Context filled. PRD row `ready` → `planned` |
 | discovery | T1 | claude:sonnet-5-5 | `b7bc70d9` → `c5e2c147` | docs only | – | README `SP` sections |
 | design | – (flow, data, api) | claude:sonnet-5-5 | `c5e2c147` → `4f96e59e` | docs only | – | flow.md, data.md, api.md |
 | design | T1b (ui.md) | claude:sonnet-5-5 | `62d3bc1b` → `f1862d10` | docs only | – | ui.md |

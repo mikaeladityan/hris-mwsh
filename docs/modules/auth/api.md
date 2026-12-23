@@ -32,7 +32,8 @@ the routes touch only the rows of the token's account (S05). The browser sends n
 | DELETE | `/api/app/me/sessions` | End every other live session of the account (the current one stays) | same as above | 200 `{ ended: <count> }` | same as above |
 
 - The current session ends through `POST /api/auth/logout`. `DELETE .../sessions/{id}` with the current ID answers 404, so the list button "Akhiri Sesi" is hidden on the current row. An end of a session that ended already answers 404; the UI treats it as "Sesi sudah berakhir" (an end is safe to repeat).
-- A route that needs step-up adds the guard `x-guards: step-up` to the OpenAPI operation; `check-parity` reads it (to confirm with `ARC`).
+- A route that needs step-up adds the guard `x-guards: step-up` to the OpenAPI operation (decided: `check-parity` and the route table test read it; a step-up route also carries `forbid-act-as` or `act-as-capability`, which run first).
+  `GET /api/app/me/sessions` carries `forbid-act-as`; so does `POST /api/app/me/reauth`. The step-up test itself lives in `modules/me` (T8).
 - The list has no cap rule in v1. The cap of live sessions per account is open item OI1.
 
 ## Step-up on other routes
@@ -74,7 +75,7 @@ One event `SESSION_REUSE_DETECTED` for the account (platform `notify`, web push 
 
 - OI1: the cap of live sessions per account (suggest 20) and what happens at the cap. Not in the first build unless `ARC` or the user asks.
 - OI2: whether `RefreshResult` carries the end reason in the body or in a header. Suggest the body `code`, as above.
-- OI3 (**blocker for the device list**, **[Certain]**): the BFF forwards no browser user agent. `apps/web/src/lib/api.server.ts` has no `User-Agent` header,
+- OI3 (**decided by ARC 2026-12-23: header `X-Client-User-Agent`**, constant `middleware.HeaderClientUserAgent`, text in `openapi.yaml` → description; the BFF sender is an FE task, the API reader a BE task) (**blocker for the device list**, **[Certain]**): the BFF forwards no browser user agent. `apps/web/src/lib/api.server.ts` has no `User-Agent` header,
   and `device()` in `modules/auth/handler.go` reads the request `User-Agent`, which is the BFF's own HTTP client. Today every `refresh_tokens.user_agent` holds the server
   client name. "Perangkat aktif" would show the server, not the phone. The contract task must add a BFF header that carries the browser user agent
   (for example `X-Client-User-Agent`; the API trusts it only on a request that passed the BFF credential, as it does for the client IP header, ADR 0033 §8) and the API

@@ -331,8 +331,10 @@ L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
 
 - **Rotation and reuse.** For public clients, RFC 9700 asks for sender-constrained refresh tokens or
   rotation with reuse detection. The RFC accepts that revocation on reuse can force the honest client to sign in again.
-  Source: [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) (wording checked through secondary
-  sources only [Likely]; ARC re-reads §4.14.2 before the design review).
+  Source: [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2). ARC read the RFC text on 2026-12-23
+  **[Certain]**: the server MUST use sender-constrained tokens or rotation to detect replay for public clients; on a replay
+  it "will revoke the active refresh token", at the cost of forcing the honest client to sign in again. The RFC has no grace time.
+  The 60 s grace (SP-BR6) is an accepted deviation (R1) that the ADR records.
 - **Grace time.** Auth0 and Okta offer a short leeway for the previous token, because a network failure, a crash, or a
   failed store look like reuse. Okta allows 0–60 s; Auth0 documents that only the previous token gets the leeway.
   Sources: [Auth0 configure refresh token rotation](https://auth0.com/docs/secure/tokens/refresh-tokens/configure-refresh-token-rotation.md),
@@ -346,10 +348,13 @@ L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
   [AAL](https://pages.nist.gov/800-63-4/sp800-63b/aal) (AAL2 numbers from a secondary summary **[Likely]**).
   HRIS uses password only, so it is AAL1. A 90-day maximum **deviates** from the SHOULD. ASVS V7.1.1 asks to document
   the timeouts and any deviation (this section is that record).
-- **ASVS.** ASVS 5.0 V7: document the idle and absolute timeouts (7.1.1), enforce an absolute maximum (7.3.2), end
-  sessions on credential change, show active sessions and let the user end them
-  ([OWASP ASVS](https://github.com/OWASP/ASVS), [Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html);
-  requirement numbers from secondary summaries **[Likely]**; ARC checks the 5.0 text).
+- **ASVS.** ASVS 5.0 V7 (ARC read the text of `0x16-V7-Session-Management.md` on 2026-12-23 **[Certain]**): document the idle
+  and absolute timeouts and any deviation from NIST (7.1.1), enforce an inactivity timeout (7.3.1) and an absolute maximum (7.3.2),
+  disallow any use of an ended session (7.4.1), end every session of a disabled account (7.4.2), offer to end other sessions after a
+  credential change (7.4.3; SP-BR10 ends them with no choice, which is stricter), let the user view and end any session after
+  authenticating again (7.5.2, SP-BR9), and ask for further authentication before a highly sensitive operation (7.5.3, SP-BR13: act-as).
+  A new session token at authentication, including reauthentication, is 7.2.4.
+  ([OWASP ASVS](https://github.com/OWASP/ASVS), [Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)).
 - **iOS PWA.** WebKit ITP caps script-writable storage and runs in Safari; Home Screen web apps are exempt from the
   7-day removal, and a WebKit engineer stated that server-set first-party cookies have no expiry cap
   ([WebKit CNAME cloaking post](https://webkit.org/blog/11338/cname-cloaking-and-web-privacy/),
@@ -396,11 +401,11 @@ L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
 | SP-BR6 | Grace, bound to the retry. The BFF makes a random `attemptId` (128 bits) for each refresh and keeps it in the session record in Redis **before** it calls the API. The API stores `sha256(attemptId)` on the replacement row. The previous token T1 gets grace only when all three hold: (a) `now - revoked_at <= 60 s` (inclusive; Postgres clock); (b) the replacement row is live and not rotated; (c) the request carries an `attemptId` whose hash equals the one stored on the replacement. Then the answer is 200 with a fresh access token and the same replacement refresh token. No new rotation, no revoke. Every other presentation of T1 is reuse. 60 s is a code invariant. A thief who holds only the old refresh token does not know `attemptId`, so he gets no grace. | Okta 0–60 s; Auth0 leeway; L2 | API | approved (ARC decision O1) |
 | SP-BR7 | One password sign-in creates one device session row. The row holds the family, start time, `last_seen_at`, absolute end, device label, IP, and user agent. | ASVS session list | API | proposed |
 | SP-BR8 | An account lists only its own live sessions. The list marks the current one. A session of another account answers 404 (no ID oracle). | S05; IDOR | API | proposed |
-| SP-BR9 | Ending another own session, or all other own sessions, needs a password entry in the last 5 minutes (step-up). Ending the current session is logout and needs none. | ASVS 7.5.3; AB11 | API | proposed |
+| SP-BR9 | Ending another own session, or all other own sessions, needs a password entry in the last 5 minutes (step-up). Ending the current session is logout and needs none. | ASVS 7.5.2; AB11 | API | proposed |
 | SP-BR10 | A password change ends every other session of the account and keeps the device that changed it: the same call returns a new session for it. The first-login change (BR23 of `me`) does the same. In one transaction under the account lock the call ends **every** session row of the account, the current one included (`end_reason PASSWORD_CHANGED`), revokes every refresh row, stamps the account, and then inserts one new session row with a new family for the caller. The new session counts as a reauthentication: its absolute end starts now (NIST: reauthentication resets the timers). No old session of any device stays live. | ASVS credential change; L4; Q5 | API | approved |
 | SP-BR11 | Admin password reset, suspend, delete, and deactivate end every session of the account. | Today's rule; ADR 0010 | API | implemented, adds `end_reason` |
 | SP-BR12 | A role (Jabatan) change or role assignment keeps the sessions and ends only the access tokens of the account. The new permissions apply on the **next request**: the API answers 401 for the old token, the BFF refreshes once, retries the same call, and the new token carries the new role. | L5; user answer Q3 | API + BFF | approved |
-| SP-BR13 | A step-up route needs `reauth_at` of the session within 5 minutes, else 403 `REAUTH_REQUIRED`. The password entry route is rate limited. First step-up routes: end other sessions, start act-as. | ASVS 7.5.3; Q4 | API | proposed |
+| SP-BR13 | A step-up route needs `reauth_at` of the session within 5 minutes, else 403 `REAUTH_REQUIRED`. The password entry route is rate limited. First step-up routes: end other sessions, start act-as. | ASVS 7.5.2 (end sessions), 7.5.3 (act-as); Q4 | API | proposed |
 | SP-BR14 | Attendance and all other self-service read and write routes never need step-up. | The user's goal | API | proposed |
 | SP-BR15 | The cookie keeps its flags (`__Host-`, `Secure`, `HttpOnly`, `Path=/`, no `Domain`, `SameSite=Lax`). Its `Max-Age` is the time to the absolute end at sign-in. The BFF rotates the session ID at sign-in, act-as start, and act-as end. | ADR 0033 §2; L1 | BFF | proposed |
 | SP-BR16 | A refresh answer 401 ends the BFF session. A network error, timeout, or 5xx from the API keeps the session and answers 503 (retry). The BFF never destroys a session on a transient error. All refreshes of one session, the timed one and the one after a 401, run under the same per-session Redis lock and re-read the session after the lock (SP-BR24). | L2; today's `isRejection` | BFF | implemented (`isRejection`), add test |
@@ -525,6 +530,7 @@ SA hand-off note (screens exist, so `ui.md` was written before this hand-off):
 - Self-review: every SP-BR has an SP-AC (BR5 → AC7, AC8; BR6 → AC6, AC7, AC8, AC24; BR7–BR8 → AC13, AC14; BR9, BR13 → AC15, AC16; BR10 → AC10; BR11 → AC11;
   BR12 → AC12; BR14 → AC17; BR15, BR17 → AC19, AC20; BR16 → AC9; BR18 → AC21; BR21 → AC22; BR22 → AC18; BR23 → AC23). SP-BR19 and SP-BR20 are covered by SP-AC16 and the activity checks of the plan T7.
   Every AC number was recomputed for idle 7 days (AC1: day 85 + 7 = day 92, capped at day 90; AC4: day 10 + 7 = day 17).
-- Open for `ARC`: re-read RFC 9700 §4.14.2 and the ASVS 5.0 V7 text (secondary sources so far); the header name for the browser user agent (api.md → OI3); the cap of live sessions (OI1);
-  the exact shortening of the IP in the list (`ui.md`); whether `step_up_valid_until` is part of the list answer (api.md).
+- ARC decisions at the contract lock (2026-12-23): RFC 9700 §4.14.2 and ASVS 5.0 V7 re-read, wording fixed (Practice). The browser user agent header is
+  `X-Client-User-Agent` (api.md → OI3). `step_up_valid_until` is part of the list answer. The guard name is `step-up` (always together with `forbid-act-as` or
+  `act-as-capability`). Still open: the cap of live sessions (OI1, not in the first build) and the exact shortening of the IP in the list (BE rule, shown in `ui.md`).
 - Next: ARC.
