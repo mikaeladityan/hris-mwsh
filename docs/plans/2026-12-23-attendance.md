@@ -135,8 +135,8 @@ The files of the employee shell (`apps/web/src/app/(employee)/layout`, the botto
 - Positions: `SA=developer; ARC=developer; BE=developer; FE=developer; QA=developer (black box signed by the user)`
 - QA report: `docs/qa/2026-12-23-attendance.md` (mandatory, user decision 2026-12-23): black box AC1 to AC87 (AC44 withdrawn), white box BR1 to BR49 (BR33 withdrawn), every abuse case AB1 to AB29 (AB11 withdrawn), every threat T1 to T19. `n/a` is not allowed for this module.
 - Verify rule: full local verify before the merge (T38). No CI-only shortcut for this module.
-- Contract SHA: `41d3dd286a19a1f57f50f0d292001094a04518f3` (T6 after the review fixes; the first lock was `98da0689`, 2026-12-23)
-- Fork SHA (track worktrees start here): `41d3dd286a19a1f57f50f0d292001094a04518f3` (the records commit after it changes docs only)
+- Contract SHA: `e09f07336a396780faa8739fb7984b6f04305ceb` (T6 after the be track findings; earlier: `41d3dd28` review fixes, `98da0689` first lock)
+- Fork SHA (track worktrees start here): `e09f07336a396780faa8739fb7984b6f04305ceb` (the records commit after it changes docs only)
 - Base commit: `205eadea` (merge of `origin/staging`, PR #98 schedule, calendar, privacy notice, import platform)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`. Reserved: migrations `00030` to `00033`, Redis test slot `24`, lock namespace `7_311_001` (held by `platform/plannedwork`)
 
