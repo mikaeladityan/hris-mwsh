@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -51,6 +51,27 @@ test("createLesson writes the file and one index row", () => {
     expect(entry).toContain("## Symptom");
     const index = readFileSync(join(dir, "README.md"), "utf8");
     expect(index).toContain("| L001 | 2026-10-20 | shell | Quote the heredoc delimiter when the text holds backticks. | heredoc, backtick | active |");
+});
+
+test("createLesson without a date stamps the local date, not the UTC date", () => {
+    // 2026-12-23 17:49 UTC is 2026-12-24 00:49 in Asia/Jakarta (UTC+7): the dates differ.
+    const savedTz = process.env.TZ;
+    process.env.TZ = "Asia/Jakarta";
+    setSystemTime(new Date("2026-12-23T17:49:00Z"));
+    try {
+        createLesson(dir, { ...input, date: undefined });
+
+        const entry = readFileSync(join(dir, "L001-quote-heredocs.md"), "utf8");
+        expect(entry).toContain("Date: 2026-12-24 ·");
+        const index = readFileSync(join(dir, "README.md"), "utf8");
+        expect(index).toContain("| L001 | 2026-12-24 | shell |");
+    } finally {
+        setSystemTime();
+        // An unset TZ must stay unset: assigning undefined stores the string "undefined".
+        if (savedTz === undefined) delete process.env.TZ;
+        else process.env.TZ = savedTz;
+    }
+    expect(process.env.TZ).toBe(savedTz);
 });
 
 test("createLesson refuses an unknown area and a slug that is not kebab-case", () => {
