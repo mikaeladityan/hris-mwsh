@@ -398,23 +398,30 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, or schedule", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "attendance"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, or attendance", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
 		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
 		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
+		// The nine keys of attendance BR30 (T9).
+		"attendance.anomaly.not_clocked_in_after_minutes", "attendance.break.fallback_allowance_minutes", "attendance.clock_in.window_before_minutes",
+		"attendance.clock_out.cutoff_hours_after_end", "attendance.early_leave.tolerance_minutes",
+		"attendance.evidence.retention_months", "attendance.flag.action", "attendance.gps.max_accuracy_meters",
+		"attendance.late.tolerance_minutes", "attendance.request.deadline_days",
 		"calendar.import.max_file_kib", "calendar.import.max_items", "calendar.import.max_rows",
 		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.number.format", "employee.required_fields",
+		"master_data.import.max_rows",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
 		// The schedule keys of platform/plannedwork (plan N5, T57).
 		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
-		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
+		"schedule.cycle.max_weeks", "schedule.flexible.limits",
+		"schedule.import.max_file_bytes", "schedule.import.max_rows", "schedule.pattern.default_break",
 		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
 		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
 		"schedule.roster.period_days", "schedule.roster.start_weekday", "schedule.work_mode.by_arrangement",
@@ -440,10 +447,16 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	}
 
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
-	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51), and
-	// thirteen schedule values (plan N5, T57).
-	if got.SeededParameterVersions != 35 {
-		t.Fatalf("seeded parameter versions = %d, want 35 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, thirteen schedule keys)", got.SeededParameterVersions)
+	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
+	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
+	// (settings BR43), and the ten attendance values (BR30, T9).
+	if got.SeededParameterVersions != 48 {
+		t.Fatalf("seeded parameter versions = %d, want 48 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the import row cap, and ten attendance keys)", got.SeededParameterVersions)
+	}
+	var rowCap string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = 'master_data.import.max_rows' AND scope_level = 'global'`).Scan(&rowCap); err != nil || rowCap != "1000" {
+		t.Fatalf("master_data.import.max_rows first value = %q (%v), want 1000 (BR43)", rowCap, err)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
@@ -559,6 +572,34 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 	}
 	if second, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil || second.Changed() {
 		t.Fatalf("second run = %+v, %v; want no change", second, err)
+	}
+}
+
+// N5, S06, S19: the preview routes of the Data Master imports carry a file above the 1 MiB default, so each is an
+// exact literal in uploadPaths. DefaultBodyLimit compares with slices.Contains, so a pattern would not match.
+func TestUploadPathsHoldTheTenImportPreviewPaths(t *testing.T) { // N5
+	lists := []string{"companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons"}
+	var want []string
+	for _, list := range lists {
+		want = append(want, "/api/app/settings/master-data/import/"+list+"/preview")
+	}
+	want = append(want,
+		"/api/app/organization/contract-types/import/preview",
+		"/api/app/rbac/divisions/import/preview",
+		"/api/app/rbac/positions/import/preview")
+
+	for _, path := range want {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lacks %s", path)
+		}
+		if strings.ContainsAny(path, "{}*") {
+			t.Errorf("%s is a pattern; uploadPaths needs a literal path", path)
+		}
+	}
+	for _, path := range []string{"/api/app/me/photo", "/api/app/me/signature"} {
+		if !slices.Contains(uploadPaths, path) {
+			t.Errorf("uploadPaths lost %s", path)
+		}
 	}
 }
 

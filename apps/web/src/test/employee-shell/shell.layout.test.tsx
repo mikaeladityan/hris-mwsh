@@ -102,16 +102,16 @@ describe("bottom navigation lists only routes that exist (N11)", () => {
         expect(within(nav).getByRole("link", { name: "Akun" }).getAttribute("href")).toBe("/me");
     });
 
-    it("has no entry for a page that another pipeline owns", () => {
+    it("has no entry for the privacy notice: it is an item under Akun (ADR 0039 §9)", () => {
         const targets = EMPLOYEE_NAV_ITEMS.map(item => String(item.to));
-        expect(targets).not.toContain("/me/announcements");
         expect(targets).not.toContain("/me/privacy-notice");
     });
 
-    it("lists Jadwal (/me/schedule) and Absensi (/me/attendance) before Akun (T36, attendance T22)", () => {
+    it("lists Jadwal, Absensi, Pengumuman, and Akun, now that the pages exist (T36, attendance T22, announcement T38)", () => {
         expect(EMPLOYEE_NAV_ITEMS.map(item => [item.label, String(item.to)])).toEqual([
             ["Jadwal", "/me/schedule"],
             ["Absensi", "/me/attendance"],
+            ["Pengumuman", "/me/announcements"],
             ["Akun", "/me"],
         ]);
     });

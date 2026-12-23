@@ -9,28 +9,38 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
+	platformprivacynotice "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // buildJobs registers the worker of every job kind and returns the periodic jobs that insert them
 // (ADR 0034). A new module with a job adds its RegisterJobs call here.
 //
 // sender is the one Web Push sender of the process; nil means push is off and each send job cancels.
-func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sender push.Sender) (*river.Workers, []*river.PeriodicJob, error) {
+//
+// objects is the object storage: the attendance retention job deletes the selfie objects through it.
+func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sender push.Sender, objects deps.Storage) (*river.Workers, []*river.PeriodicJob, error) {
 	workers := river.NewWorkers()
 
-	d := deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now}
+	d := deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now, Storage: objects}
 	authPeriodic, err := auth.RegisterJobs(workers, d)
 	if err != nil {
 		return nil, nil, err
@@ -66,12 +76,40 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
+	// Division and position import (master-data-import T13): one worker, no periodic job.
+	if err := rbac.RegisterJobs(workers, d); err != nil {
+		return nil, nil, err
+	}
 	// privacy-notice track (T28): two workers, no periodic job.
 	privacyNoticePeriodic, err := privacynotice.RegisterJobs(workers, d)
 	if err != nil {
 		return nil, nil, err
 	}
+	// attendance (T17): the status rebuild, the evidence retention, and the cleanup of attempts. The readers and the ports are
+	// the ones that cmd/api wires; the ports of Permohonan and overtime are the defaults until those modules ship.
+	businessZone, err := time.LoadLocation(cfg.BusinessTimeZone)
+	if err != nil {
+		businessZone = time.UTC
+	}
+	settingsReader := platformsettings.NewReader()
+	attendancePeriodic, err := attendance.RegisterJobs(workers, d, attendance.Services{
+		Settings:  settingsReader,
+		Planned:   plannedwork.NewReader(plannedwork.WithSettings(settingsReader)),
+		Privacy:   platformprivacynotice.New(settingsReader, businessZone),
+		Placement: placement.Source{},
+		Ports: attendance.Ports{
+			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: attendanceports.NoOpenRequests{}, Opener: attendanceports.NoRequestOpener{},
+		},
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	// schedule: the assignment CSV import worker (BR43), no periodic job.
+	if err := schedule.RegisterJobs(workers, d); err != nil {
+		return nil, nil, err
+	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
+	periodic = append(periodic, attendancePeriodic...)
 	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)
 	periodic = append(periodic, employeePeriodic...)

@@ -1,6 +1,6 @@
 # Attendance
 
-Status: designed (2026-12-23, solo mode). The Ready stop passed on 2026-12-23 (user: go to design, A10 accepted, A9 changed). The design files are `ui.md`, `data.md`, `api.md`, and `flow.md`. The plan is [2026-12-23-attendance](../../plans/2026-12-23-attendance.md). No code yet.
+Status: implemented (2026-12-23, solo mode; the `be` and `fe` tracks are merged into `feature/attendance`; the QA final review is pending). The Ready stop passed on 2026-12-23 (user: go to design, A10 accepted, A9 changed). The design files are `ui.md`, `data.md`, `api.md`, and `flow.md`. The plan is [2026-12-23-attendance](../../plans/2026-12-23-attendance.md). Deferred: the shell cache of BR49 (plan N12) and the Permohonan and overtime owners of the ports (plan N6, N9).
 **QA is mandatory for this module** (user decision 2026-12-23): black box per AC, white box per BR, every abuse case, and the full local verify before the merge. Security and best practice are mandatory too. See "Threat model".
 Owner modules (target): backend `apps/api/internal/modules/attendance/`, contract `packages/contract/openapi/paths/attendance.yaml`, form schemas `packages/shared/src/attendance/`, frontend `apps/web/src/features/attendance/`
 Base path (target): `/api/app/attendance`. The self-service routes of an employee go in module `me` (same rule as `GET /api/app/me/schedule`).

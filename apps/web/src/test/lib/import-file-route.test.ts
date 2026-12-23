@@ -226,6 +226,25 @@ describe("handleCsvUpload: what it forwards", () => {
   });
 });
 
+describe("path params of a rule (a module route with a {list} segment)", () => {
+  it("passes the rule params to the upload call", async () => {
+    const { deps, call } = setup();
+    call.mockResolvedValue({ import_id: "i1" });
+    await handleCsvUpload(deps, await uploadRequest(), { ...uploadRule, params: { list: "locations" } });
+    const options = call.mock.calls[0]?.[2] as { params: Record<string, string> };
+    expect(options.params).toEqual({ list: "locations" });
+  });
+
+  it("passes the rule params to the download call", async () => {
+    const { deps, callRaw } = setup();
+    callRaw.mockResolvedValue(new Response(new Uint8Array([65])));
+    const request = new Request(`${ORIGIN}/api/files/x-import-template`, { method: "GET" });
+    await handleCsvDownload(deps, request, { ...downloadRule, params: { list: "locations" } });
+    const options = callRaw.mock.calls[0]?.[2] as { params: Record<string, string> };
+    expect(options.params).toEqual({ list: "locations" });
+  });
+});
+
 describe("handleCsvDownload", () => {
   const getRequest = () => new Request(`${ORIGIN}/api/files/x-import-template`, { method: "GET" });
 

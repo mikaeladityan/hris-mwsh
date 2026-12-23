@@ -124,6 +124,23 @@ describe("list (AC22)", () => {
         expect(within(rows[2]!).getByText("Nonaktif")).toBeTruthy();
     });
 
+    // The import entry (organization/ui.md → Import, AC48): a secondary link left of the one primary action (DS-F02).
+    it("shows 'Impor CSV' left of the primary action with master-data:manage", async () => {
+        renderList();
+        await screen.findByText("PKWT 12 bulan");
+        const link = screen.getByRole("link", { name: "Impor CSV" });
+        expect(link.getAttribute("href")).toBe("/master-data/import/contract-types");
+        expect(link.className).not.toContain("bg-primary");
+        const add = screen.getByRole("button", { name: /Tambah Jenis Kontrak/ });
+        expect(link.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("hides 'Impor CSV' without master-data:manage, and a company key alone does not show it", async () => {
+        renderList([PERMISSIONS.company.accessAll]);
+        await screen.findByText("PKWT 12 bulan");
+        expect(screen.queryByRole("link", { name: "Impor CSV" })).toBeNull();
+    });
+
     it("hides the add button and the row menu without master-data:manage", async () => {
         renderList([]);
         await screen.findByText("PKWT 12 bulan");

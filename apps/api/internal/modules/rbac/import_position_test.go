@@ -1,0 +1,93 @@
+package rbac_test
+
+import (
+	"testing"
+	"time"
+)
+
+const posHeader = "name,is_cross_division\r\n"
+
+func rankOf(t *testing.T, f importFixture, name string) string {
+	t.Helper()
+	return queryString(t, f.pool, `SELECT COALESCE(rank::text, 'none') || '/' || is_cross_division::text FROM positions WHERE name = $1`, name)
+}
+
+// AC15 (BR10, BR11): `manajer` exists, so it is skipped; `Staf` is created with the next rank; a flag that is not
+// ya, tidak, true, or false is a row error.
+func TestPositionImportSkipsAnExistingNameAndRanksTheNewOnesInFileOrder(t *testing.T) { // AC15
+	f := newImportFixture(t)
+	rank := 3
+	f.position("Manajer", "manajer", &rank, false)
+	roles := queryInt(t, f.pool, `SELECT count(*)::int FROM roles`)
+
+	pv := f.mustPreview("positions", posHeader+"manajer,\r\nStaf,ya\r\nSupervisor,\r\nAhli,mungkin\r\n")
+
+	if it := issueOf(pv, 2, "name"); it == nil || it.Code != "KEY_EXISTS" || it.Severity != "WARNING" {
+		t.Fatalf("row 2 issue = %+v, want a KEY_EXISTS warning", it)
+	}
+	if it := issueOf(pv, 5, "is_cross_division"); it == nil || it.Code != "INVALID_BOOLEAN" {
+		t.Fatalf("row 5 issue = %+v, want INVALID_BOOLEAN", it)
+	}
+	if pv.ValidRows != 3 || pv.ErrorRows != 1 || pv.Actions.Create != 2 || pv.Actions.Skip != 1 {
+		t.Fatalf("preview = %+v", pv)
+	}
+
+	_, st := f.finish("positions", posHeader+"manajer,\r\nStaf,ya\r\nSupervisor,\r\nAhli,mungkin\r\n")
+
+	wantCounts(t, st, 2, 1, 0, 1)
+	for name, want := range map[string]string{"Manajer": "3/false", "Staf": "4/true", "Supervisor": "5/false"} {
+		if got := rankOf(t, f, name); got != want {
+			t.Errorf("position %s = %q, want %q", name, got, want)
+		}
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM roles`); n != roles {
+		t.Fatalf("roles = %d, want %d: a new position has no Jabatan (BR12)", n, roles)
+	}
+}
+
+// A name that exists as a system position counts too; a duplicate in the file and a formula cell are errors; the
+// flag accepts true, false, ya, tidak in any case.
+func TestPositionImportChecksTheNameAndTheFlag(t *testing.T) {
+	f := newImportFixture(t)
+
+	pv := f.mustPreview("positions", posHeader+"super admin,\r\nBaru,TRUE\r\nbaru,Tidak\r\n=x,\r\nLain,False\r\n")
+
+	if it := issueOf(pv, 2, "name"); it == nil || it.Code != "KEY_EXISTS" {
+		t.Fatalf("a system position name = %+v, want KEY_EXISTS", it)
+	}
+	if it := issueOf(pv, 4, "name"); it == nil || it.Code != "DUPLICATE_KEY" {
+		t.Fatalf("row 4 = %+v, want DUPLICATE_KEY", it)
+	}
+	if it := issueOf(pv, 5, "name"); it == nil || it.Code != "FORMULA_CHARACTER" {
+		t.Fatalf("row 5 = %+v, want FORMULA_CHARACTER", it)
+	}
+	if pv.ValidRows != 3 {
+		t.Fatalf("valid = %d, want 3 (the system name, Baru, Lain)", pv.ValidRows)
+	}
+}
+
+// BR10 (flow rule 5): a chunk takes the position order lock of the manual create and waits while a writer holds it.
+func TestPositionImportChunkWaitsForThePositionOrderLock(t *testing.T) {
+	f := newImportFixture(t)
+	pv := f.mustPreview("positions", posHeader+"Staf,\r\n")
+	if _, err := f.svc.ExecuteImport(f.ctx, "positions", pv.ImportId); err != nil {
+		t.Fatal(err)
+	}
+	release := f.holdLock(7_301_002)
+	done := make(chan error, 1)
+
+	go func() { done <- f.runJob(pv.ImportId, "positions", 1, 3) }()
+
+	select {
+	case err := <-done:
+		t.Fatalf("the job finished while the order lock was held: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := rankOf(t, f, "Staf"); got != "1/false" {
+		t.Fatalf("Staf = %q, want rank 1", got)
+	}
+}

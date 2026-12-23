@@ -31,6 +31,8 @@ var (
 	KeyAssignmentBackdateMaxDays = settings.NewKey("organization.assignment.backdate_max_days")
 	// KeyContractFixedTermMaxYears is L: the legal total of fixed-term contracts, in years.
 	KeyContractFixedTermMaxYears = settings.NewKey("organization.contract.fixed_term_max_years")
+	// KeyMasterDataImportMaxRows is the most data rows in one Data Master import file (settings BR43).
+	KeyMasterDataImportMaxRows = settings.NewKey("master_data.import.max_rows")
 )
 
 // RegisterCatalog adds the six parameters to the registry (plan N8). Each has the global scope level only and no
@@ -108,6 +110,18 @@ func RegisterCatalog(reg *settings.Registry) error {
 			FirstValue:  json.RawMessage(`5`),
 			ScopeLevels: global,
 		},
+		{
+			Key:         KeyMasterDataImportMaxRows,
+			OwnerModule: "settings",
+			Name:        "Batas baris impor Data Master",
+			Description: "Jumlah baris data paling banyak dalam satu file impor CSV Data Master. File yang melebihi batas ini ditolak sebelum ada pratinjau.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "rows",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":5000}`),
+			Limits:      json.RawMessage(`{"min":1,"max":5000}`),
+			FirstValue:  json.RawMessage(`1000`),
+			ScopeLevels: global,
+		},
 	}
 	for _, p := range params {
 		if err := reg.AddParameter(p); err != nil {
@@ -117,7 +131,10 @@ func RegisterCatalog(reg *settings.Registry) error {
 	if err := registerCalendar(reg); err != nil {
 		return err
 	}
-	return registerPrivacy(reg)
+	if err := registerPrivacy(reg); err != nil {
+		return err
+	}
+	return registerAttendance(reg)
 }
 
 // Policy reads the values of the parameters above through the Settings reader. It implements placement.Policy for

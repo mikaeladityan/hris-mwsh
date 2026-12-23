@@ -129,10 +129,11 @@ describe("sidebar group Absensi (FS01)", () => {
 });
 
 describe("bottom navigation item Absensi (ui.md → Entry points)", () => {
-  it("lists Absensi (/me/attendance) between Jadwal and Akun", () => {
+  it("lists Absensi (/me/attendance) right after Jadwal", () => {
     expect(EMPLOYEE_NAV_ITEMS.map((item) => [item.label, String(item.to)])).toEqual([
       ["Jadwal", "/me/schedule"],
       ["Absensi", "/me/attendance"],
+      ["Pengumuman", "/me/announcements"],
       ["Akun", "/me"],
     ]);
   });
