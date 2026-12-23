@@ -138,7 +138,7 @@ version. The client reads the status code, not a flag, to choose the next screen
 
 Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). The shared schemas come from the platform contract `packages/contract/openapi/components/import.yaml` ([`import-platform/api.md`](../import-platform/api.md) §3): `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult`. A module may extend `ImportPreview` and `ImportRunResult` with `allOf`. The run is a row of `import_runs` with `module` = `settings` and `import_type` = the `{list}` value (platform BR10). Execute writes the activity line (S02, BR55); template and preview write none.
 
-`{list}` is one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons`: the same values as `MASTER_DATA_LISTS` in the web app. Another value answers 404.
+`{list}` is one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons`: the same values as `MASTER_DATA_LISTS` in the web app. Another value answers 422 from the request validator, which checks the `list` enum of the contract before the handler runs (decision 2026-12-23). The service itself answers 404 for an unknown list, for a caller that skips the validator; 404 stays for a foreign or unknown run.
 
 | Method | Path | Permission | Consumer | Notes | AC |
 |---|---|---|---|---|---|
@@ -168,10 +168,11 @@ Import error cases (`code` of the error body; texts are fixed Indonesian message
 | Status | `code` | When |
 |---|---|---|
 | 400 | `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID` | Not a CSV, empty after the comment rows, wrong cell count; unknown, missing, or repeated header (names it) |
-| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for a `previewed` run whose preview expired (30 minutes). It is not used for 0 valid rows |
-| 400 | platform code of `ErrNoValidRows` | Execute for a run with 0 valid rows (platform BR21; the UI disables the button, so this is the API guard) |
+| 400 | `IMPORT_PREVIEW_EXPIRED` (`importrun.CodePreviewExpired`) | Execute for a `previewed` run whose preview expired (30 minutes). It is not used for 0 valid rows |
+| 400 | `IMPORT_NO_VALID_ROWS` (`importrun.CodeNoValidRows`) | Execute for a run with 0 valid rows (platform BR21; the UI disables the button, so this is the API guard). The platform has no other code for `ErrNoValidRows`; the two codes of this table are shared by every import (`importrun.EnqueueError`) |
 | 403 | `FORBIDDEN` | Missing key (BR53) |
-| 404 | `NOT_FOUND` | Unknown `{list}`; a preview or status of another account (BR54) |
+| 404 | `NOT_FOUND` | An unknown, foreign, or other-list `import_id`; a status of another account or of a `previewed` run (BR54). An unknown `{list}` is 422 at the router (see above) |
+| 422 | `VALIDATION_ERROR` | `{list}` is not one of the seven values (the request validator); `mode` is not `skip` or `update` |
 | 409 | `CONFLICT` | Execute of a run that is not `previewed`: a second execute (BR52, BR59) |
 | 413 | `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT` | File over the byte limit, or over `master_data.import.max_rows` (BR43) |
 
