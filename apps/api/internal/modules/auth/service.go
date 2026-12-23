@@ -69,10 +69,15 @@ type service struct {
 	log    *slog.Logger
 	// activity writes the LOGIN and LOGOUT entries (platform/activity).
 	activity *activity.Writer
+	// verify is the one password check of a login. A test gives a counting check (AC89).
+	verify passwordVerifier
 }
 
+// passwordVerifier checks a plain password against an argon2id hash.
+type passwordVerifier func(hash, plain string) (bool, error)
+
 func newService(d deps.Deps) *service {
-	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger}
+	s := &service{pool: d.Pool, rdb: d.Redis, tokens: d.Tokens, cfg: d.Config, now: d.Now, log: d.Logger, verify: platformauth.VerifyPassword}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -201,9 +206,6 @@ func (s *service) logActivity(ctx context.Context, email, kind, description stri
 	}
 }
 
-// verifyPassword is the one password check of a login. A test replaces it to count the checks (AC89).
-var verifyPassword = platformauth.VerifyPassword
-
 // Login checks the credentials and opens a session: one refresh token row in a new family. The identifier is an
 // email, an employee number, or a username in any case (employee BR43, BR58). Its canonical form is the key of the
 // rate limit and of the lookup, so every spelling shares one counter and one account.
@@ -227,7 +229,7 @@ func (s *service) Login(ctx context.Context, identifier, password string, dev De
 		hash = cred.Password
 	}
 	// A hash that cannot be read is a failed sign-in, never a pass (BR9).
-	valid, _ := verifyPassword(hash, password)
+	valid, _ := s.verify(hash, password)
 	if !found || !isActive(cred.Status) || !valid {
 		return contract.AuthSession{}, invalidCredentials()
 	}

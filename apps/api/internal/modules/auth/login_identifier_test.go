@@ -7,9 +7,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
-	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // The login identifier tests (employee BR43, BR58, BR54): one lookup through login_identifiers for an email, an
@@ -92,19 +89,12 @@ func TestAC89_UnknownAndWrongPasswordAreIndistinguishable(t *testing.T) {
 	e.account("known")
 	e.addIdentifier("budi01", "USERNAME", "known")
 
-	checks := 0
-	restore := auth.SetVerifyPassword(func(hash, plain string) (bool, error) {
-		checks++
-		return platformauth.VerifyPassword(hash, plain)
-	})
-	defer restore()
-
 	var replies []*httptest.ResponseRecorder
 	for _, c := range [][2]string{{"nobody", password}, {"nobody@example.test", password}, {"budi01", "WrongPass2@"}, {"known@example.test", "WrongPass2@"}} {
-		checks = 0
+		e.checks.Store(0)
 		rec := e.loginBy(c[0], c[1], withIP("10.89.0.1"))
-		if checks != 1 {
-			t.Fatalf("login %q did %d password checks, want 1", c[0], checks)
+		if got := e.checks.Load(); got != 1 {
+			t.Fatalf("login %q did %d password checks, want 1", c[0], got)
 		}
 		wantError(t, rec, 401, "UnauthorizedError", "", "Invalid credentials")
 		replies = append(replies, rec)

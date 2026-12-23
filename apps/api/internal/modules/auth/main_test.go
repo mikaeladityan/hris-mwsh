@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -70,6 +71,8 @@ type env struct {
 	tokens *platformauth.Tokens
 	cfg    config.Config
 	d      deps.Deps
+	// checks counts the password checks of the login service of this env (AC89).
+	checks *atomic.Int64
 }
 
 // newEnv resets the access data, seeds the base division, position, and role, and mounts the module.
@@ -121,9 +124,13 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 		Now:      time.Now,
 	}
 	mux := httpx.NewRouter()
-	auth.Register(mux, d)
+	checks := &atomic.Int64{}
+	auth.RegisterWithVerifier(mux, d, func(hash, plain string) (bool, error) {
+		checks.Add(1)
+		return platformauth.VerifyPassword(hash, plain)
+	})
 	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
-	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d}
+	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d, checks: checks}
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
