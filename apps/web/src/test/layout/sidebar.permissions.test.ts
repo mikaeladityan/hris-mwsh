@@ -78,6 +78,24 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         ]);
     });
 
+    it("shows the Jadwal Kerja group between Karyawan and Administrasi for schedule:read (AC49)", () => {
+        const all = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).map((group) => group.label);
+        expect(all).toEqual([undefined, "Karyawan", "Jadwal Kerja", "Administrasi"]);
+        const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.schedule.read]));
+        expect(reader.map((group) => group.label)).toEqual([undefined, "Jadwal Kerja"]);
+        expect(reader[1]?.items.map((item) => [item.title, item.url])).toEqual([
+            ["Pola Kerja", "/schedule/patterns"],
+            ["Penetapan Pola", "/schedule/assignments"],
+            ["Jadwal Mingguan", "/schedule/rosters/entry"],
+            ["Siklus", "/schedule/cycles"],
+        ]);
+    });
+
+    it("hides the Jadwal Kerja group from a user without schedule:read", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.employee.read]));
+        expect(groups.map((group) => group.label)).not.toContain("Jadwal Kerja");
+    });
+
     it("keeps the Administrasi label only while one of its items is visible", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.activityLog.read]));
         expect(groups.map((group) => group.label)).toEqual([undefined, "Administrasi"]);

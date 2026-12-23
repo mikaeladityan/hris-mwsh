@@ -82,7 +82,7 @@ afterEach(() => {
 describe("groups of Data Master (BR39)", () => {
     it.each([
         ["Perusahaan & Lokasi", [["Perusahaan", "/master-data/companies"], ["Tipe Lokasi", "/master-data/location-types"], ["Lokasi", "/master-data/locations"]]],
-        ["Penempatan", [["Tipe Penempatan", "/master-data/assignment-types"], ["Tipe Karyawan", "/master-data/employee-types"], ["Mode Kerja", "/master-data/work-arrangements"]]],
+        ["Penempatan", [["Tipe Penempatan", "/master-data/assignment-types"], ["Tipe Karyawan", "/master-data/employee-types"], ["Mode Kerja", "/master-data/work-arrangements"], ["Area WFA", "/master-data/wfa-areas"]]],
         ["Kontrak & Status", [["Jenis Kontrak", "/master-data/contract-types"], ["Alasan Perubahan Status", "/master-data/status-change-reasons"]]],
     ])("%s has its tabs in order", (title, expected) => {
         const group = MASTER_DATA_GROUPS.find((entry) => entry.title === title);
@@ -99,7 +99,7 @@ describe("groups of Data Master (BR39)", () => {
 describe("header of a list: title, primary action, tabs (DS-F02)", () => {
     it.each([
         ["AC54", "/master-data/companies", "Perusahaan & Lokasi", ["Perusahaan", "Tipe Lokasi", "Lokasi"], "Perusahaan"],
-        ["AC60", "/master-data/assignment-types", "Penempatan", ["Tipe Penempatan", "Tipe Karyawan", "Mode Kerja"], "Tipe Penempatan"],
+        ["AC60", "/master-data/assignment-types", "Penempatan", ["Tipe Penempatan", "Tipe Karyawan", "Mode Kerja", "Area WFA"], "Tipe Penempatan"],
         ["AC55", "/master-data/status-change-reasons", "Kontrak & Status", ["Jenis Kontrak", "Alasan Perubahan Status"], "Alasan Perubahan Status"],
         ["AC56", "/master-data/locations", "Perusahaan & Lokasi", ["Perusahaan", "Tipe Lokasi", "Lokasi"], "Lokasi"],
     ])("%s: %s shows the group and selects its tab", async (_ac, url, title, labels, current) => {

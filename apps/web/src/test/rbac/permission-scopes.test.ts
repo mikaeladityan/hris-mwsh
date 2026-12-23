@@ -25,6 +25,12 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("system:division:manage")).id).toBe("system-management");
     });
 
+    test("the five schedule keys share the Jadwal Kerja scope (BR26, AC49)", () => {
+        for (const key of ["schedule:read", "schedule:manage", "schedule:roster:manage", "schedule:roster:approve", "schedule:roster:lock"]) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "schedule", module: "schedule", label: "Jadwal Kerja" });
+        }
+    });
+
     test("an unknown key falls back to the Lainnya scope", () => {
         expect(classifyPermission(permission("payroll:read"))).toMatchObject({ id: "unknown", label: "Lainnya", module: "payroll" });
     });

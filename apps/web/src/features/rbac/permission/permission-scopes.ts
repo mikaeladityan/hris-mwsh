@@ -33,6 +33,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "employee", module: "employee", family: "management", label: "Karyawan", breadcrumb: ["Karyawan", "Data Karyawan"], prefixes: ["employee:"],
         description: "Melihat, mengelola data, dan mengubah status karyawan beserta penempatan dan kontraknya.",
     },
+    {
+        id: "schedule", module: "schedule", family: "management", label: "Jadwal Kerja", breadcrumb: ["Jadwal Kerja", "Pola dan Roster"], prefixes: ["schedule:"],
+        description: "Melihat dan mengelola pola kerja, penetapan pola, serta menyusun, menyetujui, dan mengunci roster toko.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

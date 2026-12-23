@@ -1,9 +1,13 @@
 import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
   Contact,
   Database,
   FileClock,
   Home,
   History,
+  Repeat,
   Users,
   ShieldCheck,
   SlidersHorizontal,
@@ -65,6 +69,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       { title: "Daftar Karyawan", url: "/employee", icon: Contact, perm: PERMISSIONS.employee.read },
       { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+    ],
+  },
+  {
+    label: "Jadwal Kerja",
+    keywords: ["jadwal", "shift", "jadwal mingguan", "pola kerja"],
+    items: [
+      { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
+      { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
+      // The entry route sends a manager to the grid of the own location and everyone else to the list (BR55); the item stays active on every roster page.
+      { title: "Jadwal Mingguan", url: "/schedule/rosters/entry", match: ["/schedule/rosters"], icon: CalendarDays, perm: PERMISSIONS.schedule.read },
+      { title: "Siklus", url: "/schedule/cycles", icon: Repeat, perm: PERMISSIONS.schedule.read },
     ],
   },
   {
