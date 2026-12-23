@@ -210,3 +210,21 @@ func TestAC149_ASplitDayAnswersOneOccurrenceForEachPeriod(t *testing.T) {
 		t.Fatalf("HALF until 06:00 = %s %s, want DAY_OFF HALF_DAY_NO_OVERLAP", h.Status, h.Reason)
 	}
 }
+
+// BR62 (finding q39-F1): a day off is the only entry of its date. The database does not refuse a day off of period 1
+// next to an entry of period 2, so the reader answers SCHEDULE_AMBIGUOUS and never lets the row order decide.
+func TestADayOffNextToAnotherEntryAnswersAmbiguous(t *testing.T) {
+	f := newFixture(t)
+	seedSettings(t, f)
+	pattern, _ := fixedPattern(f, "ONE", "08:00", "16:00")
+	f.assign(f.companyA, pattern, "COMPANY", "", "2027-01-01", "")
+	emp := f.standardEmployee()
+	roster := f.rosterNoShift(f.locA, monday, "2027-03-14", "APPROVED")
+	f.exec(`INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, is_day_off, updated_at)
+		VALUES ($1, $2, $3::date, 1, true, now())`, roster, emp, monday)
+	f.modeEntry(roster, emp, monday, "WFO", "", 2)
+
+	if got := resolveWith(t, halfDayReader(fakeCalendar{}), f, emp, monday); got.Status != plannedwork.StatusScheduleAmbiguous {
+		t.Fatalf("answer = %s, want SCHEDULE_AMBIGUOUS", got.Status)
+	}
+}
