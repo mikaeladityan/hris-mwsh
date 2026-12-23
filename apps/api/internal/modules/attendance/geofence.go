@@ -399,7 +399,7 @@ func checkReason(reason string) (string, error) {
 	return text, nil
 }
 
-func (s *service) today() time.Time { return civil(s.now(), s.zone) }
+func (s *service) businessToday() time.Time { return civil(s.now(), s.zone) }
 
 func (s *service) listExceptions(ctx context.Context, user auth.User, employeeID, status string, page, take int) (contract.ResponseAttendanceGeofenceExceptionList, error) {
 	scope, err := s.scopeOf(ctx, user)
@@ -411,13 +411,13 @@ func (s *service) listExceptions(ctx context.Context, user auth.User, employeeID
 	emp := pgtype.Text{String: employeeID, Valid: employeeID != ""}
 	st := pgtype.Text{String: status, Valid: status != ""}
 	total, err := q.CountGeofenceExceptions(ctx, store.CountGeofenceExceptionsParams{
-		Status: st, Today: dateArg(s.today()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), EmployeeID: emp,
+		Status: st, Today: dateArg(s.businessToday()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), EmployeeID: emp,
 	})
 	if err != nil {
 		return contract.ResponseAttendanceGeofenceExceptionList{}, fmt.Errorf("attendance: count exceptions: %w", err)
 	}
 	rows, err := q.ListGeofenceExceptions(ctx, store.ListGeofenceExceptionsParams{
-		Status: st, Skip: skip, Take: limit, Today: dateArg(s.today()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), EmployeeID: emp,
+		Status: st, Skip: skip, Take: limit, Today: dateArg(s.businessToday()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), EmployeeID: emp,
 	})
 	if err != nil {
 		return contract.ResponseAttendanceGeofenceExceptionList{}, fmt.Errorf("attendance: list exceptions: %w", err)
@@ -476,7 +476,7 @@ func (s *service) createException(ctx context.Context, user auth.User, in except
 // exceptionRow reads one exception inside the scope. A missing and an out-of-scope id give the same 404.
 func (s *service) exceptionRow(ctx context.Context, q *store.Queries, scope rbac.Scope, id string) (contract.AttendanceGeofenceExceptionRow, error) {
 	rows, err := q.ListGeofenceExceptions(ctx, store.ListGeofenceExceptionsParams{
-		Today: dateArg(s.today()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope),
+		Today: dateArg(s.businessToday()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope),
 		ID: pgtype.Text{String: id, Valid: true}, Take: 1,
 	})
 	if err != nil {
@@ -502,7 +502,7 @@ func (s *service) cancelException(ctx context.Context, user auth.User, id, reaso
 		q := store.New(tx)
 		// The scope check comes first, so a foreign id never reaches the lock or the update.
 		rows, err := q.ListGeofenceExceptions(ctx, store.ListGeofenceExceptionsParams{
-			Today: dateArg(s.today()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), ID: pgtype.Text{String: id, Valid: true}, Take: 1,
+			Today: dateArg(s.businessToday()), HasAllCompanies: scope.All, CompanyIds: companyIDs(scope), ID: pgtype.Text{String: id, Valid: true}, Take: 1,
 		})
 		if err != nil {
 			return fmt.Errorf("attendance: read the exception: %w", err)

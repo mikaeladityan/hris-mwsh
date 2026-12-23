@@ -89,6 +89,34 @@ func (q *Queries) CancelGeofenceVersion(ctx context.Context, arg CancelGeofenceV
 	return result.RowsAffected(), nil
 }
 
+const closeOpenBreak = `-- name: CloseOpenBreak :one
+UPDATE attendance_breaks b
+SET end_punch_id = $1, effective_end_at = $2, updated_at = now()
+FROM attendance_records r
+WHERE b.record_id = r.id AND r.employee_id = $3 AND b.effective_end_at IS NULL
+  AND $2::timestamptz > b.effective_start_at
+RETURNING b.id, b.record_id
+`
+
+type CloseOpenBreakParams struct {
+	EndPunchID     pgtype.Text
+	EffectiveEndAt pgtype.Timestamptz
+	EmployeeID     string
+}
+
+type CloseOpenBreakRow struct {
+	ID       string
+	RecordID string
+}
+
+// The atomic End Break: no row back means that no break is open.
+func (q *Queries) CloseOpenBreak(ctx context.Context, arg CloseOpenBreakParams) (CloseOpenBreakRow, error) {
+	row := q.db.QueryRow(ctx, closeOpenBreak, arg.EndPunchID, arg.EffectiveEndAt, arg.EmployeeID)
+	var i CloseOpenBreakRow
+	err := row.Scan(&i.ID, &i.RecordID)
+	return i, err
+}
+
 const closeOpenRecords = `-- name: CloseOpenRecords :execrows
 UPDATE attendance_records
 SET close_reason = 'MISSING_CLOCK_OUT', daily_status = 'MISSING_CLOCK_OUT', row_version = row_version + 1, updated_at = now()
@@ -116,6 +144,65 @@ SELECT count(DISTINCT account_id)::int FROM attendance_devices WHERE device_hash
 
 func (q *Queries) CountAccountsOfDevice(ctx context.Context, deviceHash []byte) (int32, error) {
 	row := q.db.QueryRow(ctx, countAccountsOfDevice, deviceHash)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countAnomalies = `-- name: CountAnomalies :one
+SELECT count(*)::int
+FROM attendance_anomalies a
+JOIN attendance_records r ON r.id = a.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE a.resolved_at IS NULL
+  AND ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+  AND ($4::text IS NULL OR a.kind::text = $4::text)
+  AND ($5::date IS NULL OR r.work_date >= $5::date)
+  AND ($6::date IS NULL OR r.work_date <= $6::date)
+  AND ($7::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = $7::text))
+`
+
+type CountAnomaliesParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	Kind            pgtype.Text
+	FromDate        pgtype.Date
+	UntilDate       pgtype.Date
+	DivisionID      pgtype.Text
+}
+
+func (q *Queries) CountAnomalies(ctx context.Context, arg CountAnomaliesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAnomalies,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.Kind,
+		arg.FromDate,
+		arg.UntilDate,
+		arg.DivisionID,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countAttemptsOnDate = `-- name: CountAttemptsOnDate :one
+SELECT count(*)::int FROM attendance_attempts
+WHERE employee_id = $1 AND (created_at AT TIME ZONE $2::text)::date = $3::date
+`
+
+type CountAttemptsOnDateParams struct {
+	EmployeeID string
+	TimeZone   string
+	WorkDate   pgtype.Date
+}
+
+// BR41: the refused attempts of the employee on the work date, in the zone of the record.
+func (q *Queries) CountAttemptsOnDate(ctx context.Context, arg CountAttemptsOnDateParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countAttemptsOnDate, arg.EmployeeID, arg.TimeZone, arg.WorkDate)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -178,6 +265,49 @@ func (q *Queries) CountGeofenceLocations(ctx context.Context, arg CountGeofenceL
 	return column_1, err
 }
 
+const countRecords = `-- name: CountRecords :one
+SELECT count(*)::int
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+WHERE ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+  AND r.work_date >= $4::date AND r.work_date < $5::date
+  AND ($6::text IS NULL OR r.employee_id = $6::text)
+  AND ($7::text IS NULL OR r.work_mode::text = $7::text)
+  AND ($8::text IS NULL OR r.location_id = $8::text)
+  AND ($9::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = $9::text))
+`
+
+type CountRecordsParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	FromDate        pgtype.Date
+	UntilDate       pgtype.Date
+	EmployeeID      pgtype.Text
+	WorkMode        pgtype.Text
+	LocationID      pgtype.Text
+	DivisionID      pgtype.Text
+}
+
+func (q *Queries) CountRecords(ctx context.Context, arg CountRecordsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countRecords,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.FromDate,
+		arg.UntilDate,
+		arg.EmployeeID,
+		arg.WorkMode,
+		arg.LocationID,
+		arg.DivisionID,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const endOpenGeofenceVersion = `-- name: EndOpenGeofenceVersion :execrows
 UPDATE attendance_geofence_versions
 SET valid_until = $1::date, row_version = row_version + 1, updated_at = now()
@@ -220,6 +350,17 @@ func (q *Queries) GeofenceVersionInUse(ctx context.Context, geofenceVersionID pg
 	var in_use bool
 	err := row.Scan(&in_use)
 	return in_use, err
+}
+
+const getBreakIDOfPunch = `-- name: GetBreakIDOfPunch :one
+SELECT id FROM attendance_breaks WHERE start_punch_id = $1 OR end_punch_id = $1
+`
+
+func (q *Queries) GetBreakIDOfPunch(ctx context.Context, startPunchID string) (string, error) {
+	row := q.db.QueryRow(ctx, getBreakIDOfPunch, startPunchID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getEmployeeInScope = `-- name: GetEmployeeInScope :one
@@ -334,6 +475,109 @@ func (q *Queries) GetLocationInScope(ctx context.Context, arg GetLocationInScope
 	return i, err
 }
 
+const getLocationName = `-- name: GetLocationName :one
+SELECT name FROM locations WHERE id = $1
+`
+
+func (q *Queries) GetLocationName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getLocationName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const getOpenBreak = `-- name: GetOpenBreak :one
+SELECT b.id, b.effective_start_at FROM attendance_breaks b WHERE b.record_id = $1 AND b.effective_end_at IS NULL
+`
+
+type GetOpenBreakRow struct {
+	ID               string
+	EffectiveStartAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetOpenBreak(ctx context.Context, recordID string) (GetOpenBreakRow, error) {
+	row := q.db.QueryRow(ctx, getOpenBreak, recordID)
+	var i GetOpenBreakRow
+	err := row.Scan(&i.ID, &i.EffectiveStartAt)
+	return i, err
+}
+
+const getOpenBreakRecordForUpdate = `-- name: GetOpenBreakRecordForUpdate :one
+SELECT b.record_id FROM attendance_breaks b
+JOIN attendance_records r ON r.id = b.record_id
+WHERE r.employee_id = $1 AND b.effective_end_at IS NULL
+FOR UPDATE OF b
+`
+
+// The record of the open break of the employee. The break may sit in a record that a later Clock In closed.
+func (q *Queries) GetOpenBreakRecordForUpdate(ctx context.Context, employeeID string) (string, error) {
+	row := q.db.QueryRow(ctx, getOpenBreakRecordForUpdate, employeeID)
+	var record_id string
+	err := row.Scan(&record_id)
+	return record_id, err
+}
+
+const getOpenRecordForBreak = `-- name: GetOpenRecordForBreak :one
+
+SELECT id, planned_break_minutes FROM attendance_records
+WHERE employee_id = $1 AND effective_in_at IS NOT NULL AND effective_out_at IS NULL AND close_reason IS NULL
+ORDER BY work_date DESC, occurrence_no DESC
+LIMIT 1
+FOR UPDATE
+`
+
+type GetOpenRecordForBreakRow struct {
+	ID                  string
+	PlannedBreakMinutes pgtype.Int4
+}
+
+// ───────────────────────── Breaks, today, history, own evidence (T13) ─────────────────────────
+// The record that a break belongs to: a Clock In, no Clock Out, and not closed by a later Clock In.
+func (q *Queries) GetOpenRecordForBreak(ctx context.Context, employeeID string) (GetOpenRecordForBreakRow, error) {
+	row := q.db.QueryRow(ctx, getOpenRecordForBreak, employeeID)
+	var i GetOpenRecordForBreakRow
+	err := row.Scan(&i.ID, &i.PlannedBreakMinutes)
+	return i, err
+}
+
+const getOwnPunchEvidence = `-- name: GetOwnPunchEvidence :one
+SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, e.selfie_key, COALESCE(e.latitude, 0)::float8 AS latitude, COALESCE(e.longitude, 0)::float8 AS longitude, e.position_at
+FROM attendance_punches p
+LEFT JOIN attendance_punch_evidence e ON e.punch_id = p.id
+WHERE p.id = $1 AND p.employee_id = $2
+`
+
+type GetOwnPunchEvidenceParams struct {
+	ID         string
+	EmployeeID string
+}
+
+type GetOwnPunchEvidenceRow struct {
+	ID                string
+	Kind              string
+	EvidenceRemovedAt pgtype.Timestamptz
+	SelfieKey         pgtype.Text
+	Latitude          float64
+	Longitude         float64
+	PositionAt        pgtype.Timestamptz
+}
+
+// The evidence of one punch of the employee. No row back means a missing punch or a punch of another employee.
+func (q *Queries) GetOwnPunchEvidence(ctx context.Context, arg GetOwnPunchEvidenceParams) (GetOwnPunchEvidenceRow, error) {
+	row := q.db.QueryRow(ctx, getOwnPunchEvidence, arg.ID, arg.EmployeeID)
+	var i GetOwnPunchEvidenceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.EvidenceRemovedAt,
+		&i.SelfieKey,
+		&i.Latitude,
+		&i.Longitude,
+		&i.PositionAt,
+	)
+	return i, err
+}
+
 const getPunchByKey = `-- name: GetPunchByKey :one
 SELECT id, record_id, request_hash FROM attendance_punches
 WHERE employee_id = $1 AND idempotency_key = $2::text::uuid
@@ -399,6 +643,22 @@ func (q *Queries) GetPunchView(ctx context.Context, id string) (GetPunchViewRow,
 	return i, err
 }
 
+const getRecordBreakAllowance = `-- name: GetRecordBreakAllowance :one
+SELECT planned_break_minutes, break_minutes FROM attendance_records WHERE id = $1
+`
+
+type GetRecordBreakAllowanceRow struct {
+	PlannedBreakMinutes pgtype.Int4
+	BreakMinutes        int32
+}
+
+func (q *Queries) GetRecordBreakAllowance(ctx context.Context, id string) (GetRecordBreakAllowanceRow, error) {
+	row := q.db.QueryRow(ctx, getRecordBreakAllowance, id)
+	var i GetRecordBreakAllowanceRow
+	err := row.Scan(&i.PlannedBreakMinutes, &i.BreakMinutes)
+	return i, err
+}
+
 const getRecordForUpdate = `-- name: GetRecordForUpdate :one
 SELECT id, location_id, work_mode::text AS work_mode, time_zone, work_date, planned_start_at, planned_end_at, latest_start_at, required_minutes,
        assignment_id, pattern_version_id, roster_entry_id,
@@ -452,6 +712,86 @@ func (q *Queries) GetRecordForUpdate(ctx context.Context, arg GetRecordForUpdate
 	return i, err
 }
 
+const getRecordInScope = `-- name: GetRecordInScope :one
+SELECT r.id, r.employee_id, e.company_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
+       w.name AS wfa_area_name, r.location_id, l.name AS location_name, r.time_zone, r.planned_start_at, r.planned_end_at,
+       r.daily_status::text AS daily_status, r.close_reason, r.effective_in_at, r.effective_out_at, r.late_minutes, r.early_leave_minutes,
+       r.break_minutes, r.row_version
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+JOIN locations l ON l.id = r.location_id
+LEFT JOIN reference_list_items w ON w.id = r.wfa_area_id
+WHERE r.id = $1
+  AND ($2::bool OR e.company_id = ANY($3::text[]) OR e.id = ANY($4::text[]))
+`
+
+type GetRecordInScopeParams struct {
+	ID              string
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+}
+
+type GetRecordInScopeRow struct {
+	ID                string
+	EmployeeID        string
+	CompanyID         string
+	EmployeeNumber    string
+	EmployeeName      string
+	WorkDate          pgtype.Date
+	OccurrenceNo      int32
+	WorkMode          string
+	WfaAreaName       pgtype.Text
+	LocationID        string
+	LocationName      string
+	TimeZone          string
+	PlannedStartAt    pgtype.Timestamptz
+	PlannedEndAt      pgtype.Timestamptz
+	DailyStatus       string
+	CloseReason       pgtype.Text
+	EffectiveInAt     pgtype.Timestamptz
+	EffectiveOutAt    pgtype.Timestamptz
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+	BreakMinutes      int32
+	RowVersion        int32
+}
+
+func (q *Queries) GetRecordInScope(ctx context.Context, arg GetRecordInScopeParams) (GetRecordInScopeRow, error) {
+	row := q.db.QueryRow(ctx, getRecordInScope,
+		arg.ID,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+	)
+	var i GetRecordInScopeRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.EmployeeNumber,
+		&i.EmployeeName,
+		&i.WorkDate,
+		&i.OccurrenceNo,
+		&i.WorkMode,
+		&i.WfaAreaName,
+		&i.LocationID,
+		&i.LocationName,
+		&i.TimeZone,
+		&i.PlannedStartAt,
+		&i.PlannedEndAt,
+		&i.DailyStatus,
+		&i.CloseReason,
+		&i.EffectiveInAt,
+		&i.EffectiveOutAt,
+		&i.LateMinutes,
+		&i.EarlyLeaveMinutes,
+		&i.BreakMinutes,
+		&i.RowVersion,
+	)
+	return i, err
+}
+
 const insertAttempt = `-- name: InsertAttempt :exec
 INSERT INTO attendance_attempts (employee_id, reason, flag, ip, device_hash)
 VALUES ($1, $2::attendance_attempt_reason, $3, $4::text::inet, $5)
@@ -475,6 +815,26 @@ func (q *Queries) InsertAttempt(ctx context.Context, arg InsertAttemptParams) er
 		arg.DeviceHash,
 	)
 	return err
+}
+
+const insertBreak = `-- name: InsertBreak :one
+INSERT INTO attendance_breaks (record_id, start_punch_id, effective_start_at, updated_at)
+VALUES ($1, $2, $3, now())
+RETURNING id
+`
+
+type InsertBreakParams struct {
+	RecordID         string
+	StartPunchID     string
+	EffectiveStartAt pgtype.Timestamptz
+}
+
+// Flow.md → Locks step 4 and BR14: the partial unique index allows one open break for each record.
+func (q *Queries) InsertBreak(ctx context.Context, arg InsertBreakParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertBreak, arg.RecordID, arg.StartPunchID, arg.EffectiveStartAt)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertDeviceIfNew = `-- name: InsertDeviceIfNew :one
@@ -727,6 +1087,276 @@ func (q *Queries) LastPunchPoint(ctx context.Context, employeeID string) (LastPu
 	var i LastPunchPointRow
 	err := row.Scan(&i.Latitude, &i.Longitude, &i.ServerAt)
 	return i, err
+}
+
+const listAnomalies = `-- name: ListAnomalies :many
+SELECT a.id, a.record_id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.time_zone, a.kind::text AS kind, a.since,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes, r.planned_break_minutes,
+       (SELECT count(*) FROM attendance_attempts t WHERE t.employee_id = r.employee_id AND (t.created_at AT TIME ZONE r.time_zone)::date = r.work_date)::int AS refused_attempts
+FROM attendance_anomalies a
+JOIN attendance_records r ON r.id = a.record_id
+JOIN employees e ON e.id = r.employee_id
+WHERE a.resolved_at IS NULL
+  AND ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+  AND ($4::text IS NULL OR a.kind::text = $4::text)
+  AND ($5::date IS NULL OR r.work_date >= $5::date)
+  AND ($6::date IS NULL OR r.work_date <= $6::date)
+  AND ($7::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = $7::text))
+ORDER BY a.since DESC, a.id
+LIMIT $9 OFFSET $8
+`
+
+type ListAnomaliesParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	Kind            pgtype.Text
+	FromDate        pgtype.Date
+	UntilDate       pgtype.Date
+	DivisionID      pgtype.Text
+	Skip            int32
+	Take            int32
+}
+
+type ListAnomaliesRow struct {
+	ID                  string
+	RecordID            string
+	EmployeeID          string
+	EmployeeNumber      string
+	EmployeeName        string
+	WorkDate            pgtype.Date
+	TimeZone            string
+	Kind                string
+	Since               pgtype.Timestamptz
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	PlannedBreakMinutes pgtype.Int4
+	RefusedAttempts     int32
+}
+
+func (q *Queries) ListAnomalies(ctx context.Context, arg ListAnomaliesParams) ([]ListAnomaliesRow, error) {
+	rows, err := q.db.Query(ctx, listAnomalies,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.Kind,
+		arg.FromDate,
+		arg.UntilDate,
+		arg.DivisionID,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnomaliesRow{}
+	for rows.Next() {
+		var i ListAnomaliesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecordID,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.EmployeeName,
+			&i.WorkDate,
+			&i.TimeZone,
+			&i.Kind,
+			&i.Since,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.PlannedBreakMinutes,
+			&i.RefusedAttempts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnomaliesOfRecord = `-- name: ListAnomaliesOfRecord :many
+SELECT id, kind::text AS kind, since, resolved_at FROM attendance_anomalies WHERE record_id = $1 ORDER BY since, id
+`
+
+type ListAnomaliesOfRecordRow struct {
+	ID         string
+	Kind       string
+	Since      pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListAnomaliesOfRecord(ctx context.Context, recordID string) ([]ListAnomaliesOfRecordRow, error) {
+	rows, err := q.db.Query(ctx, listAnomaliesOfRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnomaliesOfRecordRow{}
+	for rows.Next() {
+		var i ListAnomaliesOfRecordRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Since,
+			&i.ResolvedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBreaksOfRecord = `-- name: ListBreaksOfRecord :many
+SELECT id, start_punch_id, end_punch_id, effective_start_at, effective_end_at FROM attendance_breaks WHERE record_id = $1 ORDER BY effective_start_at, id
+`
+
+type ListBreaksOfRecordRow struct {
+	ID               string
+	StartPunchID     string
+	EndPunchID       pgtype.Text
+	EffectiveStartAt pgtype.Timestamptz
+	EffectiveEndAt   pgtype.Timestamptz
+}
+
+func (q *Queries) ListBreaksOfRecord(ctx context.Context, recordID string) ([]ListBreaksOfRecordRow, error) {
+	rows, err := q.db.Query(ctx, listBreaksOfRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBreaksOfRecordRow{}
+	for rows.Next() {
+		var i ListBreaksOfRecordRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartPunchID,
+			&i.EndPunchID,
+			&i.EffectiveStartAt,
+			&i.EffectiveEndAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCorrectionsOfRecord = `-- name: ListCorrectionsOfRecord :many
+SELECT c.id, c.target::text AS target, c.break_id, c.value_before, c.value_after, c.reason, c.actor_account_id, ae.full_name AS actor_name,
+       c.source::text AS source, c.request_id, COALESCE(c.request_kind::text, '')::text AS request_kind, c.created_at
+FROM attendance_corrections c
+LEFT JOIN employees ae ON ae.account_id = c.actor_account_id
+WHERE c.record_id = $1 ORDER BY c.created_at, c.id
+`
+
+type ListCorrectionsOfRecordRow struct {
+	ID             string
+	Target         string
+	BreakID        pgtype.Text
+	ValueBefore    pgtype.Timestamptz
+	ValueAfter     pgtype.Timestamptz
+	Reason         string
+	ActorAccountID string
+	ActorName      pgtype.Text
+	Source         string
+	RequestID      pgtype.Text
+	RequestKind    string
+	CreatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) ListCorrectionsOfRecord(ctx context.Context, recordID string) ([]ListCorrectionsOfRecordRow, error) {
+	rows, err := q.db.Query(ctx, listCorrectionsOfRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCorrectionsOfRecordRow{}
+	for rows.Next() {
+		var i ListCorrectionsOfRecordRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Target,
+			&i.BreakID,
+			&i.ValueBefore,
+			&i.ValueAfter,
+			&i.Reason,
+			&i.ActorAccountID,
+			&i.ActorName,
+			&i.Source,
+			&i.RequestID,
+			&i.RequestKind,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEvidenceOfRecord = `-- name: ListEvidenceOfRecord :many
+SELECT p.id, p.kind::text AS kind, p.evidence_removed_at, ev.selfie_key, COALESCE(ev.latitude, 0)::float8 AS latitude,
+       COALESCE(ev.longitude, 0)::float8 AS longitude, ev.position_at
+FROM attendance_punches p
+LEFT JOIN attendance_punch_evidence ev ON ev.punch_id = p.id
+WHERE p.record_id = $1 AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+ORDER BY p.server_at, p.id
+`
+
+type ListEvidenceOfRecordRow struct {
+	ID                string
+	Kind              string
+	EvidenceRemovedAt pgtype.Timestamptz
+	SelfieKey         pgtype.Text
+	Latitude          float64
+	Longitude         float64
+	PositionAt        pgtype.Timestamptz
+}
+
+func (q *Queries) ListEvidenceOfRecord(ctx context.Context, recordID string) ([]ListEvidenceOfRecordRow, error) {
+	rows, err := q.db.Query(ctx, listEvidenceOfRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEvidenceOfRecordRow{}
+	for rows.Next() {
+		var i ListEvidenceOfRecordRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.EvidenceRemovedAt,
+			&i.SelfieKey,
+			&i.Latitude,
+			&i.Longitude,
+			&i.PositionAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGeofenceExceptions = `-- name: ListGeofenceExceptions :many
@@ -1005,6 +1635,87 @@ func (q *Queries) ListGeofenceZones(ctx context.Context, versionIds []string) ([
 	return items, nil
 }
 
+const listMyHistory = `-- name: ListMyHistory :many
+SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.time_zone,
+       pin.id AS clock_in_punch_id, pin.server_at AS original_in_at, pin.note AS note,
+       pout.id AS clock_out_punch_id, pout.server_at AS original_out_at
+FROM attendance_records r
+LEFT JOIN attendance_punches pin ON pin.record_id = r.id AND pin.kind = 'CLOCK_IN'
+LEFT JOIN attendance_punches pout ON pout.record_id = r.id AND pout.kind = 'CLOCK_OUT'
+WHERE r.employee_id = $1 AND r.work_date >= $2::date AND r.work_date < $3::date
+ORDER BY r.work_date, r.occurrence_no
+`
+
+type ListMyHistoryParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	UntilDate  pgtype.Date
+}
+
+type ListMyHistoryRow struct {
+	ID                  string
+	WorkDate            pgtype.Date
+	OccurrenceNo        int32
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	PlannedBreakMinutes pgtype.Int4
+	DailyStatus         string
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	TimeZone            string
+	ClockInPunchID      pgtype.Text
+	OriginalInAt        pgtype.Timestamptz
+	Note                pgtype.Text
+	ClockOutPunchID     pgtype.Text
+	OriginalOutAt       pgtype.Timestamptz
+}
+
+// Own records of one month, oldest date first. The original times are the punches (BR21).
+func (q *Queries) ListMyHistory(ctx context.Context, arg ListMyHistoryParams) ([]ListMyHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listMyHistory, arg.EmployeeID, arg.FromDate, arg.UntilDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMyHistoryRow{}
+	for rows.Next() {
+		var i ListMyHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.PlannedBreakMinutes,
+			&i.DailyStatus,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.TimeZone,
+			&i.ClockInPunchID,
+			&i.OriginalInAt,
+			&i.Note,
+			&i.ClockOutPunchID,
+			&i.OriginalOutAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPairsWithAttendance = `-- name: ListPairsWithAttendance :many
 SELECT DISTINCT r.employee_id, r.work_date
 FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
@@ -1035,6 +1746,167 @@ func (q *Queries) ListPairsWithAttendance(ctx context.Context, arg ListPairsWith
 	for rows.Next() {
 		var i ListPairsWithAttendanceRow
 		if err := rows.Scan(&i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPunchesOfRecord = `-- name: ListPunchesOfRecord :many
+SELECT p.id, p.kind::text AS kind, p.server_at, p.zone_result::text AS zone_result, COALESCE(p.accuracy_m, -1)::float8 AS accuracy_m, p.distance_m, p.flags, p.note,
+       (EXISTS (SELECT 1 FROM attendance_punch_evidence ev WHERE ev.punch_id = p.id)) AS evidence_available
+FROM attendance_punches p WHERE p.record_id = $1 ORDER BY p.server_at, p.created_at, p.id
+`
+
+type ListPunchesOfRecordRow struct {
+	ID                string
+	Kind              string
+	ServerAt          pgtype.Timestamptz
+	ZoneResult        string
+	AccuracyM         float64
+	DistanceM         pgtype.Int4
+	Flags             []string
+	Note              pgtype.Text
+	EvidenceAvailable bool
+}
+
+func (q *Queries) ListPunchesOfRecord(ctx context.Context, recordID string) ([]ListPunchesOfRecordRow, error) {
+	rows, err := q.db.Query(ctx, listPunchesOfRecord, recordID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPunchesOfRecordRow{}
+	for rows.Next() {
+		var i ListPunchesOfRecordRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ServerAt,
+			&i.ZoneResult,
+			&i.AccuracyM,
+			&i.DistanceM,
+			&i.Flags,
+			&i.Note,
+			&i.EvidenceAvailable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecords = `-- name: ListRecords :many
+SELECT r.id, r.employee_id, e.employee_number, e.full_name AS employee_name, r.work_date, r.occurrence_no, r.work_mode::text AS work_mode,
+       r.location_id, l.name AS location_name, r.time_zone, r.daily_status::text AS daily_status, r.effective_in_at, r.effective_out_at,
+       r.late_minutes, r.early_leave_minutes, r.break_minutes,
+       COALESCE((SELECT array_agg(a.kind::text ORDER BY a.kind) FROM attendance_anomalies a WHERE a.record_id = r.id AND a.resolved_at IS NULL), '{}')::text[] AS anomalies
+FROM attendance_records r
+JOIN employees e ON e.id = r.employee_id
+JOIN locations l ON l.id = r.location_id
+WHERE ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+  AND r.work_date >= $4::date AND r.work_date < $5::date
+  AND ($6::text IS NULL OR r.employee_id = $6::text)
+  AND ($7::text IS NULL OR r.work_mode::text = $7::text)
+  AND ($8::text IS NULL OR r.location_id = $8::text)
+  AND ($9::text IS NULL OR EXISTS (
+        SELECT 1 FROM employee_assignments ea WHERE ea.employee_id = r.employee_id AND ea.cancelled_at IS NULL
+          AND ea.period @> r.work_date AND ea.division_id = $9::text))
+ORDER BY
+  (CASE WHEN $10::text = 'work_date' AND $11::text = 'asc' THEN r.work_date END) ASC,
+  (CASE WHEN $10::text = 'work_date' AND $11::text = 'desc' THEN r.work_date END) DESC,
+  (CASE WHEN $10::text = 'employee_number' AND $11::text = 'asc' THEN e.employee_number END) ASC,
+  (CASE WHEN $10::text = 'employee_number' AND $11::text = 'desc' THEN e.employee_number END) DESC,
+  r.work_date DESC, r.occurrence_no, r.id
+LIMIT $13 OFFSET $12
+`
+
+type ListRecordsParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	FromDate        pgtype.Date
+	UntilDate       pgtype.Date
+	EmployeeID      pgtype.Text
+	WorkMode        pgtype.Text
+	LocationID      pgtype.Text
+	DivisionID      pgtype.Text
+	SortBy          string
+	SortOrder       string
+	Skip            int32
+	Take            int32
+}
+
+type ListRecordsRow struct {
+	ID                string
+	EmployeeID        string
+	EmployeeNumber    string
+	EmployeeName      string
+	WorkDate          pgtype.Date
+	OccurrenceNo      int32
+	WorkMode          string
+	LocationID        string
+	LocationName      string
+	TimeZone          string
+	DailyStatus       string
+	EffectiveInAt     pgtype.Timestamptz
+	EffectiveOutAt    pgtype.Timestamptz
+	LateMinutes       int32
+	EarlyLeaveMinutes int32
+	BreakMinutes      int32
+	Anomalies         []string
+}
+
+func (q *Queries) ListRecords(ctx context.Context, arg ListRecordsParams) ([]ListRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listRecords,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.FromDate,
+		arg.UntilDate,
+		arg.EmployeeID,
+		arg.WorkMode,
+		arg.LocationID,
+		arg.DivisionID,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsRow{}
+	for rows.Next() {
+		var i ListRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.EmployeeName,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.WorkMode,
+			&i.LocationID,
+			&i.LocationName,
+			&i.TimeZone,
+			&i.DailyStatus,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.Anomalies,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1156,6 +2028,115 @@ func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDates
 	return items, nil
 }
 
+const listRecordsOfEmployeeOnDate = `-- name: ListRecordsOfEmployeeOnDate :many
+SELECT r.id, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
+       r.effective_in_at, r.effective_out_at, r.close_reason, r.late_minutes, r.early_leave_minutes, r.break_minutes, r.work_mode::text AS work_mode,
+       r.time_zone
+FROM attendance_records r
+WHERE r.employee_id = $1 AND r.work_date = $2::date
+ORDER BY r.occurrence_no
+`
+
+type ListRecordsOfEmployeeOnDateParams struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+type ListRecordsOfEmployeeOnDateRow struct {
+	ID                  string
+	OccurrenceNo        int32
+	PlannedStartAt      pgtype.Timestamptz
+	PlannedEndAt        pgtype.Timestamptz
+	PlannedBreakMinutes pgtype.Int4
+	DailyStatus         string
+	EffectiveInAt       pgtype.Timestamptz
+	EffectiveOutAt      pgtype.Timestamptz
+	CloseReason         pgtype.Text
+	LateMinutes         int32
+	EarlyLeaveMinutes   int32
+	BreakMinutes        int32
+	WorkMode            string
+	TimeZone            string
+}
+
+// The records of one local date of an employee, with the punch ids and the planned break allowance.
+func (q *Queries) ListRecordsOfEmployeeOnDate(ctx context.Context, arg ListRecordsOfEmployeeOnDateParams) ([]ListRecordsOfEmployeeOnDateRow, error) {
+	rows, err := q.db.Query(ctx, listRecordsOfEmployeeOnDate, arg.EmployeeID, arg.WorkDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecordsOfEmployeeOnDateRow{}
+	for rows.Next() {
+		var i ListRecordsOfEmployeeOnDateRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.PlannedBreakMinutes,
+			&i.DailyStatus,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.WorkMode,
+			&i.TimeZone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTeamEmployeeIDs = `-- name: ListTeamEmployeeIDs :many
+
+WITH RECURSIVE team(id) AS (
+    SELECT ea.employee_id FROM employee_assignments ea
+    WHERE ea.manager_id = $1::text AND ea.cancelled_at IS NULL AND ea.period @> $2::date
+    UNION
+    SELECT ea.employee_id FROM employee_assignments ea JOIN team t ON ea.manager_id = t.id
+    WHERE ea.cancelled_at IS NULL AND ea.period @> $2::date
+)
+SELECT id::text FROM team
+`
+
+type ListTeamEmployeeIDsParams struct {
+	ManagerID string
+	OnDate    pgtype.Date
+}
+
+// ───────────────────────── HR reads: records, evidence, anomalies, lookups (T15) ─────────────────────────
+// Scope (ADR 0035, S05, S09): a row is visible when the caller holds the all-companies key, or the company of the employee is
+// on the access list, or the employee is in the manager chain of the caller (team_ids). An invisible row is not returned,
+// so the service answers one 404 for a missing id and an invisible id.
+// The employees below the manager, any depth, by the live assignments of the date (the manager chain, BR35). UNION stops a cycle.
+func (q *Queries) ListTeamEmployeeIDs(ctx context.Context, arg ListTeamEmployeeIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTeamEmployeeIDs, arg.ManagerID, arg.OnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockGeofenceException = `-- name: LockGeofenceException :one
 SELECT id, cancelled_at FROM attendance_geofence_exceptions WHERE id = $1 FOR UPDATE
 `
@@ -1205,6 +2186,56 @@ func (q *Queries) LockOpenRecords(ctx context.Context, employeeID string) ([]str
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupEmployees = `-- name: LookupEmployees :many
+SELECT e.id, e.employee_number, e.full_name FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND ($1::bool OR e.company_id = ANY($2::text[]) OR e.id = ANY($3::text[]))
+  AND ($4::text IS NULL OR e.full_name ILIKE $4::text OR e.employee_number ILIKE $4::text)
+ORDER BY e.full_name, e.id
+LIMIT $5
+`
+
+type LookupEmployeesParams struct {
+	HasAllCompanies bool
+	CompanyIds      []string
+	TeamIds         []string
+	Pattern         pgtype.Text
+	Take            int32
+}
+
+type LookupEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+// The picker: id, number, and name only, inside the scope (api.md). The search pattern is escaped by the caller.
+func (q *Queries) LookupEmployees(ctx context.Context, arg LookupEmployeesParams) ([]LookupEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, lookupEmployees,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.TeamIds,
+		arg.Pattern,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupEmployeesRow{}
+	for rows.Next() {
+		var i LookupEmployeesRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1281,6 +2312,33 @@ func (q *Queries) SetClockOut(ctx context.Context, arg SetClockOutParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRecordBreakMinutes = `-- name: SetRecordBreakMinutes :exec
+UPDATE attendance_records SET break_minutes = $1, row_version = row_version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetRecordBreakMinutesParams struct {
+	BreakMinutes int32
+	ID           string
+}
+
+func (q *Queries) SetRecordBreakMinutes(ctx context.Context, arg SetRecordBreakMinutesParams) error {
+	_, err := q.db.Exec(ctx, setRecordBreakMinutes, arg.BreakMinutes, arg.ID)
+	return err
+}
+
+const sumBreakMinutes = `-- name: SumBreakMinutes :one
+SELECT COALESCE(sum(floor(extract(epoch FROM (effective_end_at - effective_start_at)) / 60)), 0)::int
+FROM attendance_breaks WHERE record_id = $1 AND effective_end_at IS NOT NULL
+`
+
+// The total of the closed breaks of a record, in whole minutes (BR14).
+func (q *Queries) SumBreakMinutes(ctx context.Context, recordID string) (int32, error) {
+	row := q.db.QueryRow(ctx, sumBreakMinutes, recordID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const touchDevice = `-- name: TouchDevice :one
