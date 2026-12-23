@@ -22,17 +22,18 @@ import (
 type outputFormat struct {
 	contentType string
 	ext         string
+	// lossless selects the lossless encoder; the lossy encoder runs after a flatten on white.
+	lossless bool
 }
 
 var (
-	// formatJPEG is the output of a photo. The quality is the one of the TypeScript API.
-	formatJPEG = outputFormat{contentType: "image/jpeg", ext: "jpg"}
-	// formatPNG is the output of a signature: it keeps the transparency.
-	formatPNG = outputFormat{contentType: "image/png", ext: "png"}
+	// formatWebPLossy is the output of a photo: lossy WebP at webpQuality, on a white background.
+	formatWebPLossy = outputFormat{contentType: "image/webp", ext: "webp"}
+	// formatWebPLossless is the output of a signature: lossless WebP, it keeps the transparency.
+	formatWebPLossless = outputFormat{contentType: "image/webp", ext: "webp", lossless: true}
 )
 
 const (
-	jpegQuality = 80
 	// maxPixels refuses an image that would need too much memory to decode (a decompression bomb).
 	maxPixels = 40_000_000
 	// maxDecodedBytes is the memory budget of one decode: width × height × bytes per pixel of the color
@@ -66,17 +67,16 @@ func reencode(ctx context.Context, data []byte, declared string, maxSide int, ou
 	if declared == "image/jpeg" {
 		dst = orient(dst, jpegOrientation(data))
 	}
-	var buf bytes.Buffer
-	switch out {
-	case formatPNG:
-		err = (&png.Encoder{CompressionLevel: png.BestCompression}).Encode(&buf, dst)
-	default:
-		err = jpeg.Encode(&buf, flatten(dst), &jpeg.Options{Quality: jpegQuality})
+	var encoded []byte
+	if out.lossless {
+		encoded, err = encodeWebPLossless(dst)
+	} else {
+		encoded, err = encodeWebPLossy(flatten(dst), webpQuality)
 	}
 	if err != nil {
 		return nil, errImageCorrupt
 	}
-	return buf.Bytes(), nil
+	return encoded, nil
 }
 
 // imageConfig reads the header of a JPEG, PNG, or WebP: the dimensions and the color model, no pixels.

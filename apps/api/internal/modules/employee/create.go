@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
@@ -80,7 +81,7 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 				return err
 			}
 		}
-		id, err := s.createRecords(ctx, tx, q, user, in, fullName, passwordHash)
+		id, err := s.createRecords(ctx, tx, q, user, in, createExtras{}, fullName, passwordHash)
 		if err != nil {
 			return err
 		}
@@ -96,10 +97,30 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 	return out, nil
 }
 
+// createExtras holds what only the import path of the create function sets (BR42, BR46, BR49). The form passes
+// the zero value: its body has no number (AC3), no resign date, and none of these columns. The values arrive
+// already tidied and checked by the import validator; the create checks the number and the resign date again.
+type createExtras struct {
+	// Number is a file number (BR42). Empty means a generated number from the counter of the company.
+	Number string
+	// ResignDate makes the employee INACTIVE at once, for history (BR46).
+	ResignDate *time.Time
+
+	NIK, AddressIDCard, AddressResidential string
+	Grade, EmployeeClass, JobLevel         string
+}
+
 // createRecords writes every record of a new employee and returns the employee id. The caller holds step 1.
 func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries, user auth.User,
-	in contract.RequestEmployeeCreate, fullName, passwordHash string) (string, error) {
+	in contract.RequestEmployeeCreate, x createExtras, fullName, passwordHash string) (string, error) {
 
+	typedEmail := strings.ToLower(strings.TrimSpace(loginEmail(in)))
+	if accountadmin.IsPlaceholderEmail(typedEmail) {
+		return "", invalid("invalid_value", "Domain email ini tidak dapat dipakai", "email")
+	}
+	if accountadmin.IsPlaceholderEmail(string(deref(in.PersonalEmail))) {
+		return "", invalid("invalid_value", "Domain email ini tidak dapat dipakai", "personal_email")
+	}
 	company, err := s.checkCompany(ctx, tx, q, user, in.CompanyId)
 	if err != nil {
 		return "", err
@@ -121,8 +142,15 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 	today := dateOf(s.now().In(zone))
 	joinDate := dateOf(in.JoinDate.Time)
 
-	if err := s.checkRequiredFields(ctx, tx, in, today); err != nil {
-		return "", err
+	resigned := x.ResignDate != nil
+	if resigned && dateOf(*x.ResignDate).Before(joinDate) {
+		return "", invalid("invalid_value", "Tanggal berhenti tidak boleh sebelum tanggal masuk", "resign_date")
+	}
+	// A resign row needs only the always-required fields (BR46), not the Settings list.
+	if !resigned {
+		if err := s.checkRequiredFields(ctx, tx, in, today); err != nil {
+			return "", err
+		}
 	}
 
 	// Lock step 5, then the Jabatan of the pair and the rules of the User menu (organization BR13).
@@ -137,19 +165,39 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 		return "", err
 	}
 
-	// Lock step 6, the last: the counter row stays locked until COMMIT.
-	number, err := s.nextNumber(ctx, tx, q, company, joinDate, today)
-	if err != nil {
+	// Lock step 6, the last: the counter row stays locked until COMMIT. A file number takes no value from it (BR42).
+	var number string
+	if x.Number != "" {
+		number = normalizeFileNumber(x.Number)
+		if err := checkFileNumber(ctx, q, number); err != nil {
+			return "", err
+		}
+	} else if number, err = s.nextNumber(ctx, tx, q, company, joinDate, today); err != nil {
 		return "", err
 	}
 
 	employeeStatus, accountStatus := store.EmployeeStatusACTIVE, accountadmin.StatusActive
-	if joinDate.After(today) {
+	switch {
+	case resigned:
+		// BR46: DRAFT to INACTIVE at once; the account is SUSPENDED, with the flag and no period (BR37).
+		employeeStatus, accountStatus = store.EmployeeStatusINACTIVE, accountadmin.StatusSuspended
+	case joinDate.After(today):
 		employeeStatus, accountStatus = store.EmployeeStatusPREONBOARDING, accountadmin.StatusPending
 	}
+	// Placement refuses a final employee, so a resign row is inserted ACTIVE and moved to INACTIVE below, after
+	// its first assignment. One statement sets the status and the resign date together (employees_resign_date_check).
+	insertStatus := employeeStatus
+	if resigned {
+		insertStatus = store.EmployeeStatusACTIVE
+	}
+	// An employee with no email gets the placeholder of the number (BR43).
+	accountEmail := typedEmail
+	if accountEmail == "" {
+		accountEmail = accountadmin.PlaceholderEmail(number)
+	}
 	accountID, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
-		Email: strings.ToLower(strings.TrimSpace(string(in.Email))), PasswordHash: passwordHash, RoleID: roleID,
-		Status: accountStatus, MustChangePassword: true,
+		Email: accountEmail, PasswordHash: passwordHash, RoleID: roleID,
+		Status: accountStatus, MustChangePassword: true, FullName: fullName, EmployeeNumber: number,
 	})
 	if err != nil {
 		return "", err
@@ -166,10 +214,18 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 
 	employeeID, err := q.InsertEmployee(ctx, store.InsertEmployeeParams{
 		EmployeeNumber: number, CompanyID: company.ID, AccountID: pgtype.Text{String: accountID, Valid: true},
-		Status: employeeStatus, FullName: fullName, PreferredName: optionalText(deref(in.PreferredName)),
+		Status: insertStatus, FullName: fullName, PreferredName: optionalText(deref(in.PreferredName)),
 		BirthDate: optionalDate(in.BirthDate), Gender: optionalGender(in.Gender), Phone: optionalText(deref(in.Phone)),
 		PersonalEmail: optionalText(strings.TrimSpace(string(deref(in.PersonalEmail)))), JoinDate: pgDate(joinDate),
+		BirthPlace: optionalText(deref(in.BirthPlace)), Religion: optionalReligion(in.Religion),
+		MaritalStatus: optionalMaritalStatus(in.MaritalStatus), BloodType: optionalBloodType(in.BloodType),
+		Nik: optionalText(x.NIK), AddressIDCard: optionalText(x.AddressIDCard), AddressResidential: optionalText(x.AddressResidential),
+		Grade: optionalText(x.Grade), EmployeeClass: optionalText(x.EmployeeClass), JobLevel: optionalText(x.JobLevel),
 	})
+	if db.ErrorCode(err) == pgUniqueViolation {
+		// A parallel create took the number between the identifier row and this insert (D03, L381).
+		return "", httpx.Conflict("Nomor karyawan sudah digunakan", "NUMBER_TAKEN", nil)
+	}
 	if err != nil {
 		return "", fmt.Errorf("employee: insert employee: %w", err)
 	}
@@ -190,12 +246,27 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 	if err != nil {
 		return "", fmt.Errorf("employee: read the primary assignment type: %w", err)
 	}
-	if _, err := s.placement.Add(ctx, tx, placement.AddInput{
+	assignment := placement.AddInput{
 		EmployeeID: employeeID, AssignmentTypeID: primary.ID, DivisionID: in.DivisionId, PositionID: in.PositionId,
 		LocationID: in.LocationId, EmployeeTypeID: in.EmployeeTypeId, WorkArrangementID: in.WorkArrangementId,
 		ManagerID: in.ManagerId, StartsOn: joinDate, DecidedByAccountID: user.ID, DecidedByName: user.Email,
-	}); err != nil {
+	}
+	if resigned {
+		// The first assignment ends on the resign date (BR46).
+		end := dateOf(*x.ResignDate)
+		assignment.EndsOn = &end
+	}
+	if _, err := s.placement.Add(ctx, tx, assignment); err != nil {
 		return "", err
+	}
+	if resigned {
+		n, err := q.FinishResignedEmployee(ctx, store.FinishResignedEmployeeParams{ID: employeeID, ResignDate: pgDate(dateOf(*x.ResignDate))})
+		if err != nil {
+			return "", fmt.Errorf("employee: finish the resign row: %w", err)
+		}
+		if n != 1 {
+			return "", fmt.Errorf("employee: finish the resign row: %d rows changed, want 1", n)
+		}
 	}
 
 	// BR17: the number and the id only; no personal value and no email.
@@ -229,6 +300,14 @@ func (s *Service) checkCompany(ctx context.Context, tx pgx.Tx, q *store.Queries,
 	return company, nil
 }
 
+// loginEmail reads the optional login email of a create request. An empty value gets the placeholder (BR43).
+func loginEmail(in contract.RequestEmployeeCreate) string {
+	if in.Email == nil {
+		return ""
+	}
+	return string(*in.Email)
+}
+
 // requiredFieldValues maps the names of the Settings list `employee.required_fields` to the request fields.
 func requiredFieldValues(in contract.RequestEmployeeCreate) map[string]bool {
 	return map[string]bool{
@@ -256,27 +335,6 @@ func (s *Service) checkRequiredFields(ctx context.Context, tx pgx.Tx, in contrac
 		return httpx.Validation("Validasi gagal", issues)
 	}
 	return nil
-}
-
-// nextNumber takes the next sequence of the company and formats the number (BR3). A sequence past the width
-// answers 422 EMPLOYEE_NUMBER_EXHAUSTED; the caller's rollback gives the counter back.
-func (s *Service) nextNumber(ctx context.Context, tx pgx.Tx, q *store.Queries, company store.GetCompanyForCreateRow, joinDate, today time.Time) (string, error) {
-	width, err := s.hr.NumberWidth(ctx, tx, today)
-	if err != nil {
-		return "", fmt.Errorf("employee: read number width: %w", err)
-	}
-	sequence, err := q.NextEmployeeNumber(ctx, company.ID)
-	if err != nil {
-		return "", fmt.Errorf("employee: next number: %w", err)
-	}
-	number, ok, err := formatNumber(company.Code, joinDate, sequence, width)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", unprocessable(CodeNumberExhausted, "Urutan nomor karyawan perusahaan ini sudah penuh. Perlebar format nomor di Pengaturan lalu coba lagi")
-	}
-	return number, nil
 }
 
 // view reads the employee, its account summary, and its first primary assignment as the create response.
@@ -314,10 +372,47 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 		g := contract.Gender(row.Gender.Gender)
 		out.Gender = &g
 	}
+	// The personal columns show with employee:read; the NIK only masked, and no address (BR44, BR49).
+	out.BirthPlace, out.Grade, out.EmployeeClass, out.JobLevel =
+		textPtr(row.BirthPlace), textPtr(row.Grade), textPtr(row.EmployeeClass), textPtr(row.JobLevel)
+	if row.Religion.Valid {
+		v := contract.Religion(row.Religion.Religion)
+		out.Religion = &v
+	}
+	if row.MaritalStatus.Valid {
+		v := contract.MaritalStatus(row.MaritalStatus.MaritalStatus)
+		out.MaritalStatus = &v
+	}
+	if row.BloodType.Valid {
+		v := contract.BloodType(row.BloodType.BloodType)
+		out.BloodType = &v
+	}
+	if row.Nik.Valid {
+		masked := maskNIK(row.Nik.String)
+		out.NikMasked = &masked
+	}
+	if row.ResignDate.Valid {
+		out.ResignDate = &openapi_types.Date{Time: dateOf(row.ResignDate.Time)}
+	}
 	if row.AccountID != "" {
-		out.Account = &contract.EmployeeAccountSummary{
-			Id: row.AccountID, Email: openapi_types.Email(row.AccountEmail), Status: contract.Status(row.AccountStatus),
+		summary := &contract.EmployeeAccountSummary{Id: row.AccountID, Status: contract.Status(row.AccountStatus)}
+		// A placeholder email is not shown (BR43).
+		if !accountadmin.IsPlaceholderEmail(row.AccountEmail) {
+			summary.Email = &row.AccountEmail
 		}
+		locked := row.AccountLockedForDefaultPassword
+		summary.LockedForDefaultPassword = &locked
+		// The due date is the business-zone day of the period start plus the Settings days (BR37). Without a period
+		// the field stays null.
+		if row.AccountPasswordSince.Valid {
+			days, err := s.hr.PasswordDeadlineDays(ctx, s.pool, s.businessDate())
+			if err != nil {
+				return contract.ResponseEmployee{}, fmt.Errorf("employee: read the password deadline: %w", err)
+			}
+			due := openapi_types.Date{Time: dateOf(row.AccountPasswordSince.Time.In(s.zone).AddDate(0, 0, days))}
+			summary.PasswordChangeDueAt = &due
+		}
+		out.Account = summary
 	}
 	a, err := q.GetPrimaryAssignment(ctx, store.GetPrimaryAssignmentParams{EmployeeID: id, TypeCode: placement.PrimaryTypeCode, OnDate: on})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -388,6 +483,35 @@ func optionalGender(g *contract.Gender) store.NullGender {
 		return store.NullGender{}
 	}
 	return store.NullGender{Gender: store.Gender(*g), Valid: true}
+}
+
+func optionalReligion(v *contract.Religion) store.NullReligion {
+	if v == nil {
+		return store.NullReligion{}
+	}
+	return store.NullReligion{Religion: store.Religion(*v), Valid: true}
+}
+
+func optionalMaritalStatus(v *contract.MaritalStatus) store.NullMaritalStatus {
+	if v == nil {
+		return store.NullMaritalStatus{}
+	}
+	return store.NullMaritalStatus{MaritalStatus: store.MaritalStatus(*v), Valid: true}
+}
+
+func optionalBloodType(v *contract.BloodType) store.NullBloodType {
+	if v == nil {
+		return store.NullBloodType{}
+	}
+	return store.NullBloodType{BloodType: store.BloodType(*v), Valid: true}
+}
+
+// maskNIK replaces every digit but the last 4 with `*` (BR44).
+func maskNIK(nik string) string {
+	if len(nik) <= 4 {
+		return strings.Repeat("*", len(nik))
+	}
+	return strings.Repeat("*", len(nik)-4) + nik[len(nik)-4:]
 }
 
 func textPtr(t pgtype.Text) *string {

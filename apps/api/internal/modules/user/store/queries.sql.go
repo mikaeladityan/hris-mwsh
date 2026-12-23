@@ -101,12 +101,26 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 	return i, err
 }
 
+const getAccountEmployeeCompany = `-- name: GetAccountEmployeeCompany :one
+SELECT e.company_id FROM employees e WHERE e.account_id = $1::text
+`
+
+// The company of the employee that owns an account (BR59 company scope). No row: the account has no employee.
+func (q *Queries) GetAccountEmployeeCompany(ctx context.Context, accountID string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountEmployeeCompany, accountID)
+	var company_id string
+	err := row.Scan(&company_id)
+	return company_id, err
+}
+
 const getUser = `-- name: GetUser :one
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
@@ -134,6 +148,7 @@ type GetUserRow struct {
 	Whatsapp         pgtype.Text
 	EmployeeID       pgtype.Text
 	EmployeeNumber   pgtype.Text
+	Username         string
 }
 
 // Same columns, in the same order, as ListUsers: the service converts one row type to the other.
@@ -158,6 +173,7 @@ func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
 		&i.Whatsapp,
 		&i.EmployeeID,
 		&i.EmployeeNumber,
+		&i.Username,
 	)
 	return i, err
 }
@@ -364,7 +380,9 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
@@ -412,6 +430,7 @@ type ListUsersRow struct {
 	Whatsapp         pgtype.Text
 	EmployeeID       pgtype.Text
 	EmployeeNumber   pgtype.Text
+	Username         string
 }
 
 // Timestamps: `created_at` and `updated_at` are `timestamp` columns that hold the UTC wall clock
@@ -454,6 +473,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.Whatsapp,
 			&i.EmployeeID,
 			&i.EmployeeNumber,
+			&i.Username,
 		); err != nil {
 			return nil, err
 		}

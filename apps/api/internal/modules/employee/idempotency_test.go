@@ -88,7 +88,7 @@ func TestE_AC13_TheKeyBelongsToTheActor(t *testing.T) {
 	// Another actor with the same key makes a new employee: the scope of a key is the pair (actor, key).
 	mustExec(t, e.pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at) VALUES ('acc2', 'acc2@example.test', 'x', 'ACTIVE', 'role', now())`)
 	e.actor.ID, e.actor.Email = "acc2", "acc2@example.test"
-	in.Email = "other-actor@test.local"
+	in.Email = emailOf("other-actor@test.local")
 	second, err := e.create(in)
 	if err != nil {
 		t.Fatalf("second actor: %v", err)
@@ -152,7 +152,7 @@ func TestE_AC43_AFailedFirstRequestLeavesNoKeyRowAndTheRetryRunsAsNew(t *testing
 	}
 
 	// The same key with a fixed body runs as a new request, not as a reuse (the hash row does not exist).
-	in.Email = "fixed@test.local"
+	in.Email = emailOf("fixed@test.local")
 	out, err := e.create(in)
 	if err != nil {
 		t.Fatalf("retry: %v", err)

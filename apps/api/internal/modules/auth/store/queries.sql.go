@@ -79,20 +79,25 @@ func (q *Queries) DeleteExpiredRefreshTokens(ctx context.Context, arg DeleteExpi
 	return result.RowsAffected(), nil
 }
 
-const findCredentialByEmail = `-- name: FindCredentialByEmail :one
-SELECT id, password, status FROM accounts WHERE email = $1
+const findCredentialByIdentifier = `-- name: FindCredentialByIdentifier :one
+SELECT a.id, a.password, a.status
+FROM login_identifiers li
+JOIN accounts a ON a.id = li.account_id
+WHERE li.identifier = $1 AND li.retired_at IS NULL
 `
 
-type FindCredentialByEmailRow struct {
+type FindCredentialByIdentifierRow struct {
 	ID       string
 	Password string
 	Status   STATUS
 }
 
-// The first read of a login: the password hash and the status. The session row is read again under the lock.
-func (q *Queries) FindCredentialByEmail(ctx context.Context, email string) (FindCredentialByEmailRow, error) {
-	row := q.db.QueryRow(ctx, findCredentialByEmail, email)
-	var i FindCredentialByEmailRow
+// The first read of a login: the password hash and the status of the account that holds the identifier (an
+// email, an employee number, or a username; employee BR43, BR58). A retired username is ignored (BR59). The
+// value is the canonical form (accountadmin.LoginIdentifier). The session row is read again under the lock.
+func (q *Queries) FindCredentialByIdentifier(ctx context.Context, identifier string) (FindCredentialByIdentifierRow, error) {
+	row := q.db.QueryRow(ctx, findCredentialByIdentifier, identifier)
+	var i FindCredentialByIdentifierRow
 	err := row.Scan(&i.ID, &i.Password, &i.Status)
 	return i, err
 }

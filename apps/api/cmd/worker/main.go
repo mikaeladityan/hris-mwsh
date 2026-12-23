@@ -45,6 +45,9 @@ func run() error {
 	}
 	logger := logging.New(os.Stdout, cfg.LogLevel)
 	slog.SetDefault(logger)
+	if !cfg.ImportCredentialKeyEnabled() {
+		logger.Warn("IMPORT_CREDENTIAL_KEY is not set: the publish of an import that creates accounts fails with IMPORT_CREDENTIAL_KEY_MISSING")
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -60,6 +60,259 @@ func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) 
 	return count, err
 }
 
+const countImportAccountRows = `-- name: CountImportAccountRows :one
+SELECT (count(*) FILTER (WHERE NOT is_resigned))::int AS login_rows,
+       (count(*) FILTER (WHERE is_resigned))::int AS resign_rows
+FROM employee_import_rows WHERE batch_id = $1 AND state = 'READY'
+`
+
+type CountImportAccountRowsRow struct {
+	LoginRows  int32
+	ResignRows int32
+}
+
+// The READY rows of the batch by kind: a row without a resign date makes an account that can log in and needs a
+// random password (BR53); a resign row gets an unusable hash.
+func (q *Queries) CountImportAccountRows(ctx context.Context, batchID string) (CountImportAccountRowsRow, error) {
+	row := q.db.QueryRow(ctx, countImportAccountRows, batchID)
+	var i CountImportAccountRowsRow
+	err := row.Scan(&i.LoginRows, &i.ResignRows)
+	return i, err
+}
+
+const countImportBatches = `-- name: CountImportBatches :one
+SELECT count(*)
+FROM employee_import_batches b
+WHERE (b.uploader_account_id = $1::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND ($2::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL($3::text[])))))
+  AND ($4::text IS NULL OR b.status::text = $4::text)
+  AND (NOT $5::boolean OR b.uploader_account_id = $1::text)
+`
+
+type CountImportBatchesParams struct {
+	Me         string
+	ScopeAll   bool
+	CompanyIds []string
+	Status     pgtype.Text
+	UploaderMe bool
+}
+
+func (q *Queries) CountImportBatches(ctx context.Context, arg CountImportBatchesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countImportBatches,
+		arg.Me,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Status,
+		arg.UploaderMe,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countImportRows = `-- name: CountImportRows :one
+SELECT count(*)
+FROM employee_import_rows r
+WHERE r.batch_id = $1
+  AND ($2::text = 'all'
+       OR ($2::text = 'error' AND r.state = 'ERROR')
+       OR ($2::text = 'duplicate' AND r.state = 'DUPLICATE')
+       OR ($2::text = 'ready' AND r.state = 'READY')
+       OR ($2::text = 'warning' AND r.has_warning))
+`
+
+type CountImportRowsParams struct {
+	BatchID string
+	Tab     string
+}
+
+func (q *Queries) CountImportRows(ctx context.Context, arg CountImportRowsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countImportRows, arg.BatchID, arg.Tab)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteImportCredentials = `-- name: DeleteImportCredentials :execrows
+DELETE FROM employee_import_credentials WHERE batch_id = $1
+`
+
+// The download deletes the file in the transaction that decrypted it (BR55).
+func (q *Queries) DeleteImportCredentials(ctx context.Context, batchID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportCredentials, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteImportRowsOfBatch = `-- name: DeleteImportRowsOfBatch :execrows
+DELETE FROM employee_import_rows WHERE batch_id = $1
+`
+
+// Rule 12 and 13 (r2): the staged rows hold personal data of people who may never become employees, so they go
+// when the batch reaches its final state, in the same transaction as the state change (BR36).
+func (q *Queries) DeleteImportRowsOfBatch(ctx context.Context, batchID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportRowsOfBatch, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteStaleImportCredentials = `-- name: DeleteStaleImportCredentials :execrows
+DELETE FROM employee_import_credentials WHERE created_at <= $1::timestamptz
+`
+
+// BR55: the credential files that nobody downloaded within credential_ttl_hours. One statement that reads no ciphertext.
+func (q *Queries) DeleteStaleImportCredentials(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleImportCredentials, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const employeeNumberExists = `-- name: EmployeeNumberExists :one
+SELECT EXISTS (SELECT 1 FROM employees WHERE employee_number = $1) AS found
+`
+
+// The generator skip (BR42 item 4): a formatted number that an employee already holds is not used.
+func (q *Queries) EmployeeNumberExists(ctx context.Context, employeeNumber string) (bool, error) {
+	row := q.db.QueryRow(ctx, employeeNumberExists, employeeNumber)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const expireImportBatch = `-- name: ExpireImportBatch :execrows
+UPDATE employee_import_batches SET status = 'EXPIRED', rows_purged_at = now(), updated_at = now()
+WHERE id = $1 AND status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= $2::timestamptz
+`
+
+type ExpireImportBatchParams struct {
+	ID     string
+	Cutoff pgtype.Timestamptz
+}
+
+// One conditional move to EXPIRED (D12): the caller holds the batch row lock and checks the row count. The state and
+// the age are checked again, so a decision that won the lock first is not overwritten.
+func (q *Queries) ExpireImportBatch(ctx context.Context, arg ExpireImportBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireImportBatch, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const findImportManagers = `-- name: FindImportManagers :many
+SELECT e.id, e.company_id, e.employee_number, lower(btrim(e.full_name))::text AS name
+FROM employees e
+WHERE e.employee_number = ANY($1::text[]) OR lower(btrim(e.full_name)) = ANY($2::text[])
+`
+
+type FindImportManagersParams struct {
+	Numbers []string
+	Names   []string
+}
+
+type FindImportManagersRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+	Name           string
+}
+
+// BR51: the employees that a manager cell can name, by employee number or, for a Talenta file, by full name.
+// The caller keeps the ones of the row company.
+func (q *Queries) FindImportManagers(ctx context.Context, arg FindImportManagersParams) ([]FindImportManagersRow, error) {
+	rows, err := q.db.Query(ctx, findImportManagers, arg.Numbers, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindImportManagersRow{}
+	for rows.Next() {
+		var i FindImportManagersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.EmployeeNumber,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findNameBirthMatches = `-- name: FindNameBirthMatches :many
+SELECT DISTINCT e.company_id, lower(btrim(e.full_name))::text AS name, e.birth_date::date AS birth_date
+FROM employees e
+WHERE e.birth_date IS NOT NULL AND e.company_id = ANY($1::text[])
+  AND lower(btrim(e.full_name)) = ANY($2::text[])
+`
+
+type FindNameBirthMatchesParams struct {
+	CompanyIds []string
+	Names      []string
+}
+
+type FindNameBirthMatchesRow struct {
+	CompanyID string
+	Name      string
+	BirthDate pgtype.Date
+}
+
+// BR34: the employees that have the same full name (without case) and birth date as a row of the same company.
+func (q *Queries) FindNameBirthMatches(ctx context.Context, arg FindNameBirthMatchesParams) ([]FindNameBirthMatchesRow, error) {
+	rows, err := q.db.Query(ctx, findNameBirthMatches, arg.CompanyIds, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindNameBirthMatchesRow{}
+	for rows.Next() {
+		var i FindNameBirthMatchesRow
+		if err := rows.Scan(&i.CompanyID, &i.Name, &i.BirthDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const finishResignedEmployee = `-- name: FinishResignedEmployee :execrows
+UPDATE employees SET status = 'INACTIVE', resign_date = $1::date, updated_at = now()
+WHERE id = $2 AND status = 'ACTIVE'
+`
+
+type FinishResignedEmployeeParams struct {
+	ResignDate pgtype.Date
+	ID         string
+}
+
+// BR46: the first assignment is written while the row is ACTIVE (placement refuses a final employee), then this
+// statement moves the row to INACTIVE with its resign date. The status guard keeps it from touching another row.
+func (q *Queries) FinishResignedEmployee(ctx context.Context, arg FinishResignedEmployeeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishResignedEmployee, arg.ResignDate, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCompanyForCreate = `-- name: GetCompanyForCreate :one
 
 SELECT id, code, legal_name, active FROM companies WHERE id = $1
@@ -108,6 +361,34 @@ func (q *Queries) GetCreateRequest(ctx context.Context, arg GetCreateRequestPara
 	return i, err
 }
 
+const getEmployeeSensitive = `-- name: GetEmployeeSensitive :one
+SELECT id, employee_number, company_id, nik, address_id_card, address_residential FROM employees WHERE id = $1
+`
+
+type GetEmployeeSensitiveRow struct {
+	ID                 string
+	EmployeeNumber     string
+	CompanyID          string
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+}
+
+// The reveal (BR44). The caller checks the permission and the company scope.
+func (q *Queries) GetEmployeeSensitive(ctx context.Context, id string) (GetEmployeeSensitiveRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeSensitive, id)
+	var i GetEmployeeSensitiveRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.CompanyID,
+		&i.Nik,
+		&i.AddressIDCard,
+		&i.AddressResidential,
+	)
+	return i, err
+}
+
 const getEmployeeState = `-- name: GetEmployeeState :one
 
 SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = $1
@@ -141,9 +422,13 @@ const getEmployeeView = `-- name: GetEmployeeView :one
 
 SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth_date, e.gender,
        e.phone, e.personal_email, e.join_date, e.created_at, e.updated_at,
+       e.birth_place, e.religion, e.marital_status, e.blood_type, e.nik, e.grade, e.employee_class, e.job_level,
+       e.resign_date,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
-       COALESCE(a.status::text, '')::text AS account_status
+       COALESCE(a.status::text, '')::text AS account_status,
+       a.default_password_since AS account_password_since,
+       (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
 LEFT JOIN accounts a ON a.id = e.account_id
@@ -151,24 +436,35 @@ WHERE e.id = $1
 `
 
 type GetEmployeeViewRow struct {
-	ID             string
-	EmployeeNumber string
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	CompanyID      string
-	CompanyCode    string
-	CompanyName    string
-	AccountID      string
-	AccountEmail   string
-	AccountStatus  string
+	ID                              string
+	EmployeeNumber                  string
+	Status                          EmployeeStatus
+	FullName                        string
+	PreferredName                   pgtype.Text
+	BirthDate                       pgtype.Date
+	Gender                          NullGender
+	Phone                           pgtype.Text
+	PersonalEmail                   pgtype.Text
+	JoinDate                        pgtype.Date
+	CreatedAt                       pgtype.Timestamptz
+	UpdatedAt                       pgtype.Timestamptz
+	BirthPlace                      pgtype.Text
+	Religion                        NullReligion
+	MaritalStatus                   NullMaritalStatus
+	BloodType                       NullBloodType
+	Nik                             pgtype.Text
+	Grade                           pgtype.Text
+	EmployeeClass                   pgtype.Text
+	JobLevel                        pgtype.Text
+	ResignDate                      pgtype.Date
+	CompanyID                       string
+	CompanyCode                     string
+	CompanyName                     string
+	AccountID                       string
+	AccountEmail                    string
+	AccountStatus                   string
+	AccountPasswordSince            pgtype.Timestamptz
+	AccountLockedForDefaultPassword bool
 }
 
 // ── the result of a create ───────────────────────────────────────────────────────────────────────────
@@ -188,12 +484,92 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 		&i.JoinDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BirthPlace,
+		&i.Religion,
+		&i.MaritalStatus,
+		&i.BloodType,
+		&i.Nik,
+		&i.Grade,
+		&i.EmployeeClass,
+		&i.JobLevel,
+		&i.ResignDate,
 		&i.CompanyID,
 		&i.CompanyCode,
 		&i.CompanyName,
 		&i.AccountID,
 		&i.AccountEmail,
 		&i.AccountStatus,
+		&i.AccountPasswordSince,
+		&i.AccountLockedForDefaultPassword,
+	)
+	return i, err
+}
+
+const getImportBatch = `-- name: GetImportBatch :one
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = $1
+`
+
+type GetImportBatchRow struct {
+	ID                  string
+	Status              EmployeeImportStatus
+	UploaderAccountID   string
+	UploaderName        string
+	ContentHash         string
+	ApprovedContentHash pgtype.Text
+	TotalRows           int32
+	ReadyRows           int32
+	DuplicateRows       int32
+	CreatedCount        int32
+}
+
+// A plain read. The worker uses it before the transaction to stop early; the write calls use LockImportBatch.
+func (q *Queries) GetImportBatch(ctx context.Context, id string) (GetImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, getImportBatch, id)
+	var i GetImportBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.ContentHash,
+		&i.ApprovedContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.CreatedCount,
+	)
+	return i, err
+}
+
+const getImportUploaderAccess = `-- name: GetImportUploaderAccess :one
+SELECT a.id, a.email, a.status::text AS status, r.permissions, p.is_system AS position_is_system
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1
+`
+
+type GetImportUploaderAccessRow struct {
+	ID               string
+	Email            string
+	Status           string
+	Permissions      []string
+	PositionIsSystem bool
+}
+
+// The access of the uploader from the database, never from a token (BR33; the same read as accountadmin.ReadActorAccess).
+func (q *Queries) GetImportUploaderAccess(ctx context.Context, id string) (GetImportUploaderAccessRow, error) {
+	row := q.db.QueryRow(ctx, getImportUploaderAccess, id)
+	var i GetImportUploaderAccessRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Status,
+		&i.Permissions,
+		&i.PositionIsSystem,
 	)
 	return i, err
 }
@@ -365,26 +741,43 @@ func (q *Queries) InsertCreateRequest(ctx context.Context, arg InsertCreateReque
 const insertEmployee = `-- name: InsertEmployee :one
 INSERT INTO employees (
     employee_number, company_id, account_id, status, full_name, preferred_name,
-    birth_date, gender, phone, personal_email, join_date, updated_at)
+    birth_date, gender, phone, personal_email, join_date,
+    birth_place, religion, marital_status, blood_type, nik, address_id_card, address_residential,
+    grade, employee_class, job_level, resign_date, updated_at)
 VALUES (
     $1, $2, $3, $4::employee_status, $5, $6::text,
     $7::date, $8::gender, $9::text, $10::text,
-    $11, now())
+    $11,
+    $12::text, $13::religion, $14::marital_status,
+    $15::blood_type, $16::text, $17::text,
+    $18::text, $19::text, $20::text,
+    $21::text, $22::date, now())
 RETURNING id
 `
 
 type InsertEmployeeParams struct {
-	EmployeeNumber string
-	CompanyID      string
-	AccountID      pgtype.Text
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
+	EmployeeNumber     string
+	CompanyID          string
+	AccountID          pgtype.Text
+	Status             EmployeeStatus
+	FullName           string
+	PreferredName      pgtype.Text
+	BirthDate          pgtype.Date
+	Gender             NullGender
+	Phone              pgtype.Text
+	PersonalEmail      pgtype.Text
+	JoinDate           pgtype.Date
+	BirthPlace         pgtype.Text
+	Religion           NullReligion
+	MaritalStatus      NullMaritalStatus
+	BloodType          NullBloodType
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+	Grade              pgtype.Text
+	EmployeeClass      pgtype.Text
+	JobLevel           pgtype.Text
+	ResignDate         pgtype.Date
 }
 
 func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) (string, error) {
@@ -400,10 +793,141 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 		arg.Phone,
 		arg.PersonalEmail,
 		arg.JoinDate,
+		arg.BirthPlace,
+		arg.Religion,
+		arg.MaritalStatus,
+		arg.BloodType,
+		arg.Nik,
+		arg.AddressIDCard,
+		arg.AddressResidential,
+		arg.Grade,
+		arg.EmployeeClass,
+		arg.JobLevel,
+		arg.ResignDate,
 	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertImportBatch = `-- name: InsertImportBatch :one
+
+INSERT INTO employee_import_batches (
+    reference, status, uploader_account_id, uploader_name, template_version, source_format, batch_company_id,
+    default_work_arrangement_id, content_hash, total_rows, ready_rows, duplicate_rows, warning_rows, error_rows,
+    new_position_count, new_jabatan_count, resign_count, file_number_count, auto_number_count, updated_at)
+VALUES (
+    $1, 'STAGED', $2, $3, $4, $5::employee_import_source,
+    $6::text, $7::text, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, $16, $17, $18, now())
+ON CONFLICT (reference) DO NOTHING
+RETURNING id, created_at, updated_at
+`
+
+type InsertImportBatchParams struct {
+	Reference                string
+	UploaderAccountID        string
+	UploaderName             string
+	TemplateVersion          int32
+	SourceFormat             EmployeeImportSource
+	BatchCompanyID           pgtype.Text
+	DefaultWorkArrangementID pgtype.Text
+	ContentHash              string
+	TotalRows                int32
+	ReadyRows                int32
+	DuplicateRows            int32
+	WarningRows              int32
+	ErrorRows                int32
+	NewPositionCount         int32
+	NewJabatanCount          int32
+	ResignCount              int32
+	FileNumberCount          int32
+	AutoNumberCount          int32
+}
+
+type InsertImportBatchRow struct {
+	ID        string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+// ── import: the upload service (flow.md → Upload and staging sequence; plan T12) ─────────────────────
+// The batch row of a new upload, STAGED. A taken reference inserts nothing (no row): the caller makes a new one and
+// tries again, so a unique violation never aborts the transaction (D03).
+func (q *Queries) InsertImportBatch(ctx context.Context, arg InsertImportBatchParams) (InsertImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, insertImportBatch,
+		arg.Reference,
+		arg.UploaderAccountID,
+		arg.UploaderName,
+		arg.TemplateVersion,
+		arg.SourceFormat,
+		arg.BatchCompanyID,
+		arg.DefaultWorkArrangementID,
+		arg.ContentHash,
+		arg.TotalRows,
+		arg.ReadyRows,
+		arg.DuplicateRows,
+		arg.WarningRows,
+		arg.ErrorRows,
+		arg.NewPositionCount,
+		arg.NewJabatanCount,
+		arg.ResignCount,
+		arg.FileNumberCount,
+		arg.AutoNumberCount,
+	)
+	var i InsertImportBatchRow
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
+	return i, err
+}
+
+const insertImportBatchCompanies = `-- name: InsertImportBatchCompanies :exec
+
+INSERT INTO employee_import_batch_companies (batch_id, company_id)
+SELECT $1::text, c FROM unnest($2::text[]) AS c
+ON CONFLICT DO NOTHING
+`
+
+type InsertImportBatchCompaniesParams struct {
+	BatchID    string
+	CompanyIds []string
+}
+
+// ── import: the batch company set and the readers (flow.md → Upload and staging sequence; plan T12, T13) ────────
+// The stored company set of a batch (BR25, r11): the distinct companies that its rows resolved to, written in the
+// transaction of the rows. It stays after the rows are deleted (BR36) and is the one source of the batch scope.
+func (q *Queries) InsertImportBatchCompanies(ctx context.Context, arg InsertImportBatchCompaniesParams) error {
+	_, err := q.db.Exec(ctx, insertImportBatchCompanies, arg.BatchID, arg.CompanyIds)
+	return err
+}
+
+const insertImportCredentials = `-- name: InsertImportCredentials :exec
+INSERT INTO employee_import_credentials (batch_id, ciphertext, account_count)
+VALUES ($1, $2, $3)
+`
+
+type InsertImportCredentialsParams struct {
+	BatchID      string
+	Ciphertext   []byte
+	AccountCount int32
+}
+
+// The encrypted credential file (BR55): AES-256-GCM output, one row for each batch, in the publish transaction.
+func (q *Queries) InsertImportCredentials(ctx context.Context, arg InsertImportCredentialsParams) error {
+	_, err := q.db.Exec(ctx, insertImportCredentials, arg.BatchID, arg.Ciphertext, arg.AccountCount)
+	return err
+}
+
+const insertImportRows = `-- name: InsertImportRows :exec
+INSERT INTO employee_import_rows
+SELECT (jsonb_populate_recordset(NULL::employee_import_rows, $1::jsonb)).*
+`
+
+// Every staged row of the batch in one statement (D09): the rows come as one JSON array whose keys are the column
+// names, so the statement has no parameter per cell. The caller sets id and batch_id on each element.
+func (q *Queries) InsertImportRows(ctx context.Context, rows []byte) error {
+	_, err := q.db.Exec(ctx, insertImportRows, rows)
+	return err
 }
 
 const insertStatusHistory = `-- name: InsertStatusHistory :exec
@@ -460,6 +984,162 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 	return err
 }
 
+const listAccountsPastDeadline = `-- name: ListAccountsPastDeadline :many
+
+SELECT a.id AS account_id, e.id AS employee_id, e.employee_number, e.company_id
+FROM accounts a
+JOIN employees e ON e.account_id = a.id
+WHERE a.status = 'ACTIVE' AND a.must_change_password AND a.default_password_since <= $1::timestamptz
+  AND a.id > $2::text
+ORDER BY a.id
+LIMIT $3
+`
+
+type ListAccountsPastDeadlineParams struct {
+	Cutoff   pgtype.Timestamptz
+	AfterID  string
+	RowLimit int32
+}
+
+type ListAccountsPastDeadlineRow struct {
+	AccountID      string
+	EmployeeID     string
+	EmployeeNumber string
+	CompanyID      string
+}
+
+// ── the password deadline job (flow.md → Password deadline; plan T20; BR37, BR38) ───────────────────
+// The accounts that the daily deadline job looks at: ACTIVE with the flag and a period that began at or before the
+// cutoff (now minus the deadline days). A SUSPENDED account (resign, state change, or already locked) never matches.
+// Keyset order by account id, so a row that fails or is skipped is not read again in the same run.
+func (q *Queries) ListAccountsPastDeadline(ctx context.Context, arg ListAccountsPastDeadlineParams) ([]ListAccountsPastDeadlineRow, error) {
+	rows, err := q.db.Query(ctx, listAccountsPastDeadline, arg.Cutoff, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountsPastDeadlineRow{}
+	for rows.Next() {
+		var i ListAccountsPastDeadlineRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.CompanyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBatchesToExpire = `-- name: ListBatchesToExpire :many
+SELECT id FROM employee_import_batches
+WHERE status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= $1::timestamptz
+ORDER BY updated_at, id
+LIMIT $2
+`
+
+type ListBatchesToExpireParams struct {
+	Cutoff   pgtype.Timestamptz
+	RowLimit int32
+}
+
+// The cleanup job (BR36): the STAGED and SUBMITTED batches whose last update is at or before the cutoff (the run time minus expiry_days).
+// Oldest first, so a capped page makes progress and the next run takes the rest.
+func (q *Queries) ListBatchesToExpire(ctx context.Context, arg ListBatchesToExpireParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listBatchesToExpire, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCompanyCodes = `-- name: ListCompanyCodes :many
+SELECT code FROM companies
+`
+
+// Every company code, active or not: a file number must not have the shape of a generated number (BR42 item 3).
+func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCompanyCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCredentialEntryInfo = `-- name: ListCredentialEntryInfo :many
+SELECT x.id, x.employee_number, x.full_name, to_char(x.join_date, 'YYYY-MM-DD')::text AS active_from,
+       COALESCE(l.identifier, '')::text AS username
+FROM employees x
+LEFT JOIN login_identifiers l ON l.account_id = x.account_id AND l.kind = 'USERNAME' AND l.retired_at IS NULL
+WHERE x.id = ANY($1::text[])
+`
+
+type ListCredentialEntryInfoRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	ActiveFrom     string
+	Username       string
+}
+
+// The values of the credential file that the create does not return: the generated username of each new account.
+func (q *Queries) ListCredentialEntryInfo(ctx context.Context, ids []string) ([]ListCredentialEntryInfoRow, error) {
+	rows, err := q.db.Query(ctx, listCredentialEntryInfo, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCredentialEntryInfoRow{}
+	for rows.Next() {
+		var i ListCredentialEntryInfoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.ActiveFrom,
+			&i.Username,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueStarts = `-- name: ListDueStarts :many
 SELECT id FROM employees
 WHERE status = 'PRE_ONBOARDING' AND join_date <= $1::date AND id > $2::text
@@ -477,6 +1157,46 @@ type ListDueStartsParams struct {
 // Keyset order by id, so a row that stays (a failed required-field check) is not read again in the same run.
 func (q *Queries) ListDueStarts(ctx context.Context, arg ListDueStartsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, listDueStarts, arg.Today, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeManageHolders = `-- name: ListEmployeeManageHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR $1::text = ANY(r.permissions))
+  AND (p.is_system OR $2::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $3::text))
+ORDER BY a.id ASC
+`
+
+type ListEmployeeManageHoldersParams struct {
+	Permission string
+	AllKey     string
+	CompanyID  string
+}
+
+// The active accounts that hold `employee:manage` and have the company in scope (BR38): the access list names it, or
+// the role holds `company:access:all`. A system position holds every key.
+func (q *Queries) ListEmployeeManageHolders(ctx context.Context, arg ListEmployeeManageHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEmployeeManageHolders, arg.Permission, arg.AllKey, arg.CompanyID)
 	if err != nil {
 		return nil, err
 	}
@@ -624,6 +1344,509 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 	return items, nil
 }
 
+const listImportBatchCompanies = `-- name: ListImportBatchCompanies :many
+SELECT bc.batch_id, c.id AS company_id, c.code AS company_code, c.legal_name AS company_name
+FROM employee_import_batch_companies bc
+JOIN companies c ON c.id = bc.company_id
+WHERE bc.batch_id = ANY($1::text[])
+ORDER BY bc.batch_id, c.code
+`
+
+type ListImportBatchCompaniesRow struct {
+	BatchID     string
+	CompanyID   string
+	CompanyCode string
+	CompanyName string
+}
+
+// The stored company sets of a page of batches, in one statement (D09).
+func (q *Queries) ListImportBatchCompanies(ctx context.Context, batchIds []string) ([]ListImportBatchCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, listImportBatchCompanies, batchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportBatchCompaniesRow{}
+	for rows.Next() {
+		var i ListImportBatchCompaniesRow
+		if err := rows.Scan(
+			&i.BatchID,
+			&i.CompanyID,
+			&i.CompanyCode,
+			&i.CompanyName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportBatches = `-- name: ListImportBatches :many
+SELECT b.id, b.reference, b.status, b.uploader_account_id, b.uploader_name, b.template_version, b.source_format, b.batch_company_id, b.default_work_arrangement_id, b.content_hash, b.total_rows, b.ready_rows, b.duplicate_rows, b.warning_rows, b.error_rows, b.created_count, b.new_position_count, b.new_jabatan_count, b.resign_count, b.file_number_count, b.auto_number_count, b.warnings_ack_at, b.warnings_ack_by, b.submitted_at, b.submitted_by, b.decided_by_account_id, b.decided_by_name, b.decided_at, b.decision_reason, b.approved_content_hash, b.publish_started_at, b.publish_finished_at, b.failed_row_number, b.failed_code, b.rows_purged_at, b.created_at, b.updated_at
+FROM employee_import_batches b
+WHERE (b.uploader_account_id = $1::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND ($2::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL($3::text[])))))
+  AND ($4::text IS NULL OR b.status::text = $4::text)
+  AND (NOT $5::boolean OR b.uploader_account_id = $1::text)
+ORDER BY
+  CASE WHEN $6::text = 'created_at' AND $7::text = 'asc' THEN b.created_at END ASC,
+  CASE WHEN $6::text = 'created_at' AND $7::text = 'desc' THEN b.created_at END DESC,
+  CASE WHEN $6::text = 'status' AND $7::text = 'asc' THEN b.status::text END ASC,
+  CASE WHEN $6::text = 'status' AND $7::text = 'desc' THEN b.status::text END DESC,
+  CASE WHEN $6::text = 'total_rows' AND $7::text = 'asc' THEN b.total_rows END ASC,
+  CASE WHEN $6::text = 'total_rows' AND $7::text = 'desc' THEN b.total_rows END DESC,
+  b.id ASC
+LIMIT $9 OFFSET $8
+`
+
+type ListImportBatchesParams struct {
+	Me         string
+	ScopeAll   bool
+	CompanyIds []string
+	Status     pgtype.Text
+	UploaderMe bool
+	SortBy     string
+	SortOrder  string
+	RowOffset  int32
+	RowLimit   int32
+}
+
+// The batch list (BR40). The scope clause is the same for every reader (BR25, D-G): the uploader reads its own
+// batch; any other reader needs a non-empty stored set whose companies are all in its list (or the all scope).
+// `uploader_me` only narrows. Stable order with an id tie-break (D10).
+func (q *Queries) ListImportBatches(ctx context.Context, arg ListImportBatchesParams) ([]EmployeeImportBatch, error) {
+	rows, err := q.db.Query(ctx, listImportBatches,
+		arg.Me,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Status,
+		arg.UploaderMe,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmployeeImportBatch{}
+	for rows.Next() {
+		var i EmployeeImportBatch
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.Status,
+			&i.UploaderAccountID,
+			&i.UploaderName,
+			&i.TemplateVersion,
+			&i.SourceFormat,
+			&i.BatchCompanyID,
+			&i.DefaultWorkArrangementID,
+			&i.ContentHash,
+			&i.TotalRows,
+			&i.ReadyRows,
+			&i.DuplicateRows,
+			&i.WarningRows,
+			&i.ErrorRows,
+			&i.CreatedCount,
+			&i.NewPositionCount,
+			&i.NewJabatanCount,
+			&i.ResignCount,
+			&i.FileNumberCount,
+			&i.AutoNumberCount,
+			&i.WarningsAckAt,
+			&i.WarningsAckBy,
+			&i.SubmittedAt,
+			&i.SubmittedBy,
+			&i.DecidedByAccountID,
+			&i.DecidedByName,
+			&i.DecidedAt,
+			&i.DecisionReason,
+			&i.ApprovedContentHash,
+			&i.PublishStartedAt,
+			&i.PublishFinishedAt,
+			&i.FailedRowNumber,
+			&i.FailedCode,
+			&i.RowsPurgedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportCredentialBatches = `-- name: ListImportCredentialBatches :many
+SELECT batch_id FROM employee_import_credentials
+WHERE batch_id = ANY($1::text[]) AND created_at > now() - make_interval(hours => $2::int)
+`
+
+type ListImportCredentialBatchesParams struct {
+	BatchIds []string
+	TtlHours int32
+}
+
+// The batches of a page whose credential file exists and is younger than credential_ttl_hours (BR55). The row time
+// is the database time, so the age is measured by the database clock too. It reads no ciphertext.
+func (q *Queries) ListImportCredentialBatches(ctx context.Context, arg ListImportCredentialBatchesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listImportCredentialBatches, arg.BatchIds, arg.TtlHours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var batch_id string
+		if err := rows.Scan(&batch_id); err != nil {
+			return nil, err
+		}
+		items = append(items, batch_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportNewObjects = `-- name: ListImportNewObjects :many
+SELECT r.batch_id, 'POSITION'::text AS kind, COALESCE(r.position_tidy, r.position_name, '')::text AS name,
+       d.name AS division_name, count(*)::int AS row_count
+FROM employee_import_rows r
+JOIN divisions d ON d.id = r.division_id
+WHERE r.batch_id = ANY($1::text[]) AND r.state = 'READY' AND r.creates_position
+GROUP BY r.batch_id, COALESCE(r.position_tidy, r.position_name, ''), d.name, r.division_id
+UNION ALL
+SELECT r.batch_id, 'JABATAN'::text, COALESCE(r.position_tidy, r.position_name, '')::text, d.name, count(*)::int
+FROM employee_import_rows r
+JOIN divisions d ON d.id = r.division_id
+WHERE r.batch_id = ANY($1::text[]) AND r.state = 'READY' AND r.creates_jabatan
+GROUP BY r.batch_id, COALESCE(r.position_tidy, r.position_name, ''), d.name, r.division_id
+ORDER BY 1, 2, 3, 4
+`
+
+type ListImportNewObjectsRow struct {
+	BatchID      string
+	Kind         string
+	Name         string
+	DivisionName string
+	RowCount     int32
+}
+
+// BR50: the positions and Jabatan that the publish creates, one line per name and division, for a page of batches.
+// Only a batch that still holds rows has any (the rows go at the final state).
+func (q *Queries) ListImportNewObjects(ctx context.Context, batchIds []string) ([]ListImportNewObjectsRow, error) {
+	rows, err := q.db.Query(ctx, listImportNewObjects, batchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportNewObjectsRow{}
+	for rows.Next() {
+		var i ListImportNewObjectsRow
+		if err := rows.Scan(
+			&i.BatchID,
+			&i.Kind,
+			&i.Name,
+			&i.DivisionName,
+			&i.RowCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportRowCells = `-- name: ListImportRowCells :many
+SELECT row_number,
+       jsonb_build_array(company_code, employee_number, full_name, preferred_name, email, join_date, resign_date,
+                         birth_date, birth_place, gender, religion, marital_status, blood_type, nik, phone,
+                         personal_email, address_id_card, address_residential, division_name, position_name,
+                         location_code, employee_type, work_arrangement, manager_number, grade, employee_class,
+                         job_level)::jsonb AS cells
+FROM employee_import_rows
+WHERE batch_id = $1
+ORDER BY row_number
+`
+
+type ListImportRowCellsRow struct {
+	RowNumber int32
+	Cells     []byte
+}
+
+// Every row of the batch with its 27 raw cells in the order of the spec enum EmployeeImportColumn, as one JSON
+// array (a SQL NULL is a JSON null). The content hash is computed from these (api.md); DUPLICATE rows are part of it.
+func (q *Queries) ListImportRowCells(ctx context.Context, batchID string) ([]ListImportRowCellsRow, error) {
+	rows, err := q.db.Query(ctx, listImportRowCells, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportRowCellsRow{}
+	for rows.Next() {
+		var i ListImportRowCellsRow
+		if err := rows.Scan(&i.RowNumber, &i.Cells); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportRows = `-- name: ListImportRows :many
+SELECT r.row_number, r.state::text AS state, r.has_warning, r.issues::text AS issues,
+       r.company_code, COALESCE(r.full_name_tidy, r.full_name) AS full_name,
+       COALESCE(r.preferred_name_tidy, r.preferred_name) AS preferred_name, r.email, r.join_date, r.birth_date,
+       COALESCE(r.gender_value::text, r.gender) AS gender, r.phone, r.personal_email, r.division_name,
+       COALESCE(r.position_tidy, r.position_name) AS position_name, r.location_code, r.employee_type,
+       r.work_arrangement, r.manager_number, r.employee_number_value, r.resign_date,
+       COALESCE(r.birth_place_tidy, r.birth_place) AS birth_place,
+       COALESCE(r.religion_value::text, r.religion) AS religion,
+       COALESCE(r.marital_status_value::text, r.marital_status) AS marital_status,
+       COALESCE(r.blood_type_value::text, r.blood_type) AS blood_type,
+       (CASE WHEN r.nik IS NULL THEN ''
+             WHEN char_length(r.nik) <= 4 THEN repeat('*', char_length(r.nik))
+             ELSE repeat('*', char_length(r.nik) - 4) || right(r.nik, 4) END)::text AS nik_masked,
+       r.grade, r.employee_class, r.job_level
+FROM employee_import_rows r
+WHERE r.batch_id = $1
+  AND ($2::text = 'all'
+       OR ($2::text = 'error' AND r.state = 'ERROR')
+       OR ($2::text = 'duplicate' AND r.state = 'DUPLICATE')
+       OR ($2::text = 'ready' AND r.state = 'READY')
+       OR ($2::text = 'warning' AND r.has_warning))
+ORDER BY
+  CASE WHEN $3::text = 'asc' THEN r.row_number END ASC,
+  CASE WHEN $3::text = 'desc' THEN r.row_number END DESC
+LIMIT $5 OFFSET $4
+`
+
+type ListImportRowsParams struct {
+	BatchID   string
+	Tab       string
+	SortOrder string
+	RowOffset int32
+	RowLimit  int32
+}
+
+type ListImportRowsRow struct {
+	RowNumber           int32
+	State               string
+	HasWarning          bool
+	Issues              string
+	CompanyCode         pgtype.Text
+	FullName            pgtype.Text
+	PreferredName       pgtype.Text
+	Email               pgtype.Text
+	JoinDate            pgtype.Text
+	BirthDate           pgtype.Text
+	Gender              pgtype.Text
+	Phone               pgtype.Text
+	PersonalEmail       pgtype.Text
+	DivisionName        pgtype.Text
+	PositionName        pgtype.Text
+	LocationCode        pgtype.Text
+	EmployeeType        pgtype.Text
+	WorkArrangement     pgtype.Text
+	ManagerNumber       pgtype.Text
+	EmployeeNumberValue pgtype.Text
+	ResignDate          pgtype.Text
+	BirthPlace          pgtype.Text
+	Religion            pgtype.Text
+	MaritalStatus       pgtype.Text
+	BloodType           pgtype.Text
+	NikMasked           string
+	Grade               pgtype.Text
+	EmployeeClass       pgtype.Text
+	JobLevel            pgtype.Text
+}
+
+// The staged rows of one batch for a reader (BR28, BR44): the tidied and mapped values, the NIK masked in SQL so the
+// full value never leaves the database, and no address. One status tab at a time.
+func (q *Queries) ListImportRows(ctx context.Context, arg ListImportRowsParams) ([]ListImportRowsRow, error) {
+	rows, err := q.db.Query(ctx, listImportRows,
+		arg.BatchID,
+		arg.Tab,
+		arg.SortOrder,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportRowsRow{}
+	for rows.Next() {
+		var i ListImportRowsRow
+		if err := rows.Scan(
+			&i.RowNumber,
+			&i.State,
+			&i.HasWarning,
+			&i.Issues,
+			&i.CompanyCode,
+			&i.FullName,
+			&i.PreferredName,
+			&i.Email,
+			&i.JoinDate,
+			&i.BirthDate,
+			&i.Gender,
+			&i.Phone,
+			&i.PersonalEmail,
+			&i.DivisionName,
+			&i.PositionName,
+			&i.LocationCode,
+			&i.EmployeeType,
+			&i.WorkArrangement,
+			&i.ManagerNumber,
+			&i.EmployeeNumberValue,
+			&i.ResignDate,
+			&i.BirthPlace,
+			&i.Religion,
+			&i.MaritalStatus,
+			&i.BloodType,
+			&i.NikMasked,
+			&i.Grade,
+			&i.EmployeeClass,
+			&i.JobLevel,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportRowsForPublish = `-- name: ListImportRowsForPublish :many
+SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
+       manager_id,
+       COALESCE(full_name_tidy, full_name) AS full_name, COALESCE(preferred_name_tidy, preferred_name) AS preferred_name,
+       email, join_date, birth_date, COALESCE(gender_value::text, '')::text AS gender, phone, personal_email,
+       employee_number_value, resign_date, is_resigned,
+       COALESCE(birth_place_tidy, birth_place) AS birth_place,
+       religion_value, marital_status_value, blood_type_value,
+       nik, address_id_card, address_residential, grade, employee_class, job_level,
+       creates_position, creates_jabatan, COALESCE(position_tidy, position_name) AS position_text
+FROM employee_import_rows
+WHERE batch_id = $1 AND state = 'READY'
+ORDER BY company_id, row_number
+`
+
+type ListImportRowsForPublishRow struct {
+	ID                  string
+	RowNumber           int32
+	CompanyID           pgtype.Text
+	DivisionID          pgtype.Text
+	PositionID          pgtype.Text
+	LocationID          pgtype.Text
+	EmployeeTypeID      pgtype.Text
+	WorkArrangementID   pgtype.Text
+	ManagerID           pgtype.Text
+	FullName            pgtype.Text
+	PreferredName       pgtype.Text
+	Email               pgtype.Text
+	JoinDate            pgtype.Text
+	BirthDate           pgtype.Text
+	Gender              string
+	Phone               pgtype.Text
+	PersonalEmail       pgtype.Text
+	EmployeeNumberValue pgtype.Text
+	ResignDate          pgtype.Text
+	IsResigned          bool
+	BirthPlace          pgtype.Text
+	ReligionValue       NullReligion
+	MaritalStatusValue  NullMaritalStatus
+	BloodTypeValue      NullBloodType
+	Nik                 pgtype.Text
+	AddressIDCard       pgtype.Text
+	AddressResidential  pgtype.Text
+	Grade               pgtype.Text
+	EmployeeClass       pgtype.Text
+	JobLevel            pgtype.Text
+	CreatesPosition     bool
+	CreatesJabatan      bool
+	PositionText        pgtype.Text
+}
+
+// The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
+// taken in ascending company id and the numbers of one company follow the file order (BR32, AC66).
+// The publish writes the tidied values (BR47) and the mapped values (BR45); the raw cell is the fallback of a
+// row that has no tidied value.
+func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) ([]ListImportRowsForPublishRow, error) {
+	rows, err := q.db.Query(ctx, listImportRowsForPublish, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportRowsForPublishRow{}
+	for rows.Next() {
+		var i ListImportRowsForPublishRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RowNumber,
+			&i.CompanyID,
+			&i.DivisionID,
+			&i.PositionID,
+			&i.LocationID,
+			&i.EmployeeTypeID,
+			&i.WorkArrangementID,
+			&i.ManagerID,
+			&i.FullName,
+			&i.PreferredName,
+			&i.Email,
+			&i.JoinDate,
+			&i.BirthDate,
+			&i.Gender,
+			&i.Phone,
+			&i.PersonalEmail,
+			&i.EmployeeNumberValue,
+			&i.ResignDate,
+			&i.IsResigned,
+			&i.BirthPlace,
+			&i.ReligionValue,
+			&i.MaritalStatusValue,
+			&i.BloodTypeValue,
+			&i.Nik,
+			&i.AddressIDCard,
+			&i.AddressResidential,
+			&i.Grade,
+			&i.EmployeeClass,
+			&i.JobLevel,
+			&i.CreatesPosition,
+			&i.CreatesJabatan,
+			&i.PositionText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatusHistory = `-- name: ListStatusHistory :many
 SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
 FROM employee_status_history h
@@ -665,6 +1888,56 @@ func (q *Queries) ListStatusHistory(ctx context.Context, employeeID string) ([]L
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenAccountEmails = `-- name: ListTakenAccountEmails :many
+SELECT email FROM accounts WHERE email = ANY($1::text[])
+`
+
+// One batched read for the BR33 re-check: the login emails that an account already holds.
+func (q *Queries) ListTakenAccountEmails(ctx context.Context, emails []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenAccountEmails, emails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenEmployeeNumbers = `-- name: ListTakenEmployeeNumbers :many
+SELECT employee_number FROM employees WHERE employee_number = ANY($1::text[])
+`
+
+// One batched read for the BR33 re-check: the file numbers that an employee holds now.
+func (q *Queries) ListTakenEmployeeNumbers(ctx context.Context, numbers []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenEmployeeNumbers, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var employee_number string
+		if err := rows.Scan(&employee_number); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_number)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -716,6 +1989,117 @@ func (q *Queries) LockEmployee(ctx context.Context, id string) (LockEmployeeRow,
 	return i, err
 }
 
+const lockImportBatch = `-- name: LockImportBatch :one
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockImportBatchRow struct {
+	ID                  string
+	Status              EmployeeImportStatus
+	UploaderAccountID   string
+	UploaderName        string
+	ContentHash         string
+	ApprovedContentHash pgtype.Text
+	TotalRows           int32
+	ReadyRows           int32
+	DuplicateRows       int32
+	CreatedCount        int32
+}
+
+// Lock step 0 of the import: the batch row, FOR UPDATE, before every other lock (flow.md → Lock order of the import).
+func (q *Queries) LockImportBatch(ctx context.Context, id string) (LockImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, lockImportBatch, id)
+	var i LockImportBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.ContentHash,
+		&i.ApprovedContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.CreatedCount,
+	)
+	return i, err
+}
+
+const lockImportBatchForDecision = `-- name: LockImportBatchForDecision :one
+
+SELECT id, reference, status, uploader_account_id, uploader_name, template_version, source_format, batch_company_id, default_work_arrangement_id, content_hash, total_rows, ready_rows, duplicate_rows, warning_rows, error_rows, created_count, new_position_count, new_jabatan_count, resign_count, file_number_count, auto_number_count, warnings_ack_at, warnings_ack_by, submitted_at, submitted_by, decided_by_account_id, decided_by_name, decided_at, decision_reason, approved_content_hash, publish_started_at, publish_finished_at, failed_row_number, failed_code, rows_purged_at, created_at, updated_at FROM employee_import_batches WHERE id = $1 FOR UPDATE
+`
+
+// ── import: submit, approve, reject, and cancel (flow.md → Batch state machine; plan T14) ────────────
+// Lock step 0 of the import (flow.md → Lock order of the import): the whole batch row, FOR UPDATE, so a decision
+// reads the counts and the hashes of the state that it then moves (D12, D14).
+func (q *Queries) LockImportBatchForDecision(ctx context.Context, id string) (EmployeeImportBatch, error) {
+	row := q.db.QueryRow(ctx, lockImportBatchForDecision, id)
+	var i EmployeeImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.TemplateVersion,
+		&i.SourceFormat,
+		&i.BatchCompanyID,
+		&i.DefaultWorkArrangementID,
+		&i.ContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.WarningRows,
+		&i.ErrorRows,
+		&i.CreatedCount,
+		&i.NewPositionCount,
+		&i.NewJabatanCount,
+		&i.ResignCount,
+		&i.FileNumberCount,
+		&i.AutoNumberCount,
+		&i.WarningsAckAt,
+		&i.WarningsAckBy,
+		&i.SubmittedAt,
+		&i.SubmittedBy,
+		&i.DecidedByAccountID,
+		&i.DecidedByName,
+		&i.DecidedAt,
+		&i.DecisionReason,
+		&i.ApprovedContentHash,
+		&i.PublishStartedAt,
+		&i.PublishFinishedAt,
+		&i.FailedRowNumber,
+		&i.FailedCode,
+		&i.RowsPurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockImportCredentials = `-- name: LockImportCredentials :one
+SELECT ciphertext, account_count FROM employee_import_credentials WHERE batch_id = $1 FOR UPDATE
+`
+
+type LockImportCredentialsRow struct {
+	Ciphertext   []byte
+	AccountCount int32
+}
+
+// The one-time download (BR55): the stored file of the batch, FOR UPDATE, so two parallel calls serialize on the row
+// and only the first one reads it. Lock order: the batch row (step 0) comes first.
+func (q *Queries) LockImportCredentials(ctx context.Context, batchID string) (LockImportCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, lockImportCredentials, batchID)
+	var i LockImportCredentialsRow
+	err := row.Scan(&i.Ciphertext, &i.AccountCount)
+	return i, err
+}
+
 const nextEmployeeNumber = `-- name: NextEmployeeNumber :one
 
 INSERT INTO employee_number_counters (company_id, last_value)
@@ -731,6 +2115,241 @@ func (q *Queries) NextEmployeeNumber(ctx context.Context, companyID string) (int
 	var last_value int32
 	err := row.Scan(&last_value)
 	return last_value, err
+}
+
+const readImportBatch = `-- name: ReadImportBatch :one
+SELECT b.id, b.reference, b.status, b.uploader_account_id, b.uploader_name, b.template_version, b.source_format, b.batch_company_id, b.default_work_arrangement_id, b.content_hash, b.total_rows, b.ready_rows, b.duplicate_rows, b.warning_rows, b.error_rows, b.created_count, b.new_position_count, b.new_jabatan_count, b.resign_count, b.file_number_count, b.auto_number_count, b.warnings_ack_at, b.warnings_ack_by, b.submitted_at, b.submitted_by, b.decided_by_account_id, b.decided_by_name, b.decided_at, b.decision_reason, b.approved_content_hash, b.publish_started_at, b.publish_finished_at, b.failed_row_number, b.failed_code, b.rows_purged_at, b.created_at, b.updated_at
+FROM employee_import_batches b
+WHERE b.id = $1
+  AND (b.uploader_account_id = $2::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND ($3::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL($4::text[])))))
+`
+
+type ReadImportBatchParams struct {
+	ID         string
+	Me         string
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+// One batch for a reader: the same scope clause. A batch outside the scope is "no row", which the caller answers as 404.
+func (q *Queries) ReadImportBatch(ctx context.Context, arg ReadImportBatchParams) (EmployeeImportBatch, error) {
+	row := q.db.QueryRow(ctx, readImportBatch,
+		arg.ID,
+		arg.Me,
+		arg.ScopeAll,
+		arg.CompanyIds,
+	)
+	var i EmployeeImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.TemplateVersion,
+		&i.SourceFormat,
+		&i.BatchCompanyID,
+		&i.DefaultWorkArrangementID,
+		&i.ContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.WarningRows,
+		&i.ErrorRows,
+		&i.CreatedCount,
+		&i.NewPositionCount,
+		&i.NewJabatanCount,
+		&i.ResignCount,
+		&i.FileNumberCount,
+		&i.AutoNumberCount,
+		&i.WarningsAckAt,
+		&i.WarningsAckBy,
+		&i.SubmittedAt,
+		&i.SubmittedBy,
+		&i.DecidedByAccountID,
+		&i.DecidedByName,
+		&i.DecidedAt,
+		&i.DecisionReason,
+		&i.ApprovedContentHash,
+		&i.PublishStartedAt,
+		&i.PublishFinishedAt,
+		&i.FailedRowNumber,
+		&i.FailedCode,
+		&i.RowsPurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const resolveImportMasterData = `-- name: ResolveImportMasterData :many
+SELECT 'COMPANY'::text AS kind, c.id, c.id AS company_id, c.code, c.legal_name AS name
+FROM companies c
+WHERE c.active AND c.code = ANY($1::text[])
+UNION ALL
+SELECT 'DIVISION'::text, d.id, ''::text, ''::text, d.name
+FROM divisions d
+WHERE d.deleted_at IS NULL AND lower(btrim(d.name)) = ANY($2::text[])
+UNION ALL
+SELECT 'LOCATION'::text, l.id, l.company_id, l.code, l.name
+FROM locations l
+WHERE l.active AND l.company_id IN (SELECT id FROM companies WHERE code = ANY($1::text[]))
+  AND (lower(l.code) = ANY($3::text[]) OR lower(btrim(l.name)) = ANY($3::text[]))
+UNION ALL
+SELECT 'EMPLOYEE_TYPE'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'employee_type' AND r.active
+  AND (lower(r.code) = ANY($4::text[]) OR lower(btrim(r.name)) = ANY($4::text[]))
+UNION ALL
+SELECT 'WORK_ARRANGEMENT'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'work_arrangement' AND r.active
+  AND (lower(r.code) = ANY($5::text[]) OR lower(btrim(r.name)) = ANY($5::text[]))
+`
+
+type ResolveImportMasterDataParams struct {
+	CompanyCodes        []string
+	DivisionNames       []string
+	LocationKeys        []string
+	EmployeeTypeKeys    []string
+	WorkArrangementKeys []string
+}
+
+type ResolveImportMasterDataRow struct {
+	Kind      string
+	ID        string
+	CompanyID string
+	Code      string
+	Name      string
+}
+
+// The master data that the rows name, in one read (BR28, D09): the companies by code, the visible divisions by
+// name, the locations of those companies by code or name, and the employee types and work arrangements by code or
+// name. Every key is lower case (the company code is upper case). The caller keeps the match that it needs.
+func (q *Queries) ResolveImportMasterData(ctx context.Context, arg ResolveImportMasterDataParams) ([]ResolveImportMasterDataRow, error) {
+	rows, err := q.db.Query(ctx, resolveImportMasterData,
+		arg.CompanyCodes,
+		arg.DivisionNames,
+		arg.LocationKeys,
+		arg.EmployeeTypeKeys,
+		arg.WorkArrangementKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolveImportMasterDataRow{}
+	for rows.Next() {
+		var i ResolveImportMasterDataRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.CompanyID,
+			&i.Code,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolvePositionsAndJabatan = `-- name: ResolvePositionsAndJabatan :many
+SELECT p.id AS position_id, p.name AS position_name, p.is_system,
+       COALESCE(r.id, '')::text AS role_id, COALESCE(r.division_id, '')::text AS division_id,
+       COALESCE(r.slug, '')::text AS role_slug, COALESCE(r.permissions, '{}')::text[] AS permissions
+FROM positions p
+LEFT JOIN roles r ON r.position_id = p.id AND r.division_id = ANY($1::text[])
+WHERE lower(btrim(p.name)) = ANY($2::text[])
+`
+
+type ResolvePositionsAndJabatanParams struct {
+	DivisionIds []string
+	Names       []string
+}
+
+type ResolvePositionsAndJabatanRow struct {
+	PositionID   string
+	PositionName string
+	IsSystem     bool
+	RoleID       string
+	DivisionID   string
+	RoleSlug     string
+	Permissions  []string
+}
+
+// The positions that the rows name (by name, without case) and the Jabatan of each in the divisions of the rows
+// (BR50). A position with no Jabatan in those divisions comes once with an empty role id.
+func (q *Queries) ResolvePositionsAndJabatan(ctx context.Context, arg ResolvePositionsAndJabatanParams) ([]ResolvePositionsAndJabatanRow, error) {
+	rows, err := q.db.Query(ctx, resolvePositionsAndJabatan, arg.DivisionIds, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolvePositionsAndJabatanRow{}
+	for rows.Next() {
+		var i ResolvePositionsAndJabatanRow
+		if err := rows.Scan(
+			&i.PositionID,
+			&i.PositionName,
+			&i.IsSystem,
+			&i.RoleID,
+			&i.DivisionID,
+			&i.RoleSlug,
+			&i.Permissions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setImportRowEmployee = `-- name: SetImportRowEmployee :execrows
+UPDATE employee_import_rows SET employee_id = $1 WHERE id = $2 AND employee_id IS NULL
+`
+
+type SetImportRowEmployeeParams struct {
+	EmployeeID pgtype.Text
+	ID         string
+}
+
+// The partial unique index on employee_id refuses a second row for the same employee (BR35).
+func (q *Queries) SetImportRowEmployee(ctx context.Context, arg SetImportRowEmployeeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setImportRowEmployee, arg.EmployeeID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setImportTimeouts = `-- name: SetImportTimeouts :exec
+
+SELECT set_config('lock_timeout', $1::text, true), set_config('statement_timeout', $2::text, true)
+`
+
+type SetImportTimeoutsParams struct {
+	LockTimeout      string
+	StatementTimeout string
+}
+
+// ── import: the publish worker (flow.md → Import batch; plan T9) ─────────────────────────────────────
+// flow.md rule 7: the hard limits of the publish transaction. set_config with is_local true is SET LOCAL,
+// so the values end with the transaction. The values are text such as '10000ms'.
+func (q *Queries) SetImportTimeouts(ctx context.Context, arg SetImportTimeoutsParams) error {
+	_, err := q.db.Exec(ctx, setImportTimeouts, arg.LockTimeout, arg.StatementTimeout)
+	return err
 }
 
 const takeRequestLock = `-- name: TakeRequestLock :exec
@@ -749,6 +2368,46 @@ func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams
 	return err
 }
 
+const transitionImportBatch = `-- name: TransitionImportBatch :execrows
+UPDATE employee_import_batches SET
+    status = $1::employee_import_status,
+    created_count = COALESCE($2::int, created_count),
+    failed_code = COALESCE($3::text, failed_code),
+    failed_row_number = COALESCE($4::int, failed_row_number),
+    publish_started_at = CASE WHEN $1::employee_import_status = 'PUBLISHING' THEN now() ELSE publish_started_at END,
+    publish_finished_at = CASE WHEN $1::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE publish_finished_at END,
+    rows_purged_at = CASE WHEN $1::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE rows_purged_at END,
+    updated_at = now()
+WHERE id = $5 AND status = $6::employee_import_status
+`
+
+type TransitionImportBatchParams struct {
+	ToStatus        EmployeeImportStatus
+	CreatedCount    pgtype.Int4
+	FailedCode      pgtype.Text
+	FailedRowNumber pgtype.Int4
+	ID              string
+	FromStatus      EmployeeImportStatus
+}
+
+// One conditional move of the state (D12); the caller checks the row count. created_count, failed_code, and
+// failed_row_number change only when given. The time columns follow the target state. PUBLISHED and FAILED stamp
+// rows_purged_at: the caller deletes the staged rows in the same transaction (BR36).
+func (q *Queries) TransitionImportBatch(ctx context.Context, arg TransitionImportBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, transitionImportBatch,
+		arg.ToStatus,
+		arg.CreatedCount,
+		arg.FailedCode,
+		arg.FailedRowNumber,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateEmployeePersonal = `-- name: UpdateEmployeePersonal :exec
 UPDATE employees SET
     full_name = CASE WHEN $1::boolean THEN $2::text ELSE full_name END,
@@ -757,24 +2416,54 @@ UPDATE employees SET
     gender = CASE WHEN $7::boolean THEN $8::gender ELSE gender END,
     phone = CASE WHEN $9::boolean THEN $10::text ELSE phone END,
     personal_email = CASE WHEN $11::boolean THEN $12::text ELSE personal_email END,
+    birth_place = CASE WHEN $13::boolean THEN $14::text ELSE birth_place END,
+    religion = CASE WHEN $15::boolean THEN $16::religion ELSE religion END,
+    marital_status = CASE WHEN $17::boolean THEN $18::marital_status ELSE marital_status END,
+    blood_type = CASE WHEN $19::boolean THEN $20::blood_type ELSE blood_type END,
+    grade = CASE WHEN $21::boolean THEN $22::text ELSE grade END,
+    employee_class = CASE WHEN $23::boolean THEN $24::text ELSE employee_class END,
+    job_level = CASE WHEN $25::boolean THEN $26::text ELSE job_level END,
+    nik = CASE WHEN $27::boolean THEN $28::text ELSE nik END,
+    address_id_card = CASE WHEN $29::boolean THEN $30::text ELSE address_id_card END,
+    address_residential = CASE WHEN $31::boolean THEN $32::text ELSE address_residential END,
     updated_at = now()
-WHERE id = $13
+WHERE id = $33
 `
 
 type UpdateEmployeePersonalParams struct {
-	SetFullName      bool
-	FullName         string
-	SetPreferredName bool
-	PreferredName    pgtype.Text
-	SetBirthDate     bool
-	BirthDate        pgtype.Date
-	SetGender        bool
-	Gender           NullGender
-	SetPhone         bool
-	Phone            pgtype.Text
-	SetPersonalEmail bool
-	PersonalEmail    pgtype.Text
-	ID               string
+	SetFullName           bool
+	FullName              string
+	SetPreferredName      bool
+	PreferredName         pgtype.Text
+	SetBirthDate          bool
+	BirthDate             pgtype.Date
+	SetGender             bool
+	Gender                NullGender
+	SetPhone              bool
+	Phone                 pgtype.Text
+	SetPersonalEmail      bool
+	PersonalEmail         pgtype.Text
+	SetBirthPlace         bool
+	BirthPlace            pgtype.Text
+	SetReligion           bool
+	Religion              NullReligion
+	SetMaritalStatus      bool
+	MaritalStatus         NullMaritalStatus
+	SetBloodType          bool
+	BloodType             NullBloodType
+	SetGrade              bool
+	Grade                 pgtype.Text
+	SetEmployeeClass      bool
+	EmployeeClass         pgtype.Text
+	SetJobLevel           bool
+	JobLevel              pgtype.Text
+	SetNik                bool
+	Nik                   pgtype.Text
+	SetAddressIDCard      bool
+	AddressIDCard         pgtype.Text
+	SetAddressResidential bool
+	AddressResidential    pgtype.Text
+	ID                    string
 }
 
 // One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
@@ -792,6 +2481,26 @@ func (q *Queries) UpdateEmployeePersonal(ctx context.Context, arg UpdateEmployee
 		arg.Phone,
 		arg.SetPersonalEmail,
 		arg.PersonalEmail,
+		arg.SetBirthPlace,
+		arg.BirthPlace,
+		arg.SetReligion,
+		arg.Religion,
+		arg.SetMaritalStatus,
+		arg.MaritalStatus,
+		arg.SetBloodType,
+		arg.BloodType,
+		arg.SetGrade,
+		arg.Grade,
+		arg.SetEmployeeClass,
+		arg.EmployeeClass,
+		arg.SetJobLevel,
+		arg.JobLevel,
+		arg.SetNik,
+		arg.Nik,
+		arg.SetAddressIDCard,
+		arg.AddressIDCard,
+		arg.SetAddressResidential,
+		arg.AddressResidential,
 		arg.ID,
 	)
 	return err
@@ -820,6 +2529,55 @@ func (q *Queries) UpdateEmployeeStatus(ctx context.Context, arg UpdateEmployeeSt
 		arg.ClearAccount,
 		arg.ID,
 		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateImportDecision = `-- name: UpdateImportDecision :execrows
+UPDATE employee_import_batches SET
+    status = $1::employee_import_status,
+    submitted_at = CASE WHEN $1::employee_import_status = 'SUBMITTED' THEN now() ELSE submitted_at END,
+    submitted_by = CASE WHEN $1::employee_import_status = 'SUBMITTED' THEN $2::text ELSE submitted_by END,
+    warnings_ack_at = CASE WHEN $1::employee_import_status = 'SUBMITTED' AND $3::boolean THEN now() ELSE warnings_ack_at END,
+    warnings_ack_by = CASE WHEN $1::employee_import_status = 'SUBMITTED' AND $3::boolean THEN $2::text ELSE warnings_ack_by END,
+    decided_by_account_id = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN $2::text ELSE decided_by_account_id END,
+    decided_by_name = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN $4::text ELSE decided_by_name END,
+    decided_at = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN now() ELSE decided_at END,
+    decision_reason = CASE WHEN $1::employee_import_status = 'REJECTED' THEN $5::text ELSE decision_reason END,
+    approved_content_hash = CASE WHEN $1::employee_import_status = 'APPROVED' THEN $6::text ELSE approved_content_hash END,
+    rows_purged_at = CASE WHEN $1::employee_import_status IN ('REJECTED', 'CANCELLED') THEN now() ELSE rows_purged_at END,
+    updated_at = now()
+WHERE id = $7 AND status::text = ANY($8::text[])
+`
+
+type UpdateImportDecisionParams struct {
+	ToStatus     EmployeeImportStatus
+	ActorID      string
+	Acknowledged bool
+	ActorName    string
+	Reason       pgtype.Text
+	ContentHash  string
+	ID           string
+	FromStatuses []string
+}
+
+// One conditional move of a decision (D12); the caller checks the row count. The columns that belong to the target
+// state change only for that state: submit stores the actor, the time, and the acknowledgement of the warnings;
+// approve and reject store the decider, the time, and the reason; approve stores the approved hash; reject and
+// cancel stamp the purge time of the rows that the same transaction deletes (BR36).
+func (q *Queries) UpdateImportDecision(ctx context.Context, arg UpdateImportDecisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateImportDecision,
+		arg.ToStatus,
+		arg.ActorID,
+		arg.Acknowledged,
+		arg.ActorName,
+		arg.Reason,
+		arg.ContentHash,
+		arg.ID,
+		arg.FromStatuses,
 	)
 	if err != nil {
 		return 0, err

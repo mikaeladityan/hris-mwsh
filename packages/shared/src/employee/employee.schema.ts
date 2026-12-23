@@ -52,7 +52,8 @@ export const RequestEmployeeCreateSchema = z
     phone: PhoneSchema.optional(),
     personal_email: PersonalEmailSchema.optional(),
     join_date: EmployeeDateSchema,
-    email: EmailSchema,
+    // Optional (BR43): an empty select value or a missing key leaves the login email out of the body.
+    email: PersonalEmailSchema.optional(),
     birth_place: BirthPlaceSchema.optional(),
     religion: ReligionSchema.optional(),
     marital_status: MaritalStatusSchema.optional(),
@@ -78,7 +79,7 @@ export const toRequestEmployeeCreate = (values: z.output<typeof RequestEmployeeC
     phone: emptyToNull(values.phone) ?? null,
     personal_email: emptyToNull(values.personal_email) ?? null,
     join_date: values.join_date,
-    email: values.email,
+    email: emptyToNull(values.email) ?? undefined,
     birth_place: emptyToNull(values.birth_place) ?? null,
     religion: enumOrNull(values.religion) ?? null,
     marital_status: enumOrNull(values.marital_status) ?? null,

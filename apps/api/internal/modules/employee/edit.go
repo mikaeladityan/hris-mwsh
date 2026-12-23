@@ -18,7 +18,11 @@ import (
 const employeeNotFound = "Karyawan tidak ditemukan"
 
 // editFields are the personal fields that an edit can change, in the order of the activity line.
-var editFields = []string{"full_name", "preferred_name", "birth_date", "gender", "phone", "personal_email"}
+var editFields = []string{
+	"full_name", "preferred_name", "birth_date", "gender", "phone", "personal_email",
+	"birth_place", "religion", "marital_status", "blood_type", "grade", "employee_class", "job_level",
+	"nik", "address_id_card", "address_residential",
+}
 
 // checkNoRequiredFieldCleared keeps the minimum data (BR9): an edit answers 422 when it clears a field of the
 // Settings list `employee.required_fields`. The full name is the one always-required field that an edit can
@@ -53,6 +57,10 @@ func (s *Service) checkNoRequiredFieldCleared(ctx context.Context, tx pgx.Tx, in
 func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmployeeUpdate, present map[string]bool) (contract.ResponseEmployee, error) {
 	user, err := requestUser(ctx)
 	if err != nil {
+		return contract.ResponseEmployee{}, err
+	}
+	// 403 for a sensitive key without employee:sensitive:read comes before every other check (BR44, AC91).
+	if err := checkSensitiveEdit(user, in, present); err != nil {
 		return contract.ResponseEmployee{}, err
 	}
 	fullName := strings.TrimSpace(deref(in.FullName))
@@ -98,6 +106,17 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 			Phone:            optionalText(deref(in.Phone)),
 			SetPersonalEmail: present["personal_email"],
 			PersonalEmail:    optionalText(string(deref(in.PersonalEmail))),
+
+			SetBirthPlace: present["birth_place"], BirthPlace: optionalText(deref(in.BirthPlace)),
+			SetReligion: present["religion"], Religion: optionalReligion(in.Religion),
+			SetMaritalStatus: present["marital_status"], MaritalStatus: optionalMaritalStatus(in.MaritalStatus),
+			SetBloodType: present["blood_type"], BloodType: optionalBloodType(in.BloodType),
+			SetGrade: present["grade"], Grade: optionalText(deref(in.Grade)),
+			SetEmployeeClass: present["employee_class"], EmployeeClass: optionalText(deref(in.EmployeeClass)),
+			SetJobLevel: present["job_level"], JobLevel: optionalText(deref(in.JobLevel)),
+			SetNik: present["nik"], Nik: optionalText(deref(in.Nik)),
+			SetAddressIDCard: present["address_id_card"], AddressIDCard: optionalText(deref(in.AddressIdCard)),
+			SetAddressResidential: present["address_residential"], AddressResidential: optionalText(deref(in.AddressResidential)),
 		}); err != nil {
 			return fmt.Errorf("employee: update personal data: %w", err)
 		}

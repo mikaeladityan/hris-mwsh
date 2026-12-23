@@ -90,7 +90,8 @@ Rules:
 - Never override `DATABASE_URL` or `REDIS_DB` on the command line to make tests run. Fix `.env.test`.
 - `bun run --cwd apps/api test:setup` sources `apps/api/.env.test` and migrates the template database. Never run it from a
   worktree against the main checkout database by accident: read `DATABASE_URL` of this worktree's `.env.test` first (L091, `backend-verify`).
-- Start the test Redis: `redis-server --port 6380 --save '' --appendonly no --daemonize yes`.
+- Start the test Redis: `redis-server --port 6380 --databases 64 --save '' --appendonly no --daemonize yes`.
+  Without `--databases 64` the server has 16 indexes, and a slot above 15 fails. Restart an old test Redis that runs without it.
 - One runner per test database and Redis index range at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
 - When a new table restricts its parent row (`ON DELETE RESTRICT`), delete its child rows in every fixture cleanup of that parent, revisions first (L133).

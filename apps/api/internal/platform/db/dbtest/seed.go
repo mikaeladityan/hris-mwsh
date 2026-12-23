@@ -24,7 +24,9 @@ func exec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
 // that seeds them: the tests of one package share one database clone.
 func ResetAccessData(t testing.TB, pool *pgxpool.Pool) {
 	t.Helper()
-	exec(t, pool, `TRUNCATE act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
+	// The import rows hold a RESTRICT foreign key to employees, and the batch header holds none to anything: the
+	// batch tables go first in the list so no test keeps a staged row of an employee that the reset removes.
+	exec(t, pool, `TRUNCATE employee_import_rows, employee_import_batches, act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
 }
 
 // SeedDivision inserts a Division. parentID "" means a root.
@@ -56,6 +58,8 @@ func SeedRole(t testing.TB, pool *pgxpool.Pool, id, divisionID, positionID strin
 func SeedAccount(t testing.TB, pool *pgxpool.Pool, id, status, roleID string) {
 	t.Helper()
 	exec(t, pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2::"STATUS", $3::text, now())`, id, status, roleID)
+	// The login reads login_identifiers (employee BR43): the seeded email is an identifier of the account.
+	exec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ($1::text || '@example.test', 'EMAIL', $1::text)`, id)
 }
 
 // SeedActAsGrant lets the account act as accounts of the Division and its sub-Divisions.

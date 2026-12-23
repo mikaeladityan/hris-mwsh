@@ -2,6 +2,7 @@ package employee_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -64,8 +66,15 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	actAs := platformrbac.NewActAsStore(redis)
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
+	jobsClient, err := jobs.NewInsertOnlyClient(e.pool) // the approve route queues the publish job (plan T16)
+	if err != nil {
+		t.Fatal(err)
+	}
 	employee.Register(mux, deps.Deps{
-		Pool: e.pool, Redis: redis, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
+		Pool: e.pool, Redis: redis, Jobs: jobsClient, Config: config.Config{
+			NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta",
+			ImportCredentialKey: base64.StdEncoding.EncodeToString(testCredentialKey), // the HTTP service reads the credential file with the same key as e.svc
+		}, Tokens: tk, Guard: guard,
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	// The contract requires GUIDs for the division and the position; the service tests use plain ids.
@@ -209,7 +218,8 @@ func TestE_AC11_ACreateOverHTTPAnswers201AndTheResponseNeverHoldsTheDefaultPassw
 	if strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatal("the response body holds the default password")
 	}
-	if strings.Contains(strings.ToLower(rec.Body.String()), "password") {
+	// The account summary holds password_change_due_at (a date, BR37); it must hold no password value or hash.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") || strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatalf("the response body names a password field: %s", rec.Body.String())
 	}
 	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1`, out.Id); got != 1 {
@@ -278,9 +288,9 @@ func TestE_AC14_TheFormConfigListsTheAlwaysRequiredFieldsAndTheSettingsList(t *t
 	wantStatus(t, rec, http.StatusOK)
 	var out contract.ResponseEmployeeFormConfig
 	strictData(t, rec, &out)
-	always := []string{"company_id", "full_name", "join_date", "email", "division_id", "position_id",
+	always := []string{"company_id", "full_name", "join_date", "division_id", "position_id",
 		"location_id", "employee_type_id", "work_arrangement_id"}
-	for _, field := range append(always, "birth_date", "phone", "personal_email") {
+	for _, field := range append(always, "birth_date", "phone") {
 		if !slices.Contains(out.RequiredFields, field) {
 			t.Fatalf("required_fields = %v, want %q in it", out.RequiredFields, field)
 		}

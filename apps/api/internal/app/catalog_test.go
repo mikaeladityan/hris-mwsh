@@ -386,7 +386,7 @@ func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
 }
 
 // BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The parameters
-// are the three Web Push keys of module me (BR35), owned by "notification", and the six hr-core keys of
+// are the three Web Push keys of module me (BR35), owned by "notification", and the twelve hr-core and import keys of
 // platform/hrsettings, owned by "employee" and "organization" (plan N8). The invariants of issue #11 stay in
 // code and have no entry.
 func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { // AC43, BR35
@@ -403,7 +403,10 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		}
 	}
 	want := []string{
-		"employee.number.format", "employee.required_fields",
+		"employee.import.credential_ttl_hours", "employee.import.expiry_days", "employee.import.max_new_positions",
+		"employee.import.max_rows",
+		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
+		"employee.username.self_change_interval_days",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
@@ -428,9 +431,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL) and six hr-core values (plan N8).
-	if got.SeededParameterVersions != 8 {
-		t.Fatalf("seeded parameter versions = %d, want 8 (types, TTL, and the six hr-core keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), and six employee-import values (T8 rework).
+	if got.SeededParameterVersions != 14 {
+		t.Fatalf("seeded parameter versions = %d, want 14 (types, TTL, the six hr-core keys, and the six import keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

@@ -56,9 +56,8 @@ ResponseMeProfile:
         id:
           type: string
         email:
-          type: string
-          format: email
-          description: T49 makes it nullable for a placeholder account (BR43).
+          type: [string, "null"]
+          description: The login email, or null for a placeholder account (BR43).
         username:
           type: [string, "null"]
           description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.

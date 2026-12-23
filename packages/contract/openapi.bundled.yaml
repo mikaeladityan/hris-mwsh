@@ -7079,21 +7079,20 @@ components:
   schemas:
     RequestLogin:
       type: object
-      description: 'The lock keeps `email` required so that the Go callers still compile (L212). Task T49 makes `email` optional, removes `format: email`, and requires exactly one of `identifier` and `email` (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).'
+      description: Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
       required:
-        - email
         - password
       properties:
         identifier:
           type: string
           minLength: 1
           maxLength: 100
-          description: The login email, the employee number, or the username. The API lower-cases it. Not read before T41.
+          description: The login email, the employee number, or the username. The API lower-cases it.
         email:
           type: string
-          format: email
+          minLength: 1
           maxLength: 100
-          description: The API lower-cases it. Deprecated alias of `identifier` after T49.
+          description: The API lower-cases it. Deprecated alias of `identifier`; it has no email format check.
         password:
           type: string
           minLength: 1
@@ -7158,8 +7157,10 @@ components:
         id:
           type: string
         email:
-          type: string
-          description: T49 makes it nullable for a placeholder account (BR43).
+          type:
+            - string
+            - 'null'
+          description: The login email, or null for a placeholder account (BR43).
         status:
           $ref: '#/components/schemas/Status'
         role:
@@ -7438,9 +7439,10 @@ components:
             id:
               type: string
             email:
-              type: string
-              format: email
-              description: T49 makes it nullable for a placeholder account (BR43).
+              type:
+                - string
+                - 'null'
+              description: The login email, or null for a placeholder account (BR43).
             username:
               type:
                 - string
@@ -7935,8 +7937,10 @@ components:
         id:
           $ref: '#/components/schemas/Guid'
         email:
-          type: string
-          description: T49 makes it nullable for a placeholder account (BR43).
+          type:
+            - string
+            - 'null'
+          description: The login email, or null for a placeholder account (BR43).
         username:
           type:
             - string
@@ -10035,7 +10039,6 @@ components:
         - company_id
         - full_name
         - join_date
-        - email
         - division_id
         - position_id
         - location_id
@@ -10080,7 +10083,7 @@ components:
           type: string
           format: email
           maxLength: 100
-          description: 'The login email of the new account. The lock keeps it required so that the Go callers still compile (L212). T49 makes it optional: an empty or missing value then makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.'
+          description: 'The login email of the new account. It is optional: a missing value makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.'
         birth_place:
           type:
             - string
@@ -10125,9 +10128,10 @@ components:
         id:
           $ref: '#/components/schemas/Guid'
         email:
-          type: string
-          format: email
-          description: The login email. T49 makes it nullable for a placeholder account (BR43).
+          type:
+            - string
+            - 'null'
+          description: The login email, or null for a placeholder account (BR43).
         username:
           type:
             - string

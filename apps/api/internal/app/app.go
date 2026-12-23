@@ -45,7 +45,7 @@ const (
 )
 
 // uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go).
-var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature"}
+var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature", "/api/app/employee/import/batches"}
 
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.

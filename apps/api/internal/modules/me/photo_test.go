@@ -33,15 +33,15 @@ func TestUploadPhotoStoresTheImageAndAnswersASignedURL(t *testing.T) {
 	wantStatus(t, rec, 200)
 	url := get[string](t, objectOf(t, rec), "photo")
 	key, ok := photoOf(e, "a1")
-	if !ok || !strings.HasPrefix(key, "accounts/a1/") || !strings.HasSuffix(key, ".jpg") {
-		t.Fatalf("stored key = %q, want accounts/a1/<uuid>.jpg", key)
+	if !ok || !strings.HasPrefix(key, "accounts/a1/") || !strings.HasSuffix(key, ".webp") {
+		t.Fatalf("stored key = %q, want accounts/a1/<uuid>.webp", key)
 	}
 	if url != "https://cdn.example.com/"+key+"?ttl=3600" {
 		t.Fatalf("photo url = %q, want the signed URL of %q", url, key)
 	}
 	putKey, body, contentType := e.store.lastPut()
-	if putKey != key || contentType != "image/jpeg" || !bytes.HasPrefix(body, []byte{0xFF, 0xD8}) {
-		t.Fatalf("stored object: key=%q type=%q, want %q image/jpeg with JPEG bytes", putKey, contentType, key)
+	if putKey != key || contentType != "image/webp" || !bytes.HasPrefix(body, []byte("RIFF")) || !bytes.Equal(body[8:12], []byte("WEBP")) {
+		t.Fatalf("stored object: key=%q type=%q, want %q image/webp with WebP bytes", putKey, contentType, key)
 	}
 	e.wantActivity("a1@example.test", "UPDATE", "Updated profile photo")
 }
@@ -64,6 +64,46 @@ func TestUploadPhotoDeletesTheOldObjectWhenReplacing(t *testing.T) {
 
 	if got := e.store.deleted(); len(got) != 1 || got[0] != "accounts/a1/old.webp" {
 		t.Fatalf("deleted = %v, want the old key", got)
+	}
+}
+
+// AC6: the old object of a photo stored as JPEG is deleted after the new WebP object is stored.
+func TestUploadPhotoAC6ReplacesAnOldJPEGObjectWithAWebPObject(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	mustExec(t, e.pool, `UPDATE users SET photo = 'accounts/a1/old.jpg' WHERE account_id = 'a1'`)
+
+	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a.png", "image/png", pngBytes(t))), 200)
+
+	key, _ := photoOf(e, "a1")
+	if !strings.HasSuffix(key, ".webp") {
+		t.Fatalf("new key = %q, want a .webp key", key)
+	}
+	if got := e.store.deleted(); len(got) != 1 || got[0] != "accounts/a1/old.jpg" {
+		t.Fatalf("deleted = %v, want only the old .jpg key", got)
+	}
+}
+
+// AC5, AC13: an account whose photo key ends in `.jpg` and whose active signature key ends in `.png`
+// still reads both as presigned URLs. The read stores nothing and deletes nothing: the old objects stay.
+func TestProfileAndSignatureAC5AC13OldJPEGAndPNGObjectsStillPresign(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	tok := e.token("a1")
+	mustExec(t, e.pool, `UPDATE users SET photo = 'accounts/a1/old.jpg' WHERE account_id = 'a1'`)
+	mustExec(t, e.pool, `INSERT INTO user_signatures (id, user_id, file_key) VALUES ('0b6f6f0e-6d3c-4a52-9c0e-5d1f2a7c9b11', 'u-a1', 'signatures/a1/old.png')`)
+
+	profile := objectOf(t, e.as(tok, http.MethodGet, "/api/app/me", nil))
+	signature := objectOf(t, e.as(tok, http.MethodGet, signaturePath, nil))
+
+	if got := get[string](t, get[map[string]any](t, profile, "profile"), "photo"); got != "https://cdn.example.com/accounts/a1/old.jpg?ttl=3600" {
+		t.Fatalf("photo url = %q, want the signed URL of the .jpg key", got)
+	}
+	if got := get[string](t, signature, "url"); got != "https://cdn.example.com/signatures/a1/old.png?ttl=3600" {
+		t.Fatalf("signature url = %q, want the signed URL of the .png key", got)
+	}
+	if e.store.putCount() != 0 || len(e.store.deleted()) != 0 {
+		t.Fatalf("a read changed the storage: puts=%d deletes=%v", e.store.putCount(), e.store.deleted())
 	}
 }
 

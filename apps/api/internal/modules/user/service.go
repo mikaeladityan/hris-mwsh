@@ -24,10 +24,24 @@ import (
 // accountRow is one account with its Role names and profile. ListUsers and GetUser return the same columns.
 type accountRow = store.GetUserRow
 
+// emailOrEmpty reads the nullable login email of a response (a placeholder account has none, BR43).
+func emailOrEmpty(email *string) string {
+	if email == nil {
+		return ""
+	}
+	return *email
+}
+
 func toUserDTO(row accountRow) contract.ResponseUser {
 	var out contract.ResponseUser
 	out.Id = row.ID
-	out.Email = row.Email
+	// BR43: an account with no real email shows no email; its stored value is the placeholder.
+	if !accountadmin.IsPlaceholderEmail(row.Email) {
+		out.Email = &row.Email
+	}
+	if row.Username != "" {
+		out.Username = &row.Username
+	}
 	out.Status = contract.Status(row.Status)
 	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID
@@ -50,7 +64,7 @@ func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contr
 	return contract.ResponseUserListItem{
 		CanActAs: canActAs, CreatedAt: user.CreatedAt, Email: user.Email, HasActAsGrant: hasGrant, Id: user.Id,
 		IsRestricted: user.IsRestricted, Profile: user.Profile, Role: user.Role, Status: user.Status, UpdatedAt: user.UpdatedAt,
-		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber,
+		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber, Username: user.Username,
 	}
 }
 
@@ -284,6 +298,7 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		}
 		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
+			FullName: fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
@@ -295,6 +310,14 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		return err
 	})
 	return out, err
+}
+
+// fullNameOf joins the profile names into the name that the generated username comes from (employee BR58).
+func fullNameOf(first string, last *string) string {
+	if last == nil {
+		return strings.TrimSpace(first)
+	}
+	return strings.TrimSpace(first + " " + *last)
 }
 
 type profileInput struct {

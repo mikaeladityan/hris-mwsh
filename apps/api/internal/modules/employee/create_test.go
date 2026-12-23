@@ -25,8 +25,8 @@ func TestE_AC11_E_AC26_ACreateMakesTheEmployeeTheProfileTheAccountTheAccessRowAn
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE id = $1 AND company_id = $2`, out.Id, e.companyMDL); n != 1 {
 		t.Fatalf("%d employee rows, want 1", n)
 	}
-	if out.Account == nil || out.Account.Email != in.Email {
-		t.Fatalf("account = %+v, want the login email %s", out.Account, in.Email)
+	if out.Account == nil || out.Account.Email == nil || *out.Account.Email != string(*in.Email) {
+		t.Fatalf("account = %+v, want the login email %s", out.Account, *in.Email)
 	}
 	account := out.Account.Id
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM users WHERE account_id = $1 AND first_name = 'Budi' AND last_name = 'Santoso' AND phone = '081234567890'`, account); n != 1 {
@@ -72,7 +72,7 @@ func TestE_AC11_E_AC26_ACreateMakesTheEmployeeTheProfileTheAccountTheAccessRowAn
 	if !strings.Contains(line, out.EmployeeNumber) || !strings.Contains(line, out.Id) {
 		t.Fatalf("activity line %q lacks the number or the id", line)
 	}
-	for _, secret := range []string{string(in.Email), "1990-05-01", "081234567890", "Budi", string(*in.PersonalEmail)} {
+	for _, secret := range []string{string(*in.Email), "1990-05-01", "081234567890", "Budi", string(*in.PersonalEmail)} {
 		if strings.Contains(line, secret) {
 			t.Fatalf("activity line %q holds the personal value %q", line, secret)
 		}

@@ -2,21 +2,20 @@
 RequestLogin:
   type: object
   description: >-
-    The lock keeps `email` required so that the Go callers still compile (L212). Task T49 makes `email` optional,
-    removes `format: email`, and requires exactly one of `identifier` and `email` (the service answers 422 otherwise).
+    Exactly one of `identifier` and `email` is required (the service answers 422 otherwise).
     `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
-  required: [email, password]
+  required: [password]
   properties:
     identifier:
       type: string
       minLength: 1
       maxLength: 100
-      description: The login email, the employee number, or the username. The API lower-cases it. Not read before T41.
+      description: The login email, the employee number, or the username. The API lower-cases it.
     email:
       type: string
-      format: email
+      minLength: 1
       maxLength: 100
-      description: The API lower-cases it. Deprecated alias of `identifier` after T49.
+      description: The API lower-cases it. Deprecated alias of `identifier`; it has no email format check.
     password:
       type: string
       minLength: 1
@@ -48,8 +47,8 @@ AuthSessionUser:
     id:
       type: string
     email:
-      type: string
-      description: T49 makes it nullable for a placeholder account (BR43).
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
     status:
       $ref: "./common.yaml#/Status"
     role:
