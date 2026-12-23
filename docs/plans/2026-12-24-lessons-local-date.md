@@ -47,7 +47,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | fix | T1 | claude:sonnet (Agent subagent) | `dcc8c1a3` → `3f54280c` | `bun test …/lessons.test.ts -t "local date"` RED, then the whole file; `bun run test:scripts` | 0 | RED received `Date: 2026-12-23`; GREEN 30 pass. `test:scripts` failed 1 before `bun install` (`vitest` missing, same on the baseline), then 368 pass. The executor ran `git stash` for the baseline; worker spec forbids it (L304); restored cleanly, no lesson (rule exists) |
 | review CODE r1 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `9745291f` | `codex exec -s read-only`, 72 diff lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-lessons-local-date-code-branch-r1.md` |
-| fix C1 | T1 | claude:opus-5-5 | `9745291f` → `45dd84d1` | probe `/tmp/lessons-date/probe/tz.test.ts`; `lessons.test.ts`; `bun run test:scripts` | 0 | Coordinator finding C1: the restore set `TZ="undefined"`; fixed in `45dd84d1`; 30 pass, 368 pass; lesson L602 |
+| fix C1 | T1 | claude:opus-5-5 | `9745291f` → `45dd84d1` | probe `/tmp/lessons-date/probe/tz.test.ts`; `lessons.test.ts`; `bun run test:scripts` | 0 | Coordinator finding C1: the restore set `TZ="undefined"`; fixed in `45dd84d1`; 30 pass, 368 pass; lesson L605 (created as L602, renumbered after #115 took L602–L604) |
 | review CODE r2 | T1 | codex:gpt-6.1-sol high (cli, read-only) | `ce0000b5` | `codex exec -s read-only`, delta of 17 lines | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-lessons-local-date-code-branch-r2.md` |
 | self-review ARC | T2 | claude:opus-5-5 | `ce0000b5` → this commit | diff read against the bug report | 0 | Fix at the root cause; both outputs tested; `TZ` restore checked set and unset |
 
@@ -61,6 +61,6 @@ Verification: `lessons.test.ts` 30 pass, 0 fail; `bun run test:scripts` 368 pass
 Security: none — checked: the diff touches only a local docs tool and its test; no production source under `apps/`, no input from a network, no file path built from user input beyond the existing slug check (`lessons.ts:122`). No evidence file needed (`check:security` scope).
 Review: `docs/reviews/2026-12-24-lessons-local-date-code-branch-r1.md` (APPROVED; then coordinator finding C1, fixed), `docs/reviews/2026-12-24-lessons-local-date-code-branch-r2.md` (APPROVED at `ce0000b5`)
 Related risks: `renderEntry` and `createLesson` share `today()`; the test covers both outputs. A lesson created exactly at local midnight takes the new day, as intended.
-Lessons: L602 (restore an unset env var with delete)
+Lessons: L605 (restore an unset env var with delete; created as L602, renumbered after the merge of PR #115)
 
 QA report: n/a — tooling script, no endpoint, screen, or form

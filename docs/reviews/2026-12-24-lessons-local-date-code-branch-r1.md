@@ -18,6 +18,6 @@ Verdict: APPROVED. The fix targets the UTC root cause. The test reproduces the W
 
 Evidence: `bun test` starts with `TZ` unset. `process.env.TZ = savedTz` with `savedTz === undefined` stores the string `"undefined"` (probe `/tmp/lessons-date/probe/tz.test.ts`: `TZ= undefined`, then `after= "undefined"`). Later test files in the same process run with `TZ="undefined"`.
 
-Disposition: **accepted, fixed in `45dd84d1`.** The `finally` block deletes `TZ` when it was unset, and the test asserts that `process.env.TZ` equals the saved value. Lesson L602. The fix changes the reviewed code, so round 2 reviews the delta.
+Disposition: **accepted, fixed in `45dd84d1`.** The `finally` block deletes `TZ` when it was unset, and the test asserts that `process.env.TZ` equals the saved value. Lesson L605 (created as L602). The fix changes the reviewed code, so round 2 reviews the delta.
 
-Candidate lessons: L602.
+Candidate lessons: L605 (created as L602).

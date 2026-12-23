@@ -1,4 +1,4 @@
-# L602 — Restoring an unset env var stored the string undefined
+# L605 — Restoring an unset env var stored the string undefined
 
 Date: 2026-12-24 · Area: tooling · Source: verify · Status: active
 Keywords: env, TZ, undefined, restore, bun-test, leak
