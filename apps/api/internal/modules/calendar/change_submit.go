@@ -181,42 +181,75 @@ func (s *Service) SubmitChange(ctx context.Context, in SubmitChangeInput) (Chang
 			}
 		}
 
-		now := s.now()
-		change, err := q.InsertChange(ctx, store.InsertChangeParams{
-			CalendarID: in.CalendarID, MakerAccountID: pgtype.Text{String: user.ID, Valid: true}, Reason: reason,
-			WorkflowVersionID: wf.VersionID, SubmittedAt: pgtype.Timestamptz{Time: now, Valid: true},
+		out, err = s.insertChange(ctx, tx, newChange{
+			UserID: user.ID, CalendarID: in.CalendarID, CalendarName: cal.Name, CompanyID: cal.CompanyID, Reason: reason,
+			Key: key, Hash: hash, Items: items, Workflow: wf,
 		})
-		if err != nil {
-			return fmt.Errorf("insert change: %w", err)
-		}
-		// At most 100 items and 10 steps, in the one transaction (D03); each row is a plain insert.
-		for i, it := range items {
-			if err := q.InsertChangeItem(ctx, itemParams(change.ID, i+1, it)); err != nil {
-				return fmt.Errorf("insert change item %d: %w", i+1, err)
-			}
-		}
-		for i, step := range wf.Steps {
-			if err := q.InsertChangeStep(ctx, stepParams(change.ID, user.ID, step, i == 0, now)); err != nil {
-				return fmt.Errorf("insert change step %d: %w", step.Order, err)
-			}
-		}
-		if err := q.InsertCalendarRequest(ctx, store.InsertCalendarRequestParams{
-			AccountID: user.ID, IdempotencyKey: key, RequestHash: hash, ChangeID: change.ID,
-		}); err != nil {
-			return fmt.Errorf("insert calendar request: %w", err)
-		}
-		if out, err = readChange(ctx, q, change.ID); err != nil {
-			return err
-		}
-		if s.notifier != nil {
-			event := ChangeSubmittedEvent{ChangeID: change.ID, CalendarID: in.CalendarID, CompanyID: cal.CompanyID, MakerID: user.ID, FirstStep: out.Steps[0]}
-			if err := s.notifier.ChangeSubmitted(ctx, tx, event); err != nil {
-				return fmt.Errorf("queue the submit notification: %w", err)
-			}
-		}
-		return s.activity.LogTx(ctx, tx, activity.Create, submitDescription(cal.Name, items))
+		return err
 	})
 	return out, err
+}
+
+// newChange is what insertChange writes: one request with its items, its copied steps, and its idempotency row.
+type newChange struct {
+	UserID, CalendarID, CalendarName, CompanyID, Reason, Key string
+	Hash                                                     []byte
+	Items                                                    []changeItem
+	Workflow                                                 approval.Workflow
+	// ActorEmail names the maker in the activity log when the context has no request user (the import job). Empty
+	// means that the context holds the request user.
+	ActorEmail string
+	// Via is added to the activity line, for example "import" (BR52). Empty adds nothing.
+	Via string
+}
+
+// insertChange writes a request in the caller's transaction: the request, its items, the copied steps of the
+// workflow (frozen here, BR6), the idempotency row, the notification job (J02), and the activity line (BR20). The
+// manual submit and the import job both call it, so a request of either way is the same (BR40).
+func (s *Service) insertChange(ctx context.Context, tx pgx.Tx, p newChange) (Change, error) {
+	q := store.New(tx)
+	now := s.now()
+	change, err := q.InsertChange(ctx, store.InsertChangeParams{
+		CalendarID: p.CalendarID, MakerAccountID: pgtype.Text{String: p.UserID, Valid: true}, Reason: p.Reason,
+		WorkflowVersionID: p.Workflow.VersionID, SubmittedAt: pgtype.Timestamptz{Time: now, Valid: true},
+	})
+	if err != nil {
+		return Change{}, fmt.Errorf("insert change: %w", err)
+	}
+	// At most 100 items and 10 steps, in the one transaction (D03); each row is a plain insert.
+	for i, it := range p.Items {
+		if err := q.InsertChangeItem(ctx, itemParams(change.ID, i+1, it)); err != nil {
+			return Change{}, fmt.Errorf("insert change item %d: %w", i+1, err)
+		}
+	}
+	for i, step := range p.Workflow.Steps {
+		if err := q.InsertChangeStep(ctx, stepParams(change.ID, p.UserID, step, i == 0, now)); err != nil {
+			return Change{}, fmt.Errorf("insert change step %d: %w", step.Order, err)
+		}
+	}
+	if err := q.InsertCalendarRequest(ctx, store.InsertCalendarRequestParams{
+		AccountID: p.UserID, IdempotencyKey: p.Key, RequestHash: p.Hash, ChangeID: change.ID,
+	}); err != nil {
+		return Change{}, fmt.Errorf("insert calendar request: %w", err)
+	}
+	out, err := readChange(ctx, q, change.ID)
+	if err != nil {
+		return Change{}, err
+	}
+	if s.notifier != nil {
+		event := ChangeSubmittedEvent{ChangeID: change.ID, CalendarID: p.CalendarID, CompanyID: p.CompanyID, MakerID: p.UserID, FirstStep: out.Steps[0]}
+		if err := s.notifier.ChangeSubmitted(ctx, tx, event); err != nil {
+			return Change{}, fmt.Errorf("queue the submit notification: %w", err)
+		}
+	}
+	description := submitDescription(p.CalendarName, p.Items)
+	if p.Via != "" {
+		description += " via " + p.Via
+	}
+	if p.ActorEmail != "" {
+		return out, s.activity.LogAsTx(ctx, tx, p.ActorEmail, "", activity.Create, description)
+	}
+	return out, s.activity.LogTx(ctx, tx, activity.Create, description)
 }
 
 // submitRequest is the identity of one submit for the replay (S11). The key is lower case in the lock, the lookup,

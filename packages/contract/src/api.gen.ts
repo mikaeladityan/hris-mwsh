@@ -3086,7 +3086,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/calendar/source/csv": {
+    "/api/app/calendar/import/source/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the source import
+         * @description `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME`, a `#` marker row, and one `#` example row. The file name is `template-sumber-hari-libur.csv`. No activity log line.
+         */
+        get: operations["calendarImportSourceTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the source import
+         * @description The limits are fixed by BR30, not Settings parameters. The screen shows the rules from this answer.
+         */
+        get: operations["calendarImportSourceConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3096,10 +3136,150 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Upload a holiday CSV
-         * @description Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.
+         * Upload a source CSV and preview it
+         * @description Multipart body with the part `file` and no other part. The preview runs in the request: the platform reader, the checks of BR30, and the mapping of BR23 on every row. It stores a `previewed` run (kept 30 minutes). A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate limited (S15).
          */
-        post: operations["calendarUploadSourceCsv"];
+        post: operations["calendarImportSourcePreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed source import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity line is written. A preview with an error row answers 422 `IMPORT_HAS_ERRORS` (BR54). A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["calendarImportSourceExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/source/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of a source import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `SourceImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["calendarImportSourceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the entry import
+         * @description `text/csv; charset=utf-8`, UTF-8 BOM, CRLF, `Cache-Control: no-store`. The header row of the config, a `#` marker row, and one `#` example row. The file name is `template-hari-kalender.csv`. No activity line.
+         */
+        get: operations["calendarImportEntriesTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the columns and the limits of the entry import
+         * @description The limits are the Settings values `calendar.import.max_rows`, `max_items`, and `max_file_kib` at the call (BR45).
+         */
+        get: operations["calendarImportEntriesConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an entry CSV and preview it
+         * @description Multipart body with the part `file` and the text part `reason` (1 to 500). The preview runs in the request under the row cap. It stores a `previewed` run with the valid rows grouped by calendar (kept 30 minutes); error rows are not stored. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an error does not stop the preview. The route is rate limited (S15).
+         */
+        post: operations["calendarImportEntriesPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed entry import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), and the activity line is written. The job makes one change request for each calendar group, with the same approval as a manual change (BR42). A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A run that is not `previewed` (a second execute) answers 409. An unknown run, another account, another module, or another type answers 404. The route is rate limited (S15).
+         */
+        post: operations["calendarImportEntriesExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/import/entries/status/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of an entry import
+         * @description The platform `ImportRunStatus`. The `result` of a finished run is `EntryImportResult`. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+         */
+        get: operations["calendarImportEntriesStatus"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3284,6 +3464,19 @@ export interface components {
             /** @description The result of a finished run. It is null while the run is queued or active. */
             result: components["schemas"]["ImportRunResult"] | null;
         };
+        EntryImportResult: components["schemas"]["ImportRunResult"] & {
+            requests: components["schemas"]["EntryImportRequest"][];
+        };
+        SourceImportResult: components["schemas"]["ImportRunResult"] & {
+            run_id: components["schemas"]["Guid"];
+            requests_created: number;
+            skipped_overrides: number;
+            skipped_past: number;
+        };
+        /** @enum {string} */
+        EntryImportIssueCode: "REQUIRED_MISSING" | "COMPANY_NOT_FOUND" | "CALENDAR_NOT_FOUND" | "LOCATION_NOT_FOUND" | "TARGET_MISMATCH" | "NO_CALENDAR" | "DATE_INVALID" | "DATE_BEGUN" | "EFFECT_INVALID" | "DAY_TYPE_INVALID" | "EMPLOYEE_TYPE_INVALID" | "NAME_INVALID" | "TIME_INVALID" | "TIME_REQUIRED" | "TIME_NOT_ALLOWED" | "TIME_ORDER" | "DUPLICATE_IN_FILE" | "ENTRY_EXISTS" | "ITEM_LIMIT" | "NO_APPROVAL_FLOW" | "LOCATION_SHARED_CALENDAR";
+        /** @enum {string} */
+        SourceImportIssueCode: "REQUIRED_MISSING" | "DATE_INVALID" | "YEAR_OUT_OF_RANGE" | "KIND_INVALID" | "NAME_INVALID" | "DUPLICATE_DATE" | "YEAR_TOO_MANY_DAYS";
         RequestLogin: {
             /**
              * Format: email
@@ -5805,16 +5998,74 @@ export interface components {
         ResponseCalendarSourceDayList: {
             items: components["schemas"]["ResponseCalendarSourceDay"][];
         };
-        /** @description A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). */
-        RequestCalendarSourceCsv: string;
-        ResponseCalendarSourceCsv: {
-            run_id: components["schemas"]["Guid"];
-            /** @enum {string} */
-            status: "SUCCEEDED";
-            rows_fetched: number;
-            requests_created: number;
-            skipped_overrides: number;
-            skipped_past: number;
+        /** @description One column of the import file. The screen reads the columns from the config and keeps no copy. */
+        CalendarImportColumn: {
+            name: string;
+            required: boolean;
+            /** @description A description code for the screen. Optional. */
+            description?: string;
+        };
+        ResponseCalendarSourceImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["CalendarImportColumn"][];
+            /** @description Fixed at 64 by BR30. It is not a Settings parameter. */
+            max_file_kib: number;
+            /** @description Fixed at 100 by BR30. */
+            max_days_per_year: number;
+            /** @description The largest file that fits the byte cap. */
+            max_rows: number;
+        };
+        /** @description A multipart body with the CSV file and no other part. */
+        RequestCalendarSourceImportPreview: {
+            /** Format: binary */
+            file: string;
+        };
+        SourceImportYear: {
+            year: number;
+            day_count: number;
+        };
+        SourceImportPreview: components["schemas"]["ImportPreview"] & {
+            years: components["schemas"]["SourceImportYear"][];
+            /** @description The number of valid days in the file. */
+            day_count: number;
+        };
+        RequestCalendarImportExecute: {
+            import_id: components["schemas"]["Guid"];
+        };
+        ResponseCalendarEntryImportConfig: {
+            template_version: number;
+            columns: components["schemas"]["CalendarImportColumn"][];
+            /** @description The Settings value `calendar.import.max_rows` at the call. */
+            max_rows: number;
+            /** @description The Settings value `calendar.import.max_items` at the call. Rows of one calendar above it are `ITEM_LIMIT`. */
+            max_items: number;
+            /** @description The Settings value `calendar.import.max_file_kib` at the call. */
+            max_file_kib: number;
+            /** @description The separator inside the cell `EMPLOYEE_TYPE_CODES`. */
+            list_separator: string;
+        };
+        /** @description A multipart body. The file is CSV and the `reason` is the text of the change requests (BR46). */
+        RequestCalendarEntryImportPreview: {
+            /** Format: binary */
+            file: string;
+            reason: components["schemas"]["CalendarReason"];
+        };
+        /** @description The valid rows of one target calendar. The execute makes one change request for each group (BR42). */
+        EntryImportGroup: {
+            calendar: {
+                id: components["schemas"]["Guid"];
+                name: string;
+            };
+            company: {
+                id: components["schemas"]["Guid"];
+                code: string;
+            };
+            /** @description The number of valid rows of this calendar. */
+            item_count: number;
+            flow: components["schemas"]["CalendarApprovalFlow"];
+        };
+        EntryImportPreview: components["schemas"]["ImportPreview"] & {
+            groups: components["schemas"]["EntryImportGroup"][];
         };
         /** @enum {string} */
         PrivacyNoticeScope: "all" | "waiting_me";
@@ -5937,6 +6188,15 @@ export interface components {
         };
         RequestPrivacyNoticeReject: {
             reason: string;
+        };
+        /** @description One change request that the job made. */
+        EntryImportRequest: {
+            change_id: components["schemas"]["Guid"];
+            calendar: {
+                id: components["schemas"]["Guid"];
+                name: string;
+            };
+            item_count: number;
         };
     };
     responses: {
@@ -12998,7 +13258,61 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
-    calendarUploadSourceCsv: {
+    calendarImportSourceTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourcePreview: {
         parameters: {
             query?: never;
             header?: never;
@@ -13007,27 +13321,253 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "text/csv": components["schemas"]["RequestCalendarSourceCsv"];
+                "multipart/form-data": components["schemas"]["RequestCalendarSourceImportPreview"];
             };
         };
         responses: {
-            /** @description The run and its counts. */
+            /** @description The preview with the counts, the issues, and the years. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ResponseCalendarSourceCsv"];
+                        data: components["schemas"]["SourceImportPreview"];
                     };
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportSourceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The columns and the limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarEntryImportConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestCalendarEntryImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The preview with the counts, the issues, and one group for each target calendar. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["EntryImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarImportEntriesStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

@@ -348,8 +348,26 @@ paths:
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1runs"
   "/api/app/calendar/source/days":
     $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1days"
-  "/api/app/calendar/source/csv":
-    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1csv"
+  "/api/app/calendar/import/source/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1template"
+  "/api/app/calendar/import/source/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1config"
+  "/api/app/calendar/import/source/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1preview"
+  "/api/app/calendar/import/source/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1execute"
+  "/api/app/calendar/import/source/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1source~1status~1{import_id}"
+  "/api/app/calendar/import/entries/template":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1template"
+  "/api/app/calendar/import/entries/config":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1config"
+  "/api/app/calendar/import/entries/preview":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1preview"
+  "/api/app/calendar/import/entries/execute":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1execute"
+  "/api/app/calendar/import/entries/status/{import_id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1import~1entries~1status~1{import_id}"
   "/api/app/privacy-notice/versions":
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions"
   "/api/app/privacy-notice/versions/{id}":
@@ -378,6 +396,15 @@ components:
       $ref: "./components/import.yaml#/ImportRunResult"
     ImportRunStatus:
       $ref: "./components/import.yaml#/ImportRunStatus"
+    # Calendar import schemas that no response names directly: the typed `result` of a status and the issue codes.
+    EntryImportResult:
+      $ref: "./components/calendar.yaml#/EntryImportResult"
+    SourceImportResult:
+      $ref: "./components/calendar.yaml#/SourceImportResult"
+    EntryImportIssueCode:
+      $ref: "./components/calendar.yaml#/EntryImportIssueCode"
+    SourceImportIssueCode:
+      $ref: "./components/calendar.yaml#/SourceImportIssueCode"
   securitySchemes:
     bearerAuth:
       type: http

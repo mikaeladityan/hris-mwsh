@@ -285,6 +285,26 @@ func (s *Store) AdvanceTx(ctx context.Context, tx store.DBTX, id string, done, t
 	return nil
 }
 
+// SavePartialTx stores a partial result on an active run. It runs in the chunk transaction, so the partial result and
+// the chunk commit together. A retry after the commit reads it with Get. Complete replaces it, and a status reader
+// shows `result` only for a completed run. It returns ErrNotActive for a run in another state.
+func (s *Store) SavePartialTx(ctx context.Context, tx store.DBTX, id string, partial json.RawMessage) error {
+	pgID, ok := parseID(id)
+	if !ok {
+		return ErrNotFound
+	}
+	n, err := store.New(tx).SavePartialImportRun(ctx, store.SavePartialImportRunParams{
+		Result: partial, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ID: pgID,
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotActive
+	}
+	return nil
+}
+
 // Complete moves active to completed with progress 100, stores the result, and clears the
 // payload (BR15). It returns ErrNotActive for a run in another state.
 func (s *Store) Complete(ctx context.Context, id string, result json.RawMessage) error {

@@ -17,6 +17,7 @@ import { changeFormResolver, toChangeCommand, type ChangeFormValues, type Change
 import { useCalendarChangeSlot, useCalendarDetail, useCalendarEntries, useCalendarList, useFormCalendarChange } from "../use.calendar";
 import { ApprovalFlow } from "./approval-flow";
 import { ChangeItemRow } from "./change-item-row";
+import { EntryImportMenu } from "./entry-import-menu";
 
 type Props = {
     /** The calendar of the detail page that opened the form. */
@@ -86,11 +87,14 @@ export function ChangeForm({ calendarId, entryId }: Props) {
 
     return (
         <div className="flex w-full flex-col gap-6">
-            <div className="flex flex-col gap-1">
-                <Link to="/calendar" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-                    <ChevronLeft aria-hidden className="size-4" /> Daftar Kalender
-                </Link>
-                <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Ajukan Perubahan Kalender</h1>
+            <div className="flex items-end justify-between gap-2">
+                <div className="flex flex-col gap-1">
+                    <Link to="/calendar" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                        <ChevronLeft aria-hidden className="size-4" /> Daftar Kalender
+                    </Link>
+                    <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Ajukan Perubahan Kalender</h1>
+                </div>
+                <EntryImportMenu />
             </div>
 
             <Card className="rounded-md border-border shadow-none">

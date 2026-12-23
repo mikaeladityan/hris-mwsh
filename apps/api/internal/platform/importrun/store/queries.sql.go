@@ -352,6 +352,28 @@ func (q *Queries) GetImportRunStatus(ctx context.Context, arg GetImportRunStatus
 	return i, err
 }
 
+const savePartialImportRun = `-- name: SavePartialImportRun :execrows
+UPDATE import_runs
+SET result = $1::jsonb, updated_at = $2::timestamptz
+WHERE id = $3::uuid AND state = 'active'
+`
+
+type SavePartialImportRunParams struct {
+	Result []byte
+	Now    pgtype.Timestamptz
+	ID     pgtype.UUID
+}
+
+// A partial result of an active run, in the chunk transaction: a module keeps there what a retry after the commit
+// needs (for example the id of a row that the chunk made). Complete replaces it with the final result.
+func (q *Queries) SavePartialImportRun(ctx context.Context, arg SavePartialImportRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, savePartialImportRun, arg.Result, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const startImportRun = `-- name: StartImportRun :execrows
 UPDATE import_runs
 SET state = 'active', updated_at = $1::timestamptz

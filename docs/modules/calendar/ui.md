@@ -325,7 +325,7 @@ After `completed` or `failed`, the web invalidates the keys of the change workli
 
 ### Import messages (Indonesian text, DS-W03)
 
-One message for each issue code; the API sends the code and the web maps it. The issue has no parameter (follow-up F3), so no message names a number. The job skips a row with the same codes.
+One message for each issue code; the API sends the code and the web maps it. The issue may carry `params` (follow-up F3, closed), so a message may name a number with a `{name}` placeholder. The job skips a row with the same codes.
 
 | Code | Severity | Message |
 |---|---|---|

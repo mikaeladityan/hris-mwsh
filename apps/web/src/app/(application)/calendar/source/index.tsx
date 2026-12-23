@@ -7,7 +7,7 @@ import { parseListSearch } from "@/lib/list-search";
 import { PERMISSIONS } from "@/shared/permissions";
 
 // The active tab and the year of "Data Sumber" live in the URL (FD04).
-export const Route = createFileRoute("/(application)/calendar/source")({
+export const Route = createFileRoute("/(application)/calendar/source/")({
     validateSearch: (search) => parseListSearch(QueryCalendarSourceSchema, search),
     // The typed parameter keeps the router from inferring `context` and the SSR result check in a circle.
     beforeLoad: ({ context }: { context: RouterContext }) => requirePermission(context.store, PERMISSIONS.calendar.read),
