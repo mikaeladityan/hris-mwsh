@@ -6727,7 +6727,10 @@ export interface components {
             periods: components["schemas"]["AttendancePeriod"][];
             next_action: components["schemas"]["AttendanceNextAction"];
             break?: components["schemas"]["AttendanceBreakState"];
-            /** @description The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it. */
+            /**
+             * Format: double
+             * @description The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it.
+             */
             max_accuracy_m?: number;
             clock_in_window_before_minutes?: number;
             privacy_acknowledged?: boolean;
@@ -6736,7 +6739,9 @@ export interface components {
             challenge: string;
             expires_at: components["schemas"]["AttendanceInstant"];
         };
+        /** Format: double */
         AttendanceLatitude: number;
+        /** Format: double */
         AttendanceLongitude: number;
         /** @description The note of a punch, 10 to 500 characters (BR48). An empty note is a missing key. */
         AttendanceNote: string;
@@ -6750,6 +6755,7 @@ export interface components {
             challenge: string;
             latitude: components["schemas"]["AttendanceLatitude"];
             longitude: components["schemas"]["AttendanceLongitude"];
+            /** Format: double */
             accuracy_m: number;
             position_at: components["schemas"]["AttendanceInstant"];
             /** @description The random id that the browser keeps. The server stores only its hash (BR38). */
@@ -6875,6 +6881,7 @@ export interface components {
             original_at: components["schemas"]["AttendanceInstant"];
             effective_at?: components["schemas"]["AttendanceInstant"] | null;
             zone_result: components["schemas"]["AttendanceZoneResult"];
+            /** Format: double */
             accuracy_m?: number | null;
             distance_m?: number | null;
             flags: components["schemas"]["AttendanceFlag"][];
@@ -15086,6 +15093,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -15156,6 +15164,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -15187,6 +15196,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -15395,6 +15405,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];

@@ -10834,6 +10834,8 @@ paths:
   /api/app/attendance/me/challenges:
     post:
       operationId: attendanceMeCreateChallenge
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Ask a one-time challenge for a punch
@@ -10872,6 +10874,8 @@ paths:
   /api/app/attendance/me/clock-in:
     post:
       operationId: attendanceMeClockIn
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Clock In
@@ -10933,6 +10937,8 @@ paths:
   /api/app/attendance/me/clock-out:
     post:
       operationId: attendanceMeClockOut
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Clock Out
@@ -10994,6 +11000,8 @@ paths:
   /api/app/attendance/me/breaks/start:
     post:
       operationId: attendanceMeStartBreak
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Start Break
@@ -11042,6 +11050,8 @@ paths:
   /api/app/attendance/me/breaks/end:
     post:
       operationId: attendanceMeEndBreak
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: End Break
@@ -11160,6 +11170,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -11276,6 +11288,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -11314,6 +11328,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -11323,6 +11339,8 @@ paths:
   /api/app/attendance/records/{id}/corrections:
     post:
       operationId: attendanceCorrectRecord
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Correct a time of a record
@@ -11375,6 +11393,8 @@ paths:
   /api/app/attendance/absences:
     post:
       operationId: attendanceSetAbsence
+      x-guards:
+        - forbid-act-as
       tags:
         - attendance
       summary: Set an absence for an occurrence
@@ -11625,6 +11645,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -20381,6 +20403,7 @@ components:
           $ref: '#/components/schemas/AttendanceBreakState'
         max_accuracy_m:
           type: number
+          format: double
           description: The Settings limit of the GPS accuracy (BR6). The screen never hard-codes it.
         clock_in_window_before_minutes:
           type: integer
@@ -20401,10 +20424,12 @@ components:
           $ref: '#/components/schemas/AttendanceInstant'
     AttendanceLatitude:
       type: number
+      format: double
       minimum: -90
       maximum: 90
     AttendanceLongitude:
       type: number
+      format: double
       minimum: -180
       maximum: 180
     AttendanceNote:
@@ -20440,6 +20465,7 @@ components:
           $ref: '#/components/schemas/AttendanceLongitude'
         accuracy_m:
           type: number
+          format: double
           minimum: 0
           maximum: 100000
         position_at:
@@ -20811,6 +20837,7 @@ components:
           type:
             - number
             - 'null'
+          format: double
         distance_m:
           type:
             - integer
