@@ -1,8 +1,4 @@
-import { atom } from "jotai";
 import type { SidebarGroupConfig } from "@/components/layout/sidebar.config";
-
-/** The open anomalies that the reader may see: the `total` of a one-row read of the queue. */
-export const anomalyBadgeAtom = atom(0);
 
 export const ANOMALY_URL = "/attendance/anomalies";
 

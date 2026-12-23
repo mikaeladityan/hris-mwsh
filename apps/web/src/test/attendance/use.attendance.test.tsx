@@ -24,7 +24,15 @@ vi.mock("@/features/attendance/attendance.service", () => ({
 
 import { currentUserAtom } from "@/features/auth/auth.store";
 import * as attendanceService from "@/features/attendance/attendance.service";
-import { useAttendanceAnomalyCount, useAttendanceRecords, useAttendanceToday, useMyAttendanceHistory } from "@/features/attendance/use.attendance";
+import type { SidebarGroupConfig } from "@/components/layout/sidebar.config";
+import { ANOMALY_URL } from "@/features/attendance/anomaly-badge";
+import {
+  useAnomalySidebarBadge,
+  useAttendanceAnomalyCount,
+  useAttendanceRecords,
+  useAttendanceToday,
+  useMyAttendanceHistory,
+} from "@/features/attendance/use.attendance";
 import { useActionAttendanceChallenge } from "@/features/attendance/use.attendance-actions";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -85,6 +93,39 @@ describe("attendance reads (each waits for the account and its key, L073)", () =
     const allowed = renderHook(() => useAttendanceAnomalyCount(), { wrapper: makeWrapper([PERMISSIONS.attendance.read]).wrapper });
     await waitFor(() => expect(allowed.result.current.data?.total).toBe(12));
     expect(vi.mocked(attendanceService.listAnomalies).mock.calls).toEqual([[{ take: 1 }]]);
+  });
+});
+
+describe("the sidebar count of open anomalies lives in the Query cache (FT07, FT05)", () => {
+  const groups = (): SidebarGroupConfig[] => [
+    { label: "Absensi", items: [{ title: "Riwayat Absensi", url: "/attendance/records" }, { title: "Antrean Anomali", url: ANOMALY_URL }] },
+  ];
+
+  it("puts the total of a one-row read on the item Antrean Anomali, with no atom and no effect that copies it", async () => {
+    vi.mocked(attendanceService.listAnomalies).mockResolvedValue({ items: [], total: 7, page: 1, take: 1, query: {} } as never);
+    const input = groups();
+    const { result } = renderHook(() => useAnomalySidebarBadge(input), { wrapper: makeWrapper([PERMISSIONS.attendance.read]).wrapper });
+    // Before the read answers, the groups are the input itself.
+    expect(result.current).toBe(input);
+    await waitFor(() => expect(result.current[0]?.items[1]?.badge).toBe(7));
+    expect(result.current[0]?.items[0]?.badge).toBeUndefined();
+    expect(input[0]?.items[1]?.badge).toBeUndefined();
+    expect(vi.mocked(attendanceService.listAnomalies).mock.calls).toEqual([[{ take: 1 }]]);
+  });
+
+  it("reads nothing and leaves the groups as they are without attendance:read", () => {
+    const input = groups();
+    const { result } = renderHook(() => useAnomalySidebarBadge(input), { wrapper: makeWrapper([PERMISSIONS.attendance.export]).wrapper });
+    expect(attendanceService.listAnomalies).not.toHaveBeenCalled();
+    expect(result.current).toBe(input);
+  });
+
+  it("leaves the groups as they are when the read fails or the count is zero", async () => {
+    vi.mocked(attendanceService.listAnomalies).mockResolvedValue({ items: [], total: 0, page: 1, take: 1, query: {} } as never);
+    const input = groups();
+    const { result } = renderHook(() => useAnomalySidebarBadge(input), { wrapper: makeWrapper([PERMISSIONS.attendance.read]).wrapper });
+    await waitFor(() => expect(attendanceService.listAnomalies).toHaveBeenCalled());
+    expect(result.current).toBe(input);
   });
 });
 

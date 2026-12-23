@@ -13,6 +13,8 @@ import type {
   QueryAttendanceRecordListDTO,
 } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { SidebarGroupConfig } from "@/components/layout/sidebar.config";
+import { withAnomalyBadge } from "./anomaly-badge";
 import { attendanceQueries } from "./attendance.queries";
 
 // Each read waits for the signed-in account and, for an HR read, for its key (L073). The API `RequirePerm` stays the
@@ -78,6 +80,16 @@ export function useAttendanceAnomalyCount() {
   const { has } = usePermissions();
   const options = attendanceQueries.anomalyCount(user?.id ?? "");
   return useQuery({ ...options, queryFn: user && has(PERMISSIONS.attendance.read) ? options.queryFn : skipToken });
+}
+
+/**
+ * The sidebar with the count on the item "Antrean Anomali": the `total` of the one-row read, taken from the Query cache at
+ * the place where the sidebar renders. Nothing is copied into an atom or an effect (FT05, FT07). UX only: the API scopes
+ * the rows, and a failed read or a count of zero leaves the groups as they were.
+ */
+export function useAnomalySidebarBadge(groups: SidebarGroupConfig[]): SidebarGroupConfig[] {
+  const count = useAttendanceAnomalyCount().data?.total ?? 0;
+  return withAnomalyBadge(groups, count);
 }
 
 export function useAttendanceEmployeeLookup(query: QueryAttendanceEmployeeLookupDTO) {

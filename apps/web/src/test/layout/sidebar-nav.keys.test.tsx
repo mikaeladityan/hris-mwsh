@@ -8,6 +8,8 @@ import type { SidebarGroupConfig } from "@/components/layout/sidebar.config";
 // QA Q5 (main PR #857, L545): two sibling menus may share a title, so the sidebar key must not be the title alone.
 const groups = vi.hoisted(() => ({ value: [] as SidebarGroupConfig[] }));
 vi.mock("@/components/layout/use.navigation", () => ({ useNavigation: () => ({ sidebarGroups: groups.value }) }));
+// The anomaly count is a read of the Query cache (attendance); this case tests the keys, so the read is off.
+vi.mock("@/features/attendance/use.attendance", () => ({ useAnomalySidebarBadge: (list: unknown) => list }));
 vi.mock("@tanstack/react-router", () => ({
     useRouterState: ({ select }: { select: (router: { location: { pathname: string; search: object } }) => unknown }) =>
         select({ location: { pathname: "/", search: {} } }),

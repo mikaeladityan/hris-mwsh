@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAtomValue } from "jotai";
-import { anomalyBadgeAtom, withAnomalyBadge } from "@/features/attendance/anomaly-badge";
+import { useAnomalySidebarBadge } from "@/features/attendance/use.attendance";
 import { rosterBadgeAtom, withRosterBadge } from "@/features/schedule/roster-badge";
 import { useNavigation } from "./use.navigation";
 import { navigationTarget } from "./navigation-target";
@@ -232,8 +232,8 @@ export function SidebarNav({
     const { sidebarGroups } = useNavigation();
     // The count comes from `RosterBadgeSync` in the app shell (BR55). Without it the atom stays 0 and the item has no badge.
     const rosterGroups = withRosterBadge(sidebarGroups, useAtomValue(rosterBadgeAtom));
-    // The count of open anomalies comes from `AnomalyBadgeSync` in the app shell (attendance ui.md → Antrean Anomali).
-    const groups = withAnomalyBadge(rosterGroups, useAtomValue(anomalyBadgeAtom));
+    // The count of open anomalies is the total of a one-row read in the Query cache (attendance ui.md → Antrean Anomali).
+    const groups = useAnomalySidebarBadge(rosterGroups);
 
     return (
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">

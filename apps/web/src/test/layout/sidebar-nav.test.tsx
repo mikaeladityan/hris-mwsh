@@ -21,6 +21,8 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ hasAny: (keys: string[]) => keys.some(key => state.permissions.includes(key)) }),
 }));
+// The anomaly count is a read of the Query cache (attendance); these cases test the tree, so the read is off.
+vi.mock("@/features/attendance/use.attendance", () => ({ useAnomalySidebarBadge: (groups: unknown) => groups }));
 // A tree override for the generic nested-branch cases.
 vi.mock("@/components/layout/use.navigation", async (importOriginal) => {
     const original = await importOriginal<typeof import("@/components/layout/use.navigation")>();

@@ -6,7 +6,6 @@ import { MenuSearch } from "@/components/layout/menu-search";
 import { SIDEBAR_COLLAPSED_KEY } from "@/components/layout/sidebar-storage";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ActAsBanner } from "@/features/me/act-as/components/act-as-banner";
-import { AnomalyBadgeSync } from "@/features/attendance/components/anomalies/anomaly-badge-sync";
 import { RosterBadgeSync } from "@/features/schedule/components/roster-badge-sync";
 import { useHydrateAtoms } from "jotai/utils";
 import { useAuthQuery } from "@/features/auth/use.auth";
@@ -107,7 +106,6 @@ function AppLayout() {
                         {/* Act-as banner: full width above every page, only during act-as */}
                         <ActAsBanner />
                         <RosterBadgeSync />
-                        <AnomalyBadgeSync />
                         {/* Full-width main — no max-width container; pages own their layout */}
                         <main className="flex-1 overflow-auto p-4 md:p-6">
                             <Outlet />
