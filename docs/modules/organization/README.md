@@ -60,7 +60,7 @@ Exists:
 - `divisions` has `parent_id` and a soft delete; `positions` has `rank`; `roles` has a unique pair (division, position) (`00001_hris_init.sql:16-39`, `:176`).
 - The reader resolves employee, employee type, position, division, location, company, global (`docs/modules/settings/README.md` BR5; subject in `docs/modules/settings/flow.md:121`).
 - Lookups for companies, locations, and reference lists exist (`packages/contract/openapi/paths/settings.yaml:1187-1250`). `GET /rbac/divisions` and `/rbac/positions` need a `system:*` manage key (issue #14).
-- The Jabatan rules (`assertRoleAssignable`) and the session revoke live in `apps/api/internal/modules/user/assign.go` and `service.go`. A Jabatan change revokes sessions.
+- The Jabatan rules (`assertRoleAssignable`) and the session revoke live in `apps/api/internal/modules/user/assign.go` (moved to `apps/api/internal/modules/rbac/service_account.go:179` and `apps/api/internal/platform/accountadmin/accountadmin.go:75` in `aa917c2a`) and `service.go`. A Jabatan change revokes sessions.
 - The `settings` no-overlap pattern `EXCLUDE USING gist` with `daterange` (`00003_settings.sql:178-184`); `platform/notify`; `platform/jobs` (River).
 - The Settings master data screen has one panel per list (`docs/modules/settings/ui.md` → Master data).
 

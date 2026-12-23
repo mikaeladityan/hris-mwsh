@@ -3,7 +3,7 @@
 Status: implemented (login, refresh, logout, refresh token retention)
 (`2026-11-16-refresh-token-retention`, branch `feature/refresh-token-retention`)
 
-Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports. Dated sections keep the code paths and issue numbers of their date; the TypeScript paths ended with ADR 0031.
 
 Owner modules: backend `apps/api/internal/modules/auth/` (cleanup job: `cleanup.go` and `jobs.go` in the same folder); contract `packages/contract/openapi/paths/auth.yaml`
 Base path: `/api/auth`

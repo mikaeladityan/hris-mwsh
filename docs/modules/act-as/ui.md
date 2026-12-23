@@ -149,6 +149,8 @@ Actors from `README.md` → Actors and permissions. "Grantee" holds a grant; "Ad
 
 ## Session behavior in the web app
 
+Note: the BFF session (ADR 0033) supersedes this section. The act-as state now lives in the Redis session (`apps/web/src/lib/session.server.ts`, `ActAsState`). The bullets below describe the earlier SPA client.
+
 - The act-as token lives in memory only, beside the own token (no Web Storage, `frontend-auth`).
   `apiFetch` sends the act-as token while a session is active.
 - Start: store the token, read `GET /api/app/me` with it, so `<Can>`, the sidebar, and route

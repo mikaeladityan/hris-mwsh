@@ -51,7 +51,7 @@ Exists:
   (`apps/api/internal/modules/user/service.go:267-302`, `queries.sql:132-144`).
 - Every path that sets a Jabatan runs `assertRoleAssignable` after the `RBAC_GRANT` lock: no change to the own account, protected Jabatan refused,
   delegation rule S2-F2 (an actor gives only keys it holds), and a session revoke on change
-  (`apps/api/internal/modules/user/assign.go:19-84`, `service.go:336-368`). Helpers `rbac.IsProtectedRole` and `rbac.MissingPermissions` are already shared
+  (`apps/api/internal/modules/user/assign.go:19-84` (moved to `apps/api/internal/modules/rbac/service_account.go:179` in `aa917c2a`), `service.go:336-368`). Helpers `rbac.IsProtectedRole` and `rbac.MissingPermissions` are already shared
   (`apps/api/internal/platform/rbac/assign.go:10-16`).
 - `RequireActive` reads the account status on each request (`apps/api/internal/platform/httpx/middleware/guard.go:199-202`).
   `PATCH /api/app/me/password` exists (`apps/api/internal/modules/me/routes.go:50`).

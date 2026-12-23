@@ -1,5 +1,7 @@
 # Auth — Flows
 
+Note: component names such as Prisma, BullMQ, and the SPA client come from the TypeScript stack before ADRs 0031, 0033, and 0034. The current code is in the README `Owner modules` line.
+
 The login, refresh, and logout flows are described in the legacy docs (`apps/api/docs/auth/`,
 `apps/api/docs/AUTH.md`). The refresh token retention change does not alter them (README BR8).
 This file holds the row lifecycle and the cleanup job.
