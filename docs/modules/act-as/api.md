@@ -1,15 +1,15 @@
 # Act-as — API
 
-After the contract lock, the source of truth is `@hris/shared` (`packages/shared/src/me/act-as/`,
-and `packages/shared/src/user/act-as-grant.schema.ts`) and the route files. This file lists
+After the contract lock, the source of truth is the OpenAPI spec (`packages/contract/openapi/paths/me.yaml`
+and `packages/contract/openapi/paths/user.yaml`) and the route files. This file lists
 endpoints, guards, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
 
 Two route groups:
-- The grant belongs to the account in Manage User: `apps/api/src/modules/application/user/`
-  (`act-as-grant` feature). It keeps `requirePerm` (S01, BSEC001) and adds `requireSystem` (BR1).
+- The grant belongs to the account in Manage User: `apps/api/internal/modules/user/routes.go:42-44`
+  (`/api/app/users/{id}/act-as-grant`, code in `grant.go`). It keeps `RequirePerm` (S01, BSEC001) and adds `RequireSystem` (BR1).
 - The session and the target list belong to the token's own account:
-  `apps/api/src/modules/application/me/act-as/` (self-service, S01 "authenticated-only"). The
+  `apps/api/internal/modules/me/routes.go:89-94` (`/api/app/me/act-as`, code in `actas.go`; self-service, S01 "authenticated-only"). The
   scope comes only from the token account's grant or system Position (S05).
 
 ## Endpoints

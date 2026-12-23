@@ -1,7 +1,7 @@
 # Auth — Data
 
-Source of truth after migration: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
+Source of truth after migration: the goose files in `apps/api/migrations/` (table `refresh_tokens`
+in `00001_hris_init.sql`) and the `queries.sql` of the module. This file shows the model and the decisions, not every column
 type. Global ERD: `apps/api/docs/DATABASE.md`.
 
 The refresh token retention change adds no model, no column, no index, and no migration. The
@@ -51,7 +51,7 @@ No new model. `RefreshToken` is unchanged.
   the newer row expired first. The kept row is then expired too, and auth reads `replaced_by_id`
   only on a row that has not expired (`auth.service.ts:174-193`, `auth.service.ts:296-302`).
 - `REFRESH_TOKEN_RETENTION_DAYS` is a positive whole number (README BR3), validated in
-  `apps/api/src/config/env.ts` like `STOCK_ATTACHMENT_RETENTION_DAYS`. Status: implemented.
+  `apps/api/internal/platform/config/config.go:77` (default 30) and `:204` (at least 1). Status: implemented.
 
 ## Session revocation time (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 

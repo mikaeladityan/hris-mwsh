@@ -48,7 +48,7 @@ types), the approval workflows, and the message templates.
 Exists:
 - Permission `system:settings:manage`, level `full`, no dependencies (`packages/contract/permissions.yaml:6`).
 - Route `/system-settings` with a permission guard and a `ComingSoon` page
-  (`apps/web/src/app/(application)/system-settings.tsx:6-14`), a sidebar entry "Pengaturan System"
+  (`apps/web/src/app/(application)/system-settings.tsx:6-14` (replaced by `apps/web/src/app/(application)/system-settings/route.tsx` and `index.tsx` in `cf82d21e`; the `ComingSoon` page ended there)), a sidebar entry "Pengaturan System"
   (`apps/web/src/components/layout/sidebar.config.ts:75-81`), and a route guard test
   (`apps/web/src/test/system-settings/routes.test.ts`).
 - Route `/settings` is the RBAC screen "Struktur Organisasi", not business settings
@@ -533,7 +533,7 @@ Problem and impact:
 
 Findings (the code before this change, `e3ad584`):
 - The select "Daftar" holds seven lists (`apps/web/src/features/settings/settings-access.ts:31-39`).
-- Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx:8`). A link to it: not found in `apps/web/src`.
+- Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx:8` (moved to `apps/web/src/app/(application)/master-data/contract-types.tsx` in `6148d258`)). A link to it: not found in `apps/web/src`.
 - Jenis Kontrak renders its own title inside the Pengaturan shell, so the page has two `h1` titles (`apps/web/src/features/organization/components/contract-type-list.tsx:67`, `apps/web/src/features/settings/components/settings-shell.tsx:21`).
 - The assignment form reads `assignment_type`, `employee_type`, and `work_arrangement` together (`apps/web/src/features/organization/components/assignment-form-fields.tsx:26-31`). They form the group Penempatan.
 - A location needs a company and a location type (`apps/api/migrations/00003_settings.sql:96-97`). Lokasi is therefore the last tab of its group.

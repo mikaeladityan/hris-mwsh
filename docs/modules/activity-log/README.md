@@ -2,10 +2,10 @@
 
 Status: implemented; retention change implemented (`2026-11-24-data-retention`, branch `bugfix/data-retention`, Full); bounded list count implemented (`2026-11-25-activity-log-bounded-count`, branch `feature/activity-log-bounded-count`, Full)
 
-Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports.
+Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports. Dated sections keep the code paths and issue numbers of their date; the TypeScript paths ended with ADR 0031.
 
-Owner modules: backend `apps/api/src/modules/application/activity-log/` and `apps/api/src/queues/activity-log.*.ts`,
-contract `packages/shared/src/activity-log/`, frontend `apps/web/src/features/activity-log/`
+Owner modules: backend `apps/api/internal/modules/activitylog/` (list, clean job) and `apps/api/internal/platform/activity/` (writer),
+contract `packages/contract/openapi/paths/activity-log.yaml`, frontend `apps/web/src/features/activity-log/`
 Base path: `/api/app/activity-logs`
 Decision record: [`0012-data-retention`](../../architecture/0012-data-retention.md)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)

@@ -1,5 +1,7 @@
 # Activity log — flows
 
+Note: component names such as Prisma, BullMQ, and the SPA client come from the TypeScript stack before ADRs 0031, 0033, and 0034. The current code is in the README `Owner modules` line.
+
 ## Jobs
 
 Queue: `QUEUES.ACTIVITY_LOG` (`activity-log-cleanup`), worker in `src/worker.ts`, processor

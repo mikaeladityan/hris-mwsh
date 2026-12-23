@@ -7,7 +7,7 @@ Commit `40f88c54` (2026-12-21) imported these module docs without the earlier pl
 Owner modules: backend `apps/api/internal/modules/rbac/`, contract `packages/contract/permissions.yaml`, frontend `apps/web/src/features/rbac/`
 Base path: `/api/app/rbac`
 Plans: `2026-10-26-open-issues-batch-2`
-Issues: #111 (editor), #114 (hidden Divisions). Legacy docs: `apps/api/docs/application/rbac/`.
+Issues (earlier repository): #111 (editor), #114 (hidden Divisions). Legacy docs: `apps/api/docs/application/rbac/`.
 
 ## Purpose
 

@@ -1,7 +1,7 @@
 # Act-as — Data
 
-Source of truth after migration: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
+Source of truth after migration: the goose files in `apps/api/migrations/` (table `act_as_grant_divisions`
+in `00001_hris_init.sql`) and the `queries.sql` of each module. This file shows the model and the decisions, not every column
 type.
 
 ## Model
