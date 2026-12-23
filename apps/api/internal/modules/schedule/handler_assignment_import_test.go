@@ -31,9 +31,9 @@ const (
 )
 
 // importHTTPEnv is an httpEnv with the import limits and the pattern "Toko" of company SCA.
-func newImportHTTPEnv(t *testing.T) *httpEnv {
+func newImportHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
 	t.Helper()
-	e := newHTTPEnv(t)
+	e := newHTTPEnv(t, tweak...)
 	e.exec(`DELETE FROM import_runs`)
 	e.exec(`DELETE FROM river_job`)
 	e.intSetting(plannedwork.KeyImportMaxRows.String(), 2000)
@@ -249,5 +249,37 @@ func TestAssignmentImportRouteSegmentAndUploadPath(t *testing.T) {
 	}
 	if got := schedule.UploadPaths(); len(got) != 1 || got[0] != apiImportPreview {
 		t.Fatalf("upload paths = %v, want %s", got, apiImportPreview)
+	}
+}
+
+// S15, API4: the preview and the execute are rate limited for each account, as the calendar import is. A later call
+// in the window answers 429. The status, config, and template routes take no limit (the poll runs every second).
+func TestAssignmentImportPreviewAndExecuteAreRateLimited(t *testing.T) {
+	e := newImportHTTPEnv(t, func(d *deps.Deps) {
+		d.Redis = dbtest.Redis(t, redisSlot)
+		d.Config.Env = "development"
+	})
+	tok := e.token("schedule:manage", "company:access:all")
+	csv := importHeader + "\r\nSCA,Toko,COMPANY,,2027-04-01,\r\n"
+
+	limited := false
+	for i := 0; i < 30 && !limited; i++ {
+		limited = e.upload(apiImportPreview, tok, csv).Code == http.StatusTooManyRequests
+	}
+	if !limited {
+		t.Fatal("no 429 on the preview after 30 calls")
+	}
+	limited = false
+	body := map[string]string{"import_id": "00000000-0000-4000-8000-000000000001"}
+	for i := 0; i < 30 && !limited; i++ {
+		limited = e.do("POST", apiImportExecute, tok, body).Code == http.StatusTooManyRequests
+	}
+	if !limited {
+		t.Fatal("no 429 on the execute after 30 calls")
+	}
+	for _, path := range []string{apiImportConfig, apiImportTemplate, apiImportStatus + "00000000-0000-4000-8000-000000000001"} {
+		if code := e.do("GET", path, tok, nil).Code; code == http.StatusTooManyRequests {
+			t.Fatalf("GET %s = 429, want no limit on the read routes", path)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -10,6 +11,24 @@ import (
 )
 
 const basePath = "/api/app/schedule"
+
+// The limit of an import preview or execute per account (S15): the preview reads and checks a whole file, so a script
+// that uploads in a loop gets 429. The numbers equal those of the calendar import. The tests run with NODE_ENV "test",
+// which turns the limiter off.
+const (
+	importRateMax    = 20
+	importRateWindow = 5 * time.Minute
+)
+
+// importLimiter sets the limiter of the import preview and execute routes. Each route has its own namespace, so a
+// preview never uses the budget of an execute.
+func importLimiter(d deps.Deps, namespace string) middleware.RateLimitOptions {
+	return middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: namespace,
+		MaxRequests: importRateMax, Window: importRateWindow, BlockDuration: importRateWindow,
+		Enabled: d.Config.Env != "test", EnableBlocking: false, EnableLogging: d.Config.IsProduction(),
+	}
+}
 
 // Register mounts the pattern, version, assignment, lookup, roster, and Siklus routes. Each route chains authenticate,
 // requireActive, the permission check, the request validator, and the handler, so 401 comes before 403 and 403
@@ -47,8 +66,10 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/assignments/import/template", h.getAssignmentImportTemplate, manage)
 	route("GET "+basePath+"/assignments/import/config", h.getAssignmentImportConfig, manage)
 	route("POST "+basePath+"/assignments/import/preview", h.previewAssignmentImport, manage,
+		middleware.RateLimit(importLimiter(d, "schedule-import-preview")),
 		middleware.BodyLimit(assignmentImportMaxBody, "Berkas CSV terlalu besar"), requireMultipart)
-	route("POST "+basePath+"/assignments/import/execute", h.executeAssignmentImport, manage)
+	route("POST "+basePath+"/assignments/import/execute", h.executeAssignmentImport, manage,
+		middleware.RateLimit(importLimiter(d, "schedule-import-execute")))
 	route("GET "+basePath+"/assignments/import/status/{import_id}", h.getAssignmentImportStatus, manage)
 	route("POST "+basePath+"/assignments/{id}/end", h.endAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)

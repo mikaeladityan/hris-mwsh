@@ -39,7 +39,7 @@ type httpEnv struct {
 	tokens  *auth.Tokens
 }
 
-func newHTTPEnv(t *testing.T) *httpEnv {
+func newHTTPEnv(t *testing.T, tweak ...func(*deps.Deps)) *httpEnv {
 	t.Helper()
 	e := newEnv(t)
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
@@ -64,6 +64,10 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return clock },
 		Jobs:   client,
+	}
+	d.Config.Env = "test" // turns the limiter of the import routes off; a test that needs it passes a tweak
+	for _, f := range tweak {
+		f(&d)
 	}
 	schedule.Register(mux, d)
 	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}
