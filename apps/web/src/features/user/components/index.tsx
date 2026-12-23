@@ -26,6 +26,7 @@ import { EditProfileDialog } from "./dialogs/edit-profile";
 import { ChangeRoleDialog } from "./dialogs/change-role";
 import { ChangeStatusDialog } from "./dialogs/change-status";
 import { ResetPasswordDialog } from "./dialogs/reset-password";
+import { UserUsernameDialog } from "./dialogs/user-username-dialog";
 import { HardDeleteDialog } from "./dialogs/hard-delete";
 import { SuspendDialog } from "./dialogs/suspend";
 import { UnsuspendDialog } from "./dialogs/unsuspend";
@@ -42,7 +43,8 @@ type StartTarget = { id: string; email: string; name: string } | null;
 
 const toStartTarget = ({ id, email, profile }: ResponseUserListItemDTO): NonNullable<StartTarget> => ({
     id,
-    email,
+    // An account with no email (BR43) shows an empty email in the act-as confirm.
+    email: email ?? "",
     name: `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`,
 });
 
@@ -94,7 +96,9 @@ function UserFullView() {
 
     const table = useUserTableState();
     const { has } = usePermissions();
-    const isSystem = useAtomValue(currentUserAtom)?.is_system === true;
+    const currentUser = useAtomValue(currentUserAtom);
+    const isSystem = currentUser?.is_system === true;
+    const currentUserId = currentUser?.id;
     const { items, total, isLoading, isFetching, isError, refetch } = useUserQuery(table.queryParams);
     const { options: roleOptions, isLoading: rolesLoading } = useRoleOptions();
 
@@ -103,8 +107,8 @@ function UserFullView() {
     const closeAction = () => setActive(null);
 
     const columns = useMemo(
-        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has, isSystem }),
-        [has, isSystem],
+        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has, isSystem, currentUserId }),
+        [has, isSystem, currentUserId],
     );
 
     const hasActiveFilters =
@@ -224,6 +228,9 @@ function UserFullView() {
             ) : null}
             {active?.action === "reset" ? (
                 <ResetPasswordDialog user={active.user} open onClose={closeAction} />
+            ) : null}
+            {active?.action === "username" ? (
+                <UserUsernameDialog user={active.user} open onClose={closeAction} />
             ) : null}
             {active?.action === "suspend" ? (
                 <SuspendDialog user={active.user} open onClose={closeAction} />

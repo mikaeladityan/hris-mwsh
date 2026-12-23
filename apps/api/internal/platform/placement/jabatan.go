@@ -77,7 +77,8 @@ func ApplyJabatan(ctx context.Context, d DBTX, actorAccountID string, in AddInpu
 	if n != 1 {
 		return false, httpx.NotFound("Akun tidak ditemukan", "")
 	}
-	if err := accountadmin.RevokeSessions(ctx, d, account.String); err != nil {
+	// A Role change keeps the sessions (SP-BR12): only the access tokens end.
+	if err := accountadmin.StampSessions(ctx, d, account.String); err != nil {
 		return false, err
 	}
 	return true, nil

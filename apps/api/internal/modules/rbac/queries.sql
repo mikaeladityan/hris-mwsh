@@ -374,11 +374,6 @@ UPDATE accounts
 SET role_id = @role_id, updated_at = now() AT TIME ZONE 'UTC'
 WHERE id = @id;
 
--- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = now() AT TIME ZONE 'UTC'
-WHERE account_id = $1 AND revoked_at IS NULL;
-
 -- name: StampAccountRevocation :execrows
 -- BR3: the revocation time comes from the Postgres clock, in the transaction that holds the account lock.
 -- The trigger accounts_sessions_revoked_at_monotonic keeps it from going down.

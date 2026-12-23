@@ -180,6 +180,12 @@ func (s *Service) submitParameterChange(ctx context.Context, user auth.User, sco
 func (s *Service) prepareParameter(ctx context.Context, q *store.Queries, p paramChange, today time.Time) (prepared, error) {
 	var out prepared
 	var versionID *string
+	// SP-BR3: the pair of session keys is checked at the save, under the scope lock; applyChange checks it again.
+	if p.action != store.SettingsChangeActionCancel {
+		if err := s.checkSessionLimits(ctx, q, p.key, p.value, p.from); err != nil {
+			return prepared{}, err
+		}
+	}
 	switch p.action {
 	case store.SettingsChangeActionCreate:
 		if !p.from.After(today) {

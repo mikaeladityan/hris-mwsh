@@ -12,7 +12,10 @@ SELECT u.id AS user_id,
        d.name AS division_name, d.slug AS division_slug,
        p.name AS position_name, p.slug AS position_slug,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       a.must_change_password
+       a.must_change_password,
+       a.username_changed_at,
+       COALESCE((SELECT li.identifier FROM login_identifiers li
+         WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL), '')::text AS username
 FROM users u
 JOIN accounts a ON a.id = u.account_id
 JOIN roles r ON r.id = a.role_id
@@ -55,18 +58,73 @@ UPDATE accounts
 SET password = sqlc.arg(password), must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = sqlc.arg(id);
 
--- name: RevokeAccountRefreshTokens :exec
-UPDATE refresh_tokens
-SET revoked_at = (now() AT TIME ZONE 'UTC')
-WHERE account_id = $1 AND revoked_at IS NULL;
+-- The end of every session, the revocation time, and the new session of a password change are in
+-- platform/devicesession (shared with the admin revoke sites).
 
--- name: StampAccountRevocation :one
--- BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction
--- that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts
-SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
-WHERE id = $1
-RETURNING id;
+-- ---------------------------------------------------------------- device sessions
+-- A session is live when it has not ended, its absolute end is in the future, and its family has a live refresh row
+-- (data.md → Data rules). Every query takes the token account (S05): another account's id never matches.
+
+-- name: ListLiveSessions :many
+SELECT s.id, s.family_id, s.device_label, s.ip, s.last_ip, s.started_at, s.last_seen_at, s.absolute_expires_at, s.reauth_at
+FROM auth_sessions s
+WHERE s.account_id = sqlc.arg(account_id)
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > sqlc.arg(now)::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC'))
+ORDER BY s.last_seen_at DESC, s.id
+LIMIT 100;
+
+-- name: GetOtherLiveSession :one
+-- One live session of the account that is not the current one. No row answers 404 for an unknown id, an ended session,
+-- another account's session, and the current session alike, so the id is no oracle (SP-BR8).
+SELECT s.id, s.family_id, s.device_label
+FROM auth_sessions s
+WHERE s.id = sqlc.arg(id)
+  AND s.account_id = sqlc.arg(account_id)
+  AND s.family_id <> sqlc.arg(current_family)::text
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > sqlc.arg(now)::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC'));
+
+-- name: EndSessionRow :execrows
+UPDATE auth_sessions
+SET ended_at = sqlc.arg(ended_at)::timestamptz, end_reason = 'REMOTE'
+WHERE id = sqlc.arg(id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL;
+
+-- name: EndOtherLiveSessions :many
+-- SP-BR9: every other live session of the account. It returns the families, so the caller revokes their refresh rows in
+-- the same transaction.
+UPDATE auth_sessions s
+SET ended_at = sqlc.arg(ended_at)::timestamptz, end_reason = 'REMOTE'
+WHERE s.account_id = sqlc.arg(account_id)
+  AND s.family_id <> sqlc.arg(current_family)::text
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > sqlc.arg(ended_at)::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > (sqlc.arg(ended_at)::timestamptz AT TIME ZONE 'UTC'))
+RETURNING s.family_id;
+
+-- name: RevokeFamiliesOfAccount :exec
+UPDATE refresh_tokens
+SET revoked_at = sqlc.arg(revoked_at)::timestamp
+WHERE account_id = sqlc.arg(account_id) AND family_id = ANY(sqlc.arg(family_ids)::text[]) AND revoked_at IS NULL;
+
+-- name: SetSessionReauth :execrows
+-- SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
+-- sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
+UPDATE auth_sessions
+SET reauth_at = GREATEST(reauth_at, sqlc.arg(reauth_at)::timestamptz)
+WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL
+  AND absolute_expires_at > sqlc.arg(reauth_at)::timestamptz;
 
 -- ---------------------------------------------------------------- address
 

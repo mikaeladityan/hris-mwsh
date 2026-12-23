@@ -110,7 +110,7 @@ func TestEveryModuleIsMounted(t *testing.T) {
 // The login route is public: a bad body reaches the validator of the real spec.
 func TestLoginRouteReachesTheValidator(t *testing.T) {
 	h := testHandler(t, nil)
-	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"bad","password":"x"}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"identifier":"someone"}`)) // the password is required (T49: the email has no format)
 	req.Header.Set("X-BFF-Secret", testSecret)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

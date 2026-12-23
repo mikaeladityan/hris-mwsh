@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
@@ -19,7 +20,14 @@ import (
 // Chain per route: [body limit, rate limit, origin guard,] authenticate, validator, handler. The
 // validator never runs before the 401 of authenticate or the 403 of the origin guard.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{svc: newService(d), cfg: d.Config, cookieDomain: d.Config.CookieDomain}
+	register(mux, d, platformauth.VerifyPassword)
+}
+
+// register is Register with the password check of the login service given. A test passes a counting check (AC89).
+func register(mux *http.ServeMux, d deps.Deps, verify passwordVerifier) {
+	svc := newService(d)
+	svc.verify = verify
+	h := &handler{svc: svc, cfg: d.Config, cookieDomain: d.Config.CookieDomain}
 	origin := originGuard(d.Config.Env, d.Config.AllowedOrigins())
 	sessionBody := middleware.BodyLimit(maxSessionBody, "Auth request body exceeds 16 KiB")
 	refreshLimit := middleware.RateLimit(middleware.RateLimitOptions{

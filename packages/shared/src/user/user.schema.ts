@@ -2,6 +2,7 @@ import { z } from "zod";
 import { zQueryNumber, zQueryBool, withListWindow, zListTake } from "../lib/boundary.js";
 import type { ContractQuery, ContractSchema } from "../lib/contract.ts";
 import { STATUS } from "../enums.js";
+import { UsernameSchema } from "../lib/username.js";
 
 // Fields of the user dialogs. Each dialog derives its form with `.pick` or `.omit`; the converters below build the
 // generated request of each operation.
@@ -73,6 +74,13 @@ export const toRequestUserRole = (values: Pick<RequestUserOutput, "role_id">) =>
 /** `PATCH /users/:id/status`. */
 export const toRequestUserStatus = (values: Pick<RequestUserOutput, "status">) =>
   ({ status: values.status }) satisfies ContractSchema<"RequestUserStatus">;
+
+// Form of the username that HR sets for a user (BR58, BR59).
+export const RequestUserUsernameSchema = z.object({ username: UsernameSchema }).strict();
+export type RequestUserUsernameFormValues = z.input<typeof RequestUserUsernameSchema>;
+
+export const toRequestUserUsername = (values: z.output<typeof RequestUserUsernameSchema>) =>
+  ({ username: values.username }) satisfies ContractSchema<"RequestUserUsername">;
 
 // URL filter state of the user list (form-class: the user edits it, the route parses it).
 export const QueryUserSchema = withListWindow(z.object({

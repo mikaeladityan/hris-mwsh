@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -185,6 +186,10 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := checkPassword(body.Password); err != nil {
 		return err
+	}
+	// BR43: the reserved domain belongs to the placeholder of an account with no email; a typed address never has it.
+	if accountadmin.IsPlaceholderEmail(string(body.Email)) {
+		return errValidation("invalid_value", "Domain email ini tidak dapat dipakai", "email")
 	}
 	var companyIDs []string
 	if body.CompanyIds != nil {

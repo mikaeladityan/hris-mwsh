@@ -29,7 +29,22 @@ export const employeeChangeStatusFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/employee/employees/{id}/status", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/status", "post", data));
 
-export const employeeStatusHistoryFn = createServerFn({ method: "GET" })
+export const employeeReactivateAccountFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/employee/employees/{id}/account/reactivate", "post">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/account/reactivate", "post", data));
+
+export const employeeSensitiveFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/employee/employees/{id}/sensitive", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/sensitive", "get", data));
+
+export const employeeSetAccountEmailFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/employee/employees/{id}/account/email", "post">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/account/email", "post", data));
+
+export const employeeStatusHistoryFn =createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/employee/employees/{id}/status-history", "get">())
   .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/status-history", "get", data));

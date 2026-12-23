@@ -1,6 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api-error";
+import type { SessionNotice } from "@/lib/session-notice";
 import type { jotaiStore } from "@/lib/store";
+import { isSessionNotice } from "./login-notice";
 import { authQueries } from "./auth.queries";
 import { ACCOUNT_CHANGE_PASSWORD_PATH, CHANGE_PASSWORD_PATH, changePasswordPathFor, EMPLOYEE_LANDING_PATH, landingPathFor } from "./auth.landing";
 import type { ResponseAuthMeDTO } from "./auth.schema";
@@ -19,7 +21,26 @@ type Store = typeof jotaiStore;
  * - `account-change-password`: the backoffice page (account without one) (BR26, AC59).
  * - `employee-landing`: an employee-only account on `/` goes to the employee shell (BR26, AC50).
  */
-export type ShellOutcome = "ready" | "login" | "inactive" | "change-password" | "account-change-password" | "employee-landing";
+export type ShellOutcome =
+  | "ready"
+  | "login"
+  | "inactive"
+  | "change-password"
+  | "account-change-password"
+  | "employee-landing"
+  | SessionEndedOutcome;
+
+/** The session ended for a known reason: login with a fixed notice (SP-BR17). The reason is one of the five enum values. */
+export type SessionEndedOutcome = `session-ended:${SessionNotice}`;
+
+const SESSION_ENDED_PREFIX = "session-ended:";
+
+/** The notice that the server put in the body of the 401. Only the five fixed values count (FS04). */
+function sessionNoticeOf(err: ApiClientError): SessionNotice | undefined {
+  const body = err.body;
+  const notice = typeof body === "object" && body !== null && "notice" in body ? body.notice : undefined;
+  return isSessionNotice(notice) ? notice : undefined;
+}
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me` lempar 401 "Invalid credentials",
@@ -74,7 +95,9 @@ export async function resolveShell(store: Store, queryClient: QueryClient, pathn
     if (!(err instanceof ApiClientError) || err.status !== 401) throw err;
     // Only the request that is still current ends the session: a late 401 must not clear a newer sign-in (N6).
     store.set(applyMeUnauthorizedAtom, { ticket });
-    return isInactiveSessionError(err) ? "inactive" : "login";
+    if (isInactiveSessionError(err)) return "inactive";
+    const notice = sessionNoticeOf(err);
+    return notice ? `${SESSION_ENDED_PREFIX}${notice}` : "login";
   }
 }
 
@@ -83,6 +106,10 @@ export function shellRedirect(outcome: Exclude<ShellOutcome, "ready">, href: str
   if (outcome === "change-password") return { to: CHANGE_PASSWORD_PATH } as const;
   if (outcome === "account-change-password") return { to: ACCOUNT_CHANGE_PASSWORD_PATH } as const;
   if (outcome === "employee-landing") return { to: EMPLOYEE_LANDING_PATH } as const;
+  if (outcome.startsWith(SESSION_ENDED_PREFIX)) {
+    const notice = outcome.slice(SESSION_ENDED_PREFIX.length) as SessionNotice;
+    return { to: "/login", search: { notice, next: href } } as const;
+  }
   return outcome === "inactive"
     ? ({ to: "/login", search: { notice: "inactive" as const } } as const)
     : ({ to: "/login", search: { next: href } } as const);

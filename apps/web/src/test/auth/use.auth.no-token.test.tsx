@@ -42,7 +42,7 @@ describe("no token in the browser (BR2, AC3)", () => {
     const { result } = renderHook(() => useFormAuth(), { wrapper });
 
     await act(async () => {
-      await result.current.login.mutateAsync({ email: "mika@example.com", password: "pw" });
+      await result.current.login.mutateAsync({ identifier: "mika@example.com", password: "pw" });
     });
 
     expect(store.get(authStore.currentUserAtom)).toEqual(USER);
@@ -55,7 +55,7 @@ describe("no token in the browser (BR2, AC3)", () => {
     const { result } = renderHook(() => useFormAuth(), { wrapper });
     let data: unknown;
     await act(async () => {
-      data = await result.current.login.mutateAsync({ email: "mika@example.com", password: "pw" });
+      data = await result.current.login.mutateAsync({ identifier: "mika@example.com", password: "pw" });
     });
     expect(JSON.stringify(data)).not.toMatch(/token/i);
   });
@@ -64,7 +64,7 @@ describe("no token in the browser (BR2, AC3)", () => {
     vi.spyOn(authService, "login").mockResolvedValue({ user: USER });
     const { result } = renderHook(() => useFormAuth(), { wrapper });
     await act(async () => {
-      await result.current.login.mutateAsync({ email: "mika@example.com", password: "pw" });
+      await result.current.login.mutateAsync({ identifier: "mika@example.com", password: "pw" });
     });
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);

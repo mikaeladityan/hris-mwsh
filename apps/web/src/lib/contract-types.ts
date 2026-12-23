@@ -13,6 +13,8 @@ export type OperationQuery<P extends keyof paths, M extends keyof paths[P]> =
 // ── Auth ──
 export type RequestLoginDTO = Schema<"RequestLogin">;
 export type ResponseAuthMeDTO = Schema<"ResponseAuthMe">;
+export type RequestRefreshDTO = Schema<"RequestRefresh">;
+export type AuthSessionDTO = Schema<"AuthSession">;
 
 // ── Activity log ──
 export type LogActivity = Schema<"LogActivity">;
@@ -27,6 +29,13 @@ export type QueryMasterUserDTO = OperationQuery<"/api/app/master/users", "get">;
 export type ResponseMeProfileDTO = Schema<"ResponseMeProfile">;
 export type RequestMeProfileDTO = Schema<"RequestMeProfile">;
 export type RequestMePasswordDTO = Schema<"RequestMePassword">;
+export type RequestMeUsernameDTO = Schema<"RequestMeUsername">;
+export type RequestUserUsernameDTO = Schema<"RequestUserUsername">;
+export type RequestMeReauthDTO = Schema<"RequestMeReauth">;
+export type ResponseMeReauthDTO = Schema<"ResponseMeReauth">;
+export type ResponseMeSessionDTO = Schema<"ResponseMeSession">;
+export type ResponseMeSessionListDTO = Schema<"ResponseMeSessionList">;
+export type ResponseMeSessionsEndedDTO = Schema<"ResponseMeSessionsEnded">;
 export type ResponsePhotoDTO = Schema<"ResponsePhoto">;
 export type ResponseOkDTO = Schema<"OkResult">;
 export type ResponseActAsStatusDTO = Schema<"ResponseActAsStatus">;
@@ -224,7 +233,23 @@ export type ResponseEmployeeDTO = Schema<"ResponseEmployee">;
 export type ResponseEmployeeStatusHistoryItemDTO = Schema<"ResponseEmployeeStatusHistoryItem">;
 export type ResponseEmployeeStatusHistoryDTO = Schema<"ResponseEmployeeStatusHistory">;
 export type ResponseEmployeeFormConfigDTO = Schema<"ResponseEmployeeFormConfig">;
+export type RequestEmployeeAccountEmailDTO = Schema<"RequestEmployeeAccountEmail">;
+export type ResponseEmployeeSensitiveDTO = Schema<"ResponseEmployeeSensitive">;
 export type QueryEmployeeListDTO = OperationQuery<"/api/app/employee/employees", "get">;
+
+// ── Employee import ──
+export type RequestEmployeeImportUploadDTO = Schema<"RequestEmployeeImportUpload">;
+export type RequestEmployeeImportSubmitDTO = Schema<"RequestEmployeeImportSubmit">;
+export type RequestEmployeeImportApproveDTO = Schema<"RequestEmployeeImportApprove">;
+export type RequestEmployeeImportRejectDTO = Schema<"RequestEmployeeImportReject">;
+export type ResponseEmployeeImportConfigDTO = Schema<"ResponseEmployeeImportConfig">;
+export type ResponseEmployeeImportBatchDTO = Schema<"ResponseEmployeeImportBatch">;
+export type ResponseEmployeeImportBatchListDTO = Schema<"ResponseEmployeeImportBatchList">;
+export type ResponseEmployeeImportNewObjectDTO = Schema<"ResponseEmployeeImportNewObject">;
+export type ResponseEmployeeImportRowDTO = Schema<"ResponseEmployeeImportRow">;
+export type ResponseEmployeeImportRowListDTO = Schema<"ResponseEmployeeImportRowList">;
+export type QueryEmployeeImportBatchListDTO = OperationQuery<"/api/app/employee/import/batches", "get">;
+export type QueryEmployeeImportRowListDTO = OperationQuery<"/api/app/employee/import/batches/{id}/rows", "get">;
 
 // ── Organization ──
 export type RequestAssignmentCreateDTO = Schema<"RequestAssignmentCreate">;

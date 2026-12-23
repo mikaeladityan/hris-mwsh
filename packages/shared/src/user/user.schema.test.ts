@@ -1,5 +1,7 @@
 import { test, expect, describe } from "bun:test";
 import {
+  RequestUserUsernameSchema,
+  toRequestUserUsername,
   RequestUserSchema,
   toRequestUserCreate,
   toRequestUserProfile,
@@ -63,6 +65,14 @@ describe("converters build the generated request of each operation", () => {
     expect(toRequestUserRole(values)).toEqual({ role_id: ROLE });
     expect(toRequestUserStatus(values)).toEqual({ status: "ACTIVE" });
   });
+});
+
+test("the HR username form follows the same format as the own form (BR58)", () => {
+  expect(toRequestUserUsername(RequestUserUsernameSchema.parse({ username: "man" }))).toEqual({ username: "man" });
+  expect(RequestUserUsernameSchema.safeParse({ username: "Man" }).success).toBe(false);
+  expect(RequestUserUsernameSchema.safeParse({ username: "ab" }).success).toBe(false);
+  expect(RequestUserUsernameSchema.safeParse({ username: "abcd" }).success).toBe(false);
+  expect(RequestUserUsernameSchema.safeParse({ username: "ab1" }).success).toBe(false);
 });
 
 test("toUserQuery maps the filter state to the generated query", () => {

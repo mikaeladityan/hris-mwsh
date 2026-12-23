@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -19,10 +20,14 @@ const NOW = new Date("2026-11-17T09:00:00.000Z");
 
 function renderConfirm(onClose = vi.fn()) {
     const store = createStore();
+    // The step-up hook of the dialog uses a mutation, so a query client is needed (`act-as-start-step-up.test.tsx` covers the step-up).
+    const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     render(
-        <JotaiProvider store={store}>
-            <ActAsStartConfirm target={TARGET} onClose={onClose} />
-        </JotaiProvider>,
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>
+                <ActAsStartConfirm target={TARGET} onClose={onClose} />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
     return { store, onClose };
 }

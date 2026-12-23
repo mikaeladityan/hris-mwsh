@@ -6,11 +6,14 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
 
 type roleQuery struct {
@@ -84,59 +87,22 @@ func (s *Service) GetRole(ctx context.Context, actor auth.User, id string) (role
 // The lock order is DIVISION_TREE then POSITION_ORDER; no other path takes them in reverse order.
 func (s *Service) CreateRole(ctx context.Context, divisionID, positionID string) (roleDTO, error) {
 	var out roleDTO
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
 		if err := takeLock(ctx, q, lockDivisionTree); err != nil {
 			return err
 		}
 		if err := takeLock(ctx, q, lockPositionOrder); err != nil {
 			return err
 		}
-		division, err := q.GetVisibleDivisionForRole(ctx, divisionID)
-		if isNoRows(err) {
-			return notFound("Divisi tidak ditemukan")
-		}
-		if err != nil {
-			return err
-		}
-		position, err := q.GetPositionBasics(ctx, positionID)
-		if isNoRows(err) {
-			return notFound("Posisi tidak ditemukan")
-		}
-		if err != nil {
-			return err
-		}
-		if position.IsSystem {
-			return forbidden("Posisi system tidak dapat dipakai untuk jabatan baru")
-		}
-		exists, err := q.RoleExistsForPair(ctx, store.RoleExistsForPairParams{DivisionID: division.ID, PositionID: position.ID})
-		if err != nil {
-			return err
-		}
-		if exists {
-			return conflict("Jabatan dengan divisi dan posisi ini sudah ada")
-		}
-
-		// Spec §3 rule 4: slug = <division slug>-<position slug>, suffix -2, -3; it never changes.
-		base := division.Slug + "-" + position.Slug
-		taken, err := q.ListRoleSlugsWithPrefix(ctx, slugLookupPrefix(base, roleSlugMax))
-		if err != nil {
-			return err
-		}
-		id, err := q.InsertRole(ctx, store.InsertRoleParams{
-			Slug: nextAvailableSlug(base, taken, roleSlugMax), DivisionID: division.ID, PositionID: position.ID,
-		})
+		// The create code is shared with the employee import (BR50 item 9).
+		id, err := rbacadmin.CreateRole(ctx, tx, divisionID, positionID)
 		if err != nil {
 			return err
 		}
 		out, err = getRole(ctx, q, id)
 		return err
 	})
-	switch db.ErrorCode(err) {
-	case pgUniqueViolation:
-		return roleDTO{}, conflict("Jabatan dengan divisi dan posisi ini sudah ada")
-	case pgForeignKeyViolation:
-		return roleDTO{}, notFound("Divisi atau posisi tidak ditemukan")
-	}
 	if err != nil {
 		return roleDTO{}, wrap("create role", err)
 	}

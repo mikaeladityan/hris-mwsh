@@ -14,7 +14,14 @@ info:
     checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`.
     `x-guards` lists extra guards of the route: `origin` (refuses a
     request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller),
-    `forbid-act-as`, `act-as-capability`, `system-only`.
+    `forbid-act-as`, `act-as-capability`, `system-only`, `step-up` (needs a password entry in the last 5 minutes;
+    403 `REAUTH_REQUIRED` otherwise, no side effect).
+
+    BFF request headers (not operation parameters): `X-BFF-Secret` authenticates the BFF. `X-Client-IP` carries the IP
+    that the BFF saw. `X-Client-User-Agent` carries the user agent of the browser (at most 500 characters; session
+    persistence OI3). The API trusts the last two only on a request that passed the BFF credential. It uses
+    `X-Client-User-Agent` for the device label and the stored user agent of a session. Without it, the API
+    stores the user agent of its caller.
 servers:
   - url: /
     description: The API origin. Every path in this file starts with `/api`.
@@ -72,6 +79,14 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1photo"
   "/api/app/me/password":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1password"
+  "/api/app/me/username":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1username"
+  "/api/app/me/reauth":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1reauth"
+  "/api/app/me/sessions":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1sessions"
+  "/api/app/me/sessions/{id}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1sessions~1{id}"
   "/api/app/me/act-as":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as"
   "/api/app/me/act-as/targets":
@@ -124,6 +139,8 @@ paths:
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
   "/api/app/users/{id}/reset-password":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
+  "/api/app/users/{id}/username":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1username"
   "/api/app/users/{id}/hard":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1hard"
   "/api/app/users/{id}/act-as-grant":
@@ -248,6 +265,32 @@ paths:
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status-history"
   "/api/app/employee/form-config":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1form-config"
+  "/api/app/employee/import/config":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1config"
+  "/api/app/employee/import/template":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1template"
+  "/api/app/employee/import/batches":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches"
+  "/api/app/employee/import/batches/{id}":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}"
+  "/api/app/employee/import/batches/{id}/rows":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1rows"
+  "/api/app/employee/import/batches/{id}/submit":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1submit"
+  "/api/app/employee/import/batches/{id}/approve":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1approve"
+  "/api/app/employee/import/batches/{id}/reject":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1reject"
+  "/api/app/employee/import/batches/{id}/cancel":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1cancel"
+  "/api/app/employee/import/batches/{id}/credentials":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1credentials"
+  "/api/app/employee/employees/{id}/sensitive":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1sensitive"
+  "/api/app/employee/employees/{id}/account/email":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1email"
+  "/api/app/employee/employees/{id}/account/reactivate":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1reactivate"
   "/api/app/organization/employees/{id}/assignments":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1assignments"
   "/api/app/organization/assignments/{id}/cancel":

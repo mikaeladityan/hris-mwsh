@@ -1,13 +1,21 @@
 # Schemas of /api/auth (packages/shared/src/auth/auth.schema.ts, apps/api/src/modules/auth/auth.service.ts).
 RequestLogin:
   type: object
-  required: [email, password]
+  description: >-
+    Exactly one of `identifier` and `email` is required (the service answers 422 otherwise).
+    `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
+  required: [password]
   properties:
+    identifier:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: The login email, the employee number, or the username. The API lower-cases it.
     email:
       type: string
-      format: email
+      minLength: 1
       maxLength: 100
-      description: The API lower-cases it.
+      description: The API lower-cases it. Deprecated alias of `identifier`; it has no email format check.
     password:
       type: string
       minLength: 1
@@ -20,6 +28,14 @@ RequestRefresh:
     refreshToken:
       type: string
       minLength: 1
+    attemptId:
+      type: string
+      pattern: "^[0-9a-f]{32}$"
+      description: >-
+        Optional, refresh only (logout ignores it). 32 lower-case hexadecimal characters that the BFF makes once per refresh
+        attempt and repeats on a retry of the same attempt. The API stores `sha256(attemptId)` on the replacement token. A retry
+        with the same refresh token and the same `attemptId` inside the 60 s grace gets the same replacement (SP-BR6).
+        An absent value means no grace. An old API may refuse this field with 422, so the BFF sends it only after the new API is live.
 
 AuthProfile:
   type: object
@@ -39,7 +55,8 @@ AuthSessionUser:
     id:
       type: string
     email:
-      type: string
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
     status:
       $ref: "./common.yaml#/Status"
     role:
@@ -63,8 +80,10 @@ AuthSessionUser:
 
 AuthSession:
   type: object
-  description: Data of a login or a refresh. The refresh token is also set in the refresh cookie.
-  required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn]
+  description: >-
+    Data of a login, a refresh, or a password change. The refresh token is also set in the refresh cookie.
+    The password change answers it for the new session of the device that changed the password (SP-BR10).
+  required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn, sessionExpiresIn]
   properties:
     user:
       $ref: "#/AuthSessionUser"
@@ -77,7 +96,14 @@ AuthSession:
       description: Seconds.
     refreshTokenExpiresIn:
       type: integer
-      description: Seconds.
+      description: >-
+        Seconds. The life of this refresh token: the earlier of the idle limit (`auth.session_idle_days`) and the absolute end.
+    sessionExpiresIn:
+      type: integer
+      description: >-
+        Seconds to the absolute end of the session (`auth.session_absolute_days` from the sign-in). The BFF sets the cookie
+        `Max-Age` from it. It never grows on a refresh. A BFF that meets an API without this field falls back to `refreshTokenExpiresIn`
+        (rollout order, plan N1).
 
 ResponseAuthMe:
   type: object

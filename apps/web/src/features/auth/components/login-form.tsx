@@ -15,16 +15,23 @@ interface LoginFormProps {
   next?: string;
 }
 
+/**
+ * The one text of a refused sign-in (BR43): a wrong identifier and a wrong password look the same, so the screen
+ * never says which one failed.
+ */
+export const LOGIN_FAILED_MESSAGE = "Email, nomor karyawan, atau kata sandi salah.";
+
 export function LoginForm({ next }: LoginFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useFormAuth();
   const navigate = useNavigate();
   const router = useRouter();
 
-  const form = useForm<RequestLoginDTO>({
+  // The form holds the text as typed; the schema trims and lower-cases it, so the input type differs from the output.
+  const form = useForm<{ identifier: string; password: string }, unknown, RequestLoginDTO>({
     resolver: zodResolver(RequestLoginSchema),
     defaultValues: {
-      email: "",
+      identifier: "",
       password: "",
     },
   });
@@ -49,8 +56,8 @@ export function LoginForm({ next }: LoginFormProps) {
     }
   };
 
-  const globalError =
-    login.error && login.error.status !== 400 ? login.error.message : null;
+  // 401 is a refused sign-in: one text for both causes. 400 is a field error and shows on the field. Others show the API text.
+  const globalError = !login.error || login.error.status === 400 ? null : login.error.status === 401 ? LOGIN_FAILED_MESSAGE : login.error.message;
 
   return (
     <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
@@ -65,12 +72,12 @@ export function LoginForm({ next }: LoginFormProps) {
 
         <InputForm
           control={form.control}
-          name="email"
-          label="Email Address"
+          name="identifier"
+          label="Email, nomor karyawan, atau username"
           placeholder="nama@perusahaan.com"
-          type="email"
-          error={form.formState.errors.email}
-          autoComplete="email"
+          type="text"
+          error={form.formState.errors.identifier}
+          autoComplete="username"
           className="bg-background/50"
         />
         <InputForm

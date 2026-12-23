@@ -14,7 +14,11 @@ ResponseUser:
     id:
       $ref: "./common.yaml#/Guid"
     email:
-      type: string
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
+    username:
+      type: [string, "null"]
+      description: The current username, or null (BR58). The field is optional and absent on an older reply.
     status:
       $ref: "./common.yaml#/Status"
     is_restricted:
@@ -183,6 +187,16 @@ ResponseSuccessFlag:
     success:
       type: boolean
       enum: [true]
+
+RequestUserUsername:
+  type: object
+  required: [username]
+  additionalProperties: false
+  properties:
+    username:
+      type: string
+      pattern: "^[a-z]{3}$"
+      description: Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`.
 
 RequestActAsGrant:
   type: object

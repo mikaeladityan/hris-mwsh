@@ -34,7 +34,8 @@ var assignmentImportHeaders = []string{colCompanyCode, colPatternName, colTarget
 
 // assignmentImportLevels are the values that TARGET_LEVEL accepts (BR41), in the order of the contract enum.
 var assignmentImportLevels = []contract.ScheduleTargetLevel{
-	contract.COMPANY, contract.LOCATION, contract.DIVISION, contract.POSITION, contract.EMPLOYEETYPE, contract.EMPLOYEE,
+	contract.ScheduleTargetLevelCOMPANY, contract.ScheduleTargetLevelLOCATION, contract.ScheduleTargetLevelDIVISION,
+	contract.ScheduleTargetLevelPOSITION, contract.ScheduleTargetLevelEMPLOYEETYPE, contract.ScheduleTargetLevelEMPLOYEE,
 }
 
 // The row issue codes of `ScheduleAssignmentImportIssueCode`. The platform adds FORMULA_CHARACTER.

@@ -705,8 +705,8 @@ screen that differs is a Known Deviation.
   process object), Tambah (new master-data record, or an item into a list),
   Simpan (changes to an existing object), Terapkan (settings, or a sub-item
   its parent form saves), Ajukan (approval flow), Hapus (saved object),
-  Keluarkan (link or unsaved line), Buang (unsaved changes), Batal (stop a
-  dialog), Tutup (dismiss a message). The finishing action of a create form
+  Keluarkan (link or unsaved line), Buang (unsaved changes), Akhiri (end a
+  Sesi of another Perangkat), Batal (stop a dialog), Tutup (dismiss a message). The finishing action of a create form
   repeats the create verb of its object ("Tambah" or "Buat"); an edit form
   uses "Simpan". Kirim Ulang (send the same save again after an uncertain
   outcome, DS-M07). **HRIS:** the split of "Buat" and "Tambah" follows the
@@ -762,7 +762,8 @@ screen that differs is a Known Deviation.
   object plus the verb in the passive form, with no "berhasil" ("Divisi
   diubah"). Pairs: Tambah → "ditambahkan", Buat → "dibuat", Ubah → "diubah",
   Hapus → "dihapus", Unggah → "diunggah", Ajukan → "diajukan", Setujui →
-  "disetujui", Tolak → "ditolak", Batalkan → "dibatalkan". The edit verb is
+  "disetujui", Tolak → "ditolak", Batalkan → "dibatalkan", Akhiri →
+  "diakhiri" (toast "Sesi diakhiri"). The edit verb is
   "Ubah", never "Update" or "Perbarui". Test: take the title, swap its verb
   for the passive form, and you get the toast. Do: title "Hapus Divisi",
   toast "Divisi dihapus". Don't: title "Update Profil" with toast "Profil
@@ -814,6 +815,11 @@ sandi saat ini salah."
 | Planned work place of one day: office or anywhere (abbreviations, like NIK) | Tempat Kerja: WFO, WFA | Lokasi Kerja, Work From Home |
 | Allowed area of a WFA day (list in Data Master) | Area WFA | Zona WFA |
 | Work arrangement of a person (Data Master list; not the day value) | Mode Kerja | Tempat Kerja for a Mode Kerja |
+| Session of one signed-in device | Sesi | Session, Login |
+| Device that holds a Sesi | Perangkat | Device, Gadget |
+| The list of Sesi of an Akun | Perangkat Aktif | Active Devices, Sesi Aktif |
+| End a Sesi of another Perangkat | Akhiri Sesi | Logout, Kick, Keluarkan |
+| Sign in / sign out of this Perangkat | Masuk / Keluar | Login, Logout |
 
 ## Do's and Don'ts
 
