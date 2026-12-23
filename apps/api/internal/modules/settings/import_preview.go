@@ -243,22 +243,28 @@ func checkImportCells(def importList, cells map[string]string, lk importLookups,
 	code := cells["code"]
 	codeOK := checkImportCode(code, fail)
 	switch def.Name {
+	// An empty update column keeps the stored value, so it is allowed when the key already exists (BR46, AC67). A new
+	// key needs every required column.
 	case importCompanies:
-		checkImportName(cells["legal_name"], "legal_name", fail)
-		return keyIf(codeOK, code)
+		key := keyIf(codeOK, code)
+		checkImportName(cells["legal_name"], "legal_name", key != "" && lk.existing[key], fail)
+		return key
 	case importLocations:
-		checkImportName(cells["name"], "name", fail)
-		companyOK := checkImportReference(cells["company_code"], "company_code", lk.companies[cells["company_code"]] != "", fail)
-		checkImportReference(cells["location_type_code"], "location_type_code", lk.activeTypes[cells["location_type_code"]], fail)
-		checkImportZone(cells["time_zone"], fail)
-		if !codeOK || !companyOK {
-			return ""
+		companyOK := checkImportReference(cells["company_code"], "company_code", lk.companies[cells["company_code"]] != "", false, fail)
+		key := ""
+		if codeOK && companyOK {
+			key = locationKey(lk.companies[cells["company_code"]], code)
 		}
-		return locationKey(lk.companies[cells["company_code"]], code)
+		keep := key != "" && lk.existing[key]
+		checkImportName(cells["name"], "name", keep, fail)
+		checkImportReference(cells["location_type_code"], "location_type_code", lk.activeTypes[cells["location_type_code"]], keep, fail)
+		checkImportZone(cells["time_zone"], keep, fail)
+		return key
 	}
-	checkImportName(cells["name"], "name", fail)
+	key := keyIf(codeOK, code)
+	checkImportName(cells["name"], "name", key != "" && lk.existing[key], fail)
 	checkImportSortOrder(cells["sort_order"], fail)
-	return keyIf(codeOK, code)
+	return key
 }
 
 func keyIf(ok bool, key string) string {
@@ -282,8 +288,10 @@ func checkImportCode(code string, fail func(column, code string, params map[stri
 }
 
 // checkImportName applies cleanName: 1 to 200 characters.
-func checkImportName(name, column string, fail func(column, code string, params map[string]string)) {
+// An empty name passes when keep is true: the key exists and an update keeps the stored value (BR46).
+func checkImportName(name, column string, keep bool, fail func(column, code string, params map[string]string)) {
 	switch {
+	case name == "" && keep:
 	case name == "":
 		fail(column, importCodeRequired, nil)
 	case utf8.RuneCountInString(name) > nameMax:
@@ -293,8 +301,10 @@ func checkImportName(name, column string, fail func(column, code string, params 
 
 // checkImportReference gives one error for a reference that is empty, unknown, out of scope, or inactive: the
 // three cases look the same (S05, BR48).
-func checkImportReference(value, column string, found bool, fail func(column, code string, params map[string]string)) bool {
+func checkImportReference(value, column string, found, keep bool, fail func(column, code string, params map[string]string)) bool {
 	switch {
+	case value == "" && keep:
+		return true
 	case value == "":
 		fail(column, importCodeRequired, nil)
 	case !found:
@@ -306,8 +316,9 @@ func checkImportReference(value, column string, found bool, fail func(column, co
 }
 
 // checkImportZone applies the shape of SettingsTimeZone and the IANA check of checkTimeZone (BR29).
-func checkImportZone(zone string, fail func(column, code string, params map[string]string)) {
+func checkImportZone(zone string, keep bool, fail func(column, code string, params map[string]string)) {
 	switch {
+	case zone == "" && keep:
 	case zone == "":
 		fail("time_zone", importCodeRequired, nil)
 	case len(zone) > 64 || !importZonePattern.MatchString(zone):

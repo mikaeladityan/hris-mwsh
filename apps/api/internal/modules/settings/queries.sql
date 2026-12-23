@@ -208,10 +208,71 @@ FROM locations
 WHERE company_id = ANY(@company_ids::text[]) AND code = ANY(@codes::text[]);
 
 -- name: ImportItemsByCodes :many
--- The items of one kind for a code list, with the active flag: the existing keys and the active references.
-SELECT code, active
+-- The items of one kind for a code list, with the id and the active flag: the existing keys and the active references.
+SELECT id, code, active
 FROM reference_list_items
 WHERE kind = @kind AND code = ANY(@codes::text[]);
+
+-- Data Master import job: one statement per chunk and table (D09). A new key uses ON CONFLICT DO NOTHING, so a key that
+-- another writer made in the meantime returns no row and counts as skipped (BR51). An update keeps a stored value
+-- when the cell is empty (BR46), and it never touches a key, the company of a location, or `active` (BR47).
+
+-- name: ImportInsertCompanies :many
+INSERT INTO companies (code, legal_name, updated_at, updated_by)
+SELECT t.code, t.legal_name, now(), @updated_by::text
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@legal_names::text[]) AS legal_name) AS t
+ON CONFLICT (code) DO NOTHING
+RETURNING code;
+
+-- name: ImportUpdateCompanies :many
+UPDATE companies c
+SET legal_name = COALESCE(NULLIF(t.legal_name, ''), c.legal_name), updated_at = now(), updated_by = @updated_by::text
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@legal_names::text[]) AS legal_name) AS t
+WHERE c.code = t.code
+RETURNING c.code;
+
+-- name: ImportInsertLocations :many
+INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at, updated_by)
+SELECT t.company_id, t.code, t.name, t.location_type_id, t.time_zone, now(), @updated_by::text
+FROM (SELECT unnest(@company_ids::text[]) AS company_id, unnest(@codes::text[]) AS code, unnest(@names::text[]) AS name,
+             unnest(@location_type_ids::text[]) AS location_type_id, unnest(@time_zones::text[]) AS time_zone) AS t
+ON CONFLICT (company_id, code) DO NOTHING
+RETURNING company_id, code;
+
+-- name: ImportUpdateLocations :many
+UPDATE locations l
+SET name = COALESCE(NULLIF(t.name, ''), l.name),
+    location_type_id = COALESCE(NULLIF(t.location_type_id, ''), l.location_type_id),
+    time_zone = COALESCE(NULLIF(t.time_zone, ''), l.time_zone),
+    updated_at = now(), updated_by = @updated_by::text
+FROM (SELECT unnest(@company_ids::text[]) AS company_id, unnest(@codes::text[]) AS code, unnest(@names::text[]) AS name,
+             unnest(@location_type_ids::text[]) AS location_type_id, unnest(@time_zones::text[]) AS time_zone) AS t
+WHERE l.company_id = t.company_id AND l.code = t.code
+RETURNING l.company_id, l.code;
+
+-- name: ImportInsertItems :many
+INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
+SELECT @kind::text, t.code, t.name, COALESCE(NULLIF(t.sort_order, '')::int, 0), now(), @updated_by::text
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@names::text[]) AS name, unnest(@sort_orders::text[]) AS sort_order) AS t
+ON CONFLICT (kind, code) DO NOTHING
+RETURNING code;
+
+-- name: ImportUpdateItems :many
+UPDATE reference_list_items i
+SET name = COALESCE(NULLIF(t.name, ''), i.name),
+    sort_order = COALESCE(NULLIF(t.sort_order, '')::int, i.sort_order),
+    updated_at = now(), updated_by = @updated_by::text
+FROM (SELECT unnest(@codes::text[]) AS code, unnest(@names::text[]) AS name, unnest(@sort_orders::text[]) AS sort_order) AS t
+WHERE i.kind = @kind::text AND i.code = t.code
+RETURNING i.code;
+
+-- name: ImportSavePartialResult :exec
+-- The counters of the chunks done, in the chunk transaction. The platform keeps no partial result, so a retry reads
+-- this value and goes on from it. Complete replaces it; a failed run has it cleared (AC87).
+UPDATE import_runs SET result = @result::jsonb WHERE id = @id::uuid AND state = 'active';
+
+-- name: ImportClearPartialResult :exec
+UPDATE import_runs SET result = NULL WHERE id = @id::uuid AND state = 'failed';
 
 -- Lookups (BR32, ADR 0036 decision 8) ----------------------------------------------------------------
 

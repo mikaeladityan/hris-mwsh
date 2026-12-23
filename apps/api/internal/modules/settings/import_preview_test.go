@@ -34,10 +34,11 @@ func newImportFixture(t *testing.T, perms ...string) importFixture {
 	t.Helper()
 	e := newEnv(t)
 	mustExec(t, e.pool, `DELETE FROM import_runs`)
+	mustExec(t, e.pool, `DELETE FROM river_job WHERE kind = 'settings_master_data_import'`)
 	mustExec(t, e.pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
 		VALUES ('master_data.import.max_rows', 'settings', 'Row cap', 'integer', '{"type":"integer","minimum":1,"maximum":5000}'::jsonb,
 		        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`)
-	f := importFixture{env: e, svc: settings.NewService(e.pool, e.deps.Logger, time.Now, "", nil)}
+	f := importFixture{env: e, svc: settings.NewService(e.pool, e.deps.Logger, time.Now, "", e.deps.Jobs)}
 	f.setMaxRows(1000)
 	if len(perms) == 0 {
 		perms = []string{rbac.MasterDataManage, rbac.CompanyAccessAll}
