@@ -390,7 +390,7 @@ func (s *Service) compareAssignmentRows(ctx context.Context, q *store.Queries, r
 func (s *Service) storeAssignmentPreview(ctx context.Context, accountID string, table *csvimport.Table, accepted []*resolvedAssignmentRow, closeCount int, issues *csvimport.Issues) (contract.ScheduleAssignmentImportPreview, error) {
 	var none contract.ScheduleAssignmentImportPreview
 	sample := []contract.ImportSampleRow{}
-	payload := assignmentImportPayload{Items: make([]assignmentImportItem, 0, len(accepted))}
+	payload := assignmentImportPayload{ChunkRows: s.chunkRows(), Items: make([]assignmentImportItem, 0, len(accepted))}
 	for _, r := range accepted {
 		payload.Items = append(payload.Items, r.item)
 		if len(sample) < sampleRowCount {
@@ -422,7 +422,7 @@ func (s *Service) storeAssignmentPreview(ctx context.Context, accountID string, 
 	if _, err := importrun.NewStore(s.pool).WithClock(s.now).Create(ctx, s.pool, importrun.CreateParams{
 		ID:        runID,
 		Scope:     importrun.Scope{Module: importModule, ImportType: assignmentImportType, OwnerAccountID: accountID},
-		TotalRows: len(accepted), ChunkTotal: len(importrun.FixedSpans(len(accepted), assignmentImportChunk)),
+		TotalRows: len(accepted), ChunkTotal: len(importrun.FixedSpans(len(accepted), payload.ChunkRows)),
 		Preview: previewJSON, Payload: payloadJSON,
 	}); err != nil {
 		return none, err

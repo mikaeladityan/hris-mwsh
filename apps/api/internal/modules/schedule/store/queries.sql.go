@@ -125,6 +125,51 @@ func (q *Queries) CloseOpenAssignment(ctx context.Context, arg CloseOpenAssignme
 	return err
 }
 
+const closeOpenAssignmentsBulk = `-- name: CloseOpenAssignmentsBulk :many
+UPDATE schedule_assignments a
+SET period = daterange(lower(a.period), u.valid_until), updated_at = now()
+FROM unnest($1::text[]) WITH ORDINALITY AS k(company_id, n)
+JOIN unnest($2::text[]) WITH ORDINALITY AS t(target_key, n) ON t.n = k.n
+JOIN unnest($3::date[]) WITH ORDINALITY AS u(valid_until, n) ON u.n = k.n
+WHERE a.company_id = k.company_id AND a.target_key = t.target_key AND a.cancelled_at IS NULL
+  AND upper_inf(a.period) AND lower(a.period) < u.valid_until
+RETURNING a.id, lower(a.period)::date AS valid_from, upper(a.period)::date AS valid_until
+`
+
+type CloseOpenAssignmentsBulkParams struct {
+	CompanyIds  []string
+	TargetKeys  []string
+	ValidUntils []pgtype.Date
+}
+
+type CloseOpenAssignmentsBulkRow struct {
+	ID         string
+	ValidFrom  pgtype.Date
+	ValidUntil pgtype.Date
+}
+
+// One statement for a chunk: each pair closes the live open-ended row of the target at the new start (BR3). The caller
+// sends one pair for each live row, so no target matches two pairs.
+func (q *Queries) CloseOpenAssignmentsBulk(ctx context.Context, arg CloseOpenAssignmentsBulkParams) ([]CloseOpenAssignmentsBulkRow, error) {
+	rows, err := q.db.Query(ctx, closeOpenAssignmentsBulk, arg.CompanyIds, arg.TargetKeys, arg.ValidUntils)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseOpenAssignmentsBulkRow{}
+	for rows.Next() {
+		var i CloseOpenAssignmentsBulkRow
+		if err := rows.Scan(&i.ID, &i.ValidFrom, &i.ValidUntil); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copyEntriesFromPrevious = `-- name: CopyEntriesFromPrevious :one
 WITH moved AS (
   INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
@@ -583,6 +628,18 @@ func (q *Queries) GetRoster(ctx context.Context, id string) (GetRosterRow, error
 	return i, err
 }
 
+const importActorEmail = `-- name: ImportActorEmail :one
+SELECT email FROM accounts WHERE id = $1::text
+`
+
+// The email of the account that uploaded the file: the job logs its activity lines under it (BR45). The args hold the id only.
+func (q *Queries) ImportActorEmail(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, importActorEmail, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
 const importCompaniesByCode = `-- name: ImportCompaniesByCode :many
 
 SELECT id, code FROM companies WHERE code = ANY($1::text[])
@@ -890,6 +947,50 @@ func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertAssignmentsBulk = `-- name: InsertAssignmentsBulk :execrows
+INSERT INTO schedule_assignments (company_id, pattern_id, target_level, location_id, division_id, position_id,
+                                  employee_type_id, employee_id, period, updated_at)
+SELECT k.company_id, p.pattern_id, l.target_level::schedule_target_level,
+       CASE WHEN l.target_level = 'LOCATION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'DIVISION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'POSITION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'EMPLOYEE_TYPE' THEN t.target_id END,
+       CASE WHEN l.target_level = 'EMPLOYEE' THEN t.target_id END,
+       daterange(f.valid_from, u.valid_until), now()
+FROM unnest($1::text[]) WITH ORDINALITY AS k(company_id, n)
+JOIN unnest($2::text[]) WITH ORDINALITY AS p(pattern_id, n) ON p.n = k.n
+JOIN unnest($3::text[]) WITH ORDINALITY AS l(target_level, n) ON l.n = k.n
+JOIN unnest($4::text[]) WITH ORDINALITY AS t(target_id, n) ON t.n = k.n
+JOIN unnest($5::date[]) WITH ORDINALITY AS f(valid_from, n) ON f.n = k.n
+JOIN unnest($6::date[]) WITH ORDINALITY AS u(valid_until, n) ON u.n = k.n
+`
+
+type InsertAssignmentsBulkParams struct {
+	CompanyIds   []string
+	PatternIds   []string
+	TargetLevels []string
+	TargetIds    []string
+	ValidFroms   []pgtype.Date
+	ValidUntils  []pgtype.Date
+}
+
+// One statement for a chunk. `target_ids` holds an empty text for a COMPANY target. An overlap that the re-check did not
+// see raises 23P01 and the caller replays the chunk row by row (D03, D09).
+func (q *Queries) InsertAssignmentsBulk(ctx context.Context, arg InsertAssignmentsBulkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertAssignmentsBulk,
+		arg.CompanyIds,
+		arg.PatternIds,
+		arg.TargetLevels,
+		arg.TargetIds,
+		arg.ValidFroms,
+		arg.ValidUntils,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertCycle = `-- name: InsertCycle :one

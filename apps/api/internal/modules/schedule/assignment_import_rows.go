@@ -132,7 +132,17 @@ type assignmentImportItem struct {
 // assignmentImportPayload is the payload of an assignments run: the valid rows in file order. An error row is never
 // in it (Q-I2).
 type assignmentImportPayload struct {
-	Items []assignmentImportItem `json:"items"`
+	// ChunkRows is the rows of one chunk. The preview stores it, so the job cuts the same spans on every retry.
+	ChunkRows int                    `json:"chunk_rows"`
+	Items     []assignmentImportItem `json:"items"`
+}
+
+// chunkRows is the rows of one chunk transaction of the job.
+func (s *Service) chunkRows() int {
+	if s.importChunkRows > 0 {
+		return s.importChunkRows
+	}
+	return assignmentImportChunk
 }
 
 // targetKey is the key of the exclusion constraint for the item: the target id, or the company id for a COMPANY target.

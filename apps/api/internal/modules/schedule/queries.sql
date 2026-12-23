@@ -860,6 +860,41 @@ WHERE deleted_at IS NULL AND lower(name) = ANY(sqlc.arg(names)::text[]);
 -- name: ImportPositionsByName :many
 SELECT id, lower(name)::text AS name_key FROM positions WHERE lower(name) = ANY(sqlc.arg(names)::text[]);
 
+-- name: ImportActorEmail :one
+-- The email of the account that uploaded the file: the job logs its activity lines under it (BR45). The args hold the id only.
+SELECT email FROM accounts WHERE id = sqlc.arg(id)::text;
+
+-- name: CloseOpenAssignmentsBulk :many
+-- One statement for a chunk: each pair closes the live open-ended row of the target at the new start (BR3). The caller
+-- sends one pair for each live row, so no target matches two pairs.
+UPDATE schedule_assignments a
+SET period = daterange(lower(a.period), u.valid_until), updated_at = now()
+FROM unnest(sqlc.arg(company_ids)::text[]) WITH ORDINALITY AS k(company_id, n)
+JOIN unnest(sqlc.arg(target_keys)::text[]) WITH ORDINALITY AS t(target_key, n) ON t.n = k.n
+JOIN unnest(sqlc.arg(valid_untils)::date[]) WITH ORDINALITY AS u(valid_until, n) ON u.n = k.n
+WHERE a.company_id = k.company_id AND a.target_key = t.target_key AND a.cancelled_at IS NULL
+  AND upper_inf(a.period) AND lower(a.period) < u.valid_until
+RETURNING a.id, lower(a.period)::date AS valid_from, upper(a.period)::date AS valid_until;
+
+-- name: InsertAssignmentsBulk :execrows
+-- One statement for a chunk. `target_ids` holds an empty text for a COMPANY target. An overlap that the re-check did not
+-- see raises 23P01 and the caller replays the chunk row by row (D03, D09).
+INSERT INTO schedule_assignments (company_id, pattern_id, target_level, location_id, division_id, position_id,
+                                  employee_type_id, employee_id, period, updated_at)
+SELECT k.company_id, p.pattern_id, l.target_level::schedule_target_level,
+       CASE WHEN l.target_level = 'LOCATION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'DIVISION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'POSITION' THEN t.target_id END,
+       CASE WHEN l.target_level = 'EMPLOYEE_TYPE' THEN t.target_id END,
+       CASE WHEN l.target_level = 'EMPLOYEE' THEN t.target_id END,
+       daterange(f.valid_from, u.valid_until), now()
+FROM unnest(sqlc.arg(company_ids)::text[]) WITH ORDINALITY AS k(company_id, n)
+JOIN unnest(sqlc.arg(pattern_ids)::text[]) WITH ORDINALITY AS p(pattern_id, n) ON p.n = k.n
+JOIN unnest(sqlc.arg(target_levels)::text[]) WITH ORDINALITY AS l(target_level, n) ON l.n = k.n
+JOIN unnest(sqlc.arg(target_ids)::text[]) WITH ORDINALITY AS t(target_id, n) ON t.n = k.n
+JOIN unnest(sqlc.arg(valid_froms)::date[]) WITH ORDINALITY AS f(valid_from, n) ON f.n = k.n
+JOIN unnest(sqlc.arg(valid_untils)::date[]) WITH ORDINALITY AS u(valid_until, n) ON u.n = k.n;
+
 -- name: ImportLiveAssignments :many
 -- The live periods of the resolved targets, for the overlap check of the preview and of the job.
 SELECT company_id, target_key, lower(period)::date AS valid_from, upper(period)::date AS valid_until

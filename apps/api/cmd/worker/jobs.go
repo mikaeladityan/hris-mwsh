@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -69,6 +70,10 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	// privacy-notice track (T28): two workers, no periodic job.
 	privacyNoticePeriodic, err := privacynotice.RegisterJobs(workers, d)
 	if err != nil {
+		return nil, nil, err
+	}
+	// schedule: the assignment CSV import worker (BR43), no periodic job.
+	if err := schedule.RegisterJobs(workers, d); err != nil {
 		return nil, nil, err
 	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
