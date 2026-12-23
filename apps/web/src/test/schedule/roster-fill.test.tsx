@@ -264,6 +264,20 @@ describe("AC115, AC116, AC117: Isi dari Siklus", () => {
         expect("employee_ids" in mocks.preview.mock.calls[0]![0]).toBe(false);
     });
 
+    it("BR60: Minggu ini saja changes only the rows in view", async () => {
+        const b = board();
+        const onLocalFill = vi.fn();
+        const inView = employeesOf(b).filter((employee) => employee.id === BUDI);
+        render(<RosterFillPanel mode="CYCLE" board={b} locationId={LOCATION} employees={inView} dates={DATES} dirty={false} onClose={vi.fn()} onLocalFill={onLocalFill} onDone={vi.fn()} />);
+        fireEvent.click(screen.getByRole("option", { name: "Tim IT" }));
+        fireEvent.click(screen.getByRole("button", { name: "Isi Jadwal" }));
+
+        await waitFor(() => expect(onLocalFill).toHaveBeenCalledTimes(1));
+        const cells = onLocalFill.mock.calls[0]?.[0] as Map<string, unknown>;
+        // Ana is a member of the Siklus but her row is not in view, so her cells stay as they are.
+        expect([...cells.keys()].some((key) => key.startsWith(ANA))).toBe(false);
+    });
+
     it("a mode cell skips the SHIFT row of Budi when the Siklus holds him", async () => {
         const props = renderPanel("CYCLE");
         fireEvent.click(screen.getByRole("option", { name: "Tim IT" }));

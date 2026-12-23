@@ -88,7 +88,7 @@ export function RosterFillPanel({ mode, board, locationId, employees, dates, dir
         if (localOnly) {
             if (!cycle.data) return;
             const holidays = new Set(board.calendar_days.filter((day) => day.effect === "OFF").map((day) => day.work_date));
-            const types = new Map(board.employees.map((employee) => [employee.id, { pattern_type: employee.pattern_type }]));
+            const types = new Map(employees.map((employee) => [employee.id, { pattern_type: employee.pattern_type }]));
             onLocalFill(cycleFillCells(cycle.data, dates, types, holidays).cells);
             onClose();
             return;
