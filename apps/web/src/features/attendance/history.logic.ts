@@ -1,14 +1,15 @@
 // Pure helpers of `/me/attendance/history` (attendance ui.md → Month history, Day detail). Display only: the server decides
-// every status, minute, and anomaly (BR19). The history answer holds no time zone, so times show in WIB, the zone of the
-// default deployment (`today.logic.ts`).
+// every status, minute, and anomaly (BR19). Each day of the history names the IANA zone of its work location (`time_zone`),
+// and the times show in that zone with its label (WIB, WITA, WIT), never in the zone of the browser.
 import type {
   AttendanceAnomalyKindDTO,
   AttendanceDailyStatusDTO,
   AttendanceMyHistoryDayDTO,
   AttendanceMyHistoryPeriodDTO,
 } from "@/lib/contract-types";
-import { formatClock } from "./today.logic";
+import { formatClock, zoneLabel } from "./today.logic";
 
+// The zone of the arrows of the month select only (the default deployment). The times of a day use the zone of the API.
 const ZONE = "Asia/Jakarta";
 
 // ── Months ────────────────────────────────────────────────────────────────────
@@ -65,15 +66,18 @@ function statusLine(period: AttendanceMyHistoryPeriodDTO): string {
   return late ?? statusText(period);
 }
 
-export type DayLine = { prefix: string | null; status: string; times: string };
+export type DayLine = { prefix: string | null; status: string; times: string; /** The label of the zone of the day: WIB, WITA, or WIT. */ zone: string };
 
 /** One line for each period. A date with one period has no period prefix (AC84). */
 export function dayLines(day: AttendanceMyHistoryDayDTO): DayLine[] {
   const split = day.periods.length > 1;
+  // The zone is the one that the API names for the day (the work location). Never the zone of the browser.
+  const zone = day.time_zone;
   return day.periods.map((period) => ({
     prefix: split ? `P${period.occurrence_no}` : null,
     status: statusLine(period),
-    times: `${formatClock(period.effective_in_at, ZONE)} - ${formatClock(period.effective_out_at, ZONE)}`,
+    times: `${formatClock(period.effective_in_at, zone)} - ${formatClock(period.effective_out_at, zone)}`,
+    zone: zoneLabel(zone),
   }));
 }
 

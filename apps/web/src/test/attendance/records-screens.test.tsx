@@ -158,7 +158,27 @@ describe("the list (AC22, AC23, AC39)", () => {
     expect(body).toContain("Lengkap");
     expect(body).toContain("12 mnt");
     expect(body).toContain("Terlambat, Di Luar Titik Absen");
-    expect(body).toContain("09:12 - 17:35");
+    expect(body).toContain("09:12 - 17:35 WIB");
+  });
+
+  it("shows the times of a row in the zone that the API names for it, with its label (WITA, WIT), never the browser zone", () => {
+    state.list = {
+      ...state.list,
+      data: {
+        items: [
+          row({ id: "a", employee_number: "E-02", time_zone: "Asia/Makassar" }),
+          row({ id: "b", employee_number: "E-03", time_zone: "Asia/Jayapura" }),
+        ],
+        total: 2,
+        page: 1,
+        take: 25,
+        query: {},
+      },
+    };
+    show(<RecordsList />);
+    const rows = screen.getAllByRole("row").map((element) => element.textContent ?? "");
+    expect(rows[1]).toContain("10:12 - 18:35 WITA");
+    expect(rows[2]).toContain("11:12 - 19:35 WIT");
   });
 
   it("shows an Alert and no table above 2,000 matches (AC39)", () => {

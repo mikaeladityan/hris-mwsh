@@ -88,7 +88,7 @@ export function HistoryView({ month, maxMonth, data, isLoading, isError, onRetry
                     {dayLines(day).map((line) => (
                       <span key={line.prefix ?? "single"} data-testid="history-line" className="tabular-nums text-muted-foreground">
                         {line.prefix && <span className="mr-1.5">{line.prefix}</span>}
-                        {line.status} | {line.times}
+                        {line.status} | {line.times} {line.zone}
                       </span>
                     ))}
                     {notes.length > 0 && <span className="text-xs text-muted-foreground">{notes.join(", ")}</span>}

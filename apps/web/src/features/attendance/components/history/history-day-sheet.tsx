@@ -3,15 +3,17 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AttendanceMyHistoryDayDTO } from "@/lib/contract-types";
 import { dayHeading, employeeAnomalyNames, statusText } from "@/features/attendance/history.logic";
-import { formatClock } from "@/features/attendance/today.logic";
+import { formatClockWithZone } from "@/features/attendance/today.logic";
 import { PunchEvidence } from "./punch-evidence";
 
 type HistoryDaySheetProps = { day: AttendanceMyHistoryDayDTO | null; onClose: () => void };
 
-const ZONE = "Asia/Jakarta";
-
-/** The bottom Sheet "Rincian Hari" (ui.md → Day detail): one block for each period. The note shows as plain text (AC69). */
+/**
+ * The bottom Sheet "Rincian Hari" (ui.md → Day detail): one block for each period. The note shows as plain text (AC69). The
+ * times show in the zone that the API names for the day, with its label (never the zone of the browser).
+ */
 export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
+  const zone = day?.time_zone;
   return (
     <Sheet open={day !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="bottom" className="mx-auto max-h-dvh max-w-md overflow-auto" aria-describedby={undefined}>
@@ -30,13 +32,13 @@ export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
                 </div>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm tabular-nums">
                   <dt className="text-muted-foreground">Masuk asli</dt>
-                  <dd>{formatClock(period.original_in_at, ZONE)}</dd>
+                  <dd>{formatClockWithZone(period.original_in_at, zone)}</dd>
                   <dt className="text-muted-foreground">Masuk efektif</dt>
-                  <dd>{formatClock(period.effective_in_at, ZONE)}</dd>
+                  <dd>{formatClockWithZone(period.effective_in_at, zone)}</dd>
                   <dt className="text-muted-foreground">Pulang asli</dt>
-                  <dd>{formatClock(period.original_out_at, ZONE)}</dd>
+                  <dd>{formatClockWithZone(period.original_out_at, zone)}</dd>
                   <dt className="text-muted-foreground">Pulang efektif</dt>
-                  <dd>{formatClock(period.effective_out_at, ZONE)}</dd>
+                  <dd>{formatClockWithZone(period.effective_out_at, zone)}</dd>
                   <dt className="text-muted-foreground">Istirahat</dt>
                   <dd>{period.break_minutes} menit</dd>
                 </dl>

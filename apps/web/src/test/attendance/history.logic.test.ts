@@ -13,6 +13,7 @@ import {
   statusText,
 } from "@/features/attendance/history.logic";
 import { parseHistorySearch } from "@/features/attendance/history.search";
+import { formatClockWithZone, zoneLabel } from "@/features/attendance/today.logic";
 
 const period = (overrides: Partial<AttendanceMyHistoryPeriodDTO> = {}): AttendanceMyHistoryPeriodDTO => ({
   record_id: "11111111-1111-4111-8111-111111111111",
@@ -28,7 +29,11 @@ const period = (overrides: Partial<AttendanceMyHistoryPeriodDTO> = {}): Attendan
   anomalies: [],
   ...overrides,
 });
-const day = (periods: AttendanceMyHistoryPeriodDTO[], work_date = "2027-01-05"): AttendanceMyHistoryDayDTO => ({ work_date, periods });
+const day = (periods: AttendanceMyHistoryPeriodDTO[], work_date = "2027-01-05", time_zone?: string): AttendanceMyHistoryDayDTO => ({
+  work_date,
+  periods,
+  ...(time_zone === undefined ? {} : { time_zone }),
+});
 
 describe("months (ui.md → Month history)", () => {
   it("labels a month in Indonesian and moves by one month across a year", () => {
@@ -57,8 +62,23 @@ describe("one row per date (AC22, AC84)", () => {
     expect(dayHeading("2027-01-05")).toBe("Selasa 5 Jan");
   });
 
-  it("writes the times of one period as 'in - out' in the zone of the data", () => {
-    expect(dayLines(day([period()]))).toEqual([{ prefix: null, status: "Lengkap", times: "09:12 - 17:35" }]);
+  it("writes the times of one period as 'in - out' in the zone of the data, with its label", () => {
+    expect(dayLines(day([period()], "2027-01-05", "Asia/Jakarta"))).toEqual([
+      { prefix: null, status: "Lengkap", times: "09:12 - 17:35", zone: "WIB" },
+    ]);
+  });
+
+  it("shows the time in the zone that the API names for the day, and the label of that zone, never the zone of the browser", () => {
+    const makassar = dayLines(day([period()], "2027-01-05", "Asia/Makassar"))[0];
+    expect(makassar).toMatchObject({ times: "10:12 - 18:35", zone: "WITA" });
+    const jayapura = dayLines(day([period()], "2027-01-05", "Asia/Jayapura"))[0];
+    expect(jayapura).toMatchObject({ times: "11:12 - 19:35", zone: "WIT" });
+    // Two days of one month may have two zones (a move between locations): each day keeps its own.
+    expect(dayLines(day([period()], "2027-01-06", "Asia/Jakarta"))[0]?.zone).toBe("WIB");
+  });
+
+  it("falls back to WIB with its label only when the answer holds no zone (the field is optional on the wire)", () => {
+    expect(dayLines(day([period()]))[0]).toMatchObject({ times: "09:12 - 17:35", zone: "WIB" });
   });
 
   it("shows a dash for a time that does not exist yet", () => {
@@ -82,8 +102,8 @@ describe("one row per date (AC22, AC84)", () => {
       ]),
     );
     expect(lines).toEqual([
-      { prefix: "P1", status: "Lengkap", times: "08:00 - 10:00" },
-      { prefix: "P2", status: "Sedang Bekerja", times: "14:00 - -" },
+      { prefix: "P1", status: "Lengkap", times: "08:00 - 10:00", zone: "WIB" },
+      { prefix: "P2", status: "Sedang Bekerja", times: "14:00 - -", zone: "WIB" },
     ]);
   });
 
@@ -106,6 +126,26 @@ describe("what the employee sees of the anomalies (ui.md → Day row)", () => {
       "Lupa Absen Pulang",
     ]);
     expect(employeeAnomalyNames(period({ anomalies: ["OUT_OF_ZONE"] }))).toEqual([]);
+  });
+});
+
+describe("the label of a zone (WIB, WITA, WIT)", () => {
+  it("names the three zones of Indonesia", () => {
+    expect(zoneLabel("Asia/Jakarta")).toBe("WIB");
+    expect(zoneLabel("Asia/Pontianak")).toBe("WIB");
+    expect(zoneLabel("Asia/Makassar")).toBe("WITA");
+    expect(zoneLabel("Asia/Jayapura")).toBe("WIT");
+  });
+
+  it("gives an offset label for another zone and for a missing zone the label of WIB, never the zone of the browser", () => {
+    expect(zoneLabel("America/New_York")).toMatch(/GMT-5|EST/);
+    expect(zoneLabel(null)).toBe("WIB");
+    expect(zoneLabel(undefined)).toBe("WIB");
+  });
+
+  it("writes a clock time with its label", () => {
+    expect(formatClockWithZone("2027-01-05T02:12:00Z", "Asia/Makassar")).toBe("10:12 WITA");
+    expect(formatClockWithZone(null, "Asia/Makassar")).toBe("-");
   });
 });
 

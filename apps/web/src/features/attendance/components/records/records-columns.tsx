@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import type { AttendanceRecordRowDTO } from "@/lib/contract-types";
 import { ANOMALY_KIND_LABELS, DAILY_STATUS_LABELS } from "@/features/attendance/attendance.labels";
-import { formatClock, formatDateHeading } from "@/features/attendance/today.logic";
+import { formatClock, formatDateHeading, zoneLabel } from "@/features/attendance/today.logic";
 
 interface Props {
   sortBy?: string;
@@ -17,7 +17,8 @@ const EMPTY = "—";
 
 /**
  * Columns of `/attendance/records` (attendance ui.md → Riwayat Absensi): the employee number first and bold (DS-G02).
- * The rows hold no zone, so times show in WIB, the zone of the default deployment (`history.logic.ts`).
+ * Each row names the IANA zone of its work location (`time_zone`), and its times show in that zone with the label (WIB, WITA,
+ * WIT), never in the zone of the browser.
  */
 export const RecordsColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<AttendanceRecordRowDTO>[] => {
   const sortable = (label: string, sortKey: string) => () => (
@@ -66,7 +67,8 @@ export const RecordsColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<
       header: () => plainHeader("Masuk - Pulang"),
       cell: ({ row }) => (
         <span className="text-sm tabular-nums">
-          {formatClock(row.original.effective_in_at, null)} - {formatClock(row.original.effective_out_at, null)}
+          {formatClock(row.original.effective_in_at, row.original.time_zone)} - {formatClock(row.original.effective_out_at, row.original.time_zone)}{" "}
+          {zoneLabel(row.original.time_zone)}
         </span>
       ),
     },

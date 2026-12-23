@@ -28,6 +28,30 @@ export function formatClock(instant: string | null | undefined, timeZone: string
   }).format(new Date(instant));
 }
 
+const INDONESIA_ZONES: Record<string, string> = {
+  "Asia/Jakarta": "WIB",
+  "Asia/Pontianak": "WIB",
+  "Asia/Makassar": "WITA",
+  "Asia/Jayapura": "WIT",
+};
+
+/**
+ * The label of a zone that the API names: WIB, WITA, or WIT for Indonesia, else an offset label of the zone itself. A missing
+ * zone gets the label of the default zone of `formatClock`, so the label always matches the time next to it. It is never the
+ * zone of the browser.
+ */
+export function zoneLabel(timeZone: string | null | undefined): string {
+  const zone = timeZone ?? DEFAULT_ZONE;
+  const known = INDONESIA_ZONES[zone];
+  if (known) return known;
+  return new Intl.DateTimeFormat("en-GB", { timeZone: zone, timeZoneName: "short" }).formatToParts(new Date()).find((part) => part.type === "timeZoneName")?.value ?? zone;
+}
+
+/** `10:12 WITA` of a server instant in the zone of the day. A missing instant is a dash with no label. */
+export function formatClockWithZone(instant: string | null | undefined, timeZone: string | null | undefined): string {
+  return instant ? `${formatClock(instant, timeZone)} ${zoneLabel(timeZone)}` : "-";
+}
+
 /** `Selasa 5 Jan 2027` of a work date (`YYYY-MM-DD`). The date has no zone, so the format reads it as UTC. */
 export function formatDateHeading(workDate: string): string {
   return new Intl.DateTimeFormat("id-ID", {

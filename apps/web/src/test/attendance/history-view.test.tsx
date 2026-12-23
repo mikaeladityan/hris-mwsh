@@ -70,8 +70,8 @@ describe("the month list (AC22, AC84)", () => {
   it("shows the month, the summary, and one row per date with status and times (AC22)", () => {
     show({
       data: history([
-        { work_date: "2027-01-05", periods: [period({ late_minutes: 12, break_minutes: 30 })] },
-        { work_date: "2027-01-04", periods: [period()] },
+        { work_date: "2027-01-05", time_zone: "Asia/Jakarta", periods: [period({ late_minutes: 12, break_minutes: 30 })] },
+        { work_date: "2027-01-04", time_zone: "Asia/Makassar", periods: [period()] },
       ]),
     });
     expect(screen.getByTestId("month-label").textContent).toBe("Januari 2027");
@@ -79,8 +79,9 @@ describe("the month list (AC22, AC84)", () => {
     const rows = screen.getAllByTestId("history-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("Selasa 5 Jan");
-    expect(rows[0]?.textContent).toContain("Terlambat 12 menit | 09:12 - 17:35");
-    expect(rows[1]?.textContent).toContain("Lengkap | 09:12 - 17:35");
+    // Each day shows its times in the zone that the API names for it, with the label of that zone (never the browser zone).
+    expect(rows[0]?.textContent).toContain("Terlambat 12 menit | 09:12 - 17:35 WIB");
+    expect(rows[1]?.textContent).toContain("Lengkap | 10:12 - 18:35 WITA");
   });
 
   it("shows one row for a split date with one line for each period (AC84)", () => {
@@ -97,7 +98,7 @@ describe("the month list (AC22, AC84)", () => {
     });
     expect(screen.getAllByTestId("history-row")).toHaveLength(1);
     const lines = screen.getAllByTestId("history-line").map((line) => line.textContent);
-    expect(lines).toEqual(["P1Lengkap | 08:00 - 10:00", "P2Sedang Bekerja | 14:00 - -"]);
+    expect(lines).toEqual(["P1Lengkap | 08:00 - 10:00 WIB", "P2Sedang Bekerja | 14:00 - - WIB"]);
   });
 
   it("shows the break and missing Clock Out names, and hides a flag-like kind (AC17, AC22)", () => {
@@ -150,11 +151,20 @@ describe("the day detail (BR27, AC38)", () => {
     const sheet = within(screen.getByRole("dialog"));
     expect(sheet.getByText("Rincian Hari")).toBeTruthy();
     const block = sheet.getByTestId("day-period").textContent ?? "";
-    expect(block).toContain("Masuk asli09:40");
-    expect(block).toContain("Masuk efektif09:12");
+    expect(block).toContain("Masuk asli09:40 WIB");
+    expect(block).toContain("Masuk efektif09:12 WIB");
     expect(block).toContain("Istirahat45 menit");
     expect(sheet.getByTestId("day-note").textContent).toBe(`Catatan: ${markup}`);
     expect(document.querySelector("script")).toBeNull();
+  });
+
+  it("shows the original and effective times of the day in the zone of the day, each with its label", () => {
+    show({ data: history([{ work_date: "2027-01-05", time_zone: "Asia/Makassar", periods: [period()] }]) });
+    open();
+    const block = within(screen.getByRole("dialog")).getByTestId("day-period").textContent ?? "";
+    expect(block).toContain("Masuk asli10:40 WITA");
+    expect(block).toContain("Masuk efektif10:12 WITA");
+    expect(block).toContain("Pulang efektif18:35 WITA");
   });
 
   it("keeps Ajukan Koreksi off with 'Segera hadir' until Permohonan ships (N9)", () => {
