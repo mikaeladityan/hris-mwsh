@@ -9,11 +9,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useNavigate: () => vi.fn(),
   useSearch: () => ({}),
 }));
-vi.mock("@/features/user/user.service", () => ({ issueAccessLink: vi.fn(), voidAccessLink: vi.fn() }));
+vi.mock("@/features/user/user.service", () => ({ issueAccessLink: vi.fn(), voidAccessLink: vi.fn(), detail: vi.fn() }));
 
 import * as userService from "@/features/user/user.service";
 import { USER_DETAIL_KEY } from "@/features/user/user.queries";
-import { useActionAccountLinkIssue, useActionAccountLinkVoid } from "@/features/user/use.user";
+import { useAccountLinkStateLoader, useActionAccountLinkIssue, useActionAccountLinkVoid } from "@/features/user/use.user";
+import { userQueries } from "@/features/user/user.queries";
 import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
 
 const ID = "33333333-3333-4333-8333-333333333333";
@@ -27,6 +28,28 @@ function setup() {
 }
 
 afterEach(() => vi.resetAllMocks());
+
+describe("useAccountLinkStateLoader (UA-AC8)", () => {
+  const detail = (extra: Record<string, unknown>) => ({ id: ID, ...extra }) as unknown as Awaited<ReturnType<typeof userService.detail>>;
+
+  it("reads the detail again even when a fresh copy is cached, and returns only the link facts", async () => {
+    vi.mocked(userService.detail).mockResolvedValue(
+      detail({ link_state: "LIVE", link_id: LINK_ID, link_expires_at: "2026-12-31T03:00:00Z", activated_at: null }),
+    );
+    const { qc, wrapper } = setup();
+    qc.setQueryData(userQueries.detail(ID).queryKey, detail({ link_state: "NONE" }));
+    const { result } = renderHook(() => useAccountLinkStateLoader(ID), { wrapper });
+    expect(await result.current()).toEqual({ link_state: "LIVE", link_id: LINK_ID, link_expires_at: "2026-12-31T03:00:00Z" });
+    expect(vi.mocked(userService.detail).mock.calls).toEqual([[ID]]);
+  });
+
+  it("reads NONE and no ids from an older reply that omits the link fields", async () => {
+    vi.mocked(userService.detail).mockResolvedValue(detail({}));
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useAccountLinkStateLoader(ID), { wrapper });
+    expect(await result.current()).toEqual({ link_state: "NONE", link_id: null, link_expires_at: null });
+  });
+});
 
 describe("useActionAccountLinkIssue (user)", () => {
   it("sends the confirmed replace id and refreshes the list and the detail", async () => {

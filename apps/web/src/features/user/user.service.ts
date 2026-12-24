@@ -23,7 +23,6 @@ import {
     userDetailFn,
     userHardDeleteFn,
     userListFn,
-    userResetPasswordFn,
     userRoleOptionsFn,
     userSetUsernameFn,
     userUpdateProfileFn,
@@ -46,9 +45,6 @@ export const changeRole = async (id: string, body: RequestUserRoleDTO): Promise<
 
 export const changeStatus = async (id: string, body: RequestUserStatusDTO): Promise<ResponseUserDTO> =>
     unwrapBff(await userChangeStatusFn({ data: { params: { id }, body } }));
-
-export const resetPassword = async (id: string, password: string): Promise<{ success: true }> =>
-    unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } }));
 
 /**
  * Make or replace the link of an account with no employee (AA-AC15). No idempotency key: a replay cannot return the same

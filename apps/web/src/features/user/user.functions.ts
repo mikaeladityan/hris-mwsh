@@ -40,11 +40,6 @@ export const userChangeStatusFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/users/{id}/status", "patch">())
   .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/status", "patch", data));
 
-export const userResetPasswordFn = createServerFn({ method: "POST" })
-  .middleware([requireSessionMiddleware])
-  .validator(apiInput<"/api/app/users/{id}/reset-password", "post">())
-  .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/reset-password", "post", data));
-
 // The BFF swaps the raw token for the link text from `APP_ORIGIN` (AA-BR13), as the employee functions do.
 export const userAccessLinkIssueFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])

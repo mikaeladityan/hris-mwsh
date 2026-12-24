@@ -7,7 +7,6 @@ vi.mock("@/features/user/user.functions", () => ({
     userUpdateProfileFn: vi.fn(),
     userChangeRoleFn: vi.fn(),
     userChangeStatusFn: vi.fn(),
-    userResetPasswordFn: vi.fn(),
     userHardDeleteFn: vi.fn(),
     userRoleOptionsFn: vi.fn(),
     userSetUsernameFn: vi.fn(),
@@ -131,16 +130,6 @@ describe("userService.changeStatus", () => {
         vi.mocked(fns.userChangeStatusFn).mockResolvedValueOnce(ok(VALID_USER));
         await userService.changeStatus("u1", { status: "SUSPENDED" });
         expect(fns.userChangeStatusFn).toHaveBeenCalledWith({ data: { params: { id: "u1" }, body: { status: "SUSPENDED" } } });
-    });
-});
-
-describe("userService.resetPassword", () => {
-    it("calls userResetPasswordFn with the generated password", async () => {
-        vi.mocked(fns.userResetPasswordFn).mockResolvedValueOnce(ok({ success: true }));
-        await userService.resetPassword("u1", "Tmp1!abcdef");
-        expect(fns.userResetPasswordFn).toHaveBeenCalledWith({
-            data: { params: { id: "u1" }, body: { password: "Tmp1!abcdef" } },
-        });
     });
 });
 

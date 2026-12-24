@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const fns = vi.hoisted(() => ({
   userAccessLinkIssueFn: vi.fn(),
   userAccessLinkVoidFn: vi.fn(),
-  userResetPasswordFn: vi.fn(),
 }));
 vi.mock("@/features/user/user.functions", () => fns);
 
@@ -43,10 +42,8 @@ describe("user.service voidAccessLink", () => {
   });
 });
 
-describe("user.service keeps resetPassword until T27 (plan N5)", () => {
-  it("still sends the old reset-password call", async () => {
-    fns.userResetPasswordFn.mockResolvedValue({ ok: true, data: { success: true } });
-    await userService.resetPassword(ID, "x");
-    expect(fns.userResetPasswordFn).toHaveBeenCalledTimes(1);
+describe("user.service no longer has the typed-password reset (UA-AC2, plan N5)", () => {
+  it("exposes no resetPassword function: the web callers went in T27", () => {
+    expect("resetPassword" in userService).toBe(false);
   });
 });

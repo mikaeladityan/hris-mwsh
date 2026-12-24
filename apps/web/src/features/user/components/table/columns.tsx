@@ -2,7 +2,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import {
     ArchiveRestore,
     AtSign,
-    KeyRound,
+    Link2,
+    Link2Off,
     Lock,
     MoreHorizontal,
     Pencil,
@@ -33,7 +34,8 @@ export type UserRowAction =
     | "edit"
     | "role"
     | "status"
-    | "reset"
+    | "link"
+    | "link-void"
     | "username"
     | "hard-delete"
     | "suspend"
@@ -51,6 +53,8 @@ type ColumnsOptions = {
     isSystem: boolean;
     /** The id of the signed-in account: its own row never offers "Ubah Username" (BR59, UX only). */
     currentUserId?: string;
+    /** An act-as session never offers the link actions (AA-BR10, UX only). */
+    isActAs?: boolean;
 };
 
 /**
@@ -66,7 +70,17 @@ export const companyLabel = ({
     return "Belum ada perusahaan";
 };
 
-export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
+/**
+ * True when the row menu offers "Buat Tautan Akun" and "Batalkan Tautan" (UA-BR3, UA-BR5, AA-BR10; UX only, the API
+ * decides): the caller holds `user:update`, the account is not the own account, it has no employee, it is not a
+ * protected target, and the session is not an act-as session.
+ */
+export const canMakeAccessLink = (
+    user: Pick<ResponseUserListItemDTO, "id" | "employee_id" | "is_restricted">,
+    { currentUserId, canUpdate, isActAs }: { currentUserId?: string; canUpdate: boolean; isActAs?: boolean },
+): boolean => canUpdate && !isActAs && user.id !== currentUserId && !user.employee_id && !user.is_restricted;
+
+export const UserColumns = ({ onAction, can, isSystem, currentUserId, isActAs }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
@@ -146,11 +160,12 @@ export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsO
             const user = row.original;
             const canUpdate = can("user:update");
             // The role, the status (also suspend), and the delete of an employee account answer 409 (BR13, E-AC23):
-            // the menu does not offer them. Edit profile and reset password stay.
+            // the menu does not offer them. Edit profile stays.
             const ownedByEmployee = Boolean(user.employee_id);
             const canChangeAccess = canUpdate && !ownedByEmployee;
             const canDelete = can("user:delete") && !ownedByEmployee;
             const canDeleteAny = can("user:delete");
+            const linkAllowed = canMakeAccessLink(user, { currentUserId, canUpdate, isActAs });
             const canStartActAs = user.can_act_as;
             const canSetGrant = isSystem && canUpdate && !user.role.is_system;
             if (!canUpdate && !canDeleteAny && !canStartActAs) return null;
@@ -210,8 +225,11 @@ export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsO
                                     {canChangeAccess && <DropdownMenuItem onClick={() => onAction(user, "status")}>
                                         <ShieldCheck className="size-4" /> Ubah Status
                                     </DropdownMenuItem>}
-                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "reset")}>
-                                        <KeyRound className="size-4" /> Reset Password
+                                    {linkAllowed && <DropdownMenuItem onClick={() => onAction(user, "link")}>
+                                        <Link2 className="size-4" /> Buat Tautan Akun
+                                    </DropdownMenuItem>}
+                                    {linkAllowed && user.link_state === "LIVE" && <DropdownMenuItem onClick={() => onAction(user, "link-void")}>
+                                        <Link2Off className="size-4" /> Batalkan Tautan
                                     </DropdownMenuItem>}
                                     {canSetUserUsername(user, currentUserId, canUpdate) && <DropdownMenuItem onClick={() => onAction(user, "username")}>
                                         <AtSign className="size-4" /> Ubah Username
