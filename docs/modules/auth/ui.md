@@ -353,7 +353,7 @@ Simpan Kata Sandi @primary
 | Field errors | the server policy messages on "Kata sandi baru" (422) | – | – | AA-AC12 |
 | Rate limit | 429: `Alert` (warning) "Terlalu banyak percobaan. Coba lagi beberapa menit lagi." | – | – | AA-AC11 |
 | Service down | 503: `Alert` (warning) "Layanan sedang terganggu. Coba lagi sebentar lagi." The form stays and the token stays in memory (the link is not used) | – | – | AA-AC31 |
-| Unknown outcome | A network error or a timeout after the send (no answer): `Alert` (warning) "Kami belum bisa memastikan kata sandi Anda tersimpan." Buttons "Coba Masuk" (→ `/login`) and "Kirim Ulang". A second send that gets 404 shows the same "belum dapat dipastikan" text, not "Tautan tidak berlaku", because the first send may have won. The 404 body stays uniform; only the page knows a send was lost | – | – | AA-AC32 |
+| Unknown outcome | A network error or a timeout after the send (no answer): `Alert` (warning) "Kami belum bisa memastikan kata sandi Anda tersimpan." Buttons "Coba Masuk" (→ `/login` in a new tab, `rel="noopener noreferrer"`, so this tab keeps the token for "Kirim Ulang") and "Kirim Ulang". A resend that gets 422 shows the form again with the field message; 429, 503, and other refusals show the warning on this screen. A second send that gets 404 shows the same "belum dapat dipastikan" text, not "Tautan tidak berlaku", because the first send may have won. The 404 body stays uniform; only the page knows a send was lost | – | – | AA-AC32 |
 | Ke Halaman Masuk | – | → `/login` | – | – |
 
 On 200 the page goes to `/login?notice=link_done`, or `/login?notice=link_done_pending` when `account_active` is false (AA-BR8). A redeem opens no session, so the user signs in on the next screen.

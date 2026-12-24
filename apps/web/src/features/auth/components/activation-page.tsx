@@ -65,6 +65,8 @@ export function ActivationPage() {
   const forget = () => {
     token.current = null;
     lastBody.current = null;
+    // The page stays mounted after a confirmed refusal: the form holds the password until it is reset.
+    form.reset();
   };
 
   const send = async (body: RequestAuthLinkRedeemDTO): Promise<void> => {
@@ -85,7 +87,10 @@ export function ActivationPage() {
         sendLost.current = true;
         return setPhase("unknown");
       }
-      if (handleApiFormError(error, form.setError)) return;
+      // A confirmed refusal: the screen that is active shows it. After a lost send that is the "unknown" screen, and a
+      // field error needs the form, so the form returns for it (AA-AC11, AA-AC12). `sendLost` stays, so a later 404
+      // still reads as "belum dapat dipastikan" (AA-AC32).
+      if (handleApiFormError(error, form.setError)) return setPhase("form");
       if (error instanceof ApiClientError && error.status === 429) return setNotice("rate_limited");
       if (error instanceof ApiClientError && error.status === 503) return setNotice("unavailable");
       setNotice("failed");
@@ -96,6 +101,14 @@ export function ActivationPage() {
     if (!token.current) return setPhase("refused");
     await send(toRequestAuthLinkRedeem(token.current, values));
   };
+
+  // The warning of a 429, a 503, or another refusal. It shows on the form and on the "unknown" screen alike.
+  const noticeAlert = notice && (
+    <Alert variant="warning">
+      <TriangleAlert aria-hidden="true" />
+      <AlertDescription>{NOTICE_TEXT[notice]}</AlertDescription>
+    </Alert>
+  );
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center px-4 py-12">
@@ -127,12 +140,17 @@ export function ActivationPage() {
                   <TriangleAlert aria-hidden="true" />
                   <AlertTitle>Penyimpanan belum dapat dipastikan</AlertTitle>
                   <AlertDescription>
-                    Kami belum bisa memastikan kata sandi Anda tersimpan. Coba masuk dengan kata sandi baru. Jika gagal, pilih Kirim Ulang.
+                    Kami belum bisa memastikan kata sandi Anda tersimpan. Coba masuk dengan kata sandi baru. Jika gagal, kembali ke
+                    tab ini dan pilih Kirim Ulang.
                   </AlertDescription>
                 </Alert>
+                {noticeAlert}
                 <div className="flex flex-col gap-2 sm:flex-row">
+                  {/* A new tab keeps this page, its token, and "Kirim Ulang" alive: the fragment is gone on a return (AA-AC32). */}
                   <Button asChild className="h-11 font-bold sm:flex-1">
-                    <Link to="/login">Coba Masuk</Link>
+                    <Link to="/login" target="_blank" rel="noopener noreferrer">
+                      Coba Masuk
+                    </Link>
                   </Button>
                   <Button
                     type="button"
@@ -150,12 +168,7 @@ export function ActivationPage() {
             {phase === "form" && (
               <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
                 <div className="space-y-5 text-left">
-                  {notice && (
-                    <Alert variant="warning">
-                      <TriangleAlert aria-hidden="true" />
-                      <AlertDescription>{NOTICE_TEXT[notice]}</AlertDescription>
-                    </Alert>
-                  )}
+                  {noticeAlert}
                   <InputForm
                     control={form.control}
                     name="password"

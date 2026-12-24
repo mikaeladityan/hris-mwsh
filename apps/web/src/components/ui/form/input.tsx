@@ -52,6 +52,8 @@ export function InputForm({
                             {...field}
                             {...props}
                             id={name}
+                            aria-invalid={displayError ? true : props["aria-invalid"]}
+                            aria-describedby={displayError?.message ? `${name}-error` : props["aria-describedby"]}
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 let val = e.target.value;
@@ -100,7 +102,7 @@ export function InputForm({
                         )}
                     </div>
 
-                    {displayError?.message && <p role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
+                    {displayError?.message && <p id={`${name}-error`} role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
                     </div>
                 );
             }}

@@ -10,8 +10,25 @@ const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => router.navigate,
-  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+  Link: ({ children, to, target, rel }: { children: React.ReactNode; to: string; target?: string; rel?: string }) => (
+    <a href={to} target={target} rel={rel}>
+      {children}
+    </a>
+  ),
 }));
+// The test reads the form values after a refusal, so it keeps the form object of the page.
+const formSpy = vi.hoisted(() => ({ current: null as null | { getValues: (name: "password" | "password_confirm") => string } }));
+vi.mock("react-hook-form", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-hook-form")>();
+  return {
+    ...actual,
+    useForm: ((...args: Parameters<typeof actual.useForm>) => {
+      const methods = actual.useForm(...args);
+      formSpy.current = methods as unknown as typeof formSpy.current;
+      return methods;
+    }) as typeof actual.useForm,
+  };
+});
 vi.mock("@/features/auth/auth.service", () => ({ redeemLink: vi.fn() }));
 
 import { Route } from "@/app/(auth)/aktivasi";
@@ -125,8 +142,11 @@ describe("answers of the API", () => {
     redeem.mockRejectedValue(new ApiClientError(422, "Validation", { details: [{ path: "password", message: "Kata sandi terlalu umum" }] }));
     renderPage();
     await fillAndSubmit();
-    expect(await screen.findByText("Kata sandi terlalu umum")).toBeTruthy();
-    expect(screen.getByLabelText("Kata sandi baru")).toBeTruthy();
+    const message = await screen.findByText("Kata sandi terlalu umum");
+    const field = screen.getByLabelText("Kata sandi baru");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(field.getAttribute("aria-describedby")).toBe(message.id);
+    expect(message.id).not.toBe("");
   });
 
   it("429 shows the warning and keeps the form (AA-AC11)", async () => {
@@ -156,6 +176,15 @@ describe("answers of the API", () => {
     expect(await screen.findByText("Tautan tidak berlaku. Minta HR membuat tautan baru.")).toBeTruthy();
     expect(screen.queryByLabelText("Kata sandi baru")).toBeNull();
     expect(screen.getByRole("link", { name: "Ke Halaman Masuk" })).toBeTruthy();
+  });
+
+  it("a confirmed 404 clears both password values from the form state", async () => {
+    redeem.mockRejectedValue(new ApiClientError(404, "Not found", { code: "LINK_INVALID" }));
+    renderPage();
+    await fillAndSubmit();
+    await screen.findByText("Tautan tidak berlaku. Minta HR membuat tautan baru.");
+    expect(formSpy.current?.getValues("password")).toBe("");
+    expect(formSpy.current?.getValues("password_confirm")).toBe("");
   });
 });
 
@@ -199,6 +228,52 @@ describe("unknown outcome after a lost send (AA-AC32)", () => {
     expect(await screen.findByText("Penyimpanan belum dapat dipastikan")).toBeTruthy();
     expect(screen.queryByText(/Tautan tidak berlaku/)).toBeNull();
     expect(screen.getByRole("link", { name: "Coba Masuk" })).toBeTruthy();
+  });
+
+  it("'Coba Masuk' opens the sign-in page in a new tab, so this page and 'Kirim Ulang' stay (AA-AC32)", async () => {
+    redeem.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderPage();
+    await fillAndSubmit();
+    const link = (await screen.findByRole("link", { name: "Coba Masuk" })) as HTMLAnchorElement;
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toBe("noopener noreferrer");
+    expect(screen.getByText(/kembali ke tab ini dan pilih Kirim Ulang/)).toBeTruthy();
+  });
+
+  it("a resend that gets 422 shows the form again with the message on the password field", async () => {
+    redeem
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new ApiClientError(422, "Validation", { details: [{ path: "password", message: "Kata sandi terlalu umum" }] }));
+    renderPage();
+    await fillAndSubmit();
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    const message = await screen.findByText("Kata sandi terlalu umum");
+    expect(screen.getByLabelText("Kata sandi baru").getAttribute("aria-describedby")).toBe(message.id);
+    // The first send may have won: a later 404 still reads as unknown.
+    redeem.mockRejectedValueOnce(new ApiClientError(404, "Not found", { code: "LINK_INVALID" }));
+    fireEvent.change(screen.getByLabelText("Kata sandi baru"), { target: { value: "Abcdef2!" } });
+    fireEvent.change(screen.getByLabelText("Ulangi kata sandi baru"), { target: { value: "Abcdef2!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Kata Sandi" }));
+    expect(await screen.findByText("Penyimpanan belum dapat dipastikan")).toBeTruthy();
+    expect(screen.queryByText(/Tautan tidak berlaku/)).toBeNull();
+  });
+
+  it.each([
+    [429, "RATE_LIMITED", "Terlalu banyak percobaan. Coba lagi beberapa menit lagi."],
+    [503, "SERVICE_UNAVAILABLE", "Layanan sedang terganggu. Coba lagi sebentar lagi."],
+  ])("a resend that gets %i shows the warning on the unknown screen, and 'Kirim Ulang' stays", async (status, code, sentence) => {
+    redeem.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new ApiClientError(status, "x", { code }));
+    renderPage();
+    await fillAndSubmit();
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.getByText("Penyimpanan belum dapat dipastikan")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    // The same body goes again.
+    redeem.mockResolvedValueOnce({ purpose: "ACTIVATE", account_active: true });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(redeem).toHaveBeenCalledTimes(3));
+    expect(redeem.mock.calls[2]?.[0]).toEqual({ token: TOKEN, password: PASSWORD });
   });
 
   it("a resend that succeeds goes to the sign-in page", async () => {

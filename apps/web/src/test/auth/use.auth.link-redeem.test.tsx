@@ -11,8 +11,8 @@ import { useFormAuthLinkRedeem } from "@/features/auth/use.auth";
 
 const REQUEST = { token: "C".repeat(43), password: "Abcdef1!" };
 
-function setup() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function setup(mutations: { retry: number | false; retryDelay?: number } = { retry: false }) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return { qc, wrapper };
 }
@@ -31,9 +31,10 @@ describe("useFormAuthLinkRedeem (AA-BR7)", () => {
     await waitFor(() => expect(result.current.data).toEqual({ purpose: "ACTIVATE", account_active: false }));
   });
 
-  it("does not retry a failed send", async () => {
+  it("does not retry a failed send, even when the client default retries (AA-AC32)", async () => {
     vi.mocked(authService.redeemLink).mockRejectedValue(new TypeError("Failed to fetch"));
-    const { wrapper } = setup();
+    // The client default would retry once at once: only the `retry: false` of the hook stops it.
+    const { wrapper } = setup({ retry: 1, retryDelay: 0 });
     const { result } = renderHook(() => useFormAuthLinkRedeem(), { wrapper });
     await act(async () => {
       await result.current.mutateAsync(REQUEST).catch(() => undefined);
