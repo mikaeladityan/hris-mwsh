@@ -33,6 +33,19 @@ func TestAMakerSavesAQuietHoursVersionThroughTheRealCatalog(t *testing.T) { // A
 	}
 	clear()
 	t.Cleanup(clear)
+	perms := []string{"settings:manage", "company:access:all"}
+	dbtest.ResetAccessData(t, pool)
+	// The account id is a GUID: the response holds it in `created_by.id`, and the spec requires that form.
+	// This is `SeedBase` with a GUID account instead of "acc".
+	const makerID = "44444444-4444-4444-8444-444444444444"
+	rank := 10
+	dbtest.SeedDivision(t, pool, "div", "")
+	dbtest.SeedPosition(t, pool, "pos", &rank, false)
+	dbtest.SeedRole(t, pool, "role", "div", "pos", perms)
+	dbtest.SeedAccount(t, pool, makerID, "ACTIVE", "role")
+	dbtest.SeedRefreshToken(t, pool, "rt-maker", makerID, "famaker", time.Hour, false)
+	// The sync runs after the account seed: `ResetAccessData` truncates `accounts` with CASCADE, which empties the
+	// settings tables that point at an account. A sync before it would lose the first value.
 	reg, err := NewCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -40,16 +53,12 @@ func TestAMakerSavesAQuietHoursVersionThroughTheRealCatalog(t *testing.T) { // A
 	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
 		t.Fatal(err)
 	}
-	perms := []string{"settings:manage", "company:access:all"}
-	dbtest.ResetAccessData(t, pool)
-	dbtest.SeedBase(t, pool, perms)
-	dbtest.SeedRefreshToken(t, pool, "rt-maker", "acc", "famaker", time.Hour, false)
 	tokens, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	token, err := tokens.EncryptAccess(
-		auth.AccessClaims{Sub: "acc", Role: "r", Perms: perms, Email: "acc@example.test", Fid: "famaker"},
+		auth.AccessClaims{Sub: makerID, Role: "r", Perms: perms, Email: makerID + "@example.test", Fid: "famaker"},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)})
 	if err != nil {
 		t.Fatal(err)

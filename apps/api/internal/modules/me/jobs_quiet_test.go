@@ -84,10 +84,12 @@ func TestAPushInsideQuietHoursWaitsForTheWindowEndAndThenSends(t *testing.T) { /
 		t.Fatalf("run 2: %d requests, want 1", p.sender.count())
 	}
 	// The age comes from the database clock, which runs while the test runs: the TTL is 63,000 s minus the real
-	// seconds between setAge and the end of the run (rounded up to a whole second).
+	// seconds between setAge and the end of the run (rounded up to a whole second). `setAge` rounds the creation time
+	// to a millisecond, so a run that starts within a millisecond of it can read an age a hair under 23,400 s, and
+	// the header rounds up to 63,001.
 	slack := int(math.Ceil(time.Since(started).Seconds()))
-	if got := p.sender.calls[0].ttlSeconds; got > 63000 || got < 63000-slack {
-		t.Fatalf("run 2: TTL header = %d, want between %d and 63000", got, 63000-slack)
+	if got := p.sender.calls[0].ttlSeconds; got > 63001 || got < 63000-slack {
+		t.Fatalf("run 2: TTL header = %d, want between %d and 63001", got, 63000-slack)
 	}
 }
 
