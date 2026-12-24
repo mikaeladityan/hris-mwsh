@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import type { ApiClient } from "@/lib/api.server";
-import { createSessionStore, DESTROY_SESSION_SCRIPT, type SessionData } from "@/lib/session.server";
+import { createSessionStore, DESTROY_SESSION_SCRIPT, RELEASE_LOCK_SCRIPT, type SessionData } from "@/lib/session.server";
 import { signOut, type AuthSessionDeps } from "@/features/auth/auth-session.server";
 import { createFakeRedis } from "../lib/session.fixtures";
 
@@ -28,7 +28,7 @@ function setup(handler: Handler = () => ({})) {
   redis.eval = async (script: string, numKeys: number, ...args: string[]) => {
     const removed = await realEval(script, numKeys, ...args);
     if (script === DESTROY_SESSION_SCRIPT) ops.push("redis.del:session");
-    else if (removed === 1) ops.push("redis.release:lock");
+    else if (script === RELEASE_LOCK_SCRIPT && removed === 1) ops.push("redis.release:lock");
     return removed;
   };
   const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });

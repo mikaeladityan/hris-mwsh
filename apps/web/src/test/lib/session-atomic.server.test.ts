@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createSessionStore,
+  hashSessionId,
+  REFRESH_WRITE_SCRIPT,
   RELEASE_LOCK_SCRIPT,
   ROTATE_SESSION_SCRIPT,
   sessionEndedError,
@@ -80,6 +82,8 @@ describe("rotation is one atomic step (retro s3-F1, s3-F3)", () => {
   });
 
   it("an alias chain A → B moves to C in one step: both IDs reach one owner, even when a write fails (s3-F3)", async () => {
+    // The counter starts after B exists (retro sp-r2-r2-s3-F1): the second pointer write of the rotation through A fails.
+    const armed = { on: false };
     const failSecondPointerWrite = (redis: ReturnType<typeof createFakeRedis>): RedisLike => {
       const set = redis.set.bind(redis) as (...args: unknown[]) => Promise<unknown>;
       let pointerWrites = 0;
@@ -91,19 +95,24 @@ describe("rotation is one atomic step (retro s3-F1, s3-F3)", () => {
         eval: (text, numKeys, ...args) => redis.eval(text, numKeys, ...args),
         set: (async (...args: unknown[]) => {
           // The old implementation wrote one pointer per call; its second pointer write fails here. The atomic one never calls SET.
-          if (typeof args[1] === "string" && args[1].includes("movedTo") && (pointerWrites += 1) === 2) throw new Error("ECONNRESET");
+          if (armed.on && typeof args[1] === "string" && args[1].includes("movedTo") && (pointerWrites += 1) === 2) throw new Error("ECONNRESET");
           return set(...args);
         }) as RedisLike["set"],
       };
     };
-    const { store, ownerCount } = setup(failSecondPointerWrite);
+    const { fake, store, ownerCount } = setup(failSecondPointerWrite);
     const a = await store.create(sessionData());
     const b = (await store.rotateSession(a, (current) => current)) ?? "";
+    armed.on = true;
     // B is the owner now and A points to B. Rotate through A: the chain is A → B.
     const c = await store.rotateSession(a, (current) => current);
 
     expect(c).not.toBeNull();
     expect(ownerCount()).toBe(1);
+    // D-R2 (retro sp-r2-r2-s3-F2): the rotation rewrote BOTH keys of its chain to point at C, not only B.
+    const movedTo = (id: string) => (JSON.parse(String(fake.data.get(sessionKey(id)))) as { movedTo?: string }).movedTo;
+    expect(movedTo(a)).toBe(hashSessionId(c ?? ""));
+    expect(movedTo(b)).toBe(hashSessionId(c ?? ""));
     const fromA = await store.read(a);
     const fromB = await store.read(b);
     expect(fromA?.refreshToken).toBe("refresh-1");
@@ -195,10 +204,13 @@ describe("the refresh lock has one owner per call (retro sp-r1-r1-s5-F1, s5-F2)"
     const gateB = new Promise<void>((resolve) => {
       releaseB = resolve;
     });
-    const callA = store.withFreshTokens(id, async () => {
-      await gateA;
-      return tokens2;
-    });
+    // A lost its lock: its answer write fails with 503 (the compare-and-set sees another owner), and nothing is stored.
+    const callA = store
+      .withFreshTokens(id, async () => {
+        await gateA;
+        return tokens2;
+      })
+      .catch((error: unknown) => error);
     await tick();
     const lockKey = () => [...fake.data.keys()].find((key) => key.startsWith(LOCK_PREFIX)) ?? "";
     const ownerA = fake.data.get(lockKey());
@@ -215,7 +227,7 @@ describe("the refresh lock has one owner per call (retro sp-r1-r1-s5-F1, s5-F2)"
     expect(ownerB).not.toBe(ownerA);
 
     releaseA();
-    await callA;
+    expect(await callA).toMatchObject({ status: 503, code: "SESSION_BUSY" });
 
     expect(fake.data.get(lockKey())).toBe(ownerB);
     releaseB();
@@ -235,5 +247,90 @@ describe("the refresh lock has one owner per call (retro sp-r1-r1-s5-F1, s5-F2)"
     const own = await fake.eval(RELEASE_LOCK_SCRIPT, 1, key, "owner-a");
     expect(own).toBe(1);
     expect(fake.data.has(key)).toBe(false);
+  });
+});
+
+describe("the refresh write-back is a compare-and-set (retro sp-r2-r2-s2-F1)", () => {
+  it("a refresh that outlived its lock never overwrites the pointer that a rotation made", async () => {
+    const { clock, fake, store, tick, ownerCount } = setup();
+    const a = await store.create(sessionData());
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const running = store
+      .withFreshTokens(a, async () => {
+        await gate;
+        return tokens2;
+      })
+      .catch((error: unknown) => error);
+    await tick();
+    // The lock expired while the refresh still runs. A rotation takes the free lock and turns A into a pointer.
+    clock.t += 16_000;
+    const b = await store.rotateSession(a, (current) => current);
+    expect(b).not.toBeNull();
+
+    release();
+    const outcome = await running;
+
+    expect(outcome).toMatchObject({ status: 503, code: "SESSION_BUSY" });
+    expect(JSON.parse(String(fake.data.get(sessionKey(a))))).toHaveProperty("movedTo");
+    expect(ownerCount()).toBe(1);
+    expect((await store.read(b ?? ""))?.refreshToken).toBe("refresh-1");
+  });
+
+  it("the script writes only for the lock owner and the raw value that was read", async () => {
+    const { fake } = setup();
+    const key = `${SESSION_PREFIX}k`;
+    const lock = `${LOCK_PREFIX}k`;
+    await fake.set(key, "raw-1", "EX", 60);
+    await fake.set(lock, "owner-a", "PX", 10_000, "NX");
+
+    expect(await fake.eval(REFRESH_WRITE_SCRIPT, 2, key, lock, "raw-1", "owner-b", "raw-2", "60")).toBe(0);
+    expect(await fake.eval(REFRESH_WRITE_SCRIPT, 2, key, lock, "stale", "owner-a", "raw-2", "60")).toBe(0);
+    expect(fake.data.get(key)).toBe("raw-1");
+    expect(await fake.eval(REFRESH_WRITE_SCRIPT, 2, key, lock, "raw-1", "owner-a", "raw-2", "60")).toBe(1);
+    expect(fake.data.get(key)).toBe("raw-2");
+  });
+});
+
+describe("an alias keeps its TTL by KEEPTTL, not by a PTTL read (retro sp-r2-r2-s2-F2)", () => {
+  // Redis answers PTTL 0 for a key in the last millisecond. The fake cannot model that instant, so the script text is checked:
+  // an alias is written with KEEPTTL and the script does not read the TTL at all.
+  it("the rotation script has no PTTL branch for an alias", () => {
+    expect(ROTATE_SESSION_SCRIPT).toContain("KEEPTTL");
+    expect(ROTATE_SESSION_SCRIPT).not.toContain('"pttl"');
+  });
+});
+
+describe("a chain over the walk limit is left as it is (retro sp-r2-r2-s2-F3)", () => {
+  /** A → ... → J: nine rotations through the active ID make nine pointers, one more than the limit of eight. */
+  const longChain = async (store: ReturnType<typeof setup>["store"]) => {
+    const ids = [await store.create(sessionData())];
+    for (let i = 0; i < 9; i += 1) ids.push((await store.rotateSession(ids[ids.length - 1] ?? "", (current) => current)) ?? "");
+    return ids;
+  };
+
+  it("destroy deletes nothing, so the IDs that still reach the session keep working", async () => {
+    const { store, sessionKeys } = setup();
+    const ids = await longChain(store);
+    expect(await store.read(ids[0] ?? "")).toBeNull();
+    const before = sessionKeys().length;
+
+    await store.destroy(ids[0] ?? "");
+
+    expect(sessionKeys()).toHaveLength(before);
+    expect(await store.read(ids[8] ?? "")).not.toBeNull();
+  });
+
+  it("replace issues no new session and deletes nothing, and answers 401 SESSION_ENDED", async () => {
+    const { store, sessionKeys } = setup();
+    const ids = await longChain(store);
+    const before = sessionKeys().length;
+
+    await expect(store.replace(ids[0] ?? "", sessionData({ refreshToken: "refresh-new" }))).rejects.toMatchObject({ status: 401, code: "SESSION_ENDED" });
+
+    expect(sessionKeys()).toHaveLength(before);
+    expect((await store.read(ids[8] ?? ""))?.refreshToken).toBe("refresh-1");
   });
 });

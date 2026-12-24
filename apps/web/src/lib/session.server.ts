@@ -124,9 +124,8 @@ end
 redis.call("set", KEYS[1], ARGV[1], "EX", ARGV[2])
 for i = 1, n do
   local pointer = ARGV[4 + 2 * i]
-  local ttl = redis.call("pttl", KEYS[i + 1])
-  if i < n and ttl > 0 then
-    redis.call("set", KEYS[i + 1], pointer, "PX", ttl)
+  if i < n then
+    redis.call("set", KEYS[i + 1], pointer, "KEEPTTL")
   else
     redis.call("set", KEYS[i + 1], pointer, "EX", ARGV[3])
   end
@@ -134,10 +133,44 @@ end
 return 1`;
 
 /**
- * Logout. KEYS[1] = the key of the asked ID, ARGV = session key prefix, max hops. Deletes the key and every key it points to,
- * in one step, so no rotation can slip a new owner in between.
+ * The walk check of destroy and replace (retro sp-r2-r2-s2-F3). It follows the pointers from `start` WITHOUT a write and
+ * answers false when the chain has more than `max` pointers: `resolve` reads such an ID as ended, so a script must not delete
+ * or replace a part of it. A missing key or a session record ends the walk with true.
  */
-export const DESTROY_SESSION_SCRIPT = `
+const WALK_CHECK = `
+local function walk_ends(start, prefix, max)
+  local key, depth = start, 0
+  while true do
+    local raw = redis.call("get", key)
+    if not raw then return true end
+    local ok, value = pcall(cjson.decode, raw)
+    if not (ok and type(value) == "table" and value["movedTo"]) then return true end
+    depth = depth + 1
+    if depth > max then return false end
+    key = prefix .. value["movedTo"]
+  end
+end
+`;
+
+/**
+ * Refresh write-back (retro sp-r2-r2-s2-F1). KEYS[1] = the session key, KEYS[2] = the lock key. ARGV = the raw session value
+ * that the caller read, the lock owner value, the new JSON, the TTL (s). Writes only when the lock still holds this owner AND
+ * the session key still holds the raw value read: a rotation that ran after the lock expired turned the key into a pointer,
+ * and a pointer is never overwritten. Answers 1 when written, 0 otherwise. Used for the `attemptId` write and the answer write.
+ */
+export const REFRESH_WRITE_SCRIPT = `
+if redis.call("get", KEYS[2]) ~= ARGV[2] then return 0 end
+if redis.call("get", KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call("set", KEYS[1], ARGV[3], "EX", ARGV[4])
+return 1`;
+
+/**
+ * Logout. KEYS[1] = the key of the asked ID, ARGV = session key prefix, max hops. Deletes the key and every key it points to,
+ * in one step, so no rotation can slip a new owner in between. Answers -1 and deletes nothing when the chain is longer than
+ * the walk limit (the ID reads as ended already).
+ */
+export const DESTROY_SESSION_SCRIPT = `${WALK_CHECK}
+if not walk_ends(KEYS[1], ARGV[1], tonumber(ARGV[2])) then return -1 end
 local key = KEYS[1]
 for hop = 0, tonumber(ARGV[2]) do
   local raw = redis.call("get", key)
@@ -157,8 +190,10 @@ return 1`;
  * key prefix, max hops, new JSON, new TTL (s), reason code, reason TTL (s). Writes the new session, then walks from the asked
  * ID to the session that holds the tokens: each ID on the way gets the reason and its key is deleted. So the thief with an
  * old cookie gets no session at once, and a request of the same browser with the old ID or an alias gets `SESSION_REPLACED`.
+ * Answers -1 and writes nothing, not even the new session, when the chain is longer than the walk limit.
  */
-export const REPLACE_SESSION_SCRIPT = `
+export const REPLACE_SESSION_SCRIPT = `${WALK_CHECK}
+if not walk_ends(KEYS[1], ARGV[1], tonumber(ARGV[3])) then return -1 end
 redis.call("set", KEYS[2], ARGV[4], "EX", ARGV[5])
 local key = KEYS[1]
 for hop = 0, tonumber(ARGV[3]) do
@@ -323,13 +358,11 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
 
   const ttlSeconds = (data: SessionData): number => Math.ceil((data.refreshExpiresAt - now()) / 1000);
 
-  /** Writes a session under its hash. `onlyIfExists` keeps a refresh answer from recreating a destroyed key. */
-  const writeHash = async (hash: string, data: SessionData, onlyIfExists = false): Promise<boolean> => {
+  /** Writes a new session under its hash. A refresh never uses it: that write is `REFRESH_WRITE_SCRIPT` (retro sp-r2-r2-s2-F1). */
+  const writeHash = async (hash: string, data: SessionData): Promise<boolean> => {
     const seconds = ttlSeconds(data);
     if (seconds <= 0) return false;
-    const done = onlyIfExists
-      ? await viaRedis(() => redis.set(keyOfHash(hash), JSON.stringify(data), "EX", seconds, "XX"))
-      : await viaRedis(() => redis.set(keyOfHash(hash), JSON.stringify(data), "EX", seconds));
+    const done = await viaRedis(() => redis.set(keyOfHash(hash), JSON.stringify(data), "EX", seconds));
     return done === "OK";
   };
 
@@ -364,6 +397,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
    */
   const destroy = async (id: string): Promise<void> => {
     if (!ID_FORMAT.test(id)) return;
+    // A chain over the walk limit answers -1 and changes nothing: the ID already reads as ended (retro sp-r2-r2-s2-F3).
     await viaRedis(() => redis.eval(DESTROY_SESSION_SCRIPT, 1, sessionKey(id), SESSION_KEY_PREFIX, String(MAX_POINTER_HOPS)));
   };
 
@@ -405,10 +439,31 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
    * The refresh itself. The caller holds the per-session lock. Returns `null` when the key is gone: a logout ran before or
    * during the refresh and stays final, so no token goes to the caller (retro s3-F4).
    */
-  const refreshLocked = async (hash: string, current: SessionData, refresh: RefreshFn): Promise<SessionData | null> => {
+  const refreshLocked = async (resolved: Resolved, lock: { key: string; owner: string }, refresh: RefreshFn): Promise<SessionData | null> => {
+    const { hash, data: current } = resolved;
+    /**
+     * Compare-and-set of the session (retro sp-r2-r2-s2-F1): it writes only while this call still owns the lock and the key
+     * still holds the raw value that was read. Answers the new raw value, or `null` when the key is gone (a logout ended the
+     * session). A key that changed (a rotation turned it into a pointer after the lock expired) or a lost lock throws 503
+     * `SESSION_BUSY`: the retry resolves the pointer, and the `attemptId` makes the API grace rule apply.
+     */
+    const commit = async (expectedRaw: string, data: SessionData): Promise<string | null> => {
+      const seconds = ttlSeconds(data);
+      if (seconds <= 0) return null;
+      const raw = JSON.stringify(data);
+      const done = await viaRedis(() => redis.eval(REFRESH_WRITE_SCRIPT, 2, keyOfHash(hash), lock.key, expectedRaw, lock.owner, raw, String(seconds)));
+      if (done === 1) return raw;
+      if ((await viaRedis(() => redis.get(keyOfHash(hash)))) === null) return null;
+      throw new SessionError(503, "Sesi sedang disegarkan, coba lagi", "SESSION_BUSY");
+    };
+    let storedRaw = resolved.chain[resolved.chain.length - 1]?.raw ?? "";
     // A failed attempt keeps its attemptId: the next refresh with the same refresh token resends it (the API grace rule).
     const attemptId = current.attemptId ?? newAttemptId();
-    if (current.attemptId === undefined && !(await writeHash(hash, { ...current, attemptId }, true))) return null;
+    if (current.attemptId === undefined) {
+      const written = await commit(storedRaw, { ...current, attemptId });
+      if (written === null) return null;
+      storedRaw = written;
+    }
 
     let tokens: SessionTokens;
     try {
@@ -423,9 +478,9 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     }
     const { attemptId: _done, ...rest } = current;
     const next: SessionData = { ...rest, ...tokens };
-    // Only while the key still exists (retro s21-F3): a logout that ran during the call stays final, and the caller
-    // gets no token from it (retro s3-F4).
-    return (await writeHash(hash, next, true)) ? next : null;
+    // Only while the key still exists and is unchanged (retro s21-F3, s3-F4, sp-r2-r2-s2-F1): a logout that ran during the
+    // call stays final and gives the caller no token.
+    return (await commit(storedRaw, next)) === null ? null : next;
   };
 
   /**
@@ -433,7 +488,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
    * 503 `SESSION_BUSY`. The lock key follows the pointer of a rotated ID, so the old and the new ID share one lock. Returns
    * `null` when no session exists. `work` gets the session read again under the lock.
    */
-  const underLock = async <T>(id: string, work: (resolved: Resolved) => Promise<T>, skip?: (resolved: Resolved) => T | undefined): Promise<T | null> => {
+  const underLock = async <T>(id: string, work: (resolved: Resolved, lock: { key: string; owner: string }) => Promise<T>, skip?: (resolved: Resolved) => T | undefined): Promise<T | null> => {
     const deadline = now() + LOCK_WAIT_LIMIT_MS;
     // A unique owner value: only this call may release the lock it took (retro s21-F1).
     const owner = randomBytes(16).toString("hex");
@@ -458,7 +513,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
         if (current.hash !== resolved.hash) continue;
         const skippedNow = skip?.(current);
         if (skippedNow !== undefined) return skippedNow;
-        return await work(current);
+        return await work(current, { key: lockKeyOfHash(resolved.hash), owner });
       } finally {
         // A failed release must not hide the result: the lock key has a TTL. The script deletes only our own value.
         await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKeyOfHash(resolved.hash), owner).catch(() => undefined);
@@ -513,7 +568,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
         await writeHash(hashSessionId(id), data);
         return id;
       }
-      await viaRedis(() =>
+      const done = await viaRedis(() =>
         redis.eval(
           REPLACE_SESSION_SCRIPT,
           2,
@@ -528,6 +583,8 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
           String(ROTATE_GRACE_SECONDS),
         ),
       );
+      // A chain over the walk limit changes nothing and issues no session: the old ID reads as ended (retro sp-r2-r2-s2-F3).
+      if (done === -1) throw new SessionError(401, "Sesi berakhir", SESSION_ENDED_CODE);
       return id;
     },
 
@@ -571,8 +628,8 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
 
       return underLock<SessionData | null>(
         id,
-        async (resolved) => {
-          const next = await refreshLocked(resolved.hash, resolved.data, refresh);
+        async (resolved, lock) => {
+          const next = await refreshLocked(resolved, lock, refresh);
           if (next === null) return null;
           // The caller of a rotated ID keeps the act-as state of that ID.
           return resolved.view.actAs === resolved.data.actAs ? next : withActAs(next, resolved.view.actAs);

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSessionStore,
+  REFRESH_WRITE_SCRIPT,
   requireSession,
   SessionError,
   sessionEndedError,
@@ -137,14 +138,14 @@ describe("a transient refresh failure keeps the session (SP-BR16, SP-AC9, SP-AC2
     const redis: RedisLike = {
       ...base,
       get: base.get,
-      set: (async (...args: Parameters<RedisLike["set"]>) => {
-        // The attemptId write must pass; the write of the answer must fail.
-        if (failWrites && typeof args[1] === "string" && args[1].includes("refresh-2")) throw new Error("redis write failed");
-        return (base.set as (...a: unknown[]) => Promise<unknown>)(...args);
-      }) as RedisLike["set"],
+      set: base.set,
       expire: base.expire,
       del: base.del,
-      eval: base.eval,
+      eval: async (script, numKeys, ...args) => {
+        // The attemptId write must pass; the compare-and-set that writes the answer must fail (retro sp-r2-r2-s2-F1).
+        if (failWrites && script === REFRESH_WRITE_SCRIPT && String(args[numKeys + 2]).includes("refresh-2")) throw new Error("redis write failed");
+        return base.eval(script, numKeys, ...args);
+      },
     };
     const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
     const id = await store.create(sessionData());

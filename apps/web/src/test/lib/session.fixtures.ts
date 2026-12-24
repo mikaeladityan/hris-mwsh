@@ -1,5 +1,6 @@
 import {
   DESTROY_SESSION_SCRIPT,
+  REFRESH_WRITE_SCRIPT,
   RELEASE_LOCK_SCRIPT,
   REPLACE_SESSION_SCRIPT,
   ROTATE_SESSION_SCRIPT,
@@ -53,6 +54,19 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
     }
   };
 
+  /** `walk_ends` of the Lua `WALK_CHECK`: follows pointers without a write; false when more than `max` pointers. */
+  const walkEnds = (start: string, prefix: string, max: number): boolean => {
+    let key = start;
+    for (let depth = 0; ; depth += 1) {
+      const raw = read(key);
+      if (raw === null) return true;
+      const next = movedTo(raw);
+      if (next === undefined) return true;
+      if (depth + 1 > max) return false;
+      key = `${prefix}${next}`;
+    }
+  };
+
   const scripts = new Map<string, (keys: string[], argv: string[]) => number>([
     [
       RELEASE_LOCK_SCRIPT,
@@ -70,16 +84,26 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
         for (let i = 1; i <= n; i += 1) {
           const key = keys[i] as string;
           const pointer = argv[3 + 2 * i] as string;
-          const left = remainingMs(key);
-          if (i < n && left !== undefined && left > 0) write(key, pointer, left);
+          // `SET ... KEEPTTL` for an alias: the expiry stays as it is. `EX` only for the active ID that becomes an alias now.
+          if (i < n) data.set(key, pointer);
           else write(key, pointer, Number(argv[2]) * 1000);
         }
         return 1;
       },
     ],
     [
+      REFRESH_WRITE_SCRIPT,
+      ([key, lock], [expectedRaw, owner, json, ttl]) => {
+        if (read(lock as string) !== owner) return 0;
+        if (read(key as string) !== expectedRaw) return 0;
+        write(key as string, json as string, Number(ttl) * 1000);
+        return 1;
+      },
+    ],
+    [
       DESTROY_SESSION_SCRIPT,
       ([start], [prefix, maxHops]) => {
+        if (!walkEnds(start as string, prefix as string, Number(maxHops))) return -1;
         let key = start as string;
         for (let hop = 0; hop <= Number(maxHops); hop += 1) {
           const raw = read(key);
@@ -95,6 +119,7 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
     [
       REPLACE_SESSION_SCRIPT,
       ([start, created], [prefix, endedPrefix, maxHops, json, ttl, code, reasonTtl]) => {
+        if (!walkEnds(start as string, prefix as string, Number(maxHops))) return -1;
         write(created as string, json as string, Number(ttl) * 1000);
         let key = start as string;
         for (let hop = 0; hop <= Number(maxHops); hop += 1) {

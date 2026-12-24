@@ -72,7 +72,8 @@ describe("refresh lock (SP-BR24, retro s21-F1, s21-F5)", () => {
   it("a waiter past its deadline answers 503 SESSION_BUSY and does not take a lock that became free", async () => {
     const { clock, redis, store, refresh, release, lockKey, tick } = setup();
     const id = await store.create(sessionData());
-    const first = store.withFreshTokens(id, refresh);
+    // The test deletes the lock key by hand, so the first call loses its lock and answers 503 at its write (retro sp-r2-r2-s2-F1).
+    const first = store.withFreshTokens(id, refresh).catch((error: unknown) => error);
     await tick();
     const waiter = store.withFreshTokens(id, refresh).catch((error: unknown) => error);
     await tick();
