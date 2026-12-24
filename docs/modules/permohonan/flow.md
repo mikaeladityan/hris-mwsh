@@ -36,7 +36,7 @@ Balance effect per transition (BR16, BR24):
 | `DAY_CHANGE` | none | schedule exception written | none | none | none | schedule exception removed |
 | `ATTENDANCE` | none | correction written | none | none | none | not allowed |
 
-A `CANCELLATION` request follows the same lifecycle. It names claims stored in `permohonan_cancellation_days` at submit. At approval the service takes the locks in this order: the cancellation header (`PENDING`), the target header (`LockApprovedTarget`, `APPROVED`), then the chosen claims ordered by id. It then checks that **every** named claim is still active and in the future. The whole choice must pass: one claim already released or already passed gives 409 and nothing changes, the balance and all claims stay as they were (AC28). When all claims pass the check, they are released together, `leave` runs Reverse for their units only when the type deducts a balance (a type that deducts nothing has no ledger entries, so no ledger call), or `schedule` removes the exception, and the target keeps `APPROVED` for the days that passed.
+A `CANCELLATION` request follows the same lifecycle. It names claims stored in `permohonan_cancellation_days` at submit. At submit, a named day that is already past gives 422 `DAY_PASSED` (AC17); a day that becomes invalid after submit gives 409 at approval (AC28, to3-s2-F5). At approval the service takes the locks in this order: the cancellation header (`PENDING`), the target header (`LockApprovedTarget`, `APPROVED`), then the chosen claims ordered by id. It then checks that **every** named claim is still active and in the future. The whole choice must pass: one claim already released or already passed gives 409 and nothing changes, the balance and all claims stay as they were (AC28). When all claims pass the check, they are released together, `leave` runs Reverse for their units only when the type deducts a balance (a type that deducts nothing has no ledger entries, so no ledger call), or `schedule` removes the exception, and the target keeps `APPROVED` for the days that passed.
 
 ## Applier per kind
 
@@ -67,13 +67,17 @@ sequenceDiagram
     actor M as Atasan
     M->>W: Setujui
     W->>A: POST /requests/{id}/decisions
-    A->>D: DecideCurrentStep (conditional update)
-    A->>L: Use (same tx) and the applier of the kind
-    A->>D: activity log, notification, commit
+    A->>D: lock the command key, GetCommand, header lock, DecideCurrentStep (conditional update)
+    alt an intermediate step (a later step still waits)
+        A->>D: ActivateStep of the next step only, no applier call
+    else the final step
+        A->>L: the applier of the kind once (leave.Use for a deducting TIME_OFF, see the applier table)
+    end
+    A->>D: InsertCommand, activity log, notification, commit
     A-->>W: 200
 ```
 
-Lock order (one rule for the module): 0) the command row of a decision, cancel, or cancellation (`GetCommand`, then `InsertCommand` in the transaction), then the header lock of the request (`LockPendingRequest`, and for a cancellation the target header and the claims, [data.md](data.md)); 0a) for a request whose type has the attachment rule (`FROM_NTH_DAY`), the advisory lock "permohonan employee attachment chain" of the employee, taken at submit and at each approval, so two sick requests of one employee are checked and approved one after the other (BR13); 1) idempotency row of the request key; 2) the employee lock of `leave` (hold, use, release); 3) the employee lock of `platform/plannedwork` when an applier calls `schedule` or `attendance` (shared or exclusive as those modules say). Each lock gets its own namespace in the registry (`backend-database/references/queries.md`) in the plan task; this design names them: "permohonan idempotency request", "leave employee ledger" (owned by `leave`). No lock waits for another module's lock after step 3.
+Lock order (one rule for the module): 0) the command-key advisory lock on `(account, operation, idempotency key)`, taken first, before any status read, so two identical first attempts run one after the other and the second finds the stored command and replays it with 200 (S11, to3-s2-F1, AC29); then `GetCommand`, then `InsertCommand` in the transaction; then the header lock of the request (`LockPendingRequest`, and for a cancellation the target header and the claims, [data.md](data.md)); 0a) for a request whose type has the attachment rule (`FROM_NTH_DAY`), the advisory lock "permohonan employee attachment chain" of the employee, taken at submit and at each approval, so two sick requests of one employee are checked and approved one after the other (BR13); 1) idempotency row of the request key; 2) the employee lock of `leave` (hold, use, release); 3) the employee lock of `platform/plannedwork` when an applier calls `schedule` or `attendance` (shared or exclusive as those modules say). Each lock gets its own namespace in the registry (`backend-database/references/queries.md`) in the plan task; this design names them: "permohonan command key", "permohonan idempotency request", "leave employee ledger" (owned by `leave`). No lock waits for another module's lock after step 3.
 
 ## Approver resolution (BR3, BR4)
 
