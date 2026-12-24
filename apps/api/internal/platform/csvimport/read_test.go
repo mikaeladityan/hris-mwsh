@@ -148,23 +148,29 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 	}
 }
 
-// AB4, BR2: a file of exactly MaxColumns columns is read. The refusal starts at MaxColumns+1 (see the test above).
+// AB4, BR2: a file of 100 columns is read, and one of 101 columns answers 413. The counts are literals on purpose:
+// the test fails when the constant MaxColumns moves.
 func TestReadColumnCeilingAtTheEdge(t *testing.T) {
-	headers := make([]string, MaxColumns)
-	cells := make([]string, MaxColumns)
-	for i := range headers {
-		headers[i] = fmt.Sprintf("H%d", i)
-		cells[i] = "v"
+	fileOf := func(columns int) string {
+		headers := make([]string, columns)
+		cells := make([]string, columns)
+		for i := range headers {
+			headers[i] = fmt.Sprintf("H%d", i)
+			cells[i] = "v"
+		}
+		return strings.Join(headers, ",") + "\n" + strings.Join(cells, ",") + "\n"
 	}
-	src := strings.Join(headers, ",") + "\n" + strings.Join(cells, ",") + "\n"
 
-	tbl, err := Read(strings.NewReader(src), Spec{AllowUnknown: true}, testLimits)
+	tbl, err := Read(strings.NewReader(fileOf(100)), Spec{AllowUnknown: true}, testLimits)
 	if err != nil {
-		t.Fatalf("a file of %d columns must pass: %v", MaxColumns, err)
+		t.Fatalf("a file of 100 columns must pass: %v", err)
 	}
-	if len(tbl.Headers) != MaxColumns || len(tbl.Rows) != 1 {
-		t.Fatalf("headers = %d, rows = %d, want %d headers and 1 row", len(tbl.Headers), len(tbl.Rows), MaxColumns)
+	if len(tbl.Headers) != 100 || len(tbl.Rows) != 1 {
+		t.Fatalf("headers = %d, rows = %d, want 100 headers and 1 row", len(tbl.Headers), len(tbl.Rows))
 	}
+
+	_, err = Read(strings.NewReader(fileOf(101)), Spec{AllowUnknown: true}, testLimits)
+	mustFileError(t, err, 413, CodeFileTooLarge)
 }
 
 // S22, S26: a header name comes from the file. The detail cuts it, drops control characters, and lists few names.
