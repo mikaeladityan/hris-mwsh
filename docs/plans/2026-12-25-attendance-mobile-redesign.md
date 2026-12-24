@@ -53,9 +53,11 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 | verify | T1–T3 | claude:opus-5.6 | `3fa95a9e` | conventions, arch, typecheck, `test:logic`, `test:ui`, build, verify-greps, parity | 0 | 0 error and 0 warn; arch 22, logic 2836, UI 2252 passed; greps no hit |
 | visual | T1–T3 | claude:opus-5.6 | `3fa95a9e` | preview harness with fake data, 390 px, 360 px, and 200 percent text | 0 | Before-and-after images in `.design-board/qa/attendance-mobile/` (not committed). No run against the real API |
 | self-review FE | T1–T3 | claude:opus-5.6 | `3fa95a9e` → this commit | diff read against DESIGN.md and the plan | 0 | `docs/DESIGN.md` unchanged. The bottom navigation labels overlap at 200 percent text; the shell is out of scope |
+| fix | Q5, Q6 | claude:opus-5.6 | `19f9c08a` → `8b202ceb`, `3c8c05ad` | `test:ui` attendance | 0 | RED first: 2 failed. `8b202ceb` went in with 1 stale assertion red (L297 not followed); `3c8c05ad` corrects it: 143 passed |
+| qa | T1–T3 | claude:opus-5.6 | `3c8c05ad` → this commit | browser matrix on the real API, web suites, Go suite | 0 | `docs/qa/2026-12-25-attendance-mobile-redesign.md`: FAIL. Q1 and Q2 high, Q3 and Q4 medium, all on `staging` too |
 
 ## Record
 
-QA report: PENDING. The module README makes QA mandatory; the user decides at the finish.
+QA report: `docs/qa/2026-12-25-attendance-mobile-redesign.md` (FAIL: Q1 to Q4 open, outside this diff; the user decides).
 
 Lessons: L610 (large text on phone screens)
