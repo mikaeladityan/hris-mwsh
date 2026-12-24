@@ -1,0 +1,548 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.Run(m, "cmdnametidy"))
+}
+
+type result struct {
+	code        int
+	out, errOut string
+}
+
+func runCmd(t *testing.T, args ...string) result {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	env := map[string]string{"DATABASE_URL": dbtest.URL(t)}
+	code := run(context.Background(), args, func(k string) string { return env[k] }, &out, &errOut)
+	return result{code: code, out: out.String(), errOut: errOut.String()}
+}
+
+func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func syncCatalog(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), pool, reg, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fixture empties the name tables and gives the first value of the rules back. The reset truncates positions with
+// CASCADE, which also empties the Settings versions, so the catalog sync runs after it.
+func fixture(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := dbtest.Pool(t)
+	reset := func() {
+		dbtest.ResetAccessData(t, pool)
+		mustExec(t, pool, `TRUNCATE users, employees CASCADE`)
+		syncCatalog(t, pool)
+	}
+	reset()
+	t.Cleanup(func() {
+		afterBatch, observeBucket, beforeOpen = nil, nil, nil
+		reset()
+	})
+	return pool
+}
+
+func insertPosition(t *testing.T, pool *pgxpool.Pool, id, name string) {
+	t.Helper()
+	mustExec(t, pool, `INSERT INTO positions (id, name, slug, updated_at) VALUES ($1::text, $2::text, $1::text, now())`, id, name)
+}
+
+var employeeSeq int
+
+func insertEmployee(t *testing.T, pool *pgxpool.Pool, id, fullName string) {
+	t.Helper()
+	mustExec(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('NTC', 'NTC', now()) ON CONFLICT DO NOTHING`)
+	employeeSeq++
+	mustExec(t, pool, `INSERT INTO employees (id, employee_number, company_id, status, full_name, join_date, updated_at)
+		VALUES ($1::text, $2::text, (SELECT id FROM companies WHERE code = 'NTC'), 'CANCELLED', $3::text, '2026-01-01', now())`,
+		id, fmt.Sprintf("NTC20260101%05d", employeeSeq), fullName)
+}
+
+// tableState is the text of every row of the three tables, updated_at included.
+func tableState(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	var s string
+	err := pool.QueryRow(context.Background(), `SELECT
+		coalesce((SELECT string_agg(e::text, '|' ORDER BY id) FROM employees e), '') || '#' ||
+		coalesce((SELECT string_agg(p::text, '|' ORDER BY id) FROM positions p), '') || '#' ||
+		coalesce((SELECT string_agg(u::text, '|' ORDER BY id) FROM users u), '')`).Scan(&s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func lines(s string) []string {
+	s = strings.TrimRight(s, "\n")
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, "\n")
+}
+
+func countLine(t *testing.T, out, column string) string {
+	t.Helper()
+	for _, l := range lines(out) {
+		if strings.HasPrefix(l, column+" ") {
+			return l
+		}
+	}
+	t.Fatalf("no count line for %s in %q", column, out)
+	return ""
+}
+
+// AC170 (BR80): counts, before and after lines, exit 0, and no row or updated_at changes.
+func TestAC170_ReportsCountsAndLinesAndChangesNoRow(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
+	insertEmployee(t, pool, "e2", "Siti Aminah")
+	insertPosition(t, pool, "p1", "staff")
+	before := tableState(t, pool)
+
+	got := runCmd(t, "--batch-size", "1")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	if l := countLine(t, got.out, "employees.full_name"); l != "employees.full_name scanned 2, changed 1" {
+		t.Errorf("count line = %q", l)
+	}
+	if l := countLine(t, got.out, "positions.name"); l != "positions.name scanned 1, changed 1" {
+		t.Errorf("count line = %q", l)
+	}
+	for _, want := range []string{
+		"employees.full_name\te1\t\"BUDI SANTOSO\"\t\"Budi Santoso\"",
+		"positions.name\tp1\t\"staff\"\t\"Staff\"",
+	} {
+		if !strings.Contains(got.out, want+"\n") {
+			t.Errorf("the report has no line %q:\n%s", want, got.out)
+		}
+	}
+	if strings.Contains(got.out, "e2") {
+		t.Errorf("an unchanged row is in the report:\n%s", got.out)
+	}
+	if after := tableState(t, pool); after != before {
+		t.Errorf("a row changed:\nbefore %q\nafter  %q", before, after)
+	}
+}
+
+// The columns of users are scanned too (BR70).
+func TestReportScansTheUserNameColumns(t *testing.T) {
+	pool := fixture(t)
+	dbtest.SeedDivision(t, pool, "D", "")
+	dbtest.SeedPosition(t, pool, "UP", nil, false)
+	dbtest.SeedRole(t, pool, "r", "D", "UP", nil)
+	dbtest.SeedAccount(t, pool, "a1", "ACTIVE", "r")
+	mustExec(t, pool, `INSERT INTO users (id, account_id, first_name, last_name, updated_at) VALUES ('u1', 'a1', 'ANI', 'wulandari', now())`)
+
+	got := runCmd(t)
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	for _, want := range []string{
+		"users.first_name\tu1\t\"ANI\"\t\"Ani\"\n",
+		"users.last_name\tu1\t\"wulandari\"\t\"Wulandari\"\n",
+	} {
+		if !strings.Contains(got.out, want) {
+			t.Errorf("the report has no line %q:\n%s", want, got.out)
+		}
+	}
+}
+
+func collisionMembers(out string) map[string][]string {
+	byGroup := map[string][]string{}
+	for _, l := range lines(out) {
+		f := strings.Split(l, "\t")
+		if len(f) == 4 && f[0] == "positions.name" && regexp.MustCompile(`^\d+$`).MatchString(f[3]) {
+			byGroup[f[3]] = append(byGroup[f[3]], f[1])
+		}
+	}
+	return byGroup
+}
+
+// AC171: two spellings, Turkish dotless i, and a pair apart by other positions, with batch size 1.
+func TestAC171_ReportsCollisionsOfTheMatchKey(t *testing.T) {
+	pool := fixture(t)
+	insertPosition(t, pool, "a1", "Staff  A")
+	insertPosition(t, pool, "a2", "staff a")
+	insertPosition(t, pool, "b1", "ı")
+	insertPosition(t, pool, "b2", "I")
+	for i := range 100 {
+		insertPosition(t, pool, fmt.Sprintf("m%03d", i), fmt.Sprintf("Other%03d", i))
+	}
+	got := runCmd(t, "--batch-size", "1")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	groups := collisionMembers(got.out)
+	if len(groups) != 2 {
+		t.Fatalf("groups = %v, want 2", groups)
+	}
+	var sets []string
+	for _, members := range groups {
+		if len(members) != 2 {
+			t.Errorf("a group has %d members, want 2", len(members))
+		}
+		sets = append(sets, strings.Join(members, ","))
+	}
+	joined := strings.Join(sets, ";")
+	for _, id := range []string{"a1", "a2", "b1", "b2"} {
+		if !strings.Contains(joined, id) {
+			t.Errorf("%s is in no group: %s", id, joined)
+		}
+	}
+	if !strings.Contains(got.out, "2 collision groups\n") {
+		t.Errorf("no group total line:\n%s", got.out)
+	}
+}
+
+// AC171: every position has a partner, batch size 1. Every group is reported once.
+func TestAC171_EveryPositionHasAPartner(t *testing.T) {
+	pool := fixture(t)
+	for i := range 20 {
+		insertPosition(t, pool, fmt.Sprintf("x%02d", i), fmt.Sprintf("Pos%02d  Q", i))
+		insertPosition(t, pool, fmt.Sprintf("y%02d", i), fmt.Sprintf("pos%02d q", i))
+	}
+	got := runCmd(t, "--batch-size", "1")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	groups := collisionMembers(got.out)
+	if len(groups) != 20 {
+		t.Fatalf("groups = %d, want 20", len(groups))
+	}
+	for g, members := range groups {
+		if len(members) != 2 {
+			t.Errorf("group %s has %d members", g, len(members))
+		}
+	}
+	if !strings.Contains(got.out, "20 collision groups\n") {
+		t.Errorf("no group total line:\n%s", got.out)
+	}
+}
+
+// AC171: 5,000 names in one group, batch size 1: one group with 5,000 members, and the bucket map holds one key.
+func TestAC171_OneLargeGroupCostsOneCount(t *testing.T) {
+	pool := fixture(t)
+	mustExec(t, pool, `INSERT INTO positions (id, name, slug, updated_at)
+		SELECT 'g' || n, CASE n % 3 WHEN 0 THEN 'Large  Group' WHEN 1 THEN 'large group' ELSE 'LARGE GROUP ' END, 'g' || n, now()
+		FROM generate_series(1, 5000) AS n`)
+	maxKeys := 0
+	observeBucket = func(_, keys int) { maxKeys = max(maxKeys, keys) }
+
+	got := runCmd(t, "--batch-size", "1")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	groups := collisionMembers(got.out)
+	if len(groups) != 1 {
+		t.Fatalf("groups = %d, want 1", len(groups))
+	}
+	for _, members := range groups {
+		if len(members) != 5000 {
+			t.Errorf("members = %d, want 5000", len(members))
+		}
+	}
+	if maxKeys != 1 {
+		t.Errorf("a bucket map held %d keys, want 1 (one count for the key)", maxKeys)
+	}
+}
+
+// AC171: a rename that commits between two batches does not change the report: the run keeps its snapshot.
+func TestAC171_ConcurrentRenameKeepsTheSnapshot(t *testing.T) {
+	pool := fixture(t)
+	insertPosition(t, pool, "a1", "Staff  A")
+	insertPosition(t, pool, "a2", "staff a")
+	renamed := false
+	afterBatch = func() {
+		if renamed {
+			return
+		}
+		renamed = true
+		mustExec(t, pool, `UPDATE positions SET name = 'Other', updated_at = now() WHERE id = 'a2'`)
+	}
+	got := runCmd(t, "--batch-size", "1")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	if !renamed {
+		t.Fatal("the rename hook did not run")
+	}
+	groups := collisionMembers(got.out)
+	if len(groups) != 1 {
+		t.Fatalf("groups = %v, want the one collision of the snapshot", groups)
+	}
+}
+
+// AC172 (BR80, BR82): the session is read only, and the command has no flag that writes.
+func TestAC172_TheSessionIsReadOnlyAndNoWriteFlagExists(t *testing.T) {
+	pool := fixture(t)
+	ctx := context.Background()
+	tx, err := pool.BeginTx(ctx, readOnlySnapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, sql := range []string{
+		`INSERT INTO positions (id, name, slug, updated_at) VALUES ('w1', 'w', 'w1', now())`,
+		`UPDATE positions SET name = 'x'`,
+		`UPDATE employees SET full_name = 'x'`,
+	} {
+		if _, err := tx.Exec(ctx, `SAVEPOINT s`); err != nil {
+			t.Fatal(err)
+		}
+		_, err := tx.Exec(ctx, sql)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+			t.Errorf("%s: error = %v, want SQLSTATE 25006", sql, err)
+		}
+		if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, flag := range []string{"--write", "--apply", "--fix"} {
+		if got := runCmd(t, flag); got.code != 1 {
+			t.Errorf("%s: exit %d, want 1", flag, got.code)
+		}
+	}
+}
+
+// AC173 (BR81): --counts-only prints counts and the sum over all buckets once, and no name, id, or member.
+func TestAC173_CountsOnlyPrintsNoValueAndTheSumOnce(t *testing.T) {
+	pool := fixture(t)
+	rules := nametidy.NewRules([]string{"bin", "binti", "van", "de", "al"}, 3)
+	var picked []int
+	seen := map[int]bool{}
+	for i := 0; len(picked) < 2; i++ {
+		b := bucketOf(nametidy.Key(nametidy.Tidy(fmt.Sprintf("secretgroup%d x", i), rules)))
+		if !seen[b] {
+			seen[b] = true
+			picked = append(picked, i)
+		}
+	}
+	for _, i := range picked {
+		insertPosition(t, pool, fmt.Sprintf("sid%da", i), fmt.Sprintf("SecretGroup%d X", i))
+		insertPosition(t, pool, fmt.Sprintf("sid%db", i), fmt.Sprintf("secretgroup%d  x", i))
+	}
+	insertEmployee(t, pool, "eid1", "RAHASIA NAMA")
+
+	got := runCmd(t, "--counts-only")
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	if strings.Count(got.out, "collision group") != 1 || !strings.Contains(got.out, "2 collision groups\n") {
+		t.Errorf("want one line '2 collision groups':\n%s", got.out)
+	}
+	for _, leak := range []string{"secretgroup", "SecretGroup", "sid", "RAHASIA", "eid1", "\t"} {
+		if strings.Contains(got.out, leak) || strings.Contains(got.errOut, leak) {
+			t.Errorf("counts-only output holds %q:\n%s\n%s", leak, got.out, got.errOut)
+		}
+	}
+
+	// One group is "1 collision group", in the singular.
+	mustExec(t, pool, `DELETE FROM positions WHERE id LIKE $1`, fmt.Sprintf("sid%d%%", picked[1]))
+	if got := runCmd(t, "--counts-only"); !strings.Contains(got.out, "1 collision group\n") {
+		t.Errorf("want '1 collision group':\n%s", got.out)
+	}
+}
+
+func tmpDir(t *testing.T, parent, pattern string) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(parent, pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func entries(t *testing.T, dir string) []os.DirEntry {
+	t.Helper()
+	e, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// AC173, BR81: a report under /tmp has mode 0600 (positive control), the slog output holds no name or id, and an
+// existing file is refused and stays as it was.
+func TestAC173_ReportFileHasMode0600AndSlogHoldsNoValue(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "eid9", "BUDI RAHASIA")
+	dir := tmpDir(t, "/tmp", "nt-ok-")
+	out := filepath.Join(dir, "report.tsv")
+
+	got := runCmd(t, "--out", out)
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	info, err := os.Stat(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", info.Mode().Perm())
+	}
+	body, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "\"BUDI RAHASIA\"\t\"Budi Rahasia\"") {
+		t.Errorf("the file has no report line:\n%s", body)
+	}
+	if strings.Contains(got.out, "RAHASIA") {
+		t.Errorf("a name reached stdout:\n%s", got.out)
+	}
+	for _, leak := range []string{"RAHASIA", "Rahasia", "eid9"} {
+		if strings.Contains(got.errOut, leak) {
+			t.Errorf("slog holds %q:\n%s", leak, got.errOut)
+		}
+	}
+
+	again := runCmd(t, "--out", out)
+	if again.code != 1 {
+		t.Errorf("an existing file: exit %d, want 1", again.code)
+	}
+	if after, _ := os.ReadFile(out); string(after) != string(body) {
+		t.Error("an existing file was changed")
+	}
+}
+
+// BR81: a path outside /tmp, a `..` path that leaves /tmp, and a symlink in a /tmp directory that points outside
+// all exit 1, and no file appears outside /tmp.
+func TestBR81_OutOutsideTmpIsRefused(t *testing.T) {
+	fixture(t)
+	outside := tmpDir(t, "/var/tmp", "nt-outside-")
+
+	abs := filepath.Join(outside, "report.tsv")
+	if got := runCmd(t, "--out", abs); got.code != 1 {
+		t.Errorf("a path outside /tmp: exit %d, want 1", got.code)
+	}
+
+	dotdot := "/tmp/../" + strings.TrimPrefix(abs, "/")
+	if got := runCmd(t, "--out", dotdot); got.code != 1 {
+		t.Errorf("a .. path: exit %d, want 1", got.code)
+	}
+
+	dir := tmpDir(t, "/tmp", "nt-link-")
+	if err := os.Symlink(outside, filepath.Join(dir, "lnk")); err != nil {
+		t.Fatal(err)
+	}
+	if got := runCmd(t, "--out", filepath.Join(dir, "lnk", "report.tsv")); got.code != 1 {
+		t.Errorf("a symlink out of /tmp: exit %d, want 1", got.code)
+	}
+
+	if e := entries(t, outside); len(e) != 0 {
+		t.Errorf("a file appeared outside /tmp: %v", e)
+	}
+}
+
+// BR81, the race case: a validated directory becomes a symlink to a directory outside /tmp right before the open.
+// The open is bound to /tmp, so it fails and nothing is written outside. A check followed by a plain open fails here.
+func TestBR81_SymlinkSwapBeforeTheOpenWritesNothingOutside(t *testing.T) {
+	fixture(t)
+	outside := tmpDir(t, "/var/tmp", "nt-outside-")
+	dir := tmpDir(t, "/tmp", "nt-race-")
+	sub := filepath.Join(dir, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	beforeOpen = func() {
+		called = true
+		if err := os.Remove(sub); err != nil {
+			t.Error(err)
+		}
+		if err := os.Symlink(outside, sub); err != nil {
+			t.Error(err)
+		}
+	}
+	got := runCmd(t, "--out", filepath.Join(sub, "report.tsv"))
+	if !called {
+		t.Fatal("the beforeOpen hook did not run")
+	}
+	if got.code != 1 {
+		t.Errorf("exit %d, want 1", got.code)
+	}
+	if e := entries(t, outside); len(e) != 0 {
+		t.Errorf("a file appeared outside /tmp: %v", e)
+	}
+}
+
+// AC174 (BR79): no value gives one line, exit 1, and nothing is scanned.
+func TestAC174_NoValueGivesOneLineAndExit1(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
+	mustExec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, "name_tidy.rules")
+
+	got := runCmd(t)
+	if got.code != 1 {
+		t.Fatalf("exit %d, want 1", got.code)
+	}
+	if n := len(lines(got.errOut)); n != 1 {
+		t.Errorf("stderr has %d lines, want 1:\n%s", n, got.errOut)
+	}
+	if got.out != "" {
+		t.Errorf("stdout = %q, want nothing (nothing scanned)", got.out)
+	}
+}
+
+// BR80: a bucket over the cap ends the run with exit 1 and the bucket number.
+func TestBR80_BucketOverTheCapExits1WithTheBucketNumber(t *testing.T) {
+	pool := fixture(t)
+	for i := range 200 { // 200 distinct keys over 64 buckets: some bucket holds more than 1
+		insertPosition(t, pool, fmt.Sprintf("c%03d", i), fmt.Sprintf("Distinct%03d", i))
+	}
+	old := bucketKeyCap
+	bucketKeyCap = 1
+	t.Cleanup(func() { bucketKeyCap = old })
+
+	got := runCmd(t, "--counts-only")
+	if got.code != 1 {
+		t.Fatalf("exit %d, want 1", got.code)
+	}
+	if !regexp.MustCompile(`bucket \d+ holds more than 1 keys`).MatchString(got.errOut) {
+		t.Errorf("stderr has no bucket number: %q", got.errOut)
+	}
+	if got.out != "" {
+		t.Errorf("a failed run printed counts: %q", got.out)
+	}
+}
+
+// A batch size below 1 ends with exit 1 before any read.
+func TestBadBatchSizeExits1(t *testing.T) {
+	if got := runCmd(t, "--batch-size", "0"); got.code != 1 {
+		t.Errorf("exit %d, want 1", got.code)
+	}
+}
