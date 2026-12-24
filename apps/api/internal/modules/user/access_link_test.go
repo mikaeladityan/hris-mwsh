@@ -304,10 +304,16 @@ func TestUA_AC4_AnOutOfScopeAccountAnswers404WithTheBodyOfAnUnknownId(t *testing
 	outDelete := e.do(http.MethodDelete, voidURL(ids["u-b"], missing), token, nil)
 	wantError(t, outPost, http.StatusNotFound, "NotFoundError", "NOT_FOUND", "")
 	wantError(t, outDelete, http.StatusNotFound, "NotFoundError", "NOT_FOUND", "")
-	if !reflect.DeepEqual(decodeMap(t, outPost), decodeMap(t, unknownPost)) {
+	// The request id is unique per request, so the compare leaves it out.
+	withoutRequestID := func(rec *httptest.ResponseRecorder) map[string]any {
+		body := decodeMap(t, rec)
+		delete(body, "requestId")
+		return body
+	}
+	if !reflect.DeepEqual(withoutRequestID(outPost), withoutRequestID(unknownPost)) {
 		t.Fatalf("POST body differs: %s versus %s", outPost.Body.String(), unknownPost.Body.String())
 	}
-	if !reflect.DeepEqual(decodeMap(t, outDelete), decodeMap(t, unknownDelete)) {
+	if !reflect.DeepEqual(withoutRequestID(outDelete), withoutRequestID(unknownDelete)) {
 		t.Fatalf("DELETE body differs: %s versus %s", outDelete.Body.String(), unknownDelete.Body.String())
 	}
 	if got := e.linkRows(ids["u-b"]); got != 0 {
@@ -376,14 +382,15 @@ func TestUA_AC6_TheDetailAndTheListCarryTheLinkFields(t *testing.T) {
 		return data(t, e.do(http.MethodGet, base+"/"+id, token, nil), http.StatusOK)
 	}
 
-	// Never activated, no link.
+	// Never activated, no link. The activated_at guard of the accounts table fills the column unless the flag is on.
+	e.exec(`UPDATE accounts SET must_change_password = true, activated_at = NULL WHERE id = $1`, never)
 	d := detail(never)
 	if d["link_state"] != "NONE" || d["link_id"] != nil || d["link_purpose"] != nil || d["link_expires_at"] != nil || d["activated_at"] != nil {
 		t.Fatalf("never activated detail = %v", d)
 	}
 
 	// A live link: the id, the purpose, and the expiry show on a later visit.
-	e.exec(`UPDATE accounts SET must_change_password = true WHERE id = $1`, live)
+	e.exec(`UPDATE accounts SET must_change_password = true, activated_at = NULL WHERE id = $1`, live)
 	answer := e.issued(token, live, nil)
 	d = detail(live)
 	if d["link_state"] != "LIVE" || d["link_id"] != e.liveLinkID(live) || d["link_purpose"] != "ACTIVATE" || d["link_expires_at"] == nil {
