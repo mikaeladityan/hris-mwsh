@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 )
 
 // Tests of the name tidy-up on the User menu create and profile update (employee README BR74 to BR76, BR79).
@@ -60,10 +61,11 @@ func TestAC179_TheCreateReplyHoldsTheTidyNamesAndTheUsernameComesFromThem(t *tes
 	body["first_name"] = " SITI "
 	body["last_name"] = " nur'aini "
 
-	// The raw and the tidy names give the same username (BR58 folds the case), so the full name that the service passes
-	// to accountadmin.Create is the only proof that the tidy names form it (ntbe-r2-s4-F2).
+	// The raw and the tidy names give the same username: the tidy function changes only case and white space, and the
+	// username folds case and splits on white space (BR58). So the CreateInput that reaches accountadmin.Create is the
+	// only proof that the tidy names form the username source (ntbe-r2-s4-F2, ntbe-r3-s1-F1).
 	var fullNames []string
-	t.Cleanup(user.ObserveCreateFullName(func(name string) { fullNames = append(fullNames, name) }))
+	t.Cleanup(user.ObserveCreateInput(func(in accountadmin.CreateInput) { fullNames = append(fullNames, in.FullName) }))
 
 	created := data(t, e.do(http.MethodPost, base, e.adminToken(ids, "group"), body), 201)
 

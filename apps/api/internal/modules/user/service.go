@@ -383,9 +383,9 @@ func logAccountLinesTx(ctx context.Context, tx store.DBTX, w *activity.Writer, a
 	return nil
 }
 
-// observeCreateFullName is a test hook. It is nil in production. It gets the full name that the create passes to
-// accountadmin.Create as the source of the username (BR58), so a test can check that the tidy names form it (AC179).
-var observeCreateFullName func(fullName string)
+// createAccount is the shared account create. It is a variable only so that a test can wrap it and read the
+// CreateInput that the service really passes, including the full name that the username comes from (BR58, AC179).
+var createAccount = accountadmin.Create
 
 type createInput struct {
 	email, password, roleID, firstName string
@@ -424,13 +424,9 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, in 
 		if err := accountadmin.AssertRoleAssignable(ctx, tx, actor.ID, "", in.roleID); err != nil {
 			return err
 		}
-		fullName := fullNameOf(in.firstName, in.lastName)
-		if observeCreateFullName != nil {
-			observeCreateFullName(fullName)
-		}
-		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
+		id, err := createAccount(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
-			FullName: fullName,
+			FullName: fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
