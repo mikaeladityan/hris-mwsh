@@ -51,7 +51,7 @@ func HandleWorkError(ctx context.Context, s *Store, runID string, attempt, maxAt
 
 	// A stopped worker (the context is cancelled) keeps the run active: River reschedules a soft-stopped job without
 	// a failure. A deadline is a failure. On the last attempt River discards the job, so the run must fail now.
-	if ctx.Err() != nil && !(attempt >= maxAttempts && errors.Is(ctx.Err(), context.DeadlineExceeded)) {
+	if ctx.Err() != nil && (attempt < maxAttempts || !errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 		return err
 	}
 	if attempt < maxAttempts {
