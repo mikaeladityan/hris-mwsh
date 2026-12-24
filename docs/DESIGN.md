@@ -820,6 +820,11 @@ sandi saat ini salah."
 | The list of Sesi of an Akun | Perangkat Aktif | Active Devices, Sesi Aktif |
 | End a Sesi of another Perangkat | Akhiri Sesi | Logout, Kick, Keluarkan |
 | Sign in / sign out of this Perangkat | Masuk / Keluar | Login, Logout |
+| One-time link that lets a person set a Kata Sandi | Tautan Akun (generic); Tautan Aktivasi (first Kata Sandi); Tautan Reset Kata Sandi (new Kata Sandi) | Link, Undangan, Token |
+| Make the link | Buat Tautan; toast "Tautan dibuat" | Generate, Kirim Undangan |
+| Void the live link | Batalkan Tautan; toast "Tautan dibatalkan" | Hapus Tautan, Cabut |
+| An Akun whose owner never set a Kata Sandi | Belum Diaktivasi | Belum Aktif, Pending |
+| Filter and column that show the state of an Akun | Status Akun | Status for an Akun state (Aktif also names the Karyawan state) |
 
 ## Do's and Don'ts
 
