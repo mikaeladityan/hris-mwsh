@@ -140,6 +140,8 @@ WHERE id IN (
     ORDER BY r.expires_at
     LIMIT $2::int
 )
+  AND state = 'previewed'
+  AND expires_at < $1::timestamptz
 `
 
 type DeleteExpiredImportPreviewsParams struct {
@@ -147,7 +149,9 @@ type DeleteExpiredImportPreviewsParams struct {
 	Batch int32
 }
 
-// Cleanup (BR16): one batch of previews that passed expires_at.
+// Cleanup (BR16): one batch of previews that passed expires_at. The outer WHERE repeats the state and the expiry:
+// an Enqueue transaction that is still open can move a selected run to queued. The DELETE waits on its row lock,
+// and after the commit only the outer condition is checked again, so it must not match a queued run (D03).
 func (q *Queries) DeleteExpiredImportPreviews(ctx context.Context, arg DeleteExpiredImportPreviewsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteExpiredImportPreviews, arg.Now, arg.Batch)
 	if err != nil {

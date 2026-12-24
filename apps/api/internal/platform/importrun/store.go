@@ -238,6 +238,10 @@ func (s *Store) Enqueue(ctx context.Context, tx store.DBTX, scope Scope, id, mod
 		return Run{}, err
 	}
 	if n == 0 {
+		// The row can be gone: cleanup deleted the preview after the read. An unknown run is 404 (BR10).
+		if _, err := s.GetStatus(ctx, tx, scope, id); err != nil {
+			return Run{}, err
+		}
 		return Run{}, ErrNotPreviewed
 	}
 	run.State, run.Mode, run.UpdatedAt = StateQueued, mode, now
