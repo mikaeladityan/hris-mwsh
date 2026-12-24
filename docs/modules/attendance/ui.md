@@ -166,7 +166,7 @@ Day rows @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Month select | month | filter → `GET /api/app/attendance/me/history?month` | none (own rows) | AC20 |
-| Month counts | days that are complete, days with late minutes, days without a Clock Out; counted from the loaded month | – | none (own rows) | AC20 |
+| Month counts | days that are complete, days with late minutes, days with at least one period in status `MISSING_CLOCK_OUT` (a running period adds nothing; a day counts once); counted from the loaded month | – | none (own rows) | AC20 |
 | Day row | work date, status, effective in and out, late and early minutes, break total, anomaly names for BREAK_OVER and MISSING_CLOCK_OUT | open → Sheet | none (own rows) | AC17, AC22 |
 | Sheet Rincian Hari | original and effective times, own note, own selfie and point while they exist | `GET /api/app/attendance/me/punches/{id}/evidence` | none (own rows) | AC25, AC38 |
 | `Ajukan Koreksi` | – | link to Permohonan (a disabled link with the text "Segera hadir" until Permohonan ships) | none | AC30, AC77 |

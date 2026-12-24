@@ -132,7 +132,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/rosters/$id` | Jadwal Mingguan of a saved revision (same component) | object page | `schedule:read` | planned |
 | `/schedule/cycles` | Siklus (list) | list report | `schedule:read` | **UX delta** |
 | `/schedule/cycles/new`, `/schedule/cycles/$id` | Siklus (create, edit) | object page | `schedule:read` (write: `schedule:roster:manage`) | **UX delta** |
-| `/me/home` (employee shell) | Beranda | overview page | none (own rows) | planned |
+| `/me/home` (employee shell) | Beranda | overview page | none (own rows) | implemented |
 | `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
 | `/me` (employee shell) | Akun (hub) | overview page | none | planned |
 | `/me/notifications` (employee shell) | Pemberitahuan (own notifications, BR35) | overview page (list) | none (own rows) | planned |
@@ -460,7 +460,7 @@ Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
 Selasa 9 Mar | Libur Nasional @muted
 Kamis 11 Mar | 09.00 - 17.30 | WFA | Dekat Office 1 dan Manukan
 Rabu 10 Mar | Belum ada jadwal @muted
-Jadwal @primary | Pengumuman @muted | Akun @muted
+Beranda @muted | Jadwal @primary | Absensi @muted | Pengumuman @muted | Akun @muted
 ```
 
 | Element | Data shown | Action → endpoint | Permission | AC |

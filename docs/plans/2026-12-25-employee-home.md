@@ -23,7 +23,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement BR29, AC54.
+Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC155 and AC157 to AC160 (AC156 is not in this change); announcement BR29, AC54.
 
 ## Tasks
 
