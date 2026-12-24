@@ -266,7 +266,9 @@ No new endpoint and no new field. The name fields of the requests of BR74 are ti
 | `PATCH /api/app/me` (`updateProfile`) | `first_name` and `last_name` are each tidied | planned |
 | `POST /api/app/users`, `PATCH /api/app/users/{id}/profile` | the same two fields | planned |
 | `POST /api/app/rbac/positions`, `PATCH /api/app/rbac/positions/{id}` | `name` is tidied before the unique-name check | planned |
-| The employee import and the Data Master import of positions (jobs) | the same function, rules read once at the job start | planned |
+| Employee import upload (`POST /api/app/employee/import/batches`, which stages and previews) | the rules are read once per file at upload; the staged `*_tidy` values are stored, shown in the preview, and used by the publish. The publish job does not read the rules and does not tidy again, so a rule change after the preview does not change the stored spelling (BR47, BR77, AC165) | planned |
+| Data Master import of positions, preview (`POST /api/app/rbac/positions/import/preview`) | the rules are read once; the tidy name builds the key of the `KEY_EXISTS` and duplicate checks only; the cache keeps the typed name | planned |
+| Data Master import of positions, execute (job) | the rules are read once at the job start; the job tidies the cached typed name, re-checks the key, and writes (AC164, AC181) | planned |
 | `POST /api/app/settings/parameters/name_tidy.rules/versions` (existing) | the consumer is the page of `ui.md` → Name tidy-up page; the Settings validation of the schema is the only check | planned |
 
 Error cases added: a name write answers 500 when the rules parameter has no value or an invalid one (BR79); no status code or error code of an existing path changes. The 409 `Nama posisi sudah digunakan` of a position now compares the tidy name. The paths are in the order of the module docs: employee `README.md` BR74 lists them, and the other modules hold a delta (`rbac`, `me`, `user`, `settings`).
