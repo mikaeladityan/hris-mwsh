@@ -401,6 +401,35 @@ func (q *Queries) GetActiveSignature(ctx context.Context, userID string) (GetAct
 	return i, err
 }
 
+const getCallerSessionReauth = `-- name: GetCallerSessionReauth :one
+SELECT s.reauth_at
+FROM auth_sessions s
+WHERE s.family_id = $1
+  AND s.account_id = $2
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > $3::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > ($3::timestamptz AT TIME ZONE 'UTC'))
+`
+
+type GetCallerSessionReauthParams struct {
+	FamilyID  string
+	AccountID string
+	Now       pgtype.Timestamptz
+}
+
+// The session of the caller, read again under the account lock (D14): it must be live now. A session that ended after the
+// request passed the guard (a password change, an end from another device) has no row, so the caller answers 401. The row
+// gives the step-up time, so the window is checked under the lock as well (SP-BR9, SP-BR13).
+func (q *Queries) GetCallerSessionReauth(ctx context.Context, arg GetCallerSessionReauthParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getCallerSessionReauth, arg.FamilyID, arg.AccountID, arg.Now)
+	var reauth_at pgtype.Timestamptz
+	err := row.Scan(&reauth_at)
+	return reauth_at, err
+}
+
 const getNotification = `-- name: GetNotification :one
 SELECT slug, type, title, message, link, read_at, created_at
 FROM notifications
@@ -858,7 +887,6 @@ WHERE s.account_id = $1
       WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
         AND r.expires_at > ($2::timestamptz AT TIME ZONE 'UTC'))
 ORDER BY s.last_seen_at DESC, s.id
-LIMIT 100
 `
 
 type ListLiveSessionsParams struct {
@@ -1172,10 +1200,14 @@ func (q *Queries) SetAddressDefault(ctx context.Context, arg SetAddressDefaultPa
 }
 
 const setSessionReauth = `-- name: SetSessionReauth :execrows
-UPDATE auth_sessions
-SET reauth_at = GREATEST(reauth_at, $1::timestamptz)
-WHERE family_id = $2 AND account_id = $3 AND ended_at IS NULL
-  AND absolute_expires_at > $1::timestamptz
+UPDATE auth_sessions s
+SET reauth_at = GREATEST(s.reauth_at, $1::timestamptz)
+WHERE s.family_id = $2 AND s.account_id = $3 AND s.ended_at IS NULL
+  AND s.absolute_expires_at > $1::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > ($1::timestamptz AT TIME ZONE 'UTC'))
 `
 
 type SetSessionReauthParams struct {
@@ -1185,7 +1217,8 @@ type SetSessionReauthParams struct {
 }
 
 // SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
-// sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
+// sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14). A session
+// with no live refresh row (idle end not marked yet) answers 0 rows too (retro s7-F2).
 func (q *Queries) SetSessionReauth(ctx context.Context, arg SetSessionReauthParams) (int64, error) {
 	result, err := q.db.Exec(ctx, setSessionReauth, arg.ReauthAt, arg.FamilyID, arg.AccountID)
 	if err != nil {

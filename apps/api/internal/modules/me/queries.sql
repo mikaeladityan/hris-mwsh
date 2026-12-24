@@ -75,8 +75,22 @@ WHERE s.account_id = sqlc.arg(account_id)
       SELECT 1 FROM refresh_tokens r
       WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
         AND r.expires_at > (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC'))
-ORDER BY s.last_seen_at DESC, s.id
-LIMIT 100;
+ORDER BY s.last_seen_at DESC, s.id;
+
+-- name: GetCallerSessionReauth :one
+-- The session of the caller, read again under the account lock (D14): it must be live now. A session that ended after the
+-- request passed the guard (a password change, an end from another device) has no row, so the caller answers 401. The row
+-- gives the step-up time, so the window is checked under the lock as well (SP-BR9, SP-BR13).
+SELECT s.reauth_at
+FROM auth_sessions s
+WHERE s.family_id = sqlc.arg(family_id)
+  AND s.account_id = sqlc.arg(account_id)
+  AND s.ended_at IS NULL
+  AND s.absolute_expires_at > sqlc.arg(now)::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > (sqlc.arg(now)::timestamptz AT TIME ZONE 'UTC'));
 
 -- name: GetOtherLiveSession :one
 -- One live session of the account that is not the current one. No row answers 404 for an unknown id, an ended session,
@@ -120,11 +134,16 @@ WHERE account_id = sqlc.arg(account_id) AND family_id = ANY(sqlc.arg(family_ids)
 
 -- name: SetSessionReauth :execrows
 -- SP-BR13: the time only grows. A session that ended, or that passed its absolute end, answers 0 rows. The predicate
--- sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14).
-UPDATE auth_sessions
-SET reauth_at = GREATEST(reauth_at, sqlc.arg(reauth_at)::timestamptz)
-WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND ended_at IS NULL
-  AND absolute_expires_at > sqlc.arg(reauth_at)::timestamptz;
+-- sits in the UPDATE, so a revoke that commits after the password check cannot be followed by a step-up (D14). A session
+-- with no live refresh row (idle end not marked yet) answers 0 rows too (retro s7-F2).
+UPDATE auth_sessions s
+SET reauth_at = GREATEST(s.reauth_at, sqlc.arg(reauth_at)::timestamptz)
+WHERE s.family_id = sqlc.arg(family_id) AND s.account_id = sqlc.arg(account_id) AND s.ended_at IS NULL
+  AND s.absolute_expires_at > sqlc.arg(reauth_at)::timestamptz
+  AND EXISTS (
+      SELECT 1 FROM refresh_tokens r
+      WHERE r.family_id = s.family_id AND r.account_id = s.account_id AND r.revoked_at IS NULL
+        AND r.expires_at > (sqlc.arg(reauth_at)::timestamptz AT TIME ZONE 'UTC'));
 
 -- ---------------------------------------------------------------- address
 
