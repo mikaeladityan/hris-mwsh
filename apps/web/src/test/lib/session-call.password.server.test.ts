@@ -52,8 +52,23 @@ describe("changePasswordAsSession (SP-BR10)", () => {
     expect(newId).not.toBe(sessionId);
     expect(maxAge).toBe(90 * DAY);
     expect(await store.read(newId)).toMatchObject({ accountId: "acc-1", accessToken: "NEW-ACCESS-SECRET", refreshToken: "NEW-REFRESH-SECRET" });
-    // The old family is dead on the API: no grace for the old key.
-    expect(redis.data.has(sessionKey(sessionId))).toBe(false);
+    // The old family is dead on the API. The old key holds no token: only a 15 s pointer to the new session (retro s19-F3).
+    const pointer = JSON.parse(redis.data.get(sessionKey(sessionId)) ?? "{}") as Record<string, unknown>;
+    expect(Object.keys(pointer)).toEqual(["movedTo"]);
+    expect(redis.ttlMs.get(sessionKey(sessionId))).toBe(15_000);
+  });
+
+  // Retro s19-F3: a request that left with the old cookie before the new cookie arrived must not answer 401. A 401 clears
+  // the cookie of the browser, and the response that arrives last would remove the new cookie.
+  it("a parallel request with the old ID finds the new session and does not end anything", async () => {
+    const { deps, ctx, call, store, sessionId, cookies } = await setup();
+    call.mockResolvedValueOnce(newSessionAnswer);
+    await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "New-Pass-1!", confirm_password: "New-Pass-1!" } as never);
+
+    const viaOldId = await store.read(sessionId);
+
+    expect(viaOldId).toMatchObject({ accessToken: "NEW-ACCESS-SECRET", refreshToken: "NEW-REFRESH-SECRET" });
+    expect(cookies.clear).not.toHaveBeenCalled();
   });
 
   it("returns no token and no user to the browser", async () => {

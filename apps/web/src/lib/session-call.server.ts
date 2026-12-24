@@ -128,15 +128,14 @@ async function withRefreshOnce<T>(
     let fresh: SessionData | null;
     try {
       fresh = await deps.store.withFreshTokens(ctx.sessionId, refresh, { staleAccessToken: accessToken });
+      // The reason read is a Redis call too: it joins the conversion, so a Redis failure answers 503 and keeps the cookie
+      // (retro s19-F6, SP-BR23).
+      if (!fresh) throw await sessionEndedError(deps.store, ctx.sessionId);
     } catch (refreshError) {
       if (refreshError instanceof SessionError) {
         throw new ApiClientError(refreshError.status, refreshError.message, { code: refreshError.code });
       }
       throw refreshError;
-    }
-    if (!fresh) {
-      const ended = await sessionEndedError(deps.store, ctx.sessionId);
-      throw new ApiClientError(ended.status, ended.message, { code: ended.code });
     }
     return await perform(fresh.accessToken);
   }
@@ -259,13 +258,18 @@ export async function openActAs(
   // An act-as start is another feature: a flagged session may not make it (BR54).
   const refused = refuseFlagged(ctx.session, "", "");
   if (refused) return refused;
-  const base = { ...identityOf(ctx), accessToken: ctx.session.accessToken };
   let answer;
   try {
-    answer =
+    // The own token may be stale after a Role change (SP-BR12): a 401 refreshes once and retries, like any other call (retro s19-F1).
+    answer = await withRefreshOnce(deps, ctx, ctx.session.accessToken, true, (accessToken) =>
       input.kind === "start"
-        ? await deps.api.call("/api/app/me/act-as/session", "post", { ...base, body: { target_account_id: input.targetAccountId } })
-        : await deps.api.call("/api/app/me/act-as/session/resume", "post", base);
+        ? deps.api.call("/api/app/me/act-as/session", "post", {
+            ...identityOf(ctx),
+            accessToken,
+            body: { target_account_id: input.targetAccountId },
+          })
+        : deps.api.call("/api/app/me/act-as/session/resume", "post", { ...identityOf(ctx), accessToken }),
+    );
   } catch (error) {
     return settleFailure(deps, ctx, error);
   }
@@ -327,8 +331,7 @@ export async function changePasswordAsSession(
   }
   const now = deps.now?.() ?? Date.now();
   try {
-    const id = await deps.store.create({ accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
-    await deps.store.destroy(ctx.sessionId);
+    const id = await deps.store.replace(ctx.sessionId, { accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
     deps.cookies.write(id, cookieMaxAgeSeconds(answer));
   } catch (error) {
     if (!(error instanceof SessionError)) throw error;

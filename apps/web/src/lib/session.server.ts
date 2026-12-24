@@ -366,6 +366,21 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     },
 
     /**
+     * New session for the same browser after a password change (SP-BR10): new tokens, new ID. The old tokens are dead on
+     * the API. The old key becomes a pointer for 15 s, so a request in flight with the old cookie reaches the NEW session
+     * and answers 200. It never gets a 401, so it cannot clear the cookie of the new ID (retro s19-F3).
+     */
+    async replace(oldId: string, data: SessionData): Promise<string> {
+      const id = newSessionId();
+      const newHash = hashSessionId(id);
+      await writeHash(newHash, data);
+      if (ID_FORMAT.test(oldId)) {
+        await viaRedis(() => redis.set(sessionKey(oldId), JSON.stringify({ movedTo: newHash }), "EX", ROTATE_GRACE_SECONDS));
+      }
+      return id;
+    },
+
+    /**
      * New ID for the same session (act-as start, act-as end, flag change). Under the refresh lock it reads the stored
      * session, so the new ID takes the tokens that a parallel refresh stored, never the copy of the request start (retro
      * s19-F4). `change` builds the new data from that read. The old key becomes a pointer for 15 s: a request in flight
