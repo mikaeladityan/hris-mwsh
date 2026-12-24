@@ -218,7 +218,8 @@ the plan, not in this file.
 | Profile update (`PATCH /api/app/me`) | The service tidies `first_name` and `last_name`, each by itself, before the store (BR70, BR74, BR76). A field that the request does not send is not read. The reply holds the stored values. A single name stays one word |
 | Failure | With no valid rules value the update answers 500 and stores nothing (BR79) |
 | Constructor | `me` already holds `hrsettings.NewPolicy(reader)` (`me/service.go:74`); it adds the call `NameTidyRules` before its transaction (D2) |
-| Tests | AC159 and AC168 of the employee README |
+| Reading the rules | `me` calls `NameTidyRules` only when the request sends `first_name` or `last_name` (BR75) |
+| Tests | AC159 and AC177 of the employee README |
 
 ## Open questions
 
