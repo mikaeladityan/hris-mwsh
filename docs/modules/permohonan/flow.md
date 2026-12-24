@@ -22,10 +22,10 @@ stateDiagram-v2
 |---|---|---|---|---|
 | submit → PENDING | Employee, or HR (`permohonan:create:onbehalf`) | BR4, BR10 to BR13, BR15, BR16, BR19; the employee is active | request, detail, steps (the first current step gets `due_at`), day claims, attachments, hold (`TIME_OFF` that deducts), activity log, notification to the first approver | planned |
 | PENDING → PENDING (next step) | the step approver: `resolved_approver_employee_id` (ATASAN) or a holder of the step key | BR3, BR5, BR6, BR24 | header lock, step row, `ActivateStep` for the next step (`due_at` set now), notification to the next approver, activity log | planned |
-| PENDING → APPROVED | the approver of the last waiting step | BR6, BR8, BR13 re-check | the applier of the kind (below), `leave` Use (the hold becomes use), day claims stay, activity log, notification to the requester | planned |
+| PENDING → APPROVED | the approver of the last waiting step | BR6, BR8, BR13 re-check | the applier of the kind (table below), which is the only ledger call: for `TIME_OFF` that deducts it is `leave.Use` (the hold becomes use) and for a type that deducts nothing there is no ledger call at all. Day claims stay, activity log, notification to the requester | planned |
 | PENDING → REJECTED | any approver of the current step | BR6 | day claims released, `leave` Release, notification, activity log | planned |
 | PENDING → CANCELLED | the requester | status `PENDING` under the header lock (BR24) | `WAITING` steps become `CANCELLED`, day claims released, `leave` Release, activity log | planned |
-| PENDING → EXPIRED | River job | the later of first date passed and submit date plus `permohonan.expire_after_days` (BR18), under the header lock | `WAITING` steps become `EXPIRED`, claims released, Release, notification | planned |
+| PENDING → EXPIRED | River job | kind `TIME_OFF` or `DAY_CHANGE` only, and the expire moment of BR18 has come (end of the first date, or for a back-dated request the submit date plus `permohonan.expire_after_days`), under the header lock. `ATTENDANCE` and `CANCELLATION` never expire by this job | `WAITING` steps become `EXPIRED`, claims released, Release, notification | planned |
 
 Balance effect per transition (BR16, BR24):
 
@@ -36,16 +36,16 @@ Balance effect per transition (BR16, BR24):
 | `DAY_CHANGE` | none | schedule exception written | none | none | none | schedule exception removed |
 | `ATTENDANCE` | none | correction written | none | none | none | not allowed |
 
-A `CANCELLATION` request follows the same lifecycle. It names claims stored in `permohonan_cancellation_days` at submit. At approval the service checks under the header lock of the target that each named claim is still active and in the future. A claim already released or already passed gives 409 and nothing changes. When all claims pass the check, they are released together, `leave` runs Reverse for their units (or `schedule` removes the exception), and the target keeps `APPROVED` for the days that passed.
+A `CANCELLATION` request follows the same lifecycle. It names claims stored in `permohonan_cancellation_days` at submit. At approval the service takes the locks in this order: the cancellation header (`PENDING`), the target header (`LockApprovedTarget`, `APPROVED`), then the chosen claims ordered by id. It then checks that **every** named claim is still active and in the future. The whole choice must pass: one claim already released or already passed gives 409 and nothing changes, the balance and all claims stay as they were (AC28). When all claims pass the check, they are released together, `leave` runs Reverse for their units only when the type deducts a balance (a type that deducts nothing has no ledger entries, so no ledger call), or `schedule` removes the exception, and the target keeps `APPROVED` for the days that passed.
 
 ## Applier per kind
 
 | Kind | Called at approval | Effect | Owner of the effect |
 |---|---|---|---|
-| `TIME_OFF` | `leave.Use` (convert the hold) | ledger `USE` entries | `leave` |
+| `TIME_OFF` | `leave.Use` (convert the hold), only when the type deducts `ANNUAL` or `COMPENSATORY`. A type that deducts nothing has no applier call | ledger `USE` entries | `leave` |
 | `DAY_CHANGE` | `schedule.DayChangeApplier` (new port, README O7) | a day exception row | `schedule` |
 | `ATTENDANCE` | `attendanceports.AttendanceRequestApplier` (exists) | a correction with the source "request" | `attendance` |
-| `CANCELLATION` | `leave.Reverse` and release of the claims; for a `DAY_CHANGE` the schedule port removes the future exception | reversal | `leave`, `schedule` |
+| `CANCELLATION` | release of the claims; `leave.Reverse` only when the target type deducts; for a `DAY_CHANGE` the schedule port removes the future exception | reversal | `leave`, `schedule` |
 
 All appliers run in the transaction of the approval and take `store.DBTX` (the same transaction). A failure rolls everything back and the request stays `PENDING` (BR8).
 
@@ -73,16 +73,16 @@ sequenceDiagram
     A-->>W: 200
 ```
 
-Lock order (one rule for the module): 1) idempotency row of the request key; 2) the employee lock of `leave` (hold, use, release); 3) the employee lock of `platform/plannedwork` when an applier calls `schedule` or `attendance` (shared or exclusive as those modules say). Each lock gets its own namespace in the registry (`backend-database/references/queries.md`) in the plan task; this design names them: "permohonan idempotency request", "leave employee ledger" (owned by `leave`). No lock waits for another module's lock after step 3.
+Lock order (one rule for the module): 0) the command row of a decision, cancel, or cancellation (`GetCommand`, then `InsertCommand` in the transaction), then the header lock of the request (`LockPendingRequest`, and for a cancellation the target header and the claims, [data.md](data.md)); 0a) for a request whose type has the attachment rule (`FROM_NTH_DAY`), the advisory lock "permohonan employee attachment chain" of the employee, taken at submit and at each approval, so two sick requests of one employee are checked and approved one after the other (BR13); 1) idempotency row of the request key; 2) the employee lock of `leave` (hold, use, release); 3) the employee lock of `platform/plannedwork` when an applier calls `schedule` or `attendance` (shared or exclusive as those modules say). Each lock gets its own namespace in the registry (`backend-database/references/queries.md`) in the plan task; this design names them: "permohonan idempotency request", "leave employee ledger" (owned by `leave`). No lock waits for another module's lock after step 3.
 
 ## Approver resolution (BR3, BR4)
 
 1. Read the effective workflow version for the process of the kind, the company of the employee, and the submit date (`approval.EffectiveWorkflow`).
-2. Copy its steps. For `ATASAN`, read the Atasan of the employee on the submit date with `placement.ManagerOf` (new, below) and store it on the step. With no Atasan, the step is `SKIPPED`.
+2. Copy its steps. For `ATASAN`, read the Atasan of the employee on the submit date with `placement.ManagerOf` (new, below) and store it on the step. With no Atasan, the step is `SKIPPED`. When the Atasan found is the requester or the creator of the request (for example HR who also is the Atasan of the employee creates on behalf), the step is also `SKIPPED`, so the request is never stuck on a step that BR5 forbids that person to decide. The next step, or the HR fallback step of rule 3, then runs, and its holder list excludes the requester and the creator.
 3. When every step is `SKIPPED`, add one HR step (`KEY`, `permohonan:hr-step:approve`) as the current step (user decision (5)). The submit never answers `NO_APPROVER` and never approves by itself. The same rule holds for `overtime`.
 4. A re-submit (BR9) drops the steps of kind `ATASAN`. When no key step is left, step 3 adds the HR step. So AC8 works with the default `permohonan.day_change` and `permohonan.attendance` processes, which hold only an `ATASAN` step.
 5. Holders of a key step are found when the step becomes current: `approval.Holders(permission, companies, excludeID = requester and creator)`. A step with no holder after the exclusion stays `WAITING` and escalates by its time limit. The submit does not fail for it.
-6. A decision on an `ATASAN` step checks the stored `resolved_approver_employee_id` and the company access list at decision time. It does not walk the tree of the decision date, so an Atasan change after submit does not move a waiting step. The approver reads the request through the step snapshot (README BR20).
+6. A decision on an `ATASAN` step checks the stored `resolved_approver_employee_id`, that the caller is neither the requester nor the creator (BR5), and the company access list at decision time. It does not walk the tree of the decision date, so an Atasan change after submit does not move a waiting step. The approver reads the request through the step snapshot (README BR20).
 
 ## Subordinate tree read (ARC decision O8)
 
@@ -97,7 +97,7 @@ The Atasan reads the requests of the whole tree (direct and indirect reports) an
 **Recommendation: A.** Put the reader in `platform/placement` (platform never imports modules, A08):
 
 - `ManagerOf(ctx, db, employeeID, date) (managerEmployeeID, found)`: the manager of the effective assignment on the date (the rule of `EffectivePlacement`: highest priority, `period @> date`, not cancelled).
-- `SubordinateCTE` as a sqlc fragment used by the module queries: `WITH RECURSIVE tree(employee_id, depth, path) AS (direct reports of the manager on the date UNION ALL next level WHERE NOT employee_id = ANY(path))`. The walk goes to the leaf: the business has no depth cap (user decision Q12, to-s9-F12). A code safety cap of 100 levels guards bad data only, and a hit logs an error. It is not a business value and no screen shows it. The cycle guard handles bad data that `ManagerChainCycle` should have prevented.
+- `SubordinateCTE` as a sqlc fragment used by the module queries: `WITH RECURSIVE tree(employee_id, depth, path) AS (direct reports of the manager on the date UNION ALL next level WHERE NOT employee_id = ANY(path))`. The walk goes to the leaf: there is no depth cap of any kind (user decision Q12, to-s9-F12, to2-s4-F11). The path check ends a cycle, and since each level adds a new employee to the path, the recursion always ends. A chain of 101 or more levels is read in full (AC26). The cycle guard handles bad data that `ManagerChainCycle` should have prevented; a cycle also logs an error.
 - The list query joins `employee_id IN (SELECT employee_id FROM tree)` inside the same statement, so it needs no extra round trip and no loop.
 - Index: partial `employee_assignments (manager_id, employee_id) WHERE cancelled_at IS NULL` (the existing index is `(manager_id)` only). One migration owned by `organization` (delta in [`organization` note](#cross-module-deltas)).
 - Page size 25 and the company access list still bound the result. A date for the read is the business date of the call.
@@ -124,7 +124,7 @@ Both jobs take small batches with `FOR UPDATE SKIP LOCKED` (J01 to J03). Each it
 
 `TimeOffReader` answers only claims that belong to an `APPROVED` request. A `PENDING` request does not excuse a day. Two half-day claims on one date return two list entries.
 
-The queue merges `ListWaiting` of every registered source with its own rows, sorted by `submitted_at`, one keyset per source. `CountWaiting` feeds `waiting_count`. A source error shows its items as unavailable and does not fail the permohonan rows.
+The queue merges its own rows with `ListWaiting` of every registered source under one total order: `submitted_at` descending, then the source name, then the item id. The port takes `Limit` (not a page): for page `p` and take `n` each source returns its first `p × n` items in that order, the queue merges and returns the positions `(p−1)×n` to `p×n`. A jump to page 2 works, items with the same `submitted_at` never swap between pages, and a skewed distribution (25 recent permohonan items, older overtime items) pages correctly because the merge cuts after the merge, not before. `CountWaiting` of each source gives the total. A source error shows its items as unavailable and does not fail the permohonan rows. The cost grows with `p × n`; the take is at most 100 and a worklist is short.
 
 ## Cross-module deltas
 
