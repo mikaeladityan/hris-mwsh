@@ -266,7 +266,7 @@ describe("breaks (A12): the key only", () => {
     const view = show(working());
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await screen.findByText("Istirahat belum terkirim. Periksa jaringan lalu coba lagi.");
-    view.update(todayOf({ periods: [], break: null, next_action: { kind: "NONE", reason: "DAY_COMPLETE" } }));
+    view.update(todayOf({ periods: [], break: undefined, next_action: { kind: "NONE", reason: "DAY_COMPLETE" } }));
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;
