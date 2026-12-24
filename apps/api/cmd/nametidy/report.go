@@ -99,19 +99,20 @@ type runCounts struct {
 }
 
 // reportOut is the destination of the report lines: the terminal, or one new file under /tmp. A file report is written
-// to a private directory under /tmp first. It gets its final name only when the whole run succeeded (BR81).
+// to a private directory beside its final name first. It gets its final name only when the whole run succeeded (BR81).
 type reportOut struct {
 	w          *bufio.Writer
 	file       *os.File
-	root       *os.Root // /tmp
+	root       *os.Root // the parent directory of the final name, inside /tmp
 	stage      *os.Root // the private directory
-	stageDir   string   // its name under /tmp
-	rel        string   // the final name under /tmp
+	stageDir   string   // its name inside the parent directory
+	rel        string   // the final name inside the parent directory
 	countsOnly bool
 }
 
-// openReport stages the file of --out in a new private directory (mode 0700) under /tmp, through os.OpenRoot("/tmp").
-// The operating system limits every resolution to /tmp, so there is no earlier check to outrun.
+// openReport stages the file of --out in a new private directory (mode 0700) in the parent directory of the final
+// name, through os.OpenRoot("/tmp"). The operating system limits every resolution to /tmp, so there is no earlier
+// check to outrun.
 func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if opts.out == "" {
 		return &reportOut{w: bufio.NewWriter(stdout), countsOnly: opts.countsOnly}, nil
@@ -133,25 +134,27 @@ func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 		_ = root.Close()
 		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
 	}
-	if dir := filepath.Dir(rel); dir != "." {
-		if info, err := root.Stat(dir); err != nil || !info.IsDir() {
-			_ = root.Close()
-			return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
-		}
+	// The private directory lives in the parent of the final name, so the staged file and its final name share one
+	// mount and the hard link cannot fail with EXDEV when the parent is a separate mount under /tmp (ntbe-r2-s2-F1).
+	// OpenRoot on the parent resolves inside /tmp, so a symlink that leaves /tmp is refused.
+	parent, err := root.OpenRoot(filepath.Dir(rel))
+	_ = root.Close()
+	if err != nil {
+		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
 	}
 
 	suffix := make([]byte, 8)
 	if _, err := rand.Read(suffix); err != nil {
-		_ = root.Close()
+		_ = parent.Close()
 		return nil, errors.New("cannot create the --out file")
 	}
 	stageDir := ".nametidy-" + hex.EncodeToString(suffix)
-	if err := root.Mkdir(stageDir, 0o700); err != nil {
-		_ = root.Close()
+	if err := parent.Mkdir(stageDir, 0o700); err != nil {
+		_ = parent.Close()
 		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
 	}
-	out := &reportOut{root: root, stageDir: stageDir, rel: rel, countsOnly: opts.countsOnly}
-	if out.stage, err = root.OpenRoot(stageDir); err != nil {
+	out := &reportOut{root: parent, stageDir: stageDir, rel: filepath.Base(rel), countsOnly: opts.countsOnly}
+	if out.stage, err = parent.OpenRoot(stageDir); err != nil {
 		_ = out.cleanup()
 		return nil, errors.New("cannot create the --out file")
 	}
