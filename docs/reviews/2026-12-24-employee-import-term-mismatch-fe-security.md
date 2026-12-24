@@ -26,6 +26,8 @@ A shared form message (`packages/shared`, same wording) changes in the same bran
 
 Findings: none — checked: the diff of `apps/web/src` (two string literals) and the greps of `frontend-verify` (`verify-greps.ts --include-ui`: no hit).
 
+Remediation: none needed; no finding.
+
 Re-review: not needed; a second pass finds no source change after this review.
 
 Status: PASS
