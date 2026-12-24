@@ -11,22 +11,22 @@ The browser never calls the API (ADR 0033): a server function of the BFF calls e
 | Decision | Choice | Reason |
 |---|---|---|
 | Task of the employee tab | An employee sees the overtime orders given to them, and accepts or declines an approved order before the window | A few times a month, on a phone. PP 35/2021 Pasal 28 (consent) |
-| Floorplan `/me/permohonan/lembur` | Fiori **list report**, phone form: chips (Semua, Perlu Diterima, Aktif, Selesai), one card per order. No primary action on this tab (the employee does not create an order) | DS-F02, DS-B01 |
+| Floorplan `/me/permohonan/lembur` | Fiori **list report**, phone form: chips (Semua, Perlu Diterima = `APPROVED` and the window not started, Aktif = `ACTIVE` and the window not ended, Selesai = every other order: `ACTIVE` after the window end, `DECLINED`, `REJECTED`, `CANCELLED`, `EXPIRED`; the chip is the URL param `chip`, and the server applies the filter and sorts `Perlu Diterima` first before the cursor), one card per order. No primary action on this tab (the employee does not create an order) | DS-F02, DS-B01 |
 | List loading mode (user decision 2026-12-24, Q1) | Infinite scroll, no virtualization, max 100 rows loaded, like `Pengumuman` | `AGENTS.md` → Open decisions |
 | Order card of the employee | `Perlu Diterima` orders sort first and show a warning-colored chip (DS-C08 state map). Others sort by date, newest first | The action that waits is first |
-| Floorplan `/me/permohonan/lembur/$id` | **Object page, display**: header (reference and status chip), key facts (Tanggal, Jam, Durasi, Jenis Hari, Kompensasi), the reason, "Persetujuan" steps. For `APPROVED`: two sticky-bar buttons `Terima` (`success`) and `Tolak` (`destructive`) | DS-F03, DS-B03 |
+| Floorplan `/me/permohonan/lembur/$id` | **Object page, display**: header (reference and status chip), key facts (Tanggal, Jam, Durasi, Jenis Hari, Kompensasi), the reason, "Persetujuan" steps. For `APPROVED` while `window_start` is in the future: two sticky-bar buttons `Terima` (`success`) and `Tolak` (`destructive`). After the start the bar is empty. A dialog that was open when the time passed gets 409 and the page shows "Perintah sudah dimulai. Terima atau tolak tidak lagi tersedia." and reloads. Both calls carry `expected_version` | DS-F03, DS-B03 |
 | Accept and decline | `Terima` opens `ConfirmDialog` "Terima perintah lembur 8 Maret 2027, 18.00 sampai 20.00?" with `Terima` and `Kembali`. `Tolak` opens a `Dialog` with an optional note and `Tolak Perintah` | DS-W04, DS-M02 |
-| Floorplan `/lembur/perintah` | Fiori **list report**, **paged** (page, take 25, URL state). Tabs with counts: `Semua`, `Menunggu Saya` (for an approver). Filters in a filter dialog (Status, Karyawan, Periode, Jenis Hari). Identifier first (`Nomor Perintah`). Primary action `Buat Perintah` beside the title (key `overtime:order:create`) | user decision 2026-12-24, Q1; DS-F02, DS-G01, DS-G02 |
+| Floorplan `/lembur/perintah` | Fiori **list report**, **paged** (page, take 25, URL state). No tabs: the orders that wait for an approver are in the Antrean Persetujuan. A search field (employee name or number, applied on the server before paging, in the URL) and a filter dialog (Status, Karyawan, Periode, Jenis Hari). A list with no filter and no search that is empty shows "Belum ada perintah lembur" without `Reset Filter`. Identifier first (`Nomor Perintah`). Primary action `Buat Perintah` beside the title (key `overtime:order:create`) | user decision 2026-12-24, Q1; DS-F02, DS-G01, DS-G02 |
 | Scope of the order list | An Atasan reads the whole subordinate tree and creates only for direct reports. An approver reads the orders that wait for them. HR reads all inside the company access list | user decision Q12; BR15 |
-| Create as a side panel | `Buat Perintah` opens a side panel with 6 fields: Karyawan, Tanggal, Mulai, Selesai, Alasan, Kompensasi. A live line shows the day type and the cap check ("Hari kerja. Minggu ini 12 dari 18 jam.") from the server preview | DS-F04; the user keeps the list context |
+| Create as a side panel | `Buat Perintah` opens a side panel with 7 fields: Tanggal Mulai (first, it decides the list of direct reports), Karyawan (direct reports of that date, searched on the server, shows the work location time zone), Jam Mulai, Tanggal Selesai, Jam Selesai, Alasan, Kompensasi. An overnight order picks the end date on the next day. A live line shows the day type, both dates, the duration, and the cap check ("Hari kerja. Hari ini 3 dari 4 jam. Minggu ini 12 dari 18 jam.") from the server preview. The times are shown in the zone of the work location and the server converts them | DS-F04; the user keeps the list context |
 | Kompensasi field | Shown only when the day type is a rest day or a holiday (then radio `Uang Lembur` or `Cuti Pengganti`). On a workday it is fixed `Uang Lembur` and read only | BR1, BR11 |
-| Floorplan `/lembur/perintah/$id` | **Object page, display**: header, key facts, reason, "Persetujuan" steps, "Realisasi" section when it exists. Header actions: `Setujui` (`success`) and `Tolak` (`destructive`) for the approver of the current step, `Batalkan Perintah` (a secondary action) for the creator before the window start | DS-F03, DS-B03 |
+| Floorplan `/lembur/perintah/$id` | **Object page, display**: header, key facts, reason, "Persetujuan" steps, "Realisasi" section when it exists. The only header action is `Batalkan Perintah` (a secondary action) for the **creator** of the order, while the status is `PENDING`, `APPROVED`, or `ACTIVE` and the window has not started. An approver sees a link "Buka di Antrean Persetujuan" when a step waits for them. Admin has no cancel | DS-F03, DS-B03 |
 | Floorplan `/lembur/verifikasi` | **List report**, **paged**, tabs `Perlu Verifikasi` and `Selesai`. Identifier first (`Nomor Perintah`). Columns: `Karyawan`, `Tanggal`, `Jam Perintah`, `Usulan (menit)`, `Status`. No primary action | DS-F02, DS-G01 |
 | Floorplan `/lembur/verifikasi/$id` | **Object page, display with one decision form**: order facts, punches (Absen Masuk, Absen Pulang), the proposed minutes, and the form `Menit Terverifikasi` plus `Alasan` (the reason is required when the value is lower). Primary `Simpan Verifikasi`. HR may only lower the value (the field has a maximum) | DS-F03, DS-B01; BR8 |
 | Floorplan `/lembur/hari-libur` | **List report**, **paged**, tabs `Perlu Divalidasi` and `Selesai`. Row action `Setujui` and `Tolak` open a `Dialog` with a note. The credit shows as "1 hari", "0,5 hari", or "0 hari". HR cannot edit the credit | user decision Q10; BR11, BR12 |
 | Messages | Success: toast ("Perintah lembur dibuat", "Perintah disetujui", "Perintah diterima", "Verifikasi disimpan", "Kerja hari libur disetujui"). Field problem: at the field. Cap and overlap problems (`OVERTIME_DAILY_LIMIT` and others): `Alert` in the panel above the fields. Lost answer: DS-M07 with the same idempotency key | DS-M01, DS-M07, DS-W11 |
-| Empty states | Employee tab: "Belum ada perintah lembur". Order list with a filter: "Tidak ada perintah untuk filter ini" with `Reset Filter`. Verification: "Tidak ada lembur yang perlu diverifikasi". Holiday work: "Tidak ada kerja hari libur yang perlu divalidasi" | DS-G06, DS-W05 |
-| Approval of an order | The order approver decides in `/lembur/perintah/$id`, not in the `permohonan` queue. Open question for the DESIGN review: should `/permohonan/persetujuan` also list orders? Recommendation: no now (a worklist across two modules needs a platform reader). The tab `Menunggu Saya` of the order list serves the approver | user decision Q2 covers `permohonan` only |
+| Empty states | Employee tab: "Belum ada perintah lembur". Order list with a filter or a search: "Tidak ada perintah untuk filter ini" with `Reset Filter` (shown only when a filter or a search is active). Order list with none: "Belum ada perintah lembur". Verification: "Tidak ada lembur yang perlu diverifikasi". Holiday work: "Tidak ada kerja hari libur yang perlu divalidasi" | DS-G06, DS-W05 |
+| Approval of an order (user decision 2026-12-24) | The order approver decides in the same Antrean Persetujuan `/permohonan/persetujuan` as the requests. Orders are items with source `OVERTIME_ORDER` in the tab `Menunggu Saya`; the detail page is `/permohonan/persetujuan/lembur/$id` and has `Setujui` and `Tolak`. The queue reads and decides them through the platform port `approvalinbox.Source` (modules cannot import each other). The `Tim Saya` tab lists requests only; the orders of the tree are in `/lembur/perintah` | user decision 2026-12-24 (4) |
 
 ## Names (DS-W06 to DS-W11)
 
@@ -67,7 +67,8 @@ Entry points: an employee opens the bottom nav `Permohonan`, then the tab `Lembu
 | `/me/permohonan/lembur` | Own orders, infinite scroll | none (own rows) | open | planned |
 | `/me/permohonan/lembur/$id` | Own order, accept or decline | none (own rows) | accept, decline | planned |
 | `/lembur/perintah` | Orders of the tree, of the approver, or all (HR) | `overtime:order:create`, `overtime:order:approve`, or `overtime:read` | create (`overtime:order:create`) | planned |
-| `/lembur/perintah/$id` | One order, steps, realization | same as the list | approve, reject (`overtime:order:approve`), cancel (`overtime:order:create`) | planned |
+| `/lembur/perintah/$id` | One order, steps, realization | same as the list | cancel (`overtime:order:create`, creator only). Approve and reject are in `/permohonan/persetujuan/lembur/$id` | planned |
+| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order in the shared queue (screen owned by [`permohonan` ui.md](../permohonan/ui.md)) | `overtime:order:approve` | approve, reject (`overtime:order:approve` opens, the step rule decides; the HR step needs `overtime:hr-step:approve`) | planned |
 | `/lembur/verifikasi` | Realizations to verify | `overtime:verify` or `overtime:read` | open | planned |
 | `/lembur/verifikasi/$id` | Verify one realization | `overtime:verify` or `overtime:read` | verify (`overtime:verify`) | planned |
 | `/lembur/hari-libur` | Holiday work records | `overtime:holiday-work:validate` or `overtime:read` | approve, refuse (`overtime:holiday-work:validate`) | planned |
@@ -89,7 +90,7 @@ Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Card | `reference`, `work_date`, `window_start`, `window_end`, `status`, `day_type` | load → `GET /api/app/overtime/me/orders?status&cursor` | none | AC6 |
+| Card | `reference`, `work_date`, `window_start`, `window_end`, `status`, `day_type` | load → `GET /api/app/overtime/me/orders?chip&cursor` | none | AC6 |
 | Chips | – | filter, same call | none | AC6 |
 
 ### Own order detail `/me/permohonan/lembur/$id`
@@ -108,7 +109,6 @@ Floorplan: list report, paged.
 
 ```wireframe
 Title | Perintah Lembur | Buat Perintah @primary
-Tabs | Semua | Menunggu Saya
 Toolbar | Cari | Filter
 Table | Nomor Perintah | Karyawan | Tanggal | Jam | Jenis Hari | Status | Aksi
 Pager | 1 2 3
@@ -116,7 +116,7 @@ Pager | 1 2 3
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Table | `reference`, `employee_name`, `work_date`, `window_start`, `window_end`, `day_type`, `status` | load → `GET /api/app/overtime/orders?page&take&tab&status&employee_id&from&to&day_type` | `overtime:order:create`, `overtime:order:approve`, or `overtime:read` (`RequireAnyPerm`) | AC19 |
+| Table | `reference`, `employee_name`, `work_date`, `window_start`, `window_end`, `day_type`, `status` | load → `GET /api/app/overtime/orders?page&take&search&status&employee_id&from&to&day_type` | `overtime:order:create`, `overtime:order:approve`, or `overtime:read` (`RequireAnyPerm`) | AC19 |
 | Buat Perintah | – | opens the create panel | `overtime:order:create` | AC1 |
 | Row action `Lihat` | – | → `/lembur/perintah/$id` | as the list | AC19 |
 
@@ -146,8 +146,8 @@ Floorplan: object page, display.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header, facts, steps, realization | `reference`, `status`, `employee_name`, `creator_name`, `window_*`, `day_type`, `compensation`, `steps`, `realization` (`proposed_minutes`, `verified_minutes`) | load → `GET /api/app/overtime/orders/{id}` | as the list | AC5, AC19 |
-| Setujui, Tolak | `decision`, `note` | `POST /api/app/overtime/orders/{id}/decisions` | `overtime:order:approve` | AC5 |
-| Batalkan Perintah | – | `POST /api/app/overtime/orders/{id}/cancel` | `overtime:order:create` | AC18 |
+| Link "Buka di Antrean Persetujuan" | `step` of the caller | → `/permohonan/persetujuan/lembur/$id`. The decision itself is `POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions` ([`permohonan` ui.md](../permohonan/ui.md)) | `overtime:order:approve` | AC5 |
+| Batalkan Perintah | `expected_version` | `POST /api/app/overtime/orders/{id}/cancel` (creator only) | `overtime:order:create` | AC18 |
 
 ### Verification `/lembur/verifikasi` and `/lembur/verifikasi/$id`
 
@@ -183,9 +183,9 @@ Floorplan: list report, paged.
 |---|---|---|---|---|---|---|
 | Employee | allow (own rows) | deny | deny | deny | deny | deny |
 | Atasan | allow (own rows) | allow (direct reports) | allow (subordinate tree) | deny | deny | deny |
-| Approver (key holder or Atasan of the creator) | allow (own rows) | deny | allow (orders that wait for them) | allow (the current step) | deny | deny |
+| Approver (key holder or Atasan of the creator) | allow (own rows) | deny | allow (orders with a step for them, company access list) | allow in the Antrean Persetujuan (the current step) | deny | deny |
 | HR | allow (own rows) | deny | allow (company access list) | deny | allow (not own record) | allow (not own record) |
-| Admin | allow (own rows) | allow | allow | allow | allow (also HR) | allow (also HR) |
+| Admin | allow (own rows) | deny (an Admin creates only for direct reports, as any Atasan with the key) | allow (company access list) | allow only for a step that resolves to them or names a key they hold | allow (also HR; not the own overtime of HR rule: Admin may) | allow (also HR; Admin may decide the own record) |
 
 ## Forms
 
@@ -202,7 +202,7 @@ Form schemas live in `packages/shared/src/overtime/`. The form holds clock times
 
 | Route | Search params |
 |---|---|
-| `/lembur/perintah` | `page`, `take` (25), `tab`, `status`, `employee_id`, `from`, `to`, `day_type` |
+| `/lembur/perintah` | `page`, `take` (25), `search`, `status`, `employee_id`, `from`, `to`, `day_type` |
 | `/lembur/verifikasi` | `page`, `take` (25), `tab` |
 | `/lembur/hari-libur` | `page`, `take` (25), `tab` |
 | `/me/permohonan/lembur` | none |
