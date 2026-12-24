@@ -17,12 +17,15 @@ import { RequestAddressSchema as RequestCreateAddressSchema } from "@hris/shared
 import type { RequestAddressFormValues as RequestCreateAddressDTO } from "@hris/shared/me/address/address.schema";
 import type { AddressDTO } from "../address.schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { employeeCards } from "@/features/me/components/account-page";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { FieldValues, UseFormSetError } from "react-hook-form";
 
-export function MeAddressListPage() {
+/** `compact` is the employee shell (BR65): its page head shows the title, and the cards take the look of its screens. */
+export function MeAddressListPage({ compact = false }: { compact?: boolean } = {}) {
     usePageTitle("Alamat");
     const { data, isLoading } = useMeAddress();
     const { remove, setDefault } = useFormMeAddress();
@@ -39,18 +42,20 @@ export function MeAddressListPage() {
         );
 
     return (
-        <div className="flex w-full flex-col gap-6">
-            <div className="flex justify-between items-center">
-                <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-                    Daftar Alamat
-                </h1>
+        <div className={cn("flex w-full flex-col gap-6", compact && employeeCards)}>
+            <div className={cn("flex items-center", compact ? "justify-end" : "justify-between")}>
+                {!compact && (
+                    <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                        Daftar Alamat
+                    </h1>
+                )}
                 <Button
                     size="sm"
                     onClick={() => {
                         setEditingAddress(null);
                         setDialogOpen(true);
                     }}
-                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                    className={cn("font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none", compact && "min-h-11 w-full rounded-md")}
                 >
                     <Plus className="w-4 h-4 mr-2" /> Tambah Alamat
                 </Button>
@@ -61,7 +66,7 @@ export function MeAddressListPage() {
                     <Card className="border-border rounded-md shadow-none">
                         <CardContent className="flex flex-col items-center justify-center p-12 text-muted-foreground">
                             <MapPin className="w-12 h-12 mb-4 opacity-20" />
-                            <p>Belum ada alamat yang terdaftar</p>
+                            <p className="text-center">Belum ada alamat yang terdaftar</p>
                         </CardContent>
                     </Card>
                 ) : (

@@ -35,10 +35,13 @@ import { Route as applicationUserIndexRouteImport } from './app/(application)/us
 import { Route as employeeMeIndexRouteImport } from './app/(employee)/me/index'
 import { Route as employeeMeAddressRouteImport } from './app/(employee)/me/address'
 import { Route as employeeMeChangePasswordRouteImport } from './app/(employee)/me/change-password'
+import { Route as employeeMeDevicesRouteImport } from './app/(employee)/me/devices'
 import { Route as employeeMeHomeRouteImport } from './app/(employee)/me/home'
 import { Route as employeeMeNotificationsRouteImport } from './app/(employee)/me/notifications'
 import { Route as employeeMePrivacyNoticeRouteImport } from './app/(employee)/me/privacy-notice'
+import { Route as employeeMeProfileRouteImport } from './app/(employee)/me/profile'
 import { Route as employeeMeScheduleRouteImport } from './app/(employee)/me/schedule'
+import { Route as employeeMeSignatureRouteImport } from './app/(employee)/me/signature'
 import { Route as ApiAttendanceClockInRouteImport } from './app/api/attendance/clock-in'
 import { Route as ApiAttendanceClockOutRouteImport } from './app/api/attendance/clock-out'
 import { Route as ApiAttendanceExportRouteImport } from './app/api/attendance/export'
@@ -256,6 +259,11 @@ const employeeMeChangePasswordRoute =
     path: '/me/change-password',
     getParentRoute: () => employeeRouteRoute,
   } as any)
+const employeeMeDevicesRoute = employeeMeDevicesRouteImport.update({
+  id: '/me/devices',
+  path: '/me/devices',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
 const employeeMeHomeRoute = employeeMeHomeRouteImport.update({
   id: '/me/home',
   path: '/me/home',
@@ -271,9 +279,19 @@ const employeeMePrivacyNoticeRoute = employeeMePrivacyNoticeRouteImport.update({
   path: '/me/privacy-notice',
   getParentRoute: () => employeeRouteRoute,
 } as any)
+const employeeMeProfileRoute = employeeMeProfileRouteImport.update({
+  id: '/me/profile',
+  path: '/me/profile',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
 const employeeMeScheduleRoute = employeeMeScheduleRouteImport.update({
   id: '/me/schedule',
   path: '/me/schedule',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMeSignatureRoute = employeeMeSignatureRouteImport.update({
+  id: '/me/signature',
+  path: '/me/signature',
   getParentRoute: () => employeeRouteRoute,
 } as any)
 const ApiAttendanceClockInRoute = ApiAttendanceClockInRouteImport.update({
@@ -718,10 +736,13 @@ export interface FileRoutesByFullPath {
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
+  '/me/devices': typeof employeeMeDevicesRoute
   '/me/home': typeof employeeMeHomeRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/me/profile': typeof employeeMeProfileRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/me/signature': typeof employeeMeSignatureRoute
   '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
   '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/attendance/export': typeof ApiAttendanceExportRoute
@@ -819,10 +840,13 @@ export interface FileRoutesByTo {
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/me/address': typeof employeeMeAddressRoute
   '/me/change-password': typeof employeeMeChangePasswordRoute
+  '/me/devices': typeof employeeMeDevicesRoute
   '/me/home': typeof employeeMeHomeRoute
   '/me/notifications': typeof employeeMeNotificationsRoute
   '/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/me/profile': typeof employeeMeProfileRoute
   '/me/schedule': typeof employeeMeScheduleRoute
+  '/me/signature': typeof employeeMeSignatureRoute
   '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
   '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/attendance/export': typeof ApiAttendanceExportRoute
@@ -924,10 +948,13 @@ export interface FileRoutesById {
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/(employee)/me/address': typeof employeeMeAddressRoute
   '/(employee)/me/change-password': typeof employeeMeChangePasswordRoute
+  '/(employee)/me/devices': typeof employeeMeDevicesRoute
   '/(employee)/me/home': typeof employeeMeHomeRoute
   '/(employee)/me/notifications': typeof employeeMeNotificationsRoute
   '/(employee)/me/privacy-notice': typeof employeeMePrivacyNoticeRoute
+  '/(employee)/me/profile': typeof employeeMeProfileRoute
   '/(employee)/me/schedule': typeof employeeMeScheduleRoute
+  '/(employee)/me/signature': typeof employeeMeSignatureRoute
   '/api/attendance/clock-in': typeof ApiAttendanceClockInRoute
   '/api/attendance/clock-out': typeof ApiAttendanceClockOutRoute
   '/api/attendance/export': typeof ApiAttendanceExportRoute
@@ -1028,10 +1055,13 @@ export interface FileRouteTypes {
     | '/privacy-notice/new'
     | '/me/address'
     | '/me/change-password'
+    | '/me/devices'
     | '/me/home'
     | '/me/notifications'
     | '/me/privacy-notice'
+    | '/me/profile'
     | '/me/schedule'
+    | '/me/signature'
     | '/api/attendance/clock-in'
     | '/api/attendance/clock-out'
     | '/api/attendance/export'
@@ -1129,10 +1159,13 @@ export interface FileRouteTypes {
     | '/privacy-notice/new'
     | '/me/address'
     | '/me/change-password'
+    | '/me/devices'
     | '/me/home'
     | '/me/notifications'
     | '/me/privacy-notice'
+    | '/me/profile'
     | '/me/schedule'
+    | '/me/signature'
     | '/api/attendance/clock-in'
     | '/api/attendance/clock-out'
     | '/api/attendance/export'
@@ -1233,10 +1266,13 @@ export interface FileRouteTypes {
     | '/(application)/privacy-notice/new'
     | '/(employee)/me/address'
     | '/(employee)/me/change-password'
+    | '/(employee)/me/devices'
     | '/(employee)/me/home'
     | '/(employee)/me/notifications'
     | '/(employee)/me/privacy-notice'
+    | '/(employee)/me/profile'
     | '/(employee)/me/schedule'
+    | '/(employee)/me/signature'
     | '/api/attendance/clock-in'
     | '/api/attendance/clock-out'
     | '/api/attendance/export'
@@ -1528,6 +1564,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMeChangePasswordRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/(employee)/me/devices': {
+      id: '/(employee)/me/devices'
+      path: '/me/devices'
+      fullPath: '/me/devices'
+      preLoaderRoute: typeof employeeMeDevicesRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(employee)/me/home': {
       id: '/(employee)/me/home'
       path: '/me/home'
@@ -1549,11 +1592,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMePrivacyNoticeRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/(employee)/me/profile': {
+      id: '/(employee)/me/profile'
+      path: '/me/profile'
+      fullPath: '/me/profile'
+      preLoaderRoute: typeof employeeMeProfileRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(employee)/me/schedule': {
       id: '/(employee)/me/schedule'
       path: '/me/schedule'
       fullPath: '/me/schedule'
       preLoaderRoute: typeof employeeMeScheduleRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/signature': {
+      id: '/(employee)/me/signature'
+      path: '/me/signature'
+      fullPath: '/me/signature'
+      preLoaderRoute: typeof employeeMeSignatureRouteImport
       parentRoute: typeof employeeRouteRoute
     }
     '/api/attendance/clock-in': {
@@ -2259,10 +2316,13 @@ const applicationRouteRouteWithChildren =
 interface employeeRouteRouteChildren {
   employeeMeAddressRoute: typeof employeeMeAddressRoute
   employeeMeChangePasswordRoute: typeof employeeMeChangePasswordRoute
+  employeeMeDevicesRoute: typeof employeeMeDevicesRoute
   employeeMeHomeRoute: typeof employeeMeHomeRoute
   employeeMeNotificationsRoute: typeof employeeMeNotificationsRoute
   employeeMePrivacyNoticeRoute: typeof employeeMePrivacyNoticeRoute
+  employeeMeProfileRoute: typeof employeeMeProfileRoute
   employeeMeScheduleRoute: typeof employeeMeScheduleRoute
+  employeeMeSignatureRoute: typeof employeeMeSignatureRoute
   employeeMeIndexRoute: typeof employeeMeIndexRoute
   employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
   employeeMeAttendanceHistoryRoute: typeof employeeMeAttendanceHistoryRoute
@@ -2273,10 +2333,13 @@ interface employeeRouteRouteChildren {
 const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeAddressRoute: employeeMeAddressRoute,
   employeeMeChangePasswordRoute: employeeMeChangePasswordRoute,
+  employeeMeDevicesRoute: employeeMeDevicesRoute,
   employeeMeHomeRoute: employeeMeHomeRoute,
   employeeMeNotificationsRoute: employeeMeNotificationsRoute,
   employeeMePrivacyNoticeRoute: employeeMePrivacyNoticeRoute,
+  employeeMeProfileRoute: employeeMeProfileRoute,
   employeeMeScheduleRoute: employeeMeScheduleRoute,
+  employeeMeSignatureRoute: employeeMeSignatureRoute,
   employeeMeIndexRoute: employeeMeIndexRoute,
   employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
   employeeMeAttendanceHistoryRoute: employeeMeAttendanceHistoryRoute,

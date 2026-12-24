@@ -12,6 +12,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { ApiClientError } from "@/lib/api-error";
+import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import {
@@ -20,14 +21,15 @@ import {
     type ChangePasswordFormValues,
 } from "../change-password.schema";
 import { useFormChangePassword } from "../use.change-password";
+import { employeeCards } from "@/features/me/components/account-page";
 
 const WRONG_CURRENT_PASSWORD = "Kata sandi saat ini salah. Periksa lalu coba lagi.";
 
 /**
  * `/me/change-password`: a single-form page for the account that must replace its default password (employee/ui.md,
- * DS-F04: one group of three fields). The page is the only route a flagged session may use (BR23).
+ * DS-F04: one group of three fields). `compact` is the employee shell: its page head shows the title (BR65). The page is the only route a flagged session may use (BR23).
  */
-export function ChangePasswordPage() {
+export function ChangePasswordPage({ compact = false }: { compact?: boolean } = {}) {
     usePageTitle("Ganti Kata Sandi");
     const navigate = useNavigate();
     const setErr = useSetAtom(errorAtom);
@@ -64,8 +66,8 @@ export function ChangePasswordPage() {
     };
 
     return (
-        <section className="flex w-full flex-col gap-5">
-            <h1 className="text-xl font-semibold">Ganti Kata Sandi</h1>
+        <section className={cn("flex w-full flex-col gap-5", compact && employeeCards)}>
+            {!compact && <h1 className="text-xl font-semibold">Ganti Kata Sandi</h1>}
             {flagged && (
                 <Alert variant="warning">
                     <AlertDescription>
@@ -84,11 +86,14 @@ export function ChangePasswordPage() {
                         <InputForm control={form.control} name="confirm_password" label="Ulangi Kata Sandi Baru" type="password" autoComplete="new-password" required />
                         {formMessage && <p role="alert" className="text-sm text-destructive">{formMessage}</p>}
                     </CardContent>
-                    <CardFooter className="flex justify-between gap-2">
-                        <Button type="button" variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>
-                            Keluar
-                        </Button>
-                        <Button type="submit" disabled={changePassword.isPending}>
+                    <CardFooter className={cn("flex justify-between gap-2", compact && "pt-5")}>
+                        {/* In the shell an account that is not locked leaves by the back link; Akun has the logout. */}
+                        {(flagged || !compact) && (
+                            <Button type="button" variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                                Keluar
+                            </Button>
+                        )}
+                        <Button type="submit" className={cn(compact && "min-h-11 flex-1 rounded-md")} disabled={changePassword.isPending}>
                             {changePassword.isPending ? "Menyimpan..." : "Simpan"}
                         </Button>
                     </CardFooter>

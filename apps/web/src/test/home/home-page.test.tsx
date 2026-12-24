@@ -180,7 +180,7 @@ describe("AC160: the shortcuts and the route", () => {
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Riwayat Absensi", "/me/attendance/history"],
       ["Alamat", "/me/address"],
-      ["Tanda Tangan", "/me#tanda-tangan"],
+      ["Tanda Tangan", "/me/signature"],
       ["Privasi", "/me/privacy-notice"],
     ]);
   });

@@ -21,7 +21,7 @@ export function HomeShortcuts() {
         </span>
         Alamat
       </Link>
-      <Link to="/me" hash="tanda-tangan" className={linkClass}>
+      <Link to="/me/signature" className={linkClass}>
         <span className={iconClass}>
           <Signature aria-hidden="true" />
         </span>

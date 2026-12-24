@@ -173,7 +173,7 @@ describe("AC154: Tutup, the banner slot, and the item on /me", () => {
 
     it("the item Pasang Aplikasi still shows inside the 14 days and runs the prompt", async () => {
         window.localStorage.setItem(INSTALL_CLOSED_KEY, String(NOW + 5 * DAY_MS));
-        render(<InstallAppItem rowClass="row" />);
+        render(<InstallAppItem />);
         const event = installPrompt("accepted");
         fire(event);
 
@@ -188,14 +188,14 @@ describe("AC154: Tutup, the banner slot, and the item on /me", () => {
 
     it("the item opens the steps in a sheet on iOS Safari and hides in the installed app", () => {
         setBrowser({ userAgent: UA.iosSafari });
-        const view = render(<InstallAppItem rowClass="row" />);
+        const view = render(<InstallAppItem />);
 
         fireEvent.click(screen.getByRole("button", { name: /Pasang Aplikasi/ }));
         expect(screen.getByText("Tambah ke Layar Utama", { selector: "strong" })).toBeTruthy();
         view.unmount();
 
         setBrowser({ userAgent: UA.iosSafari, iosStandalone: true });
-        render(<InstallAppItem rowClass="row" />);
+        render(<InstallAppItem />);
         expect(screen.queryByRole("button", { name: /Pasang Aplikasi/ })).toBeNull();
     });
 });
@@ -232,7 +232,7 @@ describe("AC155: the manual hint", () => {
 
     it("the item on Akun shows the hint in a sheet when the event does not fire, also in Chrome on a computer", () => {
         setBrowser({ userAgent: UA.desktop });
-        render(<InstallAppItem rowClass="row" />);
+        render(<InstallAppItem />);
         expect(screen.queryByRole("button", { name: /Pasang Aplikasi/ })).toBeNull();
 
         act(() => void vi.advanceTimersByTime(3000));

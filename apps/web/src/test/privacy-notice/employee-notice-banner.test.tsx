@@ -17,6 +17,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ),
     useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
         select({ location: { pathname: state.pathname } }),
+    useRouter: () => ({}),
+    useCanGoBack: () => false,
 }));
 vi.mock("@/features/privacy-notice/use.privacy-notice", () => ({ useMePrivacyNotice: () => state.mine }));
 vi.mock("@/components/providers/page-title", () => ({ useCurrentPageTitle: () => "Jadwal Saya" }));
