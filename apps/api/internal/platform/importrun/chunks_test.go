@@ -224,7 +224,11 @@ func TestRunChunksRejectsGapSpans(t *testing.T) {
 			if got := written(t); len(got) != 0 {
 				t.Fatalf("written = %v, want nothing", got)
 			}
-			if st, _ := s.GetStatus(context.Background(), dbtest.Pool(t), scopeA, run.ID); st.ChunksDone != 0 {
+			st, err := s.GetStatus(context.Background(), dbtest.Pool(t), scopeA, run.ID)
+			if err != nil {
+				t.Fatalf("GetStatus: %v", err)
+			}
+			if st.ChunksDone != 0 {
 				t.Fatalf("chunks_done = %d", st.ChunksDone)
 			}
 		})

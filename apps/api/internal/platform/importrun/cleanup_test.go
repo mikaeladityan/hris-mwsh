@@ -153,8 +153,33 @@ func TestCleanupSkipsRunQueuedByOpenEnqueue(t *testing.T) {
 		n, err := late.DeleteExpiredPreviews(ctx, 10)
 		done <- result{n, err}
 	}()
-	// The delete reads the committed previewed row and waits on the row lock of the open transaction.
-	time.Sleep(300 * time.Millisecond)
+	// The delete reads the committed previewed row and waits on the row lock of the open transaction. Commit only when
+	// an observer connection sees that block: a fixed sleep would pass when the delete starts after the commit.
+	var enqueuePID int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&enqueuePID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var blocked bool
+		if err := pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)))`,
+			enqueuePID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case early := <-done:
+			t.Fatalf("the delete ended before the enqueue transaction committed: deleted = %d, err = %v", early.n, early.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the delete never waited on the enqueue transaction")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}

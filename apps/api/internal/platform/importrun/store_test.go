@@ -336,14 +336,23 @@ func TestCompleteBeforeAllChunksConflicts(t *testing.T) {
 	if err := s.AdvanceTx(ctx, pool, oneOfThree.ID, 1, 3); err != nil {
 		t.Fatal(err)
 	}
-	for name, run := range map[string]importrun.Run{"no chunk": noChunk, "one of three": oneOfThree} {
-		err := s.Complete(ctx, run.ID, json.RawMessage(`{"created":2}`))
+	// wantProgress is what the run stores before Complete: 0 and 33. A rejected Complete must leave it unchanged.
+	for name, tc := range map[string]struct {
+		run          importrun.Run
+		wantProgress int
+	}{"no chunk": {noChunk, 0}, "one of three": {oneOfThree, 33}} {
+		before, gerr := s.Get(ctx, pool, scopeA, tc.run.ID)
+		if gerr != nil || before.Progress != tc.wantProgress {
+			t.Fatalf("%s: before = %+v, err = %v, want progress %d", name, before, gerr, tc.wantProgress)
+		}
+		err := s.Complete(ctx, tc.run.ID, json.RawMessage(`{"created":2}`))
 		if !errors.Is(err, importrun.ErrNotActive) {
 			t.Fatalf("%s: err = %v, want ErrNotActive", name, err)
 		}
-		full, gerr := s.Get(ctx, pool, scopeA, run.ID)
-		if gerr != nil || full.State != importrun.StateActive || full.Payload == nil || full.Progress == 100 {
-			t.Fatalf("%s: run = %+v, err = %v", name, full, gerr)
+		after, gerr := s.Get(ctx, pool, scopeA, tc.run.ID)
+		if gerr != nil || after.State != importrun.StateActive || after.Payload == nil ||
+			after.Progress != before.Progress || after.ChunksDone != before.ChunksDone || after.Progress == 100 {
+			t.Fatalf("%s: after = %+v (before %+v), err = %v; a rejected Complete must change nothing", name, after, before, gerr)
 		}
 	}
 }
