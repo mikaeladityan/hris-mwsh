@@ -126,7 +126,7 @@ Type edits and the request snapshot: `permohonan` reads the type through `TypeRe
 | `settings` | Scope level `leave_type`, composite FK, the reference list kind `leave_type`, the category Cuti, the parameters of [data.md](data.md), the shared item writer (§7) | [`settings/delta-time-off.md`](../settings/delta-time-off.md) |
 | `attendance` | Read approved leave through `TimeOffReader` to excuse a day, and half days (O4) | [`attendance/delta-time-off.md`](../attendance/delta-time-off.md) |
 | `schedule` | `DayChangeApplier` (permohonan), and the read of approved time off in the roster | [`schedule/delta-time-off.md`](../schedule/delta-time-off.md) |
-| `plannedwork` | A batch work-day count of a range (O3). ARC recommendation: add `CountWorkDays(employeeID, from, to)` to the reader that loads the range once (one query per employee, no per-day query) | decided here, in [`settings/delta-time-off.md`](../settings/delta-time-off.md) § Platform notes |
+| `plannedwork` | A batch work-day count of a range (O3). ARC recommendation: add `CountWorkDays(employeeID, from, to)` to the reader that loads the range once (one query per employee, no per-day query) | decided here, in [`settings/delta-time-off.md`](../settings/delta-time-off.md) § 5 Platform placement and approval |
 
 ## 9. Jobs
 
