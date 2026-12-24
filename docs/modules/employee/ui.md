@@ -588,8 +588,10 @@ List mode: unchanged, paged 25 (Q13). The selection and the result page: [`auth/
 | List: filter and column "Status Akun" | `account_state` | `GET /api/app/employee/employees?account_state=...` | `employee:read` | AA-AC28 |
 | Create: success message | Toast "Karyawan dibuat". The detail opens with an information `Alert` in the group "Akun": "Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan." The old text about the default password goes away | – | `employee:manage` | EA-AC1 |
 | Detail: group "Akun" | state line, "Buat Tautan", "Batalkan Tautan" | see `auth/ui.md` → group "Akun" | `employee:read`, `employee:manage` | AA-AC28 |
-| Batch detail, PUBLISHED summary | The existing counts, plus the line "<n> akun dibuat. Buat tautan aktivasi dari Daftar Karyawan." and a link "Lihat Akun Belum Diaktivasi" to `/employee?account_state=NOT_ACTIVATED` | – | `employee:import` or `employee:import:approve` | EA-AC4 |
+| Batch detail, PUBLISHED summary | The existing counts, plus the line "<n> akun perlu tautan aktivasi. Buat tautan dari Daftar Karyawan." and a link "Lihat Akun Belum Diaktivasi" to `/employee?account_state=NOT_ACTIVATED`. `<n>` is `activation_pending_count` of the batch detail: the accounts that this batch created and that still wait for activation and are eligible for a link (the account is not suspended, the employee is not inactive and has no resign date). The server counts them when the detail is read. The line shows when `<n>` is above 0 | – | `employee:import` or `employee:import:approve` | EA-AC4 |
 | Batch detail, "Unduh Daftar (sekali)" button (existing, r2b) | Shown **only** when `credentials_available` is true, that is for a batch published before the release. A new batch never shows it. The confirm text stays | `GET /api/app/employee/import/batches/{id}/credentials` (kept to drain, then removed) | `employee:import`, uploader only | EA-AC3 |
+| Approve dialog text (line 231 of the r3 section, **superseded**) | The old line "Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai." goes. New line: "Akun dibuat tanpa kata sandi. Setelah batch selesai, buat tautan aktivasi dari Daftar Karyawan dan kirim ke tiap karyawan." The file download sentence stays only on the detail of a batch that still holds a file (aa-s3-F11) | `POST .../approve` (unchanged) | `employee:import:approve` | EA-AC3 |
+| Old file group texts (the Alerts of AC115 and AC116, for a batch that still holds a file) | The advice "gunakan reset kata sandi di menu Pengguna" changes to "minta HR membuat tautan aktivasi untuk karyawan yang belum masuk" (the reset route is removed) | – | `employee:import` (uploader) | EA-AC3 |
 | Alert "Akun dinonaktifkan" and button "Aktifkan Kembali Akun" (existing) | unchanged. The Alert text now says "…karena kata sandi tidak diatur dalam batas waktu." (it also covers an unactivated account) | `POST /employees/:id/account/reactivate` | `employee:manage` | EA-AC5 |
 
 The text of the Alert "Akun dinonaktifkan" changes from "kata sandi default tidak diganti" to "kata sandi tidak diatur" because the account may never have had a default password (DS-W07: one name for one meaning).
@@ -601,13 +603,15 @@ The column "Status Akun" and the field "Status Akun" in the group "Akun" use the
 |---|---|---|---|
 | Checkbox column, "Aksi", bulk run | allow | deny | deny |
 | Make or void a link (single) | allow | deny | deny |
-| Filter and column "Status Akun" | allow | allow | deny (no list access) |
+| Filter and column "Status Akun" | allow | allow | allow (`employee:import` depends on `employee:read`, permissions.yaml:68-73) |
 | Download a credential file made before the release | deny | deny | allow (uploader only, as today) |
+
+`employee:import` and `employee:import:approve` both depend on `employee:read`, so a holder of either key reads the list and sees the filter and the column. The link actions still need `employee:manage` (aa-s3-F12, aa-s2-F9).
 
 ## EA States additions
 
 | Region | State | Text |
 |---|---|---|
 | List, filter "Status Akun" with no result | no match | "Tidak ada karyawan dengan status akun ini." (DS-G06) |
-| List, selection | 0 selected | the menu "Aksi" hides; the count line is not shown |
-| Batch detail | PUBLISHED with no account that can log in | the line about links is not shown |
+| List, selection | 0 selected | the menu "Aksi" shows **disabled** for a holder of `employee:manage` (DS-G05); the count line is not shown. A holder without `employee:manage` sees no column and no menu |
+| Batch detail | PUBLISHED with `activation_pending_count` 0 (every employee left, or all accounts are active) | the line about links is not shown |
