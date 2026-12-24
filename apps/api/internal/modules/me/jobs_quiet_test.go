@@ -9,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 )
 
@@ -178,6 +181,23 @@ func TestThePushDeadlineIsExactToTheMicrosecond(t *testing.T) { // AC79
 	}
 }
 
+// clockAdvancingDB wraps the handle of the settings read and records that the query of one key has run.
+type clockAdvancingDB struct {
+	store.DBTX
+	key  string
+	seen *bool
+}
+
+func (d clockAdvancingDB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	rows, err := d.DBTX.Query(ctx, sql, args...)
+	for _, a := range args {
+		if s, ok := a.(string); ok && s == d.key {
+			*d.seen = true
+		}
+	}
+	return rows, err
+}
+
 // BR51: the decision reads "now" after the settings read. The job read its row at 21:59:59 WIB, and two seconds
 // passed before the decision, so the window that starts at 22:00 applies and the push defers.
 func TestAWindowThatStartsDuringTheSettingsReadStillApplies(t *testing.T) { // BR51
@@ -186,17 +206,16 @@ func TestAWindowThatStartsDuringTheSettingsReadStillApplies(t *testing.T) { // B
 	nid, sid, _ := p.oneSubscription("qn", 0)
 	base := time.Date(2026, 12, 23, 14, 59, 59, 0, time.UTC) // 21:59:59 WIB
 	p.worker.quietNow = func(_ time.Time, elapsed time.Duration) time.Time { return base.Add(elapsed) }
-	// The clock advances when the settings read completes. The calls of the worker are: 1 the row read, 2 the TTL
-	// read (business date), 3 the business date of the quiet hours read (just before Resolve), 4 "now" of the
-	// decision (after Resolve). The clock stands still for calls 1 to 3 and is two seconds on from call 4. A
-	// decision that took "now" before the settings read would see 21:59:59 and send.
-	calls := 0
+	// The clock advances inside the settings read: the wrapped handle of the quiet hours read sets the flag when
+	// the query of the quiet hours key has run. A decision that took "now" before that query would see 21:59:59
+	// and send, wherever the call sits.
+	read := false
+	p.worker.settingsDB = clockAdvancingDB{DBTX: p.pool, key: notify.KeyQuietHours.String(), seen: &read}
 	p.worker.now = func() time.Time {
-		calls++
-		if calls <= 3 {
-			return base
+		if read {
+			return base.Add(2 * time.Second)
 		}
-		return base.Add(2 * time.Second)
+		return base
 	}
 
 	err := p.run(nid, sid)
@@ -212,6 +231,7 @@ func TestAJobThatResumesAfterTheDeadlineSendsNothing(t *testing.T) { // AC79
 	p := newPushJobEnv(t, &fakeSender{}, "23401", "")
 	seedQuietHours(t, p, jakartaWindow)
 	nid, sid, _ := p.oneSubscription("qp", 0)
+	p.at(wedNight) // the wall clock of the worker is the fake clock too
 	calls := 0
 	p.worker.quietNow = func(time.Time, time.Duration) time.Time {
 		calls++
@@ -221,6 +241,24 @@ func TestAJobThatResumesAfterTheDeadlineSendsNothing(t *testing.T) { // AC79
 		}
 		return wedNight.Add(23402 * time.Second) // after the wake (23,400 s) and after the deadline (23,401 s)
 	}
+
+	err := p.run(nid, sid)
+
+	if !isCancel(err) || p.sender.count() != 0 {
+		t.Fatalf("err = %v, requests = %d; want a cancel and no request", err, p.sender.count())
+	}
+}
+
+// AC79: the row arrives late. The row instant (the start of the transaction) is 06:00:00 and the deadline is
+// 06:00:01, but the wall clock of the worker reads 06:00:02 when the row arrives. No quiet hours apply. "Now" on the
+// timeline of the row has not moved (no time passed since the read), so only the wall clock shows that the deadline
+// has passed. No request leaves.
+func TestARowThatArrivesAfterTheDeadlineSendsNothing(t *testing.T) { // AC79
+	p := newPushJobEnv(t, &fakeSender{}, "1", "")
+	seedQuietHours(t, p, "") // the key exists with no version: no quiet hours
+	nid, sid, _ := p.oneSubscription("qq", 0)
+	p.worker.now = func() time.Time { return thuWake.Add(2 * time.Second) }
+	p.worker.quietNow = func(_ time.Time, elapsed time.Duration) time.Time { return thuWake.Add(elapsed) }
 
 	err := p.run(nid, sid)
 

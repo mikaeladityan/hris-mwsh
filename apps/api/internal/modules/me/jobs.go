@@ -94,12 +94,15 @@ type PushSendWorker struct {
 	// that passed since. Production adds the two; a test maps them to its fake clock, because it cannot move the
 	// clock of the database.
 	quietNow func(rowInstant time.Time, elapsed time.Duration) time.Time
-	log      *slog.Logger
+	// settingsDB is the database handle of the quiet hours settings read. It is the pool; a test wraps it to see
+	// when that read completes.
+	settingsDB store.DBTX
+	log        *slog.Logger
 }
 
 func newPushSendWorker(pool *pgxpool.Pool, reader *settings.Reader, sender push.Sender, vapidPublicKey string, zone *time.Location, log *slog.Logger) *PushSendWorker {
 	id, _ := vapidKeyID(vapidPublicKey) // an unreadable key gives "": every row is then stale and nothing is sent
-	return &PushSendWorker{pool: pool, reader: reader, sender: sender, keyID: id, zone: zone, now: time.Now, quietNow: func(rowInstant time.Time, elapsed time.Duration) time.Time { return rowInstant.Add(elapsed) }, log: log}
+	return &PushSendWorker{pool: pool, reader: reader, sender: sender, keyID: id, zone: zone, now: time.Now, quietNow: func(rowInstant time.Time, elapsed time.Duration) time.Time { return rowInstant.Add(elapsed) }, settingsDB: pool, log: log}
 }
 
 // vapidKeyID is the id that a row stores for a VAPID public key: the lower-case hex SHA-256 of its bytes.
@@ -189,8 +192,14 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	}
 
 	// Never send after the deadline: the job may have waited (a snooze that resumed late, a slow read). The TTL
-	// header is what is left now (AC79).
-	left := deadline.Sub(nowAt())
+	// header is what is left now (AC79). This check takes the later of "now" on the timeline of the row and the
+	// wall clock of the worker: `db_now` is the start of the transaction, so the first can run behind real time,
+	// and the check must never run behind it.
+	checkAt := nowAt()
+	if wall := w.now(); wall.After(checkAt) {
+		checkAt = wall
+	}
+	left := deadline.Sub(checkAt)
 	if left <= 0 {
 		return w.cancel(ctx, job, "the job is past its deadline")
 	}
@@ -286,7 +295,7 @@ func (w *PushSendWorker) ttlSeconds(ctx context.Context) (int, bool, error) {
 // AB14): a settings problem never drops a push. `nowAt` is called after the settings read, so a window that starts
 // during the read still applies (BR51).
 func (w *PushSendWorker) quietDecision(ctx context.Context, nowAt func() time.Time, deadline time.Time) (wake time.Time, suppress bool, err error) {
-	resolved, err := w.reader.Resolve(ctx, w.pool, notify.KeyQuietHours, settings.Subject{}, w.today())
+	resolved, err := w.reader.Resolve(ctx, w.settingsDB, notify.KeyQuietHours, settings.Subject{}, w.today())
 	if errors.Is(err, settings.ErrNoValue) {
 		return time.Time{}, false, nil
 	}
