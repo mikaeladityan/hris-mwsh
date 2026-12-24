@@ -1,6 +1,6 @@
 # Overtime
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). No plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
 Owner modules (target): backend `apps/api/internal/modules/overtime/`, contract `packages/contract/openapi/paths/overtime.yaml`, form schemas `packages/shared/src/overtime/`, frontend `apps/web/src/features/overtime/`
 Base path (target): `/api/app/overtime`. The self-service routes of an employee (see and accept an order) live under `/api/app/overtime/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -121,12 +121,12 @@ Fixture: employee Reffy (FIXED Monday to Friday, planned 09:00 to 17:00), Atasan
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1, BR5 | Given a workday order 18:00 to 22:00 (240 minutes), when Ragel creates it, then 201 with day type `WORKDAY`. An order 18:00 to 22:30 (270 minutes) gives 422 `OVERTIME_DAILY_LIMIT`. | `/lembur/perintah/baru` | service test |
+| AC1 | BR1, BR5 | Given a workday order 18:00 to 22:00 (240 minutes), when Ragel creates it, then 201 with day type `WORKDAY`. An order 18:00 to 22:30 (270 minutes) gives 422 `OVERTIME_DAILY_LIMIT`. | `/lembur/perintah` (create panel) | service test |
 | AC2 | BR5 | Given 1,000 active order minutes this week, when an order of 80 minutes is created, then 201 (total 1,080). An order of 90 minutes gives 422 `OVERTIME_WEEKLY_LIMIT` (total 1,090). | - | service test |
 | AC3 | BR5 | Given the company lowers `max_minutes_per_day` to 180, then a 200-minute order gives 422. Given a try to set 300, then the catalog refuses the value. | `/pengaturan` | service test |
 | AC4 | BR6 | Given Sunday 2027-03-14 (weekly rest) and an order of 9 hours, then 201 with day type `WEEKLY_REST`. The caps of BR5 are not checked. | - | service test |
 | AC5 | BR2 | Given a workday order, when it is created by Ragel, then Dimas decides step 1. Ragel cannot decide it (403). Given a `WEEKLY_REST` order, then a key step follows Dimas. | `/lembur/perintah/$id` | service test |
-| AC6 | BR4 | Given an approved order, when Reffy accepts, then the status is `ACTIVE`. When she declines, then `DECLINED`. An order not accepted before its start is `EXPIRED` by the job. | `/saya/lembur` | service + job test |
+| AC6 | BR4 | Given an approved order, when Reffy accepts, then the status is `ACTIVE`. When she declines, then `DECLINED`. An order not accepted before its start is `EXPIRED` by the job. | `/me/permohonan/lembur/$id` | service + job test |
 | AC7 | BR4, BR15 | Given an order of Reffy, when another employee accepts it, then 404. Given a `PENDING` order, when Reffy accepts, then 409. | - | service test |
 | AC8 | BR3 | Given `overtime.eligible` false for the position "Direktur", then an order for such an employee gives 422 `NOT_ELIGIBLE`. | - | service test |
 | AC9 | BR7 | Given an active order 18:00 to 20:00, when another order 19:30 to 21:00 is created for the same employee, then 422 `OVERLAP`. An order 20:00 to 21:00 is accepted. | - | service + DB test |
@@ -207,7 +207,17 @@ Ready: 2026-12-24, user (through the orchestrator) — the Definition of Ready h
 
 SA hand-off note: this module has screens (order form, employee acceptance, verification list, holiday work list), so `SA` still writes the `ui.md` requirements before `ARC` starts. Open items for `ARC`: O1 to O6 below. Confirm the Pasal 27 reading (A6) with HR or Legal before production.
 
-## Open items (deltas to other modules; not edited here)
+### Session 2026-12-24, design batch 1
+
+- Q1 (list loading mode) → A: backoffice lists are paged (page, take 25, URL state). The employee mobile list is infinite scroll, no virtualization, max 100 rows. (user, option 1)
+- Q4 (entry) → A: a fifth bottom-nav item "Permohonan" with the tab "Lembur" at `/me/permohonan/lembur`. (user, option 1)
+- Design choices of `ARC` and `SA` (for the DESIGN review): the order approver decides in `/lembur/perintah/$id` and the tab "Menunggu Saya", not in the `permohonan` queue (Q2 covers `permohonan` only; recommendation: keep it so); the order has its own step table `overtime_order_steps` (second consumer of the shape); the design adds the Settings parameter `overtime.realization.delay_minutes` (first value 120 [Guessing]); a holiday work record refused by HR keeps its row and blocks a second candidate for the date. See [flow.md](flow.md).
+
+## Open items (deltas to other modules; written in the design)
+
+The design writes the deltas to `settings`, `attendance`, and `schedule` in their folders as `delta-time-off.md`. Rows O1 to O6 below are answered in [flow.md](flow.md) §2 to §9.
+
+## Open items (original list from discovery)
 
 | ID | Item | Owner of the change |
 |---|---|---|
