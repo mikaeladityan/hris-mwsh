@@ -89,6 +89,9 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 
 	tbl := &Table{Separator: sep, signed: signedSet(spec)}
 	headerSeen := false
+	// A header error waits for the end of the file: a format error later in the file comes first (BR2). The reader
+	// goes on only to find that error and keeps no row, so the memory stays bounded.
+	var headerErr *FileError
 
 	for {
 		rec, err := rd.Read()
@@ -117,7 +120,7 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 			}
 			rec[i] = strings.TrimSpace(rec[i])
 		}
-		if skippable(rec) {
+		if skippable(rec) || headerErr != nil {
 			continue
 		}
 
@@ -132,7 +135,8 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 			headers, herr := matchHeader(rec, spec)
 			if herr != nil {
 				herr.Line = line
-				return nil, herr
+				headerErr = herr
+				continue
 			}
 			tbl.Headers = headers
 			headerSeen = true
@@ -148,6 +152,9 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 		tbl.Rows = append(tbl.Rows, Row{Number: line, Cells: rec})
 	}
 
+	if headerErr != nil {
+		return nil, headerErr
+	}
 	if !headerSeen || len(tbl.Rows) == 0 {
 		return nil, fileInvalid("no data row", 0)
 	}
@@ -192,6 +199,8 @@ func detectSeparator(data []byte) rune {
 			continue
 		}
 		commas, semis := 0, 0
+		// A record whose first cell is quoted and starts with `#` is a comment row, like Read treats it (BR5).
+		comment := quotedComment(data[i:])
 		inQuote := false
 		for ; i < len(data); i++ {
 			c := data[i]
@@ -212,12 +221,28 @@ func detectSeparator(data []byte) rune {
 				semis++
 			}
 		}
+		if comment {
+			continue
+		}
 		if semis > commas {
 			return ';'
 		}
 		return ','
 	}
 	return ','
+}
+
+// quotedComment is true when the record at the start of b opens with a quoted cell whose text, after white space,
+// starts with `#`.
+func quotedComment(b []byte) bool {
+	if len(b) == 0 || b[0] != '"' {
+		return false
+	}
+	j := 1
+	for j < len(b) && (b[j] == ' ' || b[j] == '\t') {
+		j++
+	}
+	return j < len(b) && b[j] == '#'
 }
 
 // exceedsColumns reports the line of the first record with more than MaxColumns fields. It follows the field rules of

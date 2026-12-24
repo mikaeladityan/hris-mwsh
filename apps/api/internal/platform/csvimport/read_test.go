@@ -128,6 +128,56 @@ func TestReadStopsEndlessSource(t *testing.T) {
 	}
 }
 
+// BR3, BR5 (s2-F3): a comment row with a quoted first cell is skipped in the search for the header line too.
+func TestReadQuotedCommentBeforeHeader(t *testing.T) {
+	for name, src := range map[string]string{
+		"quoted":         "\"# note\"\ncode;name\nA;B\n",
+		"quoted, spaces": "\" # note\"\r\ncode;name\r\nA;B\r\n",
+		"multi line":     "\"# note\nsecond line\"\ncode;name\nA;B\n",
+		"after a blank":  "\n\"# note, with comma\"\ncode;name\nA;B\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tbl, err := Read(strings.NewReader(src), testSpec, testLimits)
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if tbl.Separator != ';' || len(tbl.Rows) != 1 || tbl.Rows[0].Cells[1] != "B" {
+				t.Fatalf("table = %+v", tbl)
+			}
+		})
+	}
+}
+
+// BR5 (s2-F5, decision Q4): a record of only separators is skipped whatever its cell count; a record with data and a
+// wrong cell count is still a 400 with its source line.
+func TestReadSkipsEmptyRecordWithAnyCellCount(t *testing.T) {
+	tbl, err := Read(strings.NewReader("CODE,NAME\n,\n,,,\nA,B\n"), testSpec, testLimits)
+	if err != nil || len(tbl.Rows) != 1 || tbl.Rows[0].Number != 4 {
+		t.Fatalf("table = %+v, err = %v", tbl, err)
+	}
+	_, err = Read(strings.NewReader("CODE,NAME\n,\nA\n"), testSpec, testLimits)
+	if fe := fileErrorOf(t, err, 400, CodeFileInvalid); fe.Line != 3 {
+		t.Fatalf("line = %d, want 3", fe.Line)
+	}
+}
+
+// BR2 (s2-F6): the order is size, text type, format, header. A broken quote later in the file wins over a bad header.
+func TestReadFormatErrorBeforeHeaderError(t *testing.T) {
+	_, err := Read(strings.NewReader("wrong\n\"open"), testSpec, testLimits)
+	mustFileError(t, err, 400, CodeFileInvalid)
+
+	// A bad header alone stays a header error, with its line.
+	_, err = Read(strings.NewReader("#c\nwrong\nx\n"), testSpec, testLimits)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if fe.Line != 2 {
+		t.Fatalf("line = %d, want 2", fe.Line)
+	}
+
+	// A limit that comes before the header check still wins: too many cells in a row after a bad header.
+	_, err = Read(strings.NewReader("wrong\n"+strings.Repeat("a", MaxCellBytes+1)+"\n"), testSpec, testLimits)
+	mustFileError(t, err, 413, CodeFileTooLarge)
+}
+
 // AB4 (s2-F1): a line of separators must stop before the csv reader allocates one field per separator.
 func TestReadWideRecord(t *testing.T) {
 	const seps = 2 << 20
