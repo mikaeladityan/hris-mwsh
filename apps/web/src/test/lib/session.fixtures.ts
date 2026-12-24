@@ -22,8 +22,9 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
     async get(key) {
       return alive(key) ? (data.get(key) ?? null) : null;
     },
-    async set(key: string, value: string, mode: "EX" | "PX", ttl: number, nx?: "NX") {
-      if (nx === "NX" && alive(key)) return null;
+    async set(key: string, value: string, mode: "EX" | "PX", ttl: number, flag?: "NX" | "XX") {
+      if (flag === "NX" && alive(key)) return null;
+      if (flag === "XX" && !alive(key)) return null;
       const ms = mode === "EX" ? ttl * 1000 : ttl;
       data.set(key, value);
       expiry.set(key, now() + ms);

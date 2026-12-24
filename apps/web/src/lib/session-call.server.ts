@@ -6,6 +6,7 @@ import type { ApiPath } from "@/lib/api-paths";
 import { ACT_AS_ENDED_CODE, type BffFailure, type BffResult, type Json } from "@/lib/bff-result";
 import type { RequestMePasswordDTO } from "@/lib/contract-types";
 import {
+  cookieMaxAgeOfSession,
   cookieMaxAgeSeconds,
   sessionEndedError,
   SessionError,
@@ -85,11 +86,17 @@ const failure = (error: ApiClientError): BffFailure => ({
   ...(error.body === undefined || error.body === null ? {} : { body: error.body as Json }),
 });
 
-/** Saves `data` under a new session ID, deletes the old key, and sets the cookie of the new ID (ADR 0033 §7). */
-async function rotate(deps: SessionStateDeps, ctx: SessionCallContext, data: SessionData): Promise<void> {
+/**
+ * Moves the session to a new ID and sets the cookie of the new ID (ADR 0033 §7). `change` builds the new data from the
+ * session that Redis holds now, not from the copy of the request start: a parallel refresh may have stored new tokens
+ * (retro s19-F4). The cookie `Max-Age` is the time to the absolute end, never the idle expiry of the refresh token (SP-BR15).
+ */
+async function rotate(deps: SessionStateDeps, ctx: SessionCallContext, change: (current: SessionData) => SessionData): Promise<void> {
   const now = deps.now?.() ?? Date.now();
-  const id = await deps.store.rotate(ctx.sessionId, data);
-  deps.cookies.write(id, Math.max(1, Math.ceil((data.refreshExpiresAt - now) / 1000)));
+  let next: SessionData | undefined;
+  const id = await deps.store.rotateSession(ctx.sessionId, (current) => (next = change(current)));
+  if (id === null || next === undefined) throw await sessionEndedError(deps.store, ctx.sessionId);
+  deps.cookies.write(id, cookieMaxAgeOfSession(next, now));
 }
 
 async function endSessionOnServer(deps: SessionStateDeps, ctx: SessionCallContext): Promise<void> {
@@ -155,7 +162,7 @@ async function settleFailure(
   if (error.status === 401) {
     if (ctx.session.actAs) {
       // Only the act-as token is dead: the own session stays, under a new ID (ADR 0033 §7).
-      await rotate(deps, ctx, withoutActAs(ctx.session));
+      await rotate(deps, ctx, withoutActAs);
       return { ok: false, status: 401, message: ACT_AS_ENDED_MESSAGE, body: { code: ACT_AS_ENDED_CODE } };
     }
     await endSessionOnServer(deps, ctx);
@@ -191,7 +198,7 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
     );
     // The password change clears the flag on the server; the session follows (BR54 item 5).
     if (ctx.session.mustChangePassword === true && path === "/api/app/me/password") {
-      await rotate(deps, ctx, { ...ctx.session, mustChangePassword: false });
+      await rotate(deps, ctx, (current) => ({ ...current, mustChangePassword: false }));
     }
     return { ok: true, data };
   } catch (error) {
@@ -263,14 +270,14 @@ export async function openActAs(
     return settleFailure(deps, ctx, error);
   }
   const now = deps.now?.() ?? Date.now();
-  await rotate(deps, ctx, {
-    ...ctx.session,
+  await rotate(deps, ctx, (current) => ({
+    ...current,
     actAs: {
       accessToken: answer.tokens.accessToken,
       accessExpiresAt: now + answer.tokens.accessTokenExpiresIn * 1000,
       targetAccountId: answer.target.id,
     },
-  });
+  }));
   return { ok: true, data: { target: answer.target, started_at: answer.started_at, expires_at: answer.expires_at } };
 }
 
@@ -293,7 +300,7 @@ export async function closeActAs(deps: SessionCallDeps, ctx: SessionCallContext)
   } catch {
     // The API session key expires by itself (ADR 0007); the own session continues.
   }
-  await rotate(deps, ctx, withoutActAs(ctx.session));
+  await rotate(deps, ctx, withoutActAs);
   return { ok: true, data: { ended } };
 }
 

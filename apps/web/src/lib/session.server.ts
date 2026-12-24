@@ -31,6 +31,11 @@ export type SessionTokens = {
   accessExpiresAt: number;
   /** Epoch ms. The key TTL ends here. */
   refreshExpiresAt: number;
+  /**
+   * Epoch ms of the absolute end of the session (SP-BR2). The cookie `Max-Age` of a rotation counts to it, never to the idle
+   * expiry of the refresh token (SP-BR15). Absent for an API that predates session persistence (plan N1).
+   */
+  sessionExpiresAt?: number;
 };
 
 export type ActAsState = {
@@ -59,6 +64,8 @@ export type SessionData = SessionTokens & {
 export interface RedisLike {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, mode: "EX", seconds: number): Promise<unknown>;
+  /** Writes only when the key exists: a refresh answer never recreates a key that a logout destroyed (retro s21-F3). */
+  set(key: string, value: string, mode: "EX", seconds: number, xx: "XX"): Promise<unknown>;
   set(key: string, value: string, mode: "PX", milliseconds: number, nx: "NX"): Promise<unknown>;
   expire(key: string, seconds: number): Promise<number>;
   del(key: string): Promise<number>;
@@ -98,9 +105,10 @@ export const hashSessionId = (id: string): string => createHash("sha256").update
 const ID_FORMAT = /^[0-9a-f]{64}$/;
 
 /** Only the hash of the ID is a key, so a Redis dump gives no usable cookie (ADR 0033 §3). */
-export const sessionKey = (id: string): string => `hris:bff:session:${hashSessionId(id)}`;
-const lockKey = (id: string): string => `hris:bff:session-lock:${hashSessionId(id)}`;
-const endedKey = (id: string): string => `hris:bff:session-ended:${hashSessionId(id)}`;
+const keyOfHash = (hash: string): string => `hris:bff:session:${hash}`;
+export const sessionKey = (id: string): string => keyOfHash(hashSessionId(id));
+const lockKeyOfHash = (hash: string): string => `hris:bff:session-lock:${hash}`;
+const endedKeyOfHash = (hash: string): string => `hris:bff:session-ended:${hash}`;
 
 /**
  * Redis is the only home of the session. When it cannot be reached, the BFF fails closed: 503 `SESSION_UNAVAILABLE`, no API
@@ -169,14 +177,32 @@ export const reasonCodeOf = (error: unknown): string | undefined => {
 const isRejection = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "status" in error && (error.status === 401 || error.status === 403);
 
-const parse = (raw: string | null): SessionData | null => {
+/**
+ * What a key holds: a session, or after a rotation a pointer to the session that took over. The pointer keeps the act-as
+ * state of the old ID, so a request still in flight with the old cookie does not inherit the act-as state of the new ID.
+ */
+type Stored = { kind: "session"; data: SessionData } | { kind: "moved"; to: string; actAs?: ActAsState };
+
+const parse = (raw: string | null): Stored | null => {
   if (raw === null) return null;
   try {
-    return JSON.parse(raw) as SessionData;
+    const value = JSON.parse(raw) as SessionData | { movedTo: string; actAs?: ActAsState };
+    if ("movedTo" in value) return { kind: "moved", to: value.movedTo, ...(value.actAs ? { actAs: value.actAs } : {}) };
+    return { kind: "session", data: value };
   } catch {
     return null;
   }
 };
+
+/** The session that holds the tokens (`hash`, `data`), and the view that the holder of the asked ID sees. */
+type Resolved = { hash: string; data: SessionData; view: SessionData };
+
+const withActAs = (data: SessionData, actAs: ActAsState | undefined): SessionData => {
+  const { actAs: _drop, ...rest } = data;
+  return actAs ? { ...rest, actAs } : rest;
+};
+
+const MAX_POINTER_HOPS = 3;
 
 export function createSessionStore(redis: RedisLike, options: SessionStoreOptions = {}) {
   const now = options.now ?? Date.now;
@@ -184,32 +210,63 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
   const refreshTimeoutMs = options.refreshTimeoutMs ?? DEFAULT_REFRESH_TIMEOUT_MS;
   const lockTtlMs = refreshTimeoutMs * 2 + LOCK_TTL_MARGIN_MS;
 
-  const write = async (id: string, data: SessionData): Promise<void> => {
-    const seconds = Math.ceil((data.refreshExpiresAt - now()) / 1000);
-    if (seconds <= 0) return;
-    await viaRedis(() => redis.set(sessionKey(id), JSON.stringify(data), "EX", seconds));
+  const ttlSeconds = (data: SessionData): number => Math.ceil((data.refreshExpiresAt - now()) / 1000);
+
+  /** Writes a session under its hash. `onlyIfExists` keeps a refresh answer from recreating a destroyed key. */
+  const writeHash = async (hash: string, data: SessionData, onlyIfExists = false): Promise<boolean> => {
+    const seconds = ttlSeconds(data);
+    if (seconds <= 0) return false;
+    const done = onlyIfExists
+      ? await viaRedis(() => redis.set(keyOfHash(hash), JSON.stringify(data), "EX", seconds, "XX"))
+      : await viaRedis(() => redis.set(keyOfHash(hash), JSON.stringify(data), "EX", seconds));
+    return done === "OK";
   };
 
-  const read = async (id: string): Promise<SessionData | null> => {
+  const readStored = async (hash: string): Promise<Stored | null> => parse(await viaRedis(() => redis.get(keyOfHash(hash))));
+
+  /** Follows the pointers of rotated IDs to the session that holds the tokens. */
+  const resolve = async (id: string): Promise<Resolved | null> => {
     if (!ID_FORMAT.test(id)) return null;
-    return parse(await viaRedis(() => redis.get(sessionKey(id))));
+    let hash = hashSessionId(id);
+    let actAs: { value: ActAsState | undefined } | undefined;
+    for (let hop = 0; hop <= MAX_POINTER_HOPS; hop += 1) {
+      const stored = await readStored(hash);
+      if (!stored) return null;
+      if (stored.kind === "session") {
+        return { hash, data: stored.data, view: actAs ? withActAs(stored.data, actAs.value) : stored.data };
+      }
+      actAs ??= { value: stored.actAs };
+      hash = stored.to;
+    }
+    return null;
   };
+
+  const read = async (id: string): Promise<SessionData | null> => (await resolve(id))?.view ?? null;
 
   const destroy = async (id: string): Promise<void> => {
     if (!ID_FORMAT.test(id)) return;
-    await viaRedis(() => redis.del(sessionKey(id)));
+    const own = hashSessionId(id);
+    const resolved = await resolve(id);
+    await viaRedis(() => redis.del(keyOfHash(own)));
+    // A rotated ID holds only a pointer: the session behind it ends too, so no record outlives a logout.
+    if (resolved && resolved.hash !== own) await viaRedis(() => redis.del(keyOfHash(resolved.hash)));
   };
 
   /** The reason code of a session that a rejected refresh ended in the last minute. `undefined` when none is known. */
   const endedReason = async (id: string): Promise<string | undefined> => {
     if (!ID_FORMAT.test(id)) return undefined;
-    return (await viaRedis(() => redis.get(endedKey(id)))) ?? undefined;
+    const own = hashSessionId(id);
+    const direct = await viaRedis(() => redis.get(endedKeyOfHash(own)));
+    if (direct !== null) return direct;
+    const stored = await readStored(own);
+    if (stored?.kind !== "moved") return undefined;
+    return (await viaRedis(() => redis.get(endedKeyOfHash(stored.to)))) ?? undefined;
   };
 
   /** Deletes the session and keeps the reason for a minute (the other tab of the same session reads it). */
-  const endWithReason = async (id: string, code: string | undefined): Promise<void> => {
-    if (code) await viaRedis(() => redis.set(endedKey(id), code, "EX", ENDED_REASON_TTL_SECONDS));
-    await destroy(id);
+  const endWithReason = async (hash: string, code: string | undefined): Promise<void> => {
+    if (code) await viaRedis(() => redis.set(endedKeyOfHash(hash), code, "EX", ENDED_REASON_TTL_SECONDS));
+    await viaRedis(() => redis.del(keyOfHash(hash)));
   };
 
   /** One call, and one retry of the same call after a transient failure. A rejection (401, 403) is final. */
@@ -223,10 +280,10 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
   };
 
   /** The refresh itself. The caller holds the per-session lock. */
-  const refreshLocked = async (id: string, current: SessionData, refresh: RefreshFn): Promise<SessionData> => {
+  const refreshLocked = async (hash: string, current: SessionData, refresh: RefreshFn): Promise<SessionData> => {
     // A failed attempt keeps its attemptId: the next refresh with the same refresh token resends it (the API grace rule).
     const attemptId = current.attemptId ?? newAttemptId();
-    if (current.attemptId === undefined) await write(id, { ...current, attemptId });
+    if (current.attemptId === undefined) await writeHash(hash, { ...current, attemptId }, true);
 
     let tokens: SessionTokens;
     try {
@@ -234,15 +291,54 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     } catch (error) {
       if (isRejection(error)) {
         const code = reasonCodeOf(error);
-        await endWithReason(id, code);
+        await endWithReason(hash, code);
         throw new SessionError(401, "Sesi berakhir", code ?? "UNAUTHORIZED");
       }
       throw new SessionError(503, "Sesi sedang disegarkan, coba lagi", "SESSION_BUSY", { cause: error });
     }
     const { attemptId: _done, ...rest } = current;
     const next: SessionData = { ...rest, ...tokens };
-    await write(id, next);
+    // Only while the key still exists (retro s21-F3): a logout that ran during the call stays final.
+    await writeHash(hash, next, true);
     return next;
+  };
+
+  /**
+   * Runs `work` under the per-session lock of the session that holds the tokens of `id`. A waiter waits at most 10 s, then
+   * 503 `SESSION_BUSY`. The lock key follows the pointer of a rotated ID, so the old and the new ID share one lock. Returns
+   * `null` when no session exists. `work` gets the session read again under the lock.
+   */
+  const underLock = async <T>(id: string, work: (resolved: Resolved) => Promise<T>, skip?: (resolved: Resolved) => T | undefined): Promise<T | null> => {
+    const deadline = now() + LOCK_WAIT_LIMIT_MS;
+    // A unique owner value: only this call may release the lock it took (retro s21-F1).
+    const owner = randomBytes(16).toString("hex");
+    for (;;) {
+      const resolved = await resolve(id);
+      if (!resolved) return null;
+      const skipped = skip?.(resolved);
+      if (skipped !== undefined) return skipped;
+
+      // The waiter waits at most 10 s (SP-BR24). The deadline is checked before every try, so a waiter that wakes up
+      // after it never takes a free lock and starts a refresh of its own (retro s21-F5).
+      if (now() >= deadline) throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
+      const locked = await viaRedis(() => redis.set(lockKeyOfHash(resolved.hash), owner, "PX", lockTtlMs, "NX"));
+      if (locked !== "OK") {
+        await sleep(lockWaitMs);
+        continue;
+      }
+      try {
+        // Another call may have refreshed or rotated between our read and our lock.
+        const current = await resolve(id);
+        if (!current) return null;
+        if (current.hash !== resolved.hash) continue;
+        const skippedNow = skip?.(current);
+        if (skippedNow !== undefined) return skippedNow;
+        return await work(current);
+      } finally {
+        // A failed release must not hide the result: the lock key has a TTL. The script deletes only our own value.
+        await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKeyOfHash(resolved.hash), owner).catch(() => undefined);
+      }
+    }
   };
 
   return {
@@ -253,19 +349,44 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     /** New session with a new ID (sign-in). */
     async create(data: SessionData): Promise<string> {
       const id = newSessionId();
-      await write(id, data);
+      await writeHash(hashSessionId(id), data);
       return id;
     },
 
     /**
-     * New ID, the same or new data (sign-in, act-as start, act-as end). The old key keeps its old data for 15 s
-     * (EXPIRE), not DEL: a request in flight with the old cookie must not get a 401 (A1). `destroy` deletes at once.
+     * New ID for a new identity (sign-in). The old key keeps its data for 15 s (EXPIRE), not DEL: a request in flight
+     * with the old cookie must not get a 401 (A1). `destroy` deletes at once. Act-as start and end, the password change, and
+     * the flag change use `rotateSession`, which keeps the tokens of the stored session.
      */
     async rotate(oldId: string, data: SessionData): Promise<string> {
       const id = newSessionId();
-      await write(id, data);
+      await writeHash(hashSessionId(id), data);
       if (ID_FORMAT.test(oldId)) await viaRedis(() => redis.expire(sessionKey(oldId), ROTATE_GRACE_SECONDS));
       return id;
+    },
+
+    /**
+     * New ID for the same session (act-as start, act-as end, flag change). Under the refresh lock it reads the stored
+     * session, so the new ID takes the tokens that a parallel refresh stored, never the copy of the request start (retro
+     * s19-F4). `change` builds the new data from that read. The old key becomes a pointer for 15 s: a request in flight
+     * with the old cookie reaches the same tokens, the same lock, and the same `attemptId`, so two IDs never refresh one
+     * refresh token (retro s21-F2). Returns the new ID, or `null` when no session exists.
+     */
+    async rotateSession(oldId: string, change: (current: SessionData) => SessionData): Promise<string | null> {
+      return underLock<string>(oldId, async (resolved) => {
+        const next = change(resolved.view);
+        const id = newSessionId();
+        const newHash = hashSessionId(id);
+        await writeHash(newHash, next);
+        const own = hashSessionId(oldId);
+        const pointer = (actAs: ActAsState | undefined) =>
+          JSON.stringify({ movedTo: newHash, ...(actAs ? { actAs } : {}) });
+        await viaRedis(() => redis.set(keyOfHash(own), pointer(resolved.view.actAs), "EX", ROTATE_GRACE_SECONDS));
+        if (resolved.hash !== own) {
+          await viaRedis(() => redis.set(keyOfHash(resolved.hash), pointer(resolved.data.actAs), "EX", ROTATE_GRACE_SECONDS));
+        }
+        return id;
+      });
     },
 
     /**
@@ -279,33 +400,15 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
           ? data.accessToken === options.staleAccessToken
           : data.accessExpiresAt - now() <= REFRESH_WINDOW_MS;
 
-      const deadline = now() + LOCK_WAIT_LIMIT_MS;
-      // A unique owner value: only this call may release the lock it took (retro s21-F1).
-      const owner = randomBytes(16).toString("hex");
-      for (;;) {
-        const data = await read(id);
-        if (!data) return null;
-        if (!needsRefresh(data)) return data;
-
-        // The waiter waits at most 10 s (SP-BR24). The deadline is checked before every try, so a waiter that wakes up
-        // after it never takes a free lock and starts a refresh of its own (retro s21-F5).
-        if (now() >= deadline) throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
-        const locked = await viaRedis(() => redis.set(lockKey(id), owner, "PX", lockTtlMs, "NX"));
-        if (locked !== "OK") {
-          await sleep(lockWaitMs);
-          continue;
-        }
-        try {
-          // Another call may have refreshed between our read and our lock.
-          const current = await read(id);
-          if (!current) return null;
-          if (!needsRefresh(current)) return current;
-          return await refreshLocked(id, current, refresh);
-        } finally {
-          // A failed release must not hide the result: the lock key has a TTL. The script deletes only our own value.
-          await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKey(id), owner).catch(() => undefined);
-        }
-      }
+      return underLock<SessionData>(
+        id,
+        async (resolved) => {
+          const next = await refreshLocked(resolved.hash, resolved.data, refresh);
+          // The caller of a rotated ID keeps the act-as state of that ID.
+          return resolved.view.actAs === resolved.data.actAs ? next : withActAs(next, resolved.view.actAs);
+        },
+        (resolved) => (needsRefresh(resolved.data) ? undefined : resolved.view),
+      );
     },
   };
 }
@@ -329,6 +432,7 @@ export const tokensFromAuthSession = (session: AuthSessionTokens, now: number = 
   refreshToken: session.refreshToken,
   accessExpiresAt: now + session.accessTokenExpiresIn * 1000,
   refreshExpiresAt: now + session.refreshTokenExpiresIn * 1000,
+  ...(session.sessionExpiresIn === undefined ? {} : { sessionExpiresAt: now + session.sessionExpiresIn * 1000 }),
 });
 
 /**
@@ -336,6 +440,13 @@ export const tokensFromAuthSession = (session: AuthSessionTokens, now: number = 
  * `sessionExpiresIn` gets the refresh token life (rollout order, plan N1).
  */
 export const cookieMaxAgeSeconds = (session: AuthSessionTokens): number => session.sessionExpiresIn ?? session.refreshTokenExpiresIn;
+
+/**
+ * The cookie `Max-Age` of a session that rotates its ID (act-as start and end): the time left to the absolute end (SP-BR15).
+ * A session that has no absolute end in its record (stored before this field) gets the refresh token life.
+ */
+export const cookieMaxAgeOfSession = (data: SessionTokens, now: number): number =>
+  Math.max(1, Math.ceil(((data.sessionExpiresAt ?? data.refreshExpiresAt) - now) / 1000));
 
 /**
  * The 401 of a session that no longer exists. It carries the reason when a rejected refresh ended it a moment ago.
