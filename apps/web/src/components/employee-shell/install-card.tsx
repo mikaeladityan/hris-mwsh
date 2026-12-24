@@ -32,11 +32,11 @@ export function InstallCard({ blocked = false }: Props) {
                 {mode === "manual" && <p>{MANUAL_HINT}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                     {mode === "prompt" && (
-                        <Button type="button" size="sm" onClick={() => void install()}>
+                        <Button type="button" size="sm" className="min-h-11" onClick={() => void install()}>
                             Pasang Aplikasi
                         </Button>
                     )}
-                    <Button type="button" size="sm" variant="ghost" onClick={close}>
+                    <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={close}>
                         <X aria-hidden className="size-4" /> Tutup
                     </Button>
                 </div>

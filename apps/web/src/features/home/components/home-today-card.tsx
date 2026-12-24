@@ -40,22 +40,22 @@ function TodayContent({ today }: { today: ResponseAttendanceTodayDTO }) {
   const Icon = today.next_action.kind === "CLOCK_OUT" ? LogOut : Fingerprint;
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-sm text-muted-foreground">{formatDateHeading(today.work_date)}</p>
-          {summary && (
-            <p data-testid="home-hours" className="text-2xl font-semibold tracking-tight tabular-nums">
-              <span className="sr-only">Jadwal </span>
-              {summary.range}
-            </p>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 text-sm text-muted-foreground">{formatDateHeading(today.work_date)}</p>
+          {mode && (
+            <Badge variant="outline" className="shrink-0">
+              {mode}
+            </Badge>
           )}
-          {summary && summary.periods > 1 && <p className="text-sm text-muted-foreground">{summary.periods} periode</p>}
         </div>
-        {mode && (
-          <Badge variant="outline" className="shrink-0">
-            {mode}
-          </Badge>
+        {summary && (
+          <p data-testid="home-hours" className="text-2xl font-semibold tracking-tight tabular-nums">
+            <span className="sr-only">Jadwal </span>
+            {summary.range}
+          </p>
         )}
+        {summary && summary.periods > 1 && <p className="text-sm text-muted-foreground">{summary.periods} periode</p>}
       </div>
       {period && <PeriodBar period={period} timeZone={zone} split={today.periods.length > 1} />}
       {place && (

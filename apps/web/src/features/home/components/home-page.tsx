@@ -22,8 +22,9 @@ export function HomePage() {
   return (
     <div className="attendance-surface flex flex-col gap-5">
       <InstallCard blocked={isNoticePending(notice)} />
-      <div>
-        <div className="relative -mx-4 -mt-4 overflow-hidden bg-hero px-4 pt-5 pb-24 text-hero-foreground">
+      {/* The panel touches the top bar only when no install card sits above it. */}
+      <div className="first:-mt-4">
+        <div className="relative -mx-4 overflow-hidden bg-hero px-4 pt-5 pb-24 text-hero-foreground">
           <FingerprintArcs />
           <div className="relative flex min-w-0 flex-col gap-0.5">
             <h2 className="text-2xl font-semibold tracking-tight break-words">{user ? displayName(user.profile) : ""}</h2>

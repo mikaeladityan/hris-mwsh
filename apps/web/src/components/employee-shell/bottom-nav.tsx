@@ -48,8 +48,8 @@ export function EmployeeBottomNav({ items = EMPLOYEE_NAV_ITEMS }: EmployeeBottom
                                     active ? "font-semibold text-primary" : "text-muted-foreground",
                                 )}
                             >
-                                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", active && "bg-primary/10")}>
-                                    <Icon className="size-5" aria-hidden="true" />
+                                <span className={cn("flex h-7 w-full max-w-12 items-center justify-center rounded-full", active && "bg-primary/10")}>
+                                    <Icon className="size-5 shrink-0" aria-hidden="true" />
                                 </span>
                                 <span className="max-w-full truncate">{label}</span>
                             </Link>
