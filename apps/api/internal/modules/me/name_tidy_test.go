@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Tests of the name tidy-up on the own profile update (employee README BR74 to BR76, BR79). The first value of
@@ -11,23 +12,28 @@ import (
 
 const nameTidyKey = "name_tidy.rules"
 
-// inForceVersion selects the one global version that applies now: no end date, not cancelled.
-const inForceVersion = `parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL`
+// inForceVersion selects the global version that the loader reads on the business date $2: it started on or before
+// that date, it has no end or ends after it, and it is not cancelled. A version that starts later is not selected, so
+// a scheduled next version stays (ntbe-r2-s3-F2).
+const inForceVersion = `parameter_key = $1 AND scope_level = 'global' AND cancelled_at IS NULL
+	AND effective_from <= $2::date AND (effective_to IS NULL OR $2::date < effective_to)`
 
-// withoutNameTidyRules deletes the version of the parameter that is in force and puts back the same row, with every
-// column, when the test ends, so the loader has no value during the test (BR79). The other versions stay. The versions
-// are a shared singleton of the package database (L279, L361). `scope_key` is a generated column, so the restore
-// lists the columns that are not generated.
+// withoutNameTidyRules deletes the version of the parameter that is in force on the business date of the service and
+// puts back the same row, with every column, when the test ends, so the loader has no value during the test (BR79).
+// The other versions stay. The versions are a shared singleton of the package database (L279, L361). `scope_key` is a
+// generated column, so the restore lists the columns that are not generated.
 func withoutNameTidyRules(t *testing.T, e *env) {
 	t.Helper()
-	saved := queryOne(t, e.pool, `SELECT to_jsonb(v)::text FROM settings_parameter_versions v WHERE `+inForceVersion, nameTidyKey)
-	columns := queryOne(t, e.pool, `SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
-		FROM information_schema.columns
-		WHERE table_schema = current_schema() AND table_name = 'settings_parameter_versions' AND is_generated = 'NEVER'`)
-	mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE `+inForceVersion, nameTidyKey)
+	day := businessDay(e.clk.Now(), pushZone(e.d.Config.BusinessTimeZone)).Format(time.DateOnly)
+	saved := queryOne(t, e.pool, `SELECT to_jsonb(v)::text FROM settings_parameter_versions v WHERE `+inForceVersion, nameTidyKey, day)
+	mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE `+inForceVersion, nameTidyKey, day)
 	t.Cleanup(func() {
-		mustExec(t, e.pool, `INSERT INTO settings_parameter_versions (`+columns+`)
-			SELECT `+columns+` FROM jsonb_populate_record(NULL::settings_parameter_versions, $1::jsonb)`, saved)
+		mustExec(t, e.pool, `INSERT INTO settings_parameter_versions
+				(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_kind,
+				 employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, created_at, updated_at)
+			SELECT id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_kind,
+				 employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, created_at, updated_at
+			FROM jsonb_populate_record(NULL::settings_parameter_versions, $1::jsonb)`, saved)
 	})
 }
 

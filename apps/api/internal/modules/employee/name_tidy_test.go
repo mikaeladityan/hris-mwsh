@@ -213,7 +213,7 @@ func TestS11_TwoSpellingsOfOneTidyNameWithOneKeyAnswer201Then409(t *testing.T) {
 // S11, AC13: a replay of a finished create returns the first answer even when the rules value is gone by then. A new
 // key with the same body still answers 500 (BR79), so the rules read keeps its failure for a new create.
 func TestS11_AReplayOfAFinishedCreateAnswersFirstEvenWhenTheRulesAreGone(t *testing.T) {
-	e := newEnv(t)
+	e := newHTTPEnv(t)
 	first := e.body()
 	first.FullName = "BUDI  SANTOSO"
 	created := e.created(first)
@@ -231,10 +231,9 @@ func TestS11_AReplayOfAFinishedCreateAnswersFirstEvenWhenTheRulesAreGone(t *test
 
 	fresh := first
 	fresh.IdempotencyKey = e.newKey()
-	// The service returns a plain error here; the handler maps it to 500 (AC168).
-	if _, err = e.create(fresh); err == nil {
-		t.Fatal("a new key with no rules value created an employee, want an error")
-	}
+	// The same payload with a new key goes through the handler: a 409 conflict on the first email would also be an
+	// error with no new row, so the status must be exactly 500 (AC168, ntbe-r2-s3-F1).
+	wantStatus(t, e.do(http.MethodPost, createPath, e.managerToken(), fresh), http.StatusInternalServerError)
 	e.wantNothingSaved(before)
 }
 
