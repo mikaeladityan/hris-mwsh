@@ -67,7 +67,8 @@ Notes:
 - N1: no contract lock. `quiet-hours.schema.ts` is a form-only Zod schema that holds the same bounds as the catalog schema. It `satisfies` the request type of the version route. The two schemas must agree on the time pattern and the equal-time rule; T8 and T4 test the same values.
 - N2: T10 reads River `JobSnooze`. If a snooze uses up an attempt, T10 raises `sendMaxAttempts` (`jobs.go`, `platform/notify/push.go:39`) to cover one defer per window crossing, and records it in the ledger.
 - N3: the worker reads the value with `Reader.Resolve` and `w.today()` (`jobs.go:223`). The defer and the suppress go in a small method `quietDecision` so `Work` stays one responsibility per branch.
-- N4: T7 changes `validateValue` to take the `Parameter` hook. Its two callers (`service_version.go:601,717`) change in the same task. No other caller exists.
+- N4: T7 makes `validateValue` a `Service` method that runs the `Parameter.Check` hook. Its two callers (`service_version.go`, `CreateVersion` and `CorrectVersion`) change in the same task. No other caller exists.
+- N4a (deviation found at T7, BE): the Settings `Service` loads a parameter from the database, so it cannot see the in-code `Check` hook. T7 adds the registry to the module through `deps.Deps.Catalog`, `Service.WithCatalog`, and `Registry.CheckFor(key)`. `app.NewHandler` builds the catalog with `NewCatalog()`. Extra files: `apps/api/internal/platform/deps/deps.go`, `apps/api/internal/modules/settings/{service.go,service_change.go,routes.go,helpers_test.go}`, `apps/api/internal/app/app.go`. A nil catalog means no hook. No contract, schema, or behavior change for any other key.
 - N5: the settings tab test (`settings-tabs.test.ts`) is new; no current test counts the tabs.
 
 ## Ownership
@@ -120,6 +121,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN+PLAN | r5 | codex:gpt-6.2-astra high (read-only) | `5de5d45c` | delta `cce12eca..5de5d45c` | APPROVED | no finding |
 | start-bundle | – | user | `5de5d45c` | start bundle: docs, plan, mode 1, A15, A16, A19, A20, A21 | approved | user, 2026-12-24; execution mode 1; merge order before `feature/name-tidy-up` |
 | T4 form schema | T4 | claude:claude-sonnet-5-5 | `7eeb79b1` → this commit | RED: `bun test packages/shared/src/settings/quiet-hours.schema.test.ts` (module missing). GREEN: same command, `bun run --cwd packages/shared typecheck`, `bun run --cwd packages/shared check:conventions` | RED 1, GREEN 0, 0, 0 | 13 tests pass; `Local` (any case) and pattern-breaking names refused under `time_zone`; `Mars/Base`, `UTC`, `EST5EDT`, `GMT` pass; equal times refused under `end`. `bun install --frozen-lockfile` ran once (no `node_modules`). No lesson. CI only: full shared gate |
+| T7 Check hook | T7 | claude:claude-sonnet-5-5 | `5675d7c1` → this commit | RED: `go vet ./internal/platform/settings/` (`p.Check` undefined) and `go vet ./internal/modules/settings/` (`Deps.Catalog` unknown). GREEN: `go build ./...`, `go vet` on 4 packages, `gofmt -l internal`, `go tool golangci-lint run` on 4 packages, `go test ./internal/archtest/` | RED 1, 1; GREEN 0, 0, 0, 0 (0 issues), 0 | Deviation N4a: registry wired through `Deps.Catalog` and `Service.WithCatalog`. Archtest first failed on `NewKey(name)` with a variable (settings-key-declared); the fixture now uses a literal. `go test` of `platform/settings` and `modules/settings` needs Postgres: CI only. Route test covers AC98–AC100. No lesson |
 
 ## DESIGN+PLAN review r1 dispositions
 

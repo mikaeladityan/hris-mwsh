@@ -116,11 +116,17 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	}
 	// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
 	settingsReader := platformsettings.NewReader()
+	// The in-code catalog gives the Settings module the Check hook of each key.
+	catalog, err := NewCatalog()
+	if err != nil {
+		return nil, err
+	}
 	d := deps.Deps{
 		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
 		// Without VAPID keys the pusher is off and a notification write inserts rows only (BR42).
-		Pusher: &notify.Pusher{Jobs: p.Jobs, Reader: settingsReader, Enabled: cfg.PushEnabled()},
-		Tokens: tokens, Validate: validate, Now: time.Now,
+		Pusher:  &notify.Pusher{Jobs: p.Jobs, Reader: settingsReader, Enabled: cfg.PushEnabled()},
+		Catalog: catalog,
+		Tokens:  tokens, Validate: validate, Now: time.Now,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
 			DB: p.Pool, Tokens: tokens, ActAs: platformrbac.NewActAsStore(p.Redis),
 			Activity: activity.New(p.Pool, p.Logger),
