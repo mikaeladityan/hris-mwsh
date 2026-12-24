@@ -40,24 +40,31 @@ export function tokenFreeIssue<Body>(call: (body: Body) => Promise<AccountLinkIs
 }
 
 /**
- * Runs an issue mutation and returns the link to the caller only. The local copy is cleared before the return, so the
- * `keep` closure that the mutation cache holds does not hold the link (AA-BR13).
+ * Runs an issue mutation and returns the link to the caller only (AA-BR13). `keep` is a one-shot hand-off: it gives the
+ * link to the returned promise and drops its own references to that promise at once. The mutation cache holds `keep`,
+ * so it holds no path to the link, also while `onSuccess` still waits and also when a later step of the mutation fails.
+ * The promise settles when the link arrives, not when the mutation ends. A mutation that ends first with an error, or
+ * with no link, rejects it.
  */
-export async function issueOnce<Body>(
+export function issueOnce<Body>(
   mutateAsync: (variables: AccountLinkIssueVariables<Body>) => Promise<unknown>,
   body: Body,
 ): Promise<AccountLinkIssued> {
-  let kept: AccountLinkIssued | undefined;
-  await mutateAsync({
-    body,
-    keep: (issued) => {
-      kept = issued;
-    },
+  return new Promise<AccountLinkIssued>((resolve, reject) => {
+    let deliver: typeof resolve | undefined = resolve;
+    let fail: typeof reject | undefined = reject;
+    const settle = (): { deliver?: typeof resolve; fail?: typeof reject } => {
+      const taken = { deliver, fail };
+      deliver = undefined;
+      fail = undefined;
+      return taken;
+    };
+    const keep = (issued: AccountLinkIssued): void => settle().deliver?.(issued);
+    mutateAsync({ body, keep }).then(
+      () => settle().fail?.(new Error("The issue answer held no link.")),
+      (error: unknown) => settle().fail?.(error),
+    );
   });
-  const issued = kept;
-  kept = undefined;
-  if (!issued) throw new Error("The issue answer held no link.");
-  return issued;
 }
 
 export function toIssuedLink(appOrigin: string, issued: ResponseAccountLinkIssuedDTO): AccountLinkIssued {

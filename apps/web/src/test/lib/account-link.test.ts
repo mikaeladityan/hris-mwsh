@@ -1,5 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { buildAccountLinkText, mapBffData, toBulkLinks, toIssuedLink } from "@/lib/account-link";
+import {
+  buildAccountLinkText,
+  issueOnce,
+  mapBffData,
+  tokenFreeIssue,
+  toBulkLinks,
+  toIssuedLink,
+  type AccountLinkIssued,
+  type AccountLinkIssueVariables,
+} from "@/lib/account-link";
+
+const ISSUED: AccountLinkIssued = { link: "https://hris.example/aktivasi#t=" + "B".repeat(43), purpose: "ACTIVATE", expires_at: "2026-12-31T03:00:00Z", whatsapp_number: null };
+
+describe("issueOnce and tokenFreeIssue (AA-BR13)", () => {
+  it("gives the link to the caller as soon as it arrives, before the mutation ends (a slow onSuccess)", async () => {
+    let endMutation: () => void = () => undefined;
+    const mutateAsync = (variables: AccountLinkIssueVariables<object>) => {
+      variables.keep(ISSUED);
+      return new Promise<void>((resolve) => (endMutation = resolve));
+    };
+    await expect(issueOnce(mutateAsync, {})).resolves.toEqual(ISSUED);
+    endMutation();
+  });
+
+  it("still gives the link when the mutation fails after the hand-off", async () => {
+    const mutateAsync = async (variables: AccountLinkIssueVariables<object>) => {
+      variables.keep(ISSUED);
+      throw new Error("onSuccess failed");
+    };
+    await expect(issueOnce(mutateAsync, {})).resolves.toEqual(ISSUED);
+  });
+
+  it("rejects with the error when the mutation fails before the hand-off", async () => {
+    const failure = new Error("refused");
+    await expect(issueOnce(async () => Promise.reject(failure), {})).rejects.toBe(failure);
+  });
+
+  it("rejects when the mutation ends with no link", async () => {
+    await expect(issueOnce(async () => undefined, {})).rejects.toThrow("no link");
+  });
+
+  it("keep is one-shot: a second call changes nothing", async () => {
+    let again: (issued: AccountLinkIssued) => void = () => undefined;
+    const mutateAsync = async (variables: AccountLinkIssueVariables<object>) => {
+      variables.keep(ISSUED);
+      again = variables.keep;
+    };
+    const first = await issueOnce(mutateAsync, {});
+    again({ ...ISSUED, link: "other" });
+    expect(first).toEqual(ISSUED);
+  });
+
+  it("tokenFreeIssue returns the answer without the link and hands the link to keep", async () => {
+    let kept: AccountLinkIssued | undefined;
+    const answer = await tokenFreeIssue(async () => ISSUED)({ body: {}, keep: (issued) => (kept = issued) });
+    expect(kept).toEqual(ISSUED);
+    expect("link" in answer).toBe(false);
+    expect(JSON.stringify(answer)).not.toContain("#t=");
+  });
+});
 
 const TOKEN = "A".repeat(43);
 

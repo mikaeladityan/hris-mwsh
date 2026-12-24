@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -93,6 +93,14 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
         setRun({ accountId: user.id, result });
         selection.clear();
         setRunIds(null);
+        await openResult();
+    };
+
+    // A navigation that starts hands the result to the page: the page takes it at its first render and clears it itself.
+    // A failed navigation, the first or a later one, gives the duty back to this bar, so leaving the list still clears
+    // the links (AA-AC22).
+    const openResult = async () => {
+        resultWaiting.current = false;
         try {
             await navigate({ to: "/employee/account-links/result" });
         } catch {
@@ -133,16 +141,8 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
                 <Alert>
                     <AlertDescription className="flex flex-wrap items-center gap-2">
                         <span>Tautan sudah dibuat. Halaman hasil belum terbuka.</span>
-                        <Button asChild variant="outline" size="sm">
-                            <Link
-                                to="/employee/account-links/result"
-                                onClick={() => {
-                                    // The result page takes the result and clears it itself.
-                                    resultWaiting.current = false;
-                                }}
-                            >
-                                Buka Halaman Hasil
-                            </Link>
+                        <Button variant="outline" size="sm" onClick={() => void openResult()}>
+                            Buka Halaman Hasil
                         </Button>
                     </AlertDescription>
                 </Alert>

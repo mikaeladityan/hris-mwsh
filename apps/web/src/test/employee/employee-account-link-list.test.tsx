@@ -273,12 +273,30 @@ describe("the run (AA-AC20, AA-AC21)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Buat Tautan" }));
         expect(await screen.findByText("Tautan sudah dibuat. Halaman hasil belum terbuka.")).toBeTruthy();
         expect(screen.queryByText(/Hasil belum diketahui/)).toBeNull();
-        expect(screen.getByRole("link", { name: "Buka Halaman Hasil" }).getAttribute("href")).toBe("/employee/account-links/result");
         expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
         expect(mocks.bulk).toHaveBeenCalledTimes(1);
+        // The second navigation fails too (AA-AC22): the duty to clear stays with the bar.
+        fireEvent.click(screen.getByRole("button", { name: "Buka Halaman Hasil" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(2));
+        expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/employee/account-links/result" });
+        expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
         cleanup();
         // The user left the flow without the page: the result goes.
         expect(store.get(accountLinkRunAtom)).toBeNull();
+    });
+
+    it("a second navigation that works hands the result to the page: the bar does not clear it", async () => {
+        mocks.previewState.data = { eligible: 1 };
+        mocks.bulk.mockResolvedValue(RESULT);
+        mocks.navigate.mockRejectedValueOnce(new Error("navigation failed")).mockResolvedValue(undefined);
+        const store = renderList();
+        tickFirstRow();
+        await openConfirm();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Tautan" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Halaman Hasil" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(2));
+        cleanup();
+        expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
     });
 
     it("keeps the selection after a confirmed refusal and allows a retry", async () => {

@@ -110,6 +110,22 @@ describe("useActionAccountLinkIssue (AA-BR13)", () => {
     expect(held).toContain("ACTIVATE");
   });
 
+  it("gives the link while onSuccess still waits for the refresh, and the cache holds no link then (AA-BR13)", async () => {
+    vi.mocked(employeeService.issueAccountLink).mockResolvedValue(ISSUED);
+    const { qc, wrapper } = setup();
+    // The refresh never ends in this test: the mutation stays in onSuccess.
+    vi.spyOn(qc, "invalidateQueries").mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => useActionAccountLinkIssue(ID), { wrapper });
+    let issued: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
+    await act(async () => {
+      issued = await result.current.mutateAsync({});
+    });
+    expect(issued).toEqual(ISSUED);
+    const held = JSON.stringify(qc.getMutationCache().getAll().map((m) => ({ status: m.state.status, data: m.state.data, variables: m.state.variables })));
+    expect(held).toContain("pending");
+    expect(held).not.toContain(TOKEN);
+  });
+
   it("refreshes the employee reads after a link is made, because the account state changed", async () => {
     vi.mocked(employeeService.issueAccountLink).mockResolvedValue(ISSUED);
     const { qc, wrapper } = setup();

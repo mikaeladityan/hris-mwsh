@@ -53,7 +53,9 @@ export function InputForm({
                             {...props}
                             id={name}
                             aria-invalid={displayError ? true : props["aria-invalid"]}
-                            aria-describedby={displayError?.message ? `${name}-error` : props["aria-describedby"]}
+                            aria-describedby={
+                                [props["aria-describedby"], displayError?.message ? `${name}-error` : undefined].filter(Boolean).join(" ") || undefined
+                            }
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 let val = e.target.value;
