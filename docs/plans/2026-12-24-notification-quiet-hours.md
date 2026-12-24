@@ -119,6 +119,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | review-DESIGN+PLAN | r4 | codex:gpt-6.2-astra high (read-only) | `cce12eca` | delta `b8065e75..cce12eca` | REVISE | 1 medium; accepted; fixed in `6dd019ad`, `5de5d45c` |
 | review-DESIGN+PLAN | r5 | codex:gpt-6.2-astra high (read-only) | `5de5d45c` | delta `cce12eca..5de5d45c` | APPROVED | no finding |
 | start-bundle | – | user | `5de5d45c` | start bundle: docs, plan, mode 1, A15, A16, A19, A20, A21 | approved | user, 2026-12-24; execution mode 1; merge order before `feature/name-tidy-up` |
+| T4 form schema | T4 | claude:claude-sonnet-5-5 | `7eeb79b1` → this commit | RED: `bun test packages/shared/src/settings/quiet-hours.schema.test.ts` (module missing). GREEN: same command, `bun run --cwd packages/shared typecheck`, `bun run --cwd packages/shared check:conventions` | RED 1, GREEN 0, 0, 0 | 13 tests pass; `Local` (any case) and pattern-breaking names refused under `time_zone`; `Mars/Base`, `UTC`, `EST5EDT`, `GMT` pass; equal times refused under `end`. `bun install --frozen-lockfile` ran once (no `node_modules`). No lesson. CI only: full shared gate |
 
 ## DESIGN+PLAN review r1 dispositions
 
