@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import type { ApiClient } from "@/lib/api.server";
-import { createSessionStore, type SessionData } from "@/lib/session.server";
+import { createSessionStore, DESTROY_SESSION_SCRIPT, type SessionData } from "@/lib/session.server";
 import { signOut, type AuthSessionDeps } from "@/features/auth/auth-session.server";
 import { createFakeRedis } from "../lib/session.fixtures";
 
@@ -23,10 +23,12 @@ function setup(handler: Handler = () => ({})) {
     return realDel(key);
   };
   // The lock is released by a compare-and-delete script. The op names a release that removed the lock of this call.
+  // The logout deletes the session by the destroy script (retro s3-F1): that is the `redis.del:session` op.
   const realEval = redis.eval.bind(redis);
   redis.eval = async (script: string, numKeys: number, ...args: string[]) => {
     const removed = await realEval(script, numKeys, ...args);
-    if (removed === 1) ops.push("redis.release:lock");
+    if (script === DESTROY_SESSION_SCRIPT) ops.push("redis.del:session");
+    else if (removed === 1) ops.push("redis.release:lock");
     return removed;
   };
   const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });

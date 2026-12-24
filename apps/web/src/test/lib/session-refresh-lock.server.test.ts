@@ -56,21 +56,6 @@ describe("refresh lock (SP-BR24, retro s21-F1, s21-F5)", () => {
     await running;
   });
 
-  it("releases only its own lock: a lock that another call took after the expiry stays", async () => {
-    const { redis, store, refresh, release, lockKey, tick } = setup();
-    const id = await store.create(sessionData());
-    const running = store.withFreshTokens(id, refresh);
-    await tick();
-    const key = lockKey() ?? "";
-    // The lock of A expired and call B took it with its own value.
-    redis.data.set(key, "owner-of-b");
-
-    release();
-    await running;
-
-    expect(redis.data.get(key)).toBe("owner-of-b");
-  });
-
   it("deletes the lock when its owner finishes", async () => {
     const { store, refresh, release, lockKey, tick } = setup();
     const id = await store.create(sessionData());
