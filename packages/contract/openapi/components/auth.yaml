@@ -151,3 +151,177 @@ ResponseAuthMe:
           description: Feature flags by name. HRIS has no flag yet; the API omits the field.
           additionalProperties:
             type: boolean
+
+# Account links (docs/modules/auth/api.md → Account links; plan 2026-12-24-account-activation T7).
+# The schemas live here because the employee and user paths share them.
+AccountLinkPurpose:
+  type: string
+  enum: [ACTIVATE, RESET]
+  description: >-
+    ACTIVATE sets the first password (7 days by default). RESET sets a new password (1 hour by default). The server
+    picks it from `must_change_password` at issue.
+
+AccountLinkState:
+  type: string
+  enum: [NONE, LIVE, EXPIRED]
+  description: The state of the latest link of an account. A used or voided latest link is `NONE`.
+
+AccountLinkSkipReason:
+  type: string
+  enum:
+    - ALREADY_ACTIVE
+    - ACCOUNT_SUSPENDED
+    - EMPLOYEE_INACTIVE
+    - RESIGN_DATE_SET
+    - OWN_ACCOUNT
+    - LINK_LIVE
+    - OUT_OF_SCOPE
+    - NO_ACCOUNT
+
+RequestAuthLinkRedeem:
+  type: object
+  required: [token, password]
+  properties:
+    token:
+      type: string
+      description: The link token, 43 URL-safe characters (256 bits). The page reads it from the URL fragment.
+      minLength: 43
+      maxLength: 43
+      pattern: "^[A-Za-z0-9_-]{43}$"
+    password:
+      type: string
+      description: The new password. The API checks the password policy after the link check.
+      minLength: 8
+      maxLength: 128
+
+ResponseAuthLinkRedeem:
+  type: object
+  required: [purpose, account_active]
+  properties:
+    purpose:
+      $ref: "#/AccountLinkPurpose"
+    account_active:
+      type: boolean
+      description: False while the account waits for its start date (status PENDING). The answer holds no token and no cookie.
+
+RequestAccountLinkIssue:
+  type: object
+  description: Body of the two issue routes. The body is optional.
+  properties:
+    replace_link_id:
+      $ref: "./common.yaml#/Guid"
+      description: The `link_id` of the live link that the caller saw and confirmed to replace.
+
+ResponseAccountLinkIssued:
+  type: object
+  required: [token, purpose, expires_at, whatsapp_number]
+  properties:
+    token:
+      type: string
+      description: The link token. It is shown once and no store keeps it. The reply is `Cache-Control no-store`.
+    purpose:
+      $ref: "#/AccountLinkPurpose"
+    expires_at:
+      type: string
+      format: date-time
+    whatsapp_number:
+      type: [string, "null"]
+      description: The digits of the phone for a `wa.me` link, or null when the phone gives no valid number.
+
+RequestAccountLinkEmployeeIds:
+  type: object
+  required: [employee_ids]
+  properties:
+    employee_ids:
+      type: array
+      minItems: 1
+      maxItems: 200
+      uniqueItems: true
+      items:
+        $ref: "./common.yaml#/Guid"
+
+ResponseAccountLinkBulkItem:
+  type: object
+  required: [employee_id, employee_number, full_name, division_name, phone, result, skip_reason]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: [string, "null"]
+      description: Null for an `OUT_OF_SCOPE` item (S09).
+    full_name:
+      type: [string, "null"]
+      description: Null for an `OUT_OF_SCOPE` item (S09).
+    division_name:
+      type: [string, "null"]
+      description: Null for an `OUT_OF_SCOPE` item (S09).
+    phone:
+      type: [string, "null"]
+      description: Null for an `OUT_OF_SCOPE` item (S09).
+    result:
+      type: string
+      enum: [CREATED, SKIPPED, FAILED]
+    skip_reason:
+      oneOf:
+        - $ref: "#/AccountLinkSkipReason"
+        - type: "null"
+    token:
+      type: string
+      description: Present only for `CREATED`.
+    purpose:
+      $ref: "#/AccountLinkPurpose"
+    expires_at:
+      type: string
+      format: date-time
+    whatsapp_number:
+      type: [string, "null"]
+
+ResponseAccountLinkBulk:
+  type: object
+  required: [items, counts]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseAccountLinkBulkItem"
+    counts:
+      type: object
+      required: [selected, created, skipped, failed]
+      properties:
+        selected:
+          type: integer
+          minimum: 0
+        created:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+
+ResponseAccountLinkPreviewItem:
+  type: object
+  description: One item per id. It holds no personal data (S09).
+  required: [employee_id, skip_reason]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    skip_reason:
+      oneOf:
+        - $ref: "#/AccountLinkSkipReason"
+        - type: "null"
+      description: Null when the id is eligible.
+
+ResponseAccountLinkPreview:
+  type: object
+  required: [eligible, items]
+  properties:
+    eligible:
+      type: integer
+      minimum: 0
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseAccountLinkPreviewItem"

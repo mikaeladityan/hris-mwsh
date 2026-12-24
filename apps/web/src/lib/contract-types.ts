@@ -16,6 +16,20 @@ export type ResponseAuthMeDTO = Schema<"ResponseAuthMe">;
 export type RequestRefreshDTO = Schema<"RequestRefresh">;
 export type AuthSessionDTO = Schema<"AuthSession">;
 
+// ── Account links (auth, employee, and user share them) ──
+export type RequestAuthLinkRedeemDTO = Schema<"RequestAuthLinkRedeem">;
+export type ResponseAuthLinkRedeemDTO = Schema<"ResponseAuthLinkRedeem">;
+export type RequestAccountLinkIssueDTO = Schema<"RequestAccountLinkIssue">;
+export type ResponseAccountLinkIssuedDTO = Schema<"ResponseAccountLinkIssued">;
+export type RequestAccountLinkEmployeeIdsDTO = Schema<"RequestAccountLinkEmployeeIds">;
+export type ResponseAccountLinkBulkDTO = Schema<"ResponseAccountLinkBulk">;
+export type ResponseAccountLinkBulkItemDTO = Schema<"ResponseAccountLinkBulkItem">;
+export type ResponseAccountLinkPreviewDTO = Schema<"ResponseAccountLinkPreview">;
+export type AccountLinkPurposeDTO = Schema<"AccountLinkPurpose">;
+export type AccountLinkStateDTO = Schema<"AccountLinkState">;
+export type AccountLinkSkipReasonDTO = Schema<"AccountLinkSkipReason">;
+export type EmployeeAccountStateDTO = Schema<"EmployeeAccountState">;
+
 // ── Activity log ──
 export type LogActivity = Schema<"LogActivity">;
 export type ResponseActivityLogDTO = Schema<"ResponseActivityLog">;

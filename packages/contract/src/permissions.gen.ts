@@ -126,7 +126,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     key: "employee:manage",
     group: "employee",
-    description: "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak",
+    description: "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak, buat dan batalkan tautan akun karyawan",
     level: "manage",
     dependsOn: ["employee:read"],
   },
@@ -238,7 +238,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     key: "user:update",
     group: "user",
-    description: "Edit profil, posisi, status, reset password, suspend user",
+    description: "Edit profil, posisi, status, buat dan batalkan tautan akun (aktivasi, reset kata sandi), suspend user",
     level: "manage",
     dependsOn: ["user:read"],
   },

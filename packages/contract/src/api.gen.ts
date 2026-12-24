@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/link/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a password with an account link
+         * @description Public. A person sets a password with the token of an activation or reset link (AA-BR7). It opens no session and sets no cookie (AA-BR8). A token that is unknown, used, expired, voided, for the wrong purpose, or for a suspended account answers one uniform 404 `LINK_INVALID` before the password policy is checked (AA-BR6). A policy failure answers 422 and keeps the link. A limiter of 20 attempts per 900 s per client IP answers 429. A Redis failure answers 503 and keeps the link usable. The API never logs the body of this route.
+         */
+        post: operations["authLinkRedeem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/refresh": {
         parameters: {
             query?: never;
@@ -791,6 +811,30 @@ export interface paths {
          * @description A suspend revokes the refresh tokens of the user. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
          */
         patch: operations["userChangeStatus"];
+        trace?: never;
+    };
+    "/api/app/users/{id}/access-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make or replace the account link of an account with no employee
+         * @description Same rules and body as the employee issue route. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`. The reply holds the token once and is `Cache-Control no-store`. The API never logs the body. It needs `user:update`, not `user:create`. During act-as it answers 403 `ACT_AS_BLOCKED`.
+         */
+        post: operations["userAccessLinkIssue"];
+        /**
+         * Void the live account link of an account with no employee
+         * @description `link_id` is required. No live link, an expired one included, answers 409 `LINK_NOT_LIVE`. A live link with another id answers 409 `LINK_CHANGED`. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`.
+         */
+        delete: operations["userAccessLinkVoid"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/users/{id}/reset-password": {
@@ -2030,6 +2074,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/employee/employees/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ids that match the list filters
+         * @description Feeds "Pilih semua hasil filter" (AA-AC19). It takes the filters and the sort of the employee list, returns only ids inside the scope of the caller, in the sort order of the list, at most 200. `total` is the number of matches and `capped` is true when `total` is above 200.
+         */
+        get: operations["employeeSelection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/employee/employees/{id}": {
         parameters: {
             query?: never;
@@ -2052,6 +2116,70 @@ export interface paths {
          * @description Personal data only (BR21). A final employee (INACTIVE or CANCELLED) answers 409. The number, the company, the join date, and the status never change here.
          */
         patch: operations["employeeUpdate"];
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/account-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make or replace the account link of an employee
+         * @description Makes an activation link (flag on) or a reset link (flag off). The server picks the purpose. A live link and no `replace_link_id` answers 409 `LINK_ALREADY_LIVE`. A `replace_link_id` that is not the live link answers 409 `LINK_CHANGED`. The reply holds the token once and is `Cache-Control no-store`. The API never logs the body. A scope miss or an unknown id answers 404. The own employee answers 403. During act-as it answers 403 `ACT_AS_BLOCKED`. The route shares the actor limit `link_issue` (60 per 900 s) and fails closed with 503.
+         */
+        post: operations["employeeAccountLinkIssue"];
+        /**
+         * Void the live account link of an employee
+         * @description `link_id` is required: the id of the link the caller confirmed. No live link, an expired one included, answers 409 `LINK_NOT_LIVE`. A live link with another id answers 409 `LINK_CHANGED` and nothing changes.
+         */
+        delete: operations["employeeAccountLinkVoid"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/account-links/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make account links for up to 200 employees
+         * @description One synchronous run, one transaction per employee. A failure of one item marks it `FAILED` and the run goes on. An id outside the scope or unknown is an `OUT_OF_SCOPE` item with empty personal fields, never a 404 for the run (S09). The reply holds tokens and is `Cache-Control no-store`. The API never logs the body. A call counts 1 against the actor limit `link_issue`.
+         */
+        post: operations["employeeAccountLinkBulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/account-links/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count the employees that can get a link in a selection
+         * @description Applies the bulk skip rules to the exact ids, reads without locks, and writes nothing. It is advisory: the bulk run decides again under the locks. An item holds only `employee_id` and `skip_reason` (S09).
+         */
+        post: operations["employeeAccountLinkPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/app/employee/employees/{id}/status": {
@@ -4816,6 +4944,22 @@ export interface components {
             details?: unknown;
             requestId?: string;
         };
+        RequestAuthLinkRedeem: {
+            /** @description The link token, 43 URL-safe characters (256 bits). The page reads it from the URL fragment. */
+            token: string;
+            /** @description The new password. The API checks the password policy after the link check. */
+            password: string;
+        };
+        /**
+         * @description ACTIVATE sets the first password (7 days by default). RESET sets a new password (1 hour by default). The server picks it from `must_change_password` at issue.
+         * @enum {string}
+         */
+        AccountLinkPurpose: "ACTIVATE" | "RESET";
+        ResponseAuthLinkRedeem: {
+            purpose: components["schemas"]["AccountLinkPurpose"];
+            /** @description False while the account waits for its start date (status PENDING). The answer holds no token and no cookie. */
+            account_active: boolean;
+        };
         /** @description The refresh token comes from the body or from the refresh cookie. */
         RequestRefresh: {
             refreshToken?: string;
@@ -5231,6 +5375,11 @@ export interface components {
             /** Format: date-time */
             acknowledged_at: string;
         };
+        /**
+         * @description The state of the latest link of an account. A used or voided latest link is `NONE`.
+         * @enum {string}
+         */
+        AccountLinkState: "NONE" | "LIVE" | "EXPIRED";
         ResponseUser: {
             id: components["schemas"]["Guid"];
             /** @description The login email, or null for a placeholder account (BR43). */
@@ -5260,6 +5409,21 @@ export interface components {
             company_count?: number;
             /** @description The employee number of the owning employee. It is absent or null for other accounts. */
             employee_number?: string | null;
+            /**
+             * Format: date-time
+             * @description The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+             */
+            activated_at?: string | null;
+            link_state?: components["schemas"]["AccountLinkState"];
+            /** @description The id of the live link, or null. The detail sends it as `replace_link_id` or `link_id`. Optional. */
+            link_id?: string | null;
+            /** @description The purpose of the live link, or null. Optional. */
+            link_purpose?: components["schemas"]["AccountLinkPurpose"] | null;
+            /**
+             * Format: date-time
+             * @description The expiry of the live link, or null. Optional.
+             */
+            link_expires_at?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -5307,6 +5471,20 @@ export interface components {
         };
         RequestUserStatus: {
             status: components["schemas"]["Status"];
+        };
+        /** @description Body of the two issue routes. The body is optional. */
+        RequestAccountLinkIssue: {
+            /** @description The `link_id` of the live link that the caller saw and confirmed to replace. */
+            replace_link_id?: components["schemas"]["Guid"];
+        };
+        ResponseAccountLinkIssued: {
+            /** @description The link token. It is shown once and no store keeps it. The reply is `Cache-Control no-store`. */
+            token: string;
+            purpose: components["schemas"]["AccountLinkPurpose"];
+            /** Format: date-time */
+            expires_at: string;
+            /** @description The digits of the phone for a `wa.me` link, or null when the phone gives no valid number. */
+            whatsapp_number: string | null;
         };
         RequestUserPassword: {
             password: components["schemas"]["Password"];
@@ -5997,6 +6175,11 @@ export interface components {
         };
         /** @enum {string} */
         EmployeeStatus: "DRAFT" | "PRE_ONBOARDING" | "ACTIVE" | "SUSPENDED" | "OFFBOARDING" | "INACTIVE" | "CANCELLED";
+        /**
+         * @description The state of the account of an employee for the list column and filter (AA-BR18). The field is optional and absent on an older reply. It is absent when the employee has no account.
+         * @enum {string}
+         */
+        EmployeeAccountState: "NOT_ACTIVATED" | "LINK_LIVE" | "LINK_EXPIRED" | "ACTIVATED";
         EmployeeCompanyRef: {
             id: components["schemas"]["Guid"];
             code: string;
@@ -6023,6 +6206,7 @@ export interface components {
             division: components["schemas"]["EmployeeNamedRef"] | null;
             position: components["schemas"]["EmployeeNamedRef"] | null;
             location: components["schemas"]["EmployeeNamedRef"] | null;
+            account_state?: components["schemas"]["EmployeeAccountState"];
         };
         ResponseEmployeeList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseEmployeeListItem"][];
@@ -6076,6 +6260,21 @@ export interface components {
             locked_for_default_password?: boolean;
             /** @description The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply. */
             password_change_due_at?: components["schemas"]["EmployeeDate"] | null;
+            /**
+             * Format: date-time
+             * @description The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+             */
+            activated_at?: string | null;
+            link_state?: components["schemas"]["AccountLinkState"];
+            /** @description The id of the live link, or null. The dialog sends it as `replace_link_id` or `link_id`. Optional. */
+            link_id?: string | null;
+            /** @description The purpose of the live link, or null. Optional. */
+            link_purpose?: components["schemas"]["AccountLinkPurpose"] | null;
+            /**
+             * Format: date-time
+             * @description The expiry of the live link, or null. Optional.
+             */
+            link_expires_at?: string | null;
         };
         EmployeeManagerRef: {
             id: components["schemas"]["Guid"];
@@ -6145,6 +6344,50 @@ export interface components {
             address_id_card?: string | null;
             /** @description Needs `employee:sensitive:read` (BR44). */
             address_residential?: string | null;
+        };
+        RequestAccountLinkEmployeeIds: {
+            employee_ids: components["schemas"]["Guid"][];
+        };
+        /** @enum {string} */
+        AccountLinkSkipReason: "ALREADY_ACTIVE" | "ACCOUNT_SUSPENDED" | "EMPLOYEE_INACTIVE" | "RESIGN_DATE_SET" | "OWN_ACCOUNT" | "LINK_LIVE" | "OUT_OF_SCOPE" | "NO_ACCOUNT";
+        ResponseAccountLinkBulkItem: {
+            employee_id: components["schemas"]["Guid"];
+            /** @description Null for an `OUT_OF_SCOPE` item (S09). */
+            employee_number: string | null;
+            /** @description Null for an `OUT_OF_SCOPE` item (S09). */
+            full_name: string | null;
+            /** @description Null for an `OUT_OF_SCOPE` item (S09). */
+            division_name: string | null;
+            /** @description Null for an `OUT_OF_SCOPE` item (S09). */
+            phone: string | null;
+            /** @enum {string} */
+            result: "CREATED" | "SKIPPED" | "FAILED";
+            skip_reason: components["schemas"]["AccountLinkSkipReason"] | null;
+            /** @description Present only for `CREATED`. */
+            token?: string;
+            purpose?: components["schemas"]["AccountLinkPurpose"];
+            /** Format: date-time */
+            expires_at?: string;
+            whatsapp_number?: string | null;
+        };
+        ResponseAccountLinkBulk: {
+            items: components["schemas"]["ResponseAccountLinkBulkItem"][];
+            counts: {
+                selected: number;
+                created: number;
+                skipped: number;
+                failed: number;
+            };
+        };
+        /** @description One item per id. It holds no personal data (S09). */
+        ResponseAccountLinkPreviewItem: {
+            employee_id: components["schemas"]["Guid"];
+            /** @description Null when the id is eligible. */
+            skip_reason: components["schemas"]["AccountLinkSkipReason"] | null;
+        };
+        ResponseAccountLinkPreview: {
+            eligible: number;
+            items: components["schemas"]["ResponseAccountLinkPreviewItem"][];
         };
         RequestEmployeeStatusChange: {
             to_status: components["schemas"]["EmployeeStatus"];
@@ -8478,6 +8721,24 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
+        /** @description The row does not exist or is out of scope (`NOT_FOUND`). */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description A dependency that the route needs fails closed, for example the Redis limiter of the account link routes (`SERVICE_UNAVAILABLE`). The request made no change. */
+        ServiceUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
         /** @description The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`, `REAUTH_REQUIRED` for the guard `step-up`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23). */
         Forbidden: {
             headers: {
@@ -8489,15 +8750,6 @@ export interface components {
         };
         /** @description The request conflicts with the stored state (`CONFLICT` and the module codes). */
         Conflict: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["ErrorBody"];
-            };
-        };
-        /** @description The row does not exist or is out of scope (`NOT_FOUND`). */
-        NotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -8558,6 +8810,42 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    authLinkRedeem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAuthLinkRedeem"];
+            };
+        };
+        responses: {
+            /** @description The password is set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAuthLinkRedeem"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -10216,6 +10504,85 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    userAccessLinkIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestAccountLinkIssue"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            201: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAccountLinkIssued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    userAccessLinkVoid: {
+        parameters: {
+            query: {
+                link_id: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link is void. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["OkResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
             504: components["responses"]["GatewayTimeout"];
         };
     };
@@ -12962,6 +13329,7 @@ export interface operations {
                 status?: components["schemas"]["EmployeeStatus"];
                 division_id?: components["schemas"]["Guid"];
                 location_id?: components["schemas"]["Guid"];
+                account_state?: components["schemas"]["EmployeeAccountState"];
                 page?: number;
                 take?: number;
                 sortBy?: "employee_number" | "full_name" | "join_date" | "status";
@@ -13024,6 +13392,48 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeSelection: {
+        parameters: {
+            query?: {
+                search?: string;
+                company_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["EmployeeStatus"];
+                division_id?: components["schemas"]["Guid"];
+                location_id?: components["schemas"]["Guid"];
+                account_state?: components["schemas"]["EmployeeAccountState"];
+                sortBy?: "employee_number" | "full_name" | "join_date" | "status";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching ids. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: {
+                            ids: components["schemas"]["Guid"][];
+                            total: number;
+                            capped: boolean;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
@@ -13093,6 +13503,158 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeAccountLinkIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestAccountLinkIssue"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            201: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAccountLinkIssued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeAccountLinkVoid: {
+        parameters: {
+            query: {
+                link_id: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link is void. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["OkResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeAccountLinkBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAccountLinkEmployeeIds"];
+            };
+        };
+        responses: {
+            /** @description One item per requested id, in the request order. */
+            200: {
+                headers: {
+                    /** @description Always `no-store`. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAccountLinkBulk"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeAccountLinkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAccountLinkEmployeeIds"];
+            };
+        };
+        responses: {
+            /** @description The eligible count and one item per id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAccountLinkPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];

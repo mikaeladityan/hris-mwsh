@@ -2226,12 +2226,27 @@ type Account struct {
 	DefaultPasswordSince       pgtype.Timestamptz
 	LockedForDefaultPasswordAt pgtype.Timestamptz
 	UsernameChangedAt          pgtype.Timestamptz
+	ActivatedAt                pgtype.Timestamptz
 }
 
 type AccountCompany struct {
 	AccountID string
 	CompanyID string
 	CreatedAt pgtype.Timestamptz
+}
+
+type AccountLink struct {
+	ID                string
+	AccountID         string
+	Purpose           string
+	TokenHash         []byte
+	CreatedAt         pgtype.Timestamptz
+	ExpiresAt         pgtype.Timestamptz
+	UsedAt            pgtype.Timestamptz
+	VoidedAt          pgtype.Timestamptz
+	VoidReason        pgtype.Text
+	IssuedByAccountID pgtype.Text
+	IssuedByName      string
 }
 
 type ActAsGrantDivision struct {

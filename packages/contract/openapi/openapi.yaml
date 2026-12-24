@@ -59,6 +59,8 @@ security:
 paths:
   "/api/auth/login":
     $ref: "./paths/auth.yaml#/~1api~1auth~1login"
+  "/api/auth/link/redeem":
+    $ref: "./paths/auth.yaml#/~1api~1auth~1link~1redeem"
   "/api/auth/refresh":
     $ref: "./paths/auth.yaml#/~1api~1auth~1refresh"
   "/api/auth/logout":
@@ -137,6 +139,8 @@ paths:
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1role"
   "/api/app/users/{id}/status":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
+  "/api/app/users/{id}/access-link":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1access-link"
   "/api/app/users/{id}/reset-password":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
   "/api/app/users/{id}/username":
@@ -257,8 +261,16 @@ paths:
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1reference-lists~1{kind}"
   "/api/app/employee/employees":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees"
+  "/api/app/employee/employees/selection":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1selection"
   "/api/app/employee/employees/{id}":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}"
+  "/api/app/employee/employees/{id}/account-link":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account-link"
+  "/api/app/employee/account-links/bulk":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1account-links~1bulk"
+  "/api/app/employee/account-links/preview":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1account-links~1preview"
   "/api/app/employee/employees/{id}/status":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status"
   "/api/app/employee/employees/{id}/status-history":
