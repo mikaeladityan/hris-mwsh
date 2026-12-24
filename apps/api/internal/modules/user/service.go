@@ -443,7 +443,10 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, in 
 		}
 		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
-			FullName: fullNameOf(in.firstName, in.lastName),
+			// UA-BR1: the typed password is an initial one. The flag limits the account to the change-password step
+			// and starts the 30-day period of employee BR37.
+			MustChangePassword: true,
+			FullName:           fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
@@ -592,7 +595,7 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, i
 		if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
 			return err
 		}
-		if err := notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status))); err != nil {
+		if err := setStatusLocked(ctx, tx, id, status); err != nil {
 			return err
 		}
 		// BR3: a suspend writes the revocation time in this transaction, under the lock (L168).
@@ -608,6 +611,22 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, i
 		return logAccountTx(ctx, tx, w, id, activity.Update, "User status changed: "+id+" → "+string(out.Status))
 	})
 	return out, err
+}
+
+// setStatusLocked writes the new status under the session lock. An ACTIVE status first tries Reactivate: an account
+// that the password deadline job locked (UA-BR1, employee BR39) comes back with the mark cleared and a new period.
+// SetStatus alone would leave such an account SUSPENDED. Any other account takes the plain status write.
+func setStatusLocked(ctx context.Context, tx pgx.Tx, id string, status contract.Status) error {
+	if status == contract.Status(store.STATUSACTIVE) {
+		err := accountadmin.Reactivate(ctx, tx, id)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, accountadmin.ErrNotLocked) {
+			return err
+		}
+	}
+	return notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status)))
 }
 
 func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id, newPassword string, actor auth.User) error {

@@ -1,0 +1,81 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+)
+
+// accessTokenOf reads the access token of a login answer.
+func accessTokenOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body struct {
+		Data struct {
+			AccessToken string `json:"accessToken"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Data.AccessToken == "" {
+		t.Fatalf("login body has no access token: %s", rec.Body.String())
+	}
+	return body.Data.AccessToken
+}
+
+func withToken(h http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
+	var raw []byte
+	if body != nil {
+		raw, _ = json.Marshal(body)
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(raw))
+	req.Header.Set("X-BFF-Secret", testSecret)
+	req.Header.Set("Authorization", "Bearer "+token)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// UA-AC1, AA-AC24, UA-BR1: an administrator creates an account in the User menu with a typed password. The
+// person logs in with that password (200), and every route but the allowlist answers 403 PASSWORD_CHANGE_REQUIRED.
+// The change-password route (an allowlist entry) is not refused by the flag.
+func TestUAAC1_AUserMenuAccountLogsInAndReachesOnlyTheChangePasswordStep(t *testing.T) {
+	seedSuperAdmin(t, "Seeded-Pass-1")
+	pool := dbtest.Pool(t)
+	dbtest.SeedDivision(t, pool, "ua1-div", "")
+	dbtest.SeedPosition(t, pool, "ua1-pos", nil, false)
+	dbtest.SeedRole(t, pool, "ua1-role", "ua1-div", "ua1-pos", nil)
+	h := testHandler(t, nil)
+
+	admin := accessTokenOf(t, signIn(h, seededEmail, "Seeded-Pass-1"))
+	created := withToken(h, http.MethodPost, "/api/app/users", admin, map[string]any{
+		"email": "ua1.person@example.test", "password": "Aa1!aaaa", "role_id": "ua1-role", "first_name": "Person",
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s; want 201", created.Code, created.Body.String())
+	}
+
+	login := signIn(h, "ua1.person@example.test", "Aa1!aaaa")
+	if login.Code != http.StatusOK {
+		t.Fatalf("login of the new account = %d %s; want 200", login.Code, login.Body.String())
+	}
+	token := accessTokenOf(t, login)
+
+	var flag bool
+	if err := pool.QueryRow(context.Background(), `SELECT must_change_password FROM accounts WHERE email = 'ua1.person@example.test'`).Scan(&flag); err != nil || !flag {
+		t.Fatalf("flag = %v, err = %v; want true", flag, err)
+	}
+
+	refused := withToken(h, http.MethodGet, "/api/app/users", token, nil)
+	if refused.Code != http.StatusForbidden || bodyOf(t, refused)["code"] != "PASSWORD_CHANGE_REQUIRED" {
+		t.Fatalf("GET /api/app/users = %d %s; want 403 PASSWORD_CHANGE_REQUIRED", refused.Code, refused.Body.String())
+	}
+	if rec := withToken(h, http.MethodGet, "/api/app/me", token, nil); rec.Code == http.StatusForbidden && bodyOf(t, rec)["code"] == "PASSWORD_CHANGE_REQUIRED" {
+		t.Fatalf("GET /api/app/me is on the allowlist but the flag refused it: %s", rec.Body.String())
+	}
+}
