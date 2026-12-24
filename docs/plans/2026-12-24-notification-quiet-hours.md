@@ -146,6 +146,8 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix CODE r5 | – | claude:claude-sonnet-5-5 | `2bdc9cf2` → this commit | GREEN: `go build`, `go vet` and `golangci-lint` on `me`, `gofmt -l`, `go test ./internal/archtest/`. No query change, so no `sqlc diff` | 0 each | r5-F3: deadline check right before the send, TTL header from what is left; new test `TestAJobThatResumesAfterTheDeadlineSendsNothing`. r5-F4: the crossing test advances the clock when the settings read completes. Nothing removed from the r4 clock code: every part still serves an AC test. `go test` of `me` is CI only |
 | CODE review r6 | – | codex gpt-6.2-astra high read-only | `b6c73273` | delta `2bdc9cf2..b6c73273` | REVISE | 1 medium, 1 low; output in `/tmp/codecr/qh-r6` |
 | fix CODE r6 | – | claude:claude-sonnet-5-5 | `b6c73273` → this commit | GREEN: `go build`, `go vet` and `golangci-lint` on `me`, `gofmt -l`, `go test ./internal/archtest/`. No query change | 0 each | r6-F1: the last deadline check uses the later of `nowAt()` and the wall clock `w.now()`; new test `TestARowThatArrivesAfterTheDeadlineSendsNothing`. r6-F2: the crossing test advances the clock inside the settings read through a wrapped `settingsDB` handle (`clockAdvancingDB`), not on a call count. `go test` of `me` is CI only |
+| CODE review r7 | – | codex gpt-6.2-astra high read-only | `5024aafc` | delta `b6c73273..5024aafc` | REVISE 1 medium, rejected with evidence (clock skew out of scope; TTL header) | `/tmp/codecr/qh-r7` |
+| CODE review gate closed | – | orchestrator | `5024aafc` | r1-r7 | closed | no open high or medium finding |
 | fix CODE r1 docs | – | claude:claude-sonnet-5-5 | `1824eb69` → this commit | docs only; no command | – | s7-F2, s8-F1..F3, s5-F1/s4-F5 wording; both security evidence files get a Re-review line; ledger rows above (s9-F1) |
 
 ## DESIGN+PLAN review r1 dispositions
@@ -202,3 +204,11 @@ Reviewer: cli codex gpt-6.2-astra, effort high; delta `b8065e75..cce12eca`; verd
 | Finding | Severity | Disposition | Where fixed |
 |---|---|---|---|
 | qh4-s0-F1 | medium | Accepted. The form refuses before the call: equal times, a bad time format, `Local`, and a name that breaks the schema pattern. The form cannot load a zone, so it sends a pattern-valid name such as `Mars/Base`; the server 422 shows at form level and nothing shows under `time_zone`. `GMT` is sent and succeeds. AC88, BR60, `ui.md` Errors, T4, and T14 now say the same | AC88; BR60; `ui.md` Errors; T4, T14 |
+
+## CODE review r7 dispositions
+
+Reviewer: cli codex gpt-6.2-astra, effort high; delta `b6c73273..5024aafc`; verdict REVISE (1 medium). Output: `/tmp/codecr/qh-r7`.
+
+| Finding | Severity | Disposition | Where fixed |
+|---|---|---|---|
+| qh-r7-r7-s0-F1 | medium | Rejected with evidence. (1) Clock skew between the worker host and the database host is outside the design; the deployment keeps both NTP-synced. (2) The push carries the TTL header `ceil(left)` (`jobs.go`, the `Send` call), so the push service drops the message when the real time left is gone; a skew of seconds cannot make a stale notification show. No code change | `flow.md` tolerance note |
