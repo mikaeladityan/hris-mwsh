@@ -13,6 +13,7 @@ import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as employeeRouteRouteImport } from './app/(employee)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
+import { Route as authAktivasiRouteImport } from './app/(auth)/aktivasi'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationAccountIndexRouteImport } from './app/(application)/account/index'
 import { Route as applicationAccountAddressRouteImport } from './app/(application)/account/address'
@@ -130,6 +131,11 @@ const applicationSystemSettingsRouteRoute =
     path: '/system-settings',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const authAktivasiRoute = authAktivasiRouteImport.update({
+  id: '/(auth)/aktivasi',
+  path: '/aktivasi',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authLoginRoute = authLoginRouteImport.update({
   id: '/(auth)/login',
   path: '/login',
@@ -699,6 +705,7 @@ const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
 
 export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -799,6 +806,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -903,6 +911,7 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(employee)': typeof employeeRouteRouteWithChildren
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/(auth)/aktivasi': typeof authAktivasiRoute
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/account/address': typeof applicationAccountAddressRoute
@@ -1006,6 +1015,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/system-settings'
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1106,6 +1116,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1209,6 +1220,7 @@ export interface FileRouteTypes {
     | '/(application)'
     | '/(employee)'
     | '/(application)/system-settings'
+    | '/(auth)/aktivasi'
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/account/address'
@@ -1312,6 +1324,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   employeeRouteRoute: typeof employeeRouteRouteWithChildren
+  authAktivasiRoute: typeof authAktivasiRoute
   authLoginRoute: typeof authLoginRoute
   ApiAttendanceClockInRoute: typeof ApiAttendanceClockInRoute
   ApiAttendanceClockOutRoute: typeof ApiAttendanceClockOutRoute
@@ -1361,6 +1374,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings'
       preLoaderRoute: typeof applicationSystemSettingsRouteRouteImport
       parentRoute: typeof applicationRouteRoute
+    }
+    '/(auth)/aktivasi': {
+      id: '/(auth)/aktivasi'
+      path: '/aktivasi'
+      fullPath: '/aktivasi'
+      preLoaderRoute: typeof authAktivasiRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(auth)/login': {
       id: '/(auth)/login'
@@ -2270,6 +2290,7 @@ const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   employeeRouteRoute: employeeRouteRouteWithChildren,
+  authAktivasiRoute: authAktivasiRoute,
   authLoginRoute: authLoginRoute,
   ApiAttendanceClockInRoute: ApiAttendanceClockInRoute,
   ApiAttendanceClockOutRoute: ApiAttendanceClockOutRoute,

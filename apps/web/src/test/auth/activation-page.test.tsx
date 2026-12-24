@@ -1,0 +1,193 @@
+/** @vitest-environment jsdom */
+// T24: the public page /aktivasi (auth/ui.md → Public page; AA-AC5, AA-AC10, AA-AC11, AA-AC26, AA-AC31, AA-AC32).
+// The real page, the real form, and the real hook. Fakes: the service call and the router.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const router = vi.hoisted(() => ({ navigate: vi.fn() }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => router.navigate,
+  Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
+vi.mock("@/features/auth/auth.service", () => ({ redeemLink: vi.fn() }));
+
+import { Route } from "@/app/(auth)/aktivasi";
+import { ActivationPage } from "@/features/auth/components/activation-page";
+import * as authService from "@/features/auth/auth.service";
+import { ApiClientError } from "@/lib/api-error";
+
+const TOKEN = "Zy9_-".repeat(8) + "abc";
+const PASSWORD = "Abcdef1!";
+const redeem = vi.mocked(authService.redeemLink);
+
+function renderPage() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ActivationPage />
+    </QueryClientProvider>,
+  );
+}
+
+const fillAndSubmit = async (password = PASSWORD, confirm = password) => {
+  fireEvent.change(await screen.findByLabelText("Kata sandi baru"), { target: { value: password } });
+  fireEvent.change(screen.getByLabelText("Ulangi kata sandi baru"), { target: { value: confirm } });
+  fireEvent.click(screen.getByRole("button", { name: "Simpan Kata Sandi" }));
+};
+
+beforeEach(() => {
+  window.history.replaceState(null, "", `/aktivasi#t=${TOKEN}`);
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe("token handling (AA-AC26)", () => {
+  it("copies the fragment to memory and removes it before any request", async () => {
+    renderPage();
+    await screen.findByLabelText("Kata sandi baru");
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/aktivasi");
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it("sends the token from memory in the request body once the form is submitted", async () => {
+    redeem.mockResolvedValue({ purpose: "ACTIVATE", account_active: true });
+    renderPage();
+    await fillAndSubmit();
+    await waitFor(() => expect(redeem).toHaveBeenCalledTimes(1));
+    expect(redeem.mock.calls[0]?.[0]).toEqual({ token: TOKEN, password: PASSWORD });
+  });
+
+  it("refuses a confirm field that differs, and sends nothing", async () => {
+    renderPage();
+    await fillAndSubmit(PASSWORD, "Abcdef1?");
+    expect(await screen.findByText("Kata sandi tidak sama")).toBeTruthy();
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it("sets the headers Referrer-Policy and Cache-Control on the route response, and loads nothing", () => {
+    const headers = (Route.options.headers as () => Record<string, string>)();
+    expect(headers["Referrer-Policy"]).toBe("no-referrer");
+    expect(headers["Cache-Control"]).toBe("no-store");
+    expect(Route.options.loader).toBeUndefined();
+    expect(Route.options.beforeLoad).toBeUndefined();
+  });
+
+  it("holds no third-party resource in the page source (AA-BR9)", () => {
+    const source = readFileSync("src/features/auth/components/activation-page.tsx", "utf8");
+    expect(source).not.toMatch(/https?:\/\//);
+    expect(source).not.toMatch(/<script|<img|<iframe/);
+  });
+});
+
+describe("missing fragment (AA-AC10)", () => {
+  it("shows the Alert and no form, and sends no request", async () => {
+    window.history.replaceState(null, "", "/aktivasi");
+    renderPage();
+    expect(await screen.findByText("Tautan tidak berlaku. Minta HR membuat tautan baru.")).toBeTruthy();
+    expect(screen.queryByLabelText("Kata sandi baru")).toBeNull();
+    expect(screen.getByRole("link", { name: "Ke Halaman Masuk" })).toBeTruthy();
+    expect(redeem).not.toHaveBeenCalled();
+  });
+
+  it("treats a malformed token like a missing one", async () => {
+    window.history.replaceState(null, "", "/aktivasi#t=short");
+    renderPage();
+    expect(await screen.findByText("Tautan tidak berlaku. Minta HR membuat tautan baru.")).toBeTruthy();
+  });
+});
+
+describe("answers of the API", () => {
+  it("422 shows the policy message on the field and keeps the form (AA-AC12)", async () => {
+    redeem.mockRejectedValue(new ApiClientError(422, "Validation", { details: [{ path: "password", message: "Kata sandi terlalu umum" }] }));
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText("Kata sandi terlalu umum")).toBeTruthy();
+    expect(screen.getByLabelText("Kata sandi baru")).toBeTruthy();
+  });
+
+  it("429 shows the warning and keeps the form (AA-AC11)", async () => {
+    redeem.mockRejectedValue(new ApiClientError(429, "Too many", { code: "RATE_LIMITED" }));
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText("Terlalu banyak percobaan. Coba lagi beberapa menit lagi.")).toBeTruthy();
+    expect(screen.getByLabelText("Kata sandi baru")).toBeTruthy();
+  });
+
+  it("503 shows the warning, keeps the form, and a second send uses the same token (AA-AC31)", async () => {
+    redeem
+      .mockRejectedValueOnce(new ApiClientError(503, "Down", { code: "SERVICE_UNAVAILABLE" }))
+      .mockResolvedValueOnce({ purpose: "RESET", account_active: true });
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText("Layanan sedang terganggu. Coba lagi sebentar lagi.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Kata Sandi" }));
+    await waitFor(() => expect(redeem).toHaveBeenCalledTimes(2));
+    expect(redeem.mock.calls[1]?.[0]).toEqual({ token: TOKEN, password: PASSWORD });
+  });
+
+  it("a confirmed 404 hides the form and offers 'Ke Halaman Masuk' (AA-AC10)", async () => {
+    redeem.mockRejectedValue(new ApiClientError(404, "Not found", { code: "LINK_INVALID" }));
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText("Tautan tidak berlaku. Minta HR membuat tautan baru.")).toBeTruthy();
+    expect(screen.queryByLabelText("Kata sandi baru")).toBeNull();
+    expect(screen.getByRole("link", { name: "Ke Halaman Masuk" })).toBeTruthy();
+  });
+});
+
+describe("success (AA-AC5)", () => {
+  it("goes to /login?notice=link_done", async () => {
+    redeem.mockResolvedValue({ purpose: "ACTIVATE", account_active: true });
+    renderPage();
+    await fillAndSubmit();
+    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith({ to: "/login", search: { notice: "link_done" } }));
+  });
+
+  it("goes to /login?notice=link_done_pending when the account is not active yet", async () => {
+    redeem.mockResolvedValue({ purpose: "ACTIVATE", account_active: false });
+    renderPage();
+    await fillAndSubmit();
+    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith({ to: "/login", search: { notice: "link_done_pending" } }));
+  });
+});
+
+describe("unknown outcome after a lost send (AA-AC32)", () => {
+  const UNKNOWN = "Kami belum bisa memastikan kata sandi Anda tersimpan.";
+
+  it("shows 'belum dapat dipastikan' with 'Coba Masuk' and 'Kirim Ulang', and hides the form", async () => {
+    redeem.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderPage();
+    await fillAndSubmit();
+    expect(await screen.findByText("Penyimpanan belum dapat dipastikan")).toBeTruthy();
+    expect(screen.getByText(new RegExp(UNKNOWN))).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Coba Masuk" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    expect(screen.queryByLabelText("Kata sandi baru")).toBeNull();
+  });
+
+  it("a later 404 shows the same text, not 'Tautan tidak berlaku'", async () => {
+    redeem.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockRejectedValueOnce(new ApiClientError(404, "Not found", { code: "LINK_INVALID" }));
+    renderPage();
+    await fillAndSubmit();
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(redeem).toHaveBeenCalledTimes(2));
+    expect(redeem.mock.calls[1]?.[0]).toEqual({ token: TOKEN, password: PASSWORD });
+    expect(await screen.findByText("Penyimpanan belum dapat dipastikan")).toBeTruthy();
+    expect(screen.queryByText(/Tautan tidak berlaku/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Coba Masuk" })).toBeTruthy();
+  });
+
+  it("a resend that succeeds goes to the sign-in page", async () => {
+    redeem.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({ purpose: "ACTIVATE", account_active: true });
+    renderPage();
+    await fillAndSubmit();
+    fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith({ to: "/login", search: { notice: "link_done" } }));
+  });
+});
