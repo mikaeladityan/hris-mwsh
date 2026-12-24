@@ -142,6 +142,8 @@ func writeImportChunk(ctx context.Context, q *store.Queries, rows []importRow, m
 	for _, r := range rows {
 		name, category, months := r.Cells["name"], r.Cells["category"], r.Cells["default_months"]
 		facts, exists := existing[lower(name)]
+		// A name that was new at the preview is only inserted, so a name made since then is `skipped` by the insert.
+		exists = exists && !r.plannedNew()
 		switch {
 		case !exists:
 			ins.Names, ins.Categories, ins.DefaultMonths = append(ins.Names, name), append(ins.Categories, category), append(ins.DefaultMonths, months)

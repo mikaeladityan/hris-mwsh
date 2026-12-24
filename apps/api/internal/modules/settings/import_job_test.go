@@ -71,6 +71,63 @@ func (f importFixture) runQueuedJob() {
 	}
 }
 
+// BR51 (review findings s13-F1, s15-F1): a key that another writer made after the preview counts as `skipped`, also in
+// mode update. The job does not overwrite what the other writer saved.
+func TestImportKeyMadeAfterThePreviewIsSkippedInModeUpdate(t *testing.T) {
+	f := newImportFixture(t)
+	pvCompany := f.mustPreview("companies", "code,legal_name\r\nFLB,Flower Co\r\n")
+	pvItem := f.mustPreview("location-types", "code,name\r\nHQ,Head Office\r\n")
+	f.company("FLB", "Made by hand", true)
+	f.item("location_type", "HQ", "Made by hand", true)
+
+	for list, pv := range map[string]contract.ResponseSettingsImportPreview{"companies": pvCompany, "location-types": pvItem} {
+		if _, err := f.svc.ExecuteImport(f.ctx, list, pv.ImportId, "update"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.runJob(pv.ImportId, list, 1, 3); err != nil {
+			t.Fatal(err)
+		}
+		wantCounts(t, f.runOf(pv.ImportId), 0, 0, 1, 0, 0)
+	}
+	if got := queryString(t, f.pool, `SELECT legal_name FROM companies WHERE code = 'FLB'`); got != "Made by hand" {
+		t.Fatalf("company name = %q, want the name of the other writer", got)
+	}
+	if got := queryString(t, f.pool, `SELECT name FROM reference_list_items WHERE kind = 'location_type' AND code = 'HQ'`); got != "Made by hand" {
+		t.Fatalf("item name = %q, want the name of the other writer", got)
+	}
+}
+
+// BR46, BR51 (review finding s15-F2): an existing location may have empty cells in the preview. If it is deleted before
+// the job, the row is a new record and fails with REQUIRED, and the other rows of the chunk are still written.
+func TestImportInsertRechecksRequiredCells(t *testing.T) {
+	f := newImportFixture(t)
+	x := f.company("TX", "Company X", true)
+	hq := f.item("location_type", "HQ", "Head office", true)
+	f.location(x, hq, "JKT", "Old Jakarta", true)
+	pv := f.mustPreview("locations", "company_code,code,name,location_type_code,time_zone\r\n"+
+		"TX,JKT,,,\r\nTX,B1,Two,HQ,Asia/Jakarta\r\n")
+	if pv.ValidRows != 2 {
+		t.Fatalf("valid = %d, want 2", pv.ValidRows)
+	}
+	mustExec(t, f.pool, `DELETE FROM locations WHERE code = 'JKT'`)
+	if _, err := f.svc.ExecuteImport(f.ctx, "locations", pv.ImportId, "update"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.runJob(pv.ImportId, "locations", 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 1, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "REQUIRED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 REQUIRED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM locations WHERE code = 'B1'`); n != 1 {
+		t.Fatalf("locations B1 = %d, want 1: the failed row must not stop the chunk", n)
+	}
+}
+
 // BR53, S05, L142 (review finding s10-F1): an actor whose `company:access:all` key is revoked after the execute writes no
 // company. The job reads the key from the database in each chunk, not from its args.
 func TestImportJobReadsScopeFresh(t *testing.T) {

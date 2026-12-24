@@ -45,6 +45,16 @@ func writeImportChunk(ctx context.Context, q *store.Queries, def importList, row
 	return writeItemChunk(ctx, q, def.Kind, rows, mode, actor, res)
 }
 
+// firstEmpty returns the column of the first (column, value) pair with an empty value, or "".
+func firstEmpty(pairs ...[2]string) string {
+	for _, p := range pairs {
+		if p[1] == "" {
+			return p[0]
+		}
+	}
+	return ""
+}
+
 func writeCompanyChunk(ctx context.Context, q *store.Queries, rows []importRow, mode, actor string, scope companyScope, res *importResult) error {
 	// The companies import needs `company:access:all` (BR53). The scope is read in this chunk transaction, so a key
 	// that was revoked after the execute fails the rows and writes nothing (L142).
@@ -72,7 +82,11 @@ func writeCompanyChunk(ctx context.Context, q *store.Queries, rows []importRow, 
 	for _, r := range rows {
 		code, name := r.Cells["code"], r.Cells["legal_name"]
 		switch {
-		case !existing[code]:
+		case !existing[code] || r.plannedNew():
+			if name == "" {
+				failRow(res, r.Row, "legal_name", importCodeRequired)
+				continue
+			}
 			ins.Codes, ins.LegalNames = append(ins.Codes, code), append(ins.LegalNames, name)
 		case mode == importModeUpdate:
 			upd.Codes, upd.LegalNames = append(upd.Codes, code), append(upd.LegalNames, name)
@@ -148,13 +162,22 @@ func writeLocationChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			failRow(res, r.Row, "location_type_code", importCodeNoReference)
 			continue
 		}
+		// A key that was new at the preview is only inserted, so a key made since then is `skipped` by the insert (BR51).
+		exists := existing[locationKey(cid, r.Cells["code"])] && !r.plannedNew()
 		target := &ins
 		switch {
-		case existing[locationKey(cid, r.Cells["code"])] && mode == importModeUpdate:
+		case exists && mode == importModeUpdate:
 			target = &upd
-		case existing[locationKey(cid, r.Cells["code"])]:
+		case exists:
 			res.Skipped++
 			continue
+		default:
+			// A new record needs every required cell. The review let an empty cell pass for a key that existed then.
+			if column := firstEmpty([2]string{"name", r.Cells["name"]}, [2]string{"location_type_code", tid},
+				[2]string{"time_zone", r.Cells["time_zone"]}); column != "" {
+				failRow(res, r.Row, column, importCodeRequired)
+				continue
+			}
 		}
 		target.CompanyIds = append(target.CompanyIds, cid)
 		target.Codes = append(target.Codes, r.Cells["code"])
@@ -202,7 +225,11 @@ func writeItemChunk(ctx context.Context, q *store.Queries, kind string, rows []i
 	for _, r := range rows {
 		code, name, order := r.Cells["code"], r.Cells["name"], r.Cells["sort_order"]
 		switch {
-		case !existing[code]:
+		case !existing[code] || r.plannedNew():
+			if name == "" {
+				failRow(res, r.Row, "name", importCodeRequired)
+				continue
+			}
 			ins.Codes, ins.Names, ins.SortOrders = append(ins.Codes, code), append(ins.Names, name), append(ins.SortOrders, order)
 		case mode == importModeUpdate:
 			upd.Codes, upd.Names, upd.SortOrders = append(upd.Codes, code), append(upd.Names, name), append(upd.SortOrders, order)
