@@ -390,6 +390,9 @@ The Web Push job registers these three. Owner module `notification`; design: `do
 | `notification.push_types` | object | `{"types": [enum NotificationType], unique}` | global | no | `{"types":["GENERAL"]}` | implemented |
 | `notification.push_content_mode` | enum | `generic`, `full` | global | yes (BR14: needs approval) | none: the sender uses `generic` while the key has no version | implemented |
 | `notification.push_ttl_seconds` | integer, unit seconds | 60 to 2,419,200 | global | no | 86,400 | implemented |
+| `notification.quiet_hours` | object | `{"enabled", "start": "HH:MM", "end": "HH:MM", "time_zone"}`; `Check` refuses `start` equal to `end` and an unknown zone | global | no | `{"enabled":false,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}` | planned (`docs/plans/2026-12-24-notification-quiet-hours.md`) |
+
+Delta (quiet hours, `docs/modules/notification/quiet-hours.md`, planned): an optional hook `Check func(value json.RawMessage) error` on `platformsettings.Parameter`. A JSON Schema cannot compare two fields of a value or load an IANA zone, and the quiet-hours value needs both (BR50). The hook runs after the schema check in `validateValue` (`apps/api/internal/modules/settings/service_version.go:190`) for a new version and a correction, and in the catalog sync for a `FirstValue`. A hook error is the same 422 `invalid_value` on `value` (BR3). The hook is pure (no database, no clock). Existing keys have no hook and do not change. Settings BR3 and BR7 stay as they are.
 
 Decision (Web Push DECISION A12, `ARC` in solo mode, 2026-12-22): a catalog entry gets an optional field `FirstValue` on `platformsettings.Parameter`.
 The catalog sync writes it once, as a global version that applies from the sync day, when the key has no version. It follows `Process.FirstSteps` and `Template.FirstTitle`.

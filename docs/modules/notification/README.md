@@ -8,6 +8,8 @@ Web Push (implemented, Full tier, plan [2026-12-22-web-push](../../plans/2026-12
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
+Quiet hours for Web Push (planned, Standard tier, plan [2026-12-24-notification-quiet-hours](../../plans/2026-12-24-notification-quiet-hours.md)): rules, examples, and the design delta are in [`quiet-hours.md`](quiet-hours.md). It builds on Clarifications Q3, which kept quiet hours out of the Web Push job.
+
 ## Purpose
 
 A module tells an account about an event that needs its attention. The account sees an unread count in a

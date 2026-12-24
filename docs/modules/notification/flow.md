@@ -115,6 +115,31 @@ No job is inserted when the list `notification.push_types` is empty or lacks the
 Deadline: `notification.created_at + notification.push_ttl_seconds`. A job that wakes after the deadline ends with `river.JobCancel` and one `slog` line (J05).
 The `TTL` header is the seconds left to the deadline, at least 1. `Urgency` is `normal` (A5). No `Topic`: each notification shows on its own.
 
+### Quiet hours decision (planned, BR51 to BR56)
+
+The send worker decides in `PushSendWorker.Work` (`apps/api/internal/modules/me/jobs.go`), after the owner check, the TTL check, and the VAPID key check, and before the content mode and the send. The fan-out and the enqueue step stay unchanged. The value is read with `Reader.Resolve` and the business date of `BUSINESS_TIME_ZONE`, like the TTL.
+
+```mermaid
+flowchart TD
+  start["Job runs"] --> checks["Owner, TTL, VAPID key checks (BR55)"]
+  checks --> read["Read notification.quiet_hours"]
+  read -->|"no version, enabled false, or a bad shape (BR54)"| send["Send (BR41 table)"]
+  read --> inside{"now inside the window? (BR50)"}
+  inside -->|no| send
+  inside -->|yes| end_["end = next window end after now"]
+  end_ --> late{"end at or after the deadline? (BR52)"}
+  late -->|yes| cancel["JobCancel, one log line, row stays"]
+  late -->|no| snooze["JobSnooze(end - now)"]
+```
+
+- Window: local time of `time_zone`. `m` is the minute of the local day of `now`. When `start < end`: inside when `start <= m < end`; the end is today at `end`. When `start > end` (across midnight): inside when `m >= start` or `m < end`; the end is tomorrow at `end` when `m >= start`, otherwise today at `end`. The end is built with `time.Date` in the zone, so a zone with daylight saving time still gives a real local wall-clock time (A17).
+- Deadline: the existing value `created_at + ttl` (`remaining` in the code). Suppress when `end - now >= remaining`.
+- Wake: a deferred job is `scheduled`, keeps its unique key (J03), and runs the whole `Work` again at the wake time, so every check repeats (BR55, AC83). A wake a few milliseconds early inside the window defers again by the short rest; this loop stops once `now >= end`.
+- `river.JobSnooze` does not use up an attempt in River [Kemungkinan Besar]; the 429 path already relies on it. The plan has a task step that reads the River source to confirm it. If a snooze did use an attempt, `sendMaxAttempts` (25) still covers the longest window (24 h = at most one defer per wake).
+- Read errors: a database error returns the error, and River retries until the deadline (the push may be late, never early). A value that fails to parse counts as no quiet hours (BR54).
+- Logging: one `slog` line per defer and per suppress, with the job id, the seconds to the end, and no endpoint (BR56, S03). No activity row (S02).
+- Code place: the value type, its parser, its `Check`, and the pure functions `InWindow` and `WindowEnd` live in `apps/api/internal/platform/notify/quiethours.go` (`platform/` has no module import, A08). The catalog entry stays in `apps/api/internal/modules/me/catalog.go`, with the push keys. The worker in `modules/me` calls the pure functions. The key literal `notification.quiet_hours` lives with the other keys in `platform/notify/push.go` (the BR35 archtest needs each literal to reach a catalog `Parameter`).
+
 ### Send result table (BR41)
 
 | Answer | Worker action |

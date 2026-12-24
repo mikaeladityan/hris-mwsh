@@ -1,6 +1,6 @@
 # Notification — Quiet hours for Web Push (discovery delta)
 
-Status: Ready 2026-12-24; design in progress.
+Status: Ready 2026-12-24; design written 2026-12-24 (waiting for the combined DESIGN+PLAN review).
 Job: feature, Standard. One track set (backend worker and catalog, one frontend page), modules `notification` and `settings`. No new table, no new endpoint is required by the rules; design confirms. Branch: `feature/notification-quiet-hours`.
 Input: [README](README.md) → Clarifications Q3. PRD row: "Quiet hours for Web Push".
 BR, AC, and AB numbers continue those of the [README](README.md) (BR49 and AC78 and AB13 onward).
@@ -106,6 +106,30 @@ Setup of AC78 to AC83: window `22:00` to `06:00`, `time_zone` `Asia/Jakarta` (UT
 - One new screen: "Jam Tenang Notifikasi" (BR57). It edits one Settings parameter. Fields: `enabled`, `start`, `end`, `time_zone`. It shows the current value and the start date of a coming version.
 - Design decides the route, the place in the Settings menu, the time zone picker, the time input, and the floorplan (`frontend-design`). The page is a form, so no list mode is needed.
 - Wording is Indonesian and follows DS-W.
+
+## Design (2026-12-24)
+
+Design files: [`ui.md`](ui.md) → Quiet hours page; [`data.md`](data.md) → Settings parameters; [`flow.md`](flow.md) → Quiet hours decision; [`api.md`](api.md) → Contract changes (quiet hours); `docs/modules/settings/README.md` → Catalog entries of other modules; `docs/modules/settings/ui.md` → Delta tab "Jam Tenang".
+
+- Approach: one global Settings parameter, one pure decision function in `platform/notify`, one check in the send worker, one tab in the Settings shell. No table, no migration, no route, no contract change.
+- Settings platform change: an optional hook `Parameter.Check`. A JSON Schema cannot compare `start` with `end` or load an IANA zone (BR50, AC88). Without the hook, "Mars/Base" passes the schema pattern. The hook follows `FirstValue` as a catalog extension and does not touch BR14.
+- Cost and reversibility: the hook is one optional field and one call after the schema check. A key without a hook behaves as before.
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S01, S05 | No new route. The page uses the Settings routes with their own keys | BR57 |
+| S09 | Global parameter, no company boundary | BR49 |
+| D13 | The schema and `Check` back the value rules. No table constraint exists | BR50 |
+| J03, J05 | A deferred job keeps its unique key; a suppress is one cancel line | BR52 |
+| A08 | `platform/notify/quiethours.go` holds the pure rules; `platform/` imports no module | flow.md |
+| F-rules | The page code lives in `apps/web/src/features/settings/quiet-hours/`, uses `createServerFn` through the parameter service, and a form-only Zod schema in `packages/shared/src/settings/` | `frontend-dev-flow` |
+
+### Clarifications (design)
+
+- Q10 Where does the page live? → A: A tab "Jam Tenang" in the Settings shell, route `/system-settings/quiet-hours`, guard `settings:read`. The save keeps the version permission of Settings (user, 2026-12-24, option 1). (BR57)
+- Design check: the zone control reuses the IANA combobox of the location form, and the save reuses the Settings version route. No question was needed.
+- ASSUMPTION A21: the time input is the shadcn `Input` with `type="time"`; the plan checks that the 24-hour `HH:MM` value comes out in the browsers that HRIS supports. If a browser shows an AM/PM clock, the design falls back to two selects.
+- ASSUMPTION A22: `Parameter.Check` is part of this job and not a separate Settings job, because only this key needs it. A second user of the hook moves nothing.
 
 ## Coverage
 
