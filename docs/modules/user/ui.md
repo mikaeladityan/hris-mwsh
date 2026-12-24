@@ -134,8 +134,8 @@ No new list screen, so no list-mode question. The list stays paged as today.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row action "Buat Tautan Akun" (replaces "Reset Kata Sandi"; hidden for the own account, for an account with an employee, and for a protected target: the same item fields that hide the role and status actions today, user BR8, UA-BR5) | – | opens the shared dialog "Tautan Akun" (and the confirm when `link_state` is LIVE; the call sends `replace_link_id`) → `POST /api/app/users/{id}/access-link` | `user:update` | UA-AC5, UA-AC3, UA-AC8 |
-| Row action "Batalkan Tautan" (shown only while a link is live, and under the same target rules as "Buat Tautan Akun") | – | confirm → `DELETE /api/app/users/{id}/access-link` | `user:update` | UA-AC8 |
+| Row action "Buat Tautan Akun" (replaces "Reset Kata Sandi"; hidden for the own account, for an account with an employee, and for a protected target: the same item fields that hide the role and status actions today, user BR8, UA-BR5) | – | loads `GET /api/app/users/{id}` first (the list row has no `link_id`), shows the confirm when the loaded `link_state` is LIVE, and sends the `link_id` shown in that confirm as `replace_link_id`; then opens the shared dialog "Tautan Akun" → `POST /api/app/users/{id}/access-link` (auth ui.md → Confirm "Buat tautan baru?") | `user:update` | UA-AC5, UA-AC3, UA-AC8 |
+| Row action "Batalkan Tautan" (shown only while a link is live, and under the same target rules as "Buat Tautan Akun") | – | loads the detail, shows the confirm with that link, then `DELETE /api/app/users/{id}/access-link?link_id=<id shown>`; a 409 `LINK_CHANGED` reloads the state | `user:update` | UA-AC8 |
 | User detail, group "Akun": state line | The state of AA-BR18: "Belum diaktivasi", "Tautan berlaku sampai <date>" (from `link_expires_at`), "Tautan kedaluwarsa", "Aktif sejak <date>"; the line shows for an account with no employee only | – (read of `GET /api/app/users/{id}`) | `user:read` | UA-AC6 |
 | Column "Status Akun" is **not** added to the list | – | the list needs no new column for the rare task; the state shows on the detail and through the row action labels | – | – |
 | Create panel, new help text under the password field | "Karyawan baru memakai tautan dari halaman karyawan. Kata sandi ini harus diganti saat masuk pertama." | – | `user:create` | UA-AC1 |
@@ -149,7 +149,7 @@ The row state needs `link_state` on the user list item, and the detail needs `li
 |---|---|---|---|---|
 | Make or replace a link of an account with no employee | allow | deny | deny | deny |
 | Void a live link | allow | deny | deny | deny |
-| See the state line on the detail | allow (`user:update` depends on `user:read`, permissions.yaml:143) | allow (`user:create` depends on `user:read`, :137) | allow | allow |
+| See the state line on the detail | allow (`user:update` depends on `user:read`, permissions.yaml:143) | allow (`user:create` depends on `user:read`, :137) | allow | allow only when the acted-as account holds `user:read` and the target is in its scope (else deny; same as auth ui.md matrix) |
 | Typed password at create (the account gets the flag) | deny | allow | deny | per the keys of the target |
 | Reset with a typed password | removed | removed | removed | removed |
 
