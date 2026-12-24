@@ -68,6 +68,12 @@ func TestEndOthersWaitingOnTheLockSeesAPasswordChangeThatCommitsFirst(t *testing
 	if err := store.New(tx).LockAccountSessions(ctx, "a1"); err != nil {
 		t.Fatal(err)
 	}
+	// The backend of the holder. Only a backend that THIS transaction blocks counts as the request that waits: an advisory
+	// lock wait of another test database in the cluster must not end the polling (retro sp-r2-r2-s0-F1).
+	var holderPID int32
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
 	type outcome struct {
 		ended int
 		err   error
@@ -80,9 +86,9 @@ func TestEndOthersWaitingOnTheLockSeesAPasswordChangeThatCommitsFirst(t *testing
 
 	// The caller session is still live while the request waits for the lock.
 	deadline := time.Now().Add(5 * time.Second)
-	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) == 0 {
+	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_stat_activity WHERE $1::int = ANY (pg_blocking_pids(pid))`, holderPID) == 0 {
 		if time.Now().After(deadline) {
-			t.Fatal("the request never waited for the account lock")
+			t.Fatal("the request never waited for the lock of the password change")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
