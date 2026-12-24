@@ -11,8 +11,8 @@ interface AcknowledgeButtonProps {
  */
 export function AcknowledgeButton({ busy, onAcknowledge }: AcknowledgeButtonProps) {
     return (
-        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t border-border bg-background px-4 py-3">
-            <Button type="button" className="w-full" disabled={busy} onClick={onAcknowledge}>
+        <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t border-border bg-background p-4">
+            <Button type="button" className="h-12 w-full rounded-md text-base" disabled={busy} onClick={onAcknowledge}>
                 {busy ? "Menyimpan..." : "Saya Sudah Membaca"}
             </Button>
         </div>
