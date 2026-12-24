@@ -51,17 +51,35 @@ func TestPositionImportSkipsAnExistingNameAndRanksTheNewOnesInFileOrder(t *testi
 // and two names with the same slug get the next free slug inside the chunk.
 func TestPositionImportChunkKeepsRankOrderAndSlugsForManyNewPositions(t *testing.T) {
 	f := newImportFixture(t)
+	// One chunk of 500 new positions (importChunkSize). A statement trigger logs each INSERT statement on positions, so
+	// the test fails when the writer inserts the rows one by one (finding mdi-r1-r1-s1-F2).
+	t.Cleanup(func() {
+		mustExec(t, f.pool, `DROP TRIGGER IF EXISTS position_insert_log_trg ON positions`)
+		mustExec(t, f.pool, `DROP FUNCTION IF EXISTS position_insert_log_fn()`)
+		mustExec(t, f.pool, `DROP TABLE IF EXISTS position_insert_log`)
+	})
+	mustExec(t, f.pool, `CREATE TABLE position_insert_log (id serial PRIMARY KEY, n int NOT NULL)`)
+	mustExec(t, f.pool, `CREATE FUNCTION position_insert_log_fn() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN INSERT INTO position_insert_log (n) SELECT count(*) FROM new_rows; RETURN NULL; END $$`)
+	mustExec(t, f.pool, `CREATE TRIGGER position_insert_log_trg AFTER INSERT ON positions
+		REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION position_insert_log_fn()`)
 	csv := posHeader + "Dup Name,\r\nDup-Name,\r\n"
-	for i := 0; i < 120; i++ {
+	for i := 0; i < 498; i++ {
 		csv += fmt.Sprintf("Posisi %03d,\r\n", i)
 	}
 
 	_, st := f.finish("positions", csv)
 
-	wantCounts(t, st, 122, 0, 0, 0)
+	wantCounts(t, st, 500, 0, 0, 0)
+	if got := queryInt(t, f.pool, `SELECT count(*)::int FROM position_insert_log`); got != 1 {
+		t.Fatalf("INSERT statements on positions = %d, want 1", got)
+	}
+	if got := queryInt(t, f.pool, `SELECT n FROM position_insert_log`); got != 500 {
+		t.Fatalf("rows in the one INSERT = %d, want 500", got)
+	}
 	first := queryInt(t, f.pool, `SELECT rank FROM positions WHERE name = 'Dup Name'`)
-	if got := queryInt(t, f.pool, `SELECT rank FROM positions WHERE name = 'Posisi 119'`); got != first+121 {
-		t.Fatalf("rank of the last row = %d, want %d", got, first+121)
+	if got := queryInt(t, f.pool, `SELECT rank FROM positions WHERE name = 'Posisi 497'`); got != first+499 {
+		t.Fatalf("rank of the last row = %d, want %d", got, first+499)
 	}
 	if got := queryString(t, f.pool, `SELECT slug FROM positions WHERE name IN ('Dup Name', 'Dup-Name') ORDER BY rank`); got != "dup-name" {
 		t.Fatalf("first slug = %q, want dup-name", got)
