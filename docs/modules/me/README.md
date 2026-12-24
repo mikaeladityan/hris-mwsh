@@ -211,6 +211,15 @@ README and `flow.md` (feature-design step 6, parts A and B) passed on 2026-12-22
 For `ARC`: no contract lock (no OpenAPI, permission, or migration change). The work items are in
 the plan, not in this file.
 
+## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+
+| Item | Change |
+|---|---|
+| Profile update (`PATCH /api/app/me`) | The service tidies `first_name` and `last_name`, each by itself, before the store (BR70, BR74, BR76). A field that the request does not send is not read. The reply holds the stored values. A single name stays one word |
+| Failure | With no valid rules value the update answers 500 and stores nothing (BR79) |
+| Constructor | `me` already holds `hrsettings.NewPolicy(reader)` (`me/service.go:74`); it adds the call `NameTidyRules` before its transaction (D2) |
+| Tests | AC159 and AC168 of the employee README |
+
 ## Open questions
 
 - None.

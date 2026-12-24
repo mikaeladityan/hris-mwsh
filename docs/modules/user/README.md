@@ -275,3 +275,14 @@ Round 1 (user answered option 1 of each question, relayed by the coordinator):
 Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
 Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`, `flow.md` here; deltas in `rbac` and
 `activity-log`. DESIGN review pending (the orchestrator runs it).
+
+## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+
+| Item | Change |
+|---|---|
+| Account create (`POST /api/app/users`) and profile update (`PATCH /api/app/users/{id}/profile`) | The service tidies `first_name` and `last_name`, each by itself, before the store (BR70, BR74, BR76). The reply holds the stored values. `FullName` in the activity data is built from the tidy values |
+| Shared create | `platform/accountadmin` takes tidy names from its caller and never reads Settings (A08). The employee create passes the split of the tidy full name |
+| Failure | With no valid rules value the write answers 500 and stores nothing (BR79) |
+| Constructor | `user.NewService` receives `*hrsettings.Policy` (D4) |
+| Seed | The seed account `Super Admin` is not changed (BR78) |
+| Tests | AC158, AC159, AC168 of the employee README |

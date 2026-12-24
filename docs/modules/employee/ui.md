@@ -491,6 +491,85 @@ Decision dialogs (DS-W04, DS-M03). Each has one primary action.
 
 A 409 on a decision (the state changed, or `IMPORT_CONTENT_CHANGED`) closes the dialog, reloads the batch, and shows the message in an Alert. An uncertain outcome of a decision shows the DS-M07 state in the dialog; the retry is safe because the second call answers 409 and the page reloads the real state (AC74).
 
+## Name tidy-up page (planned)
+
+Rules: [`README.md`](README.md) → Name tidy-up delta, BR71 to BR75 and AC169 to AC176. Feature code: `apps/web/src/features/settings/name-tidy/` (the page saves a Settings parameter version, so it lives beside the parameter feature, like the quiet hours page of `notification`). Route: `apps/web/src/app/(application)/system-settings/name-tidy/`. The tab belongs to the Settings shell (`docs/modules/settings/ui.md` → Delta "Tab Perapian Nama"). The generic version form is not changed by this job (user decision, 2026-12-24).
+
+### Screen flow (name tidy-up)
+
+Entry point: the tab "Perapian Nama" of the shell "Pengaturan", for every account with `settings:read`.
+
+```mermaid
+flowchart LR
+  shell["/system-settings (tabs)"] -->|"tab Perapian Nama"| page["/system-settings/name-tidy"]
+  page -->|"Simpan"| page
+  page -->|"link Lihat Riwayat Versi"| detail["/system-settings/parameters/name_tidy.rules"]
+```
+
+### Screen design decisions (name tidy-up)
+
+| Decision | Choice | Source |
+|---|---|---|
+| Task | A maker fixes the spelling of words that the name tidy-up must not change, for example `bin`, `SE`, or `McDonald`; a few times a year | BR71, BR72 |
+| Placement | A tab "Perapian Nama" in the Settings shell, route `/system-settings/name-tidy`, guard `settings:read` (user answer Q1, 2026-12-24) | DS-F01 |
+| Floorplan | One page of the Settings shell: a summary region for the current rules and one form region. It is not a list, so no list mode applies | DS-F01, DS-F03 |
+| Create or edit | A page form with one rules group (two fields) and one period group (two fields). It is a page because it is the only content of the tab | DS-F04 |
+| Primary action | "Simpan" in the form footer, one only. "Setel Ulang" is a ghost button that returns the form to the current value | DS-B01, DS-B02 |
+| Save path | The existing version route of Settings (`POST /api/app/settings/parameters/name_tidy.rules/versions`, scope `global`). No new endpoint and no preview (user answer Q1). The value is not sensitive, so the answer is 201 and no approval exists | Settings BR13; BR71 |
+| Word list control | The shadcn `Textarea` (`TextAreaForm`), one word per line, with a counter "n dari 200 kata" (user answer Q2). The form trims each line, drops blank lines, and shows an error under the field per line number | DS-N01, DS-O01 |
+| Short capitals control | The shadcn `Input` with `inputMode="numeric"`, whole number 0 to 10 | DS-N01 |
+| UI term | "Kata pengecualian" for `fixed_words`; the help text is "Kata yang selalu ditulis persis seperti di daftar ini, misalnya bin, SE, atau McDonald." (user answer Q3) | DS-W06 to DS-W11 |
+| Messages | Success toast "Versi dijadwalkan"; field errors under the field; a lost answer follows DS-M07 with "Kirim Ulang" and the same `idempotency_key` | DS-M01, DS-M07; Settings AB7 |
+
+### Page `/system-settings/name-tidy`
+
+```wireframe
+Pengaturan @sidebar | Parameter | Persetujuan | Workflow | Template | Perapian Nama @primary
+Aturan Perapian Nama @primary | Lihat Riwayat Versi @muted
+Aturan Saat Ini: 5 kata pengecualian (bin, binti, van, de, al) | Huruf kapital pendek: 3 | Versi berikutnya mulai 2026-12-30 @muted
+Kata pengecualian @textarea (satu kata per baris, 5 dari 200 kata)
+Batas huruf kapital pendek @input
+Berlaku Mulai @input | Alasan @input
+Setel Ulang @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Summary "Aturan Saat Ini" | `value` of the version with status Berlaku at the global scope: `fixed_words` (the first 10 words and "dan n lainnya") and `short_capitals_max_letters`; "Belum diatur" when no version exists | `GET /api/app/settings/parameters/name_tidy.rules/versions?scope_level=global&status=active&take=1` | `settings:read` | AC169, AC175 |
+| Summary "Versi berikutnya" | `effective_from` of the earliest version with status Terjadwal, when one exists | `GET /api/app/settings/parameters/name_tidy.rules/versions?scope_level=global&status=scheduled&take=1` | `settings:read` | AC169 |
+| Info `Alert` | Fixed text: "Nama dirapikan saat disimpan: spasi berlebih dihapus dan huruf awal tiap kata menjadi kapital. Aturan ini berlaku untuk nama karyawan, nama panggilan, tempat lahir, nama akun, dan nama posisi. Nama yang sudah tersimpan berubah hanya saat nama itu disimpan lagi." | – | `settings:read` | AC153, AC157 |
+| Kata pengecualian (textarea) | `fixed_words`, one per line; help text under the field (Q3); counter "n dari 200 kata" | form field | `settings:manage` + `company:access:all` | AC169, AC175, AC176 |
+| Batas huruf kapital pendek (input) | `short_capitals_max_letters`; help text: "Kata kapital sepanjang ini atau lebih pendek tetap kapital jika teks punya huruf kecil, misalnya PT atau SE. Isi 0 untuk mematikan." | form field | same | AC156, AC169 |
+| Berlaku Mulai (date picker) | `earliest_effective_from` is the lower bound and the default | `GET /api/app/settings/parameters/name_tidy.rules` | `settings:read` | AC169 |
+| Alasan (textarea, required) | – | form field | `settings:manage` + `company:access:all` | AC169 |
+| Simpan | `scope_level` `global`, `value`, `effective_from`, `reason`, `idempotency_key` | `POST /api/app/settings/parameters/name_tidy.rules/versions` | `settings:manage` + `company:access:all` (service check, Settings BR27) | AC169, AC176 |
+| Setel Ulang | – | resets the form to the current value; asks "Buang perubahan?" when the form changed (DS-O05) | – | – |
+| Link "Lihat Riwayat Versi" | – | → `/system-settings/parameters/name_tidy.rules`, where a maker corrects or cancels a scheduled version | `settings:read` | – |
+
+A viewer without both change keys sees the summary and the `Alert`. The fields show the current value as read-only text, and the footer has no "Simpan" (AC169). The form starts with the current value: one word per line in the stored order.
+
+Browser checks, for a fast answer only (the server decides, AC176): a line with a space inside → "Baris n: tulis satu kata tanpa spasi."; a line over 30 characters → "Baris n: kata terlalu panjang (maksimal 30 huruf)."; two lines equal without case → "Baris n: kata ini sudah ada di baris m."; over 200 words → "Daftar terlalu panjang (maksimal 200 kata)."; a number outside 0 to 10 → "Isi angka 0 sampai 10.". Server errors map to fields: `422` on `value` shows under the field that the message names, and an index in a word-list error shows as "Baris index+1"; `422` on `effective_from` and `reason` as in the Settings version form; `403` shows the toast "Anda tidak punya akses untuk mengubah aturan perapian nama."; `409` shows a toast and reloads.
+
+### States (name tidy-up)
+
+| Region | Loading | Empty | Error | No permission |
+|---|---|---|---|---|
+| Summary | line skeleton | "Aturan belum diatur. Menyimpan nama gagal sampai aturan diisi." (BR79: with no value a name save answers 500, so this state means a deployment problem; the catalog sync writes the first value) | `Alert` "Aturan perapian nama gagal dimuat." + "Coba Lagi" | route guard (`settings:read`) |
+| Form | field skeleton | – (the form always shows; an empty word list is a valid value) | `Alert` "Form gagal dimuat." + "Coba Lagi" | read-only text, no "Simpan" |
+
+### Permission matrix (name tidy-up)
+
+| Action | Viewer (`settings:read`) | Maker (+ `settings:manage`) | Group maker (+ `company:access:all`) | Other account |
+|---|---|---|---|---|
+| Open the tab and read the rules | allow | allow | allow | deny (route guard) |
+| Save a new version | deny | deny | allow | deny |
+
+The parameter is global, so a save needs both keys (Settings BR27, AC33). The page shows the form and "Simpan" only when the account holds both keys (`settings-access.ts`). The API stays the authority and answers 403.
+
+### Other screens
+
+No other screen changes. The employee create and edit forms, the own profile, the User menu, and the RBAC position screens show the value that the API returns, so after a save they show the tidy text (BR75). They hold no new field, button, or message.
+
 ## Permission matrix
 
 Role × action. A system position passes every check; it is not listed.

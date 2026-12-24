@@ -182,6 +182,17 @@ QA scope: black box AC12–AC17 and the shared cases of `settings` AC62–AC88; 
 
 Abuse cases: AB3 | Jabatan by import | A file or column that tries to create a Jabatan or to give permission keys | No such list or column; header check answers 400 | BR12, `settings` BR41 | AC17 | planned. AB4 | Tree race | An import and a manual create write the same sibling name in parallel | The same lock `lockDivisionTree` serializes both; the loser is `skipped` or answers 409 in the manual path (BR8) | BR10 | AC14 | planned.
 
+## Delta: name tidy-up (planned, job `name-tidy-up`, rules in [`employee`](../employee/README.md) → Name tidy-up delta)
+
+| Item | Change |
+|---|---|
+| Position create and update | The service tidies `name` (BR70, BR74) before `PositionNameTaken` and before the slug. The response holds the tidy name. The 409 `Nama posisi sudah digunakan` compares the tidy name. The slug never changes on an update (the existing rule) |
+| Shared create | `rbacadmin.CreatePosition` takes a name that its caller has already tidied; the function does not read Settings (A08). The employee import (BR50) and the RBAC service both call it with a tidy name |
+| Data Master import of positions | `reviewPositions` and `writePositionChunk` tidy the name with the rules that the job read once; the `KEY_EXISTS` check uses the tidy name (flow: `employee/flow.md` → Name tidy-up, ASSUMPTION A6) |
+| Divisions | Not tidied (user answer Q1). The `divisions_sibling_name_key` index and the division import do not change |
+| Constructor | `rbac.NewService` receives `*hrsettings.Policy` (D4) |
+| Tests | AC162, AC163, AC164 of the employee README |
+
 ## Open questions
 
 - Import (2026-12-23): none. MQ1–MQ5 are answered (see the [`settings` README](../settings/README.md) → Clarifications).

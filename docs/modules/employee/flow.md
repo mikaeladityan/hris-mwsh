@@ -352,6 +352,46 @@ The deadline job processes each account in its own transaction: employee row loc
 
 An employee in a final state (INACTIVE, CANCELLED) has a SUSPENDED or deleted account, so the job never selects it. The recipient list can be empty (no holder in the company); the account is still locked and the activity line is written.
 
+## Name tidy-up (planned, job `name-tidy-up`)
+
+Rules: README → Name tidy-up delta, BR70 to BR82. One shared function, one rule loader, nine write paths, and one read-only command. Nothing here is a state machine.
+
+**The function.** `platform/nametidy` exposes `Rules` (the fixed words as a map from lower-case word to listed spelling, and the short-capitals limit) and `Tidy(raw string, rules Rules) string`. `Tidy` is pure and has no database or module import (A08). The package keeps no word and no number (BR71). `NewRules(words []string, maxLetters int) Rules` builds the map and keeps the first of two words that are equal without case (`data.md` → Name tidy-up). The steps are BR72; the first value of the parameter gives the results of AC99 (BR77).
+
+**The loader.** `hrsettings.Policy.NameTidyRules(ctx, d, businessDate) (nametidy.Rules, error)` resolves the parameter `name_tidy.rules` at the global scope through the Settings reader and builds the `Rules`. A missing or invalid value returns an error; the code holds no default (BR79). `platform/hrsettings` imports `platform/nametidy`; both are platform packages (A08).
+
+**The write paths (BR74).** Each service does the same three steps:
+
+1. Before it opens its transaction, it calls `NameTidyRules` once with the pool and the business date (today in `Config.BusinessTimeZone`). Decision D2: the read stays outside the write transaction and takes no `FOR SHARE`. The rules decide a spelling only; a stale read cannot break an invariant, so the mode-gate rule of L356 does not apply.
+2. It tidies each BR70 field that the request sends, after the trim and before the required check, the length check, the unique-name check, and the store.
+3. It stores and returns the tidy value.
+
+| Path | Where the call goes | Note |
+|---|---|---|
+| Employee create | `employee/create.go` before `inTx`, on `full_name`, `preferred_name`, `birth_place` | `splitName` runs on the tidy full name (BR76). The idempotency hash (`newRequest`) stays on the raw payload, so a replay of the same raw request matches the stored request |
+| Employee edit | `employee/edit.go` before `inTx`, for each name field that `present` names | `UpdateProfileName` receives the split of the tidy full name |
+| Own profile | `me` `updateProfile` | each of `first_name`, `last_name` by itself |
+| User menu create and profile update | `user` service | the same |
+| Account create with a profile | `platform/accountadmin` create input | the caller passes tidy names; the function takes the rules from its caller, never from Settings itself |
+| Position create and update | `rbac/service_position.go`, and `rbacadmin.CreatePosition` for the shared create | the unique check `PositionNameTaken` and the slug read the tidy name |
+| Employee import | `TidyImportRow(row, rules)` in `import_values.go`; its two callers `evaluateImportRow` (`import_stage.go:126`) and `collectImportKeys` (`import_resolve.go:108`) | the upload reads the rules once per file and puts them in `importEnv`; a staged row stores its tidy values (`data.md` → `*_tidy` columns), and the publish uses the stored values and does not tidy again (BR47) |
+| Data Master import of positions | `rbac/import_position.go`: `reviewPositions` (preview) and `writePositionChunk` (job) | the position name is not tidied today. The preview and the job each read the rules once and tidy the name before the `KEY_EXISTS` check and the write. A rule change between the two reads changes only the spelling of a new row; the existing-name check runs again in the job (ASSUMPTION A6) |
+
+A service that has no `hrsettings.Policy` yet receives it through its constructor, like `employee.NewService` and `me` do today (`app.go:138`, `employee/service.go:69`, `me/service.go:74`). `rbac` and `user` get the same argument. The seed does not call the function (BR78).
+
+**The command `cmd/nametidy` (BR80 to BR82).** Environment: `DATABASE_URL`. Flags: `--out <file>` (new file, mode 0600, an existing file is refused), `--counts-only`, `--batch-size` (default 500). No write flag exists.
+
+1. Open the pool and one transaction with `pgx.TxOptions{AccessMode: pgx.ReadOnly}`. Every read below runs in it, so a bug or a later edit cannot write (AC172).
+2. Load the rules with `NameTidyRules` in that transaction. An error prints one line and exits 1 (AC174).
+3. For each of the six columns, read keyset batches `WHERE id > $last ORDER BY id LIMIT $n` (no query per row, no full table in memory). Tidy each non-null value; count scanned and changed.
+4. For each changed row, write the line `table.column<TAB>id<TAB>%q before<TAB>%q after` to the output (`%q` quotes control characters, so a name cannot forge a report line). `--counts-only` skips these lines.
+5. After the scan, for `positions.name` only, group the tidy names without case and list each group with more than one id (AB46, AC171).
+6. Print the counts per table and column, then exit 0. `slog` receives the start, the end, the counts, and the batch size only; never a value or a person id (BR81).
+
+The command is built and run by an operator: `go run ./cmd/nametidy` from `apps/api`. It has no route, no permission key, no activity line (it reads only, S02 does not apply), and no River job.
+
+**Failure and order.** The loader error stops the command before any scan. A database error in a batch ends the run with exit 1 and a partial report is not valid: the command prints the error first and writes no counts. A write path that cannot read the rules answers 500 and stores nothing (AC168).
+
 ## Jobs
 
 | Job | Schedule | Work | Idempotency |

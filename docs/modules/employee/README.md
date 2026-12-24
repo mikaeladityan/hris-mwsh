@@ -868,7 +868,7 @@ Docs touched: `ui.md`, `api.md`, `data.md`, `flow.md` (section "Platform adoptio
 
 ## Name tidy-up delta (job `name-tidy-up`, discovery 2026-12-24)
 
-Status: Ready 2026-12-24, tier Full (branch `feature/name-tidy-up`). Input: PRD row "Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data" (`docs/prd/README.md`); legacy HRIS PRD §17 (see ASSUMPTION A1). New rows continue the numbering: BR70 and up, AC153 and up, AB42 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
+Status: Ready 2026-12-24, tier Full; design written 2026-12-24, DESIGN review pending (branch `feature/name-tidy-up`). Design files: `ui.md` → Name tidy-up page, `api.md`, `data.md`, `flow.md` (each section "Name tidy-up"), and the deltas in `rbac`, `me`, `user`, and `settings`. Input: PRD row "Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data" (`docs/prd/README.md`); legacy HRIS PRD §17 (see ASSUMPTION A1). New rows continue the numbering: BR70 and up, AC153 and up, AB42 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
 
 ### Tidy-up: problem and impact
 
@@ -917,7 +917,7 @@ Status: Ready 2026-12-24, tier Full (branch `feature/name-tidy-up`). Input: PRD 
 | BR78 | The seed and the goose migrations do not run the tidy function. Only an API write does. A stored value changes only on a later write of that field. | Scope; ASSUMPTION A4 | - | planned |
 | BR79 | A Settings value that is missing or not valid for the schema makes the tidy fail: the write answers 500 and stores nothing. The code holds no default. | `hrsettings` BR25; ASSUMPTION A2 | platform | planned |
 | BR80 | The stored-data command `apps/api/cmd/nametidy` is read-only. It reads the Settings rules, scans the six columns of BR70 in key order by id in batches (no query per row), and reports: rows scanned, rows that the tidy would change, per table and column; then, for each changed row, the id, the value before, and the value after. It also reports a changed position name that would equal another position name without case. It never writes a row. The whole run is one `READ ONLY` transaction. It ends with exit code 0 when it finishes, whether it found changes or not; it ends with 1 on an error. | User answer Q4; PRD row | cmd | planned |
-| BR81 | The report holds personal data. It goes to the operator terminal or to a file under `/tmp` with mode 0600. The command writes no name and no cell to `slog`. A run with `--counts-only` prints the counts and no value. The command has no HTTP route and no permission key: only an operator with database access runs it. | S19; user answer Q4 | cmd | planned |
+| BR81 | The report holds personal data. It goes to the operator terminal or to a file under `/tmp` with mode 0600. The command writes no name and no cell to `slog`. A run with `--counts-only` prints the counts and no value. The command has no HTTP route and no permission key: only an operator with database access runs it. | User answer Q4; the report holds personal data | cmd | planned |
 | BR82 | A write mode of the command does not exist in this job. After the user reads a real report, a new PRD row decides it (reason, audit lines for S02, and the unique-name check). | User answer Q4 | - | planned |
 
 ### Tidy-up: acceptance criteria
@@ -942,7 +942,9 @@ All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de
 | AC166 | BR70 | Given HR creates a division `it support`, a location `kantor pusat`, a contract type `kontrak 1`, and a company with the legal name `pt maju JAYA`, then each stored name is exactly as typed (after the trim that already exists). Given `nik`, `phone`, and `address_residential` with capitals and double spaces, then they are not tidied. | various | service test |
 | AC167 | BR73 | Given any input string and any valid rule set (including the empty list and N from 0 to 10), then `Tidy(Tidy(x))` equals `Tidy(x)`. | - | property test |
 | AC168 | BR79 | Given the parameter has no value, when HR creates an employee, then the answer is 500, no employee, account, or profile row exists, and the log holds no name. | - | service test |
-| AC169 | BR71 | Given an HR user in Settings, then the parameter shows the name and description in Indonesian, and the value editor shows `fixed_words` as a list of words that HR adds to and removes from, not as raw JSON. A value with a word that holds a space, or a list of more than the bound, answers 422 and no version is created. | `/system-settings/parameters/:key` | UI test + service test |
+| AC169 | BR71 | Given an HR user with `settings:read` only, when the user opens the tab "Perapian Nama", then the page shows the summary of the current rules and read-only text, and no "Simpan". Given a user with `settings:manage` and `company:access:all`, then the form shows "Kata pengecualian" as a textarea with one word per line, and "Simpan" creates a global version through the existing versions endpoint (201). The catalog entry has the Indonesian name "Aturan perapian nama" and a description. | `/system-settings/name-tidy` | UI test + catalog test |
+| AC175 | BR71 | Given a stored value whose `fixed_words` holds `SE` and then `se` (equal without case, different as text), when a name with the word `se` is tidied, then the result uses the spelling `SE` (the first one) on every read. | - | unit test |
+| AC176 | BR71 | Given the form lines `sa tu` (a space), a word of 31 letters, `SE` and `se` (equal without case), or 201 lines, then the browser shows the line error of `ui.md` and does not send. Given the same value sent straight to the API with a space, 31 letters, or 201 words, then the answer is 422 and no version exists. | `/system-settings/name-tidy` | UI test + service test |
 | AC170 | BR80 | Given the rows `employees.full_name` = `BUDI SANTOSO`, `Siti Aminah` and `positions.name` = `staff`, when the command runs, then it reports `employees.full_name` scanned 2, changed 1, and `positions.name` scanned (all positions), changed 1, lists the ids with before and after (`BUDI SANTOSO` and `Budi Santoso`), exits 0, and every row is unchanged afterwards, `updated_at` included. | CLI | integration test |
 | AC171 | BR80 | Given two positions `Staff  A` and `staff a`, then the report names them as a collision (the same name without case after the tidy). | CLI | integration test |
 | AC172 | BR80, BR82 | Given the command session, then an `UPDATE` or `INSERT` on any table fails with the read-only transaction error; the command has no flag that writes. | CLI | integration test |
@@ -954,7 +956,7 @@ All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de
 | ID | Abuse | Guard |
 |---|---|---|
 | AB42 | A user sends a very long name or one with thousands of spaces to burn CPU. | The route validator limits the length first (200 and 100 characters, `packages/shared`); the tidy is one linear pass. |
-| AB43 | An HR user lists a fixed word that is empty, holds a space or a control character, or adds a very large list, to corrupt every later name. | The parameter schema refuses it with 422 (BR71, AC169); the change needs the Settings permission that exists today. |
+| AB43 | An HR user lists a fixed word that is empty, holds a space or a control character, or adds a very large list, to corrupt every later name. | The parameter schema refuses it with 422 and the page checks it first (BR71, AC176); the change needs the Settings permission that exists today. |
 | AB44 | A person with database access leaks the dry-run report. | File mode 0600 under `/tmp`, no `slog` of values, no HTTP route, and `--counts-only` for a shared screen (BR81, AC173). A report is personal data under the privacy notice. |
 | AB45 | A name that starts with `=`, `+`, `-`, or `@` is saved and later exported. | The tidy keeps non-letters as typed and does not remove the character. The export escaping of S18 and `export-csv` stays the guard; this job does not change it. |
 | AB46 | A tidy rule merges two different position names into one, so a second position is refused or a stored one collides. | The unique check runs on the tidy value (BR74, AC162); the command lists collisions before any later write mode (AC171). |
@@ -966,16 +968,16 @@ All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de
 | C1 | Problem and outcome | Clear | Problem and impact above; PRD row |
 | C2 | Actors, permissions, scope | Clear | No new key. The write paths keep their keys (employee, `me`, `user`, `rbac`); the parameter uses the Settings permission. The command has no HTTP route (BR81) |
 | C3 | Scope and non-goals | Clear | User answer Q1; non-goals above |
-| C4 | Rules and examples | Clear | BR70 to BR82 with AC153 to AC174 |
+| C4 | Rules and examples | Clear | BR70 to BR82 with AC153 to AC176 (AC175 and AC176 from design) |
 | C5 | Data, lifecycle, delete strategy | Clear | No table change. Stored values change only on a later write (BR78) |
 | C6 | States and transitions | N/A | No status or transition |
-| C7 | UX flow and list mode | Partial | Only the Settings editor for the word list (AC169, open item O1). Employee, profile, and position screens do not change; they show the response value. No new list |
+| C7 | UX flow and list mode | Clear | One new page, the tab "Perapian Nama" (`ui.md` → Name tidy-up page; user answers DQ1 to DQ3). Employee, profile, and position screens do not change; they show the response value. No list, so no list mode |
 | C8 | Edge, failure, abuse | Clear | AB42 to AB46; BR73, BR79 |
 | C9 | Integrations and background work | Clear | The import job reads the rules (BR77). No new job, no Sheets, no storage |
 | C10 | Non-functional, privacy, compliance | Clear | BR81; the report is personal data |
-| C11 | Impact on modules and the contract | Partial | Five modules and the platform (affected list). OpenAPI: no field changes [Likely]; design must confirm for the Settings editor. Open items O2, O3 |
-| C12 | Terminology | Clear | "Jabatan", "Posisi", and the Settings terms of `docs/product-context.md`; "fixed word" is new and defined in BR71 (UI term: "Kata baku", open item O1) |
-| C13 | Completion signal | Clear | AC153 to AC174 |
+| C11 | Impact on modules and the contract | Clear | Five modules and the platform (affected list); deltas in `rbac`, `me`, `user`, and `settings`. OpenAPI: no change (the page uses the existing versions endpoint; `api.md` → Name tidy-up) |
+| C12 | Terminology | Clear | "Jabatan", "Posisi", and the Settings terms of `docs/product-context.md`; "fixed word" is new and defined in BR71 (UI term: "Kata pengecualian", user answer DQ3) |
+| C13 | Completion signal | Clear | AC153 to AC176 |
 
 ### Tidy-up: clarifications
 
@@ -991,6 +993,26 @@ All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de
 - ASSUMPTION A4 (stored shapes): the stored shapes of names were not read (CI only, no database read in this launch). Default: no rule depends on them; the dry-run command is the first look (BR80).
 - ASSUMPTION A5 (profile fields): the `me` and User menu paths tidy `first_name` and `last_name` each by itself (BR76). Default as written.
 
+#### Design session 2026-12-24
+
+- DQ1 (where HR edits the rules) → A: a dedicated tab "Perapian Nama" in the Settings shell (`/system-settings/name-tidy`), the same pattern as the tab "Jam Tenang" of the quiet hours feature; a dedicated form saved through the existing parameter versions endpoint. No preview and no new endpoint. The generic version form is not changed by this job (user answer, 2026-12-24).
+- DQ2 (word list control) → A: option 1, a `Textarea` with one word per line and an error per line (`ui.md` → Name tidy-up page).
+- DQ3 (UI term) → A: option 1, "Kata pengecualian", help text "Kata yang selalu ditulis persis seperti di daftar ini, misalnya bin, SE, atau McDonald."
+- Technical decisions of the author (stand unless the DESIGN review objects): D1 the key is `name_tidy.rules`, owner module `settings`, name "Aturan perapian nama"; D2 each write path reads the rules once per request, outside the write transaction, with no `FOR SHARE` (the rules change a spelling only; L356 does not apply); D3 the schema allows exact duplicates only through `uniqueItems`, and the loader keeps the first of two words equal without case (`data.md`); D4 the loader is `hrsettings.Policy.NameTidyRules`, and `rbac`, `user`, and `accountadmin` get the Policy through their constructors; D5 the command is `go run ./cmd/nametidy`, read-only in one `READ ONLY` transaction, with `--out`, `--counts-only`, and `--batch-size`.
+- ASSUMPTION A6 (import timing): the Data Master position import reads the rules in its preview and again in its job. A rule change in between changes only the spelling of a new row; the existing-name check runs again in the job. Default as written. The employee import tidies at upload and stores the tidy values, so the publish is not affected.
+
+### Tidy-up: SOP decisions
+
+| Decision | Rule | Where |
+|---|---|---|
+| `platform/nametidy` and `hrsettings.Policy.NameTidyRules` hold no module import; the caller passes `DBTX`; `rbacadmin.CreatePosition` and `accountadmin` take tidy text and never read Settings | A08 (`rules.md:105`) | `flow.md` → Name tidy-up |
+| No new route, so no new `RequirePerm`; the five write paths keep their existing keys and chains. The tab uses the existing Settings version route with `settings:manage` and `company:access:all` | S01 (`rules.md:153`); Settings BR27 | `ui.md`, `api.md` |
+| No new mutating handler, so no new activity line. The command reads only and writes no activity line | S02 (`rules.md:154`) | `flow.md` |
+| The rules read happens once per request before the write transaction, with no lock; a stale read changes a spelling only | D03 is unchanged (the writes of one path still share one `db.InTx`); L356 does not apply (decision D2) | `flow.md` |
+| The command is one `READ ONLY` transaction, keyset batches, no query per row, no full table in memory | C01 spirit (bounded memory); the N+1 rule of `AGENTS.md` | `flow.md` |
+| No migration and no constraint: the schema of the parameter is the only guard (pattern, length, count); case-insensitive duplicates are handled by the loader | L223 (name the guard of each invariant) | `data.md` |
+| The import jobs keep their own transaction rules; the Data Master position import reads the rules once at preview and once in the job | J03 (workers stay idempotent) | `flow.md`, ASSUMPTION A6 |
+
 ### Tidy-up Ready
 
 Ready: 2026-12-24, user. Tier Full (user answer to the Ready stop: option 1). 13 rules (BR70 to BR82), 22 examples (AC153 to AC174), 5 abuse cases (AB42 to AB46), 5 ASSUMPTION rows (A1 to A5), 4 open items. Round 1 (Q1 to Q4) holds user decisions.
@@ -999,7 +1021,10 @@ SA hand-off: the job has a backend track and a frontend track (the Settings word
 
 ### Tidy-up: open items
 
-- O1 (design, `ui.md` of `settings`): where HR edits the parameter. The generic editor has no control for a list of words (finding). Design must choose the control (for example a tag list under a clear heading) and the Indonesian labels ("Aturan perapian nama", "Kata baku"). The user must see a readable name and description, not the key first. Proposed delta file for `docs/modules/settings/` (this job does not write another module's docs).
-- O2 (docs): proposed deltas for `docs/modules/rbac/`, `me`, `user`, and `settings` (the write paths of BR74 and the parameter). The PRD row names the modules `employee` and `organization`; after Q1 the touched modules are `employee`, `rbac`, `me`, `user`, and `settings`. The orchestrator or the user decides whether to correct the module cell of the row.
-- O3 (tier): Standard allows one track and one module. This job has a backend track over five modules, a platform function, a command, and a web editor. Recommendation: Full.
-- O4 (lessons): `lessons.ts find` found no lesson about name rules. Design must apply L356 (read a Settings value inside the write transaction, `FOR SHARE`, when the rules gate a write: decide whether the tidy rules need it), L106 and L292 (the status codes of AC162 and AC169 come from the route validator; read it before design), and L322 (value shapes in a development clone; blocked in this launch by CI only, ASSUMPTION A4).
+- O1 (closed by design, DQ1 to DQ3): the editor is the tab "Perapian Nama". The generic version form still cannot edit an array value, so a maker who opens `name_tidy.rules` in the generic form gets a text input and a 422 on save. Accepted: the generic form is not changed by this job (user answer). The plan may add a link "Ubah di tab Perapian Nama" to the detail page of this key; the design does not require it. `employee.required_fields` has the same gap and is a separate row for the backlog.
+- O2 (closed by design): the PRD row now names `employee`, `rbac`, `me`, `user`, and `settings`. Deltas written in `docs/modules/rbac/README.md`, `me/README.md`, `user/README.md`, and `settings/README.md` and `settings/ui.md`.
+- O3 (closed): tier Full, user answer to the Ready stop.
+- O4 (lessons): `lessons.ts find` found no lesson about name rules. Applied in design: L356 (decision D2: no `FOR SHARE`), L106 and L292 (the statuses in `api.md` are the existing ones; the plan must read the route validators of the five paths before it fixes a test), and L322 (value shapes in a development clone; blocked in this launch by CI only, ASSUMPTION A4).
+- O5 (shared file, parallel features): two jobs add a tab to the Settings shell: this job ("Perapian Nama") and `notification-quiet-hours` ("Jam Tenang"). The shared file is `apps/web/src/features/settings/settings-access.ts` (type `SettingsTabKey` and the array `SETTINGS_TABS`), and the shell component `apps/web/src/features/settings/components/settings-shell.tsx` if it names tabs. The generated `apps/web/src/routeTree.gen.ts` changes in both. Proposed order: the job that merges first adds its tab after "Template"; the second job adds its tab after it and rebases the array. The plans order the edits; each adds one array line and one union member.
+- O6 (shared docs file): `docs/modules/settings/ui.md` gets a tab delta in both jobs, in the section before "Screen flow". Each job adds its own sub-heading, so a merge conflict is only a position conflict.
+- O7 (parameter ordering inside `hrsettings`): the quiet hours job also registers a Settings parameter (in `platform/hrsettings` or its own catalog file). Two additions to `RegisterCatalog` conflict only by position. The plan names the file `platform/hrsettings/hrsettings_name_tidy.go` (new, like `hrsettings_calendar.go`) so only one call line in `RegisterCatalog` is shared.
