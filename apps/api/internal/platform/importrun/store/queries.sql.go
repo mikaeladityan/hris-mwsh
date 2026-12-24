@@ -44,7 +44,7 @@ func (q *Queries) AdvanceImportRun(ctx context.Context, arg AdvanceImportRunPara
 const completeImportRun = `-- name: CompleteImportRun :execrows
 UPDATE import_runs
 SET state = 'completed', progress = 100, result = $1::jsonb, payload = NULL, updated_at = $2::timestamptz
-WHERE id = $3::uuid AND state = 'active'
+WHERE id = $3::uuid AND state = 'active' AND chunks_done = chunk_total
 `
 
 type CompleteImportRunParams struct {
@@ -53,7 +53,7 @@ type CompleteImportRunParams struct {
 	ID     pgtype.UUID
 }
 
-// active to completed. The payload goes away (BR15).
+// active to completed, only when every chunk is written (BR12, BR13). The payload goes away (BR15).
 func (q *Queries) CompleteImportRun(ctx context.Context, arg CompleteImportRunParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeImportRun, arg.Result, arg.Now, arg.ID)
 	if err != nil {

@@ -69,10 +69,10 @@ SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 
 -- name: CompleteImportRun :execrows
--- active to completed. The payload goes away (BR15).
+-- active to completed, only when every chunk is written (BR12, BR13). The payload goes away (BR15).
 UPDATE import_runs
 SET state = 'completed', progress = 100, result = sqlc.arg(result)::jsonb, payload = NULL, updated_at = sqlc.arg(now)::timestamptz
-WHERE id = sqlc.arg(id)::uuid AND state = 'active';
+WHERE id = sqlc.arg(id)::uuid AND state = 'active' AND chunks_done = chunk_total;
 
 -- name: FailImportRun :execrows
 -- queued or active to failed, with a fixed code. The payload goes away (BR15). A run that is already final stays.

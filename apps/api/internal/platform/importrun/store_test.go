@@ -311,6 +311,43 @@ func activeRun(t *testing.T, s *importrun.Store, rows, chunks int) importrun.Run
 	return run
 }
 
+// doneRun is an active run whose chunks are all written: the state in which a job calls Complete (BR12, BR13).
+func doneRun(t *testing.T, s *importrun.Store, rows, chunks int) importrun.Run {
+	t.Helper()
+	run := activeRun(t, s, rows, chunks)
+	for done := 1; done <= chunks; done++ {
+		if err := s.AdvanceTx(context.Background(), dbtest.Pool(t), run.ID, done, chunks); err != nil {
+			t.Fatalf("AdvanceTx %d: %v", done, err)
+		}
+	}
+	return run
+}
+
+// s8-F2, s10-F1 (BR12, BR13): Complete before the last chunk is a conflict. The run stays active, the progress stays,
+// and the payload stays for the job.
+func TestCompleteBeforeAllChunksConflicts(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+
+	noChunk := activeRun(t, s, 2, 1)
+	oneOfThree := activeRun(t, s, 2, 3)
+	if err := s.AdvanceTx(ctx, pool, oneOfThree.ID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]importrun.Run{"no chunk": noChunk, "one of three": oneOfThree} {
+		err := s.Complete(ctx, run.ID, json.RawMessage(`{"created":2}`))
+		if !errors.Is(err, importrun.ErrNotActive) {
+			t.Fatalf("%s: err = %v, want ErrNotActive", name, err)
+		}
+		full, gerr := s.Get(ctx, pool, scopeA, run.ID)
+		if gerr != nil || full.State != importrun.StateActive || full.Payload == nil || full.Progress == 100 {
+			t.Fatalf("%s: run = %+v, err = %v", name, full, gerr)
+		}
+	}
+}
+
 func TestAdvanceTx(t *testing.T) {
 	seedOwners(t)
 	s, _ := newStore(t)
@@ -367,7 +404,7 @@ func TestComplete(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	pool := dbtest.Pool(t)
-	run := activeRun(t, s, 2, 1)
+	run := doneRun(t, s, 2, 1)
 
 	if err := s.Complete(ctx, run.ID, json.RawMessage(`{"created":2}`)); err != nil {
 		t.Fatalf("Complete: %v", err)
@@ -452,7 +489,7 @@ func TestFail(t *testing.T) {
 	}
 
 	// A completed run never becomes failed.
-	done := activeRun(t, s, 2, 1)
+	done := doneRun(t, s, 2, 1)
 	if err := s.Complete(ctx, done.ID, nil); err != nil {
 		t.Fatal(err)
 	}

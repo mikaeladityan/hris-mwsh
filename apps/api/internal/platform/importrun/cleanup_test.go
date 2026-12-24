@@ -47,7 +47,7 @@ func TestCleanup(t *testing.T) {
 	c.now = c.now.Add(10 * time.Minute)
 	freshPreview := createRun(t, s, scopeA, 2, 1)
 
-	doneOld := activeRun(t, s, 2, 1)
+	doneOld := doneRun(t, s, 2, 1)
 	if err := s.Complete(ctx, doneOld.ID, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
