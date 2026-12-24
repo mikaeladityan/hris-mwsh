@@ -56,7 +56,7 @@ func TestAMakerSavesAQuietHoursVersionThroughTheRealCatalog(t *testing.T) { // A
 	}
 	h := testHandler(t, nil)
 	start := time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02")
-	body := `{"scope_level":"global","value":{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"},` +
+	body := `{"scope_level":"global","scope_id":null,"value":{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"},` +
 		`"effective_from":"` + start + `","reason":"Jam tenang malam hari","idempotency_key":"33333333-3333-4333-8333-333333333333"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/app/settings/parameters/"+quietHoursKey+"/versions", strings.NewReader(body))
 	req.Header.Set("X-BFF-Secret", testSecret)
