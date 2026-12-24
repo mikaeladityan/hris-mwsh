@@ -48,13 +48,19 @@ func TestSeededNamesEqualTheirTidyFormUnderTheFirstRules(t *testing.T) { // BR78
 	}
 	rules := firstNameTidyRules(t)
 
-	var stored []string
-	for _, query := range []string{
-		`SELECT name FROM positions`,
-		`SELECT first_name FROM users`,
-		`SELECT name FROM divisions`,
+	// The seed lists these names (seed.go), each in its own table: the two system positions and the four level
+	// positions, the System division, and the Super Admin first name. A missing name in its own table means that the
+	// seed changed and this test must follow (ntbe-r1-s12-F1: a name in another table must not stand in for it).
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{`SELECT name FROM positions`, []string{"Super Admin", "Developer", "C-Level", "Manager", "Kepala Unit", "Staff"}},
+		{`SELECT name FROM divisions`, []string{"System"}},
+		{`SELECT first_name FROM users`, []string{"Super Admin"}},
 	} {
-		rows, err := pool.Query(ctx(t), query)
+		var stored []string
+		rows, err := pool.Query(ctx(t), tc.query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,18 +75,16 @@ func TestSeededNamesEqualTheirTidyFormUnderTheFirstRules(t *testing.T) { // BR78
 		if err := rows.Err(); err != nil {
 			t.Fatal(err)
 		}
-	}
 
-	// The seed lists these seven names (seed.go): the two system positions, the four level positions, the System
-	// division, and the Super Admin first name. A missing name means that the seed changed and this test must follow.
-	for _, want := range []string{"Super Admin", "Developer", "C-Level", "Manager", "Kepala Unit", "Staff", "System"} {
-		if !slices.Contains(stored, want) {
-			t.Errorf("the seed stored no name %q; stored: %v", want, stored)
+		for _, want := range tc.want {
+			if !slices.Contains(stored, want) {
+				t.Errorf("%s: the seed stored no name %q; stored: %v", tc.query, want, stored)
+			}
 		}
-	}
-	for _, name := range stored {
-		if got := nametidy.Tidy(name, rules); got != name {
-			t.Errorf("seeded name %q would change to %q under the first rules", name, got)
+		for _, name := range stored {
+			if got := nametidy.Tidy(name, rules); got != name {
+				t.Errorf("%s: seeded name %q would change to %q under the first rules", tc.query, name, got)
+			}
 		}
 	}
 }
