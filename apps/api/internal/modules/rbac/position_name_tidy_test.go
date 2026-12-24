@@ -17,6 +17,8 @@ const (
 	nameTidyKey        = "name_tidy.rules"
 	nameTidyFirstValue = `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}`
 	nameTidyLimit4     = `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":4}`
+	// The limit 99 breaks the catalog schema (maximum 10).
+	nameTidyInvalidValue = `{"fixed_words":["bin"],"short_capitals_max_letters":99}`
 )
 
 // setNameTidyRules makes value the only global version of the parameter; an empty value leaves no version, so the
@@ -123,41 +125,38 @@ func TestAC182_TheKeyCheckRunsInsideThePositionOrderLock(t *testing.T) {
 	}
 }
 
-func TestBR79_APositionWriteAnswers500WhenTheRulesHaveNoValue(t *testing.T) {
-	e := newEnv(t)
-	manager := e.staffAll(rbac.SystemPositionManage)
-	rank := 1
-	id := e.position("Staff", "staff", &rank, false)
-	setNameTidyRules(t, e.pool, "")
-	before := positionCount(t, e.pool)
-
-	rec := e.do("POST", posBase, manager, map[string]any{"name": "RAHASIA baru"})
-	wantStatus(t, rec, 500)
-	if strings.Contains(rec.Body.String(), "RAHASIA") || strings.Contains(rec.Body.String(), "name_tidy") {
-		t.Fatalf("the 500 body leaks text: %s", rec.Body.String())
-	}
-	wantStatus(t, e.do("PATCH", posBase+"/"+id, manager, map[string]any{"name": "Ganti"}), 500)
-
-	if n := positionCount(t, e.pool); n != before {
-		t.Fatalf("positions = %d, want %d: the failed create adds no row", n, before)
-	}
-	if got := queryString(t, e.pool, `SELECT name || '|' || slug FROM positions WHERE id = $1`, id); got != "Staff|staff" {
-		t.Fatalf("stored = %q, want Staff|staff", got)
-	}
-	// A write that sends no name reads no rules (BR75).
-	wantStatus(t, e.do("PATCH", posBase+"/"+id, manager, map[string]any{"is_cross_division": true}), 200)
+// BR79: a missing rules value and an invalid one both end a write with a name in a 500 (ntp1-s0-F8, ntbe-r1-s7-F1).
+var nameTidyBadRules = []struct{ name, value string }{
+	{"no value", ""},
+	{"invalid value", nameTidyInvalidValue},
 }
 
-func TestBR79_APositionWriteAnswers500WhenTheRulesValueIsInvalid(t *testing.T) {
-	e := newEnv(t)
-	manager := e.staffAll(rbac.SystemPositionManage)
-	setNameTidyRules(t, e.pool, `{"fixed_words":["bin"],"short_capitals_max_letters":99}`)
-	before := positionCount(t, e.pool)
+func TestBR79_APositionWriteAnswers500WhenTheRulesAreMissingOrInvalid(t *testing.T) {
+	for _, tc := range nameTidyBadRules {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			manager := e.staffAll(rbac.SystemPositionManage)
+			rank := 1
+			id := e.position("Staff", "staff", &rank, false)
+			setNameTidyRules(t, e.pool, tc.value)
+			before := positionCount(t, e.pool)
 
-	wantStatus(t, e.do("POST", posBase, manager, map[string]any{"name": "Baru"}), 500)
+			rec := e.do("POST", posBase, manager, map[string]any{"name": "RAHASIA baru"})
+			wantStatus(t, rec, 500)
+			if strings.Contains(rec.Body.String(), "RAHASIA") || strings.Contains(rec.Body.String(), "name_tidy") {
+				t.Fatalf("the 500 body leaks text: %s", rec.Body.String())
+			}
+			wantStatus(t, e.do("PATCH", posBase+"/"+id, manager, map[string]any{"name": "Ganti"}), 500)
 
-	if n := positionCount(t, e.pool); n != before {
-		t.Fatalf("positions = %d, want %d", n, before)
+			if n := positionCount(t, e.pool); n != before {
+				t.Fatalf("positions = %d, want %d: the failed create adds no row", n, before)
+			}
+			if got := queryString(t, e.pool, `SELECT name || '|' || slug FROM positions WHERE id = $1`, id); got != "Staff|staff" {
+				t.Fatalf("stored = %q, want Staff|staff: the failed rename keeps the name and the slug", got)
+			}
+			// A write that sends no name reads no rules (BR75).
+			wantStatus(t, e.do("PATCH", posBase+"/"+id, manager, map[string]any{"is_cross_division": true}), 200)
+		})
 	}
 }
 
@@ -182,7 +181,8 @@ func TestAC164_ThePreviewKeysOnTheTidyResultAndTheCacheKeepsTheTypedName(t *test
 	rank := 1
 	f.position("Kepala Unit", "kepala-unit", &rank, false)
 
-	pv := f.mustPreview("positions", posHeader+"kepala UNIT,\r\nBaru  SEKALI,\r\n")
+	// Two spaces between the words: a bare lower-case compare of the typed text would not match the stored name.
+	pv := f.mustPreview("positions", posHeader+"kepala  UNIT,\r\nBaru  SEKALI,\r\n")
 
 	if it := issueOf(pv, 2, "name"); it == nil || it.Code != "KEY_EXISTS" {
 		t.Fatalf("row 2 = %+v, want KEY_EXISTS on the match key of the tidy result", it)
@@ -261,42 +261,50 @@ func TestAC182_TheJobSkipsANameThatTheKeyCheckFindsAndGoesOn(t *testing.T) {
 	}
 }
 
-func TestBR79_ThePositionImportPreviewFailsAndStoresNoRunWhenTheRulesHaveNoValue(t *testing.T) {
-	f := newImportFixture(t)
-	setNameTidyRules(t, f.pool, "")
+func TestBR79_ThePositionImportPreviewFailsAndStoresNoRunWhenTheRulesAreMissingOrInvalid(t *testing.T) {
+	for _, tc := range nameTidyBadRules {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newImportFixture(t)
+			setNameTidyRules(t, f.pool, tc.value)
 
-	if _, err := f.preview("positions", posHeader+"Staf,\r\n"); err == nil {
-		t.Fatal("the preview succeeded without a rules value")
-	}
+			if _, err := f.preview("positions", posHeader+"Staf,\r\n"); err == nil {
+				t.Fatal("the preview succeeded without a usable rules value")
+			}
 
-	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM import_runs`); n != 0 {
-		t.Fatalf("import runs = %d, want 0", n)
-	}
-	// The division import reads no rules (BR70).
-	if _, err := f.preview("divisions", divHeader+"Operasi,\r\n"); err != nil {
-		t.Fatalf("division preview: %v", err)
+			if n := queryInt(t, f.pool, `SELECT count(*)::int FROM import_runs`); n != 0 {
+				t.Fatalf("import runs = %d, want 0", n)
+			}
+			// The division import reads no rules (BR70).
+			if _, err := f.preview("divisions", divHeader+"Operasi,\r\n"); err != nil {
+				t.Fatalf("division preview: %v", err)
+			}
+		})
 	}
 }
 
-func TestBR79_ThePositionImportJobWritesNothingWhenTheRulesHaveNoValue(t *testing.T) {
-	f := newImportFixture(t)
-	pv := f.mustPreview("positions", posHeader+"Staf,\r\n")
-	if _, err := f.svc.ExecuteImport(f.ctx, "positions", pv.ImportId); err != nil {
-		t.Fatal(err)
-	}
-	setNameTidyRules(t, f.pool, "")
-	before := positionCount(t, f.pool)
+func TestBR79_ThePositionImportJobWritesNothingWhenTheRulesAreMissingOrInvalid(t *testing.T) {
+	for _, tc := range nameTidyBadRules {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newImportFixture(t)
+			pv := f.mustPreview("positions", posHeader+"Staf,\r\n")
+			if _, err := f.svc.ExecuteImport(f.ctx, "positions", pv.ImportId); err != nil {
+				t.Fatal(err)
+			}
+			setNameTidyRules(t, f.pool, tc.value)
+			before := positionCount(t, f.pool)
 
-	_ = f.runJob(pv.ImportId, "positions", 3, 3) // the last attempt: the run ends failed
+			_ = f.runJob(pv.ImportId, "positions", 3, 3) // the last attempt: the run ends failed
 
-	if n := positionCount(t, f.pool); n != before {
-		t.Fatalf("positions = %d, want %d", n, before)
-	}
-	st, err := f.svc.ImportStatus(f.ctx, "positions", pv.ImportId)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.State == "completed" {
-		t.Fatalf("state = %q, want a failed run", st.State)
+			if n := positionCount(t, f.pool); n != before {
+				t.Fatalf("positions = %d, want %d", n, before)
+			}
+			st, err := f.svc.ImportStatus(f.ctx, "positions", pv.ImportId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.State != "failed" {
+				t.Fatalf("state = %q, want failed after the last attempt", st.State)
+			}
+		})
 	}
 }
