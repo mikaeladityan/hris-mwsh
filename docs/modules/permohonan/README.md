@@ -452,7 +452,7 @@ Reviewer: Codex, round 2 on delta `0c435176..dc74abef` (6 slices, 65 findings: 2
 | to2-s0-F5 | fixed (leave/data.md 5a, flow.md, README.md AC28) |
 | to2-s0-F6 | fixed (leave/data.md 5a, flow.md, README.md AC32) |
 | to2-s0-F7 | fixed (leave/data.md `DueAnniversaries`, flow.md, README.md AC29) |
-| to2-s0-F8 | fixed (attendance/delta-time-off.md §2: batch by pairs, intervals only) |
+| to2-s0-F8 | fixed (attendance/delta-time-off.md §3 item 2, line 56: `UnwiredRejudgeScheduler` fails closed with `ErrNotWired`, real scheduler in production wiring, `InsertTx` failure rolls back the approval). Corrected in r3 (to3-s2-F12): the r2 row pointed at the reader batch |
 | to2-s0-F9 | fixed (leave/README.md AC23) |
 | to2-s0-F10 | fixed (leave/data.md, flow.md, README.md AC27) |
 | to2-s0-F11 | fixed (leave/api.md execute consumer) |
@@ -469,7 +469,7 @@ Reviewer: Codex, round 2 on delta `0c435176..dc74abef` (6 slices, 65 findings: 2
 | to2-s2-F2 | fixed (overtime/README.md, ui.md, api.md) |
 | to2-s2-F3 | fixed (overtime/ui.md, api.md, flow.md) |
 | to2-s2-F4 | fixed (overtime/api.md and ui.md: `row_version`) |
-| to2-s2-F5 | fixed (overtime/flow.md, attendance/delta-time-off.md §2 and fail-closed `RejudgeScheduler`) |
+| to2-s2-F5 | fixed (attendance/delta-time-off.md §2: batch by `(employee, date)` pairs, intervals only, no minutes; overtime/flow.md rule 1 and §6 rule 1: `overtime` owns the minute math). Corrected in r3 (to3-s2-F12) |
 | to2-s2-F6 | fixed (overtime/ui.md, data.md) |
 | to2-s2-F7 | fixed (overtime/ui.md create panel wireframe) |
 | to2-s2-F8 | fixed (overtime/ui.md chip definition and `chip` param) |
@@ -478,8 +478,8 @@ Reviewer: Codex, round 2 on delta `0c435176..dc74abef` (6 slices, 65 findings: 2
 | to2-s3-F1 | fixed (README.md BR3 and AC32: default seeds per process) |
 | to2-s3-F2 | fixed (README.md BR13 and AC30, flow.md per-employee lock) |
 | to2-s3-F3 | fixed (api.md, ui.md, README.md: any-of queue keys) |
-| to2-s3-F4 | fixed (api.md, data.md `permohonan_commands` hash covers target, README.md BR25) |
-| to2-s3-F5 | fixed (data.md, README.md BR25 and AC29) |
+| to2-s3-F4 | fixed in r3 (to3-s2-F7, to3-s2-F12): api.md Decision key rules: the server reads `step_order` only as a precondition and takes the step and approver from the database; data.md `DecideCurrentStep`; README.md AC29. The r2 row pointed at the hash fix by mistake |
+| to2-s3-F5 | fixed (api.md, data.md `permohonan_commands` hash covers target, README.md BR25 and AC29) |
 | to2-s3-F6 | fixed (api.md, README.md BR9: `RESUBMIT_LIMIT` and `RESUBMIT_INVALID`) |
 | to2-s3-F7 | fixed (README.md BR17 and AC28: all-or-nothing) |
 | to2-s3-F8 | fixed (README.md BR18, AC18, Open questions: user question on the review window scope) |
@@ -510,6 +510,48 @@ Reviewer: Codex, round 2 on delta `0c435176..dc74abef` (6 slices, 65 findings: 2
 | to2-s5-F8 | fixed (settings/delta-time-off.md §6: version form route, `allows_atasan` selector) |
 | to2-s5-F9 | fixed (settings/delta-time-off.md §4: window for back-dated requests only, HR confirms) |
 | to2-s5-F10 | fixed (settings/delta-time-off.md §5: `ListWaiting` takes `Limit`) |
+
+## DESIGN review r3 dispositions
+
+Reviewer: Codex, round 3 on delta `dc74abef..ec55ad62` (35 findings: 13 high, 19 medium, 3 low). All 35 are fixed; none is rejected. Paths are under `docs/modules/`. Commits: `19cc687f` (leave), `8fe3d53b` (overtime), `900b8a03` and `e5102b9d` (attendance), `5b62c018` (permohonan), `c86298b3` (settings), `50310f6c` (schedule). The BR18 question is closed by user decision (8), option 1. No finding needs a new product decision. Rows `to2-s0-F8`, `to2-s2-F5`, and `to2-s3-F4` above are corrected (to3-s2-F12).
+
+| Finding | Disposition |
+|---|---|
+| to3-s0-F1 | fixed (leave/data.md rule 4, flow.md adjustments, README.md AC34: a negative adjustment takes at most `units left − held_in_lot` per lot) |
+| to3-s0-F2 | fixed (leave/data.md rule 5a, flow.md §3 step 3, README.md AC33: carry base is the free eligible units only) |
+| to3-s0-F3 | fixed (attendance/delta-time-off.md §2 caller rule, overtime/flow.md rule 1, overtime/README.md AC10: the job also reads the day before) |
+| to3-s0-F4 | fixed (overtime/README.md BR11 and AC30, flow.md §6 rule 5, api.md: decision only when `ready`, else 409 `REALIZATION_PENDING`) |
+| to3-s0-F5 | fixed (overtime/data.md `proposal_revision`, flow.md, api.md `STALE_PROPOSAL`, ui.md, README.md AC30) |
+| to3-s0-F6 | fixed (leave/flow.md §2 item 3 skip rule, data.md, README.md BR3 and AC35; the `ActiveSince` source is marked verify) |
+| to3-s0-F7 | fixed (leave/data.md `leave_grant_marks` index `(employee_id, period_start DESC)` and `DueAnniversaries` with `DISTINCT ON`) |
+| to3-s0-F8 | fixed (leave/README.md AC32: effective date and lot stated, rerun for an old lot kept apart from later lots) |
+| to3-s0-F9 | fixed (overtime/README.md BR8 and BR12, flow.md §6 rule 1: intervals from attendance, minutes in `overtime`, tests in AC10 and AC14) |
+| to3-s1-F1 | fixed (overtime/flow.md rule 1, README.md AC10: 90-minute case, day before in the same batch) |
+| to3-s1-F2 | fixed (overtime/flow.md §6 rule 5, data.md, api.md: proposal revision checked under the row lock, 409 `STALE_PROPOSAL`) |
+| to3-s1-F3 | fixed (overtime/README.md BR11 and AC30, flow.md: decision only after every qualifying order has a realization, tested in both arrival orders) |
+| to3-s1-F4 | fixed (overtime/data.md `OrderHolidayCandidates`, flow.md diagram and rule 2: recompute only `ORDER` and `PROPOSED`; `ROSTER` never) |
+| to3-s1-F5 | fixed (overtime/flow.md §5 rule 3: key, target, and hash match returns the stored result before the revision check) |
+| to3-s1-F6 | fixed (overtime/ui.md guard and link, api.md: the two overtime keys for detail and decision; the queue list opens for any of four keys) |
+| to3-s1-F7 | fixed (overtime/flow.md diagram of create, api.md `INSIDE_SCHEDULE`: range check on every touched date and the day before, same call for preview and create) |
+| to3-s1-F8 | fixed (overtime/ui.md create panel: the form sends UTC for both calls, the server validates `work_date`) |
+| to3-s1-F9 | fixed (overtime/data.md ERD shows `overtime_holiday_work_orders`: `ROSTER` has zero links, `ORDER` one or more) |
+| to3-s2-F1 | fixed (permohonan/flow.md lock order step 0, data.md `GetCommand`, README.md AC29: command-key lock before the status read, concurrent test) |
+| to3-s2-F2 | fixed (permohonan/flow.md sequence diagram: intermediate step activates the next step only, the final step calls the applier once) |
+| to3-s2-F3 | fixed (permohonan/api.md detail and attachment rows, ui.md guards, README.md AC37: HR-step holder reads the request of the active HR step) |
+| to3-s2-F4 | fixed (permohonan/api.md `/inbox`, ui.md, README.md BR20 and AC37: `tab=team` needs `permohonan:approve`, `team_count` is `null` otherwise) |
+| to3-s2-F5 | fixed (permohonan/api.md cancellations, flow.md: 422 `DAY_PASSED` at submit, 409 at approval) |
+| to3-s2-F6 | fixed (permohonan/data.md `SubordinateTree` and README.md BR20, O8: no depth limit of any kind) |
+| to3-s2-F7 | fixed (permohonan/api.md Decision key rules: `step_order` is a precondition) |
+| to3-s2-F8 | fixed (permohonan/api.md create row, README.md AC8: own-scope lookup first, same `RESUBMIT_INVALID` for foreign and unknown ids) |
+| to3-s2-F9 | fixed (permohonan/api.md `/inbox`, list query: `page × take ≤ 1000`, else 422 `PAGE_TOO_DEEP`; README.md AC36) |
+| to3-s2-F10 | fixed (permohonan/api.md preview `attachment_allowed`, ui.md attachment field, README.md AC30) |
+| to3-s2-F11 | fixed (permohonan/README.md AC36: page 1 has 25 permohonan items, page 2 the first 25 overtime items, page 3 the last 5, tie order by source name then id) |
+| to3-s2-F12 | fixed (this file: rows `to2-s0-F8`, `to2-s2-F5`, and `to2-s3-F4` corrected) |
+| to3-s3-F1 | fixed (permohonan/ui.md, api.md, README.md AC37: HR-step-only account reads rows, detail, and attachment; 404 out of scope) |
+| to3-s3-F2 | fixed (permohonan/api.md, ui.md, README.md BR20 and AC37: server refuses `tab=team`, `team_count` is `null`) |
+| to3-s3-F3 | fixed (attendance/delta-time-off.md §3 `TypeName` and slot mapping, schedule/delta-time-off.md §3 and the two-type cell test) |
+| to3-s3-F4 | fixed (settings/delta-time-off.md §4: start and exclusive end of every version are boundaries, example with `half = 20` ending 2027-03-01) |
+| to3-s3-F5 | fixed (settings/delta-time-off.md §5 `ListWaiting`, permohonan/api.md: merge window of 1,000 rows, `PAGE_TOO_DEEP`, tests) |
 
 ## Open questions
 
