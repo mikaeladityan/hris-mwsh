@@ -293,7 +293,7 @@ SA hand-off note: this module has screens, so `SA` still writes the `ui.md` requ
 
 ## DESIGN review r1 dispositions
 
-Reviewer: Codex, round 1 on commit `0c435176` (10 slices, 139 findings). Every finding is accepted unless a row says rejected with evidence. Paths are under `docs/modules/`. The fixes are in commits `88c6ff2c` (leave), `c1f07456` (overtime), `a47733e5` (permohonan), and the delta commit after it. Rejected or changed rows: `to-s8-F6` (user decision), `to-s9-F9` (kept with a new meaning).
+Reviewer: Codex, round 1 on commit `0c435176` (10 slices, 139 findings). Every finding is accepted unless a row says rejected with evidence. Paths are under `docs/modules/`. The fixes are in commits `88c6ff2c` (leave), `c1f07456` (overtime), `a47733e5` (permohonan), and the delta commit after it. Changed rows: `to-s9-F9` (kept with a new meaning). No r1 finding is rejected.
 
 | Finding | Disposition |
 |---|---|
@@ -415,7 +415,7 @@ Reviewer: Codex, round 1 on commit `0c435176` (10 slices, 139 findings). Every f
 | to-s8-F3 | fixed (schedule/delta-time-off.md: unique key without `cancelled_at`) |
 | to-s8-F4 | fixed (README.md AB5, AC20; ui.md queue) |
 | to-s8-F5 | fixed (schedule/delta-time-off.md: `422 OVERLAP`) |
-| to-s8-F6 | rejected in part. The reviewer wanted BLOCK. User decision (6), 2026-12-24 (this file, Clarifications): the roster save on a time-off day is WARN. Written in schedule/delta-time-off.md §3 and README.md O7 |
+| to-s8-F6 | fixed. The roster save on a time-off day follows WARN with a reason, per user decision (6), 2026-12-24 (this file, Clarifications). The reviewer asked the save to follow the existing conflict rule, not BLOCK (corrected in r2, to2-s3-F12). Written in schedule/delta-time-off.md §3 and README.md O7 |
 | to-s8-F7 | fixed (schedule/delta-time-off.md §1 CHECKs; data.md `permohonan_day_change`) |
 | to-s8-F8 | fixed (ui.md detail: `Ajukan Pembatalan` only for `TIME_OFF` and `DAY_CHANGE` with future active dates) |
 | to-s8-F9 | fixed (api.md, README.md BR22: one activity line per non-owner URL) |
@@ -436,6 +436,78 @@ Reviewer: Codex, round 1 on commit `0c435176` (10 slices, 139 findings). Every f
 | to-s9-F13 | fixed (settings/delta-time-off.md §4: `overtime_order_escalate`) |
 | to-s9-F14 | fixed (settings/delta-time-off.md §1: version form route and `allows_atasan` in the response) |
 | to-s9-F15 | fixed (prd/README.md rows 109, 111, 114: Module cell `permohonan`) |
+
+## DESIGN review r2 dispositions
+
+Reviewer: Codex, round 2 on delta `0c435176..dc74abef` (6 slices, 65 findings: 23 high, 38 medium, 4 low). All 65 are fixed; none is rejected. Paths are under `docs/modules/`. The fixes are in commits `87e5399a` (leave), `c3dfcdb2` (overtime), `8c907569` (permohonan), `65f97059` (settings), `c0708af1` (attendance), `7a5f61c0` (schedule), and `31afb9f8` (overtime port paging). One finding opens a product question: BR18 review window (Open questions).
+
+| Finding | Disposition |
+|---|---|
+| to2-s0-F1 | fixed (leave/data.md per-lot HOLD entries, flow.md hold check, README.md AC7) |
+| to2-s0-F2 | fixed (leave/data.md rule 3, flow.md, README.md AC30) |
+| to2-s0-F3 | fixed (leave/data.md `period_start` identity, flow.md, README.md AC31) |
+| to2-s0-F4 | fixed (attendance/delta-time-off.md §2 pairing across dates and risk 3) |
+| to2-s0-F5 | fixed (leave/data.md 5a, flow.md, README.md AC28) |
+| to2-s0-F6 | fixed (leave/data.md 5a, flow.md, README.md AC32) |
+| to2-s0-F7 | fixed (leave/data.md `DueAnniversaries`, flow.md, README.md AC29) |
+| to2-s0-F8 | fixed (attendance/delta-time-off.md §2: batch by pairs, intervals only) |
+| to2-s0-F9 | fixed (leave/README.md AC23) |
+| to2-s0-F10 | fixed (leave/data.md, flow.md, README.md AC27) |
+| to2-s0-F11 | fixed (leave/api.md execute consumer) |
+| to2-s1-F1 | fixed (overtime/README.md AC28, data.md `ListOrders`, api.md) |
+| to2-s1-F2 | fixed (overtime/README.md BR1 and AC29, flow.md) |
+| to2-s1-F3 | fixed (overtime/README.md BR8 and AC26, ui.md, api.md) |
+| to2-s1-F4 | fixed (overtime/data.md and ui.md: `worked_intervals`) |
+| to2-s1-F5 | fixed (overtime/data.md rule 1a) |
+| to2-s1-F6 | fixed (overtime/README.md clarification marked superseded by decision (4)) |
+| to2-s1-F7 | fixed (overtime/README.md BR11 and AC30, data.md link table, flow.md) |
+| to2-s1-F8 | fixed (leave/api.md and ui.md) |
+| to2-s1-F9 | fixed (leave/ui.md) |
+| to2-s2-F1 | fixed (overtime/README.md actors and AC5, ui.md matrix) |
+| to2-s2-F2 | fixed (overtime/README.md, ui.md, api.md) |
+| to2-s2-F3 | fixed (overtime/ui.md, api.md, flow.md) |
+| to2-s2-F4 | fixed (overtime/api.md and ui.md: `row_version`) |
+| to2-s2-F5 | fixed (overtime/flow.md, attendance/delta-time-off.md §2 and fail-closed `RejudgeScheduler`) |
+| to2-s2-F6 | fixed (overtime/ui.md, data.md) |
+| to2-s2-F7 | fixed (overtime/ui.md create panel wireframe) |
+| to2-s2-F8 | fixed (overtime/ui.md chip definition and `chip` param) |
+| to2-s2-F9 | fixed (overtime/README.md clarifications) |
+| to2-s2-F10 | fixed (overtime/ui.md empty states) |
+| to2-s3-F1 | fixed (README.md BR3 and AC32: default seeds per process) |
+| to2-s3-F2 | fixed (README.md BR13 and AC30, flow.md per-employee lock) |
+| to2-s3-F3 | fixed (api.md, ui.md, README.md: any-of queue keys) |
+| to2-s3-F4 | fixed (api.md, data.md `permohonan_commands` hash covers target, README.md BR25) |
+| to2-s3-F5 | fixed (data.md, README.md BR25 and AC29) |
+| to2-s3-F6 | fixed (api.md, README.md BR9: `RESUBMIT_LIMIT` and `RESUBMIT_INVALID`) |
+| to2-s3-F7 | fixed (README.md BR17 and AC28: all-or-nothing) |
+| to2-s3-F8 | fixed (README.md BR18, AC18, Open questions: user question on the review window scope) |
+| to2-s3-F9 | fixed (README.md AB5 and AC20) |
+| to2-s3-F10 | fixed (api.md: 429 on preview, cancel, and HR preview routes) |
+| to2-s3-F11 | fixed (README.md C7, A12, AC33) |
+| to2-s3-F12 | fixed (this file: row `to-s8-F6` corrected, schedule/delta-time-off.md §3 wording) |
+| to2-s4-F1 | fixed (data.md `GetCommand` order, README.md) |
+| to2-s4-F2 | fixed (data.md `GetCommand` order before the header lock, README.md BR25) |
+| to2-s4-F3 | fixed (flow.md, README.md BR5 and AC35: skip when the Atasan is the requester or HR) |
+| to2-s4-F4 | fixed (flow.md, README.md AC27) |
+| to2-s4-F5 | fixed (data.md `LockApprovedTarget`, flow.md cancellation lock order) |
+| to2-s4-F6 | fixed (ui.md and api.md: queue guard keys) |
+| to2-s4-F7 | fixed (README.md BR3) |
+| to2-s4-F8 | fixed (settings/delta-time-off.md §5: `IsDirectReport` is for overtime create only) |
+| to2-s4-F9 | fixed (data.md, flow.md, README.md BR18: `ListExpirable` kind filter) |
+| to2-s4-F10 | fixed (schedule/delta-time-off.md: `time_off` list per cell) |
+| to2-s4-F11 | fixed (flow.md, README.md, settings/delta-time-off.md: no depth cap) |
+| to2-s4-F12 | fixed (flow.md and api.md merged queue paging, settings/delta-time-off.md, overtime/flow.md `Limit`) |
+| to2-s4-F13 | fixed (data.md: composite FK on cancellation days) |
+| to2-s5-F1 | fixed (settings/delta-time-off.md §5: any-of queue keys, per-source cut) |
+| to2-s5-F2 | fixed (settings/delta-time-off.md §4: process table aligned with BR3) |
+| to2-s5-F3 | fixed (settings/delta-time-off.md §3: post-sync step is the only writer) |
+| to2-s5-F4 | fixed (settings/delta-time-off.md §5: `IsDirectReport` consumers) |
+| to2-s5-F5 | fixed (settings/delta-time-off.md §4: percent pair validated at every boundary) |
+| to2-s5-F6 | fixed (settings/delta-time-off.md §5: no depth cap) |
+| to2-s5-F7 | fixed (settings/delta-time-off.md §6: `approver_permission` nullability is breaking) |
+| to2-s5-F8 | fixed (settings/delta-time-off.md §6: version form route, `allows_atasan` selector) |
+| to2-s5-F9 | fixed (settings/delta-time-off.md §4: window for back-dated requests only, HR confirms) |
+| to2-s5-F10 | fixed (settings/delta-time-off.md §5: `ListWaiting` takes `Limit`) |
 
 ## Open questions
 
