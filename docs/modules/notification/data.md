@@ -91,7 +91,7 @@ Registered in the code catalog (BR2, BR35 of Settings). Global scope only. Detai
 
 ### Quiet hours value (planned, BR49, BR50, BR54)
 
-- Schema (JSON Schema): `start` and `end` match `^([01][0-9]|2[0-3]):[0-5][0-9]$`; `time_zone` is a string of 1 to 64 characters that matches `^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$` (the area part is optional, so `UTC` passes; the location CHECK in `docs/modules/settings/data.md` keeps its own stricter pattern with a required area); `additionalProperties` is false.
+- Schema (JSON Schema): `start` and `end` match `^([01][0-9]|2[0-3]):[0-5][0-9]$`; `time_zone` is a string of 1 to 64 characters that matches `^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$` (the area part is optional and the first segment may hold digits, so `UTC` and `EST5EDT` pass; the location CHECK in `docs/modules/settings/data.md` keeps its own stricter pattern with a required area); `additionalProperties` is false.
 - A schema cannot compare two fields or load a zone. A new optional hook `Parameter.Check` of the Settings catalog does both (see `docs/modules/settings/README.md` → Catalog entries of other modules). The hook for this key refuses `start` equal to `end`, a zone that `time.LoadLocation` does not load, and the zone `Local` (BR50). It answers the same 422 as the schema (`value`).
 - The first value is the object above. `enabled` is false, so the sync changes nothing for a running deployment (BR54). The other fields only give the form a starting point. The first value is fixed text, so its zone is `Asia/Jakarta`, the default of `BUSINESS_TIME_ZONE`. A deployment in another zone sets its own zone on the page before it turns `enabled` on.
 - Scope: global only. A version at another level is refused like the push keys (AC87).
