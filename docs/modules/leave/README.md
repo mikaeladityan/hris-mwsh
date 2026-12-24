@@ -1,6 +1,6 @@
 # Leave
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). No plan, no code.
 Owner modules (target): backend `apps/api/internal/modules/leave/`, contract `packages/contract/openapi/paths/leave.yaml`, form schemas `packages/shared/src/leave/`, frontend `apps/web/src/features/leave/`
 Base path (target): `/api/app/leave`. The self-service routes of an employee live under `/api/app/leave/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -140,13 +140,13 @@ Fixture: employee Reffy, `join_date` 2025-03-10, employee type "Tetap", eligible
 | AC15 | BR12 | Given a pending request with a type snapshot (day limit 12), when HR changes the limit to 5, then the request still uses 12 and a new request uses 5. | - | service test |
 | AC16 | BR13 | Given type "haid" with `eligible_gender` FEMALE, when a male employee sends it, then 422 `TYPE_NOT_ALLOWED`. | - | service test |
 | AC17 | BR14 | Given a credit of 2 units on 2027-03-01 and `leave.comp.expiry_days` 90, then the lot expires on 2027-05-30 (March 1 plus 90 days). A request of type "cuti pengganti" for 1 day uses the compensatory bucket and leaves the annual bucket unchanged. | - | service test |
-| AC18 | BR15 | Given a balance of 4 units, when Sinta adjusts by -6 units with a 12-character reason, then 422 and no entry. Adjusting by -4 gives balance 0. A reason of 5 characters gives 422. | `/leave/saldo/$employeeId` | service test |
+| AC18 | BR15 | Given a balance of 4 units, when Sinta adjusts by -6 units with a 12-character reason, then 422 and no entry. Adjusting by -4 gives balance 0. A reason of 5 characters gives 422. | `/cuti/saldo/$employeeId` | service test |
 | AC19 | BR15 | Given Sinta's own employee id, when she adjusts it, then 403. Given Ardi, then 201. | - | service test |
-| AC20 | BR16, BR17 | Given a CSV with 5 rows (3 valid, one unknown number, one duplicate number), when the preview runs, then 3 valid and 2 with issues. The run writes 3 `ADJUST` entries with the same reason. | `/leave/penyesuaian/unggah` | service test |
-| AC21 | BR17 | Given a row "10.3" days, then the issue `DAYS_STEP`. A row "0", then `DAYS_ZERO`. A cell that starts with `=`, then the formula guard rejects the file. A file of 5 MiB plus 1 byte gives 413. | `/leave/penyesuaian/unggah` | service test |
+| AC20 | BR16, BR17 | Given a CSV with 5 rows (3 valid, one unknown number, one duplicate number), when the preview runs, then 3 valid and 2 with issues. The run writes 3 `ADJUST` entries with the same reason. | `/cuti/penyesuaian/unggah` | service test |
+| AC21 | BR17 | Given a row "10.3" days, then the issue `DAYS_STEP`. A row "0", then `DAYS_ZERO`. A cell that starts with `=`, then the formula guard rejects the file. A file of 5 MiB plus 1 byte gives 413. | `/cuti/penyesuaian/unggah` | service test |
 | AC22 | BR17 | Given Sinta's own number in the file, then the issue `SELF_ADJUST` and the row is skipped. | - | service test |
 | AC23 | BR18 | Given a run of account A, when account B reads its status, then 404. | - | service test |
-| AC24 | BR19 | Given Reffy, then she reads her own balances. Another employee's id gives 404. An account with company Y only reads a company X balance: 404. | `/saya/cuti` | service test |
+| AC24 | BR19 | Given Reffy, then she reads her own balances. Another employee's id gives 404. An account with company Y only reads a company X balance: 404. | `/me/permohonan/saldo` | service test |
 | AC25 | BR20 | Given an inactive employee, when a hold is asked, then 422 `EMPLOYEE_INACTIVE`. The ledger stays readable by HR. | - | service test |
 | AC26 | BR1 | Given any ledger entry, when an update or delete runs through SQL as the app role, then it is refused (no `UPDATE` or `DELETE` grant, or a trigger). Replaying the ledger gives the shown balance. | - | DB test |
 
@@ -174,7 +174,8 @@ QA scope: black box AC1 to AC26 plus endpoint rows; white box BR1 to BR21; every
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | No delete. A leave type is deactivated, not deleted. | Requests keep the snapshot; history stays. |
-| D12–D14 | One advisory lock per employee for hold, use, and adjust; the available-balance check and the insert run in one statement or one lock. | No overdraw race. |
+| D12–D14 | One advisory lock per employee ("leave employee ledger") for hold, use, release, reverse, adjust, and credit. The available-balance check, the entry insert, and the head update run in one transaction under that lock. The head CHECKs are the second guard. | No overdraw race. |
+| D10 | Backoffice lists are paged (page, take 25). The employee history is infinite scroll with a keyset cursor, max 100 rows loaded. | User decision 2026-12-24, Q1. |
 | S13 | The ledger is append-only; a correction is a new entry. | Audit. |
 | J01–J03 | Grant and expiry jobs are idempotent and run per employee in small batches. | Retry safety. |
 
@@ -222,7 +223,16 @@ Ready: 2026-12-24, user (through the orchestrator) — the Definition of Ready h
 
 SA hand-off note: this module has screens (employee balance, HR balance and adjustment, upload, leave type list), so `SA` still writes the `ui.md` requirements before `ARC` starts. Open items for `ARC`: O1 to O5 below, and `permohonan` O2 and O8. The HR check of the seed values (A7) comes before production.
 
-## Open items (deltas to other modules; not edited here)
+### Session 2026-12-24, design batch 1
+
+- Q1 (list loading mode) → A: backoffice lists are paged (page, take 25, URL state). The employee mobile history is infinite scroll, no virtualization, max 100 rows. (user, option 1)
+- Q3 (numbers per type) → A: a new Settings scope level "Jenis Cuti/Izin" with a composite FK to the item kind `leave_type`. Numbers stay versioned with maker-checker. Non-number attributes live in `leave_types` (1:1 with the item), owned by `leave`. (user, option 1)
+- Q4 (entry) → A: a fifth bottom-nav item "Permohonan" with the tab "Saldo Cuti" at `/me/permohonan/saldo`. (user, option 1)
+- ARC decisions (design, for the DESIGN review): O1 grant cursor `leave_cursors.grant_from`, set to the go-live date; expiry skips held units and retries daily (O-L1); the leave type item is written through a new `platform/referencelist` writer (option A in [flow.md](flow.md) §7); `plannedwork` gets a batch `CountWorkDays` (O3). See [flow.md](flow.md).
+
+## Open items (deltas to other modules; written in the design)
+
+The design writes the deltas to `settings`, `attendance`, and `schedule` in their folders as `delta-time-off.md`. Rows O1 to O5 below are answered in [flow.md](flow.md) §2 to §8.
 
 | ID | Item | Owner of the change |
 |---|---|---|
