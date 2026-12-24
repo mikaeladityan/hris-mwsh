@@ -1,10 +1,15 @@
 package hrsettings
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
@@ -15,13 +20,30 @@ import (
 // function (employee BR71).
 var KeyNameTidyRules = settings.NewKey("name_tidy.rules")
 
-// maxShortCapitalsLetters is the top of the schema range of short_capitals_max_letters. The loader checks it
-// again, so a stored value outside the range is an error and never a silent default (BR79).
-const maxShortCapitalsLetters = 10
+// nameTidySchema is the value schema of the parameter, the one source of the catalog and of the loader. It has one
+// definition of "a word with no separator": the pattern refuses ASCII white space, every Unicode separator (\p{Z}),
+// and every control or format character (\p{C}), so the tidy function never splits a stored word.
+const nameTidySchema = `{"type":"object","required":["fixed_words","short_capitals_max_letters"],"additionalProperties":false,` +
+	`"properties":{"fixed_words":{"type":"array","maxItems":200,"uniqueItems":true,` +
+	`"items":{"type":"string","minLength":1,"maxLength":30,"pattern":"^[^\\s\\p{Z}\\p{C}]+$"}},` +
+	`"short_capitals_max_letters":{"type":"integer","minimum":0,"maximum":10}}}`
 
-// registerNameTidy adds the parameter name_tidy.rules (employee data.md → Name tidy-up). The schema has one
-// definition of "a word with no separator": the pattern refuses ASCII white space, every Unicode separator
-// (\p{Z}), and every control or format character (\p{C}), so the tidy function never splits a stored word.
+// compiledNameTidySchema compiles nameTidySchema once. The loader checks every stored value against it, so a value
+// that the catalog would refuse is an error and never a silent default (BR79).
+var compiledNameTidySchema = sync.OnceValues(func() (*jsonschema.Schema, error) {
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(nameTidySchema))
+	if err != nil {
+		return nil, err
+	}
+	const resource = "urn:hrsettings:name-tidy-rules"
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource(resource, doc); err != nil {
+		return nil, err
+	}
+	return compiler.Compile(resource)
+})
+
+// registerNameTidy adds the parameter name_tidy.rules (employee data.md → Name tidy-up).
 func registerNameTidy(reg *settings.Registry) error {
 	return reg.AddParameter(settings.Parameter{
 		Key:         KeyNameTidyRules,
@@ -29,10 +51,7 @@ func registerNameTidy(reg *settings.Registry) error {
 		Name:        "Aturan perapian nama",
 		Description: "Kata yang ditulis persis seperti daftar dan batas huruf kapital pendek saat nama disimpan.",
 		ValueType:   settings.ValueObject,
-		ValueSchema: json.RawMessage(`{"type":"object","required":["fixed_words","short_capitals_max_letters"],"additionalProperties":false,` +
-			`"properties":{"fixed_words":{"type":"array","maxItems":200,"uniqueItems":true,` +
-			`"items":{"type":"string","minLength":1,"maxLength":30,"pattern":"^[^\\s\\p{Z}\\p{C}]+$"}},` +
-			`"short_capitals_max_letters":{"type":"integer","minimum":0,"maximum":10}}}`),
+		ValueSchema: json.RawMessage(nameTidySchema),
 		FirstValue:  json.RawMessage(`{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}`),
 		ScopeLevels: []settings.ScopeLevel{settings.LevelGlobal},
 	})
@@ -45,18 +64,29 @@ func (p *Policy) NameTidyRules(ctx context.Context, d placement.DBTX, businessDa
 	if err != nil {
 		return nametidy.Rules{}, err
 	}
-	var value struct {
-		FixedWords              *[]string `json:"fixed_words"`
-		ShortCapitalsMaxLetters *int      `json:"short_capitals_max_letters"`
+	return rulesFromValue(got.Value)
+}
+
+// rulesFromValue checks a stored value against the catalog schema, then builds the rules. The schema type integer
+// accepts 3.0, so the limit is read as a number and converted after the check.
+func rulesFromValue(raw json.RawMessage) (nametidy.Rules, error) {
+	schema, err := compiledNameTidySchema()
+	if err != nil {
+		return nametidy.Rules{}, fmt.Errorf("hrsettings: compile the schema of %s: %w", KeyNameTidyRules, err)
 	}
-	if err := json.Unmarshal(got.Value, &value); err != nil {
+	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
 		return nametidy.Rules{}, fmt.Errorf("hrsettings: read %s: %w", KeyNameTidyRules, err)
 	}
-	if value.FixedWords == nil || value.ShortCapitalsMaxLetters == nil {
-		return nametidy.Rules{}, fmt.Errorf("hrsettings: read %s: a field is missing", KeyNameTidyRules)
+	if err := schema.Validate(instance); err != nil {
+		return nametidy.Rules{}, fmt.Errorf("hrsettings: %s breaks its schema: %w", KeyNameTidyRules, err)
 	}
-	if n := *value.ShortCapitalsMaxLetters; n < 0 || n > maxShortCapitalsLetters {
-		return nametidy.Rules{}, fmt.Errorf("hrsettings: read %s: short_capitals_max_letters %d is out of range", KeyNameTidyRules, n)
+	var value struct {
+		FixedWords              []string `json:"fixed_words"`
+		ShortCapitalsMaxLetters float64  `json:"short_capitals_max_letters"`
 	}
-	return nametidy.NewRules(*value.FixedWords, *value.ShortCapitalsMaxLetters), nil
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return nametidy.Rules{}, fmt.Errorf("hrsettings: read %s: %w", KeyNameTidyRules, err)
+	}
+	return nametidy.NewRules(value.FixedWords, int(value.ShortCapitalsMaxLetters)), nil
 }

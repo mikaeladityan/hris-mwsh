@@ -839,6 +839,7 @@ func TestNameTidyRulesLoaderFailsOnAMissingOrInvalidValue(t *testing.T) { // BR7
 		"a limit above 10":    `{"fixed_words":[],"short_capitals_max_letters":11}`,
 		"a negative limit":    `{"fixed_words":[],"short_capitals_max_letters":-1}`,
 		"a non-integer limit": `{"fixed_words":[],"short_capitals_max_letters":2.5}`,
+		"a word with a space": `{"fixed_words":["dua kata"],"short_capitals_max_letters":3}`, // ntbe-r1-s10-F1
 	} {
 		if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey); err != nil {
 			t.Fatal(err)
@@ -847,6 +848,20 @@ func TestNameTidyRulesLoaderFailsOnAMissingOrInvalidValue(t *testing.T) { // BR7
 		if _, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(ctx, pool, nameTidyOn); err == nil {
 			t.Errorf("%s (%s): want an error", name, value)
 		}
+	}
+}
+
+// BR71: the schema type integer accepts 3.0, so the loader reads a stored 3.0 as 3 (ntbe-r1-s10-F2).
+func TestNameTidyRulesLoaderReadsAWholeNumberWrittenWithAFraction(t *testing.T) {
+	pool := nameTidyFixture(t)
+	writeNameTidyValue(t, pool, `{"fixed_words":[],"short_capitals_max_letters":3.0}`)
+
+	rules, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(context.Background(), pool, nameTidyOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nametidy.Tidy("Budi PT", rules); got != "Budi PT" {
+		t.Fatalf("Tidy = %q, want Budi PT (limit 3)", got)
 	}
 }
 
