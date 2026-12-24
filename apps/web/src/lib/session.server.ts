@@ -77,6 +77,12 @@ export interface RedisLike {
 const ROTATE_GRACE_SECONDS = 15;
 
 /**
+ * The reason of an old ID that a password change replaced. A 401 with this code never clears the cookie: the cookie of the
+ * browser already holds the new ID.
+ */
+export const SESSION_REPLACED_CODE = "SESSION_REPLACED";
+
+/**
  * 401: no session or a rejected refresh; the cookie is cleared. `code` is the reason code of the API (`SESSION_IDLE_EXPIRED`,
  * ...) or `UNAUTHORIZED` when there is none.
  * 503: the session may be alive; the cookie stays and the browser may retry. `code` is `SESSION_BUSY` (the lock stayed busy
@@ -374,16 +380,18 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     },
 
     /**
-     * New session for the same browser after a password change (SP-BR10): new tokens, new ID. The old tokens are dead on
-     * the API. The old key becomes a pointer for 15 s, so a request in flight with the old cookie reaches the NEW session
-     * and answers 200. It never gets a 401, so it cannot clear the cookie of the new ID (retro s19-F3).
+     * New session for the same browser after a password change (SP-BR10): new tokens, new ID. The old key is deleted at
+     * once, so a thief who holds the old cookie gets no session, not even for a moment. The old ID keeps the reason
+     * `SESSION_REPLACED` for 15 s: a request of the same browser that left with the old cookie answers 401 with that
+     * code, and the guard keeps the cookie, so the response cannot remove the new cookie (retro s19-F3).
      */
     async replace(oldId: string, data: SessionData): Promise<string> {
       const id = newSessionId();
-      const newHash = hashSessionId(id);
-      await writeHash(newHash, data);
+      await writeHash(hashSessionId(id), data);
       if (ID_FORMAT.test(oldId)) {
-        await viaRedis(() => redis.set(sessionKey(oldId), JSON.stringify({ movedTo: newHash }), "EX", ROTATE_GRACE_SECONDS));
+        const oldHash = hashSessionId(oldId);
+        await viaRedis(() => redis.set(endedKeyOfHash(oldHash), SESSION_REPLACED_CODE, "EX", ROTATE_GRACE_SECONDS));
+        await viaRedis(() => redis.del(keyOfHash(oldHash)));
       }
       return id;
     },

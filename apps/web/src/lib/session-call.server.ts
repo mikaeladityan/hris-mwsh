@@ -8,6 +8,8 @@ import type { RequestMePasswordDTO } from "@/lib/contract-types";
 import {
   cookieMaxAgeOfSession,
   cookieMaxAgeSeconds,
+  reasonCodeOf,
+  SESSION_REPLACED_CODE,
   sessionEndedError,
   SessionError,
   tokensFromAuthSession,
@@ -157,6 +159,10 @@ async function settleFailure(
   if (error.status === 401 && keepSessionOn401) {
     // The API answers 401 for a refused business action (wrong current password). The session stays.
     return { ...failure(error), sessionKept: true };
+  }
+  if (error.status === 401 && reasonCodeOf(error) === SESSION_REPLACED_CODE) {
+    // The ID was replaced by a password change a moment ago. The new session lives; nothing ends here (retro s19-F3).
+    return failure(error);
   }
   if (error.status === 401) {
     if (ctx.session.actAs) {

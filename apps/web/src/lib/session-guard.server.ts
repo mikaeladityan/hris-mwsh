@@ -1,6 +1,6 @@
 // The decision of `requireSessionMiddleware` without a framework import, so every branch has a test (BR4, AC5, AC19).
 import { noticeForSessionCode } from "./session-notice";
-import { SessionError } from "./session.server";
+import { SESSION_REPLACED_CODE, SessionError } from "./session.server";
 
 export type SessionGuardDeps<T> = {
   /** Reads the session of the request. It throws `SessionError` for no session, a rejected refresh, or a busy lock. */
@@ -40,7 +40,8 @@ export async function guardSession<T>(deps: SessionGuardDeps<T>): Promise<T> {
     return await deps.resolve();
   } catch (error) {
     if (error instanceof SessionError) {
-      if (error.status === 401) deps.clearCookie();
+      // A request that left with the ID which a password change replaced: the cookie already holds the new ID (retro s19-F3).
+      if (error.status === 401 && error.code !== SESSION_REPLACED_CODE) deps.clearCookie();
       throw sessionErrorResponse(error);
     }
     throw error;
