@@ -35,8 +35,7 @@ erDiagram
         text id PK
         text order_id FK
         int proposed_minutes
-        timestamptz punch_in
-        timestamptz punch_out
+        jsonb worked_intervals
         string status
     }
     OVERTIME_VERIFICATIONS {
@@ -51,7 +50,6 @@ erDiagram
         text employee_id FK
         date work_date
         string source
-        text order_id FK
         int reference_minutes
         int worked_minutes
         int proposed_units
@@ -68,7 +66,7 @@ erDiagram
 | `overtime_realizations` | The proposal after the window (BR8). One per order | PK `id`; `UNIQUE (order_id)`; FK `order_id` RESTRICT; `CHECK (proposed_minutes >= 0 AND proposed_minutes <= 1440)`; `worked_intervals JSONB NOT NULL` (the list of effective pairs `{in, out}` that the proposal used, as a snapshot: it replaces the single `punch_in` and `punch_out` of the ERD); `CHECK (status IN ('PROPOSED','VERIFIED'))` | `(status, created_at)` for the HR list | same | planned |
 | `overtime_verifications` | HR verification rows, append-only (BR8, BR14, S13). The current value is the row with the largest `revision_no` | PK `id`; FK `realization_id` RESTRICT; FK `verified_by_account_id` RESTRICT; `revision_no INTEGER NOT NULL`, `UNIQUE (realization_id, revision_no)`, assigned as `max + 1` under the lock of the realization row; `CHECK (verified_minutes >= 0)`; `CHECK (char_length(reason) BETWEEN 10 AND 1000)`; the automatic text "Sesuai usulan" is used only for revision 1 when `verified_minutes` equals the proposal, and every later revision stores the reason that HR wrote; the "only lower" rule is checked in the service against `proposed_minutes`; `idempotency_key`, `request_hash`, `UNIQUE (verified_by_account_id, idempotency_key)` | `(realization_id, revision_no DESC)` | same | planned |
 | `overtime_commands` | Idempotency of the other mutations (decline, accept, cancel, holiday work decision), S11. A decision on an order goes through the queue port and is stored here | PK `id`; `UNIQUE (actor_account_id, operation, idempotency_key)`; `request_hash BYTEA`; `target_id`; `result_ref`; same key with another hash gives 409 | the unique key | same | planned |
-| `overtime_holiday_work` | A holiday work record (BR11, BR12). One per employee and date | PK `id`; `UNIQUE (employee_id, work_date)` (AB5, AC15); FK `employee_id` RESTRICT; FK `order_id` RESTRICT, set only for `source = 'ORDER'`; `CHECK (source IN ('ROSTER','ORDER'))`; `CHECK ((source = 'ORDER') = (order_id IS NOT NULL))`; `CHECK (proposed_units IN (0,1,2))`; `CHECK (status IN ('PROPOSED','APPROVED','REFUSED'))`; a CHECK that the decision columns are set exactly when `status <> 'PROPOSED'`; `CHECK (status <> 'REFUSED' OR char_length(decision_note) BETWEEN 10 AND 500)` | `(status, work_date)` for the HR list; `(order_id)` for the FK | same | planned |
+| `overtime_holiday_work` | A holiday work record (BR11, BR12). One per employee and date | PK `id`; `UNIQUE (employee_id, work_date)` (AB5, AC15); FK `employee_id` RESTRICT; `CHECK (source IN ('ROSTER','ORDER'))`; the orders behind a record are in the link table `overtime_holiday_work_orders` (PK `(holiday_work_id, order_id)`, both FK RESTRICT, rows only for `source = 'ORDER'`, one or more per record, index `(order_id)`), so a record can hold several `COMP_LEAVE` orders of one date (BR11); `reference_minutes` and `worked_minutes` are recomputed from the linked orders while the status is `PROPOSED`; `CHECK (proposed_units IN (0,1,2))`; `CHECK (status IN ('PROPOSED','APPROVED','REFUSED'))`; a CHECK that the decision columns are set exactly when `status <> 'PROPOSED'`; `CHECK (status <> 'REFUSED' OR char_length(decision_note) BETWEEN 10 AND 500)` | `(status, work_date)` for the HR list | same | planned |
 
 `overtime_orders.created_by_account_id` (FK RESTRICT, indexed) holds the account that created the order. `created_by_employee_id` is the employee row used to resolve the approver (the Atasan of the creator). Both are written by the server from the token (AB8).
 
@@ -79,7 +77,7 @@ erDiagram
 | `LockEmployeeOrders` | The per-employee lock for the weekly sum and the overlap (D12) | `pg_advisory_xact_lock`, namespace "overtime employee orders" | – |
 | `DayWeekMinutes` | Sum of `window_minutes` of the employee's `PENDING`, `APPROVED`, `ACTIVE` orders **with `day_type = 'WORKDAY'`**: one total for the local date and one for the local Monday-to-Sunday week, excluding the order being created (BR5, BR6) | one aggregate with two `FILTER` clauses | `(employee_id, work_date DESC)` |
 | `ActiveOrderWindows` | The `OvertimeOrderReader` answer: the windows of all `ACTIVE` orders of an employee on a date, ordered by start (BR10) | by `(employee_id, work_date)` and `status = 'ACTIVE'` | `(employee_id, work_date DESC)` |
-| `ListOrders` | Order list for an Atasan (tree), an approver (steps), or HR (scope). Paged. N+1 free: employee names by join | tree CTE from `platform/placement`, or a join to `overtime_order_steps`, or the company access list | order indexes, step indexes |
+| `ListOrders` | Order list for the union of the caller's rights: an Atasan (tree), an approver (steps), HR (scope). Paged. N+1 free: employee names by join | One statement: each access path is its own `SELECT` that already carries `company_id = ANY(company access list)`, the three are combined with `UNION` (so one order appears once), and the count and the paging run on the combined set. The tree path uses the CTE from `platform/placement`, the step path joins `overtime_order_steps`, the HR path uses the company list alone. A hidden row never changes a count and never causes a 404 on the list (BR15, AC28) | order indexes, step indexes |
 | `DueExpiry` | `PENDING` and `APPROVED` orders whose `window_start <= now` | batch of 200, `FOR UPDATE SKIP LOCKED` | `(status, window_start)` |
 | `DueEscalation` | `PENDING` order steps whose `due_at <= now` and not escalated (job `overtime_order_escalate`) | batch of 200, `FOR UPDATE SKIP LOCKED` | `(status, due_at)` on steps |
 | `DueRealization` | `ACTIVE` orders whose `window_end + delay <= now` with no realization | batch of 200, `FOR UPDATE SKIP LOCKED` | `(status, window_start)` plus the unique `order_id` of the realization |
@@ -87,7 +85,7 @@ erDiagram
 | `CurrentVerification` | The verification row with the largest `revision_no` of one or many realizations (`= ANY`, `DISTINCT ON`) | by `revision_no` | `(realization_id, revision_no DESC)` |
 | `ListHolidayWork` | HR list with tabs, paged | by `status` | `(status, work_date)` |
 | `RosterHolidayCandidates` | Employees with a roster work day on a calendar OFF date and effective minutes, for one date | batch, reads `plannedwork` and the attendance reader through ports in Go, then `INSERT ... ON CONFLICT (employee_id, work_date) DO NOTHING` | unique key |
-| `OrderHolidayCandidates` | Realizations of `ACTIVE` rest-day orders with compensation `COMP_LEAVE` that have no `overtime_holiday_work` row, **of any date** (not only yesterday) | anti-join on `(employee_id, work_date)` | unique key of holiday work, `(order_id)` |
+| `OrderHolidayCandidates` | Realizations of `ACTIVE` rest-day orders with compensation `COMP_LEAVE` of **any date** (not only yesterday), grouped by `(employee_id, work_date)`. A group with no record is inserted. A group whose record is still `PROPOSED` and has a realization that the record does not yet count is recomputed (BR11). A group whose record is `APPROVED` or `REFUSED` is left alone | group by `(employee_id, work_date)`, anti-join and a join to `overtime_holiday_work_orders` | unique key of holiday work, `(order_id)` of the link table |
 
 ## Enums
 
@@ -109,7 +107,7 @@ All enums are text with a CHECK. The OpenAPI enum names are `OvertimeOrderStatus
 |---|---|---|
 | Employee name, number, company | `employees` | Joined at read |
 | Planned window and day status | `plannedwork` (schedule and calendar) | The order stores the derived `day_type` as evidence of the day of the order; the planned window is not copied |
-| Worked time | `attendance` (effective punches) | The realization stores a snapshot (`punch_in`, `punch_out`, `proposed_minutes`) once, because attendance can change after a correction and payroll needs the verified fact |
+| Worked time | `attendance` (effective punches) | The realization stores a snapshot (`worked_intervals`, `proposed_minutes`) once, because attendance can change after a correction and payroll needs the verified fact |
 | Verified minutes | `overtime_verifications` (newest row) | `overtime_realizations` holds no verified value, so no second copy exists |
 | Credit units in the ledger | `leave_ledger_entries` | `overtime_holiday_work.proposed_units` is the proposal; the credit lives in `leave` |
 | Approval steps | `overtime_order_steps` | Own table, second consumer of the step shape (ADR 0038 moves it to a platform table at the third consumer) |
@@ -136,7 +134,7 @@ All enums are text with a CHECK. The OpenAPI enum names are `OvertimeOrderStatus
 ## Data rules
 
 1. **Day type snapshot.** The service reads the day type from `plannedwork` once at create and stores it. A later calendar change does not change the order (the cap rules of BR5 and BR6 applied on the stored value). [Likely]
-1a. **`work_date` is derived.** The service sets `work_date` = the local date of `window_start` in the zone of the work location on that date, and refuses a body whose `work_date` differs (422). The zone comes from the placement of the employee on that date. The create form never converts the zone: the lookup returns the zone for the employee and date, and the server converts again, so the server is the authority (S10).
+1a. **`work_date` is derived.** The service sets `work_date` = the local date of `window_start` in the zone of the work location on that date, and refuses a body whose `work_date` differs (422). The zone comes from the placement of the employee on that date. The form converts the local clock times to UTC with the `time_zone` that the lookup returns for the employee and the start date, and sends UTC (the contract, [api.md](api.md)). The server never trusts the converted values blindly: it derives `work_date` from the UTC `window_start` with the effective placement of the employee, and refuses a body whose `work_date` differs (422 `WORK_DATE_MISMATCH`). So the form owns the conversion and the server owns the validation and the date (S10). The preview and the create call use the same converted values.
 2. **Minutes.** `window_minutes` is `EXTRACT(EPOCH FROM window_end - window_start) / 60`, stored as a generated column (integer). The window is whole minutes; seconds in input are refused (422).
 3. **Local week.** The weekly sum uses the local date of the work location (`work_date`) and the Monday-to-Sunday week (A8). The week of a date is computed in Go and passed as a date range.
 4. **Bounds (L458, L380).** `proposed_minutes` and `verified_minutes` are at most the window minutes (at most 1,440). A CHECK on the realization row: `proposed_minutes <= 1440`. The daily and weekly sums are not stored.
