@@ -1,6 +1,6 @@
 # Overtime
 
-Status: discovery (Ready stop pending). No design, no plan, no code. Several rules below are ASSUMPTION rows because the answers of round 3 (Q9, Q10) were not received when this file was written.
+Status: discovery (Ready stop pending). No design, no plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
 Owner modules (target): backend `apps/api/internal/modules/overtime/`, contract `packages/contract/openapi/paths/overtime.yaml`, form schemas `packages/shared/src/overtime/`, frontend `apps/web/src/features/overtime/`
 Base path (target): `/api/app/overtime`. The self-service routes of an employee (see and accept an order) live under `/api/app/overtime/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -71,7 +71,7 @@ Key names are proposals.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| Atasan | Create, cancel, and read the orders of direct reports | `overtime:order:create` | direct reports (ASSUMPTION A4) + company access list | planned |
+| Atasan | Create and cancel the orders of direct reports; read the orders of the whole subordinate tree | `overtime:order:create` | create: direct reports; read: subordinate tree (user answer Q12); both inside the company access list | planned |
 | Approver | Decide an order step that names a key | `overtime:order:approve` | company access list | planned |
 | Employee | See and accept or decline an own order; read own overtime | none (self-service under `/api/app/overtime/me/`) | own rows | planned |
 | HR | Read all; verify the realization (only lower the minutes); validate holiday work | `overtime:read`, `overtime:verify`, `overtime:holiday-work:validate` | company access list | planned |
@@ -93,27 +93,27 @@ Out of scope: see Non-goals.
 
 ## Business rules
 
-Rules marked A are ASSUMPTION rows whose answer was not received: the default of the recommended option applies.
+Sources: `user Q9`, `user Q10`, `user Q12` are the round 3 answers of session 2026-12-24 (see Clarifications).
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | An order names one employee, one local date, a window (start and end in the zone of the work location), a reason of 10 to 1,000 characters, and a compensation kind `PAY` or `COMP_LEAVE`. The Atasan of the employee (on the order date) creates it. The system derives the day type: `WORKDAY`, `WEEKLY_REST`, or `PUBLIC_HOLIDAY` from `plannedwork`. A date in the past is refused. | legacy §10; law Pasal 28; A | service | planned |
-| BR2 | An order uses the Settings workflow `overtime.order` (step 1 `ATASAN`, relative to the creator: the Atasan of the Atasan). A `WEEKLY_REST` or `PUBLIC_HOLIDAY` order uses `overtime.order_rest_day`, which adds a key step after step 1. A later workflow version does not change an order in flight. | user Q3; legacy flow VIII (Direksi on holidays); A | service + approval | planned |
-| BR3 | An employee is eligible for orders by the Settings parameter `overtime.eligible` (first value true; scope position or employee type). An order for a non-eligible employee answers 422 `NOT_ELIGIBLE`. | law Pasal 27 (as read); A (A6) | service | planned |
-| BR4 | An approved order becomes `ACTIVE` only after the employee accepts it in the app. A decline ends it as `DECLINED`. An order not accepted before its window start becomes `EXPIRED`. The accept time and the account are stored. | law Pasal 28; A | service + job | planned |
-| BR5 | On a `WORKDAY`, one order window is at most `overtime.max_minutes_per_day` (catalog maximum and first value 240) and the sum of the active and pending order minutes of the local Monday-to-Sunday week is at most `overtime.max_minutes_per_week` (catalog maximum and first value 1,080). A breach answers 422 `OVERTIME_DAILY_LIMIT` or `OVERTIME_WEEKLY_LIMIT`. The catalog lets a company lower a value, never raise it above the law. | law Pasal 26 (1); A (A8) | service + catalog bound | planned |
+| BR1 | An order names one employee, one local date, a window (start and end in the zone of the work location), a reason of 10 to 1,000 characters, and a compensation kind `PAY` or `COMP_LEAVE`. The Atasan of the employee (on the order date) creates it. The system derives the day type: `WORKDAY`, `WEEKLY_REST`, or `PUBLIC_HOLIDAY` from `plannedwork`. A date in the past is refused. | legacy §10; law Pasal 28; user Q9 | service | planned |
+| BR2 | An order uses the Settings workflow `overtime.order` (step 1 `ATASAN`, relative to the creator: the Atasan of the Atasan). A `WEEKLY_REST` or `PUBLIC_HOLIDAY` order uses `overtime.order_rest_day`, which adds a key step after step 1. A later workflow version does not change an order in flight. | user Q3, Q9; legacy flow VIII (Direksi on holidays) | service + approval | planned |
+| BR3 | An employee is eligible for orders by the Settings parameter `overtime.eligible` (first value true; scope position or employee type). An order for a non-eligible employee answers 422 `NOT_ELIGIBLE`. | law Pasal 27 (as read); ASSUMPTION A6 | service | planned |
+| BR4 | An approved order becomes `ACTIVE` only after the employee accepts it in the app. A decline ends it as `DECLINED`. An order not accepted before its window start becomes `EXPIRED`. The accept time and the account are stored. | law Pasal 28; user Q9 | service + job | planned |
+| BR5 | On a `WORKDAY`, one order window is at most `overtime.max_minutes_per_day` (catalog maximum and first value 240) and the sum of the active and pending order minutes of the local Monday-to-Sunday week is at most `overtime.max_minutes_per_week` (catalog maximum and first value 1,080). A breach answers 422 `OVERTIME_DAILY_LIMIT` or `OVERTIME_WEEKLY_LIMIT`. The catalog lets a company lower a value, never raise it above the law. | law Pasal 26 (1); user Q9 (ceiling of Settings values); ASSUMPTION A8 (week boundary) | service + catalog bound | planned |
 | BR6 | On a `WEEKLY_REST` or `PUBLIC_HOLIDAY` day the caps of BR5 do not apply, and the order window does not run past 24 hours. | law Pasal 26 (2) | service | planned |
 | BR7 | Two active or pending orders of one employee never overlap in time. | D03 | DB exclusion | planned |
 | BR8 | After the window end, a job writes the realization: proposed minutes = the intersection of the order window and the worked interval from attendance (effective Clock In to effective Clock Out, as attendance gives it), at least 0. HR verifies. HR may only lower the proposed minutes, with a reason. The verified minutes are stored with the day type and the compensation kind for payroll. | legacy §10; user "no overtime without order" | job + service | planned |
 | BR9 | A Clock Out after the planned end with no active order is not overtime. A day with no punches gives 0 minutes. | legacy analysis VIII | service | planned |
 | BR10 | `OvertimeOrderReader` answers the order window of an `ACTIVE` order for a day that is a day off. Only an `ACTIVE` order opens Clock In. A `PENDING`, `APPROVED` (not accepted), `DECLINED`, `REJECTED`, `CANCELLED`, or `EXPIRED` order answers none. | attendance BR18, AC76 | port | planned |
-| BR11 | Holiday work gives compensatory leave once per employee and date. A candidate comes from either source: (a) the employee worked a roster work day whose calendar effect is OFF, or (b) the realization of an `ACTIVE` order of a rest-day type with compensation `COMP_LEAVE`. The job proposes the record. HR validates and may lower the credit. A second candidate for the same date is refused by the unique key. | legacy ATT-03, KH4; issue #36; A (A2) | job + service + unique | planned |
-| BR12 | Credit = a share of the reference window (the planned window for source (a); the order window for source (b)): worked minutes at least `overtime.holiday_work.full_day_min_percent` (first value 100) give 2 units; at least `overtime.holiday_work.half_day_min_percent` (first value 50) give 1 unit; less gives 0. Worked minutes are the proposed minutes of BR8 or the attendance minutes. HR may choose a lower credit. | A (A2) | service | planned |
+| BR11 | Holiday work gives compensatory leave once per employee and date. A candidate comes from either source: (a) the employee worked a roster work day whose calendar effect is OFF, or (b) the realization of an `ACTIVE` order of a rest-day type with compensation `COMP_LEAVE`. A daily job proposes the record. HR approves it or refuses it with a reason. A second candidate for the same date is refused by the unique key. | legacy ATT-03, KH4; issue #36; user Q10 | job + service + unique | planned |
+| BR12 | Credit = a share of the reference window (the planned window for source (a); the order window for source (b)): worked minutes at least `overtime.holiday_work.full_day_min_percent` (first value 100) give 2 units; at least `overtime.holiday_work.half_day_min_percent` (first value 50) give 1 unit; less gives 0. Worked minutes are the effective minutes that attendance gives (for source (b), the proposed minutes of BR8). HR does not change the credit: HR approves it or refuses it with a reason (BR11). The expiry of the credit is the leave parameter `leave.comp.expiry_days` (90, accepted by the user). | user Q10 | service | planned |
 | BR13 | HR validation writes the credit by the `leave` port `CompCreditor` in the same transaction. A failure rolls the validation back. Money compensation is not built. | user Q1 (ports); legacy KH4 | port | planned |
 | BR14 | An order and a record are never deleted. An active order may be cancelled by the Atasan before its start (status `CANCELLED`). A decided realization never changes; a mistake is corrected by a new HR verification with a reason (append-only history). | S13; D11 | service | planned |
-| BR15 | The employee sees their own orders and may accept or decline only an `APPROVED` order. An Atasan reads the orders of direct reports. HR reads all inside the company access list. Other accounts get 404. | S05; ADR 0035; A (A4) | service | planned |
+| BR15 | The employee sees their own orders and may accept or decline only an `APPROVED` order. An Atasan reads the orders of the whole subordinate tree (the same reader as `permohonan`, open item O6). HR reads all inside the company access list. Other accounts get 404. | S05; ADR 0035; user Q12 | service | planned |
 | BR16 | The code holds no business value. Settings category "Lembur" holds `overtime.eligible`, `overtime.max_minutes_per_day`, `overtime.max_minutes_per_week`, `overtime.holiday_work.full_day_min_percent`, and `overtime.holiday_work.half_day_min_percent`. The workflow seeds are Settings data. Notifications use Settings templates. | user "no hardcode" | catalog + archtest | planned |
-| BR17 | Every mutating handler writes the activity log in the same transaction (S02). A notification goes to the employee when an order needs acceptance, to the Atasan on a decision, and to HR when a realization needs verification. | AGENTS.md; A | service | planned |
+| BR17 | Every mutating handler writes the activity log in the same transaction (S02). A notification goes to the employee when an order needs acceptance, to the Atasan on a decision, and to HR when a realization needs verification. | AGENTS.md; ASSUMPTION A11 of `permohonan` | service | planned |
 
 ## Acceptance criteria
 
@@ -139,7 +139,7 @@ Fixture: employee Reffy (FIXED Monday to Friday, planned 09:00 to 17:00), Atasan
 | AC16 | BR13 | Given HR validates 2 units, then one `COMP_CREDIT` of 2 units exists in `leave` in the same transaction. When the port fails, the record stays proposed. | - | service test (fake port) |
 | AC17 | BR13 | Given HR validates the own record, then 403. Admin may. | - | service test |
 | AC18 | BR14 | Given an `ACTIVE` order whose window has not started, when Ragel cancels it, then `CANCELLED` and the port answers none. After the start, 409. | - | service test |
-| AC19 | BR15 | Given Ragel with Reffy as a direct report, then Ragel lists Reffy's orders. An account of company Y reading a company X order answers 404. | `/lembur/perintah` | service test |
+| AC19 | BR15 | Given Ragel with Reffy as a direct report and Dimas as a direct report of Reffy, then Ragel lists the orders of Reffy and of Dimas, but may create an order only for Reffy (an order for Dimas gives 403). A person outside the tree gives 404. An account of company Y reading a company X order answers 404. | `/lembur/perintah` | service test |
 | AC20 | BR17 | Given an order is approved, then Reffy gets one notification. When the window ends, HR holders get one notification for the realization. | - | service test |
 
 401 and 403 rows follow the endpoint list at design time. A 429 case is a QA black-box case.
@@ -174,9 +174,9 @@ QA scope: black box AC1 to AC20 plus endpoint rows; white box BR1 to BR17; every
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | attendance BR18; legacy §10; this file |
-| C2 | Actors, permissions, scope | Partial | key names are proposals; scope is ASSUMPTION A4 |
+| C2 | Actors, permissions, scope | Clear | user Q12; key names are proposals |
 | C3 | Scope and non-goals | Clear | this file |
-| C4 | Rules and examples | Partial | BR1 to BR17 and AC1 to AC20 exist, but BR1 to BR5, BR11, and BR12 rest on ASSUMPTIONs (round 3 Q9, Q10 unanswered) |
+| C4 | Rules and examples | Clear | BR1 to BR17, AC1 to AC20; open ASSUMPTIONs A6, A8, A9 only |
 | C5 | Data, lifecycle, delete strategy | Clear | D11, S13 |
 | C6 | States and transitions | Clear | BR4, BR8, BR14 |
 | C7 | UX flow and list mode | Partial | screens go to `ui.md`; list mode ASSUMPTION A12 of `permohonan` |
@@ -193,9 +193,9 @@ QA scope: black box AC1 to AC20 plus endpoint rows; white box BR1 to BR17; every
 
 - Q1, Q3 (round 1) → A: `permohonan` owns the employee requests; the Atasan approver kind is added to the Settings workflow (`manager_id` on the date). (user)
 - Q2 → A: no module `travel`. (user)
-- Q9 (order flow), round 3 → no answer received when this file was written. The recommended option applies as ASSUMPTION A1: the Atasan creates the order with a compensation kind; approval by the Settings workflow (the Atasan of the creator; a key step for a rest day or holiday); the employee accepts or declines in the app (Pasal 28); HR verifies the realization and may only lower it; the daily and weekly caps are the upper bounds of the Settings catalog.
-- Q10 (holiday work credit), round 3 → no answer received. The recommended option applies as ASSUMPTION A2: the job proposes the credit, HR validates, 2 units for a full day and 1 for a half day from percent thresholds in Settings, credit lot expiry 90 days [Guessing]. Money compensation is not built.
-- Q12 (Atasan scope), round 3 → no answer received. ASSUMPTION A4: direct reports only.
+- Q9 (order flow) → A: the Atasan creates the overtime order. Approval goes through the Settings workflow; a holiday or weekly rest day adds a higher step. The employee accepts or refuses in the app (PP 35/2021 Pasal 28). The order is active only after approval and acceptance. HR verifies the actual hours and may only lower them, with a reason. The PP limits of 4 hours a day and 18 hours a week are the ceiling of the Settings values. (user, option 1)
+- Q10 (holiday work credit) → A: a daily job proposes the compensatory credit for valid attendance on a roster OFF day or for a holiday overtime order of kind `COMP_LEAVE`. HR approves or refuses with a reason. The credit is 1 day or 0.5 day from effective minutes against the planned window; the threshold is in Settings. The credit expiry is a Settings parameter with the default 90 days, accepted by the user. No money compensation. For a day off the order window replaces the planned window (design reading of the agent: a day off has no planned window). (user, option 1)
+- Q12 (Atasan scope) → A: the Atasan reads the whole subordinate tree and decides only for direct subordinates. An order is created by the direct Atasan of the employee. See `permohonan` open item O8. (user, option 2)
 - ASSUMPTION A6: PP 35/2021 Pasal 27 ayat 2 excludes some job levels from overtime pay. The module models this as a Settings parameter `overtime.eligible` by position or employee type, not as a legal list in code. [Guessing]
 - ASSUMPTION A8: the week for the 18-hour cap runs from Monday to Sunday of the local order date. The law text read does not define the week. [Guessing]
 - ASSUMPTION A9: The module enforces no rest or meal rule during overtime. [Guessing]
@@ -213,9 +213,9 @@ Not ready. The Ready stop has not passed. See "Open questions".
 | O2 | `leave` delta: the port `CompCreditor` (this module is its caller). | `ARC` |
 | O3 | `settings` delta: processes `overtime.order` and `overtime.order_rest_day`, category "Lembur", the catalog bounds (max 240 and 1,080). The catalog must support an upper bound that a version cannot exceed; Settings has limits per parameter (README "Katalog") [Likely]. | `ARC` |
 | O4 | PRD row 113 says "store holiday work"; the rule covers every employee whose roster day is a calendar OFF date. Confirm the wording at the records step. | `ARC` records task |
+| O6 | The subordinate-tree read (user Q12) is the same reader as `permohonan` O8: recursive CTE with a depth limit or a closure table. | `ARC` design |
 | O5 | Payroll rows (#57, #59) read verified minutes with the day type and compensation kind. A reader port belongs to the payroll design. | payroll design |
 
 ## Open questions
 
-- Q9 and Q10 of round 3 are unanswered. Their recommended options are ASSUMPTION A1 and A2.
 - Confirm the legal reading of Pasal 27 (ASSUMPTION A6) with HR or Legal before production.

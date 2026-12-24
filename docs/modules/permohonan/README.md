@@ -82,8 +82,8 @@ Build in this order, one plan per module, contract tasks first:
 
 1. **[Certain]** The PRD names `leave` for three request rows (109, 111) and `permohonan` for the generic request. Two request flows would give two approval flows, two status models, and two attachment stores. User answer Q1 removed the overlap: `permohonan` owns every request flow; `leave` owns the ledger. Row 111 (late and early leave) and row 109 now belong to `permohonan`. The PRD `Module` cells of rows 109 and 111 and the row 114 module `travel` change at the records step (open item O1).
 2. **[Certain]** The approval platform cannot express "the Atasan of the requester". Making each Atasan a holder of a key would let that Atasan decide for every employee in the company scope. User answer Q3 adds the approver kind `ATASAN`: a delta to `settings` and `platform/approval`.
-3. **[Likely]** The user answers say "no carry-over" and "expiry 6 months after the period end" together. The two can mean different things. See ASSUMPTION A5 in `leave`.
-4. **[Likely]** The PRD row for the adjustment upload says "XLSX or CSV". The platform has no XLSX reader. See `leave` ASSUMPTION A3.
+3. **[Resolved]** "No carry-over" and "expiry 6 months after the period end" could mean different things. The user confirmed the reading (leave A5).
+4. **[Resolved]** The PRD row for the adjustment upload said "XLSX or CSV" and the platform has no XLSX reader. The user chose CSV only (Q11); row 108 now says CSV.
 5. **[Likely]** Per-type numbers (backdating days, day limit) must be Settings values, but Settings has no scope "leave type" and the catalog has static keys. How these values are stored is an open item for `ARC` (O2).
 6. **[Likely]** "Tugas luar" is a leave type in the legacy simplification, but the employee still clocks in on a trip (selfie and GPS stay required). It must not excuse attendance. See BR14.
 7. No conflict with `docs/product-context.md`. No organization boundary is added: the company access scope of ADR 0035 applies as it is (S09).
@@ -95,7 +95,7 @@ Key names are proposals. `backend-auth` and the design fix the final names.
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Employee | Create, read, cancel own request; send once more after a rejection | none (self-service under `/api/app/permohonan/me/`) | own rows | planned |
-| Atasan | Read and decide the requests of direct reports when the current step is `ATASAN` and they are that Atasan | `permohonan:approve` | direct reports (A4) + company access list | planned |
+| Atasan | Read the requests of the whole subordinate tree (direct and indirect). Decide only when the current step is `ATASAN` and they are the direct Atasan of the requester | `permohonan:approve` | read: subordinate tree; decide: direct reports; both inside the company access list (user answer Q12) | planned |
 | HR | Read every request; decide a step that names a key; create a request for an employee with a reason | `permohonan:read`, `permohonan:approve`, `permohonan:create:onbehalf` | company access list | planned |
 | Admin | Same as HR; decides the requests of HR | the keys of HR | company access list | planned |
 | System (River job) | Expire a pending request whose first date has passed; escalate a step past its time limit | none | all | planned |
@@ -138,7 +138,7 @@ Sources: `user` = answer of session 2026-12-24 (rounds 1 to 3); `law` = Indonesi
 | BR17 | The employee may cancel a `PENDING` request at once. A cancel of an approved request is a new request of kind cancellation that names future days (local date after today) and follows the same workflow. A past day is corrected only by HR through `leave` with a reason. | user Q8; legacy analysis VIII | service | planned |
 | BR18 | A `PENDING` `TIME_OFF` or `DAY_CHANGE` request whose first date has passed becomes `EXPIRED` by a job. Its hold is released and the requester gets a notification. | ASSUMPTION A10 | River job | planned |
 | BR19 | A `DAY_CHANGE` request names a date that is today or later. A day off writes the schedule day exception "Libur". Custom hours write start and end in the zone of the work location. Only a FIXED or FLEXIBLE employee may send it; a SHIFT employee changes the roster instead. The roster entry wins over the exception. | schedule UX-Q7, UXBR8 | service + port | planned |
-| BR20 | An Atasan reads the queue and the history of direct reports. HR reads every request inside the company access list. A request outside the scope answers 404. | user Q12 (A4); S05; ADR 0035 | service | planned |
+| BR20 | An Atasan reads the requests of the whole subordinate tree: the direct reports and every indirect report below them (the chain of `manager_id` on the read date). An Atasan decides only a step that resolves to them as the direct Atasan (BR3), never a request of an indirect report. HR with `permohonan:read` reads every request inside the company access list. A request outside the read scope answers 404. The recursive read has a depth limit and a cycle guard (performance risk, open item O8). | user Q12 (option 2); S05; ADR 0035 | service | planned |
 | BR21 | A step past its time limit notifies its escalation key holders (Settings BR23). A new notification goes to the approver on submit and to the requester on each decision. The texts are Settings templates. | Settings BR23; ASSUMPTION A11 | job + notify | planned |
 | BR22 | Every mutating handler writes the activity log in the same transaction (S02). A request detail shows the decision trail: who, when, and the optional note. | AGENTS.md; S02 | service | planned |
 | BR23 | The code holds no business value. Settings category "Permohonan" holds `permohonan.sick.attachment_from_day` and the per-type backdating limit (shape: open item O2). The workflow seeds are Settings data. | user "no hardcode"; Q6 | catalog + archtest | planned |
@@ -168,7 +168,9 @@ Fixture: company X; employee Reffy (FIXED pattern, Monday to Friday, no holiday 
 | AC17 | BR17 | Given an approved leave 2027-02-01 to 2027-02-05 and today 2027-02-03, when Reffy cancels 2027-02-04 and 2027-02-05, then a cancellation request runs the same workflow. When it is approved, 4 units return. A cancel that names 2027-02-02 gives 422 `DAY_PASSED`. | `/permohonan/$id` | service test |
 | AC18 | BR18 | Given a `PENDING` request for 2027-02-01 and the job runs on 2027-02-02, then the status is `EXPIRED`, the hold is released, and the requester has one notification. | - | job test (fixed clock) |
 | AC19 | BR19 | Given Reffy (FIXED) sends `DAY_CHANGE` "Libur" for 2027-03-10, when it is approved, then the schedule reader answers `DAY_OFF` for that date. Given a SHIFT employee, then 422 `PATTERN_NOT_ALLOWED`. Given a date in the past, then 422. | `/permohonan/baru` | service test (fake port) |
-| AC20 | BR20 | Given Ragel with Reffy as a direct report and Dimas as a report of Reffy, when Ragel opens the queue, then Reffy's requests show and Dimas's do not. A request id of company Y read by an account with company X only answers 404. | `/permohonan` | service test |
+| AC20 | BR20 | Given Ragel with Reffy as a direct report and Dimas as a direct report of Reffy (an indirect report of Ragel), when Ragel opens the list, then the requests of Reffy and of Dimas both show. A person outside the tree (Tara) does not show, and her request id answers 404. A request id of company Y read by an account with company X only answers 404. | `/permohonan` | service test |
+| AC25 | BR20, BR3 | Given a `PENDING` request of Dimas whose step 1 is `ATASAN` (resolves to Reffy), when Ragel (Atasan of Reffy, indirect Atasan of Dimas) tries to decide it, then 403 and the step stays `WAITING`. Reffy decides it. | `/permohonan/$id` | service test |
+| AC26 | BR20 | Given a chain of manager links deeper than the depth limit, then the list returns the levels inside the limit and no error; a cycle in the data (not allowed by `ManagerChainCycle`, but present in a bad import) ends the walk without a loop. | - | service test |
 | AC21 | BR21 | Given a step with a 72-hour limit and no decision after 72 hours, then the escalation key holders get one notification. | - | job test |
 | AC22 | BR22 | Given any create, decide, or cancel, then one activity log row exists in the same transaction. A rollback leaves none. | - | service test |
 | AC23 | BR2 | Given version W1 (2 steps) is effective on submit and W2 (1 step) starts later, then the request still needs 2 steps. | - | service test |
@@ -176,7 +178,7 @@ Fixture: company X; employee Reffy (FIXED pattern, Monday to Friday, no holiday 
 
 401 and 403 rows for each endpoint follow the endpoint list at design time. A 429 case is a QA black-box case (`middleware.RateLimit` is off under NODE_ENV=test).
 
-QA scope: black box AC1 to AC24 plus the rows of the endpoint list; white box BR1 to BR23; every abuse case. The module touches balances (through `leave`), scoped data, uploads, and permissions, so `QA report: n/a` is not allowed.
+QA scope: black box AC1 to AC26 plus the rows of the endpoint list; white box BR1 to BR23; every abuse case. The module touches balances (through `leave`), scoped data, uploads, and permissions, so `QA report: n/a` is not allowed.
 
 ## Abuse cases
 
@@ -209,9 +211,9 @@ QA scope: black box AC1 to AC24 plus the rows of the endpoint list; white box BR
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | user Q1 to Q3; this file |
-| C2 | Actors, permissions, scope | Partial | Atasan scope is ASSUMPTION A4; key names are proposals |
+| C2 | Actors, permissions, scope | Clear | user Q12 (read tree, decide direct); key names are proposals |
 | C3 | Scope and non-goals | Clear | user Q1, Q2, Q7 |
-| C4 | Rules and examples | Clear | BR1 to BR23, AC1 to AC24 |
+| C4 | Rules and examples | Clear | BR1 to BR23, AC1 to AC26 |
 | C5 | Data, lifecycle, delete strategy | Partial | no deletes (D11); attachment retention open item O4 |
 | C6 | States and transitions | Clear | BR7, BR9, BR17, BR18 |
 | C7 | UX flow and list mode | Partial | screens are for `feature-design` `ui.md`; list mode is ASSUMPTION A12 (paged) |
@@ -233,9 +235,8 @@ QA scope: black box AC1 to AC24 plus the rows of the endpoint list; white box BR
 - Q6 (backdating and documents) → A: per type, in Settings, a backdating limit in work days: default 1, annual leave 0, sick 3. Past the limit only HR creates the request for the employee, with a required reason. Sick leave needs an attachment from the 2nd consecutive sick day (Settings default 2). JPG, PNG, PDF up to 5 MiB, private in S3. (user, option 1; the user accepted these defaults)
 - Q7 (unit) → A: full day and half day for types that allow it. No hours. The balance is stored as integer half-days. (user, option 1)
 - Q8 (balance timing) → A: hold at submit, use at approval, release at reject or cancel. No negative balance (422). A cancel after approval covers only days not yet passed, through the same approval flow. Past days only by an HR correction with a reason. (user, option 1)
-- Q12 (Atasan scope, round 3): answer not received when this file was written. The default option 1 applies as ASSUMPTION A4.
+- Q12 (Atasan scope) → A: the Atasan may read the whole subordinate tree (direct and indirect) and decides only for direct subordinates (approver kind "Atasan langsung"). HR with a key reads all inside its company access list. The recursive read is a performance risk and an open item for `ARC` (O8). (user, option 2; different from the recommendation, which was direct reports only)
 - ASSUMPTION A1: With no Atasan on the submit date, a step is skipped when a later step exists, else 422 `NO_APPROVER`. → default applies; the start bundle shows it. [Guessing]
-- ASSUMPTION A4: The Atasan reads and decides direct reports only; HR reads all in the company access list. An Atasan of an Atasan acts only through a later workflow step. → default applies (round 3 Q12 option 1 not yet answered).
 - ASSUMPTION A9: A half-day request carries a part (`MORNING` or `AFTERNOON`) and covers one date only. → default applies. [Guessing]
 - ASSUMPTION A10: A `PENDING` request whose first date has passed expires (BR18). → default applies. [Guessing]
 - ASSUMPTION A11: Notifications go to the approver on submit, the requester on each decision, and the escalation holders on a time-limit pass. Texts are Settings templates. → default applies. [Guessing]
@@ -256,8 +257,8 @@ Not ready. The Ready stop has not passed. See "Open questions".
 | O5 | `settings` delta: approver kind `ATASAN` in workflow steps, three processes, a category "Permohonan", the first seeds. `platform/approval` delta: `ManagerOf(employee, date)` reader and step skipping. | `ARC` |
 | O6 | `attendance` delta: implement the time-off reader to stop judging an excused day (A4), judge a half day, and read an approved day change. `attendance` also gets a reader for punches used by `overtime`. | `ARC` |
 | O7 | `schedule` delta: the day-exception table and the applier port (UX-Q7, UXBR8), and a read of approved time off for the roster board (display only). | `ARC` |
+| O8 | Performance risk of the subordinate-tree read (BR20): a recursive CTE with a depth limit and an index on `employee_assignments(manager_id)`, or a closure table kept by the assignment writes. The depth limit and the page size are design values. A query in a loop over rows (N+1) is not allowed (D02). The same reader serves `leave` (approver balance view) and `overtime` (order list). | `ARC` design |
 
 ## Open questions
 
 - Per-screen list mode (paged or infinite) for the employee list, the Atasan queue, and the HR list — owner: user at `feature-design`, blocks: `ui.md`.
-- Round 3 Q12 (Atasan scope) — owner: user, blocks: BR20, AC20 if the answer is not option 1.
