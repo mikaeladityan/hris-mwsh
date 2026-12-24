@@ -404,7 +404,7 @@ sequenceDiagram
     BFF-->>HR: dialog (memory only)
 ```
 
-Order of the checks (fixed, as in the credential download): permission 403, rate limit 429, then **under the locks** (not before): own account 403, scope 404, account missing 404 (`NO_ACCOUNT` in bulk), state 409 (suspended, employee inactive, resign date), live link 409 `LINK_ALREADY_LIVE` unless `replace_link_id` names it (409 `LINK_CHANGED` when it names another row).
+Order of the checks (fixed, as in the credential download): permission 403, rate limit 429, then **under the locks** (not before): scope 404 (an unknown id and a scope miss answer with one body), account missing 404 (`NO_ACCOUNT` in bulk), own account 403 (the scope check comes first, as in `POST /employees/{id}/account/email`), state 409 (suspended, employee inactive, resign date), live link 409 `LINK_ALREADY_LIVE` unless `replace_link_id` names it (409 `LINK_CHANGED` when it names another row).
 A target account with the flag and status SUSPENDED by the password deadline is `ACCOUNT_SUSPENDED` (HR enables it first, employee BR39). A PENDING account is allowed (user Q3).
 The permission and the rate limit run before the transaction because they read no row that a concurrent change can alter. Every fact that a concurrent change can alter is read **again after both locks**: the company scope of the actor against the employee company, that the employee row still holds this account, the employee status and resign date, the account status, and that the target is not the actor (aa-s1-F1, aa-s3-F1). A check before the lock is only a cheap early refusal and never the decision. The `user` route does the same for its facts (user/flow.md): scope, no employee owner, target protection. The bulk run repeats it for each id.
 

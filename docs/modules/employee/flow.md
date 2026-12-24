@@ -390,6 +390,7 @@ The link flows (issue, redeem, bulk run, lock order) are in [`../auth/flow.md`](
 | Credential download | One download per file, then the row is deleted | Unchanged, for files made before the release only (A9 step 1) |
 | Password deadline job (BR37) | Suspends a flagged ACTIVE account after the period | The rule stays. It also catches an account that waits for activation (A8): the period starts when the flagged account becomes ACTIVE, at create for an ACTIVE employee or at the start job for PRE_ONBOARDING (`default_password_since`). The query uses `LEFT JOIN employees` so an account with no employee is selected too (A11). The job calls `LockForDeadline` and does **not** void the live link: the redeem answers the uniform 404 while the account is SUSPENDED, and the link works again after BR39 if it has not expired (auth flow.md → Cross-module calls; aa-s3-F3) |
 | Reactivate (BR39) | Sets ACTIVE and starts a new period | Unchanged. HR may then issue a new link |
+| Issue or void a link for an employee (`POST` and `DELETE /employees/{id}/account-link`) | – | Under the two locks the order is: scope 404 (an unknown id and a scope miss share one body), no account 404, own account 403. The scope check comes before the own-account check, as in `POST /employees/{id}/account/email` (BR56). Full order: [`../auth/flow.md`](../auth/flow.md) |
 
 ## EA Retirement in two steps (A9)
 

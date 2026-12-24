@@ -457,7 +457,7 @@ and for the own account. Detail in [user/ui.md](../user/ui.md).
 | Void a live link (same split as above) | allow (employee account) | allow (other account) | deny | deny | deny | – | deny |
 | Run a bulk run and download the CSV | allow | deny | deny | deny | deny | – | deny |
 | See the account state on the employee detail, filter and column "Status Akun" on `/employee` | allow | deny unless it also holds `employee:read` | allow (`employee:import` depends on `employee:read`) | deny | deny | – | per the account's own keys |
-| See the account state on the `/user` detail | deny unless it also holds `user:read` | allow | deny | allow | deny | – | per the account's own keys |
+| See the account state line in the Edit Profil dialog of `/user` (opens from the row menu, which needs `user:update`; user decision 2026-12-25) | deny unless it also holds `user:update` | allow | deny | deny | deny | – | per the account's own keys |
 | Open `/aktivasi` and set a password | allow (public) | allow (public) | allow (public) | allow (public) | allow (public) | allow | allow (public) |
 | Make a link for the own account | deny | deny | deny | deny | deny | – | deny |
 

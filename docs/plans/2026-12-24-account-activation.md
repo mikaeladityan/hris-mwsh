@@ -90,6 +90,19 @@ Notes (only decisions a skill template cannot show):
 - N9 (redaction and headers, AA-AB8). Three routes return a token: employee issue (T12), bulk (T13), user issue (T18). The redeem route (T11) takes a password and a token in the body. Each task adds its route to the body-log exception list in `apps/api/internal/platform/httpx/`, and each task's test checks the real response header (`Cache-Control: no-store` where a token is returned) and that the logged line omits the body.
 - N10 (deviation, user decision 2026-12-25). The `/user` menu has no detail screen, so the account state line of UA-AC6 shows in the Edit Profil dialog, group "Akun", for an account with no employee (`user-account-state.tsx`). `user/ui.md` → UA Elements follows. The permission matrix line "See the state line on the detail" of `user/ui.md` still lists `user:create` only and `user:read` only as allow; the dialog opens from the row menu, which needs `user:update`. T31 checks that line.
 
+## Record
+
+Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed by the user on 2026-12-24). T30 and T31 ran only the cheap local checks listed in the ledger row of T30.
+
+T31 records, written 2026-12-25:
+
+- Order of the checks (T12, security observation O1). The code checks the scope before the own account, like `account_email.go`. `auth/flow.md` and `employee/flow.md` now say so.
+- Employee selection response (T14). `selectionResult` is a local struct because the spec schema is inline. The PRD row "Name the employee selection response schema" is an `idea`.
+- Unused queries (T15, O3). `CountImportAccountRows`, `ListCredentialEntryInfo`, and `InsertImportCredentials` stay unused. The PRD row "Retire the import credential download and key (A9 step 2)" is an `idea` and names them.
+- State line (N10). `user/ui.md` and `auth/ui.md` permission matrix rows follow the Edit Profil dialog: only a holder of `user:update` sees the line.
+- Security observations of `docs/reviews/2026-12-24-account-activation-be-security.md`: O1 is closed by the order note above. O2 (reactivate keeps the sessions) needs no change. O3 is closed by the PRD row. O4 (client IP source of the redeem limit) stays open for the QA black-box run on staging, which checks the forwarded address.
+- T30 left `RequestUserPassword` and its web type out of the spec. The credential download route is `deprecated: true` in `employee.yaml` until A9 step 2.
+
 ## Ownership
 
 | Track | Owner | Worktree / branch | May write | Must not write |
@@ -215,3 +228,26 @@ Format and writer: `docs/ai-development-flow.md` §7. In solo mode the orchestra
 | T8 | T8 | claude:claude-sonnet-5-5 | `5848a783` → this commit | PRD rows set to `in progress`, Next `BE, FE` | – | `docs/prd/README.md` only |
 | T9 | T9 | claude:claude-sonnet-5-5 | `5848a783` | Contract SHA and Fork SHA written in Execution Context | – | fork SHA `5848a783` |
 | start bundle | – | user | `39735904` | docs, plan, and mode approved | approved 2026-12-24 | mode 1; A11, A12, A13 option 1; review cap until APPROVED; GitHub tracking no |
+| T12 | be | claude:claude-sonnet-5-5 | fbbc6b8d..cda7cb14 | go build, go vet, gofmt -l, golangci-lint, sqlc diff (local); DB tests CI only | - | Deviations: scope check before own-account check (records task aligns flow.md); skills followed via neighbor files, not loaded (correction sent in T13 spec, L595); tests after code (RED CI only) |
+| T24 | fe | claude:claude-sonnet-5-5 | c9e45640 | targeted vitest, typecheck, check:conventions, parity (no --strict) | - | shared account_state filter 91d5cf80 (orchestrator-approved deviation) |
+| T25 | fe | claude:claude-sonnet-5-5 | 9b1d8a18 | same | - | - |
+| T13 | be | claude:claude-sonnet-5-5 | de49ee72 | vet, lint (local); DB tests CI only | - | worker ended without worker_done; report read from transcript |
+| T14 | be | claude:claude-sonnet-5-5 | 7f70fcd2 | vet, gofmt, lint, sqlc diff, build, archtest; RED compile | - | local selectionResult struct (inline spec schema) |
+| T26 | fe | claude:claude-sonnet-5-5 | 3ea97395 | test:ui, test:logic, arch, typecheck, conventions, parity non-strict | - | - |
+| T27 | fe | claude:claude-sonnet-5-5 | bdc649f8 | same | - | user decision 2026-12-25: state line in Edit Profil dialog (1e05b464) |
+| fix | fe | claude:claude-sonnet-5-5 | 55302c7a | test:ui | - | EA-AC1 Alert only after create (router state) |
+| T28 | fe | claude:claude-sonnet-5-5 | 27b9b447, bd5e0886 | test:ui 496, test:logic 535, typecheck, conventions, arch, parity | - | Referrer-Policy meta tag on /aktivasi; global header strict-origin-when-cross-origin kept |
+| T15 | be | claude:claude-sonnet-5-5 | f39e79a5 | build, vet, gofmt, lint, archtest, config tests (local); DB tests CI only | - | 3 unused sqlc queries left for cleanup (records task) |
+| T16 | be | claude:claude-sonnet-5-5 | b1c8c0ba | build, vet, gofmt, lint, sqlc diff (local); DB tests CI only | - | heredoc slip (L595 correction sent) |
+| T17 | be | claude:claude-sonnet-5-5 | a17f2647 | build, vet, gofmt, lint, archtest (local); DB tests CI only | - | redeem 404 tested at Peek level; route-level 404 in internal/app |
+| T18 | be | claude:claude-sonnet-5-5 | 16364f03 | build, vet, gofmt (local); DB tests CI only | - | worker ended without worker_done |
+| T19 | be | claude:claude-sonnet-5-5 | c8d71901 | vet, gofmt, lint, build (local); DB tests CI only | - | - |
+| T20 | be | claude:claude-sonnet-5-5 | e405b951 | security evidence Status: PASS; 4 observations O1-O4 | - | check:security, vulncheck CI only |
+| CODE r1 fe | review | codex gpt-6.2-astra high read-only | bd5e0886 | REVISE 1 high, 21 medium, 14 low | /tmp/codecr/aafe-r1 | fixes 38f14cbf..0043818a; s10-F2 partly accepted |
+| CODE r2 fe | review | codex gpt-6.2-astra high read-only | 0043818a | REVISE 5 medium, 2 low | /tmp/codecr/aafe-r2 | fixes 5e37c34d, a41baee5, de748a7e |
+| CODE r1 be | review | codex gpt-6.2-astra high read-only | e405b951 | REVISE 1 high, 37 medium, 15 low | /tmp/codecr/aabe-r1a, aabe-r1b | fixes split in part A and part B |
+| CODE r3 fe | review | codex | de748a7e | REVISE 3 medium | /tmp/codecr/aafe-r3 | fix c41df608 |
+| CODE r4 fe | review | codex | c41df608 | APPROVED | /tmp/codecr/aafe-r4 | fe track settled |
+| CODE r1 be fixes A | be | claude:claude-sonnet-5-5 | 69d2bae5..3d33be07 | vet, build, gofmt, lint; DB tests CI only | - | s15-F1 local struct kept (no generated type) |
+| CODE r1 be fixes B | be | claude:claude-sonnet-5-5 | a2a2869f..e8e2120f | vet, build, gofmt, lint; DB tests CI only | - | s22-F1, s28-F2 partly met |
+| T30 | contract | claude:claude-sonnet-5-5 (ARC, solo) | `ff2b8ddc` → `5a40ab95` | go build, go vet, gofmt -l, golangci-lint, sqlc diff, archtest, `bun scripts/check-parity.ts --strict`, contract lint, bundle, generate, typecheck, test, `bun run --cwd apps/web typecheck:heap`, `test:logic src/test/lib`; DB tests CI only | 0 | `feat(user): retire the reset-password route`; the 404 test `TestUA_AC2_ResetPasswordRouteIsRetired` was written first. Verification: CI only (user decision 2026-12-23, temporary deviation). The `git diff --exit-code` step of the contract gate runs in CI after the commit. The respcheck tests use the set-username operation as their vehicle |

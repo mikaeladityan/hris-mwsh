@@ -149,7 +149,7 @@ The row state needs `link_state` on the user list item, and the detail needs `li
 |---|---|---|---|---|
 | Make or replace a link of an account with no employee | allow | deny | deny | deny |
 | Void a live link | allow | deny | deny | deny |
-| See the state line on the detail | allow (`user:update` depends on `user:read`, permissions.yaml:143) | allow (`user:create` depends on `user:read`, :137) | allow | allow only when the acted-as account holds `user:read` and the target is in its scope (else deny; same as auth ui.md matrix) |
+| See the state line in the Edit Profil dialog (opens from the row menu, which needs `user:update`; user decision 2026-12-25, plan note N10) | allow (`user:update` depends on `user:read`, permissions.yaml:143) | deny (no row menu, so no dialog) | deny (no row menu, so no dialog) | allow only when the acted-as account holds `user:update` and the target is in its scope (else deny) |
 | Typed password at create (the account gets the flag) | deny | allow | deny | per the keys of the target |
 | Reset with a typed password | removed | removed | removed | removed |
 
