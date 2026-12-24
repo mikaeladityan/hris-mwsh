@@ -9,11 +9,14 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { roleOptionQueries, userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
+import type { AccountLinkIssued } from "@/lib/account-link";
 import type {
+    RequestAccountLinkIssueDTO,
     RequestUserCreateDTO,
     RequestUserProfileDTO,
     RequestUserRoleDTO,
     RequestUserStatusDTO,
+    ResponseOkDTO,
     ResponseRoleOptionDTO,
     ResponseUserDTO,
 } from "@/lib/contract-types";
@@ -116,6 +119,38 @@ export function useActionUser(id: string) {
     });
 
     return { changeRole, changeStatus, resetPassword, hardDelete };
+}
+
+// 6.3b ACTION — account link of an account with no employee (AA-BR13). The dialog owns every message (DS-M07), so these
+// hooks show no toast. `gcTime: 0` drops the mutation, and the link with it, when the dialog unmounts. No retry: a
+// replay makes a second link and the first cannot be read again.
+export function useActionAccountLinkIssue(id: string) {
+    const qc = useQueryClient();
+    return useMutation<AccountLinkIssued, ApiClientError, RequestAccountLinkIssueDTO>({
+        mutationKey: ["user.access-link.issue", id],
+        mutationFn: (body) => userService.issueAccessLink(id, body),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: USER_LIST_KEY });
+            void qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id] });
+        },
+        gcTime: 0,
+        retry: false,
+    });
+}
+
+/** Void the live link. Variables: the `link_id` of the link that the administrator saw and confirmed. */
+export function useActionAccountLinkVoid(id: string) {
+    const qc = useQueryClient();
+    return useMutation<ResponseOkDTO, ApiClientError, { link_id: string }>({
+        mutationKey: ["user.access-link.void", id],
+        mutationFn: ({ link_id }) => userService.voidAccessLink(id, link_id),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: USER_LIST_KEY });
+            void qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id] });
+        },
+        gcTime: 0,
+        retry: false,
+    });
 }
 
 // 6.4 TableState — URL state via TanStack Router

@@ -15,7 +15,9 @@ import {
 import { requireSessionMiddleware } from "@/lib/session.middleware";
 import { USER_DATA_CACHE_CONTROL } from "./auth.cache";
 import { loadShellSession, signIn, signOut, type AuthSessionDeps } from "./auth-session.server";
+import { redeemAccountLink } from "./auth-link.server";
 import { RequestLoginSchema } from "./auth.schema";
+import type { RequestAuthLinkRedeemDTO } from "@/lib/contract-types";
 
 const noStore = createMiddleware({ type: "function" }).server(async ({ next }) => {
   setResponseHeader("Cache-Control", USER_DATA_CACHE_CONTROL);
@@ -36,6 +38,24 @@ export const loginFn = createServerFn({ method: "POST" })
   .middleware([noStore])
   .validator(RequestLoginSchema)
   .handler(({ data }) => signIn(authSessionDeps(), data));
+
+/** Keeps only `token` and `password`, so the browser adds no other field. The API checks the values (AA-BR6). */
+const linkRedeemInput = (data: unknown): RequestAuthLinkRedeemDTO => {
+  const value = typeof data === "object" && data !== null ? data : {};
+  const token = "token" in value ? value.token : undefined;
+  const password = "password" in value ? value.password : undefined;
+  if (typeof token !== "string" || typeof password !== "string") throw new Error("Invalid link redeem input");
+  return { token, password };
+};
+
+/**
+ * Public: it needs no session and sets no cookie (AA-BR8). `noStore` keeps the answer out of every cache (AA-BR9).
+ * The token is in the body, never in a URL. The route has no loader, so the server render holds no token.
+ */
+export const linkRedeemFn = createServerFn({ method: "POST" })
+  .middleware([noStore])
+  .validator(linkRedeemInput)
+  .handler(({ data }) => redeemAccountLink({ api: apiClient(), clientIp: currentClientIp() }, data));
 
 /** `push_endpoint_hash` is optional. A value of another type is dropped here; `signOut` checks the shape of a string. */
 const logoutInput = (data: unknown): { push_endpoint_hash?: string } => {

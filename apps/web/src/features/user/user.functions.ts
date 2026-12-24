@@ -1,7 +1,8 @@
 // Server functions of the user feature (ADR 0033 §1, §5).
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall } from "@/lib/session-context.server";
+import { mapBffData, toIssuedLink } from "@/lib/account-link";
+import { bffCall, serverEnv } from "@/lib/session-context.server";
 import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const userListFn = createServerFn({ method: "GET" })
@@ -44,7 +45,22 @@ export const userResetPasswordFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/users/{id}/reset-password", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/reset-password", "post", data));
 
-export const userSetUsernameFn = createServerFn({ method: "POST" })
+// The BFF swaps the raw token for the link text from `APP_ORIGIN` (AA-BR13), as the employee functions do.
+export const userAccessLinkIssueFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/users/{id}/access-link", "post">())
+  .handler(async ({ data, context }) =>
+    mapBffData(await bffCall(context, "/api/app/users/{id}/access-link", "post", data), (issued) =>
+      toIssuedLink(serverEnv().appOrigin, issued),
+    ),
+  );
+
+export const userAccessLinkVoidFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/users/{id}/access-link", "delete">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/access-link", "delete", data));
+
+export const userSetUsernameFn =createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/users/{id}/username", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/username", "post", data));

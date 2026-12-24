@@ -61,11 +61,19 @@ describe("auth server functions (ADR 0033 §9, BR16, AC19)", () => {
 
   it("send Cache-Control private, no-store on every answer", () => {
     expect(functions).toContain("setResponseHeader(\"Cache-Control\", USER_DATA_CACHE_CONTROL)");
-    expect(functions.match(/\.middleware\(\[noStore\]\)/g)).toHaveLength(3);
+    // loginFn, logoutFn, shellSessionFn, and the public linkRedeemFn (AA-BR9).
+    expect(functions.match(/\.middleware\(\[noStore\]\)/g)).toHaveLength(4);
   });
 
-  it("use POST for the two state-changing functions, so the CSRF check applies (ADR 0033 §4)", () => {
+  it("use POST for the state-changing functions, so the CSRF check applies (ADR 0033 §4)", () => {
     expect(functions).toMatch(/loginFn = createServerFn\(\{ method: "POST" \}\)/);
     expect(functions).toMatch(/logoutFn = createServerFn\(\{ method: "POST" \}\)/);
+    expect(functions).toMatch(/linkRedeemFn = createServerFn\(\{ method: "POST" \}\)/);
+  });
+
+  it("keeps the public linkRedeemFn out of requireSessionMiddleware (AA-BR8)", () => {
+    const redeem = functions.slice(functions.indexOf("export const linkRedeemFn"), functions.indexOf("export const logoutFn"));
+    expect(redeem).not.toContain("requireSessionMiddleware");
+    expect(redeem).toContain("redeemAccountLink(");
   });
 });
