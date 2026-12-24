@@ -20,10 +20,10 @@ The browser never calls the API (ADR 0033): a server function of the BFF calls e
 | Balance hint | For a type that deducts a balance, a line under the date fields shows "Sisa saldo 18 hari. Pengajuan ini memakai 3 hari." and updates when the dates change. The count comes from the server (`POST /me/requests/preview`), never from the client | BR16. The client never counts days (S10) |
 | Attachment | A file field for JPG, PNG, PDF up to 5 MiB, up to 3 files. It shows only when the server says the type needs one for the chosen days (`attachment_required` in the preview) | BR13 |
 | Backdate refusal | If the start date is past the limit, the field shows "Tanggal mulai melewati batas. Hubungi HR untuk membuat permohonan ini." No HR-on-behalf action shows on the employee page | BR11, BR12 |
-| Detail `/me/permohonan/$id` | **Object page, display**: header (kind and status chip), key facts (at most 5: Jenis, Tanggal, Bagian Hari, Hari, Saldo), a "Persetujuan" section (steps with status, approver name, time, note), "Lampiran". Actions in the sticky bar: `Batalkan Permohonan` (PENDING), `Ajukan Pembatalan` (APPROVED with future days), `Ajukan Ulang` (REJECTED, once) | DS-F03, BR7, BR9, BR17 |
-| Cancel confirmations | `ConfirmDialog` "Batalkan permohonan cuti 11 sampai 15 Januari 2027?" with `Batalkan Permohonan` and `Kembali` (business cancellation, DS-W04). A cancellation request of an approved leave opens a small form (future days to cancel as checkboxes, reason) in a bottom `Sheet` | DS-W04, DS-F04 |
-| Approver view | One **worklist** in the backoffice at `/permohonan/persetujuan` for the Atasan and HR (user decision 2026-12-24, Q2). Tabs with counts: `Menunggu Saya`, `Tim Saya` (the whole subordinate tree, read only, with filters), no filter row on the first tab (DS-F02). `Tim Saya` is a list report with filters | BR20 |
-| Decision | In the detail page of the queue (`/permohonan/persetujuan/$id`): the request, the balance snapshot, the attachment, the earlier steps. Two buttons in the header: `Setujui` (`success`) and `Tolak` (`destructive`). Each opens a `Dialog` with an optional note. A decision pair has no other primary action (DS-B03). A request that is not for the viewer shows read only with the reason "Menunggu persetujuan <nama>" | DS-B01, DS-B03, AC25 |
+| Detail `/me/permohonan/$id` | **Object page, display**: header (kind and status chip), key facts (at most 5: Jenis, Tanggal, Bagian Hari, Hari, Saldo), a "Persetujuan" section (steps with status, approver name, time, note), "Lampiran". Actions in the sticky bar: `Batalkan Permohonan` (PENDING), `Ajukan Pembatalan` (only for an APPROVED `TIME_OFF` or `DAY_CHANGE` that still has future active dates; never for `ATTENDANCE`), `Ajukan Ulang` (REJECTED, once) | DS-F03, BR7, BR9, BR17 |
+| Cancel confirmations | `ConfirmDialog` "Batalkan permohonan cuti 11 sampai 15 Januari 2027?" with `Batalkan Permohonan` and `Kembali` (business cancellation, DS-W04). A cancellation request of an approved leave opens a small form (future days to cancel as checkboxes, reason) in a `Sheet` from the right (DS-F04; on a phone it fills the width) | DS-W04, DS-F04 |
+| Approver view | One **worklist** in the backoffice at `/permohonan/persetujuan` for the Atasan and HR (user decision 2026-12-24, Q2). Tabs with counts: `Menunggu Saya`, `Tim Saya` (the whole subordinate tree, read only, with filters), no filter row on the first tab (DS-F02). `Tim Saya` is a list report with filters. Both counts come from one `GET /inbox` response. `Menunggu Saya` also lists overtime order items (user decision (4), `platform/approvalinbox`); an overtime row opens `/permohonan/persetujuan/lembur/$id`. `permohonan:approve` and `overtime:order:approve` both open the queue | BR20 |
+| Decision | In the detail page of the queue (`/permohonan/persetujuan/$id`): the request, the balance snapshot, the attachment, the earlier steps, and the change the approver decides on, per kind: `TIME_OFF` type, dates, part, units, balance; `DAY_CHANGE` the new hours or the day off; `ATTENDANCE` the proposed in and out and the sub-kind; `CANCELLATION` the dates to cancel. Two buttons in the header: `Setujui` (`success`) and `Tolak` (`destructive`). Each opens a `Dialog` with an optional note. A decision pair has no other primary action (DS-B03). A request that is not for the viewer shows read only with the reason "Menunggu persetujuan <nama>" | DS-B01, DS-B03, AC25 |
 | HR list `/permohonan` | List report, **paged** (page, take 25, URL state), filters in a filter dialog (Status, Jenis, Karyawan, Periode), identifier first (`Nomor Permohonan`), row action menu. Primary action `Buat untuk Karyawan` beside the title | DS-F02, DS-G01, DS-G02, DS-G04 |
 | HR on behalf `/permohonan/buat` | Object page, create mode: employee combobox (server search), kind, the same fields as the employee form, and a required "Alasan HR" (10 to 1,000 characters). Primary `Buat Permohonan` | BR11, AC11 |
 | Messages | Success: toast (object plus passive verb: "Permohonan diajukan", "Permohonan disetujui", "Permohonan ditolak", "Permohonan dibatalkan"). Field problem: at the field. Page state: `Alert`. Lost answer: DS-M07 pattern with the same idempotency key | DS-M01, DS-M07, DS-W11 |
@@ -72,7 +72,8 @@ Entry points: an employee opens the bottom nav `Permohonan`. An Atasan and HR op
 | `/me/permohonan/baru` | Create (also resubmit with `?ulang=<id>`) | none | submit | planned |
 | `/me/permohonan/$id` | Own request detail | none | cancel, request cancellation, resubmit | planned |
 | `/permohonan/persetujuan` | Worklist for the Atasan and HR | `permohonan:approve` | open | planned |
-| `/permohonan/persetujuan/$id` | Decide one request | `permohonan:approve` | approve, reject (`permohonan:approve`) | planned |
+| `/permohonan/persetujuan/$id` | Decide one request | `permohonan:read` or `permohonan:approve` | approve, reject (`permohonan:approve` for an `ATASAN` step, `permohonan:hr-step:approve` for an HR step) | planned |
+| `/permohonan/persetujuan/lembur/$id` | Decide one overtime order. The screen is specified in [`overtime/ui.md`](../overtime/ui.md); the route lives in this queue and calls `/inbox/overtime-orders/{id}` | `permohonan:approve` | approve, reject (`overtime:order:approve` or `overtime:hr-step:approve`, checked by the overtime source) | planned |
 | `/permohonan` | HR list of every request in scope | `permohonan:read` | create for an employee (`permohonan:create:onbehalf`) | planned |
 | `/permohonan/$id` | HR detail, read only | `permohonan:read` | none | planned |
 | `/permohonan/buat` | HR creates for an employee | `permohonan:create:onbehalf` | submit | planned |
@@ -153,7 +154,8 @@ Table @table
 |---|---|---|---|---|
 | Menunggu Saya rows | `reference`, `employee_name`, `kind`, `type_name`, `start_date`, `end_date`, `submitted_at`, `due_at` | open → `/permohonan/persetujuan/$id` | `permohonan:approve` | AC2, AC3 |
 | Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take` | `permohonan:approve` | AC20 |
-| Tab counts | `waiting_count` | `GET /api/app/permohonan/inbox?tab=waiting` | `permohonan:approve` | AC2 |
+| Tab counts | `waiting_count`, `team_count` | from the `GET /api/app/permohonan/inbox` response (one call) | `permohonan:approve` | AC2 |
+| Overtime order rows | `reference`, `employee_name`, `kind` = `OVERTIME_ORDER`, window, `due_at` | open → `/permohonan/persetujuan/lembur/$id` (`GET /api/app/permohonan/inbox/overtime-orders/{id}`) | `permohonan:approve` | overtime AC |
 
 ### Decision `/permohonan/persetujuan/$id`
 
@@ -162,9 +164,10 @@ Floorplan: object page, display, with a header decision pair.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header and facts | `reference`, `employee_name`, `status`, `kind`, `type_name`, dates, `units` | load → `GET /api/app/permohonan/requests/{id}` | `permohonan:read` or `permohonan:approve` | AC20 |
+| Change details | per kind: `type_name`, `start_date`, `end_date`, `day_part`, `units`; `custom_start`, `custom_end`, `change_kind`; `proposed_in`, `proposed_out`, `attendance_kind`; `cancel_dates` | – | same | AC2, AC17, AC19 |
 | Balance snapshot | `balance_units`, `available_units` (read from `leave`) | – | same | AC1 |
 | Steps | `steps` | – | same | AC3 |
-| Setujui, Tolak | `note` (optional, 1 to 500 characters) | `POST /api/app/permohonan/requests/{id}/decisions` (`decision`, `note`, `idempotency_key`) | `permohonan:approve` | AC2, AC3, AC5, AC6, AC7, AC25 |
+| Setujui, Tolak | `note` (optional, 1 to 500 characters) | `POST /api/app/permohonan/requests/{id}/decisions` (`decision`, `step_order`, `note`, `idempotency_key`) | `permohonan:approve` or `permohonan:hr-step:approve` by step | AC2, AC3, AC5, AC6, AC7, AC25, AC29 |
 
 ### HR list `/permohonan`
 
@@ -178,7 +181,7 @@ Floorplan: list report, paged. Filter dialog: Status, Jenis, Karyawan, Periode. 
 
 ### HR create `/permohonan/buat`
 
-Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. Submit: `POST /api/app/permohonan/requests` (multipart). AC11.
+Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. After the employee is chosen, the form loads the options of that employee with `GET /api/app/permohonan/form-options?employee_id` and previews with `POST /api/app/permohonan/requests/preview`, so types, limits, and the balance hint are those of the chosen employee, not of the HR account. Submit: `POST /api/app/permohonan/requests` (multipart). AC11.
 
 ## Permission matrix
 
@@ -186,7 +189,8 @@ Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/per
 |---|---|---|---|---|
 | create own, cancel own, read own (none) | allow | allow | allow | allow |
 | read the tree (`permohonan:approve`) | deny | allow | allow | allow |
-| decide a step that names the viewer (`permohonan:approve`) | deny | allow | allow | allow |
+| decide an `ATASAN` step that names the viewer (`permohonan:approve`) | deny | allow | allow | allow |
+| decide an HR step (`permohonan:hr-step:approve`) | deny | deny | allow | allow |
 | read all in company scope (`permohonan:read`) | deny | deny | allow | allow |
 | create for an employee (`permohonan:create:onbehalf`) | deny | deny | allow | allow |
 
