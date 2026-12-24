@@ -865,3 +865,135 @@ SOP decisions:
 | The BFF upload route answers 200 on success (`handleCsvUpload`); the API keeps 201. The web reads the `BffResult`, not the status | BR66 |
 
 Docs touched: `ui.md`, `api.md`, `data.md`, `flow.md` (section "Platform adoption"), and `docs/modules/import-platform/` `README.md`, `ui.md`, and `api.md` (`Spec.Choose`, the two new props, and the shared code map).
+
+## Name tidy-up delta (job `name-tidy-up`, discovery 2026-12-24)
+
+Status: discovery written, waiting for the Ready stop (branch `feature/name-tidy-up`). Input: PRD row "Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data" (`docs/prd/README.md`); legacy HRIS PRD §17 (see ASSUMPTION A1). New rows continue the numbering: BR70 and up, AC153 and up, AB42 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
+
+### Tidy-up: problem and impact
+
+- Problem: only the employee import tidies a name (BR47, `platform/nametidy`). The forms and the other write paths store what the user types: `BUDI  SANTOSO`, `budi santoso`, double spaces, edge spaces. The same person then shows in three spellings in lists, search, the username source (BR58), the duplicate warning (BR34), and print output. The fixed exceptions (bin, binti, van, de, al) are written in code, so HR cannot add a word, and the Settings rule "no hardcoded business value" (`docs/product-context.md`) is broken.
+- Who has it: HR operators (messy lists and exports), every reader of a name (payslips and letters later), and the developers (two spellings of one rule).
+- Outcome: every API write path of a person name or a position name tidies the text before it checks and stores it. The fixed exceptions and the short-capitals limit come from one Settings parameter. A read-only command reports which stored values the same rule would change.
+- Success signal: the same typed text gives the same stored text on every path (form, edit, import, profile); the response shows the stored text; the dry-run command changes no row and prints no name to the log.
+- Non-goals: tidy of divisions, locations, contract types, and the company legal name (user answer Q1); NIK, employee number, email, phone, address, and codes; a client-side preview in the form; changing the rules of BR47 (only where its word list lives); a write mode of the stored-data command (a new PRD row after the user reads the report, Q4); renaming a position slug (it never changes); splitting a name into first and family name (`splitName` stays).
+- Affected: `apps/api/internal/platform/nametidy/` (the function takes the rules), `platform/hrsettings/` (the parameter), `employee` (create, edit, import), `me` (profile), `user` (create and update), `platform/accountadmin` (account create with a profile), `rbac` (position create, update, and the Data Master import of positions), `platform/rbacadmin` (`CreatePosition`), `settings` web (the editor of the parameter), and a new command `apps/api/cmd/nametidy`. Data: `employees.full_name`, `preferred_name`, `birth_place`; `users.first_name`, `last_name`; `positions.name`.
+
+### Tidy-up: codebase findings
+
+- [Certain] `nametidy.Tidy(raw string) string` is a pure function. Its fixed lower-case words are a package variable: `lowerWords = bin, binti, van, de, al` (`platform/nametidy/nametidy.go:11`). The only caller is the employee import (`modules/employee/import_values.go:99-102`: full name, preferred name, birth place, position). The short-capitals limit 3 is in code (`isShortCapitals`, same file). The tests are `TestAC99_TidyNames` and one length test.
+- [Certain] Write paths that store a name today with no tidy (only `strings.TrimSpace`): employee create (`employee/create.go:49`, then `splitName` for `users`, `create.go:444`); employee edit (`employee/edit.go:66`, `UpdateEmployeePersonal` with `set_full_name`, `set_preferred_name`, `set_birth_place`, and `UpdateProfileName`, `edit.go:123-127`); the profile of the own account (`me/queries.sql:26` `UpdateProfile`); the User menu create and update (`user/service.go:430`, `:479`); account create with a profile (`platform/accountadmin`); position create and update (`rbac/service_position.go:61`, `:89`, and the shared `rbacadmin.CreatePosition`, `platform/rbacadmin/position.go:72`); the Data Master import of positions (`rbac/import_position.go`).
+- [Certain] Position names have no unique constraint. The lock `POSITION_ORDER` and `PositionNameTaken` keep them unique (`rbacadmin/position.go:70`). Divisions have the unique index `divisions_sibling_name_key` on `lower(name)` (`00002`), and contract types `contract_types_name_lower_key` on `lower(name)` (`00007:31`). A case change never breaks a `lower(name)` key; a space collapse can.
+- [Certain] The position slug is `NormalizeSlug(name)`: lower case, ASCII, one dash (`rbacadmin/slug.go:26`). It does not depend on the capitals. `UpdatePosition` never changes the slug (`service_position.go:88`).
+- [Certain] Settings parameters of the platform have a registry with `Name`, `Description`, `ValueSchema`, and `FirstValue`; a catalog sync writes the first value once (`platform/hrsettings/hrsettings.go:52`, `RegisterCatalog`). The twelve HR parameters have the global level and no approval flow. A list-in-object precedent exists: `employee.required_fields` is `{"fields": [...]}` with a schema (`hrsettings.go:139`). A reader returns an error when a value is missing, and the code holds no default (`hrsettings.go:227`, `:301`).
+- [Likely] The generic Settings screen cannot edit a free list of words. The value editor builds one control per JSON Schema type: number or text input, switch, or select (`apps/web/src/features/settings/parameter/components/version-value-fields.tsx:23`), and the list page shows the key as the first column and the name as the second. A list of words needs a new control, and the user finds the generic list unclear (Q2 note). This makes a frontend track.
+- [Certain] The username generator reads the tidied name (BR58 item 3). The duplicate warning compares `lower(full_name)` (BR34). Neither depends on the capitals, so tidy changes no match except through the space collapse.
+- [Certain] The seed writes `Super Admin`, `Developer`, `Manager`, `Kepala Unit`, `Staff`, and `System` (`seed/seed.go:31-51`). Each is already in the tidy form, so no seed value changes.
+- ASSUMPTION A4: the stored shapes of names in the development database were not read (the launch is CI only and reads no database). The dry-run command of BR80 is the way to learn them. No rule below depends on a stored shape.
+- Practice: Indonesian law does not split a name into first and family name. Many people have one name, and others have two or more words with a patronymic (`putra`, `putri`) or the Arabic particles `bin` and `binti` (<https://en.wikipedia.org/wiki/Indonesian_names>). So a tidy must not demand a family name, must not drop a word, and must keep a single name as one word.
+- Practice: name capitalization has no universal rule, and a wrong guess hurts the owner (for example `Mackenzie` and `MacKenzie`); the common guidance is to let a person keep the spelling and to avoid hard rules (<https://courses.ischool.berkeley.edu/i202/f10/blog/falsehoods-programmers-and-others-believe-about-names.html>; the W3C article on personal names advises against assuming a name structure, <https://www.w3.org/International/questions/qa-personal-names>). The answer in this job is a fixed-word list that HR edits in Settings: HR fixes the spelling of a word once, and the function never guesses it.
+
+### Tidy-up: challenge (weak points)
+
+1. A Title Case rule is wrong for many real names, and it loses information. `SRI WAHYUNI SE` becomes `Sri Wahyuni Se`: in a cell with no lower-case letter the short-capitals rule is off, so the degree `SE` is lost, and `Raja II` becomes `Raja Ii`. `D'Angelo` becomes `D'angelo` (the apostrophe rule of BR47). Guard: the fixed-word list (BR71) and the short-capitals limit (BR71) are the repair path; the seed holds only the five words of BR47, so HR must add `SE`, `ST`, `II`, and similar words after the first run of the dry-run command.
+2. The function runs on every save of a name, so a stored value changes without the user asking it (Q3 = tidy every sent field). A user who types `McDonald` gets `Mcdonald` until HR lists the word. Guard: the response shows the stored value, so the user sees the change at once; the word list fixes it for everyone.
+3. Order of the rules. In a cell with a lower-case letter, a word of 3 capital letters or fewer wins over the fixed list: `Ahmad AL Faruq` keeps `AL`, and `Ahmad al Faruq` gets `al` (BR72, ASSUMPTION A3). The rule is the BR47 order, kept so that the import does not change behavior.
+4. The scope touches five modules, shared platform code, a new command, and an editor on the web. This is not a Standard job (one track, one module). Recommendation: Full (see Ready).
+5. A missing Settings value makes every name save fail (ASSUMPTION A2). The catalog sync writes the first value, so this means a broken deployment, but the blast radius is large: no employee, profile, or position save works.
+6. The legacy PRD §17 text is not in this repository or on this machine (ASSUMPTION A1). BR47 cites it as the source ("Perapian Nama"), and `docs/prd/legacy-alignment.md` marks the row "Followed". I could not compare the rules.
+
+### Tidy-up: business rules
+
+| ID | Rule | Source | Owner | Status |
+|---|---|---|---|---|
+| BR70 | The fields that are tidied: `employees.full_name`, `employees.preferred_name`, `employees.birth_place`, `users.first_name`, `users.last_name`, and `positions.name`. No other column is tidied: not `divisions`, `locations`, `contract_types`, the company legal name, NIK, the employee number, email, phone, address, codes, grade, class, or level. | User answer Q1 | service | planned |
+| BR71 | One Settings parameter holds the rules: an object `{"fixed_words": [...], "short_capitals_max_letters": N}`. A fixed word is matched without case against a whole word and is written exactly as listed (`bin`, `SE`, `McDonald`). First value: `fixed_words` = `bin`, `binti`, `van`, `de`, `al`; `short_capitals_max_letters` = 3. Global level, no approval flow, the same as the twelve parameters of `hrsettings`. The schema bounds are a design choice (a few hundred words at most; each word is one token with no white space). The code holds no word and no limit; it holds only the algorithm of BR72. The parameter has a readable Indonesian name and description (the user finds the generic list unclear). | User answer Q2; `hrsettings.go` BR25; AGENTS.md (no hardcoded business value) | platform + settings | planned |
+| BR72 | The tidy function takes the rules as an argument and stays pure. Steps: (1) remove edge white space and collapse each run of white space to one space; (2) for each word in order: (a) a word of all capital letters with 1 to N letters (digits do not count) stays as typed, unless the cell has no lower-case letter; (b) a word with a dot stays as typed; (c) a fixed word gets its listed spelling; (d) any other word gets a capital first letter and lower-case letters after it, a letter after a hyphen is a capital, a letter after an apostrophe is lower case. This is the order and the result of BR47; only the source of the word list and of N changes. | BR47; ASSUMPTION A3 | `platform/nametidy` | planned |
+| BR73 | The function is idempotent: tidy of a tidy value returns the same value, for every input and every valid rule set. An edit re-tidies stored values, so a value must not change on each save. | Q3; property check | `platform/nametidy` | planned |
+| BR74 | Every API write path of BR70 fields tidies the text in the service, after the trim and before the required check, the length check, the unique-name check, and the store. A value that is empty after the tidy follows the existing required rule. The paths: employee create and edit, employee import (BR47), the own profile (`me`), the User menu create and update, account create with a profile, position create and update, the shared `rbacadmin.CreatePosition`, and the Data Master import of positions. A path that is not listed and writes a BR70 field is a gap that design must list. | PRD row; findings | service | planned |
+| BR75 | A write tidies every BR70 field that the request sends. The response holds the stored (tidy) value. A field that the request does not send is not touched. The raw typed value is not kept, except the staged cell of the import (BR47). | User answer Q3 | service | planned |
+| BR76 | On the employee paths, `users.first_name` and `last_name` come from the tidy full name through the existing `splitName`. On the `me` and User menu paths, each of the two fields is tidied by itself. A single name stays one word: the function never asks for a second word. | Findings (mononym practice); `create.go:444` | service | planned |
+| BR77 | The employee import reads the same Settings rules instead of the package word list. With the first value, every result of AC99 stays the same. | BR47; BR71 | import job | planned |
+| BR78 | The seed and the goose migrations do not run the tidy function. Only an API write does. A stored value changes only on a later write of that field. | Scope; ASSUMPTION A4 | - | planned |
+| BR79 | A Settings value that is missing or not valid for the schema makes the tidy fail: the write answers 500 and stores nothing. The code holds no default. | `hrsettings` BR25; ASSUMPTION A2 | platform | planned |
+| BR80 | The stored-data command `apps/api/cmd/nametidy` is read-only. It reads the Settings rules, scans the six columns of BR70 in key order by id in batches (no query per row), and reports: rows scanned, rows that the tidy would change, per table and column; then, for each changed row, the id, the value before, and the value after. It also reports a changed position name that would equal another position name without case. It never writes a row. The whole run is one `READ ONLY` transaction. It ends with exit code 0 when it finishes, whether it found changes or not; it ends with 1 on an error. | User answer Q4; PRD row | cmd | planned |
+| BR81 | The report holds personal data. It goes to the operator terminal or to a file under `/tmp` with mode 0600. The command writes no name and no cell to `slog`. A run with `--counts-only` prints the counts and no value. The command has no HTTP route and no permission key: only an operator with database access runs it. | S19; user answer Q4 | cmd | planned |
+| BR82 | A write mode of the command does not exist in this job. After the user reads a real report, a new PRD row decides it (reason, audit lines for S02, and the unique-name check). | User answer Q4 | - | planned |
+
+### Tidy-up: acceptance criteria
+
+All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de, al) unless the row says otherwise.
+
+| ID | Rule | Example | Screen | Test |
+|---|---|---|---|---|
+| AC153 | BR72, BR74 | Given an HR user creates an employee with `full_name` `  BUDI   SANTOSO `, when the create succeeds, then the response and the stored `full_name` are `Budi Santoso`, `users.first_name` is `Budi`, and `users.last_name` is `Santoso`. | `/employee` create form | service test |
+| AC154 | BR72 | Given the names `Ahmad Bin ABDULLAH`, `Siti binti Ahmad`, `toko-bali`, and `NUR'AINI`, then the tidy values are `Ahmad bin Abdullah`, `Siti binti Ahmad`, `Toko-Bali`, and `Nur'aini` (AC99 holds). | - | unit test |
+| AC155 | BR71, BR72 | Given `SRI WAHYUNI SE`, then the tidy value is `Sri Wahyuni Se`. Given HR added `SE` to `fixed_words`, then it is `Sri Wahyuni SE`. | - | unit test |
+| AC156 | BR71, BR72 | Given `Budi BPJS` and N = 3, then the tidy value is `Budi Bpjs`. Given HR set N = 4, then it is `Budi BPJS`. | - | unit test |
+| AC157 | BR75 | Given an employee `Siti Aminah`, when HR sends only `full_name` `SITI  AMINAH` in a PATCH, then the response and the stored value are `Siti Aminah` and `birth_place` is not touched. Given a PATCH that sends only `phone`, then `full_name` is not read or written. | `/employee/:id` edit panel | service test |
+| AC158 | BR74, BR75 | Given a PATCH that sends `full_name` `BUDI SANTOSO` and `preferred_name` `BUDI`, then the stored values are `Budi Santoso` and `Budi`, and `users.first_name` and `last_name` are `Budi` and `Santoso`. | edit panel | service test |
+| AC159 | BR74, BR76 | Given the own profile with `first_name` `SITI` and `last_name` `nur'aini`, when the user saves it, then the stored values are `Siti` and `Nur'aini`. | `/me` profile | service test |
+| AC160 | BR76 | Given the full name `KUJANG`, when HR creates the employee, then the stored value is `Kujang`, `users.first_name` is `Kujang`, `users.last_name` is empty, and the create succeeds. | create form | service test |
+| AC161 | BR74 | Given the name `   ` (white space only) for `full_name`, then the answer is the existing required error (422), as before. Given `preferred_name` of white space only, then the stored value is empty (null). | create form | service test |
+| AC162 | BR74 | Given the position name `  kepala   UNIT `, when HR creates a position and no `Kepala Unit` exists, then the stored name is `Kepala Unit` and the slug is `kepala-unit`. Given `Kepala Unit` exists, the same request answers 409 `Nama posisi sudah digunakan`. | RBAC positions | service test |
+| AC163 | BR74 | Given the rename of a position to `STAFF  senior`, then the stored name is `Staff Senior` and the slug does not change. | RBAC positions | service test |
+| AC164 | BR74, BR77 | Given a Data Master import row for a position with the name `kepala UNIT`, then the staged and stored name is `Kepala Unit`. | Data Master import | service test |
+| AC165 | BR77 | Given an employee import file with the full name `Hans Von Braun` and `von` added to `fixed_words`, then the preview and the stored value are `Hans von Braun`. Given the first value, every AC99 result is unchanged. | `/employee/import` | service test |
+| AC166 | BR70 | Given HR creates a division `it support`, a location `kantor pusat`, a contract type `kontrak 1`, and a company with the legal name `pt maju JAYA`, then each stored name is exactly as typed (after the trim that already exists). Given `nik`, `phone`, and `address_residential` with capitals and double spaces, then they are not tidied. | various | service test |
+| AC167 | BR73 | Given any input string and any valid rule set (including the empty list and N from 0 to 10), then `Tidy(Tidy(x))` equals `Tidy(x)`. | - | property test |
+| AC168 | BR79 | Given the parameter has no value, when HR creates an employee, then the answer is 500, no employee, account, or profile row exists, and the log holds no name. | - | service test |
+| AC169 | BR71 | Given an HR user in Settings, then the parameter shows the name and description in Indonesian, and the value editor shows `fixed_words` as a list of words that HR adds to and removes from, not as raw JSON. A value with a word that holds a space, or a list of more than the bound, answers 422 and no version is created. | `/system-settings/parameters/:key` | UI test + service test |
+| AC170 | BR80 | Given the rows `employees.full_name` = `BUDI SANTOSO`, `Siti Aminah` and `positions.name` = `staff`, when the command runs, then it reports `employees.full_name` scanned 2, changed 1, and `positions.name` scanned (all positions), changed 1, lists the ids with before and after (`BUDI SANTOSO` and `Budi Santoso`), exits 0, and every row is unchanged afterwards, `updated_at` included. | CLI | integration test |
+| AC171 | BR80 | Given two positions `Staff  A` and `staff a`, then the report names them as a collision (the same name without case after the tidy). | CLI | integration test |
+| AC172 | BR80, BR82 | Given the command session, then an `UPDATE` or `INSERT` on any table fails with the read-only transaction error; the command has no flag that writes. | CLI | integration test |
+| AC173 | BR81 | Given a run with `--counts-only`, then stdout holds counts and no name; given a normal run with `--out /tmp/<file>`, then the file mode is 0600 and the captured `slog` output holds no name or id of a person. | CLI | integration test |
+| AC174 | BR79, BR80 | Given the parameter has no value, then the command prints a one-line reason and exits 1 and scans nothing. | CLI | integration test |
+
+### Tidy-up: abuse cases
+
+| ID | Abuse | Guard |
+|---|---|---|
+| AB42 | A user sends a very long name or one with thousands of spaces to burn CPU. | The route validator limits the length first (200 and 100 characters, `packages/shared`); the tidy is one linear pass. |
+| AB43 | An HR user lists a fixed word that is empty, holds a space or a control character, or adds a very large list, to corrupt every later name. | The parameter schema refuses it with 422 (BR71, AC169); the change needs the Settings permission that exists today. |
+| AB44 | A person with database access leaks the dry-run report. | File mode 0600 under `/tmp`, no `slog` of values, no HTTP route, and `--counts-only` for a shared screen (BR81, AC173). A report is personal data under the privacy notice. |
+| AB45 | A name that starts with `=`, `+`, `-`, or `@` is saved and later exported. | The tidy keeps non-letters as typed and does not remove the character. The export escaping of S18 and `export-csv` stays the guard; this job does not change it. |
+| AB46 | A tidy rule merges two different position names into one, so a second position is refused or a stored one collides. | The unique check runs on the tidy value (BR74, AC162); the command lists collisions before any later write mode (AC171). |
+
+### Tidy-up: coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Problem and impact above; PRD row |
+| C2 | Actors, permissions, scope | Clear | No new key. The write paths keep their keys (employee, `me`, `user`, `rbac`); the parameter uses the Settings permission. The command has no HTTP route (BR81) |
+| C3 | Scope and non-goals | Clear | User answer Q1; non-goals above |
+| C4 | Rules and examples | Clear | BR70 to BR82 with AC153 to AC174 |
+| C5 | Data, lifecycle, delete strategy | Clear | No table change. Stored values change only on a later write (BR78) |
+| C6 | States and transitions | N/A | No status or transition |
+| C7 | UX flow and list mode | Partial | Only the Settings editor for the word list (AC169, open item O1). Employee, profile, and position screens do not change; they show the response value. No new list |
+| C8 | Edge, failure, abuse | Clear | AB42 to AB46; BR73, BR79 |
+| C9 | Integrations and background work | Clear | The import job reads the rules (BR77). No new job, no Sheets, no storage |
+| C10 | Non-functional, privacy, compliance | Clear | BR81; the report is personal data |
+| C11 | Impact on modules and the contract | Partial | Five modules and the platform (affected list). OpenAPI: no field changes [Likely]; design must confirm for the Settings editor. Open items O2, O3 |
+| C12 | Terminology | Clear | "Jabatan", "Posisi", and the Settings terms of `docs/product-context.md`; "fixed word" is new and defined in BR71 (UI term: "Kata baku", open item O1) |
+| C13 | Completion signal | Clear | AC153 to AC174 |
+
+### Tidy-up: clarifications
+
+#### Session 2026-12-24
+
+- Q1 (scope) → A: option 1. Person names and the position name: `employees.full_name`, `preferred_name`, `birth_place`; `users.first_name`, `last_name`; `positions.name`. Divisions, locations, contract types, and the company legal name stay as typed (BR70).
+- Q2 (exceptions in Settings) → A: option 1. One object parameter with `fixed_words` (matched without case, written as listed) and `short_capitals_max_letters` (first value 3); first `fixed_words` = the five words of BR47; global level, no approval (BR71). Note of the user: the generic parameter list is unclear; the parameter needs a readable label and description, and HR needs a clear place to edit it (BR71, AC169, open item O1).
+- Q3 (edit) → A: option 1. Every name field that a request sends is tidied; the response holds the tidy value (BR75).
+- Q4 (stored data) → A: option 1. `apps/api/cmd/nametidy`, read only: counts per table and column, plus row ids with before and after values to the operator terminal or a `/tmp` file, never `slog`. A write mode becomes a new PRD row after the user reads the report (BR80 to BR82).
+- ASSUMPTION A1 (legacy §17): the legacy PRD text is not available here. BR72 keeps the BR47 rules, and `docs/prd/legacy-alignment.md` calls them "Followed". Default: BR47 equals §17. The user can compare and change a rule before design.
+- ASSUMPTION A2 (missing value): a missing or invalid parameter value makes the write answer 500 (BR79), like the other `hrsettings` readers (no default in code, BR25). Default as written.
+- ASSUMPTION A3 (rule order): the short-capitals rule comes before the fixed words, as in BR47 (`Ahmad AL Faruq` keeps `AL`). Default: keep, so the import does not change behavior.
+- ASSUMPTION A4 (stored shapes): the stored shapes of names were not read (CI only, no database read in this launch). Default: no rule depends on them; the dry-run command is the first look (BR80).
+- ASSUMPTION A5 (profile fields): the `me` and User menu paths tidy `first_name` and `last_name` each by itself (BR76). Default as written.
+
+### Tidy-up: open items
+
+- O1 (design, `ui.md` of `settings`): where HR edits the parameter. The generic editor has no control for a list of words (finding). Design must choose the control (for example a tag list under a clear heading) and the Indonesian labels ("Aturan perapian nama", "Kata baku"). The user must see a readable name and description, not the key first. Proposed delta file for `docs/modules/settings/` (this job does not write another module's docs).
+- O2 (docs): proposed deltas for `docs/modules/rbac/`, `me`, `user`, and `settings` (the write paths of BR74 and the parameter). The PRD row names the modules `employee` and `organization`; after Q1 the touched modules are `employee`, `rbac`, `me`, `user`, and `settings`. The orchestrator or the user decides whether to correct the module cell of the row.
+- O3 (tier): Standard allows one track and one module. This job has a backend track over five modules, a platform function, a command, and a web editor. Recommendation: Full.
+- O4 (lessons): `lessons.ts find` found no lesson about name rules. Design must apply L356 (read a Settings value inside the write transaction, `FOR SHARE`, when the rules gate a write: decide whether the tidy rules need it), L106 and L292 (the status codes of AC162 and AC169 come from the route validator; read it before design), and L322 (value shapes in a development clone; blocked in this launch by CI only, ASSUMPTION A4).
