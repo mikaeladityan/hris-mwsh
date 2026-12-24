@@ -109,6 +109,19 @@ describe("AC61: the banner slot", () => {
         expect(slot.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it.each([false, true])("AC166: the banner floats over the page, outside the scroll area (overlayHead %s)", (overlayHead) => {
+        render(
+            <EmployeeShell navItems={ITEMS} overlayHead={overlayHead} banner={<div role="alert">Konfirmasi</div>}>
+                <p>Isi halaman</p>
+            </EmployeeShell>,
+        );
+        const slot = screen.getByTestId("employee-banner-slot");
+        expect(slot.className).toContain("absolute");
+        expect(slot.className).toContain("pointer-events-none");
+        expect(screen.getByTestId("employee-scroll").contains(slot)).toBe(false);
+        expect(screen.getByTestId("employee-column").contains(slot)).toBe(true);
+    });
+
     it("renders no slot and no banner text when nothing reports", () => {
         render(
             <EmployeeShell navItems={ITEMS}>

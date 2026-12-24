@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T40, P-AC40 (BR31): the banner in the banner slot of the employee shell follows `compliant`.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
@@ -40,9 +40,24 @@ describe("P-AC40: the banner follows compliant", () => {
         expect(screen.getByRole("link", { name: "Baca Sekarang" }).getAttribute("href")).toBe("/me/privacy-notice");
     });
 
-    it("has no dismiss control", () => {
+    it("AC166: 'Tutup' hides the alert on every page until the app loads again", () => {
+        const { rerender, unmount } = render(<EmployeeNoticeBanner />);
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(screen.queryByRole("alert")).toBeNull();
+        state.pathname = "/me/home";
+        rerender(<EmployeeNoticeBanner />);
+        expect(screen.queryByRole("alert")).toBeNull();
+        unmount();
         render(<EmployeeNoticeBanner />);
-        expect(screen.queryAllByRole("button")).toHaveLength(0);
+        expect(screen.getByRole("alert")).toBeTruthy();
+    });
+
+    it("AC166: a newer required version shows the alert again after a close", () => {
+        const { rerender } = render(<EmployeeNoticeBanner />);
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        state.mine = answer({ required_version_id: "v-next" });
+        rerender(<EmployeeNoticeBanner />);
+        expect(screen.getByRole("alert")).toBeTruthy();
     });
 
     it.each([
