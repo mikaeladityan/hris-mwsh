@@ -7,7 +7,14 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { QueryEmployeeDTO } from "@hris/shared/employee/employee-query.schema";
-import type { AccountLinkBulkResult, AccountLinkIssued } from "@/lib/account-link";
+import {
+    issueOnce,
+    tokenFreeIssue,
+    type AccountLinkBulkResult,
+    type AccountLinkIssued,
+    type AccountLinkIssuedMeta,
+    type AccountLinkIssueVariables,
+} from "@/lib/account-link";
 import type { ApiClientError } from "@/lib/api-error";
 import type { RequestAccountLinkIssueDTO, ResponseAccountLinkPreviewDTO, ResponseOkDTO } from "@/lib/contract-types";
 import { EMPLOYEE_KEY, employeeQueries } from "./employee.queries";
@@ -77,13 +84,18 @@ export function useEmployeeQuery(params: QueryEmployeeDTO) {
 /** Make or replace the link of one employee account. Variables: `{}` or the confirmed `replace_link_id`. */
 export function useActionAccountLinkIssue(employeeId: string) {
     const qc = useQueryClient();
-    return useMutation<AccountLinkIssued, ApiClientError, RequestAccountLinkIssueDTO>({
+    // The mutation holds no link: `tokenFreeIssue` hands it to the caller and `mutation.state.data` has none (AA-BR13).
+    const mutation = useMutation<AccountLinkIssuedMeta, ApiClientError, AccountLinkIssueVariables<RequestAccountLinkIssueDTO>>({
         mutationKey: ["employee.account-link.issue", employeeId],
-        mutationFn: (body) => employeeService.issueAccountLink(employeeId, body),
+        mutationFn: tokenFreeIssue((body) => employeeService.issueAccountLink(employeeId, body)),
         onSuccess: () => qc.invalidateQueries({ queryKey: EMPLOYEE_KEY }),
         gcTime: 0,
         retry: false,
     });
+    return {
+        mutateAsync: (body: RequestAccountLinkIssueDTO): Promise<AccountLinkIssued> => issueOnce(mutation.mutateAsync, body),
+        isPending: mutation.isPending,
+    };
 }
 
 /** Void the live link. Variables: the `link_id` of the link that the user saw and confirmed. */

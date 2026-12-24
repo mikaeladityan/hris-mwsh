@@ -33,7 +33,8 @@ import {
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const LINK_ID = "22222222-2222-4222-8222-222222222222";
-const TOKEN_LINK = `https://hris.example/aktivasi#t=${"E".repeat(43)}`;
+const TOKEN = "E".repeat(43);
+const TOKEN_LINK = `https://hris.example/aktivasi#t=${TOKEN}`;
 const ISSUED = { link: TOKEN_LINK, purpose: "ACTIVATE" as const, expires_at: "2026-12-31T03:00:00Z", whatsapp_number: null };
 
 function setup() {
@@ -93,6 +94,22 @@ describe("useActionAccountLinkIssue (AA-BR13)", () => {
     await waitFor(() => expect(qc.getMutationCache().getAll()).toHaveLength(0));
   });
 
+  it("returns the link to the caller, and the mutation cache holds no link while the dialog is open (AA-BR13)", async () => {
+    vi.mocked(employeeService.issueAccountLink).mockResolvedValue(ISSUED);
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useActionAccountLinkIssue(ID), { wrapper });
+    let issued: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
+    await act(async () => {
+      issued = await result.current.mutateAsync({});
+    });
+    expect(issued).toEqual(ISSUED);
+    const held = JSON.stringify(qc.getMutationCache().getAll().map((m) => ({ data: m.state.data, variables: m.state.variables })));
+    expect(qc.getMutationCache().getAll()).toHaveLength(1);
+    expect(held).not.toContain(TOKEN);
+    expect(held).not.toContain("#t=");
+    expect(held).toContain("ACTIVATE");
+  });
+
   it("refreshes the employee reads after a link is made, because the account state changed", async () => {
     vi.mocked(employeeService.issueAccountLink).mockResolvedValue(ISSUED);
     const { qc, wrapper } = setup();
@@ -134,12 +151,27 @@ describe("useActionAccountLinkBulk, Preview, Selection", () => {
   const COUNTS = { selected: 1, created: 1, skipped: 0, failed: 0 };
 
   it("bulk keeps no result in a query and drops the mutation after unmount (AA-AC22)", async () => {
-    vi.mocked(employeeService.bulkAccountLinks).mockResolvedValue({ items: [], counts: COUNTS });
+    const created = {
+      employee_id: ID,
+      employee_number: "MDL1",
+      full_name: "Budi Santoso",
+      division_name: null,
+      phone: null,
+      result: "CREATED" as const,
+      skip_reason: null,
+      purpose: "ACTIVATE" as const,
+      expires_at: "2026-12-31T03:00:00Z",
+      whatsapp_number: null,
+      link: TOKEN_LINK,
+    };
+    vi.mocked(employeeService.bulkAccountLinks).mockResolvedValue({ items: [created], counts: COUNTS });
     const { qc, wrapper } = setup();
     const { result, unmount } = renderHook(() => useActionAccountLinkBulk(), { wrapper });
+    let run: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
     await act(async () => {
-      await result.current.mutateAsync([ID]);
+      run = await result.current.mutateAsync([ID]);
     });
+    expect(run?.items[0]?.link).toBe(TOKEN_LINK);
     expect(vi.mocked(employeeService.bulkAccountLinks).mock.calls).toEqual([[[ID]]]);
     expect(qc.getQueryCache().getAll().filter((q) => q.queryKey[0] !== undefined)).toHaveLength(0);
     unmount();
@@ -159,6 +191,10 @@ describe("useActionAccountLinkBulk, Preview, Selection", () => {
     expect(vi.mocked(employeeService.previewAccountLinks).mock.calls).toEqual([[[ID]]]);
     expect(vi.mocked(employeeService.selection).mock.calls).toEqual([[{ status: "ACTIVE" }]]);
     expect(qc.getQueryCache().getAll()).toHaveLength(0);
+    // gcTime 0: each mutation leaves the cache when its hook unmounts (T22).
+    preview.unmount();
+    selection.unmount();
+    await waitFor(() => expect(qc.getMutationCache().getAll()).toHaveLength(0));
   });
 });
 

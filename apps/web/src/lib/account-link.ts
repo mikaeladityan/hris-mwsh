@@ -24,6 +24,42 @@ export type AccountLinkIssued = {
   whatsapp_number: string | null;
 };
 
+/** What the mutation cache may hold of an issue: no link (AA-BR13). */
+export type AccountLinkIssuedMeta = Omit<AccountLinkIssued, "link">;
+
+/** Variables of the issue mutation. `keep` receives the link; the cache holds the variables, so `keep` holds no link itself. */
+export type AccountLinkIssueVariables<Body> = { body: Body; keep: (issued: AccountLinkIssued) => void };
+
+/** The `mutationFn` of an issue: it hands the link to `keep` and returns the answer without it, so `mutation.state.data` has no link. */
+export function tokenFreeIssue<Body>(call: (body: Body) => Promise<AccountLinkIssued>) {
+  return async ({ body, keep }: AccountLinkIssueVariables<Body>): Promise<AccountLinkIssuedMeta> => {
+    const { link, ...meta } = await call(body);
+    keep({ link, ...meta });
+    return meta;
+  };
+}
+
+/**
+ * Runs an issue mutation and returns the link to the caller only. The local copy is cleared before the return, so the
+ * `keep` closure that the mutation cache holds does not hold the link (AA-BR13).
+ */
+export async function issueOnce<Body>(
+  mutateAsync: (variables: AccountLinkIssueVariables<Body>) => Promise<unknown>,
+  body: Body,
+): Promise<AccountLinkIssued> {
+  let kept: AccountLinkIssued | undefined;
+  await mutateAsync({
+    body,
+    keep: (issued) => {
+      kept = issued;
+    },
+  });
+  const issued = kept;
+  kept = undefined;
+  if (!issued) throw new Error("The issue answer held no link.");
+  return issued;
+}
+
 export function toIssuedLink(appOrigin: string, issued: ResponseAccountLinkIssuedDTO): AccountLinkIssued {
   return {
     link: buildAccountLinkText(appOrigin, issued.token),

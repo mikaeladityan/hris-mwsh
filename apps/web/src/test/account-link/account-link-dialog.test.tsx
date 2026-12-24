@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 // T23: the shared dialog "Tautan Akun" and its confirms (auth/ui.md → AA Elements). The components take their calls as
-// props, so the test renders them with no query client: that proves the link never enters a cache (AA-AC2).
+// props. One group renders the dialog with the production issue hook and a real query client: it proves that the link
+// never enters a cache (AA-AC2, AA-BR13).
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
@@ -10,9 +12,13 @@ import {
   AccountLinkVoidConfirm,
   type AccountLinkStateRead,
 } from "@/components/account-link";
+import * as employeeService from "@/features/employee/employee.service";
+import { useActionAccountLinkIssue } from "@/features/employee/use.employee";
 import type { AccountLinkIssued } from "@/lib/account-link";
 import { ApiClientError } from "@/lib/api-error";
 import { notificationAtom } from "@/shared/store";
+
+vi.mock("@/features/employee/employee.service", () => ({ issueAccountLink: vi.fn() }));
 
 const LINK = `https://hris.example/aktivasi#t=${"H".repeat(43)}`;
 const LINK_2 = `https://hris.example/aktivasi#t=${"J".repeat(43)}`;
@@ -144,16 +150,16 @@ describe("dialog: errors (ui.md → AA States)", () => {
     expect(await screen.findByText("Tautan tidak dapat dibuat. Karyawan tidak ditemukan.")).toBeTruthy();
   });
 
-  it("429 and 503 show their sentences and allow a retry, because no link was made", async () => {
-    const issue = vi.fn().mockRejectedValueOnce(new ApiClientError(429, "x", { code: "RATE_LIMITED" })).mockResolvedValueOnce(issued());
+  it.each([
+    [429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi beberapa menit lagi."],
+    [503, "SERVICE_UNAVAILABLE", "Layanan sedang terganggu. Tidak ada tautan yang dibuat."],
+  ])("%i shows its sentence and a retry that shows the link, because no link was made", async (status, code, sentence) => {
+    const issue = vi.fn().mockRejectedValueOnce(new ApiClientError(status, "x", { code })).mockResolvedValueOnce(issued());
     renderDialog({ issue });
-    expect(await screen.findByText("Terlalu banyak permintaan. Coba lagi beberapa menit lagi.")).toBeTruthy();
+    expect(await screen.findByText(sentence)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
     expect(await screen.findByDisplayValue(LINK)).toBeTruthy();
-    cleanup();
-
-    renderDialog({ issue: vi.fn().mockRejectedValue(new ApiClientError(503, "x", { code: "SERVICE_UNAVAILABLE" })) });
-    expect(await screen.findByText("Layanan sedang terganggu. Tidak ada tautan yang dibuat.")).toBeTruthy();
+    expect(issue).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -216,13 +222,77 @@ describe("dialog: lost answer (AA-AC36)", () => {
 });
 
 describe("dialog: LINK_CHANGED reloads the state (AA-AC36)", () => {
-  it.each(["LINK_CHANGED", "LINK_ALREADY_LIVE"])("%s loads the state and shows the confirm again", async (code) => {
-    const issue = vi.fn().mockRejectedValueOnce(conflict(code));
-    const view = renderDialog({ issue, replaceLinkId: L1 });
-    view.loadState.mockResolvedValue(live(L2));
+  // LINK_CHANGED answers a send that held the old id L1. LINK_ALREADY_LIVE answers a first send that held no id.
+  it.each([
+    ["LINK_CHANGED", L1],
+    ["LINK_ALREADY_LIVE", undefined],
+  ])("%s loads the state, shows the confirm, and the confirm sends the new id L2", async (code, firstId) => {
+    const issue = vi.fn().mockRejectedValueOnce(conflict(code)).mockResolvedValueOnce(issued({ link: LINK_2 }));
+    const view = renderDialog({ issue, replaceLinkId: firstId });
+    view.loadState.mockResolvedValue(live(L2, "2026-12-30T03:00:00Z"));
     expect(await screen.findByText("Buat tautan baru?")).toBeTruthy();
+    expect(screen.getByText(/berlaku sampai 30 Desember 2026/)).toBeTruthy();
     expect(view.loadState).toHaveBeenCalledTimes(1);
+    expect(issue.mock.calls).toEqual([[firstId]]);
+    fireEvent.click(screen.getByRole("button", { name: "Buat Tautan Baru" }));
+    expect(await screen.findByDisplayValue(LINK_2)).toBeTruthy();
+    expect(issue.mock.calls).toEqual([[firstId], [L2]]);
+  });
+});
+
+describe("dialog: unmount without open=false (AA-AC36)", () => {
+  it("sends no issue when the page changes while the state read is pending", async () => {
+    const issue = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const view = renderDialog({ issue });
+    let resolveState: (state: AccountLinkStateRead) => void = () => undefined;
+    view.loadState.mockReturnValue(new Promise<AccountLinkStateRead>((r) => (resolveState = r)));
+    fireEvent.click(await screen.findByRole("button", { name: "Buat Tautan Baru" }));
+    await waitFor(() => expect(view.loadState).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => resolveState(none));
     expect(issue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("dialog with the production issue hook (AA-AC2, AA-BR13)", () => {
+  it("leaves no token in the mutation cache or the query cache after the dialog closes", async () => {
+    const TOKEN = "K".repeat(43);
+    vi.mocked(employeeService.issueAccountLink).mockResolvedValue({ ...issued(), link: `https://hris.example/aktivasi#t=${TOKEN}` });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    function Harness({ open }: { open: boolean }) {
+      const action = useActionAccountLinkIssue("e1");
+      return (
+        <AccountLinkDialog
+          open={open}
+          onOpenChange={() => undefined}
+          subject="MDL1 · Budi"
+          greetingName="Budi"
+          noun="Karyawan"
+          issue={(id) => action.mutateAsync(id ? { replace_link_id: id } : {})}
+          loadState={async () => none}
+        />
+      );
+    }
+    const mount = (open: boolean) => (
+      <QueryClientProvider client={qc}>
+        <Provider store={store}>
+          <Harness open={open} />
+        </Provider>
+      </QueryClientProvider>
+    );
+    const view = render(mount(true));
+    expect(await screen.findByDisplayValue(new RegExp(TOKEN))).toBeTruthy();
+    const held = () =>
+      JSON.stringify([
+        ...qc.getMutationCache().getAll().map((m) => ({ data: m.state.data, variables: m.state.variables })),
+        ...qc.getQueryCache().getAll().map((q) => q.state.data),
+      ]);
+    expect(held()).not.toContain(TOKEN);
+    view.rerender(mount(false));
+    expect(screen.queryByDisplayValue(new RegExp(TOKEN))).toBeNull();
+    expect(held()).not.toContain(TOKEN);
+    view.unmount();
+    await waitFor(() => expect(qc.getMutationCache().getAll()).toHaveLength(0));
   });
 });
 
@@ -251,6 +321,37 @@ describe("void confirm (AA-AC8, AA-AC39)", () => {
     expect(await screen.findByText("Tautan sudah berubah. Periksa status terbaru.")).toBeTruthy();
     expect(onStateChanged).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it.each(["LINK_CHANGED", "LINK_NOT_LIVE"])("after %s the button is off, so the old link_id is not sent again", async (code) => {
+    const onVoid = vi.fn().mockRejectedValue(conflict(code));
+    setup(onVoid);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Tautan" }));
+    await screen.findByText(/Periksa status terbaru/);
+    const button = screen.getByRole("button", { name: "Batalkan Tautan" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onVoid).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: "Kembali" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("a lost answer says the result is not sure, reloads the state, and does not offer the same void again (DS-M07)", async () => {
+    const onVoid = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    const { onOpenChange, onStateChanged } = setup(onVoid);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Tautan" }));
+    expect(await screen.findByText("Pembatalan belum dapat dipastikan. Periksa status terbaru.")).toBeTruthy();
+    expect(screen.queryByText(/tidak dapat dibatalkan/)).toBeNull();
+    expect(onStateChanged).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: "Batalkan Tautan" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it("a confirmed refusal such as 403 keeps the button on", async () => {
+    const onVoid = vi.fn().mockRejectedValue(new ApiClientError(403, "x", { code: "FORBIDDEN" }));
+    setup(onVoid);
+    fireEvent.click(screen.getByRole("button", { name: "Batalkan Tautan" }));
+    await screen.findByText("Tautan tidak dapat dibatalkan. Anda tidak punya akses untuk aksi ini.");
+    expect((screen.getByRole("button", { name: "Batalkan Tautan" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("'Kembali' closes without a request", () => {

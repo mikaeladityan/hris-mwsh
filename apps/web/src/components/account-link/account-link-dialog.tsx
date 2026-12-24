@@ -65,6 +65,15 @@ export function AccountLinkDialog({
   const [stage, setStage] = useState<Stage>({ kind: "busy" });
   const started = useRef(false);
   const attempt = useRef(0);
+  const mounted = useRef(false);
+
+  // The effect sets the flag again after the StrictMode test unmount, so a real unmount is the only false value.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const issueWith = async (id: string | undefined): Promise<void> => {
     const mine = ++attempt.current;
@@ -87,7 +96,8 @@ export function AccountLinkDialog({
     setStage({ kind: "busy" });
     try {
       const state = await loadState();
-      if (attempt.current !== mine) return;
+      // A page change unmounts the dialog without `open=false`: no POST may follow, or its link would never show (AA-AC36).
+      if (attempt.current !== mine || !mounted.current) return;
       if (state.link_state === "LIVE" && state.link_id && state.link_expires_at) {
         setStage({ kind: "confirm", linkId: state.link_id, expiresAt: state.link_expires_at });
       } else {

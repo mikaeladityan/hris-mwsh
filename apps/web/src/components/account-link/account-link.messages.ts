@@ -44,6 +44,8 @@ export function accountLinkErrorMessage(error: unknown, subject: AccountLinkSubj
 
 /** The sentence of a refused void (AA-AC8, AA-AC39). */
 export function accountLinkVoidErrorMessage(error: unknown): string {
+  // A lost answer: the link may be void already. Do not say "failed" (DS-M07).
+  if (isLostAnswer(error)) return "Pembatalan belum dapat dipastikan. Periksa status terbaru.";
   if (error instanceof ApiClientError) {
     const code = apiErrorCode(error);
     if (error.status === 409 && code === "LINK_CHANGED") return "Tautan sudah berubah. Periksa status terbaru.";

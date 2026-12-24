@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { notificationAtom } from "@/shared/store";
 import { formatLinkDate } from "./account-link.format";
-import { accountLinkVoidErrorMessage, isLinkNotLive, isStateChanged } from "./account-link.messages";
+import { accountLinkVoidErrorMessage, isLinkNotLive, isLostAnswer, isStateChanged } from "./account-link.messages";
 
 /**
  * Confirm "Buat tautan baru?" (AA-AC36). It shows the expiry of the live link that the caller just read. The caller
@@ -65,10 +65,15 @@ export function AccountLinkVoidConfirm({
   const setNotification = useSetAtom(notificationAtom);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // After a conflict or a lost answer `linkId` is old: the button stays off until the user closes and opens a new confirm.
+  const [stale, setStale] = useState(false);
 
   const close = (next: boolean) => {
     if (pending) return;
-    if (!next) setError(null);
+    if (!next) {
+      setError(null);
+      setStale(false);
+    }
     onOpenChange(next);
   };
 
@@ -81,8 +86,12 @@ export function AccountLinkVoidConfirm({
       onOpenChange(false);
     } catch (failure) {
       setError(accountLinkVoidErrorMessage(failure));
-      // A conflict means the page shows an old state: reload it, keep this dialog for the user to read the sentence.
-      if (isStateChanged(failure) || isLinkNotLive(failure)) onStateChanged?.();
+      // A conflict or a lost answer means the page shows an old state: reload it, keep this dialog for the user to read
+      // the sentence, and do not offer the same `linkId` again (DS-M07, AA-AC39).
+      if (isStateChanged(failure) || isLinkNotLive(failure) || isLostAnswer(failure)) {
+        setStale(true);
+        onStateChanged?.();
+      }
     } finally {
       setPending(false);
     }
@@ -104,7 +113,7 @@ export function AccountLinkVoidConfirm({
           <Button variant="outline" size="sm" onClick={() => close(false)} disabled={pending}>
             Kembali
           </Button>
-          <Button variant="destructive" size="sm" className="font-bold" onClick={() => void confirm()} disabled={pending}>
+          <Button variant="destructive" size="sm" className="font-bold" onClick={() => void confirm()} disabled={pending || stale}>
             {pending ? "Memproses..." : "Batalkan Tautan"}
           </Button>
         </DialogFooter>

@@ -9,7 +9,13 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { roleOptionQueries, userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
-import type { AccountLinkIssued } from "@/lib/account-link";
+import {
+    issueOnce,
+    tokenFreeIssue,
+    type AccountLinkIssued,
+    type AccountLinkIssuedMeta,
+    type AccountLinkIssueVariables,
+} from "@/lib/account-link";
 import type {
     RequestAccountLinkIssueDTO,
     RequestUserCreateDTO,
@@ -120,9 +126,10 @@ export function useActionUser(id: string) {
 // replay makes a second link and the first cannot be read again.
 export function useActionAccountLinkIssue(id: string) {
     const qc = useQueryClient();
-    return useMutation<AccountLinkIssued, ApiClientError, RequestAccountLinkIssueDTO>({
+    // The mutation holds no link: `tokenFreeIssue` hands it to the caller and `mutation.state.data` has none (AA-BR13).
+    const mutation = useMutation<AccountLinkIssuedMeta, ApiClientError, AccountLinkIssueVariables<RequestAccountLinkIssueDTO>>({
         mutationKey: ["user.access-link.issue", id],
-        mutationFn: (body) => userService.issueAccessLink(id, body),
+        mutationFn: tokenFreeIssue((body) => userService.issueAccessLink(id, body)),
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: USER_LIST_KEY });
             void qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id] });
@@ -130,6 +137,10 @@ export function useActionAccountLinkIssue(id: string) {
         gcTime: 0,
         retry: false,
     });
+    return {
+        mutateAsync: (body: RequestAccountLinkIssueDTO): Promise<AccountLinkIssued> => issueOnce(mutation.mutateAsync, body),
+        isPending: mutation.isPending,
+    };
 }
 
 /** Void the live link. Variables: the `link_id` of the link that the administrator saw and confirmed. */

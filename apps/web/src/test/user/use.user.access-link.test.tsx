@@ -19,7 +19,8 @@ import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
 
 const ID = "33333333-3333-4333-8333-333333333333";
 const LINK_ID = "44444444-4444-4444-8444-444444444444";
-const ISSUED = { link: `https://hris.example/aktivasi#t=${"G".repeat(43)}`, purpose: "ACTIVATE" as const, expires_at: "2026-12-31T03:00:00Z", whatsapp_number: null };
+const TOKEN = "G".repeat(43);
+const ISSUED = { link: `https://hris.example/aktivasi#t=${TOKEN}`, purpose: "ACTIVATE" as const, expires_at: "2026-12-31T03:00:00Z", whatsapp_number: null };
 
 function setup() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -72,9 +73,28 @@ describe("useActionAccountLinkIssue (user)", () => {
     await act(async () => {
       await result.current.mutateAsync({});
     });
-    expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain("#t=");
+    const queries = JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data));
+    expect(queries).not.toContain(TOKEN);
+    expect(queries).not.toContain(ISSUED.link);
     unmount();
     await waitFor(() => expect(qc.getMutationCache().getAll()).toHaveLength(0));
+  });
+});
+
+describe("useActionAccountLinkIssue (user): mutation cache (AA-BR13)", () => {
+  it("returns the link to the caller, and the mutation cache holds no token while the dialog is open", async () => {
+    vi.mocked(userService.issueAccessLink).mockResolvedValue(ISSUED);
+    const { qc, wrapper } = setup();
+    const { result } = renderHook(() => useActionAccountLinkIssue(ID), { wrapper });
+    let issued: Awaited<ReturnType<typeof result.current.mutateAsync>> | undefined;
+    await act(async () => {
+      issued = await result.current.mutateAsync({});
+    });
+    expect(issued).toEqual(ISSUED);
+    const held = JSON.stringify(qc.getMutationCache().getAll().map((m) => ({ data: m.state.data, variables: m.state.variables })));
+    expect(qc.getMutationCache().getAll()).toHaveLength(1);
+    expect(held).not.toContain(TOKEN);
+    expect(held).not.toContain(ISSUED.link);
   });
 });
 
