@@ -27,9 +27,12 @@ export const IMPORT_FILE_ERROR_MESSAGES = {
 
 export type ImportFileErrorCode = keyof typeof IMPORT_FILE_ERROR_MESSAGES;
 
-/** The text of an upload (preview) error. 400 and 413 carry a fixed Indonesian server message. */
+/** The text of an upload (preview) error. A file code shows its Indonesian map text, because the API message of these codes is English. */
 export function importUploadErrorMessage(error: ApiClientError): string {
-  return error.status === 429 ? IMPORT_RATE_LIMIT_MESSAGE : error.message;
+  if (error.status === 429) return IMPORT_RATE_LIMIT_MESSAGE;
+  const code = apiErrorCode(error);
+  if (code && Object.hasOwn(IMPORT_FILE_ERROR_MESSAGES, code)) return IMPORT_FILE_ERROR_MESSAGES[code as ImportFileErrorCode];
+  return error.message;
 }
 
 /** The text of an execute error, by the check order of the API (BR59). */
