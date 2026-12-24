@@ -26,13 +26,23 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
-           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count
+           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count,
+       a.activated_at,
+       COALESCE(lk.link_state, 'NONE')::text AS link_state, COALESCE(lk.link_id, '')::text AS link_id,
+       COALESCE(lk.link_purpose, '')::text AS link_purpose, lk.link_expires_at
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
+-- The link state (auth AA-BR18) of the latest link row by created_at, the rule of accountlink GetLinkState. A used or
+-- voided latest row is NONE. ListUsers and GetUser repeat this block and return the same columns: keep them equal.
+LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_at AS link_expires_at,
+        CASE WHEN l.used_at IS NOT NULL OR l.voided_at IS NOT NULL THEN 'NONE'
+             WHEN l.expires_at > now() THEN 'LIVE'
+             ELSE 'EXPIRED' END AS link_state
+    FROM account_links l WHERE l.account_id = a.id ORDER BY l.created_at DESC LIMIT 1) lk ON true
 WHERE a.id <> sqlc.arg(actor_id)::text
   AND r.slug <> 'developer'
   AND (
@@ -109,13 +119,23 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
-           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count
+           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count,
+       a.activated_at,
+       COALESCE(lk.link_state, 'NONE')::text AS link_state, COALESCE(lk.link_id, '')::text AS link_id,
+       COALESCE(lk.link_purpose, '')::text AS link_purpose, lk.link_expires_at
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
+-- The link state (auth AA-BR18) of the latest link row by created_at, the rule of accountlink GetLinkState. A used or
+-- voided latest row is NONE. ListUsers and GetUser repeat this block and return the same columns: keep them equal.
+LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_at AS link_expires_at,
+        CASE WHEN l.used_at IS NOT NULL OR l.voided_at IS NOT NULL THEN 'NONE'
+             WHEN l.expires_at > now() THEN 'LIVE'
+             ELSE 'EXPIRED' END AS link_state
+    FROM account_links l WHERE l.account_id = a.id ORDER BY l.created_at DESC LIMIT 1) lk ON true
 WHERE a.id = sqlc.arg(id)::text
   AND (
       sqlc.arg(scope_all)::boolean
@@ -188,6 +208,10 @@ FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
+
+-- name: GetUserPhone :one
+-- The phone of the profile for the wa.me number of an account link (UA-BR4). No profile row gives no row.
+SELECT phone FROM users WHERE account_id = sqlc.arg(account_id)::text;
 
 -- name: ListAccountCompanyIds :many
 -- The companies on the access list of one account, for the activity log rows of a write (activity-log BR-L1):

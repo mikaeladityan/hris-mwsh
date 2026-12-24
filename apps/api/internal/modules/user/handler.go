@@ -23,6 +23,7 @@ const (
 type handler struct {
 	pool     *pgxpool.Pool
 	activity *activity.Writer
+	links    *linkService
 }
 
 // listQuery is the validated query of the list. The request validator checked the types and the bounds.

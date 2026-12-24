@@ -14,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -63,7 +64,25 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	// many other companies an account has.
 	companyAll, companyCount := row.CompanyAll, int(row.CompanyCount)
 	out.CompanyAll, out.CompanyCount = &companyAll, &companyCount
+	fillLinkFields(&out, row)
 	return out
+}
+
+// fillLinkFields sets the activation time and the link fields of the response (UA-BR4, auth AA-BR18). The id, the
+// purpose, and the expiry are set only for a live link: an expired, used, or voided one leaves them null.
+func fillLinkFields(out *contract.ResponseUser, row accountRow) {
+	if row.ActivatedAt.Valid {
+		at := jsontime.Time(row.ActivatedAt.Time)
+		out.ActivatedAt = &at
+	}
+	state := contract.AccountLinkState(row.LinkState)
+	out.LinkState = &state
+	if row.LinkState != string(accountlink.StateLive) {
+		return
+	}
+	purpose := contract.AccountLinkPurpose(row.LinkPurpose)
+	expires := jsontime.Time(row.LinkExpiresAt.Time)
+	out.LinkId, out.LinkPurpose, out.LinkExpiresAt = &row.LinkID, &purpose, &expires
 }
 
 func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contract.ResponseUserListItem {
@@ -72,6 +91,8 @@ func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contr
 		IsRestricted: user.IsRestricted, Profile: user.Profile, Role: user.Role, Status: user.Status, UpdatedAt: user.UpdatedAt,
 		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber, Username: user.Username,
 		CompanyAll: user.CompanyAll, CompanyCount: user.CompanyCount,
+		// The list shows the state and the activation time only; the link id and the expiry are in the detail (UA-BR4).
+		ActivatedAt: user.ActivatedAt, LinkState: user.LinkState,
 	}
 }
 
