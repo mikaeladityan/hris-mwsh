@@ -14,6 +14,16 @@ import (
 const countEmployees = `-- name: CountEmployees :one
 SELECT count(*)
 FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -24,9 +34,10 @@ WHERE ($3::boolean OR e.company_id = ANY($4::text[]))
   AND ($6::text IS NULL OR e.status::text = $6::text)
   AND ($7::text IS NULL OR pa.division_id = $7::text)
   AND ($8::text IS NULL OR pa.location_id = $8::text)
-  AND ($9::text IS NULL
-       OR e.full_name ILIKE $9::text
-       OR e.employee_number ILIKE $10::text)
+  AND ($9::text IS NULL OR st.account_state = $9::text)
+  AND ($10::text IS NULL
+       OR e.full_name ILIKE $10::text
+       OR e.employee_number ILIKE $11::text)
 `
 
 type CountEmployeesParams struct {
@@ -38,6 +49,7 @@ type CountEmployeesParams struct {
 	Status        pgtype.Text
 	DivisionID    pgtype.Text
 	LocationID    pgtype.Text
+	AccountState  pgtype.Text
 	NamePattern   pgtype.Text
 	NumberPattern pgtype.Text
 }
@@ -52,6 +64,7 @@ func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) 
 		arg.Status,
 		arg.DivisionID,
 		arg.LocationID,
+		arg.AccountState,
 		arg.NamePattern,
 		arg.NumberPattern,
 	)
@@ -446,7 +459,7 @@ SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
        COALESCE(a.status::text, '')::text AS account_status,
-       a.default_password_since AS account_password_since,
+       a.default_password_since AS account_password_since, a.activated_at AS account_activated_at,
        (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
@@ -483,6 +496,7 @@ type GetEmployeeViewRow struct {
 	AccountEmail                    string
 	AccountStatus                   string
 	AccountPasswordSince            pgtype.Timestamptz
+	AccountActivatedAt              pgtype.Timestamptz
 	AccountLockedForDefaultPassword bool
 }
 
@@ -519,6 +533,7 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 		&i.AccountEmail,
 		&i.AccountStatus,
 		&i.AccountPasswordSince,
+		&i.AccountActivatedAt,
 		&i.AccountLockedForDefaultPassword,
 	)
 	return i, err
@@ -1265,9 +1280,20 @@ SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(d.id, '')::text AS division_id, COALESCE(d.name, '')::text AS division_name,
        COALESCE(p.id, '')::text AS position_id, COALESCE(p.name, '')::text AS position_name,
-       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name
+       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name,
+       COALESCE(st.account_state, '')::text AS account_state
 FROM employees e
 JOIN companies c ON c.id = e.company_id
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -1281,20 +1307,21 @@ WHERE ($3::boolean OR e.company_id = ANY($4::text[]))
   AND ($6::text IS NULL OR e.status::text = $6::text)
   AND ($7::text IS NULL OR pa.division_id = $7::text)
   AND ($8::text IS NULL OR pa.location_id = $8::text)
-  AND ($9::text IS NULL
-       OR e.full_name ILIKE $9::text
-       OR e.employee_number ILIKE $10::text)
+  AND ($9::text IS NULL OR st.account_state = $9::text)
+  AND ($10::text IS NULL
+       OR e.full_name ILIKE $10::text
+       OR e.employee_number ILIKE $11::text)
 ORDER BY
-  CASE WHEN $11::text = 'employee_number' AND $12::text = 'asc' THEN e.employee_number END ASC,
-  CASE WHEN $11::text = 'employee_number' AND $12::text = 'desc' THEN e.employee_number END DESC,
-  CASE WHEN $11::text = 'full_name' AND $12::text = 'asc' THEN e.full_name END ASC,
-  CASE WHEN $11::text = 'full_name' AND $12::text = 'desc' THEN e.full_name END DESC,
-  CASE WHEN $11::text = 'join_date' AND $12::text = 'asc' THEN e.join_date END ASC,
-  CASE WHEN $11::text = 'join_date' AND $12::text = 'desc' THEN e.join_date END DESC,
-  CASE WHEN $11::text = 'status' AND $12::text = 'asc' THEN e.status::text END ASC,
-  CASE WHEN $11::text = 'status' AND $12::text = 'desc' THEN e.status::text END DESC,
+  CASE WHEN $12::text = 'employee_number' AND $13::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN $12::text = 'employee_number' AND $13::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN $12::text = 'full_name' AND $13::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN $12::text = 'full_name' AND $13::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN $12::text = 'join_date' AND $13::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN $12::text = 'join_date' AND $13::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN $12::text = 'status' AND $13::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN $12::text = 'status' AND $13::text = 'desc' THEN e.status::text END DESC,
   e.id ASC
-LIMIT $14 OFFSET $13
+LIMIT $15 OFFSET $14
 `
 
 type ListEmployeesParams struct {
@@ -1306,6 +1333,7 @@ type ListEmployeesParams struct {
 	Status        pgtype.Text
 	DivisionID    pgtype.Text
 	LocationID    pgtype.Text
+	AccountState  pgtype.Text
 	NamePattern   pgtype.Text
 	NumberPattern pgtype.Text
 	SortBy        string
@@ -1330,6 +1358,7 @@ type ListEmployeesRow struct {
 	PositionName   string
 	LocationID     string
 	LocationName   string
+	AccountState   string
 }
 
 // ── the list (BR14, BR22, D10) ───────────────────────────────────────────────────────────────────────
@@ -1337,6 +1366,9 @@ type ListEmployeesRow struct {
 // The division, position, and location come from the primary assignment in force on today (organization BR4).
 // A search is a substring match of the name (ILIKE, the trigram index) or a prefix match of the number; the
 // caller escapes LIKE wildcards. The sort keys are fixed CASE branches (D05); id breaks every tie (D10).
+// The account state (AA-BR18, data.md → State read): the latest link row of the account by created_at, read through
+// the index (account_id, created_at DESC). It is NULL when the employee has no account. The state sits in WHERE, so
+// the filter runs before LIMIT. ListEmployees, CountEmployees, and SelectEmployeeIds repeat this block: keep them equal.
 func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([]ListEmployeesRow, error) {
 	rows, err := q.db.Query(ctx, listEmployees,
 		arg.TypeCode,
@@ -1347,6 +1379,7 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 		arg.Status,
 		arg.DivisionID,
 		arg.LocationID,
+		arg.AccountState,
 		arg.NamePattern,
 		arg.NumberPattern,
 		arg.SortBy,
@@ -1377,6 +1410,7 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 			&i.PositionName,
 			&i.LocationID,
 			&i.LocationName,
+			&i.AccountState,
 		); err != nil {
 			return nil, err
 		}
@@ -2493,6 +2527,106 @@ func (q *Queries) ResolvePositionsAndJabatan(ctx context.Context, arg ResolvePos
 			&i.RoleSlug,
 			&i.Permissions,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selectEmployeeIds = `-- name: SelectEmployeeIds :many
+SELECT e.id, (count(*) OVER ())::bigint AS total
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = $1 AND x.period @> $2::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+WHERE ($3::boolean OR e.company_id = ANY($4::text[]))
+  AND ($5::text IS NULL OR e.company_id = $5::text)
+  AND ($6::text IS NULL OR e.status::text = $6::text)
+  AND ($7::text IS NULL OR pa.division_id = $7::text)
+  AND ($8::text IS NULL OR pa.location_id = $8::text)
+  AND ($9::text IS NULL OR st.account_state = $9::text)
+  AND ($10::text IS NULL
+       OR e.full_name ILIKE $10::text
+       OR e.employee_number ILIKE $11::text)
+ORDER BY
+  CASE WHEN $12::text = 'employee_number' AND $13::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN $12::text = 'employee_number' AND $13::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN $12::text = 'full_name' AND $13::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN $12::text = 'full_name' AND $13::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN $12::text = 'join_date' AND $13::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN $12::text = 'join_date' AND $13::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN $12::text = 'status' AND $13::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN $12::text = 'status' AND $13::text = 'desc' THEN e.status::text END DESC,
+  e.id ASC
+LIMIT $14
+`
+
+type SelectEmployeeIdsParams struct {
+	TypeCode      string
+	Today         pgtype.Date
+	ScopeAll      bool
+	CompanyIds    []string
+	CompanyID     pgtype.Text
+	Status        pgtype.Text
+	DivisionID    pgtype.Text
+	LocationID    pgtype.Text
+	AccountState  pgtype.Text
+	NamePattern   pgtype.Text
+	NumberPattern pgtype.Text
+	SortBy        string
+	SortOrder     string
+	RowLimit      int32
+}
+
+type SelectEmployeeIdsRow struct {
+	ID    string
+	Total int64
+}
+
+// "Pilih semua hasil filter" (AA-AC19): the ids of the list filters inside the company scope, in the list order, at
+// most row_limit. `total` is the count of all matches, taken in the same statement by a window count, so the ids and
+// the total come from one snapshot. The block of joins is the one of ListEmployees.
+func (q *Queries) SelectEmployeeIds(ctx context.Context, arg SelectEmployeeIdsParams) ([]SelectEmployeeIdsRow, error) {
+	rows, err := q.db.Query(ctx, selectEmployeeIds,
+		arg.TypeCode,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Status,
+		arg.DivisionID,
+		arg.LocationID,
+		arg.AccountState,
+		arg.NamePattern,
+		arg.NumberPattern,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectEmployeeIdsRow{}
+	for rows.Next() {
+		var i SelectEmployeeIdsRow
+		if err := rows.Scan(&i.ID, &i.Total); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

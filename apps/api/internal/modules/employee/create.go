@@ -402,6 +402,9 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 		}
 		locked := row.AccountLockedForDefaultPassword
 		summary.LockedForDefaultPassword = &locked
+		if err := s.fillLinkFields(ctx, summary, row.AccountActivatedAt); err != nil {
+			return contract.ResponseEmployee{}, err
+		}
 		// The due date is the business-zone day of the period start plus the Settings days (BR37). Without a period
 		// the field stays null.
 		if row.AccountPasswordSince.Valid {

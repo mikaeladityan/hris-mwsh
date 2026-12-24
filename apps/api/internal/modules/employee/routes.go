@@ -32,6 +32,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/form-config", h.getFormConfig, manage)
 	route("GET "+basePath+"/employees", h.list, read)
 	route("POST "+basePath+"/employees", h.create, manage)
+	// The fixed path wins over /employees/{id} in the Go mux. It feeds "Pilih semua hasil filter" (AA-AC19).
+	route("GET "+basePath+"/employees/selection", h.selection, manage)
 	route("GET "+basePath+"/employees/{id}", h.get, read)
 	// A body limit of 64 KiB: the edit has six short fields (S06).
 	route("PATCH "+basePath+"/employees/{id}", h.update, manage, middleware.BodyLimit(editBodyLimit, "Employee edit body exceeds 64 KiB"))

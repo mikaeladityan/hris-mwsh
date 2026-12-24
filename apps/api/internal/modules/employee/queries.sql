@@ -97,7 +97,7 @@ SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
        COALESCE(a.status::text, '')::text AS account_status,
-       a.default_password_since AS account_password_since,
+       a.default_password_since AS account_password_since, a.activated_at AS account_activated_at,
        (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
@@ -139,9 +139,23 @@ SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(d.id, '')::text AS division_id, COALESCE(d.name, '')::text AS division_name,
        COALESCE(p.id, '')::text AS position_id, COALESCE(p.name, '')::text AS position_name,
-       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name
+       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name,
+       COALESCE(st.account_state, '')::text AS account_state
 FROM employees e
 JOIN companies c ON c.id = e.company_id
+LEFT JOIN accounts a ON a.id = e.account_id
+-- The account state (AA-BR18, data.md → State read): the latest link row of the account by created_at, read through
+-- the index (account_id, created_at DESC). It is NULL when the employee has no account. The state sits in WHERE, so
+-- the filter runs before LIMIT. ListEmployees, CountEmployees, and SelectEmployeeIds repeat this block: keep them equal.
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -155,6 +169,7 @@ WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
   AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
   AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
   AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
   AND (sqlc.narg(name_pattern)::text IS NULL
        OR e.full_name ILIKE sqlc.narg(name_pattern)::text
        OR e.employee_number ILIKE sqlc.narg(number_pattern)::text)
@@ -173,6 +188,16 @@ LIMIT @row_limit OFFSET @row_offset;
 -- name: CountEmployees :one
 SELECT count(*)
 FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -183,9 +208,52 @@ WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
   AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
   AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
   AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
   AND (sqlc.narg(name_pattern)::text IS NULL
        OR e.full_name ILIKE sqlc.narg(name_pattern)::text
        OR e.employee_number ILIKE sqlc.narg(number_pattern)::text);
+
+-- name: SelectEmployeeIds :many
+-- "Pilih semua hasil filter" (AA-AC19): the ids of the list filters inside the company scope, in the list order, at
+-- most row_limit. `total` is the count of all matches, taken in the same statement by a window count, so the ids and
+-- the total come from one snapshot. The block of joins is the one of ListEmployees.
+SELECT e.id, (count(*) OVER ())::bigint AS total
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text)
+  AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
+  AND (sqlc.narg(name_pattern)::text IS NULL
+       OR e.full_name ILIKE sqlc.narg(name_pattern)::text
+       OR e.employee_number ILIKE sqlc.narg(number_pattern)::text)
+ORDER BY
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'desc' THEN e.status::text END DESC,
+  e.id ASC
+LIMIT @row_limit;
 
 -- ── the edit of personal data (BR21) ─────────────────────────────────────────────────────────────────
 
