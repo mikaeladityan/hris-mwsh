@@ -151,7 +151,8 @@ func TestAA_AC19_TheBulkAndPreviewAnswer401And403And422AndRunTwoHundredIds(t *te
 		wantError(t, send(reader, e.Id), http.StatusForbidden, "")
 		wantError(t, send(actAs, e.Id), http.StatusForbidden, "ACT_AS_BLOCKED")
 		// Zero ids, a repeated id, a non-GUID, and one id too many.
-		wantError(t, send(manager), http.StatusUnprocessableEntity, "")
+		wantError(t, send(manager), http.StatusUnprocessableEntity, "")                // employee_ids: null
+		wantError(t, send(manager, []string{}...), http.StatusUnprocessableEntity, "") // employee_ids: []
 		wantError(t, send(manager, e.Id, e.Id), http.StatusUnprocessableEntity, "")
 		wantError(t, send(manager, "not-a-guid"), http.StatusUnprocessableEntity, "")
 		wantError(t, send(manager, distinctIDs(201)...), http.StatusUnprocessableEntity, "")
@@ -179,8 +180,12 @@ func distinctIDs(n int) []string {
 func TestAA_AC20_TheBulkRunGivesOneItemPerIdWithTheSkipReasonAndNoPersonalDataOutOfScope(t *testing.T) {
 	h := newHTTPEnv(t)
 	f := h.linkFixture()
+	outsideBefore := h.linkRows(f.outOfScope)
 	rec := h.bulk(f.actor, f.ids()...)
 	wantStatus(t, rec, http.StatusOK)
+	if got := h.linkRows(f.outOfScope); got != outsideBefore {
+		t.Fatalf("link rows of the out-of-scope id = %d, want %d: a cross-company run made a link", got, outsideBefore)
+	}
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
@@ -321,6 +326,10 @@ func TestAA_AC21_OneFailedItemDoesNotStopTheRun(t *testing.T) {
 	if items[broken.Id].Result != contract.ResponseAccountLinkBulkItemResultFAILED || items[broken.Id].Token != nil {
 		t.Fatalf("the broken item = %+v, want FAILED with no token", items[broken.Id])
 	}
+	// S09 (aabe-r1-r1-s19-F1): the scope of a FAILED item is not confirmed under the lock, so it holds no personal data.
+	if failed := items[broken.Id]; failed.EmployeeNumber != nil || failed.FullName != nil || failed.DivisionName != nil || failed.Phone != nil || failed.WhatsappNumber != nil {
+		t.Fatalf("the FAILED item holds personal data: %+v", failed)
+	}
 	for _, id := range []string{first.Id, last.Id} {
 		if items[id].Result != contract.ResponseAccountLinkBulkItemResultCREATED {
 			t.Fatalf("item %s = %s, want CREATED: a failure must not stop the run", id, items[id].Result)
@@ -331,6 +340,49 @@ func TestAA_AC21_OneFailedItemDoesNotStopTheRun(t *testing.T) {
 	}
 	if got := h.linkRows(broken.Id); got != 0 {
 		t.Fatalf("link rows of the failed item = %d, want 0 (its transaction rolled back)", got)
+	}
+}
+
+// failActivityInsert makes the activity row of an issue fail for one employee number. The link row is already saved in
+// the transaction at that point, so the test proves the rollback of a saved link.
+func (h *httpEnv) failActivityInsert(employeeNumber string) {
+	h.t.Helper()
+	mustExec(h.t, h.pool, `CREATE FUNCTION test_fail_activity_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF NEW.description LIKE '%`+employeeNumber+`%' THEN RAISE EXCEPTION 'test: activity insert refused'; END IF;
+			RETURN NEW;
+		END $$`)
+	mustExec(h.t, h.pool, `CREATE TRIGGER test_fail_activity_insert BEFORE INSERT ON logging_activities
+		FOR EACH ROW EXECUTE FUNCTION test_fail_activity_insert()`)
+	h.t.Cleanup(func() {
+		mustExec(h.t, h.pool, `DROP TRIGGER IF EXISTS test_fail_activity_insert ON logging_activities`)
+		mustExec(h.t, h.pool, `DROP FUNCTION IF EXISTS test_fail_activity_insert()`)
+	})
+}
+
+// AA-AC21 (aabe-r1-r1-s6-F1): the audit write fails after the link is saved. The item is FAILED, its link is gone, and
+// the other two items keep their links.
+func TestAA_AC21_AFailedAuditWriteRollsBackTheSavedLinkOfThatItemOnly(t *testing.T) {
+	h := newHTTPEnv(t)
+	first := h.created(h.body())
+	broken := h.created(h.bodyOf("Broken", h.companyMDL, h.locMDL, "2026-01-05"))
+	last := h.created(h.bodyOf("Last", h.companyMDL, h.locMDL, "2026-01-05"))
+	h.failActivityInsert(broken.EmployeeNumber)
+
+	out, items := h.bulked(h.managerToken(), first.Id, broken.Id, last.Id)
+	if items[broken.Id].Result != contract.ResponseAccountLinkBulkItemResultFAILED || items[broken.Id].Token != nil {
+		t.Fatalf("the broken item = %+v, want FAILED with no token", items[broken.Id])
+	}
+	if got := h.linkRows(broken.Id); got != 0 {
+		t.Fatalf("link rows of the failed item = %d, want 0: the saved link must roll back with the audit write", got)
+	}
+	for _, id := range []string{first.Id, last.Id} {
+		if items[id].Result != contract.ResponseAccountLinkBulkItemResultCREATED || h.linkRows(id) != 1 {
+			t.Fatalf("item %s = %s with %d link rows, want CREATED with 1", id, items[id].Result, h.linkRows(id))
+		}
+	}
+	if out.Counts.Created != 2 || out.Counts.Failed != 1 {
+		t.Fatalf("counts = %+v, want created 2 and failed 1", out.Counts)
 	}
 }
 
@@ -376,14 +428,24 @@ func TestAA_AC38_ThePreviewEqualsTheBulkRunAndHoldsNoPersonalData(t *testing.T) 
 
 	_, preview := h.previewed(f.actor, f.ids()...)
 	_, bulk := h.bulked(f.actor, f.ids()...)
+	// Every id is in both answers. The eligible id is CREATED and has no preview reason; each other id is SKIPPED with
+	// the reason of the preview. A FAILED item or a missing id fails the test (aabe-r1-r1-s7-F3).
 	for _, id := range f.ids() {
-		item := bulk[id]
-		switch {
-		case item.Result == contract.ResponseAccountLinkBulkItemResultCREATED && preview[id] != nil:
-			t.Fatalf("%s: the bulk run created a link, the preview said %v", id, *preview[id])
-		case item.Result == contract.ResponseAccountLinkBulkItemResultSKIPPED:
-			wantReason(t, "preview of "+id, preview[id], *item.SkipReason)
+		item, inBulk := bulk[id]
+		reason, inPreview := preview[id]
+		if !inBulk || !inPreview {
+			t.Fatalf("%s: in the bulk answer %v, in the preview answer %v, want both", id, inBulk, inPreview)
 		}
+		if id == f.eligible {
+			if item.Result != contract.ResponseAccountLinkBulkItemResultCREATED || reason != nil {
+				t.Fatalf("eligible: bulk result %s, preview reason %v, want CREATED and no reason", item.Result, reason)
+			}
+			continue
+		}
+		if item.Result != contract.ResponseAccountLinkBulkItemResultSKIPPED || item.SkipReason == nil {
+			t.Fatalf("%s: bulk result %s, want SKIPPED with a reason", id, item.Result)
+		}
+		wantReason(t, "preview of "+id, reason, *item.SkipReason)
 	}
 
 	// The own account counts as a skip in the preview, as in the bulk run.
@@ -414,11 +476,16 @@ func TestAA_AC17_TheBulkRunWritesOneAuditRowPerCompanyAndPerLink(t *testing.T) {
 		t.Fatalf("activity rows = %d, want 3 (two companies and one company)", got)
 	}
 	twoLink, oneLink := h.liveLinkID(two.Id), h.liveLinkID(one.Id)
-	if got := queryInt(t, h.pool, `SELECT count(DISTINCT company_id)::int FROM logging_activities WHERE description LIKE '%' || $1 || '%'`, twoLink); got != 2 {
-		t.Fatalf("rows with the link id of the first target name %d companies, want 2", got)
+	// Each expected (link id, company) pair appears exactly once, and no other row names a link id (aabe-r1-r1-s7-F2).
+	for _, pair := range []struct{ link, company, label string }{
+		{twoLink, h.companyMDL, "first target, MDL"}, {twoLink, h.companyFLB, "first target, FLB"}, {oneLink, h.companyMDL, "second target, MDL"},
+	} {
+		if got := queryInt(t, h.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE '%' || $1 || '%' AND company_id = $2`, pair.link, pair.company); got != 1 {
+			t.Fatalf("rows for the %s pair = %d, want 1", pair.label, got)
+		}
 	}
-	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE '%' || $1 || '%'`, oneLink); got != 1 {
-		t.Fatalf("rows with the link id of the second target = %d, want 1", got)
+	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE '%' || $1 || '%' OR description LIKE '%' || $2 || '%'`, twoLink, oneLink); got != 3 {
+		t.Fatalf("rows that name a link id = %d, want 3", got)
 	}
 	for _, text := range []string{queryString(t, h.pool, `SELECT COALESCE(string_agg(description, ' '), '') FROM logging_activities`)} {
 		for _, item := range items {
@@ -471,6 +538,7 @@ func TestAA_AC35_AScopeRevokedWhileOneBulkItemWaitsGivesASkipForThatIdOnly(t *te
 	h := newHTTPEnv(t)
 	first := h.created(h.body())
 	waiting := h.created(h.bodyOf("Waiting", h.companyMDL, h.locMDL, "2026-01-05"))
+	mustExec(t, h.pool, `UPDATE employees SET phone = '08123456789' WHERE id = $1`, waiting.Id)
 	actor := h.scopedActor("scoped-mdl", h.companyMDL)
 
 	release := h.holdAccountLock(h.accountOf(waiting.Id))
@@ -488,8 +556,9 @@ func TestAA_AC35_AScopeRevokedWhileOneBulkItemWaitsGivesASkipForThatIdOnly(t *te
 		t.Fatalf("the item before the wait = %s, want CREATED", items[first.Id].Result)
 	}
 	wantReason(t, "the waiting item", items[waiting.Id].SkipReason, contract.AccountLinkSkipReasonOUTOFSCOPE)
-	if items[waiting.Id].FullName != nil || items[waiting.Id].Phone != nil {
-		t.Fatal("the OUT_OF_SCOPE item holds personal data")
+	// The fixture employee has a number, a name, a division, and a phone, so each column can leak (aabe-r1-r1-s7-F1).
+	if w := items[waiting.Id]; w.EmployeeNumber != nil || w.FullName != nil || w.DivisionName != nil || w.Phone != nil || w.WhatsappNumber != nil {
+		t.Fatalf("the OUT_OF_SCOPE item holds personal data: %+v", w)
 	}
 	if got := h.linkRows(waiting.Id); got != 0 {
 		t.Fatalf("link rows of the waiting item = %d, want 0", got)

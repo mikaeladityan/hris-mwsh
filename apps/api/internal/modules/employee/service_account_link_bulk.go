@@ -174,13 +174,11 @@ func (s *Service) BulkAccountLinks(ctx context.Context, ids []string) (contract.
 		default:
 			out.Counts.Failed++
 		}
-		// The personal columns come from the one read before the run, and only for an id that the scope allowed at
-		// the start and that the run did not skip as out of scope under the locks (S09).
+		// The personal columns come from the one read before the run. They go out only for an id that the scope allowed
+		// at the start and whose scope the run confirmed under the locks: a CREATED item, or a SKIPPED item with a reason
+		// other than OUT_OF_SCOPE. A FAILED item has an unknown scope, so it holds none (S09).
 		row, found := personal[id]
-		inScope := found && scope.Allows(row.CompanyID)
-		if item.SkipReason != nil && *item.SkipReason == contract.AccountLinkSkipReasonOUTOFSCOPE {
-			inScope = false
-		}
+		inScope := found && scope.Allows(row.CompanyID) && scopeConfirmed(item)
 		if inScope {
 			number, name, division := row.EmployeeNumber, row.FullName, row.DivisionName
 			item.EmployeeNumber, item.FullName, item.DivisionName = &number, &name, &division
@@ -192,6 +190,18 @@ func (s *Service) BulkAccountLinks(ctx context.Context, ids []string) (contract.
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
+}
+
+// scopeConfirmed reports whether the item went through the scope check under the locks and passed it. Only a CREATED
+// item and a SKIPPED item with a reason after the scope reason did. A FAILED item may have failed before that check.
+func scopeConfirmed(item contract.ResponseAccountLinkBulkItem) bool {
+	switch item.Result {
+	case contract.ResponseAccountLinkBulkItemResultCREATED:
+		return true
+	case contract.ResponseAccountLinkBulkItemResultSKIPPED:
+		return item.SkipReason != nil && *item.SkipReason != contract.AccountLinkSkipReasonOUTOFSCOPE
+	}
+	return false
 }
 
 // bulkItem runs one id in its own transaction: both locks, every fact read again, then the issue. The result has no

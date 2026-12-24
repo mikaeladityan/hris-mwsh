@@ -234,7 +234,7 @@ type expireBeforeLiveRead struct {
 
 func (x expireBeforeLiveRead) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	if strings.Contains(sql, "SELECT id, purpose, expires_at") {
-		if _, err := x.Tx.Exec(ctx, `UPDATE account_links SET expires_at = clock_timestamp() - interval '1 second',
+		if _, err := x.Exec(ctx, `UPDATE account_links SET expires_at = clock_timestamp() - interval '1 second',
 			created_at = created_at - interval '2 hours' WHERE used_at IS NULL AND voided_at IS NULL`); err != nil {
 			x.t.Fatal(err)
 		}

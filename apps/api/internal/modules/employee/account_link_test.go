@@ -2,8 +2,12 @@ package employee_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -135,16 +139,26 @@ func TestAA_AC15_AnOutOfScopeEmployeeAnswers404WithTheBodyOfAnUnknownId(t *testi
 	e := h.created(h.body()) // company MDL
 	outside := h.scopedActor("scoped-flb", h.companyFLB)
 
-	rec := h.issue(outside, e.Id, nil)
-	wantError(t, rec, http.StatusNotFound, "")
-	unknown := h.issue(outside, missingID, nil)
-	wantError(t, unknown, http.StatusNotFound, "")
-	if message := func(r *httptest.ResponseRecorder) string {
-		return strings.SplitN(strings.SplitN(r.Body.String(), `"requestId"`, 2)[0], `"success"`, 2)[1]
-	}; message(rec) != message(unknown) {
-		t.Fatalf("outside reply %s differs from the unknown reply %s", rec.Body.String(), unknown.Body.String())
+	// aabe-r1-r1-s8-F2: for each method, the answer for the out-of-scope employee equals the answer for an unknown id
+	// after the decode, except the requestId.
+	sameBody := func(label string, scope, unknown *httptest.ResponseRecorder) {
+		t.Helper()
+		wantError(t, scope, http.StatusNotFound, "")
+		wantError(t, unknown, http.StatusNotFound, "")
+		strip := func(r *httptest.ResponseRecorder) map[string]any {
+			var body map[string]any
+			if err := json.Unmarshal(r.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%s: body is not JSON: %v", label, err)
+			}
+			delete(body, "requestId")
+			return body
+		}
+		if !reflect.DeepEqual(strip(scope), strip(unknown)) {
+			t.Fatalf("%s: outside reply %s differs from the unknown reply %s", label, scope.Body.String(), unknown.Body.String())
+		}
 	}
-	wantError(t, h.voidLink(outside, e.Id, missingID), http.StatusNotFound, "")
+	sameBody("issue", h.issue(outside, e.Id, nil), h.issue(outside, missingID, nil))
+	sameBody("void", h.voidLink(outside, e.Id, missingID), h.voidLink(outside, missingID, missingID))
 	if got := h.linkRows(e.Id); got != 0 {
 		t.Fatalf("link rows = %d, want 0", got)
 	}
@@ -172,8 +186,18 @@ func TestAA_AC3_ThePurposeFollowsTheFlagAndTheExpiryFollowsTheLifetime(t *testin
 		AND octet_length(token_hash) = 32`, h.accountOf(waiting.Id)) != 1 {
 		t.Fatal("the row holds no 32-byte hash")
 	}
-	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM account_links WHERE encode(token_hash, 'hex') = $1 OR encode(token_hash, 'base64') = $1`, got.Token); got != 0 {
-		t.Fatal("the token is stored in plain text")
+	// aabe-r1-r1-s8-F1: the 43 character token is raw URL Base64 of 32 bytes. The row holds the SHA-256 of those bytes and
+	// not the bytes themselves.
+	raw, err := base64.RawURLEncoding.DecodeString(got.Token)
+	if err != nil || len(raw) != 32 {
+		t.Fatalf("token decode = %d bytes, %v; want 32 bytes", len(raw), err)
+	}
+	digest := sha256.Sum256(raw)
+	if queryInt(t, h.pool, `SELECT count(*)::int FROM account_links WHERE account_id = $1 AND token_hash = $2`, h.accountOf(waiting.Id), digest[:]) != 1 {
+		t.Fatal("the row does not hold the SHA-256 of the token bytes")
+	}
+	if queryInt(t, h.pool, `SELECT count(*)::int FROM account_links WHERE token_hash = $1`, raw) != 0 {
+		t.Fatal("the token bytes are stored in plain form")
 	}
 
 	reset := h.created(h.bodyOf("Siti", h.companyMDL, h.locMDL, "2026-01-05"))
@@ -353,6 +377,13 @@ func TestAA_AC17_OneAuditRowPerCompanyWithTheSameLinkIdAndNoTokenAndOneNoticeFor
 	if got := h.rows().activity - before; got != 2 {
 		t.Fatalf("activity rows after the void = %d, want 2", got)
 	}
+	// aabe-r1-r1-s8-F3: MDL and FLB each hold exactly one void row, and it names the voided link id.
+	for _, company := range []string{h.companyMDL, h.companyFLB} {
+		if got := queryInt(t, h.pool, `SELECT count(*)::int FROM logging_activities WHERE activity = 'DELETE'
+			AND company_id = $1 AND description LIKE '%' || $2 || '%'`, company, linkID); got != 1 {
+			t.Fatalf("void rows of company %s with link id %s = %d, want 1", company, linkID, got)
+		}
+	}
 
 	// An ACTIVATE issue sends no notice (the owner never had a password).
 	waiting := h.created(h.bodyOf("Rina", h.companyMDL, h.locMDL, "2026-01-05"))
@@ -420,20 +451,24 @@ func TestAA_AC35_AnEmployeeMadeInactiveDuringTheWaitForTheEmployeeLockGives409An
 	if err != nil {
 		t.Fatal(err)
 	}
+	// aabe-r1-r1-s9-F2: a failed Exec must not leave the transaction open. The rollback after a commit is a no-op.
+	defer func() { _ = tx.Rollback(context.Background()) }()
 	if _, err := tx.Exec(context.Background(), `SELECT id FROM employees WHERE id = $1 FOR UPDATE`, e.Id); err != nil {
 		t.Fatal(err)
 	}
 	wait := h.asyncDo(http.MethodPost, linkPath(e.Id), token)
 	h.waitForLockWait()
-	if _, err := tx.Exec(context.Background(), `UPDATE employees SET status = 'INACTIVE', resign_date = '2026-12-01' WHERE id = $1`, e.Id); err != nil {
+	// aabe-r1-r1-s9-F1: only the status changes, so 409 EMPLOYEE_INACTIVE proves that the status is read again under the lock.
+	// The resign date stays empty: a reader of the resign date alone would let the issue pass.
+	if _, err := tx.Exec(context.Background(), `UPDATE employees SET status = 'INACTIVE' WHERE id = $1`, e.Id); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	wantError(t, wait(), http.StatusConflict, "RESIGN_DATE_SET")
+	wantError(t, wait(), http.StatusConflict, "EMPLOYEE_INACTIVE")
 	if h.linkRows(e.Id) != 0 {
-		t.Fatal("an issue after the resign made a row")
+		t.Fatal("an issue after the status change made a row")
 	}
 }
 
@@ -456,7 +491,7 @@ func TestAA_AC35_AVoidWithTheRightIdAndARevokedScopeDuringTheWaitGives404AndTheL
 	}
 }
 
-// AA-AC5 shape: twenty issues at once leave one live link; the others answer 409.
+// AA-BR5: twenty issues at once leave one live link; the others answer 409.
 func TestAA_BR5_TwentyConcurrentIssuesLeaveOneLiveLink(t *testing.T) {
 	h := newHTTPEnv(t)
 	e := h.created(h.body())

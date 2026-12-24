@@ -109,7 +109,9 @@ func TestE_AC16_ACreateWithAJoinDateOfTodayMakesAnActiveEmployeeAndAnActiveAccou
 // EA-AC1, AA-AC1, AA-BR16: the form create reads no password from the process environment. The account holds an
 // unusable hash: no known value verifies, and the hash is not the hash of the legacy default.
 func TestEA_AC1_ACreateGivesTheAccountAnUnusableHashAndReadsNoPasswordFromTheEnvironment(t *testing.T) {
-	t.Setenv("NEW_ACCOUNT_DEFAULT_PASSWORD", "")
+	// aabe-r1-r1-s11-F1: the variable holds a valid value, so a create that still read it would store its hash.
+	const legacy = "Legacy#Default9"
+	t.Setenv("NEW_ACCOUNT_DEFAULT_PASSWORD", legacy)
 	e := newEnv(t)
 
 	first := e.created(e.body())
@@ -125,9 +127,13 @@ func TestEA_AC1_ACreateGivesTheAccountAnUnusableHashAndReadsNoPasswordFromTheEnv
 	if a == b {
 		t.Fatal("two creates share one hash, want one unusable hash for each create")
 	}
-	for _, known := range []string{defaultPassword, "", "password"} {
-		if ok, _ := auth.VerifyPassword(a, known); ok {
-			t.Fatalf("the hash verifies %q, want a hash that no value opens", known)
+	// A salted hash of the same value differs each time, so the check is a verify on both accounts: no error and false.
+	for _, hash := range []string{a, b} {
+		for _, known := range []string{legacy, defaultPassword, "", "password"} {
+			ok, err := auth.VerifyPassword(hash, known)
+			if err != nil || ok {
+				t.Fatalf("verify %q = %v, %v; want false with no error: a hash that no value opens", known, ok, err)
+			}
 		}
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND must_change_password AND activated_at IS NULL`, first.Account.Id); n != 1 {

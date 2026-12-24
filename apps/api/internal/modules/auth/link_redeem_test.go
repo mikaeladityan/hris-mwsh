@@ -652,7 +652,9 @@ func TestRedeemWritesNoTokenOrPasswordAnywhere(t *testing.T) {
 		send  func() *httptest.ResponseRecorder
 	}{
 		{"unknown token", 404, func() *httptest.ResponseRecorder { return e.redeemOn(h, unknown, secret, "198.51.100.60") }},
-		{"weak password", 422, func() *httptest.ResponseRecorder { return e.redeemOn(h, activate.Token, "alllowercase", "198.51.100.60") }},
+		{"weak password", 422, func() *httptest.ResponseRecorder {
+			return e.redeemOn(h, activate.Token, "alllowercase", "198.51.100.60")
+		}},
 		{"failed notice", 500, func() *httptest.ResponseRecorder {
 			clear = e.failNotifications()
 			return e.redeemOn(h, reset.Token, secret, "198.51.100.60")

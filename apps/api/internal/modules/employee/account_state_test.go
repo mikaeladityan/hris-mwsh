@@ -32,12 +32,18 @@ type selectionData struct {
 	Capped bool     `json:"capped"`
 }
 
+// selection reads the answer into the generated response type of the route, with unknown fields refused. When the
+// handler type drifts from the spec, this decode fails (aabe-r1-r1-s15-F1).
 func (h *httpEnv) selection(token string, query url.Values) selectionData {
 	h.t.Helper()
 	rec := h.do(http.MethodGet, selectionPath+"?"+query.Encode(), token, nil)
 	wantStatus(h.t, rec, http.StatusOK)
-	var out selectionData
-	strictData(h.t, rec, &out)
+	var generated contract.EmployeeSelection200JSONResponse
+	strictData(h.t, rec, &generated.Data)
+	out := selectionData{Ids: make([]string, len(generated.Data.Ids)), Total: generated.Data.Total, Capped: generated.Data.Capped}
+	for i, id := range generated.Data.Ids {
+		out.Ids[i] = string(id)
+	}
 	return out
 }
 
@@ -130,6 +136,47 @@ func TestAA_AC28_TheListFiltersByEachAccountStateFromTheLatestLinkAndTheFlatStat
 	}
 	if rec := h.do(http.MethodGet, createPath+"?account_state=BROKEN", token, nil); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
 		t.Fatalf("an unknown account_state answered %d, want 400 or 422", rec.Code)
+	}
+}
+
+// AA-AC28 (aabe-r1-r1-s10-F1): the state comes from the latest link, not the oldest. The account has an old voided
+// ACTIVATE link and a newer live one. The list says LINK_LIVE and the detail holds the id of the newer link.
+func TestAA_AC28_TheStateAndTheDetailReadTheLatestLinkOfAnAccountWithTwoLinks(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.bodyOf("Twolinks Person", h.companyMDL, h.locMDL, "2026-12-22"))
+	older := h.seedLink(e.Id, "ACTIVATE", "voided")
+	newer := h.seedLink(e.Id, "ACTIVATE", "live")
+	mustExec(t, h.pool, `UPDATE account_links SET created_at = now() - interval '5 days' WHERE id = $1`, older)
+	mustExec(t, h.pool, `UPDATE account_links SET created_at = now() - interval '1 day' WHERE id = $1`, newer)
+	token := h.readerToken()
+
+	got := h.list(token, url.Values{"search": {"Twolinks"}, "account_state": {"LINK_LIVE"}})
+	if !slices.Equal(ids(got), []string{e.Id}) {
+		t.Fatalf("LINK_LIVE list = %v, want the account with the newer live link %s", ids(got), e.Id)
+	}
+	if none := h.list(token, url.Values{"search": {"Twolinks"}, "account_state": {"NOT_ACTIVATED"}}); none.Total != 0 {
+		t.Fatalf("NOT_ACTIVATED list has %d rows, want 0: the oldest link was read", none.Total)
+	}
+	rec := h.do(http.MethodGet, createPath+"/"+e.Id, token, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var detail contract.ResponseEmployee
+	strictData(t, rec, &detail)
+	if detail.Account == nil || detail.Account.LinkId == nil || *detail.Account.LinkId != newer {
+		t.Fatalf("detail link id = %+v, want the newer link %s", detail.Account, newer)
+	}
+}
+
+// AA-AC28 (aabe-r1-r1-s10-F2): the filter runs before the page limit. The matching employee is second in the order. A
+// page of one row holds that employee; a limit that ran first would hold the other employee and an empty page.
+func TestAA_AC28_ThePageOfOneRowHoldsTheMatchingEmployeeThatIsSecondInTheOrder(t *testing.T) {
+	h := newHTTPEnv(t)
+	h.created(h.bodyOf("Pagefilter First", h.companyMDL, h.locMDL, "2026-12-22"))
+	match := h.created(h.bodyOf("Pagefilter Second", h.companyMDL, h.locMDL, "2026-12-22"))
+	h.seedLink(match.Id, "ACTIVATE", "live")
+
+	got := h.list(h.readerToken(), url.Values{"search": {"Pagefilter"}, "account_state": {"LINK_LIVE"}, "take": {"1"}, "page": {"1"}})
+	if !slices.Equal(ids(got), []string{match.Id}) || got.Total != 1 {
+		t.Fatalf("page of one = %v total %d, want only %s and total 1", ids(got), got.Total, match.Id)
 	}
 }
 
@@ -265,7 +312,12 @@ func TestAA_AC19_TheSelectionHoldsTheFilteredIdsOfTheScopeOnlyInTheListOrder(t *
 	if none := h.selection(token, url.Values{"search": {"Pick"}, "company_id": {h.companyFLB}}); len(none.Ids) != 0 || none.Total != 0 || none.Capped {
 		t.Fatalf("selection of an out-of-scope company = %+v, want empty", none)
 	}
-	// The same sort as the list: full name descending.
+	// The same sort as the list. The default order is the number order (Charlie, Alpha). The two name orders are
+	// opposite, so a handler that drops sortBy or sortOrder fails one of them (aabe-r1-r1-s10-F3).
+	byNameAsc := h.selection(token, url.Values{"search": {"Pick"}, "sortBy": {"full_name"}, "sortOrder": {"asc"}})
+	if !slices.Equal(byNameAsc.Ids, []string{second.Id, first.Id}) {
+		t.Fatalf("selection by name asc = %v, want Alpha then Charlie", byNameAsc.Ids)
+	}
 	byName := h.selection(token, url.Values{"search": {"Pick"}, "sortBy": {"full_name"}, "sortOrder": {"desc"}})
 	if !slices.Equal(byName.Ids, []string{first.Id, second.Id}) {
 		t.Fatalf("selection by name desc = %v, want Charlie then Alpha", byName.Ids)
@@ -279,19 +331,26 @@ func TestAA_AC19_TheSelectionHoldsTheFilteredIdsOfTheScopeOnlyInTheListOrder(t *
 
 func TestAA_AC19_TheSelectionCapsAtTwoHundredIdsAndReportsTheTotal(t *testing.T) {
 	h := newHTTPEnv(t)
-	for i := range 203 {
+	token := h.token(platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
+	for i := range 200 {
 		h.created(h.bodyOf(fmt.Sprintf("Bulk Person %03d", i), h.companyMDL, h.locMDL, "2026-12-22"))
 	}
-	token := h.token(platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
 
+	// A match of exactly 200 is not capped (aabe-r1-r1-s10-F4): 200 ids, total 200, capped false.
+	exact := h.selection(token, url.Values{"search": {"Bulk Person"}})
+	if len(exact.Ids) != 200 || exact.Total != 200 || exact.Capped {
+		t.Fatalf("selection of exactly 200 = %d ids, total %d, capped %v; want 200 ids, total 200, not capped", len(exact.Ids), exact.Total, exact.Capped)
+	}
+	if len(slices.Compact(sorted(exact.Ids...))) != 200 {
+		t.Fatal("the selection of exactly 200 holds a repeated id")
+	}
+
+	for i := 200; i < 203; i++ {
+		h.created(h.bodyOf(fmt.Sprintf("Bulk Person %03d", i), h.companyMDL, h.locMDL, "2026-12-22"))
+	}
 	got := h.selection(token, url.Values{"search": {"Bulk Person"}})
 	if len(got.Ids) != 200 || got.Total != 203 || !got.Capped {
 		t.Fatalf("selection = %d ids, total %d, capped %v; want 200 ids, total 203, capped", len(got.Ids), got.Total, got.Capped)
-	}
-	// A match of exactly 200 is not capped.
-	exact := h.selection(token, url.Values{"search": {"Bulk Person"}, "status": {"ACTIVE"}, "sortBy": {"full_name"}})
-	if exact.Total != 203 {
-		t.Fatalf("status filter total = %d, want 203 active rows", exact.Total)
 	}
 	one := h.selection(token, url.Values{"search": {"Bulk Person 202"}})
 	if len(one.Ids) != 1 || one.Total != 1 || one.Capped {

@@ -53,9 +53,9 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 	}
 	// AA-BR16: one unusable hash for every account of the run, made here, before BEGIN, so the hash time is outside
 	// every lock. A retry after a rollback makes a new hash.
-	hash, err := importUnusableHash()
+	hash, err := auth.UnusableHash()
 	if err != nil {
-		return err
+		return fmt.Errorf("employee import: make the unusable hash: %w", err)
 	}
 
 	return s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {

@@ -77,9 +77,12 @@ func TestEA_AC2_APublishOfThreeRowsAndOneResignRowMakesFourAccountsWithOneShared
 	if !strings.HasPrefix(hash, "$argon2id$") {
 		t.Fatalf("hash = %q, want an argon2id hash", hash)
 	}
+	// aabe-r1-r1-s13-F1: a broken hash such as "$argon2id$" gives an error, so error and result are checked apart.
+	// All four accounts share this one hash (the distinct count above is 1).
 	for _, known := range []string{defaultPassword, "", "password"} {
-		if ok, _ := auth.VerifyPassword(hash, known); ok {
-			t.Fatalf("the shared hash verifies %q, want a hash that no value opens", known)
+		ok, err := auth.VerifyPassword(hash, known)
+		if err != nil || ok {
+			t.Fatalf("verify %q on the shared hash = %v, %v; want false with no error", known, ok, err)
 		}
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_credentials WHERE batch_id = $1`, b.id); n != 0 {
@@ -99,18 +102,22 @@ func TestEA_AC2_APublishOfThreeRowsAndOneResignRowMakesFourAccountsWithOneShared
 func TestEA_AC2_ABatchOfResignRowsAloneIsPublished(t *testing.T) {
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
+	e.svc.SetImportCredentialKey(nil) // aabe-r1-r1-s13-F2: no key, so a stored credential file would be a bug of the publish
 	only := e.approvedBatch(fixtureRow{join: "2020-01-01", resign: "2024-06-30", number: "RES-10"})
 
 	if err := e.runPublish(e.publishWorker(), only.id, 1); err != nil {
 		t.Fatalf("publish of resign rows: %v", err)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_credentials WHERE batch_id = $1`, only.id); n != 0 {
+		t.Fatalf("%d credential rows for the resign batch, want 0", n)
 	}
 
 	if got := e.batchState(only.id); got.status != "PUBLISHED" {
 		t.Fatalf("batch = %+v, want PUBLISHED", got)
 	}
 	hash := queryString(t, e.pool, `SELECT a.password FROM accounts a JOIN employees x ON x.account_id = a.id WHERE x.employee_number = 'RES-10'`)
-	if ok, _ := auth.VerifyPassword(hash, defaultPassword); ok || hash == "" {
-		t.Fatal("the resign account hash is empty or opens with the default password")
+	if ok, err := auth.VerifyPassword(hash, defaultPassword); ok || err != nil || hash == "" {
+		t.Fatalf("the resign account hash is empty, broken (%v), or opens with the default password", err)
 	}
 }
 
