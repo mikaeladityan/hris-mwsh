@@ -1,0 +1,52 @@
+# Plan: Employee import term mismatch
+
+Date: 2026-12-24 · Branch: `bugfix/employee-import-term-mismatch` (flow §2.0) · Tier: Bug · Job: bugfix
+Modules: [employee](../modules/employee/README.md)
+
+## Brief
+
+- Goal: Step 2 of the employee import shows "Mode Kerja: Pola kerja tidak ditemukan". The column and its message use two terms.
+- Expected result: The column label and every import text for `work_arrangement` use one term.
+- Non-goals: API message text, `packages/shared` schema messages, other features.
+
+## Design
+
+- Symptom: the column label `work_arrangement` is "Mode Kerja" (`import.labels.ts:35`). The message of `WORK_ARRANGEMENT_NOT_FOUND` is "Pola kerja tidak ditemukan" (`import.labels.ts:138`, `docs/modules/employee/ui.md:409`).
+- Same field, other texts: `use.import-form.ts:22` ("pola kerja") and the test mirror `elements.test.tsx:63`.
+- Expected result, source: `docs/product-context.md:39,42` and `docs/DESIGN.md:811,817`. "Pola Kerja" is a named weekly work-hours pattern (`schedule`). "Mode Kerja" is the work arrangement of a person (`work_arrangement`).
+- Recommended term: **Mode Kerja**. The employee form, the upload panel, and the valid-values list already use it.
+- Root cause: the message text used the schedule term for a `work_arrangement` field. It is a copy error. Evidence: `import.labels.ts:138`.
+- Out of scope, found: `packages/shared/src/employee/employee-import.schema.ts:33` says "Pola kerja harus berupa teks". This is the same field. `packages/` is not in the ownership of this job. The orchestrator decides.
+- Fix: change the texts to "Mode kerja" (sentence case, DS-W02) in `import.labels.ts`, `use.import-form.ts`, `ui.md`, and the test mirror.
+- Failing test (T1): column label and message share one term; no import text says "pola kerja".
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | labels, logic test | `apps/web/src/features/employee/import/import.labels.ts`, `apps/web/src/features/employee/import/use.import-form.ts`, `apps/web/src/test/employee/import/import-term.test.ts`, `apps/web/src/test/employee/import/elements.test.tsx`, `docs/modules/employee/ui.md` | `bug-fix`, `frontend-testing`, `frontend-design` | `bun run --cwd apps/web test:logic apps/web/src/test/employee/import/import-term.test.ts` (fails first) | – |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
+- Code reviewer: cli codex gpt-6.2-astra, effort high (run by the orchestrator)
+- Review cap: 5
+- Finish: stop before push; the orchestrator pushes and opens the draft PR
+- Team mode: solo
+- Positions: SA=all; ARC=all; BE=n/a; FE=all; QA=all
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Verification: CI only (user decision 2026-12-23, temporary deviation).
+
+QA report: n/a — low-risk text fix; the QA report `2026-12-24-employee-import-platform` Q4 is the input.
+
+Lessons: PENDING
