@@ -58,6 +58,11 @@ The full gate runs once on the final commit in CI (user decision 2026-12-23, tem
 | T23 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a case with a CI result, every BR a row, every finding a status | T22 |
 | T24 | qa | QA | hand-off | `docs/qa/2026-12-24-notification-quiet-hours.md` → Sign-off | none (hand-off) | – | QA sign-off written after T22 shows green CI on the tested code SHA. The QA report, the ledger rows, and the sign-off are docs-only commits on top of that SHA; the orchestrator pushes them. A docs-only commit after the last CODE review needs no new CODE round (`branch-finish` §2). CI runs again on the final PR HEAD, and the end stop (merge into `staging`) waits until that run is green. The report keeps only the tested code SHA of T22; it never names the final HEAD (a SHA inside the report would change the commit that holds it). After the sign-off is pushed, the orchestrator records the final HEAD SHA and the link of the green CI run in the PR body or in the hand-off message to the user. A change to code after T22 repeats T22 | T23 |
 
+Start bundle decisions (user, 2026-12-24, recorded as given):
+- Docs and plan: approved. Execution mode: 1 = Full execution.
+- ASSUMPTION A15 (no jitter), A16 (no new permission key), A19 (`start` and `end` must differ), A20 (the worker reads the value on each run with the business date; a change applies from the start date of its version), and A21 (the time input is `type="time"`, 24-hour `HH:MM`): all accepted as decisions.
+- Merge order: this branch merges before `feature/name-tidy-up` (see Execution Context).
+
 Notes:
 - N1: no contract lock. `quiet-hours.schema.ts` is a form-only Zod schema that holds the same bounds as the catalog schema. It `satisfies` the request type of the version route. The two schemas must agree on the time pattern and the equal-time rule; T8 and T4 test the same values.
 - N2: T10 reads River `JobSnooze`. If a snooze uses up an attempt, T10 raises `sendMaxAttempts` (`jobs.go`, `platform/notify/push.go:39`) to cover one defer per window crossing, and records it in the ledger.
@@ -79,7 +84,7 @@ The tracks run one after the other in one branch (solo, one executor), so no tra
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-24)
 - Transport: `orca`
 - Orchestrator: orca coordinator session (the orchestrator runs every review and the push)
 - Doc author: claude:claude-sonnet-5-5
@@ -96,7 +101,8 @@ The tracks run one after the other in one branch (solo, one executor), so no tra
 - Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed by the user on 2026-12-24). Executors run only cheap targeted checks that need no database: `bun test <file>`, `bun run --cwd apps/web test:logic <path>`, `bun run --cwd apps/web test:ui <path>`, `bun run --cwd apps/web typecheck:heap`, `go vet ./internal/modules/<module>/`, `go build ./...`. Full gates, `go test` against Postgres, `backend-verify`, `frontend-verify`, and `check:security` run in CI.
 - Contract SHA: `n/a` (no contract lock)
 - Fork SHA: `n/a` (no track worktrees)
-- Base commit: `PENDING` (`feature-execute` §2 fills it; origin/staging was `6c0943cb` at the start)
+- Base commit: `5de5d45c` (the approved DESIGN+PLAN commit; origin/staging is `6c0943cb`)
+- Merge order (user, 2026-12-24): this branch merges before `feature/name-tidy-up`. Both add a Settings tab, so both touch `apps/web/src/features/settings/settings-access.ts` and `apps/web/src/routeTree.gen.ts`. The branch that merges second resolves the conflict and regenerates the route tree.
 - Environment per track: `n/a` (no database, Redis, or port is started in this run)
 
 ## Ledger
@@ -107,6 +113,12 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-sonnet-5-5 | `5a7fd65f` → `5d5541c6` | read of `quiet-hours.md` against `feature-discovery` Definition of Ready | 0 | Every BR49–BR58 has an AC; every AC names a test kind; every `ui.md` element names its source |
 | self-review ARC | – | claude:claude-sonnet-5-5 | `5d5541c6` → this commit | plan checklist and `plan-checks.md` greps (callers of `validateValue`, `newPushSendWorker`, the push keys, `SETTINGS_TABS`) | 0 | No file in two ownership rows; each AC maps to a task Verification: AC78–AC84, AC89–AC92 to T10; AC80–AC82 and AC88 also to T8; AC85, AC86, AC87 to T9; AC88 to T4, T7, T14; AC95 to T4, T8, T14; AC96 to T13, T14; AC97 to T8; AC93, AC94 to T14 (AC94 also T13); AC98 to AC100 to T7; AC101 to T14 |
+| review-DESIGN+PLAN | r1 | codex:gpt-6.2-astra high (read-only) | `734b1a0a` | combined DESIGN+PLAN review | REVISE | 2 high, 12 medium, 2 low; all accepted; fixed in `b7a4caed`, `67188dea` |
+| review-DESIGN+PLAN | r2 | codex:gpt-6.2-astra high (read-only) | `67188dea` | delta `734b1a0a..67188dea` | REVISE | 1 high, 6 medium, 1 low; all accepted; fixed in `417f993e`, `b8065e75` |
+| review-DESIGN+PLAN | r3 | codex:gpt-6.2-astra high (read-only) | `b8065e75` | delta `67188dea..b8065e75` | REVISE | 1 high, 1 medium; both accepted; fixed in `367e36a2`, `cce12eca` |
+| review-DESIGN+PLAN | r4 | codex:gpt-6.2-astra high (read-only) | `cce12eca` | delta `b8065e75..cce12eca` | REVISE | 1 medium; accepted; fixed in `6dd019ad`, `5de5d45c` |
+| review-DESIGN+PLAN | r5 | codex:gpt-6.2-astra high (read-only) | `5de5d45c` | delta `cce12eca..5de5d45c` | APPROVED | no finding |
+| start-bundle | – | user | `5de5d45c` | start bundle: docs, plan, mode 1, A15, A16, A19, A20, A21 | approved | user, 2026-12-24; execution mode 1; merge order before `feature/name-tidy-up` |
 
 ## DESIGN+PLAN review r1 dispositions
 
