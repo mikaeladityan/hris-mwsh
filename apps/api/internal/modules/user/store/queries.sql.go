@@ -149,7 +149,7 @@ LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_
              WHEN l.expires_at > now() THEN 'LIVE'
              ELSE 'EXPIRED' END AS link_state
     FROM account_links l WHERE l.account_id = a.id
-        ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC LIMIT 1) lk ON true
+        ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC LIMIT 1) lk ON true
 WHERE a.id = $3::text
   AND (
       $1::boolean
@@ -510,7 +510,7 @@ LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_
              WHEN l.expires_at > now() THEN 'LIVE'
              ELSE 'EXPIRED' END AS link_state
     FROM account_links l WHERE l.account_id = a.id
-        ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC LIMIT 1) lk ON true
+        ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC LIMIT 1) lk ON true
 WHERE a.id <> $3::text
   AND r.slug <> 'developer'
   AND (

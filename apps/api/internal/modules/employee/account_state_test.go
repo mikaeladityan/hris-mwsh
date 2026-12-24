@@ -2,6 +2,7 @@ package employee_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -38,6 +39,19 @@ func (h *httpEnv) selection(token string, query url.Values) selectionData {
 	h.t.Helper()
 	rec := h.do(http.MethodGet, selectionPath+"?"+query.Encode(), token, nil)
 	wantStatus(h.t, rec, http.StatusOK)
+	// s3-F1: the three fields are required. A Go decode turns a missing or null field into a zero value, so the raw JSON is
+	// checked first: `capped: false` dropped by omitempty, or `ids: null`, fails here.
+	var raw struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		h.t.Fatal(err)
+	}
+	for _, field := range []string{"ids", "total", "capped"} {
+		if value, ok := raw.Data[field]; !ok || string(value) == "null" {
+			h.t.Fatalf("selection data has no non-null %q (present = %t)", field, ok)
+		}
+	}
 	var generated contract.EmployeeSelection200JSONResponse
 	strictData(h.t, rec, &generated.Data)
 	out := selectionData{Ids: make([]string, len(generated.Data.Ids)), Total: generated.Data.Total, Capped: generated.Data.Capped}
@@ -194,6 +208,43 @@ func TestAA_BR18_TwoLinksWithTheSameCreatedAtReadAsTheLiveOne(t *testing.T) {
 	strictData(t, rec, &detail)
 	if detail.Account == nil || detail.Account.LinkId == nil || *detail.Account.LinkId != live {
 		t.Fatalf("detail link id = %+v, want the live link %s", detail.Account, live)
+	}
+	// s3-F2: the preview has its own `link_live` query. It must see the live link too: nothing eligible, reason LINK_LIVE.
+	out, reasons := h.previewed(managerToken, e.Id)
+	if reason := reasons[e.Id]; out.Eligible != 0 || reason == nil || *reason != contract.AccountLinkSkipReasonLINKLIVE {
+		t.Fatalf("preview = eligible %d, reason %v, want 0 and LINK_LIVE", out.Eligible, reasons[e.Id])
+	}
+}
+
+// AA-BR18 (aabe-r2-r2-s5-F1, s3-F2): the latest link by created_at decides. The newer link is voided and an older one is
+// open (set by hand). The state is NOT_ACTIVATED in the list, the detail has no link id, and the preview finds the
+// employee eligible. A read that puts the open row first says LINK_LIVE and skips the employee.
+func TestAA_BR18_AVoidedLatestLinkWinsOverAnOlderOpenOne(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.bodyOf("Latestvoid Person", h.companyMDL, h.locMDL, "2026-12-22"))
+	older := h.seedLink(e.Id, "ACTIVATE", "live")
+	newer := h.seedLink(e.Id, "ACTIVATE", "voided")
+	mustExec(t, h.pool, `UPDATE account_links SET created_at = now() - interval '5 days' WHERE id = $1`, older)
+	mustExec(t, h.pool, `UPDATE account_links SET created_at = now() - interval '1 day' WHERE id = $1`, newer)
+	token := h.readerToken()
+
+	if got := h.list(token, url.Values{"search": {"Latestvoid"}, "account_state": {"NOT_ACTIVATED"}}); !slices.Equal(ids(got), []string{e.Id}) {
+		t.Fatalf("NOT_ACTIVATED list = %v, want %s", ids(got), e.Id)
+	}
+	if got := h.list(token, url.Values{"search": {"Latestvoid"}, "account_state": {"LINK_LIVE"}}); got.Total != 0 {
+		t.Fatalf("LINK_LIVE total = %d, want 0", got.Total)
+	}
+	rec := h.do(http.MethodGet, createPath+"/"+e.Id, token, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var detail contract.ResponseEmployee
+	strictData(t, rec, &detail)
+	if detail.Account != nil && detail.Account.LinkId != nil {
+		t.Fatalf("detail link id = %s, want none", *detail.Account.LinkId)
+	}
+	managerToken := h.token(platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
+	out, reasons := h.previewed(managerToken, e.Id)
+	if out.Eligible != 1 || reasons[e.Id] != nil {
+		t.Fatalf("preview = eligible %d, reason %v, want 1 and none", out.Eligible, reasons[e.Id])
 	}
 }
 
@@ -357,6 +408,15 @@ func TestAA_AC19_TheSelectionHoldsTheFilteredIdsOfTheScopeOnlyInTheListOrder(t *
 	live := h.selection(token, url.Values{"search": {"Pick"}, "account_state": {"LINK_LIVE"}})
 	if !slices.Equal(live.Ids, []string{second.Id}) || live.Total != 1 {
 		t.Fatalf("selection LINK_LIVE = %+v, want %s", live, second.Id)
+	}
+}
+
+// s3-F1: an empty match still carries `ids: []` (not null), `total: 0`, and `capped: false` in the raw JSON.
+func TestAA_AC19_AnEmptySelectionCarriesAllThreeFields(t *testing.T) {
+	h := newHTTPEnv(t)
+	got := h.selection(h.token(platformrbac.EmployeeManage, platformrbac.CompanyAccessAll), url.Values{"search": {"Nomatchxyzqq"}})
+	if len(got.Ids) != 0 || got.Total != 0 || got.Capped {
+		t.Fatalf("empty selection = %+v, want no ids, total 0, not capped", got)
 	}
 }
 

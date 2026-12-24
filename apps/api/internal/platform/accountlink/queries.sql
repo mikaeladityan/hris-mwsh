@@ -82,8 +82,7 @@ WHERE l.token_hash = sqlc.arg(token_hash)::bytea
 RETURNING l.id, l.account_id, l.purpose, l.expires_at;
 
 -- name: GetLinkState :one
--- The state read (AA-BR18) from the latest row by created_at; the unused, unvoided row (the only live candidate, by the
--- one-live-link index) wins a tie on created_at. No row, or a used or voided latest row: NONE. A live row:
+-- The state read (AA-BR18) from the latest row by created_at; the unused, unvoided row wins only a tie on created_at. No row, or a used or voided latest row: NONE. A live row:
 -- LIVE. An unused, unvoided row past its expiry: EXPIRED. It reads now(): one statement, one clock.
 -- No row at all: the caller reads pgx.ErrNoRows as NONE.
 SELECT CASE
@@ -94,5 +93,5 @@ SELECT CASE
        l.id, l.purpose, l.expires_at
 FROM account_links l
 WHERE l.account_id = sqlc.arg(account_id)::text
-ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC
+ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC
 LIMIT 1;

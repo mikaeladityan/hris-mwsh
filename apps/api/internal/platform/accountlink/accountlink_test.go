@@ -720,6 +720,32 @@ func TestReadState(t *testing.T) {
 	}
 }
 
+// s5-F1, AA-BR18 (data.md State read): the latest row by created_at decides. The newer row is voided and an older row is
+// still open (set by hand: the one-live-link index makes it rare, but the read must not depend on it). The state is NONE.
+// A read that puts the open row first answers LIVE with the id of the older row.
+func TestReadStateOfAVoidedLatestLinkIsNoneEvenWhenAnOlderRowIsOpen(t *testing.T) {
+	pool := seed(t)
+	ctx := context.Background()
+	older := mustIssue(t, pool, accountlink.NewWithFixedClock(time.Now().Add(-2*time.Hour).Truncate(time.Millisecond)), "waiting", "")
+	if err := lockedTx(t, pool, "waiting", func(tx pgx.Tx) error { return accountlink.New().Void(ctx, tx, "waiting", older.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	newer := mustIssue(t, pool, accountlink.NewWithFixedClock(time.Now().Add(-time.Hour).Truncate(time.Millisecond)), "waiting", "")
+	if err := lockedTx(t, pool, "waiting", func(tx pgx.Tx) error { return accountlink.New().Void(ctx, tx, "waiting", newer.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE account_links SET voided_at = NULL, void_reason = NULL WHERE id = $1`, older.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := accountlink.ReadState(ctx, pool, "waiting")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != accountlink.StateNone || got.LinkID != "" {
+		t.Fatalf("state = %+v, want NONE: the latest row is voided", got)
+	}
+}
+
 // s17-F1, AA-BR18: two rows with the same created_at, the old one voided and its replacement live. The state is LIVE with
 // the id of the replacement. A read that orders by created_at alone picks the first row of the tie (the voided one, which
 // the insert order puts first) and answers NONE.
