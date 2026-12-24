@@ -72,20 +72,23 @@ Route chains are written in the order of S01. The shared code is `internal/platf
 
 | Method | Path | Purpose (consumer) | Chain | Success | Errors |
 |---|---|---|---|---|---|
-| POST | `/api/auth/link/redeem` | A person sets a password with a link (`/aktivasi`, `linkRedeemFn`). **Public**: no token, no permission | BFF credential → rate limit `auth-link-redeem` (20 per 900 s per client IP, Redis) → `Validate` | 200 `{ purpose, account_active }`; no token, no cookie (AA-BR8) | 404 `LINK_INVALID` (the one uniform answer for unknown, used, expired, voided, and suspended-account, AA-BR6), 422 (shape, or password policy), 429 |
-| POST | `/api/app/employee/employees/{id}/account-link` | HR makes or replaces the link of an employee account (shared dialog, `employee` detail) | `Authenticate` → `RequireActive` → `ForbidActAs` → `RequirePerm(employee:manage)` → `Validate` | 201 `{ token, purpose, expires_at, whatsapp_number }`; `Cache-Control: no-store` | 401, 403 (own employee, act-as, no key), 404 (scope or unknown), 409 `LINK_ALREADY_LIVE` (no `replace`), 409 `ACCOUNT_SUSPENDED`, 409 `EMPLOYEE_INACTIVE`, 422, 429 |
-| DELETE | `/api/app/employee/employees/{id}/account-link` | HR voids the live link (detail, "Batalkan Tautan") | same chain | 200 `OkResult` | 401, 403, 404, 409 `LINK_NOT_LIVE` |
-| POST | `/api/app/employee/account-links/bulk` | One bulk run, at most 200 (list "Aksi" menu) | same chain | 200 `{ items[], counts }`; `no-store` | 401, 403, 422 (0 or more than 200 ids, a repeated id, a non-UUID), 429 |
-| GET | `/api/app/employee/employees/selection` | The ids that match the list filters, for "Pilih semua hasil filter" | `Authenticate` → `RequireActive` → `RequirePerm(employee:manage)` → `Validate` | 200 `{ ids[], total, capped }` (at most 200 ids, in the sort order of the list) | 401, 403, 422 |
-| POST | `/api/app/users/{id}/access-link` | An administrator makes or replaces the link of an account with no employee (`/user` row menu) | `Authenticate` → `RequireActive` → `ForbidActAs` → `RequirePerm(user:update)` → `Validate` | 201, same body as the employee route | 401, 403, 404, 409 (`ACCOUNT_MANAGED_BY_EMPLOYEE`, `LINK_ALREADY_LIVE`, `ACCOUNT_SUSPENDED`), 422, 429 |
-| DELETE | `/api/app/users/{id}/access-link` | An administrator voids the live link | same chain | 200 `OkResult` | 401, 403, 404, 409 (`LINK_NOT_LIVE`, `ACCOUNT_MANAGED_BY_EMPLOYEE`) |
+| POST | `/api/auth/link/redeem` | A person sets a password with a link (`/aktivasi`, `linkRedeemFn`). **Public**: no token, no permission | BFF credential → rate limit `auth-link-redeem` (20 per 900 s per client IP, Redis) → `Validate` | 200 `{ purpose, account_active }`; no token, no cookie (AA-BR8) | 404 `LINK_INVALID` (the one uniform answer for unknown, used, expired, voided, purpose-mismatch, and suspended-account, AA-BR6), 422 (shape, or password policy, never for a suspended account), 429, 503 `SERVICE_UNAVAILABLE` (Redis down, the link stays usable) |
+| POST | `/api/app/employee/employees/{id}/account-link` | HR makes or replaces the link of an employee account (shared dialog, `employee` detail) | `Authenticate` → `RequireActive` → `ForbidActAs` → `RequirePerm(employee:manage)` → `Validate` | 201 `{ token, purpose, expires_at, whatsapp_number }`; `Cache-Control: no-store` | 401, 403 (own employee, act-as, no key), 404 (scope or unknown), 409 `LINK_ALREADY_LIVE` (no `replace_link_id`), 409 `LINK_CHANGED`, 409 `ACCOUNT_SUSPENDED`, 409 `EMPLOYEE_INACTIVE`, 409 `RESIGN_DATE_SET`, 422, 429, 503 (limiter down) |
+| DELETE | `/api/app/employee/employees/{id}/account-link` | HR voids the live link (detail, "Batalkan Tautan") | same chain | 200 `OkResult` | 401, 403, 404, 409 `LINK_NOT_LIVE`, 429, 503 |
+| POST | `/api/app/employee/account-links/bulk` | One bulk run, at most 200 (list "Aksi" menu) | same chain | 200 `{ items[], counts }`; `no-store` | 401, 403, 422 (0 or more than 200 ids, a repeated id, a non-UUID), 429, 503 |
+| GET | `/api/app/employee/employees/selection` | The ids that match the list filters, for "Pilih semua hasil filter" | `Authenticate` → `RequireActive` → `RequirePerm(employee:manage)` → `Validate` | 200 `{ ids[], total, capped, eligible }` (at most 200 ids, in the sort order of the list; `eligible` is how many of those ids can get a new ACTIVATE link now, by the skip rules below, with no row written) | 401, 403, 422 |
+| POST | `/api/app/users/{id}/access-link` | An administrator makes or replaces the link of an account with no employee (`/user` row menu) | `Authenticate` → `RequireActive` → `ForbidActAs` → `RequirePerm(user:update)` → `Validate` | 201, same body as the employee route | 401, 403, 404, 409 (`ACCOUNT_MANAGED_BY_EMPLOYEE`, `LINK_ALREADY_LIVE`, `LINK_CHANGED`, `ACCOUNT_SUSPENDED`), 422, 429, 503 |
+| DELETE | `/api/app/users/{id}/access-link` | An administrator voids the live link | same chain (`RequirePerm(user:update)`) | 200 `OkResult` | 401, 403, 404, 409 (`LINK_NOT_LIVE`, `ACCOUNT_MANAGED_BY_EMPLOYEE`), 429, 503 |
 
-Body of both issue routes: optional `replace` (boolean, default false). A live link and `replace: false` answer 409 `LINK_ALREADY_LIVE`; with `replace: true` the live link is voided (`REPLACED`) and a new one made, in one transaction.
-There is **no idempotency key** on an issue route: the answer holds a secret that no store keeps, so a replay could not return the same value (flow.md → Why an issue is not replay-safe).
-Each issue route answers 201 and is not cached.
+The permission of the User route is `user:update` for both issue and void. An administrator who holds `user:create` only can create an account but not make or void a link (aa-s3-F13; ui.md matrix).
+Body of both issue routes: optional `replace_link_id` (string, the `link_id` of the live link that the caller saw). Rules: no live link and no id: make a link. A live link and no id: 409 `LINK_ALREADY_LIVE`. A live link whose id equals the sent id: void it (`REPLACED`) and make a new one in one transaction.
+Any other id (another live link, or a link that is no longer live): 409 `LINK_CHANGED`, nothing changes. An expired unused row never counts as live: it is voided (`REPLACED`) and the issue goes on (data.md → Live link).
+There is **no idempotency key** on an issue route: the answer holds a secret that no store keeps, so a replay could not return the same value (flow.md → Why an issue is not replay-safe). The id is the guard for a retry.
+Each issue route answers 201 and is not cached. The issue routes and the void routes share the actor rate limit `link_issue` (data.md → Rate limit, issue): 60 per 900 s per actor; a bulk call counts 1. A 429 or a 503 makes no link.
 
 Bulk item (one per requested id, in the request order; a missing, out-of-scope, or unknown id is an item with `skip_reason OUT_OF_SCOPE`, never a 404 for the whole run, so a mix of ids leaks nothing):
-`employee_id`, `employee_number`, `full_name`, `division_name`, `phone`, `result` (`CREATED`, `SKIPPED`, `FAILED`), `skip_reason` (`ALREADY_ACTIVE`, `ACCOUNT_SUSPENDED`, `EMPLOYEE_INACTIVE`, `LINK_LIVE`, `OUT_OF_SCOPE`, `NO_ACCOUNT`), and for `CREATED`: `token`, `purpose`, `expires_at`, `whatsapp_number`.
+`employee_id`, `employee_number`, `full_name`, `division_name`, `phone`, `result` (`CREATED`, `SKIPPED`, `FAILED`), `skip_reason` (`ALREADY_ACTIVE`, `ACCOUNT_SUSPENDED`, `EMPLOYEE_INACTIVE`, `RESIGN_DATE_SET`, `OWN_ACCOUNT`, `LINK_LIVE`, `OUT_OF_SCOPE`, `NO_ACCOUNT`; priority in flow.md → Bulk run), and for `CREATED`: `token`, `purpose`, `expires_at`, `whatsapp_number`.
+`OWN_ACCOUNT` is the employee of the actor: the item is skipped, the other ids still run (the single route answers 403 for the same case, AA-BR10). The facts of each item are read after the locks (flow.md → Issue).
 A `SKIPPED` or `FAILED` item holds no token. For an `OUT_OF_SCOPE` item the name, number, division, and phone fields are empty (S09). `counts` holds `selected`, `created`, `skipped`, `failed`.
 Each employee runs in its own transaction (AA-BR14, AC21); a server error in one marks `FAILED` and the run goes on. The call is synchronous: at most 200 short transactions and no password hash, so it stays far below the 60 s request limit (J02: a direct call, no River job; DS-M05).
 
@@ -96,12 +99,13 @@ the lower bound is a guard against an obvious typo [Guessing]). The server compu
 
 | Method | Path | Change | Compatibility |
 |---|---|---|---|
-| GET | `/api/app/employee/employees` | Query gains `account_state` (`NOT_ACTIVATED`, `LINK_LIVE`, `LINK_EXPIRED`, `ACTIVATED`). Each row gains `account_state`. | additive |
-| GET | `/api/app/employee/employees/{id}` | `account` gains `activated_at`, `link_state` (`NONE`, `LIVE`, `EXPIRED`), `link_purpose`, `link_expires_at`. All nullable. | additive |
+| GET | `/api/app/employee/employees` | Query gains `account_state` (`NOT_ACTIVATED`, `LINK_LIVE`, `LINK_EXPIRED`, `ACTIVATED`). Each row gains the flat field `account_state` (the list does not carry the `account` object). The filter and the column need `employee:read`, which `employee:import` includes (permissions.yaml dependency). | additive |
+| GET | `/api/app/employee/employees/{id}` | `account` gains `activated_at`, `link_state` (`NONE`, `LIVE`, `EXPIRED`), `link_id`, `link_purpose`, `link_expires_at`. All nullable. | additive |
+| GET | `/api/app/users/{id}` | The user detail gains the same five fields (`activated_at`, `link_state`, `link_id`, `link_purpose`, `link_expires_at`), so the detail can show "Tautan berlaku sampai <date>" on a later visit (AA-BR18, UA-BR4; aa-s0-F7). See user/api.md. | additive |
 | POST | `/api/app/employee/employees` | Unchanged request and answer. The account is made with the unusable hash and no default password. The answer never holds a token (AA-BR16). | behavior change, same shape |
-| POST | `/api/app/employee/import/batches/{id}/publish` (the job) | Publish makes accounts with unusable hashes and no credential file (AA-BR16). | behavior change |
+| POST | `/api/app/employee/import/batches/{id}/approve` (it enqueues the publish job; the route and its answer are unchanged) | The publish **job** makes accounts with unusable hashes and no credential file (AA-BR16). The HTTP contract of `/approve` does not change. | behavior change in the job only |
 | GET | `/api/app/employee/import/batches/{id}/credentials` | **Kept for draining, then removed in a later chore** (assumption A9). It answers the files that exist; no new file is made. Marked deprecated in the spec. | no change now; removal later |
-| PATCH | `/api/app/me/password` | Unchanged. The trigger sets `activated_at` when the flag clears. | none |
+| PATCH | `/api/app/me/password` | Same request and answer. The trigger sets `activated_at` when the flag clears, and the same transaction voids the live ACTIVATE link of the account (`void_reason PASSWORD_SET`; data.md → First password change). | none (side effect only) |
 | POST | `/api/auth/login` | Unchanged. | none |
 
 ## AA Removed endpoints (breaking, H06; user decision 2026-12-24, batch 1 Q4)
@@ -110,7 +114,7 @@ the lower bound is a guard against an obvious typo [Guessing]). The server compu
 |---|---|---|---|---|
 | POST | `/api/app/users/{id}/reset-password` | Took a typed password, wrote the hash, ended every session | `POST /api/app/users/{id}/access-link` (the person sets the password) | `OkResult` only: dropped, no field to keep |
 
-The route, its spec operation, its sqlc query use (`UpdateAccountPassword` stays: the redeem and change-password use it), its handler, its web server function, its service, and its dialog `reset-password.tsx` go in the same release. The parity script and the
+The route, its spec operation, its sqlc query use (`user` `UpdateAccountPassword` belongs to the `user` store, so the redeem cannot call it (A04, A08). The redeem writes the hash through a platform function `accountlink.SetPassword`, which the plan adds beside `me`'s own `SetAccountPassword`. The `user` query is deleted when `reset-password` was its last caller; `me/password` keeps its own query: aa-s3-F7), its handler, its web server function, its service, and its dialog `reset-password.tsx` go in the same release. The parity script and the
 route table test must show the route gone (a test asserts a 404 for the old path). The only consumer is the web BFF (grep of `reset-password` in `apps/web/src` found `user.functions.ts`, `user.service.ts`, `use.user.ts`, the dialog, `api-paths.ts`, and two tests).
 
 ## AA Rollout
@@ -129,10 +133,11 @@ not data loss. The `activated_at` trigger keeps an old API instance working agai
 
 | Event | Written in the same transaction | Notification |
 |---|---|---|
-| Issue | `activity.Create`: "Tautan <aktivasi\|reset> dibuat untuk <nomor karyawan atau id akun>, berlaku sampai <tanggal>" (company-tagged by `LogTxCompanies` for an employee account) | RESET on an activated account: one in-app `GENERAL` notification to the owner: "Tautan reset kata sandi dibuat untuk akun Anda." No link, no phone |
-| Void | `activity.Delete`: "Tautan <…> dibatalkan untuk <…>" | none |
-| Redeem | `activity.Update` with the account email as actor (`LogFor`): "Kata sandi diatur dengan tautan (<aktivasi\|reset>)" | RESET: one in-app notification to the owner: "Kata sandi Anda diubah dengan tautan reset." It lands for the next sign-in (every session ended) |
+| Issue | `activity.Create`: "Tautan <aktivasi\|reset> dibuat untuk <nomor karyawan atau id akun>, berlaku sampai <tanggal>" (company-tagged by `LogTxCompanies` for an employee account). Audit columns: actor account id, target account id, employee number (null for a non-employee), purpose, link id, `expires_at`; plus `replaced_link_id` when one was voided | RESET on an activated account: one in-app `GENERAL` notification to the owner: "Tautan reset kata sandi dibuat untuk akun Anda." No link, no phone |
+| Void | `activity.Delete`: "Tautan <…> dibatalkan untuk <…>". Audit columns: actor, target account id, employee number, purpose, link id, the voided link's `expires_at`, `void_reason` | none |
+| Redeem | `activity.Update` with the account email as actor (`LogFor`): "Kata sandi diatur dengan tautan (<aktivasi\|reset>)". Audit columns: actor email (own), target account id, employee number (null for a non-employee), purpose, link id, `expires_at` | RESET: exactly one in-app notification to the owner at redeem, in addition to the one at issue: "Kata sandi Anda diubah dengan tautan reset." It lands for the next sign-in (every session ended). A retry after success finds a used link and sends no second one |
 | Bulk | one `activity.Create` line **per created link**, as the single issue (legacy §4.2: audited per account) | none |
+| First password change (`/me/password`) voids an ACTIVATE link | `activity.Delete`: "Tautan aktivasi dibatalkan karena kata sandi sudah diatur" with the columns of Void and `void_reason PASSWORD_SET`; the actor is the account owner | none |
 
 No line holds a token, a password, an email of another person, or a phone number.
 

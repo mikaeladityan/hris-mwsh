@@ -321,13 +321,13 @@ The fixed message (DS-W10, one idea per sentence):
 
 Rules of the dialog:
 - The link lives only in the component state of the open dialog. It is not a TanStack Query cache entry, not a jotai atom that outlives the dialog, and not in the URL. The mutation uses `gcTime: 0` and the hook clears its data on close (AA-BR13).
-- A lost answer (DS-M07 case) cannot be replayed: the first link, if made, cannot be read again. The dialog shows an `Alert` (warning) "Tautan mungkin sudah dibuat, tetapi tidak terbaca." with the primary "Buat Tautan Baru". The call sends `replace: true`. The standard "Kirim Ulang" does not apply, because a resend would not give the same value.
+- A lost answer (DS-M07 case) cannot be replayed: the first link, if made, cannot be read again. The dialog shows an `Alert` (warning) "Tautan mungkin sudah dibuat, tetapi tidak terbaca." with the primary "Buat Tautan Baru". That button first reads the state again (`link_id`), then sends it as `replace_link_id`. If another HR made a link in between, the API answers 409 `LINK_CHANGED` and the page shows the confirm below with the new state. The standard "Kirim Ulang" does not apply, because a resend would not give the same value.
 - Close by Esc, a click outside, or "Tutup" never asks for a confirm: the warning at the top is the notice.
 - Under an act-as session the buttons that open this dialog are hidden (AA-BR10).
 
 ### Confirm "Buat tautan baru?"
 
-Shown before the dialog when the account state says a link is live (`link_state` LIVE). Title "Buat tautan baru?". Description "Tautan yang berlaku sekarang akan berhenti berlaku." Buttons "Buat Tautan Baru" (primary) and "Batal". The call sends `replace: true`. Without `replace`, the API answers 409 `LINK_ALREADY_LIVE` and the page shows the confirm (a concurrent change by another HR).
+Shown before the dialog when the account state says a link is live (`link_state` LIVE). Title "Buat tautan baru?". Description "Tautan yang berlaku sekarang akan berhenti berlaku." Buttons "Buat Tautan Baru" (primary) and "Batal". The call sends `replace_link_id` (the `link_id` of the state the page shows). Without it, the API answers 409 `LINK_ALREADY_LIVE`, and with a stale id it answers 409 `LINK_CHANGED`; in both cases the page reloads the state and shows this confirm again (a concurrent change by another HR).
 
 ### Confirm "Batalkan tautan?"
 
@@ -350,15 +350,16 @@ Simpan Kata Sandi @primary
 | Token reader | the fragment `#t=<token>` of the URL; the page copies it to memory and removes the fragment with `history.replaceState` before any request | – | public | AA-AC26 |
 | Kata sandi baru, Ulangi kata sandi baru | form fields (`@hris/shared` schema; the confirm field is client-only) | – | public | AA-AC12 |
 | Simpan Kata Sandi | – | server function `linkRedeemFn` → `POST /api/auth/link/redeem` with `token` and `password` in the body | public (BFF credential) | AA-AC4, AA-AC5, AA-AC6 |
-| Alert "Tautan tidak berlaku" | fixed text | shown for a missing fragment (no request) and for the uniform 404 | – | AA-AC10 |
+| Alert "Tautan tidak berlaku" | fixed text | shown for a missing fragment (no request) and for the uniform 404 after a **confirmed** refusal | – | AA-AC10 |
 | Field errors | the server policy messages on "Kata sandi baru" (422) | – | – | AA-AC12 |
 | Rate limit | 429: `Alert` (warning) "Terlalu banyak percobaan. Coba lagi beberapa menit lagi." | – | – | AA-AC11 |
+| Service down | 503: `Alert` (warning) "Layanan sedang terganggu. Coba lagi sebentar lagi." The form stays and the token stays in memory (the link is not used) | – | – | AA-AC31 |
+| Unknown outcome | A network error or a timeout after the send (no answer): `Alert` (warning) "Kami belum bisa memastikan kata sandi Anda tersimpan." Buttons "Coba Masuk" (→ `/login`) and "Kirim Ulang". A second send that gets 404 shows the same "belum dapat dipastikan" text, not "Tautan tidak berlaku", because the first send may have won. The 404 body stays uniform; only the page knows a send was lost | – | – | AA-AC32 |
 | Ke Halaman Masuk | – | → `/login` | – | – |
 
 On 200 the page goes to `/login?notice=link_done`, or `/login?notice=link_done_pending` when `account_active` is false (AA-BR8). A redeem opens no session, so the user signs in on the next screen.
 The page sets `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, loads no third-party script, font, or image, and carries no analytics (AA-BR9). The route has no loader, so the server render holds no token.
-A refused link (404) keeps the form usable only for another try with the same fragment already removed: after a 404 the page hides the form and shows only the `Alert` and "Ke Halaman Masuk",
-because the token is gone from memory on refusal.
+After a confirmed refusal (404 with no earlier lost send) the page drops the token from memory, hides the form, and shows only the `Alert` and the button "Ke Halaman Masuk" (one outcome; aa-s2-F13).
 
 ### `/login` notices (touched)
 
@@ -382,18 +383,19 @@ Cari nama atau nomor | Perusahaan | Status | Divisi | Lokasi | Status Akun
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Checkbox column (first, before the Nomor column; DS-G02) | row selection | the selection is in memory; the checkbox is never disabled (DS-G05) | shown only for `employee:manage` | AA-AC19 |
-| Selection count and "Pilih semua hasil filter" | count of selected rows; the capped count | selects up to 200 ids of the filtered list: `GET /api/app/employee/employees/selection?<same filters>` answers the ids, the total, and whether the answer is capped ([employee/api.md](../employee/api.md)) | `employee:manage` | AA-AC19 |
-| Menu "Aksi" (next to the count) | item "Buat Tautan Akun" | opens "Buat tautan untuk N karyawan?" | `employee:manage` | AA-AC19, AA-AC20 |
-| Filter "Status Akun" | options: Belum Diaktivasi, Tautan Berlaku, Tautan Kedaluwarsa, Aktif | `account_state` in the list query and the URL (FD04) | `employee:read` | AA-AC28 |
-| Column "Status Akun" | `account.state` as a badge (text and color, DS-C08) | – | `employee:read` | AA-AC28 |
+| Selection count and "Pilih semua hasil filter" | count of selected rows; the capped count | selects up to 200 ids of the filtered list: `GET /api/app/employee/employees/selection?<same filters>` answers the ids, the total, whether the answer is capped, and `eligible` ([employee/api.md](../employee/api.md)) | `employee:manage` | AA-AC19 |
+| Menu "Aksi" (next to the count; **disabled** with 0 selected, DS-G05) | item "Buat Tautan Akun" | opens "Buat tautan untuk N karyawan?" | `employee:manage` | AA-AC19, AA-AC20 |
+| Filter "Status Akun" | options: Belum Diaktivasi, Tautan Berlaku, Tautan Kedaluwarsa, Aktif | `account_state` in the list query and the URL (FD04) | `employee:read` (a holder of `employee:import` has it by dependency) | AA-AC28 |
+| Column "Status Akun" | the list field `account_state` (flat; the list row has no `account` object) as a badge (text and color, DS-C08) | – | `employee:read` | AA-AC28 |
 
 Confirm dialog "Buat tautan untuk N karyawan?": description "<n> karyawan dipilih. Karyawan yang sudah punya tautan berlaku, sudah aktif, atau tidak bisa masuk akan dilewati. Hasilnya tampil sekali." Buttons "Buat Tautan" and "Batal". A selection of more than 200 cannot occur
-(the "Pilih semua hasil filter" cap and a per-row limit); the API refuses 201 or more with 422 as a second layer. A run that selects rows that may all be skipped warns with the counts first when the list already shows the states (DS-G05):
-the dialog adds "<k> dari <n> kemungkinan dilewati." using the `account.state` of the loaded rows; the API stays the authority.
+(the "Pilih semua hasil filter" cap and a per-row limit); the API refuses 201 or more with 422 as a second layer.
+The dialog shows the eligible count before the confirm: "<k> dari <n> dapat dibuatkan tautan." Source: for "Pilih semua hasil filter", `eligible` of the selection answer; for rows picked by checkbox, the `account_state` of the loaded rows (the rows are loaded, so the count is exact up to a concurrent change). When `eligible` is 0 the button "Buat Tautan" is disabled and the text says "Tidak ada karyawan yang dapat dibuatkan tautan." (DS-G05). The API still checks again at issue time and stays the authority.
 
 ### Bulk result `/employee/account-links/result`
 
-Floorplan: result page. Title "Hasil Pembuatan Tautan". The data comes from the one answer of the run and lives in a jotai atom `accountLinkRunAtom` (memory only; cleared on "Kembali", on logout, and on a reload).
+Floorplan: result page. Title "Hasil Pembuatan Tautan". The data comes from the one answer of the run and lives in a jotai atom `accountLinkRunAtom` (memory only). The atom is cleared **whenever the route `/employee/account-links/result` unmounts** (any exit: "Kembali", a sidebar link, the browser back button, a new run), when the session identity changes (logout, a new login, a refresh that ends the session), and on a reload. The route clears the atom in its unmount effect, so a return through the browser history shows the empty state "Hasil tidak tersedia" (aa-s2-F1, AA-AC22).
+**One download per result.** "Unduh Daftar Tautan (CSV)" starts one file build and then disables with the label "Daftar sudah diunduh". A double click makes one file. The per-row WhatsApp buttons stay while the page is open (aa-s2-F2).
 
 ```wireframe
 ‹ Daftar Karyawan | Hasil Pembuatan Tautan @primary | Unduh Daftar Tautan (CSV) @primary
@@ -407,10 +409,10 @@ Table: Nomor | Nama | Hasil | Berlaku Sampai | WhatsApp @table
 | Table row | `employee_number`, `full_name`, `result` ("Tautan dibuat", "Dilewati: <alasan>", "Gagal: coba buat lagi"), `expires_at` | – | `employee:manage` | AA-AC20, AA-AC21 |
 | Row button "Kirim lewat WhatsApp" | `whatsapp_number` | opens `https://wa.me/...`; hidden without a number or for a skipped row | `employee:manage` | AA-AC18 |
 | Unduh Daftar Tautan (CSV) | file name `daftar-tautan-<YYYYMMDD-HHmm>.csv`; columns Nomor, Nama, Divisi, Nomor HP, Tautan, Berlaku Sampai | client-side file build from the atom (see the threat note below) | `employee:manage` | AA-AC22 |
-| Kembali ke Daftar Karyawan | – | clears the atom; → `/employee` | – | – |
+| Kembali ke Daftar Karyawan | – | → `/employee` (the unmount clears the atom) | – | – |
 | Empty state (reload or direct visit) | headline "Hasil tidak tersedia", description "Daftar tautan tidak dapat dibuka lagi. Buat tautan baru dari Daftar Karyawan." (DS-G06) | action "Ke Daftar Karyawan" | – | AA-AC22 |
 
-Skip reasons (Indonesian, from the API `skip_reason` enum): `ALREADY_ACTIVE` "Akun sudah aktif", `ACCOUNT_SUSPENDED` "Akun ditangguhkan", `EMPLOYEE_INACTIVE` "Karyawan nonaktif atau sudah keluar", `LINK_LIVE` "Tautan masih berlaku", `OUT_OF_SCOPE` "Karyawan tidak ditemukan", `NO_ACCOUNT` "Karyawan belum punya akun".
+Skip reasons (Indonesian, from the API `skip_reason` enum): `ALREADY_ACTIVE` "Akun sudah aktif", `ACCOUNT_SUSPENDED` "Akun ditangguhkan", `EMPLOYEE_INACTIVE` "Karyawan nonaktif", `RESIGN_DATE_SET` "Tanggal keluar terisi", `OWN_ACCOUNT` "Akun Anda sendiri", `LINK_LIVE` "Tautan masih berlaku", `OUT_OF_SCOPE` "Karyawan tidak ditemukan", `NO_ACCOUNT` "Karyawan belum punya akun".
 
 The CSV (user decision 2026-12-24, Q1: no new dependency, CSV not XLSX): UTF-8 with the BOM bytes `EF BB BF`, CRLF line ends, RFC 4180 quoting, and a leading `'` on a text cell that starts with `=`, `+`, `-`, `@`, tab, or CR
 (the rule of `export-csv`). The file is built in the browser from the atom and saved with a `Blob` and an anchor `download`. The links never reach the BFF disk or a server log. Threat note (AA-AB13, R3): the file holds live links, so it is as
@@ -423,21 +425,22 @@ Adds to the group "Akun" of the existing detail page ([employee/ui.md](../employ
 
 ```wireframe
 Akun: Email | Status Akun | Nomor Telepon
-Status: Tautan aktivasi berlaku sampai 31 Desember 2026, 10.00
+Status: Tautan berlaku sampai 31 Desember 2026, 10.00
 Buat Tautan @muted | Batalkan Tautan @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Field "Status Akun" | the state line of AA-BR18, from `account.link_state`, `account.link_purpose`, `account.link_expires_at`, `account.activated_at` | `GET /api/app/employee/employees/:id` | `employee:read` | AA-AC28 |
-| Buat Tautan (secondary, hidden for the own employee, for a final employee, and for a suspended account) | – | opens the dialog, or the confirm when a link is live | `employee:manage` | AA-AC3, AA-AC8, AA-AC15 |
+| Field "Status Akun" | the state line of AA-BR18, from `account.link_state`, `account.link_id`, `account.link_purpose`, `account.link_expires_at`, `account.activated_at` | `GET /api/app/employee/employees/:id` | `employee:read` | AA-AC28 |
+| Buat Tautan (secondary, hidden for the own employee, for a final employee, and for a suspended account) | – | opens the dialog, or the confirm when a link is live (the call sends `replace_link_id`) | `employee:manage` | AA-AC3, AA-AC8, AA-AC15 |
 | Batalkan Tautan (secondary; shown only while a link is live) | – | `DELETE /api/app/employee/employees/{id}/account-link` | `employee:manage` | AA-AC8 |
 
 State lines (AA-BR18, sentence case in a message, no developer word):
+The text does not name the purpose, so it is the same string for an activation link and a reset link (aa-s2-F14; AA-AC28 uses these strings):
 - No link, not activated: "Belum diaktivasi".
-- Link live, not activated: "Tautan aktivasi berlaku sampai <tanggal>".
-- Link expired, not activated: "Tautan aktivasi kedaluwarsa".
-- Activated: "Aktif sejak <tanggal>"; with a live reset link also "Tautan reset berlaku sampai <tanggal>".
+- Link live, not activated: "Tautan berlaku sampai <tanggal>".
+- Link expired, not activated: "Tautan kedaluwarsa".
+- Activated: "Aktif sejak <tanggal>"; with a live reset link, a second line "Tautan berlaku sampai <tanggal>"; with an expired reset link, a second line "Tautan kedaluwarsa".
 
 After the create of an employee the page opens the detail with the toast "Karyawan dibuat" and, for an unactivated account, an information `Alert` in the group: "Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan." The old message about the default password goes away (employee `ui.md` delta).
 
@@ -448,15 +451,16 @@ and for the own account. Detail in [user/ui.md](../user/ui.md).
 
 ## AA Permission matrix
 
-| Action | HR (`employee:manage`, company scope) | Administrator (`user:update`, user scope) | Holder of neither | Person with a link | Act-as session |
-|---|---|---|---|---|---|
-| Make or replace a link of an employee account | allow | deny | deny | – | deny |
-| Make or replace a link of an account with no employee | deny | allow | deny | – | deny |
-| Void a live link (same split as above) | allow (employee account) | allow (other account) | deny | – | deny |
-| Run a bulk run and download the CSV | allow | deny | deny | – | deny |
-| See the account state, filter "Status Akun" | allow (`employee:read` covers it) | allow on `/user` | deny | – | per the account's own keys |
-| Open `/aktivasi` and set a password | allow (public) | allow (public) | allow (public) | allow | allow (public) |
-| Make a link for the own account | deny | deny | deny | – | deny |
+| Action | HR (`employee:manage`, company scope) | Administrator (`user:update`, user scope) | Holder of `employee:read` or `employee:import` only | Holder of `user:read` or `user:create` only | Holder of none of these | Person with a link | Act-as session |
+|---|---|---|---|---|---|---|---|
+| Make or replace a link of an employee account | allow | deny | deny | deny | deny | – | deny |
+| Make or replace a link of an account with no employee | deny | allow | deny | deny | deny | – | deny |
+| Void a live link (same split as above) | allow (employee account) | allow (other account) | deny | deny | deny | – | deny |
+| Run a bulk run and download the CSV | allow | deny | deny | deny | deny | – | deny |
+| See the account state on the employee detail, filter and column "Status Akun" on `/employee` | allow | deny unless it also holds `employee:read` | allow (`employee:import` depends on `employee:read`) | deny | deny | – | per the account's own keys |
+| See the account state on the `/user` detail | deny unless it also holds `user:read` | allow | deny | allow | deny | – | per the account's own keys |
+| Open `/aktivasi` and set a password | allow (public) | allow (public) | allow (public) | allow (public) | allow (public) | allow | allow (public) |
+| Make a link for the own account | deny | deny | deny | deny | deny | – | deny |
 
 `<Can>`, the sidebar, and route guards are UX only. `RequirePerm` (S01) decides.
 
@@ -476,11 +480,13 @@ Schema `RequestAuthLinkRedeemSchema` follows `frontend-forms`: wrapper fields, n
 | Dialog | Busy | The dialog is open with a spinner in the body; no link shows until the answer arrives (DS-M04) |
 | Dialog | Error 403, 404, 409 | `Alert` (error) with the sentence of DS-W09: "Tautan tidak dapat dibuat. <alasan>." 409 `ACCOUNT_SUSPENDED`: "Akun ditangguhkan. Aktifkan akun lebih dulu." 404: "Karyawan tidak ditemukan." |
 | Dialog | Lost answer | `Alert` (warning) and the primary "Buat Tautan Baru" (above) |
+| Dialog | 429, 503 | 429: "Terlalu banyak permintaan. Coba lagi beberapa menit lagi." 503: "Layanan sedang terganggu. Tidak ada tautan yang dibuat." |
 | Bulk | Running | The confirm dialog shows a busy state on its button; the run is one call (at most 200 short transactions, no River job, DS-M05) |
-| Bulk | Failed call | Toast error (DS-M01 HRIS) "Tautan tidak dapat dibuat. Coba lagi." The selection stays. A lost answer cannot be replayed (links are not stored in a readable form): the toast adds "Periksa Status Akun di daftar sebelum mencoba lagi." |
-| Result page | Reload | Empty state of DS-G06 (above) |
+| Bulk | Failed call, **confirmed** (the API answered 4xx or 429 or 503 before any link: 422, 403, 429, 503) | Toast error "Tautan tidak dapat dibuat. Coba lagi." The selection stays: nothing was made, a retry is safe |
+| Bulk | Unknown outcome (a network error, a timeout, or a 5xx other than 503, so some links may exist) | No "coba lagi". `Alert` (warning), shown on the list: "Hasil belum diketahui. Sebagian tautan mungkin sudah dibuat dan tidak dapat dibaca lagi. Buka filter Status Akun > Tautan Berlaku, lalu buat ulang tautan yang belum terkirim." with the button "Lihat Tautan Berlaku" (sets the filter). The selection clears. A retry is not offered because a second run would skip the accounts that now hold a live link (flow.md → Bulk run; aa-s2-F7) |
+| Result page | Reload, or return by history, or a new session | Empty state of DS-G06 (above) |
 | Public page | Missing fragment | `Alert` and no form |
-| Public page | 404, 429, 422 | As in Elements |
+| Public page | 404, 429, 422, 503, unknown outcome | As in Elements |
 | List | Selection of rows on several pages | The selection holds only ids; "Pilih semua hasil filter" replaces it |
 
 ## AA Accessibility and device notes

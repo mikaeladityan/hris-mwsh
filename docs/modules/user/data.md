@@ -65,4 +65,4 @@ No change. An account stays a hard delete (`DELETE /users/{id}/hard`); its `acco
 
 `user` owns no new table. The table `account_links` and the column `accounts.activated_at` are described in [`auth/data.md`](../auth/data.md) → "Account links". The `user` list and detail queries read the latest link state of each
 account through the shared `platform/accountlink` read (one lateral join, one row per account, no N+1). The phone of the WhatsApp button is `users.phone`.
-The query `UpdateAccountPassword` stays (the redeem and the change-password route use it); the function `resetPassword` and its caller go.
+The `user` query `UpdateAccountPassword` belongs to the `user` store, so the redeem (in `platform/accountlink`) and `me/password` cannot share it: `me` already has its own `SetAccountPassword` (`me/profile.go:192`), and the redeem gets a platform function (`auth/api.md` → Removed endpoints). The function `resetPassword`, its caller, and the `user` query go when this was the last caller (A04, A08; aa-s3-F7).

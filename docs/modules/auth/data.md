@@ -240,7 +240,7 @@ erDiagram
 
 | Table | Purpose | Constraints | Indexes |
 |---|---|---|---|
-| `account_links` | One row per link. The row never holds the token, only its SHA-256 | `account_id` FK `ON DELETE CASCADE`; `purpose` CHECK in (`ACTIVATE`, `RESET`); `token_hash` unique, CHECK `octet_length = 32`; CHECK `expires_at > created_at`; CHECK not both `used_at` and `voided_at`; CHECK `void_reason` is set exactly when `voided_at` is set, and is in (`REPLACED`, `CANCELLED`, `ACCOUNT_ENDED`); `issued_by_account_id` FK `ON DELETE SET NULL` (the snapshot `issued_by_name` stays) | unique `token_hash`; **partial unique** `(account_id) WHERE used_at IS NULL AND voided_at IS NULL` (one live link, AA-BR5); `(COALESCE(used_at, voided_at, expires_at))` for the cleanup |
+| `account_links` | One row per link. The row never holds the token, only its SHA-256 | `account_id` FK `ON DELETE CASCADE`; `purpose` CHECK in (`ACTIVATE`, `RESET`); `token_hash` unique, CHECK `octet_length = 32`; CHECK `expires_at > created_at`; CHECK not both `used_at` and `voided_at`; CHECK `void_reason` is set exactly when `voided_at` is set, and is in (`REPLACED`, `CANCELLED`, `ACCOUNT_ENDED`, `PASSWORD_SET`); `issued_by_account_id` FK `ON DELETE SET NULL` (the snapshot `issued_by_name` stays) | unique `token_hash`; **partial unique** `(account_id) WHERE used_at IS NULL AND voided_at IS NULL` (one live link, AA-BR5); `(account_id, created_at DESC)` for the state read and the list; `(COALESCE(used_at, voided_at, expires_at))` for the cleanup |
 | `accounts` (existing) | New column `activated_at timestamptz` null: the time the owner first set a password. Null while the account waits | trigger `accounts_activated_at_guard` (below); CHECK `must_change_password OR activated_at IS NOT NULL` | none (the list filter reads it with the link state; see Data rules) |
 
 ## AA Normalization
@@ -252,25 +252,31 @@ erDiagram
 
 ## AA Data rules
 
-- **Live link.** A link is live when `used_at` and `voided_at` are null and `expires_at` is later than the Postgres clock (`now()`): one clock for issue, redeem, and read, as in D14 of the session design.
-  Expiry is **exclusive**: `expires_at <= now()` is expired (AA-AC7). The partial unique index covers unused and unvoided rows **whatever their expiry**, so the issue statement first voids such a row
-  (`void_reason REPLACED`) and then inserts, in the same transaction under the account session lock (`LockAccountSessions`).
-- **Redeem is one statement.** `UPDATE account_links SET used_at = now() WHERE token_hash = $1 AND used_at IS NULL AND voided_at IS NULL AND expires_at > now() RETURNING id, account_id, purpose`
-  (D03: no check-then-act). The row count 0 gives the uniform answer. The password write and the rest of AA-BR7 follow in the same transaction; a failure rolls the `used_at` back with it, so a policy
-  failure cannot happen after the mark (the service checks the policy **before** the update, and the update is the first write).
+- **Clock.** The Postgres clock is the only clock. Outside a lock wait (the state read, one statement) it is `now()`. Inside a transaction that waits for the account lock, `now()` is the time of the transaction start, which is
+  before the wait. So every decision after `LockAccountSessions` uses `clock_timestamp()`: the expiry check, `used_at`, and `created_at` and `expires_at` of a new link. A wait that crosses `expires_at` then refuses the redeem (AA-AC7; aa-s0-F4, aa-s1-F2).
+- **Live link.** A link is live when `used_at` and `voided_at` are null and `expires_at` is later than the Postgres clock: one clock for issue, redeem, and read.
+  Expiry is **exclusive**: `expires_at <= clock` is expired (AA-AC7). The partial unique index covers unused and unvoided rows **whatever their expiry**, so the issue statement first voids such a row
+  (`void_reason REPLACED`) and then inserts, in the same transaction under the account session lock (`LockAccountSessions`), **also when the caller sent no replace id** (an expired row is not a live link: no 409; aa-s1-F13).
+  The cleanup job never voids a row: an expired row stays "expired" in the state read until it is deleted 30 days after `expires_at`; the label does not change when the job runs (aa-s0-F12).
+- **Redeem is one statement.** After the account lock: `UPDATE account_links l SET used_at = clock_timestamp() FROM accounts a WHERE l.token_hash = $1 AND a.id = l.account_id AND l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > clock_timestamp() AND a.status <> 'SUSPENDED' AND ((l.purpose = 'ACTIVATE' AND a.must_change_password) OR (l.purpose = 'RESET' AND NOT a.must_change_password)) RETURNING l.id, l.account_id, l.purpose`
+  (D03: no check-then-act). The purpose condition refuses an ACTIVATE link of an account that already set a password, and a RESET link of an account that is flagged again. The row count 0 gives the uniform answer.
+  The password write and the rest of AA-BR7 follow in the same transaction; a failure rolls the `used_at` back with it, so a policy failure cannot happen after the mark (the service checks the policy **before** the update, and the update is the first write).
+- **First password change voids ACTIVATE links.** The route `PATCH /api/app/me/password` already holds the account session lock (`me/profile.go:172`). When it clears the flag it also voids the live ACTIVATE link of the account in the same transaction (`void_reason PASSWORD_SET`, through `platform/accountlink`). A later redeem of that link gets the uniform 404 (AA-AC29).
 - **Purpose.** `ACTIVATE` when `accounts.must_change_password` is true at issue, else `RESET` (design refinement D-1, see the README → Clarifications). The column is written once at insert and never changes.
 - **`activated_at` trigger.** `BEFORE INSERT OR UPDATE` on `accounts`: when `NEW.must_change_password` is false and `NEW.activated_at` is null, set `NEW.activated_at = now()`. This keeps old API
   instances safe during the rollout (the change-password route of an old instance clears the flag and writes no `activated_at`) and makes the CHECK impossible to break. The "created by a typed
   password and flagged" account (`user` UA-BR1) keeps `activated_at` null until it changes the password. An account made by the employee form or import (flag true, unusable hash) is the same.
 - **State read** (AA-BR18, API field `account.link_state`): from the latest row of `account_links` of the account by `created_at`: no row or a used/voided latest row → `NONE`; a live row → `LIVE`; an unused,
   unvoided row with `expires_at <= now()` → `EXPIRED`. The list filter `account_state` combines it with `activated_at`: `NOT_ACTIVATED` (null, `NONE`), `LINK_LIVE` (null, `LIVE`), `LINK_EXPIRED` (null, `EXPIRED`), `ACTIVATED` (not null).
-  The list query reads the latest link with a `LEFT JOIN LATERAL` limited to 1 row per employee, bounded by the page `take`, with the `(account_id, created_at)` access through the partial index and `token_hash` not selected (N+1: none, D02).
-  Add the index `(account_id, created_at DESC)` if the plan's `EXPLAIN` shows a sort.
+  The state read also returns `link_id`, the id of the live row (not a secret), for the replace check of the issue routes.
+  The list query reads the latest link with a `LEFT JOIN LATERAL` limited to 1 row per employee, and `token_hash` is not selected (N+1: none, D02). The latest row may be used or voided, which the partial index excludes, so the table has a **history index `(account_id, created_at DESC)`** (not optional; aa-s1-F11).
+  A filter `account_state` is a predicate on the lateral result and `accounts.activated_at`. The plan checks with `EXPLAIN` that the page plus the filter reads at most `take` employees after the filter (the filter goes in the `WHERE` before `LIMIT`), and the "eligible count" of `selection` uses the same predicate.
 - **Token.** 32 bytes from `crypto/rand`, URL-safe base64 without padding (43 characters). `token_hash = SHA-256(raw token bytes)`. SHA-256 is enough because the input has 256 bits of entropy; a slow hash adds cost and no safety here. Compare by the unique index lookup, not by an application loop.
 - **No plaintext anywhere.** No column, log, activity line, notification, job argument, or Redis value holds the token (AA-BR2).
 - **Unusable password hash.** The accounts that wait for activation hold an argon2id hash of 32 random bytes that nobody keeps (`unusableHash` today in `employee/import_password.go`). The function moves to `platform/auth`
   (`UnusableHash`) so `employee` and `user` share it. One hash may serve many accounts of one run (nobody holds its preimage), as the resign rows do today.
-- **Rate limit.** Redis key `link_redeem:ip:<sha256 of the client IP>`, fixed window 900 s, limit 20, the `countScript` pattern of `auth/service.go` (an `INCR` with `EXPIRE` in one script). The IP is the one the BFF forwards (`middleware.ClientIPFrom`). No per-token key (a per-token counter would leak which tokens exist).
+- **Rate limit, redeem.** Redis key `link_redeem:ip:<sha256 of the client IP>`, fixed window 900 s, limit 20, the `countScript` pattern of `auth/service.go` (an `INCR` with `EXPIRE` in one script). The IP is the one the BFF forwards (`middleware.ClientIPFrom`). No per-token key (a per-token counter would leak which tokens exist). Redis down: fail closed, 503 (flow.md → Failure).
+- **Rate limit, issue.** Redis key `link_issue:acct:<actor account id>`, fixed window 900 s, limit 60 per actor, the same script. One single-issue or void call counts 1; one bulk call counts 1 (it is bounded by its 200 ids). The check runs before the transaction, so a 429 makes no link. Redis down: fail closed, 503, no link made (an issue is a rare admin action, so the cost of refusing is low). [Guessing on 60 per 900 s: it is a code invariant, as the redeem limit.]
 
 ## AA Delete strategy (D11)
 
@@ -285,7 +291,7 @@ The existing cleanup job gets one more statement (batches of 1,000 as today). Ca
 
 One goose file (additive): `CREATE TABLE account_links` with its indexes and CHECKs; `ALTER TABLE accounts ADD COLUMN activated_at`; a backfill; the trigger; the CHECK. File number: the next free number at plan time
 (the folder ends at `00040_attendance_attempt_work_date.sql` today; other branches may take numbers first). Before the CHECK is added, the backfill sets `activated_at = created_at` (UTC) for every account with
-`must_change_password = false`. An account with the flag stays null: it never set a password of its own. No other table is touched. Production runs only `migrate deploy`.
+`must_change_password = false`. An account with the flag stays null: it never set a password of its own. No other table is touched. In particular `auth_sessions` and its `end_reason` CHECK (migration `00034`) do not change: the redeem ends sessions with the existing value `ADMIN_RESET` through `accountadmin.ResetSessions`, so **no migration is needed for the session reason** (aa-s0-F1, aa-s3-F4). Production runs only `migrate deploy`.
 
 Checks before design (done): the only CHECK constraints on `accounts` today are `accounts_default_password_since_check` and `accounts_locked_for_default_password_check` (`00035_employee_import.sql:62-66`); the new CHECK
 does not conflict with them (they need the flag; the new one allows the flag). No test or script deletes from `accounts` with a Restrict FK from `account_links` (the FK cascades). The scripts and seeds that insert accounts
@@ -302,5 +308,5 @@ schema (additive), so the rollout order is free for the schema. The contract cha
 | `auth.link.reset_minutes` | integer, minutes | 60 (code default, same reason) | 15–1,440 | global only | yes (maker–checker) |
 | `auth.link.default_country_code` | string, 1–3 digits | seed `62` | digits only, 1–3 characters, no leading zero | global only | no |
 
-The lifetime is fixed on the row at issue time (`expires_at`); a later change of a key does not move a live link (AA-BR4). The rate limit (20 per 900 s), the token size (256 bits), the 30-day retention, and the
+The lifetime is fixed on the row at issue time (`expires_at`); a later change of a key does not move a live link (AA-BR4). The rate limits (20 per 900 s redeem, 60 per 900 s issue), the token size (256 bits), the 30-day retention, and the
 single-use rule are code invariants: each is a security control and no business user may change it in a screen.

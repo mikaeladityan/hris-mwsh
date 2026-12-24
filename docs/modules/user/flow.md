@@ -109,7 +109,10 @@ The issue, the void, and the redeem flows are in [`auth/flow.md`](../auth/flow.m
 
 | Caller → callee | Trigger | Lock | Notes |
 |---|---|---|---|
-| `user` handler → `platform/accountlink` (issue, void) | `POST` and `DELETE /users/{id}/access-link` | `RBAC_GRANT` is **not** taken (no role change); the account session lock only (step 4), after the scope and protected-target checks of `user` | the order of checks: key 403, own account 403, scope 404, employee-owned 409, state 409 |
+| `user` handler → `platform/accountlink` (issue, void) | `POST` and `DELETE /users/{id}/access-link` | `RBAC_GRANT` is **not** taken (no role change); the account session lock (step 4). The scope, the employee owner, the own-account rule, and the protected-target rules are read **again after that lock**, as the existing reset does (`user/service.go:605`), before the link is made (aa-s3-F1) | order: key 403, limiter 429, then under the lock: own account 403, scope 404, employee-owned 409, protected target, state 409 |
 | `user` create → `platform/accountadmin` | `POST /users` | as today | passes `MustChangePassword: true` (UA-BR1); the 30-day deadline of employee BR37 counts the account |
+| deadline job → `LockForDeadline` | daily 00:30 WIB | as today | the job query now uses `LEFT JOIN employees` so it also selects an account with no employee (A11). Such an account has no company, so its BR38 notice goes to the active holders of `user:update` whose company access covers the account (or `company:access:all` when the account has no company access) [Guessing, A11] |
 
-The old `resetPassword` function and its flow (typed hash, `ResetSessions`) are removed. The redeem calls the same `ResetSessions` (`PASSWORD_RESET`).
+**Audit on a multi-company target.** The `user` module writes one activity row per company of the target (`LogTxCompanies`, user BR on audit). An issue or a void by the User menu writes **one logical line per action**, tagged with every company of the target, so a reader of any of those companies sees it once. If the target has no company, the line has no company tag (read by `company:access:all` only). The tests check the row count, the readers, and that no row holds a token (aa-s3-F6).
+
+The old `resetPassword` function and its flow (typed hash, `ResetSessions`) are removed. The redeem calls `ResetSessions` through `platform/accountadmin` (`end_reason ADMIN_RESET`); the value `PASSWORD_RESET` does not exist.

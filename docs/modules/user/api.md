@@ -71,13 +71,15 @@ The full contract of the link routes is in [`auth/api.md`](../auth/api.md) → "
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/api/app/users/{id}/access-link` | **New.** Makes or replaces the link of an account with no employee. Body: optional `replace`. An account of an employee answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (UA-BR3) | `user:update` | 201 `{ token, purpose, expires_at, whatsapp_number }`, `no-store` | 401, 403, 404, 409, 422, 429 | planned |
-| DELETE | `/api/app/users/{id}/access-link` | **New.** Voids the live link | `user:update` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/api/app/users/{id}/access-link` | **New.** Makes or replaces the link of an account with no employee. Body: optional `replace_link_id` (the `link_id` the caller saw). An account of an employee answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (UA-BR3) | `user:update` (not `user:create`) | 201 `{ token, purpose, expires_at, whatsapp_number }`, `no-store` | 401, 403, 404, 409 (`LINK_ALREADY_LIVE`, `LINK_CHANGED`, `ACCOUNT_SUSPENDED`, `ACCOUNT_MANAGED_BY_EMPLOYEE`), 422, 429, 503 | planned |
+| DELETE | `/api/app/users/{id}/access-link` | **New.** Voids the live link | `user:update` | 200 | 401, 403, 404, 409, 429, 503 | planned |
 | POST | `/api/app/users/{id}/reset-password` | **Removed** (breaking, user decision 2026-12-24). Replacement: `access-link`. All old response fields dropped (`OkResult` only) | – | – | the route answers 404 | planned (removal) |
 | POST | `/api/app/users` | The request keeps the typed `password`. The account is made with `must_change_password = true` (UA-BR1). The answer is unchanged | `user:create` | 201 | 401, 403, 404, 409, 422 | planned (behavior) |
-| GET | `/api/app/users`, `/api/app/users/{id}` | Each item gains `link_state` and `activated_at` (nullable); additive | `user:read` | 200 | as today | planned |
+| GET | `/api/app/users`, `/api/app/users/{id}` | The list item gains `link_state` and `activated_at`. The detail also gains `link_id`, `link_purpose`, and `link_expires_at` (all nullable), so the detail shows the expiry on a later visit (UA-BR4). Additive | `user:read` | 200 | as today | planned |
+
+The description text of `user:update` in `permissions.yaml:145` says "reset password"; the plan changes it to "buat tautan akun" (text only, no key change).
 
 Route chain of both new routes: Authenticate → RequireActive → ForbidActAs → RequirePerm → Validate (S01). The user scope check (BR1, BR2) runs in the service as on the other mutation routes: out of scope answers 404.
-The actor is not the target (own account: 403). A system or developer target follows the protected-target rules of `accountadmin` (as role and status changes do).
+The actor is not the target (own account: 403). A system or developer target follows the protected-target rules of `accountadmin` (as role and status changes do). The service reads scope, employee owner, and target protection again after the account session lock (user/flow.md; aa-s3-F1).
 
 Compatibility (H06): the removal is breaking for the one consumer, the BFF; both deploy in one release (`auth/api.md` → Rollout). A test asserts that the old path answers 404.

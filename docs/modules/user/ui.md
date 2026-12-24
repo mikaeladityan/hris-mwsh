@@ -134,21 +134,23 @@ No new list screen, so no list-mode question. The list stays paged as today.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row action "Buat Tautan Akun" (replaces "Reset Kata Sandi"; hidden for the own account and for an account with an employee: the item field that marks it today, user BR8) | – | opens the shared dialog "Tautan Akun" (and the confirm when `link_state` is LIVE) → `POST /api/app/users/{id}/access-link` | `user:update` | UA-AC2, UA-AC3 |
-| Row action "Batalkan Tautan" (shown only while a link is live) | – | confirm → `DELETE /api/app/users/{id}/access-link` | `user:update` | UA-AC2 |
-| Column "Status Akun" is **not** added here | – | the state shows inside the row action labels only (a live link shows "Batalkan Tautan"); the user list needs no new column for the rare task | – | – |
+| Row action "Buat Tautan Akun" (replaces "Reset Kata Sandi"; hidden for the own account, for an account with an employee, and for a protected target: the same item fields that hide the role and status actions today, user BR8, UA-BR5) | – | opens the shared dialog "Tautan Akun" (and the confirm when `link_state` is LIVE; the call sends `replace_link_id`) → `POST /api/app/users/{id}/access-link` | `user:update` | UA-AC5, UA-AC3, UA-AC8 |
+| Row action "Batalkan Tautan" (shown only while a link is live, and under the same target rules as "Buat Tautan Akun") | – | confirm → `DELETE /api/app/users/{id}/access-link` | `user:update` | UA-AC8 |
+| User detail, group "Akun": state line | The state of AA-BR18: "Belum diaktivasi", "Tautan berlaku sampai <date>" (from `link_expires_at`), "Tautan kedaluwarsa", "Aktif sejak <date>"; the line shows for an account with no employee only | – (read of `GET /api/app/users/{id}`) | `user:read` | UA-AC6 |
+| Column "Status Akun" is **not** added to the list | – | the list needs no new column for the rare task; the state shows on the detail and through the row action labels | – | – |
 | Create panel, new help text under the password field | "Karyawan baru memakai tautan dari halaman karyawan. Kata sandi ini harus diganti saat masuk pertama." | – | `user:create` | UA-AC1 |
 | Dialog "Reset Kata Sandi" (`reset-password.tsx`) | removed | the file, its hook, its service function, and its server function go (api.md → Removed) | – | UA-AC2 |
 
-The row state needs `link_state` on the user list item (api.md). The phone for the WhatsApp button is `users.phone`, returned only by the issue answer as `whatsapp_number` (the list item stays unchanged).
+The row state needs `link_state` on the user list item, and the detail needs `link_expires_at` (api.md). The phone for the WhatsApp button is `users.phone`, returned only by the issue answer as `whatsapp_number` (the list item stays unchanged).
 
 ## UA Permission matrix
 
-| Action | Holder of `user:update` (user scope) | Holder of `user:read` only | Act-as session |
-|---|---|---|---|
-| Make or replace a link of an account with no employee | allow | deny | deny |
-| Void a live link | allow | deny | deny |
-| Typed password at create | allow (`user:create`; the account gets the flag) | deny | per the keys of the target |
-| Reset with a typed password | removed | removed | removed |
+| Action | Holder of `user:update` only (user scope) | Holder of `user:create` only | Holder of `user:read` only | Act-as session |
+|---|---|---|---|---|
+| Make or replace a link of an account with no employee | allow | deny | deny | deny |
+| Void a live link | allow | deny | deny | deny |
+| See the state line on the detail | allow (`user:update` depends on `user:read`, permissions.yaml:143) | allow (`user:create` depends on `user:read`, :137) | allow | allow |
+| Typed password at create (the account gets the flag) | deny | allow | deny | per the keys of the target |
+| Reset with a typed password | removed | removed | removed | removed |
 
 Wording: toast "Tautan dibuat" and "Tautan dibatalkan" (DS-W11). The panel keeps its title "Tambah User".

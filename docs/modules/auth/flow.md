@@ -390,23 +390,27 @@ sequenceDiagram
     participant API as employee handler
     participant L as platform/accountlink
     participant DB as Postgres
-    HR->>BFF: Buat Tautan (replace?)
+    HR->>BFF: Buat Tautan (replace_link_id?)
     BFF->>API: POST /employee/employees/{id}/account-link
-    API->>API: RequirePerm, ForbidActAs, scope, own account, state checks
+    API->>API: RequirePerm, ForbidActAs, issue rate limit (Redis)
     API->>DB: BEGIN, lock employee row (step 3), lock account sessions (step 4)
-    API->>L: Issue(account, actor, replace)
-    L->>DB: void unused rows (REPLACED) when replace, else 409 if a live row exists
-    L->>DB: INSERT link (hash), activity line, notification when RESET
+    API->>DB: re-read under the locks: scope, employee owns the account, employee eligible, own account, account status
+    API->>L: Issue(account, actor, replace_link_id)
+    L->>DB: void expired unused rows (REPLACED), void the live row when replace_link_id matches it, else 409
+    L->>DB: INSERT link (hash, times from clock_timestamp), activity line, notification when RESET
     API->>DB: COMMIT
     API-->>BFF: 201 token, purpose, expires_at, whatsapp_number
     BFF->>BFF: build link text from APP_ORIGIN
     BFF-->>HR: dialog (memory only)
 ```
 
-Order of the checks (fixed, as in the credential download): permission 403, own account 403, scope 404, account missing 404 (`NO_ACCOUNT` in bulk), state 409 (suspended, employee inactive or resign date), live link 409 unless `replace`.
+Order of the checks (fixed, as in the credential download): permission 403, rate limit 429, then **under the locks** (not before): own account 403, scope 404, account missing 404 (`NO_ACCOUNT` in bulk), state 409 (suspended, employee inactive, resign date), live link 409 `LINK_ALREADY_LIVE` unless `replace_link_id` names it (409 `LINK_CHANGED` when it names another row).
 A target account with the flag and status SUSPENDED by the password deadline is `ACCOUNT_SUSPENDED` (HR enables it first, employee BR39). A PENDING account is allowed (user Q3).
+The permission and the rate limit run before the transaction because they read no row that a concurrent change can alter. Every fact that a concurrent change can alter is read **again after both locks**: the company scope of the actor against the employee company, that the employee row still holds this account, the employee status and resign date, the account status, and that the target is not the actor (aa-s1-F1, aa-s3-F1). A check before the lock is only a cheap early refusal and never the decision. The `user` route does the same for its facts (user/flow.md): scope, no employee owner, target protection. The bulk run repeats it for each id.
 
-**Lock order (D14).** Same as the employee module: 1 request lock (none here), 3 the employee row, 4 the account session lock. The issue takes the account lock **before** it touches `account_links`. The redeem does the same (below), so the two never wait on each other in a cycle.
+**Lock order (D14).** Same as the employee module: 1 request lock (none here), 3 the employee row, 4 the account session lock. The issue takes the account lock **before** it touches `account_links`. The redeem does the same (below), so the two never wait on each other in a cycle. `PATCH /me/password` takes the same account lock first (`me/profile.go:172`) before it voids the link.
+
+**Replace check.** The caller sends `replace_link_id` (the id of the live link it saw in the state read), not a boolean. If the live link has another id, or the id names a link that is no longer live, the route answers 409 `LINK_CHANGED` and the UI asks again with the new state. So a retry after a lost answer cannot void a link that another HR made in between (aa-s0-F5).
 
 ## AA Redeem (public)
 
@@ -419,20 +423,19 @@ sequenceDiagram
     P->>BFF: open link (token in fragment, never sent)
     P->>BFF: Simpan Kata Sandi (token, password in body)
     BFF->>API: POST /api/auth/link/redeem
-    API->>API: IP rate limit (Redis), shape check
-    API->>DB: SELECT account_id of the live link by token_hash (no lock)
-    alt no live row
-        API-->>BFF: 404 LINK_INVALID (same body for every dead case)
+    API->>API: IP rate limit (Redis, 503 if Redis is down), shape check
+    API->>DB: SELECT account_id and account status of the live link by token_hash (no lock)
+    alt no live row, or the account is SUSPENDED
+        API-->>BFF: 404 LINK_INVALID (same body for every dead case, before the password policy)
     else live row
         API->>API: password policy (422 keeps the link), argon2id hash outside the transaction
         API->>DB: BEGIN, lock account sessions
-        API->>DB: UPDATE link SET used_at = now() WHERE hash AND unused AND unvoided AND not expired RETURNING
-        alt zero rows (lost the race, expired in between, voided)
+        API->>DB: UPDATE link SET used_at = clock_timestamp() ... WHERE hash AND unused AND unvoided AND not expired AND account not SUSPENDED AND purpose matches the flag RETURNING
+        alt zero rows (lost the race, expired during the wait, voided, purpose no longer matches, suspended)
             API->>DB: ROLLBACK
             API-->>BFF: 404 LINK_INVALID
         else one row
-            API->>DB: re-read account, status not SUSPENDED by deadline? (see below)
-            API->>DB: write hash, clear flag and period, activated_at, end every session (PASSWORD_RESET), activity, notification (RESET)
+            API->>DB: write hash, clear flag and period, activated_at, end every session (ADMIN_RESET), activity, notification (RESET)
             API->>DB: COMMIT
             API-->>BFF: 200 purpose, account_active
         end
@@ -444,22 +447,27 @@ Rules the diagram implies:
 - **Cheap pre-check, slow work only for a live token.** An unknown or dead token costs one indexed read and no argon2id hash, so a flood of bad tokens is cheap to refuse and the IP limit bounds it. A live token costs one hash. The time difference exists only for a token that is live,
   and holding a live token is already the whole secret (AA-BR6: no timing signal between unknown, used, expired, and voided).
 - **The atomic update is the decision.** The pre-check is a hint; the `UPDATE ... RETURNING` under the account lock decides (D03). Two parallel redeems: the second waits on the lock, then updates zero rows (AA-AC9).
-- **A suspended account.** If the account is SUSPENDED when the lock is held, the transaction rolls back and answers the uniform 404 (AA-AB17). The link stays unused (the rollback undoes `used_at`), so HR can enable the account and the person can try again.
+- **A suspended account.** The unlocked pre-read carries the account status, so a SUSPENDED account gets the uniform 404 **before** the password policy runs: a weak password cannot show a 422 that tells the caller the link is live (aa-s1-F4). The status is checked again in the atomic `UPDATE` under the lock (AA-AB17). The link stays unused, so HR can enable the account and the person can try again while the link is not expired. The deadline job does not void a link (below).
+- **Purpose against the account state.** The atomic `UPDATE` joins `accounts`: an ACTIVATE link works only while the flag is true, a RESET link only while it is false. A person who set a password through `/me/password` first voids the ACTIVATE link in that transaction, and the join is the second guard if the two run at once (aa-s0-F2, aa-s1-F3; AA-AC29, AA-AC30).
+- **The time of the decision** is taken after the lock (`clock_timestamp()`), not at the start of the transaction, so a wait for the lock cannot carry an expired link through (aa-s0-F4, aa-s1-F2; AA-AC7).
 - **A password change needs the password hash outside the transaction** (the repo rule: a slow hash holds no lock, `accountadmin.CreateInput`).
-- **Sessions.** The redeem calls the same revoke as the admin reset (`ResetSessions`, `end_reason PASSWORD_RESET`) for every purpose. For ACTIVATE there are none, so it is a no-op that costs one statement.
+- **Sessions.** The redeem calls the same revoke as the admin reset (`accountadmin.ResetSessions`, `end_reason ADMIN_RESET`, `accountadmin.go:79`) for every purpose. The value `PASSWORD_RESET` does not exist in the CHECK of `00034_auth_sessions.sql:30` and is not added: no migration (aa-s0-F1, aa-s3-F4). For ACTIVATE there are none, so it is a no-op that costs one statement.
 - **Activity actor.** The public route has no token. The actor is the account email, written with `LogFor` (as the login entry). The line holds no token.
 - **Request log.** The route logs method, path, status, and duration only (S26).
 
 ## AA Bulk run
 
-Per selected id, in the request order, each in its own transaction with the issue steps above and `replace = false`: a `LINK_LIVE`, `ALREADY_ACTIVE`, `ACCOUNT_SUSPENDED`, `EMPLOYEE_INACTIVE`, `NO_ACCOUNT`, or `OUT_OF_SCOPE` result is a skip.
+Per selected id, in the request order, each in its own transaction with the issue steps above (both locks, then the re-read) and no replace id: a `LINK_LIVE`, `ALREADY_ACTIVE`, `ACCOUNT_SUSPENDED`, `EMPLOYEE_INACTIVE`, `RESIGN_DATE_SET`, `OWN_ACCOUNT`, `NO_ACCOUNT`, or `OUT_OF_SCOPE` result is a skip.
+When several apply, the first of this order is the reason: `OUT_OF_SCOPE`, `NO_ACCOUNT`, `OWN_ACCOUNT`, `RESIGN_DATE_SET`, `EMPLOYEE_INACTIVE`, `ACCOUNT_SUSPENDED`, `ALREADY_ACTIVE`, `LINK_LIVE` (scope first so no fact leaks; `RESIGN_DATE_SET` before `EMPLOYEE_INACTIVE` because a resign date implies INACTIVE and is the more specific cause).
 `ALREADY_ACTIVE` means `activated_at` is set (the bulk run makes only ACTIVATE links, AA-BR14; a reset goes through the single action). The run is one HTTP call; the BFF returns the answer to the browser, which keeps it in memory (ui.md → Bulk result).
-Idempotency: none. A lost answer cannot be replayed (the links are gone), and a second run skips the accounts that now hold a live link: so HR must void or replace each link by hand. The result page therefore says that the list is shown once, and the toast after a lost answer sends HR to the filter "Status Akun" first.
+The one rate-limit count of the call is taken before the first transaction (data.md → Rate limit, issue).
+Idempotency: none. A lost answer cannot be replayed (the links are gone), and a second run skips the accounts that now hold a live link: so HR must void or replace each link by hand. The result page therefore says that the list is shown once, and after a lost answer the UI does **not** say "try again": it sends HR to the filter "Status Akun" to find the accounts with a live link whose link HR never saw (ui.md → States; aa-s2-F7).
 
 ## AA Why an issue is not replay-safe
 
 The create calls of the repo use an idempotency key and store the first result, so a replay returns it (ADR 0015). That works because the stored result holds no secret. An issue answer **is** a secret and must not be stored in a readable form (AA-BR2).
-So the design cannot store it, and it must not try. A lost answer therefore ends in a new link that voids the one that may exist (`replace: true`). The cost is one more link and one more audit line. The risk is nil: the first link, if it exists, dies at once.
+So the design cannot store it, and it must not try. A lost answer therefore ends in a new link that voids the one that may exist. HR reads the state again (it holds the id of the live link, `link_id`) and sends that id as `replace_link_id`. The cost is one more link and one more audit line.
+The id makes the retry safe: if another HR replaced the link in between, the id no longer matches and the route answers 409 `LINK_CHANGED` instead of voiding the link of the other HR (aa-s0-F5). A boolean `replace` would not give this guard.
 The same reasoning is why the **create** employee and the **publish** answers never carry a token (AA-BR16): a replay of them returns a stored view.
 
 ## AA Cross-module calls and jobs
@@ -470,7 +478,7 @@ The same reasoning is why the **create** employee and the **publish** answers ne
 | Redeem | `auth` handler → `platform/accountlink` | public route | account session lock | the only public write route besides login |
 | Unusable hash | `employee` create and import publish, `user` (none: it types a password) → `platform/auth.UnusableHash` | account create | none | one hash per publish, shared by the rows |
 | Link cleanup | existing cleanup worker (auth module) | the daily 04:00 WIB job | same Redis lock (BR5 of the retention change) | one more statement, batches of 1,000 (data.md → Delete strategy) |
-| Password deadline (employee BR37) | existing River job | daily 00:30 WIB | as today | unchanged: it suspends an unactivated account whose flag period passed (assumption A8). A live link of a suspended account is not voided; its redeem answers the uniform 404 (AA-AB17) |
+| Password deadline (employee BR37) | existing River job | daily 00:30 WIB | as today | It suspends an unactivated account whose flag period passed (assumption A8). The period starts when the flagged account becomes ACTIVE (at create for an ACTIVE employee, at the start job for PRE_ONBOARDING), so the job selects it (aa-s0-F3). The query changes: it uses `LEFT JOIN employees` so an account with no employee (User-menu create, UA-BR1) is selected too (assumption A11; `employee/queries.sql:262` has `JOIN employees` today; aa-s3-F2). The job calls `LockForDeadline` and does **not** void the live link (aa-s3-F3): the redeem of such a link answers the uniform 404 while the account is SUSPENDED, and the link works again after HR enables the account, if it is not expired. A manager suspend or a resign (`accountadmin.SetStatus` to SUSPENDED) voids the live link with reason `ACCOUNT_ENDED` |
 | Notification | `platform/accountlink` → `notify` | issue (RESET) and redeem (RESET) | same transaction | `GENERAL` type, in-app only; the push list setting decides whether it pushes |
 
 ## AA Retirement of the secrets (assumption A9, two steps)
@@ -486,11 +494,12 @@ Accounts that already hold the shared default password keep the flag, the allowl
 
 | Case | Behavior |
 |---|---|
-| The BFF crashes after the API issued a link | The link exists, the browser never saw it. HR issues again with `replace: true`; the first dies. |
+| The BFF crashes after the API issued a link | The link exists, the browser never saw it. HR reads the state, then issues again with `replace_link_id`; the first dies. |
+| The person saves a password and the answer is lost | The password is stored and the link is used. The page cannot tell this from a dead link, so a 404 after a send whose answer was lost shows "Penyimpanan belum dapat dipastikan" with a way to the sign-in page (ui.md → States). |
 | The person opens a link twice | The first redeem wins; the second gets the uniform 404. |
 | The person opens a link, waits past the expiry, then submits | The atomic update returns zero rows: uniform 404. |
 | HR voids while the person submits | One wins by the account lock; the loser sees the uniform 404 or a 409 `LINK_NOT_LIVE`. |
 | The account is deleted | `ON DELETE CASCADE` removes its links. |
 | A Settings change lowers the lifetime | Live links keep their `expires_at` (AA-BR4). |
-| Redis is down | The redeem answers 503 (it cannot count the attempt) and never skips the limit: fail closed, as SP-BR23. The issue routes need no Redis. |
+| Redis is down | The redeem answers 503 `SERVICE_UNAVAILABLE` (it cannot count the attempt) and never skips the limit: fail closed, as SP-BR23. The link stays unused and works after Redis is back. The three issue routes and the bulk route also fail closed with 503 and make no link (their limit is in Redis, data.md). |
 | The clock | `now()` of Postgres only: the issue, the redeem, and the state read agree (no app-server clock). |
