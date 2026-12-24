@@ -38,10 +38,10 @@ export function AttendanceTodayPage() {
 
   if (isLoading) {
     return (
-      <div data-testid="attendance-skeleton" className="flex flex-col gap-3">
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-20 w-full" />
+      <div data-testid="attendance-skeleton" className="attendance-surface flex flex-col gap-5">
+        <Skeleton className="h-40 w-full rounded-md" />
+        <Skeleton className="h-28 w-full rounded-md" />
+        <Skeleton className="h-28 w-full rounded-md" />
       </div>
     );
   }
@@ -78,7 +78,7 @@ export function AttendanceTodayPage() {
   const onDone = (_punch: ResponseAttendancePunchDTO) => setFlowKind(null);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="attendance-surface flex min-h-full flex-col gap-5">
       {strip && (
         <Alert variant={strip.tone} data-testid="message-strip">
           <AlertDescription className="flex flex-col items-start gap-1">

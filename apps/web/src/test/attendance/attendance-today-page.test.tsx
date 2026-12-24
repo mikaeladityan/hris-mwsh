@@ -117,10 +117,10 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
   it("shows the date, the work mode, the location, the zone state, and the plan", () => {
     show(todayOf());
     expect(screen.getByText("Selasa 5 Jan 2027")).toBeTruthy();
-    expect(within(screen.getByTestId("work-place")).getByText("WFO")).toBeTruthy();
+    expect(screen.getByTestId("work-mode").textContent).toBe("WFO");
     expect(within(screen.getByTestId("work-place")).getByText("Office 1")).toBeTruthy();
     expect(screen.getByTestId("zone-state").textContent).toBe("Titik absen siap");
-    expect(screen.getByText("Jadwal 09:00 - 17:30")).toBeTruthy();
+    expect(screen.getByTestId("schedule-summary").textContent).toBe("Jadwal 09:00 - 17:30");
   });
 
   it("lists every period of a split day with its state, and shows no period number picker (AC84)", () => {
@@ -137,7 +137,7 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
     expect(lines.map((line) => line.getAttribute("data-state"))).toEqual(["DONE", "NOT_OPEN"]);
     expect(within(lines[0]!).getByText("Selesai")).toBeTruthy();
     expect(within(lines[1]!).getByText("Belum dibuka")).toBeTruthy();
-    expect(screen.getByText("Jadwal 09:00 - 17:30 | 2 periode")).toBeTruthy();
+    expect(screen.getByTestId("schedule-summary").textContent).toBe("Jadwal 09:00 - 17:302 periode");
     expect(screen.getByTestId("action-reason").textContent).toBe("Periode 2 dibuka pukul 13:00");
     expect(screen.getByRole("button", { name: "Absen Masuk" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -151,9 +151,9 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
         break: { open: false, total_minutes: 30, allowance_minutes: 60, over_minutes: 0 },
       }),
     );
-    expect(screen.getByTestId("time-row").textContent).toContain("Masuk 09:12 | Pulang -");
+    expect(screen.getByTestId("time-row").textContent).toContain("Masuk09:12Pulang-");
     expect(screen.getByTestId("time-row").textContent).toContain("Terlambat 12 menit");
-    expect(screen.getByTestId("break-summary").textContent).toContain("Istirahat 30 menit");
+    expect(screen.getByTestId("break-summary").textContent).toBe("Istirahat30 menitdari 60 menit");
   });
 
   it("shows a skeleton while it loads and Muat Ulang when the read fails", () => {

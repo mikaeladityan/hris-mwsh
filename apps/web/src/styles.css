@@ -36,6 +36,12 @@
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
 
+  /* Defined only inside .attendance-surface (docs/modules/attendance/DESIGN.md). */
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-success: var(--hero-success);
+
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
@@ -87,6 +93,15 @@
   --canvas-glow:
     radial-gradient(120% 90% at 8% -10%, rgba(111, 159, 188, 0.14), transparent 42%),
     radial-gradient(90% 70% at 100% 0%, rgba(65, 110, 139, 0.08), transparent 50%);
+}
+
+/* The employee attendance screens (docs/modules/attendance/DESIGN.md). The backoffice keeps the :root values. */
+.attendance-surface {
+  --radius: 1rem;
+  --hero: #253e51;
+  --hero-foreground: #ffffff;
+  --hero-muted: #cbdae6;
+  --hero-success: #a9e2c4;
 }
 
 @layer base {
