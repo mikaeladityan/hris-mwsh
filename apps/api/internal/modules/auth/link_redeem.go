@@ -115,7 +115,7 @@ func (s *service) redeemLink(ctx context.Context, token, password string) (redee
 		if err := accountadmin.ResetSessions(ctx, tx, link.AccountID); err != nil {
 			return err
 		}
-		if err := s.logLinkRedeem(ctx, tx, q, account.Email, link); err != nil {
+		if err := s.logLinkRedeem(ctx, tx, q, account, link); err != nil {
 			return err
 		}
 		if link.Purpose == accountlink.PurposeReset {
@@ -137,12 +137,19 @@ func (s *service) redeemLink(ctx context.Context, token, password string) (redee
 // logLinkRedeem writes the audit line inside the transaction, so a rollback removes it (AA-BR11). The actor is the account
 // itself: the route has no token. One row per company of the account access list, all with the same link id; the companies
 // never come from the employee row. The line holds no token and no password.
-func (s *service) logLinkRedeem(ctx context.Context, tx pgx.Tx, q *store.Queries, email string, link accountlink.Redeemable) error {
+func (s *service) logLinkRedeem(ctx context.Context, tx pgx.Tx, q *store.Queries, account store.GetAccountForLinkRedeemRow, link accountlink.Redeemable) error {
 	companies, err := q.ListAccountCompanyIDs(ctx, link.AccountID)
 	if err != nil {
 		return fmt.Errorf("auth: list the companies of an account: %w", err)
 	}
-	description := fmt.Sprintf("Password set with a %s account link (link %s, account %s)", link.Purpose, link.ID, link.AccountID)
+	// The line holds the link expiry, and the employee number when an employee owns the account (AA-AC17).
+	description := fmt.Sprintf("Password set with a %s account link (link %s, account %s, expires %s",
+		link.Purpose, link.ID, link.AccountID, link.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z"))
+	if account.EmployeeNumber.Valid {
+		description += ", employee " + account.EmployeeNumber.String
+	}
+	description += ")"
+	email := account.Email
 	return s.activity.LogAsTxCompanies(ctx, tx, email, "", companies, activity.Update, description)
 }
 

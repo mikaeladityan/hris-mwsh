@@ -214,11 +214,16 @@ func TestRedeemPolicyFailureKeepsTheLink(t *testing.T) {
 	e := newEnv(t)
 	e.waiting("w1", "ACTIVE")
 	link := e.issueLink(accountlink.New(), "w1")
+	hashBefore := scanOne[string](t, e.pool, `SELECT password FROM accounts WHERE id = 'w1'`)
 
 	rec := e.redeem(link.Token, "alllowercase")
 	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "")
 	if used, voided := e.linkRow(link.ID); used != nil || voided != nil {
 		t.Fatal("the 422 changed the link")
+	}
+	// aabe-r1-r1-s3-F2: the stored hash is the same right after the 422, before any retry can hide a change.
+	if got := scanOne[string](t, e.pool, `SELECT password FROM accounts WHERE id = 'w1'`); got != hashBefore {
+		t.Fatal("the 422 changed the stored password hash")
 	}
 	if rec := e.redeem(link.Token, newPass); rec.Code != 200 {
 		t.Fatalf("retry: %d %s", rec.Code, rec.Body.String())
@@ -323,17 +328,36 @@ func TestRedeemRaceHasOneWinner(t *testing.T) {
 	link := e.issueLink(accountlink.New(), "w1")
 
 	var wg sync.WaitGroup
-	codes := make([]int, 2)
-	for i := range codes {
+	passwords := []string{newPass + "a", newPass + "b"}
+	recs := make([]*httptest.ResponseRecorder, 2)
+	for i := range recs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = e.redeem(link.Token, newPass+string(rune('a'+i))).Code
+			recs[i] = e.redeem(link.Token, passwords[i])
 		}()
 	}
 	wg.Wait()
-	if (codes[0] != 200 || codes[1] != 404) && (codes[0] != 404 || codes[1] != 200) {
-		t.Fatalf("codes = %v, want one 200 and one 404", codes)
+	winner := -1
+	for i, rec := range recs {
+		switch rec.Code {
+		case 200:
+			if winner != -1 {
+				t.Fatalf("both redeems answered 200")
+			}
+			winner = i
+		case 404:
+			wantError(t, rec, 404, "NotFoundError", "LINK_INVALID", "") // aabe-r1-r1-s3-F1: the loser gets the uniform 404
+		default:
+			t.Fatalf("redeem %d = %d %s, want 200 or 404", i, rec.Code, rec.Body.String())
+		}
+	}
+	if winner == -1 {
+		t.Fatal("no redeem answered 200")
+	}
+	// Only the password of the winner is stored: the loser must not overwrite it.
+	if !e.passwordWorks("w1", passwords[winner]) || e.passwordWorks("w1", passwords[1-winner]) {
+		t.Fatalf("the stored password is not the one of the winner (redeem %d)", winner)
 	}
 }
 
@@ -380,19 +404,30 @@ func TestRedeemWaitingForTheLockPastExpiryAnswers404(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := accountadmin.LockSessions(ctx, holder, "w1"); err != nil {
+		_ = holder.Rollback(ctx)
+		t.Fatal(err)
+	}
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		_ = holder.Rollback(ctx)
 		t.Fatal(err)
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- e.redeem(link.Token, newPass) }()
 
-	// Wait until the request really waits on the advisory lock, then hold it past the expiry.
+	// aabe-r1-r1-s4-F4: wait until a session is blocked by the holder itself, not by any advisory waiter of the cluster.
+	// The link must still be live when that wait is confirmed, so the 404 comes from the expiry during the wait.
 	deadline := time.Now().Add(3 * time.Second)
-	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) == 0 {
+	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, holderPID) == 0 {
 		if time.Now().After(deadline) {
 			_ = holder.Rollback(ctx)
 			t.Fatal("the redeem did not reach the account lock before the link expired")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if !time.Now().Before(link.ExpiresAt) {
+		_ = holder.Rollback(ctx)
+		t.Fatal("the link expired before the wait was confirmed: the test would not prove the wait")
 	}
 	time.Sleep(time.Until(link.ExpiresAt) + 400*time.Millisecond)
 	if err := holder.Rollback(ctx); err != nil {
@@ -499,8 +534,9 @@ func TestRedeemActivateWritesNoNotice(t *testing.T) {
 }
 
 // AA-AC17: a User-menu account with no employee and the companies A and B gets two audit rows for the redeem, one per
-// company, with the same link id. The rows are tagged A and B, so a reader of A sees 1, a reader of B sees 1, and a reader
-// of both sees 2.
+// company, with the same link id. This test checks the stored company tags with SQL. The view of a reader of A, of B, and
+// of both, with the real activity list and its `total`, is the test TestAC17_RedeemRowsOfAMultiCompanyAccountShowInTheActivityListPerReader
+// in apps/api/internal/app/account_link_test.go: a module test may not import the activitylog module (aabe-r1-r1-s4-F2).
 func TestRedeemWritesOneAuditRowPerCompanyWithTheSameLinkID(t *testing.T) {
 	e := newEnv(t)
 	mustExec(t, e.pool, `DELETE FROM companies WHERE id IN ('LNKA', 'LNKB')`)
@@ -513,14 +549,51 @@ func TestRedeemWritesOneAuditRowPerCompanyWithTheSameLinkID(t *testing.T) {
 	if rec := e.redeem(link.Token, newPass); rec.Code != 200 {
 		t.Fatalf("redeem: %d %s", rec.Code, rec.Body.String())
 	}
-	count := func(where string) int {
-		return scanOne[int](t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1 AND description LIKE '%'||$2||'%' AND `+where, email, link.ID)
+	count := func(where string, args ...any) int {
+		return scanOne[int](t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1 AND description LIKE '%'||$2||'%' AND `+where,
+			append([]any{email, link.ID}, args...)...)
 	}
 	if a, b, both := count(`company_id = 'LNKA'`), count(`company_id = 'LNKB'`), count(`company_id IN ('LNKA', 'LNKB')`); a != 1 || b != 1 || both != 2 {
 		t.Fatalf("rows for reader A, B, A+B = %d, %d, %d; want 1, 1, 2", a, b, both)
 	}
 	if got := count(`true`); got != 2 {
 		t.Fatalf("rows with the link id = %d, want 2", got)
+	}
+	// AA-AC17 (aabe-r1-r1-s2-F1): every row holds the link expiry; an account with no employee names no employee number.
+	expires := link.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z")
+	if got := count(`description LIKE '%expires ' || $3 || '%' AND description NOT LIKE '%employee%'`, expires); got != 2 {
+		t.Fatalf("rows with the expiry %s and no employee number = %d, want 2", expires, got)
+	}
+}
+
+// AA-AC17 (aabe-r1-r1-s2-F1): the audit line of an account that an employee owns holds the employee number too.
+func TestRedeemAuditLineHoldsTheLinkExpiryAndTheEmployeeNumber(t *testing.T) {
+	e := newEnv(t)
+	mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+	mustExec(t, e.pool, `DELETE FROM companies WHERE code = 'AUTHEMP'`)
+	email := e.waiting("emp1", "ACTIVE")
+	company := scanOne[string](t, e.pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('AUTHEMP', 'AUTHEMP', now()) RETURNING id`)
+	t.Cleanup(func() {
+		mustExec(t, e.pool, `TRUNCATE employees CASCADE`)
+		mustExec(t, e.pool, `DELETE FROM account_companies WHERE company_id = $1`, company)
+		mustExec(t, e.pool, `DELETE FROM companies WHERE id = $1`, company)
+	})
+	mustExec(t, e.pool, `INSERT INTO employees (employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ('EMP202601010077', $1, 'emp1', 'ACTIVE', 'Pegawai Tujuh', '2026-01-01', now())`, company)
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ('emp1', $1)`, company)
+	link := e.issueLink(accountlink.New(), "emp1")
+
+	if rec := e.redeem(link.Token, newPass); rec.Code != 200 {
+		t.Fatalf("redeem: %d %s", rec.Code, rec.Body.String())
+	}
+	line := scanOne[string](t, e.pool, `SELECT description FROM logging_activities WHERE email = $1 AND description LIKE '%'||$2||'%'`, email, link.ID)
+	for _, want := range []string{link.ID, "expires " + link.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z"), "employee EMP202601010077"} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("audit line %q lacks %q", line, want)
+		}
+	}
+	if strings.Contains(line, link.Token) || strings.Contains(line, newPass) {
+		t.Fatalf("audit line %q holds a secret", line)
 	}
 }
 
@@ -570,13 +643,30 @@ func TestRedeemWritesNoTokenOrPasswordAnywhere(t *testing.T) {
 	activate := e.issueLink(accountlink.New(), "w1")
 	const secret = "Sup3r#SecretPw"
 
-	e.redeemOn(h, unknownToken(t), secret, "198.51.100.60")        // 404
-	e.redeemOn(h, activate.Token, "alllowercase", "198.51.100.60") // 422
-	clear := e.failNotifications()
-	e.redeemOn(h, reset.Token, secret, "198.51.100.60") // 500
-	clear()
-	e.redeemOn(h, reset.Token, secret, "198.51.100.60")    // 200, RESET
-	e.redeemOn(h, activate.Token, secret, "198.51.100.60") // 200, ACTIVATE
+	// aabe-r1-r1-s4-F3: the unknown token joins the leak check, and each answer must be the status of its path.
+	unknown := unknownToken(t)
+	clear := func() {}
+	for i, step := range []struct {
+		label string
+		want  int
+		send  func() *httptest.ResponseRecorder
+	}{
+		{"unknown token", 404, func() *httptest.ResponseRecorder { return e.redeemOn(h, unknown, secret, "198.51.100.60") }},
+		{"weak password", 422, func() *httptest.ResponseRecorder { return e.redeemOn(h, activate.Token, "alllowercase", "198.51.100.60") }},
+		{"failed notice", 500, func() *httptest.ResponseRecorder {
+			clear = e.failNotifications()
+			return e.redeemOn(h, reset.Token, secret, "198.51.100.60")
+		}},
+		{"RESET", 200, func() *httptest.ResponseRecorder {
+			clear()
+			return e.redeemOn(h, reset.Token, secret, "198.51.100.60")
+		}},
+		{"ACTIVATE", 200, func() *httptest.ResponseRecorder { return e.redeemOn(h, activate.Token, secret, "198.51.100.60") }},
+	} {
+		if rec := step.send(); rec.Code != step.want {
+			t.Fatalf("step %d (%s) = %d %s, want %d", i+1, step.label, rec.Code, rec.Body.String(), step.want)
+		}
+	}
 
 	mu.Lock()
 	logged := logs.String()
@@ -584,7 +674,7 @@ func TestRedeemWritesNoTokenOrPasswordAnywhere(t *testing.T) {
 	rows := scanOne[string](t, e.pool, `SELECT COALESCE(string_agg(description, ' '), '') FROM logging_activities`) + " " +
 		scanOne[string](t, e.pool, `SELECT COALESCE(string_agg(title || ' ' || message, ' '), '') FROM notifications`)
 	for name, text := range map[string]string{"log": logged, "activity and notices": rows} {
-		for _, leak := range []string{reset.Token, activate.Token, secret, "alllowercase"} {
+		for _, leak := range []string{reset.Token, activate.Token, unknown, secret, "alllowercase"} {
 			if strings.Contains(text, leak) {
 				t.Errorf("%s holds a secret: %q", name, leak)
 			}
@@ -607,8 +697,11 @@ func (s syncWriter) Write(p []byte) (int, error) {
 func TestCleanupDeletesEndedAccountLinksAfter30Days(t *testing.T) {
 	e := newEnv(t)
 	e.waiting("c1", "ACTIVE")
+	e.waiting("c2", "ACTIVE")
 	now := time.Now().UTC().Truncate(time.Millisecond)
-	insert := func(id string, used, voided *time.Time, created, expires time.Time) {
+	// aabe-r1-r1-s4-F1: the unique index holds one unused, unvoided row per account, an expired one included. The expired
+	// row is on c1 and the live row on c2, so both inserts pass and the cleanup runs.
+	insert := func(account, id string, used, voided *time.Time, created, expires time.Time) {
 		reason := any(nil)
 		if voided != nil {
 			reason = "CANCELLED"
@@ -618,18 +711,18 @@ func TestCleanupDeletesEndedAccountLinksAfter30Days(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustExec(t, e.pool, `INSERT INTO account_links (id, account_id, purpose, token_hash, created_at, expires_at, used_at, voided_at, void_reason, issued_by_name)
-			VALUES ($1, 'c1', 'ACTIVATE', $2, $3, $4, $5, $6, $7, 'HR Admin')`, id, hash, created, expires, used, voided, reason)
+			VALUES ($1, $8, 'ACTIVATE', $2, $3, $4, $5, $6, $7, 'HR Admin')`, id, hash, created, expires, used, voided, reason, account)
 	}
 	day := 24 * time.Hour
 	usedOld := now.Add(-30*day - time.Second)
 	usedNear := now.Add(-29 * day)
 	voidedOld := now.Add(-31 * day)
 	expiredOld := now.Add(-40 * day)
-	insert("used-old", &usedOld, nil, now.Add(-45*day), now.Add(-38*day))
-	insert("used-near", &usedNear, nil, now.Add(-40*day), now.Add(-33*day))
-	insert("voided-old", nil, &voidedOld, now.Add(-45*day), now.Add(-38*day))
-	insert("expired-old", nil, nil, now.Add(-50*day), expiredOld)
-	insert("live", nil, nil, now.Add(-time.Hour), now.Add(7*day))
+	insert("c1", "used-old", &usedOld, nil, now.Add(-45*day), now.Add(-38*day))
+	insert("c1", "used-near", &usedNear, nil, now.Add(-40*day), now.Add(-33*day))
+	insert("c1", "voided-old", nil, &voidedOld, now.Add(-45*day), now.Add(-38*day))
+	insert("c1", "expired-old", nil, nil, now.Add(-50*day), expiredOld)
+	insert("c2", "live", nil, nil, now.Add(-time.Hour), now.Add(7*day))
 
 	res, err := auth.Cleanup(context.Background(), e.pool, now, 30)
 	if err != nil {
@@ -638,8 +731,14 @@ func TestCleanupDeletesEndedAccountLinksAfter30Days(t *testing.T) {
 	if res.LinksDeleted != 3 {
 		t.Fatalf("links deleted = %d, want 3 (used-old, voided-old, expired-old)", res.LinksDeleted)
 	}
-	left := scanOne[string](t, e.pool, `SELECT string_agg(id, ',' ORDER BY id) FROM account_links WHERE account_id = 'c1'`)
+	left := scanOne[string](t, e.pool, `SELECT string_agg(id, ',' ORDER BY id) FROM account_links WHERE account_id IN ('c1', 'c2')`)
 	if left != "live,used-near" {
 		t.Fatalf("rows left = %q, want live and used-near", left)
+	}
+	if got := scanOne[string](t, e.pool, `SELECT string_agg(id, ',' ORDER BY id) FROM account_links WHERE account_id = 'c1'`); got != "used-near" {
+		t.Fatalf("rows left on c1 = %q, want used-near", got)
+	}
+	if got := scanOne[string](t, e.pool, `SELECT string_agg(id, ',' ORDER BY id) FROM account_links WHERE account_id = 'c2'`); got != "live" {
+		t.Fatalf("rows left on c2 = %q, want live", got)
 	}
 }

@@ -134,7 +134,7 @@ WHERE l.token_hash = $2::bytea
   AND l.expires_at > COALESCE($1::timestamptz, clock_timestamp())
   AND a.status <> 'SUSPENDED'
   AND ((l.purpose = 'ACTIVATE' AND a.must_change_password) OR (l.purpose = 'RESET' AND NOT a.must_change_password))
-RETURNING l.id, l.account_id, l.purpose
+RETURNING l.id, l.account_id, l.purpose, l.expires_at
 `
 
 type MarkLinkUsedParams struct {
@@ -146,6 +146,7 @@ type MarkLinkUsedRow struct {
 	ID        string
 	AccountID string
 	Purpose   string
+	ExpiresAt pgtype.Timestamptz
 }
 
 // The redeem is one statement (D03). It is the decision; the caller holds the account session lock. Zero rows: the
@@ -153,12 +154,17 @@ type MarkLinkUsedRow struct {
 func (q *Queries) MarkLinkUsed(ctx context.Context, arg MarkLinkUsedParams) (MarkLinkUsedRow, error) {
 	row := q.db.QueryRow(ctx, markLinkUsed, arg.At, arg.TokenHash)
 	var i MarkLinkUsedRow
-	err := row.Scan(&i.ID, &i.AccountID, &i.Purpose)
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Purpose,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 
 const peekRedeemable = `-- name: PeekRedeemable :one
-SELECT l.id, l.account_id, l.purpose
+SELECT l.id, l.account_id, l.purpose, l.expires_at
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
 WHERE l.token_hash = $1::bytea
@@ -177,13 +183,19 @@ type PeekRedeemableRow struct {
 	ID        string
 	AccountID string
 	Purpose   string
+	ExpiresAt pgtype.Timestamptz
 }
 
 // The unlocked pre-read of the redeem: one indexed read, no argon2id. The same predicates as the atomic update below.
 func (q *Queries) PeekRedeemable(ctx context.Context, arg PeekRedeemableParams) (PeekRedeemableRow, error) {
 	row := q.db.QueryRow(ctx, peekRedeemable, arg.TokenHash, arg.At)
 	var i PeekRedeemableRow
-	err := row.Scan(&i.ID, &i.AccountID, &i.Purpose)
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Purpose,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 

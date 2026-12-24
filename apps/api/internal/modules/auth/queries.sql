@@ -142,8 +142,12 @@ WHERE id IN (
 AND expires_at < sqlc.arg(cutoff)::timestamp;
 
 -- name: GetAccountForLinkRedeem :one
--- The actor of the redeem audit line and the status for the answer (PENDING stays PENDING, AA-BR8).
-SELECT email, status FROM accounts WHERE id = $1;
+-- The actor of the redeem audit line and the status for the answer (PENDING stays PENDING, AA-BR8). The employee number
+-- is NULL for an account with no employee; the audit line holds it when it exists (AA-AC17).
+SELECT a.email, a.status, e.employee_number
+FROM accounts a
+LEFT JOIN employees e ON e.account_id = a.id
+WHERE a.id = $1;
 
 -- name: SetPasswordFromLink :execrows
 -- AA-BR7: the new hash, the flag cleared, and the activation marker set once (ACTIVATE; a RESET keeps the first one).

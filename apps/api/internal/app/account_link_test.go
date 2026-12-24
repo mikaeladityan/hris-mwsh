@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -125,14 +127,38 @@ func linkLogin(t *testing.T, h http.Handler, email, ip string) string {
 	return token
 }
 
-// waitForLockWaiters polls until n sessions wait for an advisory lock, so a test knows that its requests really queue on the
-// account session lock. It fails after 5 s.
-func waitForLockWaiters(t *testing.T, n int) {
+// holdSessionLock opens a transaction that holds the account session lock of the account, and returns it with its backend
+// pid. The cleanup rolls the transaction back, so a failed test never leaves the lock held (aabe-r1-r1-s1-F2).
+func holdSessionLock(t *testing.T, account string) (holder pgx.Tx, pid int) {
+	t.Helper()
+	ctx := context.Background()
+	holder, err := dbtest.Pool(t).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(ctx) }) // a second rollback after the test released the lock is a no-op
+	if err := accountadmin.LockSessions(ctx, holder, account); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return holder, pid
+}
+
+// waitForLockWaiters polls until n other sessions of this database wait for the very advisory lock that the holder session
+// holds, so a test knows that its requests really queue on the lock of its account and not on a lock of another test. It
+// fails after 5 s (aabe-r1-r1-s1-F1).
+func waitForLockWaiters(t *testing.T, holderPID, n int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for linkScan[int](t, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) < n {
+	for linkScan[int](t, `SELECT count(*)::int FROM pg_locks w
+		WHERE w.locktype = 'advisory' AND NOT w.granted AND w.pid <> $1
+		  AND w.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+		  AND EXISTS (SELECT 1 FROM pg_locks h WHERE h.pid = $1 AND h.granted AND h.locktype = 'advisory'
+		              AND h.database = w.database AND h.classid = w.classid AND h.objid = w.objid AND h.objsubid = w.objsubid)`, holderPID) < n {
 		if time.Now().After(deadline) {
-			t.Fatalf("fewer than %d requests wait for the account lock", n)
+			t.Fatalf("fewer than %d requests wait for the lock of the holder", n)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -154,64 +180,78 @@ func TestAC30_MePasswordAndRedeemRaceHasOneWinner(t *testing.T) {
 	h := testHandler(t, nil)
 	linkBase(t)
 	ctx := context.Background()
-	const rounds = 6
-	meWins, redeemWins := 0, 0
-
-	for i := range rounds {
+	// Both orders of arrival run on purpose (aabe-r1-r1-s1-F3). The first request queues on the held lock and the test
+	// confirms its wait; only then the second request queues. The lock queue is first in, first out, so the first request
+	// wins. The redeem-first order checks the redeem win path (used link, PASSWORD set by the link, stale /me/password
+	// answers 401). The me-first order checks the /me/password win path (link voided with PASSWORD_SET, redeem answers 404).
+	for i, first := range []string{"me", "redeem", "me", "redeem"} {
 		id := "race" + string(rune('a'+i))
 		email := linkFlaggedAccount(t, id)
 		token := linkLogin(t, h, email, "198.51.100.1")
 		link := linkIssue(t, id)
 		mePassword, redeemPassword := "FromMe#Pass"+string(rune('1'+i)), "FromLink#Pass"+string(rune('1'+i))
 
-		holder, err := dbtest.Pool(t).Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := accountadmin.LockSessions(ctx, holder, id); err != nil {
-			t.Fatal(err)
-		}
+		// Cleanups run last in, first out. The wait is registered first, so it runs after the holder rollback: the
+		// requests end only when the lock is free, also on a failed test.
 		var wg sync.WaitGroup
+		t.Cleanup(wg.Wait)
+		holder, pid := holdSessionLock(t, id)
 		var meRec, redeemRec *httptest.ResponseRecorder
-		wg.Add(2)
-		go func() {
-			defer wg.Done()
-			meRec = linkRequest(t, h, http.MethodPatch, linkMePassword, token, "198.51.100.2",
-				map[string]string{"current_password": linkTestPassword, "new_password": mePassword})
-		}()
-		go func() {
-			defer wg.Done()
-			redeemRec = linkRequest(t, h, http.MethodPost, linkRedeemPath, "", "198.51.100.3",
-				map[string]string{"token": link.Token, "password": redeemPassword})
-		}()
-		waitForLockWaiters(t, 2)
+		send := map[string]func(){
+			"me": func() {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					meRec = linkRequest(t, h, http.MethodPatch, linkMePassword, token, "198.51.100.2",
+						map[string]string{"current_password": linkTestPassword, "new_password": mePassword})
+				}()
+			},
+			"redeem": func() {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					redeemRec = linkRequest(t, h, http.MethodPost, linkRedeemPath, "", "198.51.100.3",
+						map[string]string{"token": link.Token, "password": redeemPassword})
+				}()
+			},
+		}
+		second := "redeem"
+		if first == "redeem" {
+			second = "me"
+		}
+		send[first]()
+		waitForLockWaiters(t, pid, 1)
+		send[second]()
+		waitForLockWaiters(t, pid, 2)
 		if err := holder.Rollback(ctx); err != nil {
 			t.Fatal(err)
 		}
 		wg.Wait()
 
-		switch {
-		case meRec.Code == 200 && redeemRec.Code == 404:
-			meWins++
+		switch first {
+		case "me":
+			if meRec.Code != 200 || redeemRec.Code != 404 {
+				t.Fatalf("round %d (me first): /me/password = %d (%s), redeem = %d (%s); want 200 and 404",
+					i, meRec.Code, meRec.Body.String(), redeemRec.Code, redeemRec.Body.String())
+			}
 			if got := linkScan[string](t, `SELECT void_reason FROM account_links WHERE id = $1`, link.ID); got != "PASSWORD_SET" {
 				t.Fatalf("round %d: the /me/password win left the link with void_reason %q, want PASSWORD_SET", i, got)
 			}
 			assertPasswordOf(t, id, mePassword, redeemPassword)
-		case redeemRec.Code == 200 && meRec.Code == 401:
-			redeemWins++
+		case "redeem":
+			if redeemRec.Code != 200 || meRec.Code != 401 {
+				t.Fatalf("round %d (redeem first): redeem = %d (%s), /me/password = %d (%s); want 200 and 401",
+					i, redeemRec.Code, redeemRec.Body.String(), meRec.Code, meRec.Body.String())
+			}
 			if got := linkScan[*time.Time](t, `SELECT used_at FROM account_links WHERE id = $1`, link.ID); got == nil {
 				t.Fatalf("round %d: the redeem won but the link is not marked used", i)
 			}
 			assertPasswordOf(t, id, redeemPassword, mePassword)
-		default:
-			t.Fatalf("round %d: /me/password = %d (%s), redeem = %d (%s); want one 200 and a loser of 401 (me) or 404 (redeem)",
-				i, meRec.Code, meRec.Body.String(), redeemRec.Code, redeemRec.Body.String())
 		}
 		if n := linkScan[int](t, `SELECT count(*)::int FROM account_links WHERE account_id = $1 AND used_at IS NULL AND voided_at IS NULL`, id); n != 0 {
 			t.Fatalf("round %d: %d live links remain", i, n)
 		}
 	}
-	t.Logf("/me/password won %d rounds and the redeem won %d", meWins, redeemWins)
 }
 
 func assertPasswordOf(t *testing.T, account, works, fails string) {

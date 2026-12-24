@@ -199,19 +199,24 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 }
 
 const getAccountForLinkRedeem = `-- name: GetAccountForLinkRedeem :one
-SELECT email, status FROM accounts WHERE id = $1
+SELECT a.email, a.status, e.employee_number
+FROM accounts a
+LEFT JOIN employees e ON e.account_id = a.id
+WHERE a.id = $1
 `
 
 type GetAccountForLinkRedeemRow struct {
-	Email  string
-	Status STATUS
+	Email          string
+	Status         STATUS
+	EmployeeNumber pgtype.Text
 }
 
-// The actor of the redeem audit line and the status for the answer (PENDING stays PENDING, AA-BR8).
+// The actor of the redeem audit line and the status for the answer (PENDING stays PENDING, AA-BR8). The employee number
+// is NULL for an account with no employee; the audit line holds it when it exists (AA-AC17).
 func (q *Queries) GetAccountForLinkRedeem(ctx context.Context, id string) (GetAccountForLinkRedeemRow, error) {
 	row := q.db.QueryRow(ctx, getAccountForLinkRedeem, id)
 	var i GetAccountForLinkRedeemRow
-	err := row.Scan(&i.Email, &i.Status)
+	err := row.Scan(&i.Email, &i.Status, &i.EmployeeNumber)
 	return i, err
 }
 

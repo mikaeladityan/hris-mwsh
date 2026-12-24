@@ -216,6 +216,8 @@ type Redeemable struct {
 	ID        string
 	AccountID string
 	Purpose   Purpose
+	// ExpiresAt is the expiry fixed on the row. The redeem audit line holds it (AA-AC17).
+	ExpiresAt time.Time
 }
 
 // Peek is the unlocked pre-read of the redeem: one indexed read, no password hash. It carries the same predicates as
@@ -234,7 +236,7 @@ func (l *Links) Peek(ctx context.Context, d DBTX, token string) (Redeemable, err
 	if err != nil {
 		return Redeemable{}, fmt.Errorf("accountlink: peek: %w", err)
 	}
-	return Redeemable{ID: row.ID, AccountID: row.AccountID, Purpose: Purpose(row.Purpose)}, nil
+	return Redeemable{ID: row.ID, AccountID: row.AccountID, Purpose: Purpose(row.Purpose), ExpiresAt: row.ExpiresAt.Time}, nil
 }
 
 // Redeem marks the link used in one statement (D03), under the account lock that the caller holds. The statement is the
@@ -253,7 +255,7 @@ func (l *Links) Redeem(ctx context.Context, d DBTX, token string) (Redeemable, e
 	if err != nil {
 		return Redeemable{}, fmt.Errorf("accountlink: mark used: %w", err)
 	}
-	return Redeemable{ID: row.ID, AccountID: row.AccountID, Purpose: Purpose(row.Purpose)}, nil
+	return Redeemable{ID: row.ID, AccountID: row.AccountID, Purpose: Purpose(row.Purpose), ExpiresAt: row.ExpiresAt.Time}, nil
 }
 
 // State is the link state of an account (AA-BR18).

@@ -51,7 +51,7 @@ RETURNING id, purpose, created_at, expires_at;
 
 -- name: PeekRedeemable :one
 -- The unlocked pre-read of the redeem: one indexed read, no argon2id. The same predicates as the atomic update below.
-SELECT l.id, l.account_id, l.purpose
+SELECT l.id, l.account_id, l.purpose, l.expires_at
 FROM account_links l
 JOIN accounts a ON a.id = l.account_id
 WHERE l.token_hash = sqlc.arg(token_hash)::bytea
@@ -72,7 +72,7 @@ WHERE l.token_hash = sqlc.arg(token_hash)::bytea
   AND l.expires_at > COALESCE(sqlc.narg(at)::timestamptz, clock_timestamp())
   AND a.status <> 'SUSPENDED'
   AND ((l.purpose = 'ACTIVATE' AND a.must_change_password) OR (l.purpose = 'RESET' AND NOT a.must_change_password))
-RETURNING l.id, l.account_id, l.purpose;
+RETURNING l.id, l.account_id, l.purpose, l.expires_at;
 
 -- name: GetLinkState :one
 -- The state read (AA-BR18) from the latest row by created_at. No row, or a used or voided latest row: NONE. A live row:

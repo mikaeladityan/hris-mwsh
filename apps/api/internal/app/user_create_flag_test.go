@@ -75,7 +75,26 @@ func TestUAAC1_AUserMenuAccountLogsInAndReachesOnlyTheChangePasswordStep(t *test
 	if refused.Code != http.StatusForbidden || bodyOf(t, refused)["code"] != "PASSWORD_CHANGE_REQUIRED" {
 		t.Fatalf("GET /api/app/users = %d %s; want 403 PASSWORD_CHANGE_REQUIRED", refused.Code, refused.Body.String())
 	}
-	if rec := withToken(h, http.MethodGet, "/api/app/me", token, nil); rec.Code == http.StatusForbidden && bodyOf(t, rec)["code"] == "PASSWORD_CHANGE_REQUIRED" {
-		t.Fatalf("GET /api/app/me is on the allowlist but the flag refused it: %s", rec.Body.String())
+	// aabe-r1-r1-s2-F2: the allowlist routes answer 200, not only "not refused by the flag".
+	if rec := withToken(h, http.MethodGet, "/api/app/me", token, nil); rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/app/me = %d %s; want 200: it is on the allowlist", rec.Code, rec.Body.String())
+	}
+	// The flag must not block the change itself: a valid change succeeds and clears the flag.
+	changed := withToken(h, http.MethodPatch, "/api/app/me/password", token, map[string]string{
+		"current_password": "Aa1!aaaa", "new_password": "NewPerson#Pw2",
+	})
+	if changed.Code != http.StatusOK {
+		t.Fatalf("PATCH /api/app/me/password = %d %s; want 200: the flag must allow the change", changed.Code, changed.Body.String())
+	}
+	if err := pool.QueryRow(context.Background(), `SELECT must_change_password FROM accounts WHERE email = 'ua1.person@example.test'`).Scan(&flag); err != nil || flag {
+		t.Fatalf("flag after the change = %v, err = %v; want false", flag, err)
+	}
+	// After the change the person signs in with the new password, and the flag no longer refuses a route.
+	again := signIn(h, "ua1.person@example.test", "NewPerson#Pw2")
+	if again.Code != http.StatusOK {
+		t.Fatalf("login with the new password = %d %s; want 200", again.Code, again.Body.String())
+	}
+	if rec := withToken(h, http.MethodGet, "/api/app/users", accessTokenOf(t, again), nil); bodyOf(t, rec)["code"] == "PASSWORD_CHANGE_REQUIRED" {
+		t.Fatalf("GET /api/app/users after the change still gives PASSWORD_CHANGE_REQUIRED: %s", rec.Body.String())
 	}
 }
