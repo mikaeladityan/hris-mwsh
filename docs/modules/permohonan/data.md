@@ -2,7 +2,7 @@
 
 Source of truth after migration: the goose files in `apps/api/migrations/` and the sqlc queries in `apps/api/internal/modules/permohonan/queries.sql`. This file shows the tables and the decisions, not every column type. Global ERD: `apps/api/docs/DATABASE.md`. Rules: [README](README.md). Flows: [flow.md](flow.md).
 
-Every item is `planned` (no plan file yet). Ids are `TEXT` uuids. Times are `TIMESTAMPTZ(3)` in UTC. A date is a `DATE` (local business date of the work location). Migration numbers come after `00040`; the plan assigns them (one file for the request tables, one for the Settings scope level that `leave` owns, see [`leave/data.md`](../leave/data.md)).
+Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`. Ids are `TEXT` uuids. Times are `TIMESTAMPTZ(3)` in UTC. A date is a `DATE` (local business date of the work location). Migration numbers come after `00040`; the plan assigns them (one file for the request tables, one for the Settings scope level that `leave` owns, see [`leave/data.md`](../leave/data.md)).
 
 ## Model
 

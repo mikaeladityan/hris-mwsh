@@ -3,7 +3,7 @@
 Base `/api/app/permohonan`. After the contract lock, the source of truth is the OpenAPI path file `packages/contract/openapi/paths/permohonan.yaml` and the route file `apps/api/internal/modules/permohonan/routes.go`. This file lists endpoints, permissions, and error cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Rules: [README](README.md). Tables: [data.md](data.md). Flows: [flow.md](flow.md). Screens: [ui.md](ui.md).
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
 
-Every item is `planned` (no plan file yet).
+Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
 
 All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **Exception** (same as attendance A13): the eight routes below with the path prefix `/me/` chain Authenticate, RequireActive, Validate and carry `x-permission: "-"`. Each `/me/` handler reads the employee from the token and never from the request (own rows only). The BSEC001 list names these routes one by one, with no wildcard: `GET /me/form-options`, `POST /me/requests/preview`, `POST /me/requests`, `GET /me/requests`, `GET /me/requests/{id}`, `POST /me/requests/{id}/cancel`, `POST /me/requests/{id}/cancellations`, `GET /me/requests/{id}/attachments/{aid}`. A new `/me/` route needs a change of the list in the same plan task.
 

@@ -27,9 +27,9 @@ them in full.
 | `privacy-notice` | planned (design written 2026-12-22) | Versioned privacy notice, review chain, employee acknowledgement, compliance reader for attendance | [`privacy-notice/`](privacy-notice/README.md) |
 | `attendance` | implemented | Clock In and Clock Out with GPS, a live selfie, and server time; breaks; daily status and anomalies; corrections; versioned zones per work location; evidence retention; data pull. Employee pages are mobile only | [`attendance/`](attendance/README.md) (plan [2026-12-23-attendance](../plans/2026-12-23-attendance.md)) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
-| `permohonan` | ready (design written 2026-12-24, plan not yet) | Employee requests: time off, day change, attendance fix, cancellation; Atasan and HR approval queue; HR on behalf | [`permohonan/`](permohonan/README.md) |
-| `leave` | ready (design written 2026-12-24, plan not yet) | Leave balance ledger (annual and compensatory), grant and expiry jobs, leave types list, adjustment and CSV upload | [`leave/`](leave/README.md) |
-| `overtime` | ready (design written 2026-12-24, plan not yet) | Overtime orders with employee acceptance, HR verification of the real time, holiday work credit | [`overtime/`](overtime/README.md) |
+| `permohonan` | planned (design written 2026-12-24, plan approved 2026-12-25) | Employee requests: time off, day change, attendance fix, cancellation; Atasan and HR approval queue; HR on behalf | [`permohonan/`](permohonan/README.md) |
+| `leave` | planned (design written 2026-12-24, plan approved 2026-12-25) | Leave balance ledger (annual and compensatory), grant and expiry jobs, leave types list, adjustment and CSV upload | [`leave/`](leave/README.md) |
+| `overtime` | planned (design written 2026-12-24, plan approved 2026-12-25) | Overtime orders with employee acceptance, HR verification of the real time, holiday work credit | [`overtime/`](overtime/README.md) |
 
 Cross-module docs in this folder:
 

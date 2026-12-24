@@ -1,6 +1,6 @@
 # Leave
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). No plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). Plan approved 2026-12-25: [plan](../../plans/2026-12-24-time-off.md). No code.
 Owner modules (target): backend `apps/api/internal/modules/leave/`, contract `packages/contract/openapi/paths/leave.yaml`, form schemas `packages/shared/src/leave/`, frontend `apps/web/src/features/leave/`
 Base path (target): `/api/app/leave`. The self-service routes of an employee live under `/api/app/leave/me/`: two `GET` routes (`me/balances`, `me/ledger`). Rule S01 allows no `RequirePerm` only for the named attendance routes, so this design changes S01 and BSEC001 to add these two routes ([api.md](api.md)).
 Plans: none yet.

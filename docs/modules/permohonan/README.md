@@ -1,6 +1,6 @@
 # Permohonan
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). Design written 2026-12-24: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). No plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written 2026-12-24: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Plan approved 2026-12-25: [plan](../../plans/2026-12-24-time-off.md). No code.
 Owner modules (target): backend `apps/api/internal/modules/permohonan/`, contract `packages/contract/openapi/paths/permohonan.yaml`, form schemas `packages/shared/src/permohonan/`, frontend `apps/web/src/features/permohonan/`
 Base path (target): `/api/app/permohonan`. The self-service routes of an employee live in this module under `/api/app/permohonan/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.

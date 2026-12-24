@@ -1,6 +1,6 @@
 # Overtime
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). No plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written: [ui.md](ui.md), [data.md](data.md), [api.md](api.md), [flow.md](flow.md). Plan approved 2026-12-25: [plan](../../plans/2026-12-24-time-off.md). No code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
 Owner modules (target): backend `apps/api/internal/modules/overtime/`, contract `packages/contract/openapi/paths/overtime.yaml`, form schemas `packages/shared/src/overtime/`, frontend `apps/web/src/features/overtime/`
 Base path (target): `/api/app/overtime`. The self-service routes of an employee (see and accept an order) live under `/api/app/overtime/me/`: four routes. Rule S01 allows no `RequirePerm` only for the named attendance routes, so this design changes S01 and BSEC001 to add these four ([api.md](api.md)).
 Plans: none yet.

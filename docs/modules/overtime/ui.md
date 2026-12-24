@@ -2,7 +2,7 @@
 
 Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
 Feature code: `apps/web/src/features/overtime/`. Routes: `apps/web/src/app/(employee)/me/permohonan/lembur` (employee shell, tab of the `Permohonan` page, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/lembur/` (backoffice shell, mobile-first per DS-L02).
-QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned` (no plan file yet).
+QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
 
 The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The employee tab `Lembur` lives in the shell page that [`permohonan` ui.md](../permohonan/ui.md) owns.
 

@@ -2,7 +2,7 @@
 
 Rules: [README](README.md). Tables: [data.md](data.md). Endpoints: [api.md](api.md). Request flow: [`permohonan` flow.md](../permohonan/flow.md).
 
-Every item is `planned` (no plan file yet).
+Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
 
 ## 1. Ledger lifecycle of one request (port calls)
 
