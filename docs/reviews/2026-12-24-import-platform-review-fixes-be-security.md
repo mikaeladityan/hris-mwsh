@@ -7,7 +7,7 @@ Scope: apps/api
 Skill: backend-security-review
 Findings: no must-fix and no should-fix finding. The changes close three gaps: a memory amplification in the reader (T2), a data loss race in the cleanup (T1), and a cut-off upload that counted as complete (T7).
 Remediation: none needed.
-Re-review: first review of the track. The scan `bun run check:security` is not run in this launch (CI only, user decision 2026-12-23, temporary deviation); CI runs it on the pushed branch.
+Re-review: round 1 fixes (`3ec25b19`, `9f244736`) change the column scan of the reader to the white space rule of `encoding/csv` and strengthen tests; the scan still allocates nothing and the limits are unchanged; no new finding. First review of the track otherwise. The scan `bun run check:security` is not run in this launch (CI only, user decision 2026-12-23, temporary deviation); CI runs it on the pushed branch.
 Status: PASS
 
 ## What changed
