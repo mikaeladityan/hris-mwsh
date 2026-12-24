@@ -68,7 +68,7 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
 
     const closeConfirm = () => setRunIds(null);
 
-    const confirm = async () => {
+    const confirmRun = async () => {
         if (!runIds || !user) return;
         let result: AccountLinkBulkResult;
         try {
@@ -164,7 +164,7 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
                 eligible={preview.data?.eligible ?? null}
                 previewFailed={preview.isError}
                 pending={bulk.isPending}
-                onConfirm={() => void confirm()}
+                onConfirm={() => void confirmRun()}
                 onCancel={closeConfirm}
                 onRetryPreview={() => {
                     if (!runIds) return;
