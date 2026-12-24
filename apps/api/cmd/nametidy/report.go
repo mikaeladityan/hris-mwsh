@@ -103,9 +103,12 @@ type reportOut struct {
 	countsOnly bool
 }
 
-// reportFileName checks that --out is a plain file name. The directory is never caller-chosen (BR81).
+// reportFileName checks that --out is a plain file name. The directory is never caller-chosen (BR81). A control
+// character (below 0x20, and 0x7f) is refused too, so the name cannot split the "report file: <path>" line (AC173).
 func reportFileName(name string) error {
-	if name == "." || name == ".." || name != filepath.Base(name) || strings.ContainsAny(name, "/\\\x00") {
+	bad := name == "." || name == ".." || name != filepath.Base(name) || strings.ContainsAny(name, "/\\") ||
+		strings.ContainsFunc(name, func(r rune) bool { return r < 0x20 || r == 0x7f })
+	if bad {
 		return errors.New("--out must be a file name without a path: the command makes the private directory under " + reportRoot)
 	}
 	return nil
