@@ -6,6 +6,8 @@ QA report (black box per AC): `docs/qa/2026-12-23-attendance.md`, written by the
 
 Web paths follow the module name. The browser never calls the API (ADR 0033): each endpoint below is called by a server function of the BFF. The selfie goes through the upload server route of `file-upload`.
 
+The look of the employee screens (`/me/attendance`, the punch flow, `/me/attendance/history`) is in [DESIGN.md](DESIGN.md). Read it before you change one of them.
+
 ## Screen design decisions
 
 The decisions of `frontend-design`, one line each, before any Elements table (L326).
