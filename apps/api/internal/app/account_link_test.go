@@ -277,13 +277,15 @@ func TestAC17_RedeemRowsOfAMultiCompanyAccountShowInTheActivityListPerReader(t *
 	h := testHandler(t, nil)
 	linkBase(t)
 	pool := dbtest.Pool(t)
-	for _, c := range []string{"LKA", "LKB"} {
+	// The ids are GUIDs: the companies stay in the package database, and later route tests check their id against the spec.
+	const lkaID, lkbID = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b1"
+	for _, c := range []string{lkaID, lkbID} {
 		linkSQL(t, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
 	}
 	rank := 20
 	dbtest.SeedPosition(t, pool, "pos-reader", &rank, false)
 	dbtest.SeedRole(t, pool, "r-reader", "unit", "pos-reader", []string{rbac.ActivityLogRead})
-	readers := map[string][]string{"read-a": {"LKA"}, "read-b": {"LKB"}, "read-ab": {"LKA", "LKB"}}
+	readers := map[string][]string{"read-a": {lkaID}, "read-b": {lkbID}, "read-ab": {lkaID, lkbID}}
 	for id, companies := range readers {
 		dbtest.SeedAccount(t, pool, id, "ACTIVE", "r-reader")
 		dbtest.SeedRefreshToken(t, pool, "rt-"+id, id, "fam-"+id, time.Hour, false)
@@ -307,7 +309,7 @@ func TestAC17_RedeemRowsOfAMultiCompanyAccountShowInTheActivityListPerReader(t *
 
 	// The account of the User menu: no employee row, companies A and B.
 	linkFlaggedAccount(t, "m1")
-	linkSQL(t, `INSERT INTO account_companies (account_id, company_id) VALUES ('m1', 'LKA'), ('m1', 'LKB')`)
+	linkSQL(t, `INSERT INTO account_companies (account_id, company_id) VALUES ('m1', $1), ('m1', $2)`, lkaID, lkbID)
 	link := linkIssue(t, "m1")
 	rec := linkRequest(t, h, http.MethodPost, linkRedeemPath, "", "198.51.100.9", map[string]string{"token": link.Token, "password": "BrandNew#Pw9"})
 	if rec.Code != http.StatusOK {

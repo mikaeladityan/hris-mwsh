@@ -49,12 +49,13 @@ func TestUAAC1_AUserMenuAccountLogsInAndReachesOnlyTheChangePasswordStep(t *test
 	pool := dbtest.Pool(t)
 	dbtest.SeedDivision(t, pool, "ua1-div", "")
 	dbtest.SeedPosition(t, pool, "ua1-pos", nil, false)
-	dbtest.SeedRole(t, pool, "ua1-role", "ua1-div", "ua1-pos", nil)
+	const roleID = "00000000-0000-4000-8000-0000000ca1a1" // a GUID: the create request checks role_id against the spec
+	dbtest.SeedRole(t, pool, roleID, "ua1-div", "ua1-pos", nil)
 	h := testHandler(t, nil)
 
 	admin := accessTokenOf(t, signIn(h, seededEmail, "Seeded-Pass-1"))
 	created := withToken(h, http.MethodPost, "/api/app/users", admin, map[string]any{
-		"email": "ua1.person@example.test", "password": "Aa1!aaaa", "role_id": "ua1-role", "first_name": "Person",
+		"email": "ua1.person@example.test", "password": "Aa1!aaaa", "role_id": roleID, "first_name": "Person",
 	})
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s; want 201", created.Code, created.Body.String())

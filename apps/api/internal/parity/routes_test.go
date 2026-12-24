@@ -16,6 +16,8 @@ var publicAnswers = map[string]struct {
 	"POST /api/auth/login":   {http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 	"POST /api/auth/refresh": {http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 	"POST /api/auth/logout":  {http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
+	// The redeem route has no token and no password in the probe: the validator answers before the link lookup.
+	"POST /api/auth/link/redeem": {http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 }
 
 // BR3, AC4: no operation answers without the BFF credential.
