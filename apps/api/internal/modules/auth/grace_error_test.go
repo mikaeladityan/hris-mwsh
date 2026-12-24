@@ -30,7 +30,7 @@ func (f failingDB) Exec(context.Context, string, ...any) (pgconn.CommandTag, err
 	return pgconn.CommandTag{}, f.err
 }
 func (f failingDB) Query(context.Context, string, ...any) (pgx.Rows, error) { return nil, f.err }
-func (f failingDB) QueryRow(context.Context, string, ...any) pgx.Row        { return errRow{f.err} }
+func (f failingDB) QueryRow(context.Context, string, ...any) pgx.Row        { return errRow(f) }
 
 func rotatedT1(now time.Time) store.GetRefreshTokenByJTIRow {
 	return store.GetRefreshTokenByJTIRow{
