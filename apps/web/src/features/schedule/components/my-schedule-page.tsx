@@ -1,8 +1,5 @@
 import { AlertTriangle, CalendarX } from "lucide-react";
-import { EmployeeCardSlot } from "@/components/employee-shell/card-slot";
-import { InstallCard } from "@/components/employee-shell/install-card";
 import { usePageTitle } from "@/components/providers/page-title";
-import { RequiredCard } from "@/features/me/announcement/components/required-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,7 +61,7 @@ function DayCard({ day, isToday }: DayCardProps) {
 
 /**
  * `/me/schedule` of the employee shell (schedule ui.md → Jadwal Saya, BR22, AC39, AC40): the own 14 days from today, read-only,
- * no paging. A card slot sits above the day cards. An account without an employee gets an empty list and a message.
+ * no paging. An account without an employee gets an empty list and a message.
  */
 export function MySchedulePage() {
     usePageTitle("Jadwal Saya");
@@ -102,16 +99,10 @@ export function MySchedulePage() {
     }
 
     return (
-        <div className="flex flex-col gap-3">
-            <InstallCard />
-            <EmployeeCardSlot>
-                <RequiredCard />
-            </EmployeeCardSlot>
-            <ul className="flex flex-col gap-3">
-                {data.days.map((day, index) => (
-                    <DayCard key={day.planned.work_date} day={day} isToday={index === 0} />
-                ))}
-            </ul>
-        </div>
+        <ul className="flex flex-col gap-3">
+            {data.days.map((day, index) => (
+                <DayCard key={day.planned.work_date} day={day} isToday={index === 0} />
+            ))}
+        </ul>
     );
 }

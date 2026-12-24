@@ -7,10 +7,11 @@ const state = vi.hoisted(() => ({
     result: { data: undefined, isLoading: false, isError: false, refetch: vi.fn() } as Record<string, unknown>,
 }));
 vi.mock("@/features/schedule/use.schedule", () => ({ useMySchedule: () => state.result }));
+vi.mock("@/components/employee-shell/use-pwa-install", () => ({ usePwaInstall: () => ({ mode: "manual", install: vi.fn(), close: vi.fn() }) }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-// The card slot holds the announcement card (BR29). It has its own tests; here it reads no pending row.
+// The announcement card moved to Beranda (schedule BR64). A pending row here proves that this page does not show it.
 vi.mock("@/features/me/announcement/use.announcement", () => ({
-    useRequiredAnnouncements: () => ({ data: { items: [], next_cursor: null }, isLoading: false, isError: false }),
+    useRequiredAnnouncements: () => ({ data: { items: [{ id: "a-1", title: "Aturan jam masuk gudang", due_date: null, overdue: false }], next_cursor: null }, isLoading: false, isError: false }),
 }));
 
 import { MySchedulePage } from "@/features/schedule/components/my-schedule-page";
@@ -121,13 +122,17 @@ describe("AC40: states of Jadwal Saya", () => {
 });
 
 describe("AC60: the page is a read-only own-row list", () => {
-    it("has no write control and an empty card slot takes no space", () => {
+    it("has no write control", () => {
         state.result = { ...state.result, data: week };
         render(<MySchedulePage />);
         expect(screen.queryAllByRole("button")).toHaveLength(0);
-        // The announcement card is mounted and has no pending row, so the slot holds no content and takes no space:
-        // either it is absent, or it is an empty section that the class `empty:hidden` hides.
-        const slot = screen.queryByTestId("employee-card-slot");
-        expect(slot === null || (slot.childElementCount === 0 && slot.className.includes("empty:hidden"))).toBe(true);
+    });
+
+    it("shows no announcement card and no install card: both are on Beranda (BR63, BR64)", () => {
+        state.result = { ...state.result, data: week };
+        render(<MySchedulePage />);
+        expect(screen.queryByText("Aturan jam masuk gudang")).toBeNull();
+        expect(screen.queryByTestId("employee-card-slot")).toBeNull();
+        expect(screen.queryByTestId("install-card")).toBeNull();
     });
 });

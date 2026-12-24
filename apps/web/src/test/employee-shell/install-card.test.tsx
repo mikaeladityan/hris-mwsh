@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T81, AC152 to AC155 (BR63): the install card of `/me/schedule` and the item on `/me`. The real card, hook, and helpers; fakes for
+// T81, AC152 to AC155 (BR63): the install card of `/me/home` and the item on `/me`. The real card, hook, and helpers; fakes for
 // the browser: the user agent, the display mode, `beforeinstallprompt`, `appinstalled`, the clock, and the storage.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

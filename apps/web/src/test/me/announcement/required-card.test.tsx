@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T45, AC54 (BR29): the home card "Pengumuman Wajib Dibaca" in the card slot of /me/schedule.
+// T45, AC54 (BR29): the home card "Pengumuman Wajib Dibaca" in the card slot of /me/home.
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

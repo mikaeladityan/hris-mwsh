@@ -6,9 +6,10 @@ import { UserRound } from "lucide-react";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
 import { EMPLOYEE_NAV_ITEMS, type EmployeeNavItem } from "@/components/employee-shell/bottom-nav";
 
-// The shell test needs no router: `Link` becomes a plain anchor that keeps the typed `to`.
+// The shell test needs no router: `Link` becomes a plain anchor that keeps the typed `to`. `bottom-nav.test.tsx` uses a real router.
 vi.mock("@tanstack/react-router", async importOriginal => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    useRouterState: () => "/me",
     Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
         <a href={to} className={className}>
             {children}
@@ -107,8 +108,9 @@ describe("bottom navigation lists only routes that exist (N11)", () => {
         expect(targets).not.toContain("/me/privacy-notice");
     });
 
-    it("lists Jadwal, Absensi, Pengumuman, and Akun, now that the pages exist (T36, attendance T22, announcement T38)", () => {
+    it("lists Beranda first, then Jadwal, Absensi, Pengumuman, and Akun (BR27, AC60)", () => {
         expect(EMPLOYEE_NAV_ITEMS.map(item => [item.label, String(item.to)])).toEqual([
+            ["Beranda", "/me/home"],
             ["Jadwal", "/me/schedule"],
             ["Absensi", "/me/attendance"],
             ["Pengumuman", "/me/announcements"],

@@ -13,7 +13,7 @@ export const ACCOUNT_MENU_ITEMS: AccountMenuItemConfig[] = [
     { title: "Profil Saya", url: "/me", accountUrl: "/account", icon: User },
     { title: "Daftar Alamat", url: "/me/address", accountUrl: "/account/address", icon: MapPin },
     { title: "Jadwal Saya", url: "/me/schedule", employeeOnly: true, icon: CalendarDays },
-    { title: "Buka Aplikasi Karyawan", url: "/me/schedule", employeeOnly: true, icon: Smartphone },
+    { title: "Buka Aplikasi Karyawan", url: "/me/home", employeeOnly: true, icon: Smartphone },
     { title: "Struktur Organisasi", url: "/settings", icon: Settings, perm: SYSTEM_ADMIN_PERMS },
 ];
 
