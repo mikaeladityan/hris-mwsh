@@ -133,7 +133,7 @@ Tolak | Setujui @primary
 
 ### Page `/me/privacy-notice`
 
-Floorplan: employee shell, mobile only, one column, no desktop layout. The text scrolls; the primary button sits in a sticky bottom bar above the bottom navigation. One action. No permission gate: any active account may open it (the server answers by the employee of the account).
+Floorplan: employee shell, mobile only, one column, no desktop layout. The text scrolls; the primary button sits in a sticky bottom bar above the bottom navigation. The look follows the [employee app design](../attendance/DESIGN.md) [changed 2026-12-25]. One action. No permission gate: any active account may open it (the server answers by the employee of the account).
 
 ```wireframe
 Header | Pemberitahuan Privasi

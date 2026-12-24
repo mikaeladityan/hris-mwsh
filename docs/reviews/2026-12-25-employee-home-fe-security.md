@@ -66,3 +66,10 @@ Reviewed range: `b1269aad..ba4f4df6` for `apps/web`. Same reviewer. Result: PASS
 The change is display only: no new route, server function, API call, or write. It reads `occurrences` of the own schedule answer, which the
 page already received (FS01). Titles and area names are React text nodes, and the body still renders through `markdown-lite` (FS03). A tap on the date
 strip changes no URL and stores nothing (FS11). The acknowledgement sends the same version and hash as before (FS10).
+
+## Addendum: Pemberitahuan and Pemberitahuan Privasi (T12)
+
+Reviewed range: `7b1a9948..5a06a77e` for `apps/web`. Same reviewer. Result: PASS, no finding.
+
+The change is display only: no new route, server function, API call, or write. The chevron of a notification uses the same check as its link
+(`isSafePushLink`, FS04). The notice text stays a React text node (FS03). The acknowledgement sends the same version and hash as before (FS10).

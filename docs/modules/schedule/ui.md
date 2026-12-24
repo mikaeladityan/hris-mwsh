@@ -475,7 +475,7 @@ The card never shows a roster that is Konsep or Diajukan (BR22). The status labe
 
 ### Pemberitahuan `/me/notifications` (employee shell)
 
-Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`). Empty state: "Belum ada pemberitahuan."
+Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`). The look follows the [employee app design](../attendance/DESIGN.md) [changed 2026-12-25]. Empty state: "Belum ada pemberitahuan."
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
