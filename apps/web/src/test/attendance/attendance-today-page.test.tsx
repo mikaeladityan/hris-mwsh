@@ -73,13 +73,21 @@ const todayOf = (overrides: Partial<ResponseAttendanceTodayDTO> = {}): ResponseA
 const show = (today: ResponseAttendanceTodayDTO) => {
   state.result = { data: today, isLoading: false, isError: false, refetch: vi.fn() };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
-    <Provider store={createStore()}>
+  const store = createStore();
+  const tree = () => (
+    <Provider store={store}>
       <QueryClientProvider client={qc}>
         <AttendanceTodayPage />
       </QueryClientProvider>
-    </Provider>,
+    </Provider>
   );
+  const view = render(tree());
+  /** Shows new day data in the same mounted screen, as a refetch does. A new element forces the render. */
+  const update = (next: ResponseAttendanceTodayDTO) => {
+    state.result = { data: next, isLoading: false, isError: false, refetch: vi.fn() };
+    view.rerender(tree());
+  };
+  return { ...view, update };
 };
 
 const photo = new File([new Uint8Array(10)], "selfie.jpg", { type: "image/jpeg" });
@@ -198,7 +206,9 @@ describe("the sticky button and its reason (AC1, AC2, AC14, AC36)", () => {
     expect(strip.getByText("Baca pemberitahuan privasi dulu")).toBeTruthy();
     expect(strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" }).getAttribute("href")).toBe("/me/privacy-notice");
     // DESIGN.md → Touch: 44 px. The primary color fails the contrast on the warning surface (QA Q5).
-    expect(strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" }).className).toMatch(/min-h-11.*text-warning/);
+    const privacyLink = strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" });
+    expect(privacyLink.classList.contains("min-h-11")).toBe(true);
+    expect(privacyLink.classList.contains("text-warning")).toBe(true);
     expect(screen.getByRole("button", { name: "Absen Masuk" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("action-reason").textContent).toBe("Baca pemberitahuan privasi dulu.");
   });
@@ -245,6 +255,18 @@ describe("breaks (A12): the key only", () => {
     show(working());
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await screen.findByText("Istirahat belum terkirim. Periksa jaringan lalu coba lagi.");
+    fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
+    await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;
+    expect(second?.[0]).toBe(first?.[0]);
+  });
+
+  it("keeps the break button for a resend when the day data turns empty while the answer is lost (FS12)", async () => {
+    vi.mocked(attendanceService.startBreak).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({} as never);
+    const view = show(working());
+    fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
+    await screen.findByText("Istirahat belum terkirim. Periksa jaringan lalu coba lagi.");
+    view.update(todayOf({ periods: [], break: null, next_action: { kind: "NONE", reason: "DAY_COMPLETE" } }));
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;

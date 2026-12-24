@@ -100,7 +100,7 @@ export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFl
           )}
           {flow.step === "note" && <NoteStep zone={flow.noteZone} sending={flow.sending} onSend={(note) => void flow.send(note)} />}
 
-          <div className={cn("flex justify-center gap-2", uncertain && "mt-auto")}>
+          <div className={cn("flex justify-start gap-2", uncertain && "mt-auto")}>
             {flow.step !== "location" && !uncertain && (
               <Button type="button" variant="ghost" className="h-11 rounded-md" onClick={flow.goBack} disabled={flow.sending}>
                 Kembali
