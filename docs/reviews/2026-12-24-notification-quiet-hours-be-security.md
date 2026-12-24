@@ -7,7 +7,7 @@ Scope: apps/api/internal/platform/settings, apps/api/internal/platform/notify, a
 Skill: backend-security-review
 Findings: no must-fix and no should-fix finding; 2 observations (O1, O2), none a security defect
 Remediation: none needed. O1 and O2 change no code.
-Re-review: first review of the track. The scan `bun run check:security` is not run by this worker (verification is CI only, user decision 2026-12-23, temporary deviation). CI job `SECURITY QUALITY` runs it on the pushed SHA.
+Re-review: CODE review round 1 fixes (commit `970da8fe`). The worker holds one absolute push deadline (`readAt + remaining`); a later read cannot move it. `ParseQuietHours` checks exact property names before it decodes, so a value with a wrong-case name counts as no quiet hours (fail open, BR54). The log keeps its closed set of attributes, which a test now enforces. No new route, query, or input. No finding remains. First review of the track: the scan `bun run check:security` is not run by this worker (verification is CI only, user decision 2026-12-23, temporary deviation). CI job `SECURITY QUALITY` runs it on the pushed SHA.
 Status: PASS
 
 Routes reviewed: no route is added or changed. The two version routes of Settings (`GET` and `POST /api/app/settings/parameters/{key}/versions`) keep their chain Authenticate, RequireActive, `RequirePerm`, and the request validator. `TestTheParameterVersionRoutesAnswer401And403` proves 401 and 403 through the real chain (AC98 to AC100).

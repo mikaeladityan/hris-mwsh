@@ -77,7 +77,7 @@ with the own access token of the session (never the act-as token), and ignores a
 
 ## Contract changes (quiet hours, implemented)
 
-None. The quiet-hours page and the worker use the Settings routes that exist (`docs/modules/settings/api.md` → Catalog and versions). The value of `notification.quiet_hours` travels in the open `value` field of the version request. The generated types and the OpenAPI files do not change, so the plan has no contract task and no contract lock.
+None. The quiet-hours page uses the Settings routes that exist (`docs/modules/settings/api.md` → Catalog and versions). The worker reads the effective value through `Reader.Resolve` with the business date; it calls no route. The value of `notification.quiet_hours` travels in the open `value` field of the version request. The generated types and the OpenAPI files do not change, so the plan has no contract task and no contract lock.
 
 ## List query
 
