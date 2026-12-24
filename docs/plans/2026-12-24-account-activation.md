@@ -132,8 +132,8 @@ Other fields that stay `PENDING` for the bundle: execution mode (1 = Full execut
 - Team mode: `solo` (`docs/team.md` → `Mode: solo`)
 - Positions: `SA=user; ARC=user; BE=user; FE=user; QA=user` (the user's session holds every position)
 - QA report: `docs/qa/2026-12-24-account-activation.md` (black box per AC with AA-AC11 and AA-AC26 as manual rows, white box per BR; endpoints, screens, and forms change)
-- Contract SHA: `PENDING` (set by T9)
-- Fork SHA (track worktrees start here): `PENDING` (the T7 commit, set by T9)
+- Contract SHA: `5848a7833ce490363b38be5b8450f2af88eeef72` (the T7 commit, set by T9)
+- Fork SHA (track worktrees start here): `5848a7833ce490363b38be5b8450f2af88eeef72` (the T7 commit, set by T9)
 - Base commit: `6c0943cb` (merge base of the design commits with `origin/staging`; T5 re-checks it with `bun scripts/base-branch.ts --fetch --require`)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): none (user decision 2026-12-24: CI only, no local database and no Redis slots). T7 phase B is CI only: the CI job `backend-migration` checks the goose up and down, and the worker runs only `go tool sqlc generate` in `apps/api` (no database needed)
 - Verification: CI only (user decision 2026-12-23, temporary deviation). Recorded here and again in the plan `## Record` when the orchestrator closes the plan.
@@ -209,4 +209,8 @@ Format and writer: `docs/ai-development-flow.md` §7. In solo mode the orchestra
 | PLAN review r2 | – | codex:gpt-6.2-astra (high, read-only) | `71dfdac2` | stage PLAN | REVISE | 5 medium, 1 low, fixed in `39735904` |
 | PLAN review r3 | – | codex:gpt-6.2-astra (high, read-only) | `39735904` | stage PLAN | APPROVED | no open finding |
 | self-review ARC | – | user (solo) | `39735904` | plan checklist and `references/plan-checks.md` | pass | handed over by the ARC position |
+| O4 SQL review | T7 | orchestrator | phase A files | review of `apps/api/migrations/00041_account_links.sql` | accepted | O4 SQL review: orchestrator, accepted with the LOCK TABLE change |
+| T7 phase B | T7 | claude:claude-sonnet-5-5 | → `5848a783` | `go tool sqlc generate`, `go build ./...`, `gofmt -l .`, `go vet ./...` (apps/api); `bun run --cwd packages/contract gate`; `bun run --cwd apps/web typecheck:heap` | 0, 0, 0, 0, 0, 0 | contract lock commit `feat(auth): contract lock for account links`; migration up and down checked by CI job `backend-migration` |
+| T8 | T8 | claude:claude-sonnet-5-5 | `5848a783` → this commit | PRD rows set to `in progress`, Next `BE, FE` | – | `docs/prd/README.md` only |
+| T9 | T9 | claude:claude-sonnet-5-5 | `5848a783` | Contract SHA and Fork SHA written in Execution Context | – | fork SHA `5848a783` |
 | start bundle | – | user | `39735904` | docs, plan, and mode approved | approved 2026-12-24 | mode 1; A11, A12, A13 option 1; review cap until APPROVED; GitHub tracking no |
