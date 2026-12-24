@@ -150,6 +150,7 @@ Format: `docs/ai-development-flow.md` §7.
 | review-fix r1 | cip-r1-r1-s1-F1 | claude:claude-sonnet-5-5 | 3ec25b19 → 9f244736 | `go -C apps/api vet ./internal/platform/importrun/` | 0 | Test commits only after `pg_blocking_pids` shows the DELETE waiting; fails on timeout (10 s) or when the DELETE ends early. CI only (needs Postgres); checked by reading the SQL: the old fixed sleep passed when the DELETE ran after the commit, the observer cannot |
 | review-fix r1 | cip-r1-r1-s1-F2 | claude:claude-sonnet-5-5 | 3ec25b19 → 9f244736 | same | 0 | `GetStatus` error checked before `ChunksDone` in `TestRunChunksRejectsGapSpans`; CI only |
 | review-fix r1 | cip-r1-r1-s2-F1 | claude:claude-sonnet-5-5 | 3ec25b19 → 9f244736 | same | 0 | `TestCompleteBeforeAllChunksConflicts` reads progress before `Complete` (0 and 33) and compares after the rejection for both runs; a Complete that resets progress now fails; CI only |
+| review-fix r2 | cip-r2-r2-s0-F1 | claude:claude-sonnet-5-5 | 846b9bc1 → HEAD | docs only, no test | – | BR5 long sentence split into short sentences; fixed after the APPROVED round, no new review round |
 | self-review | BE, FE | claude:claude-sonnet-5-5 | 8e88d702 → HEAD | backend-security-review, frontend-security-review | – | `docs/reviews/2026-12-24-import-platform-review-fixes-be-security.md`, `-fe-security.md`: Status PASS, no finding |
 
 ## Record
