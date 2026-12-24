@@ -78,6 +78,11 @@ describe("token handling (AA-AC26)", () => {
     expect(Route.options.beforeLoad).toBeUndefined();
   });
 
+  it("sets the document referrer policy by meta tag, because the request middleware replaces the route header (AA-BR9)", () => {
+    const head = (Route.options.head as () => { meta: { name: string; content: string }[] })();
+    expect(head.meta).toContainEqual({ name: "referrer", content: "no-referrer" });
+  });
+
   it("holds no third-party resource in the page source (AA-BR9)", () => {
     const source = readFileSync("src/features/auth/components/activation-page.tsx", "utf8");
     expect(source).not.toMatch(/https?:\/\//);
