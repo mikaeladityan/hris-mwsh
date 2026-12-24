@@ -6,7 +6,9 @@ import {
   dayLines,
   employeeAnomalyNames,
   isSafeImageUrl,
+  dayBadge,
   mapLink,
+  monthCounts,
   monthLabel,
   monthSummary,
   shiftMonth,
@@ -64,7 +66,7 @@ describe("one row per date (AC22, AC84)", () => {
 
   it("writes the times of one period as 'in - out' in the zone of the data, with its label", () => {
     expect(dayLines(day([period()], "2027-01-05", "Asia/Jakarta"))).toEqual([
-      { prefix: null, status: "Lengkap", times: "09:12 - 17:35", zone: "WIB" },
+      { prefix: null, status: "Lengkap", times: "09:12 - 17:35", zone: "WIB", tone: "neutral" },
     ]);
   });
 
@@ -81,10 +83,10 @@ describe("one row per date (AC22, AC84)", () => {
     expect(dayLines(day([period()]))[0]).toMatchObject({ times: "09:12 - 17:35", zone: "WIB" });
   });
 
-  it("shows a dash for a time that does not exist yet", () => {
+  it("shows no time for a period without a record", () => {
     expect(dayLines(day([period({ daily_status: "NOT_CLOCKED_IN", effective_in_at: null, effective_out_at: null })]))[0]).toMatchObject({
       status: "Belum Absen",
-      times: "- - -",
+      times: null,
     });
   });
 
@@ -92,6 +94,25 @@ describe("one row per date (AC22, AC84)", () => {
     expect(dayLines(day([period({ late_minutes: 12 })]))[0]?.status).toBe("Terlambat 12 menit");
     expect(dayLines(day([period({ early_leave_minutes: 30 })]))[0]?.status).toBe("Pulang cepat 30 menit");
     expect(dayLines(day([period({ late_minutes: 12, early_leave_minutes: 30 })]))[0]?.status).toBe("Terlambat 12 menit, pulang cepat 30 menit");
+  });
+
+  it("names the only time that exists", () => {
+    expect(dayLines(day([period({ effective_out_at: null, daily_status: "MISSING_CLOCK_OUT" })]))[0]?.times).toBe("Masuk 09:12");
+    expect(dayLines(day([period({ effective_in_at: null })]))[0]?.times).toBe("Pulang 17:35");
+  });
+
+  it("gives each line the tone of its status (DESIGN.md → Color)", () => {
+    const tone = (overrides: Partial<AttendanceMyHistoryPeriodDTO>) => dayLines(day([period(overrides)]))[0]?.tone;
+    expect(tone({ late_minutes: 12 })).toBe("warning");
+    expect(tone({ early_leave_minutes: 30 })).toBe("warning");
+    expect(tone({ daily_status: "ABSENT" })).toBe("negative");
+    // A missing Clock Out weighs more than a late start: the employee must act on it.
+    expect(tone({ daily_status: "MISSING_CLOCK_OUT", late_minutes: 12 })).toBe("negative");
+    expect(tone({ daily_status: "PLANNED" })).toBe("neutral");
+  });
+
+  it("splits the date for the row badge", () => {
+    expect(dayBadge("2027-01-05")).toEqual({ day: "5", weekday: "Sel" });
   });
 
   it("gives one line for each period of a split day with its number (AC84)", () => {
@@ -102,8 +123,8 @@ describe("one row per date (AC22, AC84)", () => {
       ]),
     );
     expect(lines).toEqual([
-      { prefix: "P1", status: "Lengkap", times: "08:00 - 10:00", zone: "WIB" },
-      { prefix: "P2", status: "Sedang Bekerja", times: "14:00 - -", zone: "WIB" },
+      { prefix: "P1", status: "Lengkap", times: "08:00 - 10:00", zone: "WIB", tone: "neutral" },
+      { prefix: "P2", status: "Sedang Bekerja", times: "Masuk 14:00", zone: "WIB", tone: "active" },
     ]);
   });
 
@@ -181,6 +202,16 @@ describe("the month summary", () => {
       day([period({ break_minutes: 60 }), period({ occurrence_no: 2, break_minutes: 0 })], "2027-01-07"),
     ];
     expect(monthSummary(days)).toBe("3 hari tercatat | Terlambat 12 menit | Istirahat 90 menit");
+  });
+
+  it("counts days, not periods: complete, late, and without a Clock Out", () => {
+    const days = [
+      day([period()], "2027-01-04"),
+      day([period({ late_minutes: 5 }), period({ occurrence_no: 2, late_minutes: 7 })], "2027-01-05"),
+      day([period(), period({ occurrence_no: 2, daily_status: "MISSING_CLOCK_OUT" })], "2027-01-06"),
+      day([period({ daily_status: "ABSENT" })], "2027-01-07"),
+    ];
+    expect(monthCounts(days)).toEqual({ complete: 2, late: 1, missingClockOut: 1 });
   });
 
   it("has no summary for an empty month", () => {

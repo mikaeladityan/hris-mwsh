@@ -84,7 +84,7 @@ export function TodayTimes({ today, slot }: TodayTimesProps) {
           {today.periods.map((period) => (
             <div key={period.occurrence_no} data-testid="time-row" className="flex flex-col gap-1 p-4">
               {split && <span className="text-sm font-semibold">Periode {period.occurrence_no}</span>}
-              <dl className="grid grid-cols-3 gap-4">
+              <dl className="grid grid-cols-[repeat(auto-fit,minmax(4.5rem,1fr))] gap-4">
                 <TimeCell label="Masuk" value={formatClock(period.effective_in_at, zone)} />
                 <TimeCell label="Pulang" value={formatClock(period.effective_out_at, zone)} />
                 {!split && rest && <BreakCell rest={rest} />}

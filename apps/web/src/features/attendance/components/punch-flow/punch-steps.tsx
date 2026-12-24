@@ -15,18 +15,18 @@ import { cn } from "@/lib/utils";
 
 // The layout of a step: the content, then its actions at the bottom in reach of the thumb (DESIGN.md → Punch flow).
 const STEP = "flex flex-1 flex-col gap-5";
-const ACTIONS = "mt-auto flex gap-3";
+const ACTIONS = "mt-auto flex flex-wrap gap-3";
 const SECONDARY = "h-12 flex-1 rounded-md";
 const PRIMARY = "h-12 flex-2 rounded-md text-base";
 
-/** Rings around a pin. Not a map: they claim no position. They pulse only while the position loads. */
+/** Rings around a pin. Not a map: they claim no position. They pulse only while the position loads. The size is in px: large text must not stretch them. */
 function LocationRings({ active }: { active: boolean }) {
   return (
-    <div aria-hidden="true" className="mx-auto grid size-64 max-w-full place-items-center rounded-full bg-muted">
-      <div className={cn("grid size-44 place-items-center rounded-full bg-ring/25", active && "animate-pulse motion-reduce:animate-none")}>
-        <div className="grid size-28 place-items-center rounded-full bg-ring/40">
-          <div className="grid size-16 place-items-center rounded-full bg-primary text-primary-foreground">
-            <MapPin className="size-8" />
+    <div aria-hidden="true" className="mx-auto grid size-[256px] place-items-center rounded-full bg-muted">
+      <div className={cn("grid size-[176px] place-items-center rounded-full bg-ring/25", active && "animate-pulse motion-reduce:animate-none")}>
+        <div className="grid size-[112px] place-items-center rounded-full bg-ring/40">
+          <div className="grid size-[64px] place-items-center rounded-full bg-primary text-primary-foreground">
+            <MapPin className="size-[32px]" />
           </div>
         </div>
       </div>

@@ -16,7 +16,7 @@ export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
   const zone = day?.time_zone;
   return (
     <Sheet open={day !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="bottom" className="mx-auto max-h-dvh max-w-md overflow-auto" aria-describedby={undefined}>
+      <SheetContent side="bottom" className="attendance-surface mx-auto max-h-dvh max-w-md gap-0 overflow-auto rounded-t-md pb-[env(safe-area-inset-bottom)]" aria-describedby={undefined}>
         <SheetHeader>
           <SheetTitle>Rincian Hari</SheetTitle>
           <SheetDescription>{day ? dayHeading(day.work_date) : ""}</SheetDescription>
@@ -25,7 +25,7 @@ export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
           {day?.periods.map((period) => {
             const names = employeeAnomalyNames(period);
             return (
-              <section key={period.occurrence_no} data-testid="day-period" className="flex flex-col gap-2 rounded-md border border-border p-3">
+              <section key={period.occurrence_no} data-testid="day-period" className="flex flex-col gap-3 rounded-md bg-card p-4 shadow-card">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold">Periode {period.occurrence_no}</h3>
                   <Badge variant="secondary">{statusText(period)}</Badge>
@@ -56,7 +56,7 @@ export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
             );
           })}
           {/* Permohonan owns the request. The link stays off until it ships (plan N9). */}
-          <Button type="button" variant="outline" disabled aria-disabled="true">
+          <Button type="button" variant="outline" className="h-11 rounded-md" disabled aria-disabled="true">
             Ajukan Koreksi (Segera hadir)
           </Button>
         </div>

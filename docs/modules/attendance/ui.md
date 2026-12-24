@@ -18,7 +18,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Phone only | Every employee screen is designed for one phone width (360 to 430 px). There is no desktop layout and no table. On a wide screen the shell keeps one centered column with a maximum width (ADR 0039 §1). The HR screens stay on the backoffice desktop layout | User instruction 2026-12-23; ADR 0039 |
 | Floorplan of `/me/attendance` | Fiori **object page** (a one-object page with a status header and sections), phone form: a header block, a "Jadwal Hari Ini" section, a "Waktu Hari Ini" section, and a sticky bottom action bar | DS-F01. One screen, one floorplan. The object is "today" |
 | Split shifts (user decision 2026-12-23) | A date can have two or more periods. The section "Jadwal Hari Ini" lists every period as one line: "Periode 1  08:00 - 10:00", with its state (Selesai, Berjalan, Berikutnya, Belum dibuka, Lupa Absen Pulang) and its times. The sticky button acts on the period that the server names in `next_action` (the open period, else the first period whose window is open and that has no Clock In). With no such period the button is off and the reason names the next opening: "Periode 3 dibuka pukul 14:00". The client never sends a period number | S10, AC84. Server picks the period |
-| Status header | The top block shows the day and date, the planned work (start to end, break minutes; for a split day the first start to the last end and the number of periods), the work mode chip (WFO or WFA, with the Area WFA name), the location, and the zone state (for WFO: "Titik absen siap", "Titik absen belum diatur", or after a punch the zone result: "Di dalam titik absen", "Di luar titik absen"; for WFA: "Bebas lokasi") | The employee sees the facts for the next decision at once |
+| Status header | The top block shows the day and date, the planned work (start to end, break minutes; for a split day the first start to the last end and the number of periods), the work mode chip (WFO or WFA, with the Area WFA name), the location, and the zone state (for WFO: "Titik absen siap", "Titik absen belum diatur", or after a punch the zone result: "Di dalam titik absen", "Di luar titik absen"; for WFA: "Bebas lokasi"). Its look is the hero panel in [DESIGN.md](DESIGN.md) | The employee sees the facts for the next decision at once |
 | Message strip | One strip under the header, at most one at a time, for a warning or a block reason (privacy notice, window not open, no network, uncertain answer, MISSING_CLOCK_OUT of yesterday). `Alert` component, one text, at most one link | DS-M02. Fiori message strip |
 | Primary action | One primary button in the sticky bottom bar above the bottom navigation: `Absen Masuk` before Clock In, `Absen Pulang` while at work, and none when the day is complete. `Mulai Istirahat` and `Selesai Istirahat` are secondary buttons in the "Waktu Hari Ini" section, not in the bar | DS-B01. The state decides. A thumb reaches the bar |
 | Punch steps | One full-screen flow in the same route, a short wizard of phone steps with a progress line "Langkah 1 dari 3": **Lokasi** (location check), **Foto** (selfie), **Konfirmasi** (summary: time to be recorded is the server time, the location result, the photo, and the primary `Kirim Absen`). A fourth step, **Catatan**, opens only when the server answers `NOTE_REQUIRED`: the note field, then `Kirim Absen` again. `Kembali` returns, `Batal` leaves. A step is a state, not a route, so a reload starts again and a challenge is never reused | The camera needs the whole screen. The client cannot know a flag before the server answers (T17), so the note step follows the first send. Decision D7 (plan) |
@@ -31,7 +31,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Receipt | After success, the "today" card shows the time (local, server time), the work mode, and the zone result for WFO. A toast says "Absen masuk tercatat" | T14. The employee keeps a receipt |
 | Button off states | A disabled primary button always shows one reason line under it: no planned work, a day off, the window not open yet ("Absen masuk dibuka pukul 06:00"), no titik absen at the location, notice not acknowledged | BR1, BR3, BR12, BR26, AC14 |
 | Privacy gate | A banner in the banner slot "Baca pemberitahuan privasi dulu" links to `/me/privacy-notice` and the primary button is off with the reason | BR26 |
-| Month history | Employee shell page `/me/attendance/history`: Fiori **list report**, phone form: a month select (previous and next arrows), a one-line month summary, and a simple list with one row per date (date, status, times, late or early minutes). A date with several periods shows one row with one line per period ("P1 08:00 - 10:00"). No table, no filter bar. A tap opens a bottom `Sheet` with the day detail. No paging (at most 62 rows a month) | A phone reads a list, not a table. Decision D2 (plan) |
+| Month history | Employee shell page `/me/attendance/history`: Fiori **list report**, phone form: a month select (previous and next arrows), three day counts (Lengkap, Terlambat, Lupa Pulang), a one-line month summary, and a simple list with one row per date (date, times, status with late or early minutes, shift bar). A row with one recorded time names it ("Masuk 08:58"). A date with several periods shows one row with one line per period ("P1 08:00 - 10:00"). No table, no filter bar. A tap opens a bottom `Sheet` with the day detail. No paging (at most 62 rows a month) | A phone reads a list, not a table. Decision D2 (plan) |
 | Day detail | One block per period: original and effective times, break total, own note, own selfie and map point (while they exist), and the link `Ajukan Koreksi` (to Permohonan). The own selfie is a short presigned URL | BR27, AC38 |
 | HR history | List report `/attendance/records`, paged (take 25), URL filters, a table with the identifier first (DS-G02). Above 2,000 matches the table does not show and an `Alert` asks to narrow the filter | BR28, AC39, user answer Q12 |
 | Record detail | Object page: key facts, a punches table (original and effective), breaks, corrections history, flags. Evidence opens only on `Lihat Bukti` | BR21, BR27, DS-F03 |
@@ -156,14 +156,17 @@ Floorplan: Fiori list report, phone form (a month select and a simple list, no t
 ```wireframe
 Riwayat Absensi @primary
 Januari 2027 | < > @muted
-Selasa 5 Jan | Lengkap | 09:12 - 17:35
-Senin 4 Jan | Terlambat 12 menit | 09:12 - 17:30
+Lengkap 1 | Terlambat 1 | Lupa Pulang 0
+2 hari tercatat | Terlambat 12 menit | Istirahat 30 menit @muted
+5 Sel | 08:55 - 17:35 WIB | Lengkap
+4 Sen | 09:12 - 17:30 WIB | Terlambat 12 menit
 Day rows @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Month select | month | filter → `GET /api/app/attendance/me/history?month` | none (own rows) | AC20 |
+| Month counts | days that are complete, days with late minutes, days without a Clock Out; counted from the loaded month | – | none (own rows) | AC20 |
 | Day row | work date, status, effective in and out, late and early minutes, break total, anomaly names for BREAK_OVER and MISSING_CLOCK_OUT | open → Sheet | none (own rows) | AC17, AC22 |
 | Sheet Rincian Hari | original and effective times, own note, own selfie and point while they exist | `GET /api/app/attendance/me/punches/{id}/evidence` | none (own rows) | AC25, AC38 |
 | `Ajukan Koreksi` | – | link to Permohonan (a disabled link with the text "Segera hadir" until Permohonan ships) | none | AC30, AC77 |
