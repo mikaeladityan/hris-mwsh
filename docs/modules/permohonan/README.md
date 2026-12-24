@@ -586,6 +586,15 @@ Reviewer: Codex, round 5 on delta `b8b00f79..d7b49d03` (4 findings: 2 high, 1 me
 | to5-s0-F3 | fixed, closes also to4-s1-F6 (permohonan/flow.md queue merge, api.md, ui.md, README.md AC36): a failed source gives a partial page with `partial = true` and no `next_cursor`; the screen offers `Coba lagi`. The test shows the 10:00 overtime task after the retry |
 | to5-s0-F4 | fixed, closes also to4-s1-F3 (permohonan/flow.md sequence diagram and the lock-order paragraph): the order is activity log and notification, then `InsertCommand`, then commit, in both |
 
+## DESIGN review r6 dispositions
+
+Reviewer: Codex, round 6 on delta `d7b49d03..46b3fa52` (2 findings: 1 high, 1 medium). Both are fixed; none is rejected. Commits: `5b81c89b` (leave) and the permohonan fix commit before this table. No product decision is needed.
+
+| Finding | Disposition |
+|---|---|
+| to6-s0-F1 | fixed, closes also to5-s0-F1 (leave/flow.md diagram, §2 items 1 and 3, failure table; README.md BR3, O1, ARC decision line; data.md `leave_cursors`): every mention agrees. `grant_from` is the fixed go-live date. Progress is the per-employee `next_due_on`. The diagram ends after the last batch and moves no global marker |
+| to6-s0-F2 | fixed, closes also to5-s0-F3 (permohonan/api.md `/inbox`, ui.md tab counts, README.md AC36): `waiting_count` is `null` when any source count fails, and the tab shows no number until `Coba lagi` succeeds. AC36 expects 55 after the source recovers |
+
 ## Open questions
 
 None. The scope of the BR18 review window is closed: user decision (8), 2026-12-24, option 1 (only back-dated requests). See Clarifications.
