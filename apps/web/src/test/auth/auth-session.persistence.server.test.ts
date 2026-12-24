@@ -101,8 +101,32 @@ describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-A
     expect(cookies.write).not.toHaveBeenCalled();
   });
 
+  // Retro s16-F1, SP-AC23: with Redis down at the start, the API gets no call at all. A right password must not create
+  // an API session that nobody can use.
+  it("makes no API call, for a right and for a wrong password", async () => {
+    const right = setup(() => answer(), brokenRedis());
+    const wrong = setup(() => {
+      throw new ApiClientError(401, "Invalid credentials");
+    }, brokenRedis());
+
+    const rightResult = await signIn(right.deps, { identifier: "mika@example.com", password: "pw" });
+    const wrongResult = await signIn(wrong.deps, { identifier: "mika@example.com", password: "bad" });
+
+    expect(rightResult).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
+    expect(wrongResult).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
+    expect(right.call).not.toHaveBeenCalled();
+    expect(wrong.call).not.toHaveBeenCalled();
+  });
+
+  // Redis answers a read and then fails the write: the API session exists, so the BFF ends it (best effort).
+  const writeFailsRedis = (): RedisLike => {
+    const base = createFakeRedis(() => NOW);
+    const boom = () => Promise.reject(new Error("READONLY"));
+    return { ...base, set: boom as RedisLike["set"] };
+  };
+
   it("ends the API session that no BFF holds: a best-effort logout with the new refresh token (review F1)", async () => {
-    const { deps, call } = setup((path) => (path === "/api/auth/logout" ? {} : answer()), brokenRedis());
+    const { deps, call } = setup((path) => (path === "/api/auth/logout" ? {} : answer()), writeFailsRedis());
     await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     const logout = call.mock.calls.find((c) => c[0] === "/api/auth/logout");
     expect(logout?.[2]).toMatchObject({ body: { refreshToken: "REFRESH" } });
@@ -112,7 +136,7 @@ describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-A
     const { deps } = setup((path) => {
       if (path === "/api/auth/logout") throw new TypeError("fetch failed");
       return answer();
-    }, brokenRedis());
+    }, writeFailsRedis());
     const result = await signIn(deps, { identifier: "mika@example.com", password: "pw" });
     expect(result).toMatchObject({ ok: false, status: 503, code: "SESSION_UNAVAILABLE" });
   });

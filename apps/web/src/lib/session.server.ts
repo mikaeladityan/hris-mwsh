@@ -346,6 +346,14 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
     destroy,
     endedReason,
 
+    /**
+     * Proves that Redis answers, before the sign-in calls the API (SP-BR23, SP-AC23). A sign-in that cannot store its
+     * session must not create an API session. Throws 503 `SESSION_UNAVAILABLE`.
+     */
+    async assertAvailable(): Promise<void> {
+      await viaRedis(() => redis.get(keyOfHash("availability-probe")));
+    },
+
     /** New session with a new ID (sign-in). */
     async create(data: SessionData): Promise<string> {
       const id = newSessionId();
@@ -469,7 +477,9 @@ export const cookieMaxAgeOfSession = (data: SessionTokens, now: number): number 
  */
 export async function sessionEndedError(store: SessionStore, sessionId: string): Promise<SessionError> {
   const code = await store.endedReason(sessionId);
-  return new SessionError(401, "Sesi berakhir", code ?? "UNAUTHORIZED");
+  // No reason is known (the key is gone): the generic ended code maps to the `expired` notice (flow.md, retro s20-F1).
+  // `UNAUTHORIZED` stays for a request with no cookie, which has no session to end.
+  return new SessionError(401, "Sesi berakhir", code ?? "SESSION_ENDED");
 }
 
 /**
