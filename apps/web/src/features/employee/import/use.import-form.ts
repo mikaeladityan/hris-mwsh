@@ -19,7 +19,7 @@ const IMPORT_ERROR_TEXT: Readonly<Record<string, string>> = {
     IMPORT_CONTENT_CHANGED: "Isi batch berubah sejak diperiksa. Muat ulang halaman, lalu periksa lagi.",
     IMPORT_NOT_SUBMITTABLE: "Batch belum bisa diajukan. Perbaiki baris yang salah terlebih dahulu.",
     IMPORT_WARNINGS_NOT_ACKNOWLEDGED: "Centang konfirmasi peringatan sebelum mengajukan.",
-    IMPORT_PARAMETERS_REQUIRED: "File ini berformat Talenta. Pilih perusahaan dan pola kerja, lalu unggah lagi.",
+    IMPORT_PARAMETERS_REQUIRED: "File ini berformat Talenta. Pilih perusahaan dan mode kerja, lalu unggah lagi.",
     FORBIDDEN: "Anda tidak berhak melakukan aksi ini pada batch ini. Hanya pengunggah yang boleh mengajukan, membatalkan, atau mengunduh kredensial.",
 };
 

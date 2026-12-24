@@ -24,11 +24,11 @@ Modules: [employee](../modules/employee/README.md)
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | labels, logic test | `apps/web/src/features/employee/import/import.labels.ts`, `apps/web/src/features/employee/import/use.import-form.ts`, `apps/web/src/test/employee/import/import-term.test.ts`, `apps/web/src/test/employee/import/elements.test.tsx`, `docs/modules/employee/ui.md` | `bug-fix`, `frontend-testing`, `frontend-design` | `bun run --cwd apps/web test:logic apps/web/src/test/employee/import/import-term.test.ts` (fails first) | – |
+| T1 | fe | FE | labels, logic test | `apps/web/src/features/employee/import/import.labels.ts`, `apps/web/src/features/employee/import/use.import-form.ts`, `apps/web/src/test/employee/import/import-term.test.ts`, `apps/web/src/test/employee/import/elements.test.tsx`, `apps/web/src/test/employee/import/import-step-upload.test.tsx`, `docs/modules/employee/ui.md`, `packages/shared/src/employee/employee-import.schema.ts` (user-approved side fix) | `bug-fix`, `frontend-testing`, `frontend-design` | `bun run --cwd apps/web test:logic apps/web/src/test/employee/import/import-term.test.ts` (fails first) | – |
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, answer 1 = Mode Kerja; the user also approved the `packages/shared` side fix)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
@@ -45,8 +45,14 @@ Modules: [employee](../modules/employee/README.md)
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation).
+Bug: Step 2 shows "Mode Kerja: Pola kerja tidak ditemukan".
+Root cause: the message used the schedule term for `work_arrangement` — evidence: `import.labels.ts:138`, `use.import-form.ts:22`, `employee-import.schema.ts:33`; `docs/product-context.md:39,42`.
+Fix: the texts say "Mode kerja" (T1).
+Test: `import-term.test.ts` — failed before (2 of 3), passes after (3 of 3).
+Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap targeted checks run: `test:logic` import-term (exit 0), `test:ui` elements and import-step-upload (exit 0, 43 tests), `bun test` employee-import.schema.test.ts (exit 0, 9 tests), `typecheck:heap` (exit 0), `verify-greps.ts --include-ui` (no hit).
+Security: none — checked: `docs/reviews/2026-12-24-employee-import-term-mismatch-fe-security.md` (PASS).
+Review: pending (the orchestrator runs cli codex).
+Related risks: the Indonesian "mode kerja" in `IMPORT_TALENTA_PARAMS_REASON` already matched; schedule "Pola Kerja" untouched.
+Lessons: none — a one-step wording slip, no new rule.
 
 QA report: n/a — low-risk text fix; the QA report `2026-12-24-employee-import-platform` Q4 is the input.
-
-Lessons: PENDING
