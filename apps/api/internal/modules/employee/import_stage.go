@@ -322,14 +322,15 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 
 	// BR77, BR79: one read of the rules per file, before the transaction (decision D2). A missing value fails the
 	// upload with 500 and stages nothing.
-	nameRules, err := s.nameTidyRules(ctx)
+	// The business date is taken once: the rules, the Settings reads, and the row checks all use this one day.
+	today := s.businessDate()
+	nameRules, err := s.nameTidyRules(ctx, today)
 	if err != nil {
 		return contract.ResponseEmployeeImportBatch{}, err
 	}
 
 	var out contract.ResponseEmployeeImportBatch
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		today := s.businessDate()
 		required, err := s.hr.RequiredFields(ctx, tx, today)
 		if err != nil {
 			return fmt.Errorf("employee import: read the required fields: %w", err)

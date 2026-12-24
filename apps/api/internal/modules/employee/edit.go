@@ -68,7 +68,7 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 	// The read stays outside the write transaction (decision D2).
 	fullName := strings.TrimSpace(deref(in.FullName))
 	if present["full_name"] || present["preferred_name"] || present["birth_place"] {
-		rules, err := s.nameTidyRules(ctx)
+		rules, err := s.nameTidyRules(ctx, s.businessDate())
 		if err != nil {
 			return contract.ResponseEmployee{}, err
 		}

@@ -12,10 +12,9 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
+	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -292,50 +291,48 @@ func TestAC99_TheUploadWithTheFirstValueTidiesTheNames(t *testing.T) {
 	}
 }
 
-// settingsRevisionCounter counts the statements that read the Settings revision counter. Each `Resolve` runs one, so
-// the count shows how many times the code asked Settings for a value.
-type settingsRevisionCounter struct{ n atomic.Int64 }
-
-func (c *settingsRevisionCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(data.SQL, "settings_revision") {
-		c.n.Add(1)
-	}
-	return ctx
-}
-
-func (c *settingsRevisionCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
-
-// BR77: the upload reads the rules once per file, never once per row. No fake reader exists (the Policy holds the
-// concrete Settings reader), so the test counts the Settings reads of a small file and of a large file: they are equal.
+// BR77: the upload reads the rules exactly once per file, whatever the number of rows. The service calls the observer
+// after each read of `name_tidy.rules` (and of no other value), so a second read per upload fails both counts.
 func TestAC165_TheUploadReadsTheRulesOncePerFile(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
-	counter := &settingsRevisionCounter{}
-	cfg := e.pool.Config().Copy()
-	cfg.ConnConfig.Tracer = counter
-	traced, err := pgxpool.NewWithConfig(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(traced.Close)
-	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
-		hrsettings.NewPolicy(settings.NewReader()))
+	reads := 0
+	e.svc.ObserveNameTidyRulesForTest(func(time.Time) { reads++ })
 
-	run := func(n int) int64 {
+	for _, n := range []int{2, 60} {
 		rows := make([]csvRow, 0, n)
 		for i := 0; i < n; i++ {
 			rows = append(rows, e.goodRow(nil))
 		}
-		before := counter.n.Load()
-		if _, err := stageBytes(svc, ctx, fileOf(rows...), "", ""); err != nil {
+		reads = 0
+		if _, err := stageBytes(e.svc, ctx, fileOf(rows...), "", ""); err != nil {
 			t.Fatalf("stage %d rows: %v", n, err)
 		}
-		return counter.n.Load() - before
+		if reads != 1 {
+			t.Fatalf("the rules were read %d times for %d rows, want exactly 1 (one read per file)", reads, n)
+		}
 	}
-	run(1)
-	small, large := run(2), run(60)
-	if small != large {
-		t.Fatalf("Settings reads = %d for 2 rows and %d for 60 rows, want equal (one read of the rules per file)", small, large)
+}
+
+// One upload uses one business date: the day of the rules read is the day of the row checks. The clock moves to the
+// next day right after the rules read, so a second businessDate call inside the upload would see the next day and
+// accept a birth date of that day. With one call the birth date is in the future and the row fails (BR77).
+func TestAC165_TheUploadTakesTheBusinessDateOnce(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	day := clock()
+	svc := employee.NewService(e.pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return day }, "Asia/Jakarta", defaultPassword,
+		hrsettings.NewPolicy(settings.NewReader()))
+	svc.ObserveNameTidyRulesForTest(func(time.Time) { day = day.AddDate(0, 0, 1) })
+
+	nextDay := clock().AddDate(0, 0, 1).Format("2006-01-02")
+	batch, err := stageBytes(svc, ctx, fileOf(e.goodRow(csvRow{"birth_date": nextDay})), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := e.stagedRows(batch.Id)[0]
+	if row.state != "ERROR" || row.code("birth_date") != "ERROR:INVALID_DATE" {
+		t.Fatalf("row = %+v, want ERROR with birth_date INVALID_DATE (a birth date after the one business date)", row)
 	}
 }
 

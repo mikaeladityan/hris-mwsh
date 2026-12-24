@@ -32,6 +32,12 @@ func (s *Service) SetPasswordHasherForTest(f func(context.Context, []string) ([]
 	s.hashPasswords = f
 }
 
+// ObserveNameTidyRulesForTest sets a function that runs after each read of the tidy rules, with the business date of
+// the read (BR77).
+func (s *Service) ObserveNameTidyRulesForTest(f func(on time.Time)) {
+	s.onNameTidyRules = f
+}
+
 // HashImportPasswordsReal is the real hash function, for a fake that wraps it.
 var HashImportPasswordsReal = hashImportPasswords
 

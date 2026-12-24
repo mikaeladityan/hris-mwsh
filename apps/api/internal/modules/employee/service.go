@@ -47,6 +47,9 @@ type Service struct {
 	// hashPasswords hashes the initial passwords of an import. It is nil in production (the real pool of
 	// hashImportPasswords); a test sets a function that watches the state of the pool.
 	hashPasswords func(context.Context, []string) ([]string, error)
+	// onNameTidyRules runs after each read of the tidy rules, with the business date of the read. It is nil in
+	// production; a test counts the reads and moves its clock (BR77).
+	onNameTidyRules func(on time.Time)
 	// importJobs is the River client that inserts the publish job of an approved batch (BR32). It is nil in a
 	// process that approves nothing; the approve then refuses, so no batch is APPROVED without its job (J02).
 	importJobs *river.Client[pgx.Tx]
