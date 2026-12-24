@@ -151,11 +151,29 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan | – | claude:claude-sonnet-5-5 | edba91a0~1 → 119db8b7 | plan mini commit, then approval commit `edba91a0` | 0 | plan stop approved by the user 2026-12-24 |
+| build | T1 | claude:claude-sonnet-5-5 | edba91a0 → 3c37201c | `go -C apps/api vet ./internal/modules/me/`; `go -C apps/api build ./...` | 0 | tests are CI only (Postgres): `sessions_recheck_test.go` |
+| build | T2 | claude:claude-sonnet-5-5 | 3c37201c → dd17186b | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | CI only: `TestRefreshEndsIdleSessionAfterIdleLimitLowered`; pure test `TestGraceApplies*` in `grace_error_test.go` |
+| build | T3 | claude:claude-sonnet-5-5 | dd17186b → ce2fae69 | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | CI only: `TestSessionRetentionIgnoresTheTokenRetention`, `TestCleanupDeletesEndedSessionsInBatches` |
+| build | T4 | claude:claude-sonnet-5-5 | ce2fae69 → c1fd0031 | `bun run --cwd apps/web test:logic src/test/lib/session-refresh-lock.server.test.ts` | 1 → 0 | RED on the old source (3 of 4 failed), GREEN after; `typecheck:heap` exit 0 |
+| build | T5 | claude:claude-sonnet-5-5 | c1fd0031 → 3976fe8e | `bun run --cwd apps/web test:logic src/test/lib src/test/auth src/test/me`; `typecheck:heap` | 0 | 8 new tests in `session-rotate.server.test.ts`; RED is structural (`rotateSession` did not exist) |
+| build | T6 | claude:claude-sonnet-5-5 | 3976fe8e → 3b4b9080 | same | 0 | first commit `307b7da7` used a pointer for the old password-change ID; self-review found that a thief with the old cookie reaches the new session; `3b4b9080` deletes the old key and keeps only `SESSION_REPLACED` |
+| build | T7 | claude:claude-sonnet-5-5 | 3b4b9080~1 → 71850d76 | same | 0 | tests in `session-ended-notices.server.test.ts`, `auth-session.persistence.server.test.ts`, `sessions.format.test.ts` |
+| build | T8 | claude:claude-sonnet-5-5 | 71850d76 → 3cc69d20 | `go -C apps/api test ./internal/platform/authsettings/ ./internal/platform/devicesession/ -run 'TestDecodeDays|TestIssueAccess'`; `go build ./...` | 0 | pure tests, no database |
+| self-review | BE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-session-persistence-review-fixes-be-security.md` | – | Status PASS |
+| self-review | FE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-session-persistence-review-fixes-fe-security.md` | – | Status PASS, one should-fix found and fixed (F1) |
 
 ## Record
 
 Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed by the user on 2026-12-24).
-Cheap local checks only: web `test:logic`, `typecheck:heap`, `go vet`, `go build ./...`.
+Cheap local checks only: web `test:logic`, `typecheck:heap`, `go vet`, `go build ./...`. Last local run: web `test:logic src/test/lib src/test/auth src/test/me` 94 files, 852 tests passed; `typecheck:heap` exit 0; `go vet` and `go build ./...` exit 0. The Go tests of T1 to T3 need Postgres and Redis: CI only. `check:security` not run: CI.
+
+Design notes of the build (differences from the plan text):
+- T5: the old key of a session rotation (act-as start and end, flag change) holds a pointer record `{movedTo: <hash of the new ID>, actAs?}` for 15 s. Old and new ID share one lock, one token owner, and one `attemptId`.
+- T6: the password change deletes the old key at once (a thief with the old cookie must get nothing). The old ID keeps the reason `SESSION_REPLACED` for 15 s. The guard and `settleFailure` keep the cookie for that code.
+- T4: `RedisLike` has a new `eval` and an `XX` form of `set`. The fake Redis of the tests implements both.
+- Existing tests changed: `auth-session.push-logout.server.test.ts` (lock release op), `session-call.password.server.test.ts` (old key), `auth-session.persistence.server.test.ts` (Redis write fails after a read), `sessions.format.test.ts` (step-up boundary, AC15).
+- Not touched: the doc rows of `docs/modules/auth/` that mention the old ID of a password change; they hold ("deletes the old key at once").
 
 QA report: n/a — retroactive fix job; the orchestrator runs the CODE review.
 
