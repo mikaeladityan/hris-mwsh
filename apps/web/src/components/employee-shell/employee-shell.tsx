@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { useCurrentPageTitle } from "@/components/providers/page-title";
 import { cn } from "@/lib/utils";
 import { EmployeeBottomNav, type EmployeeNavItem } from "./bottom-nav";
@@ -26,10 +26,18 @@ interface EmployeeShellProps {
  */
 export function EmployeeShell({ children, navItems, bell, banner, overlayHead = false }: EmployeeShellProps) {
     const title = useCurrentPageTitle();
+    // A dialog renders in `body`, outside the column. The mark gives it the controls of the employee app (`styles.css`).
+    useEffect(() => {
+        document.body.dataset.shell = "employee";
+        return () => {
+            delete document.body.dataset.shell;
+        };
+    }, []);
     return (
         <div className="flex h-dvh w-full justify-center overflow-hidden bg-muted/40">
             <div
                 data-testid="employee-column"
+                data-shell="employee"
                 className="flex h-full w-full max-w-md min-w-0 flex-col overflow-hidden border-x border-border bg-background"
             >
                 {/* The padding stays on this element: the sticky action bars of the pages count on it (`-bottom-4`). */}

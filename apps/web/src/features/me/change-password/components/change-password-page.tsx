@@ -93,7 +93,7 @@ export function ChangePasswordPage({ compact = false }: { compact?: boolean } = 
                                 Keluar
                             </Button>
                         )}
-                        <Button type="submit" className={cn(compact && "min-h-11 flex-1 rounded-md")} disabled={changePassword.isPending}>
+                        <Button type="submit" className={cn(compact && "h-12 flex-1 text-base")} disabled={changePassword.isPending}>
                             {changePassword.isPending ? "Menyimpan..." : "Simpan"}
                         </Button>
                     </CardFooter>

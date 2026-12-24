@@ -55,7 +55,7 @@ export function MeAddressListPage({ compact = false }: { compact?: boolean } = {
                         setEditingAddress(null);
                         setDialogOpen(true);
                     }}
-                    className={cn("font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none", compact && "min-h-11 w-full rounded-md")}
+                    className={cn("font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none", compact && "h-12 w-full text-base")}
                 >
                     <Plus className="w-4 h-4 mr-2" /> Tambah Alamat
                 </Button>
@@ -110,6 +110,7 @@ export function MeAddressListPage({ compact = false }: { compact?: boolean } = {
                                                     variant="outline"
                                                     size="sm"
                                                     className="h-8 w-8 p-0 border-warning/25 text-warning hover:bg-warning/10"
+                                                    aria-label="Jadikan alamat utama"
                                                     disabled={setDefault.isPending}
                                                     onClick={() => setDefault.mutate(address.id)}
                                                 >
@@ -123,6 +124,7 @@ export function MeAddressListPage({ compact = false }: { compact?: boolean } = {
                                         variant="outline"
                                         size="sm"
                                         className="h-8 w-8 p-0 border-info/25 text-info hover:bg-info/10"
+                                        aria-label="Ubah alamat"
                                         onClick={() => {
                                             setEditingAddress(address);
                                             setDialogOpen(true);
@@ -136,6 +138,7 @@ export function MeAddressListPage({ compact = false }: { compact?: boolean } = {
                                                 variant="outline"
                                                 size="sm"
                                                 className="h-8 w-8 p-0 border-destructive/25 text-destructive hover:bg-destructive/10"
+                                                aria-label="Hapus alamat"
                                                 disabled={remove.isPending}
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -159,6 +162,7 @@ export function MeAddressListPage({ compact = false }: { compact?: boolean } = {
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
                 address={editingAddress}
+                compact={compact}
             />
         </div>
     );
@@ -168,10 +172,12 @@ function AddressDialog({
     open,
     onOpenChange,
     address,
+    compact,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     address: AddressDTO | null;
+    compact: boolean;
 }) {
     const setErr = useSetAtom(errorAtom);
     const { create, update } = useFormMeAddress();
@@ -273,7 +279,7 @@ function AddressDialog({
                             size="sm"
                             type="button"
                             onClick={() => onOpenChange(false)}
-                            className="w-1/4 font-bold text-muted-foreground"
+                            className={compact ? "h-12 text-base text-muted-foreground" : "w-1/4 font-bold text-muted-foreground"}
                         >
                             Batal
                         </Button>
@@ -281,7 +287,7 @@ function AddressDialog({
                             size="sm"
                             type="submit"
                             disabled={create.isPending || update.isPending}
-                            className="w-1/2 font-bold bg-success hover:bg-success text-success-foreground"
+                            className={compact ? "h-12 flex-1 text-base" : "w-1/2 font-bold bg-success hover:bg-success text-success-foreground"}
                         >
                             {create.isPending || update.isPending ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

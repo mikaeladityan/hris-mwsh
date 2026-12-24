@@ -95,6 +95,34 @@
     radial-gradient(90% 70% at 100% 0%, rgba(65, 110, 139, 0.08), transparent 50%);
 }
 
+/*
+ * Controls of the employee app (docs/modules/attendance/DESIGN.md, Buttons and Form fields). `EmployeeShell` sets
+ * `data-shell` on its column and on `body`, so a dialog in a portal gets the same look. The backoffice never has it.
+ * The class `rounded` is the default of `Button` and `Input`: a control with its own radius class keeps it.
+ */
+[data-shell="employee"] :is(button, a).rounded:not([role]) {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border-radius: 1rem;
+}
+
+[data-shell="employee"] :is(button, a).rounded.text-xs:not([role]) {
+  font-size: 0.875rem;
+}
+
+[data-shell="employee"] :is([data-slot="input"], [data-slot="textarea"]) {
+  min-height: 3rem;
+  border-radius: 0.75rem;
+  font-size: 1rem; /* iOS zooms into a field with smaller text. */
+}
+
+[data-shell="employee"] label.uppercase {
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: none;
+  color: var(--foreground);
+}
+
 /* The employee attendance screens (docs/modules/attendance/DESIGN.md). The backoffice keeps the :root values. */
 .attendance-surface {
   --radius: 1rem;

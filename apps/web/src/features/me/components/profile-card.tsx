@@ -15,7 +15,7 @@ import { useFormMe } from "../use.me";
 import { reportFormError } from "./profile-form-error";
 import { UsernameForm } from "./username-form";
 
-/** The card "Profil": name, phone, and username. `/account` and `/me/profile` show the same card (BR30, BR65). */
+/** The card "Profil" of `/account`: name, phone, and username. The employee app has one form for them (`EmployeeProfileForm`, BR65). */
 export function ProfileCard({ me, className }: { me: ResponseMeProfileDTO; className?: string }) {
     const { updateProfile } = useFormMe();
     return (

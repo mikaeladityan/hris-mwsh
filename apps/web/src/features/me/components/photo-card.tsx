@@ -63,7 +63,6 @@ export function PhotoCard({ me, compact = false }: PhotoCardProps) {
                     <Button
                         variant="outline"
                         type="button"
-                        className="min-h-11 rounded-md"
                         disabled={uploadPhoto.isPending}
                         onClick={() => inputRef.current?.click()}
                     >
