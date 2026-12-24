@@ -93,7 +93,7 @@ export async function withSecurityHeaders<T extends { response: Response }>({
   setHeader: (name: string, value: string) => void;
   remember: (request: Request, nonce: string) => void;
   production: boolean;
-  next: () => Promise<T>;
+  next: () => T | Promise<T>;
 }): Promise<T> {
   const options = { nonce: newCspNonce(), production, pathname: new URL(request.url).pathname };
   remember(request, options.nonce);
