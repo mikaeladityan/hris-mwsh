@@ -1067,6 +1067,14 @@ Review r4 of HEAD 3fdac0ca answered REVISE (3 medium, 2 low). All 5 findings are
 | nt4-s0-F4 (low) | Fixed. BR73 says that step 3(d) keeps digits and caseless characters (`123`, `東京`), and that 3(a) keeps the first result when it matches later | README BR73 |
 | nt4-s0-F5 (low) | Fixed. Both help texts say that a word outside the list needs a lower-case letter that stays lower case after the tidy-up, and keep the example `a PT` → `A Pt`. The DQ3 option text is unchanged | `ui.md` |
 
+### Tidy-up: DESIGN review r5 dispositions
+
+Review r5 of HEAD 24ac695c answered APPROVED with one low finding. The finding is accepted and fixed in the docs. No user question is needed: the DQ3 option text is unchanged.
+
+| Finding | Disposition | Where fixed |
+|---|---|---|
+| nt5-s0-F1 (low) | Fixed. The phrase "huruf awal kata tidak dihitung" is removed from both help texts. The sentence "huruf kecil yang tetap kecil setelah dirapikan" covers both examples (`a PT` stays `a PT`; `a PT` becomes `A Pt`) | `ui.md` Elements (Kata pengecualian, Batas huruf kapital pendek) |
+
 ### Tidy-up: SOP decisions
 
 | Decision | Rule | Where |
