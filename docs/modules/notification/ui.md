@@ -206,8 +206,9 @@ A viewer without the change permission sees the summary and the `Alert`. The fie
 value as read-only text, and the footer has no "Simpan" (AC93). The form fields start with the
 current value; when `enabled` is false, the time and zone fields stay editable so a maker can prepare a window.
 Errors (BR60, decision 2026-12-24: form level, the smaller change): the form schema of `packages/shared`
-checks `start`, `end`, and `time_zone` in the browser and shows each error under its field. The API 422 for a bad
-value carries the location `value` and a generic message (`service_version.go:205`); it names no inner field,
+checks the time format of `start` and `end`, that they differ, and the form of `time_zone` (the schema pattern, and
+not `Local`) in the browser, and shows each error under its field. It cannot load a zone, so a pattern-valid name that
+the server refuses, such as `Mars/Base`, is sent. The API 422 for a bad value carries the location `value` and a generic message (`service_version.go:205`); it names no inner field,
 so the page shows that message in an `Alert` at the top of the form and maps it to no field. The `Check` hook
 of Settings gets no field location. `422` on `effective_from` and `reason` maps to those fields, as in the Settings
 version form. `403` shows the toast "Anda tidak punya akses untuk mengubah jam tenang."; `409` shows a toast and reloads.
