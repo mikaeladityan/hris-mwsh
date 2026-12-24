@@ -7,6 +7,7 @@ const fns = vi.hoisted(() => ({
 vi.mock("@/features/user/user.functions", () => fns);
 
 import * as userService from "@/features/user/user.service";
+import { ApiClientError } from "@/lib/api-error";
 
 const ID = "33333333-3333-4333-8333-333333333333";
 const LINK_ID = "44444444-4444-4444-8444-444444444444";
@@ -30,7 +31,9 @@ describe("user.service issueAccessLink (AA-AC15)", () => {
 
   it("throws ApiClientError for 409 ACCOUNT_MANAGED_BY_EMPLOYEE", async () => {
     fns.userAccessLinkIssueFn.mockResolvedValue({ ok: false, status: 409, message: "Managed", body: { code: "ACCOUNT_MANAGED_BY_EMPLOYEE" } });
-    await expect(userService.issueAccessLink(ID)).rejects.toMatchObject({ status: 409, body: { code: "ACCOUNT_MANAGED_BY_EMPLOYEE" } });
+    const failure = userService.issueAccessLink(ID);
+    await expect(failure).rejects.toBeInstanceOf(ApiClientError);
+    await expect(failure).rejects.toMatchObject({ status: 409, body: { code: "ACCOUNT_MANAGED_BY_EMPLOYEE" } });
   });
 });
 

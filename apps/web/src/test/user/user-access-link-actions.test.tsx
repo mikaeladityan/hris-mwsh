@@ -4,6 +4,7 @@
 // The real column renderers and flows; fakes only for the feature hooks. A plain table stub renders the rows, because
 // the real DataTable virtualizes rows and jsdom cannot measure them.
 import { flexRender } from "@tanstack/react-table";
+import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -14,6 +15,7 @@ import type { PermissionKey } from "@/shared/permissions";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 const mocks = vi.hoisted(() => ({
+    loaderIds: [] as string[],
     loadState: vi.fn(),
     issue: vi.fn(),
     voidLink: vi.fn(),
@@ -21,7 +23,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/user/use.user", () => ({
-    useAccountLinkStateLoader: () => mocks.loadState,
+    // The id of the account that a flow reads is part of the evidence (UA-AC8): a flow for the wrong row reads another id.
+    useAccountLinkStateLoader: (id: string) => {
+        mocks.loaderIds.push(id);
+        return mocks.loadState;
+    },
     useActionAccountLinkIssue: () => ({ mutateAsync: mocks.issue }),
     useActionAccountLinkVoid: () => ({ mutateAsync: mocks.voidLink }),
     useUserDetail: () => mocks.detail,
@@ -33,9 +39,12 @@ import { UserAccountState } from "@/features/user/components/dialogs/user-accoun
 const ROLE = { id: "99999999-9999-4999-8999-999999999999", slug: "staff", name: "Staff Keuangan", is_system: false };
 const SOON = "2026-12-31T03:00:00.000Z";
 
+// The id differs from the email, so a check that compares the email instead of the id fails (UA-BR5).
+let nextId = 0;
 function user(email: string, extra: Record<string, unknown> = {}): ResponseUserListItemDTO {
+    nextId += 1;
     return {
-        id: email,
+        id: `00000000-0000-4000-8000-${String(nextId).padStart(12, "0")}`,
         email,
         status: "ACTIVE",
         is_restricted: false,
@@ -53,9 +62,22 @@ function user(email: string, extra: Record<string, unknown> = {}): ResponseUserL
 const PLAIN = user("sari@example.test");
 const LIVE = user("dewi@example.test", { link_state: "LIVE", link_id: "l-1", link_expires_at: SOON });
 
-function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[], extra: { currentUserId?: string; isActAs?: boolean } = {}) {
-    const columns = UserColumns({ onAction: vi.fn(), can: (permission) => can.includes(permission), isSystem: false, ...extra });
-    return render(
+// The caller of the page: not one of the rows. A test that needs another caller, or none, passes `currentUserId`.
+const VIEWER_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+
+function RowsTable({
+    rows,
+    can,
+    onAction,
+    extra,
+}: {
+    rows: ResponseUserListItemDTO[];
+    can: PermissionKey[];
+    onAction: (user: ResponseUserListItemDTO, action: string) => void;
+    extra: { currentUserId?: string; isActAs?: boolean };
+}) {
+    const columns = UserColumns({ onAction, can: (permission) => can.includes(permission), isSystem: false, ...extra });
+    return (
         <table>
             <tbody>
                 {rows.map((row) => (
@@ -69,7 +91,24 @@ function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[], extra
                     </tr>
                 ))}
             </tbody>
-        </table>,
+        </table>
+    );
+}
+
+function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[], extra: { currentUserId?: string; isActAs?: boolean } = {}) {
+    return render(<RowsTable rows={rows} can={can} onAction={vi.fn()} extra={{ currentUserId: VIEWER_ID, ...extra }} />);
+}
+
+// The wiring of `components/index.tsx`: a menu action sets the active row, and the flow of that row opens.
+function ConnectedRows({ rows, can }: { rows: ResponseUserListItemDTO[]; can: PermissionKey[] }) {
+    const [active, setActive] = useState<{ user: ResponseUserListItemDTO; action: string } | null>(null);
+    const close = () => setActive(null);
+    return (
+        <>
+            <RowsTable rows={rows} can={can} onAction={(user, action) => setActive({ user, action })} extra={{ currentUserId: VIEWER_ID }} />
+            {active?.action === "link" ? <UserAccessLinkIssue user={active.user} onClose={close} /> : null}
+            {active?.action === "link-void" ? <UserAccessLinkVoid user={active.user} onClose={close} /> : null}
+        </>
     );
 }
 
@@ -82,6 +121,7 @@ const menuNames = () => screen.getAllByRole("menuitem").map((item) => item.textC
 const UPDATE = ["user:read", "user:update"] as PermissionKey[];
 
 beforeEach(() => {
+    mocks.loaderIds.length = 0;
     mocks.detail.data = undefined;
     mocks.detail.isError = false;
 });
@@ -107,12 +147,34 @@ describe("row menu (UA-AC5, UA-AC2, UA matrix)", () => {
         expect(menuNames()).toEqual(expect.arrayContaining(["Buat Tautan Akun", "Batalkan Tautan"]));
     });
 
-    it("hides both actions for the own account", async () => {
-        renderRows([PLAIN], UPDATE, { currentUserId: "sari@example.test" });
-        openRowMenu("sari@example.test");
+    it("hides both actions for the own account that has a live link, and shows them for the same row when the caller is another account", async () => {
+        const own = renderRows([LIVE], UPDATE, { currentUserId: LIVE.id });
+        openRowMenu("dewi@example.test");
         await screen.findAllByRole("menuitem");
         expect(menuNames()).not.toContain("Buat Tautan Akun");
         expect(menuNames()).not.toContain("Batalkan Tautan");
+        own.unmount();
+        cleanup();
+        // Only `currentUserId` changes: the email and the row are the same.
+        renderRows([LIVE], UPDATE, { currentUserId: VIEWER_ID });
+        openRowMenu("dewi@example.test");
+        await screen.findAllByRole("menuitem");
+        expect(menuNames()).toEqual(expect.arrayContaining(["Buat Tautan Akun", "Batalkan Tautan"]));
+    });
+
+    it("hides both actions while the caller id is not known (UA-BR5)", async () => {
+        renderRows([LIVE], UPDATE, { currentUserId: undefined });
+        openRowMenu("dewi@example.test");
+        await screen.findAllByRole("menuitem");
+        expect(menuNames()).not.toContain("Buat Tautan Akun");
+        expect(menuNames()).not.toContain("Batalkan Tautan");
+    });
+
+    it("an id that equals the email of another row does not hide the action (the check compares ids)", async () => {
+        renderRows([LIVE], UPDATE, { currentUserId: "dewi@example.test" });
+        openRowMenu("dewi@example.test");
+        await screen.findAllByRole("menuitem");
+        expect(menuNames()).toContain("Buat Tautan Akun");
     });
 
     it("hides both actions for an account that an employee owns", async () => {
@@ -160,6 +222,34 @@ describe("row action flows (UA-AC8, AA-AC36)", () => {
         render(<JotaiProvider store={store}>{node}</JotaiProvider>);
         return store;
     };
+
+    it("a click on the second row opens the flow of the second account, for both actions (UA-AC8)", async () => {
+        const first = user("pertama@example.test", { link_state: "LIVE", link_id: "l-1", link_expires_at: SOON });
+        const second = user("kedua@example.test", { link_state: "LIVE", link_id: "l-2", link_expires_at: SOON });
+        mocks.loadState.mockResolvedValue({ link_state: "LIVE", link_id: "l-2", link_expires_at: SOON });
+        mocks.issue.mockResolvedValue({ ...ISSUED, purpose: "RESET" });
+        mocks.voidLink.mockResolvedValue({ success: true });
+        renderFlow(<ConnectedRows rows={[first, second]} can={UPDATE} />);
+
+        openRowMenu("kedua@example.test");
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Buat Tautan Akun" }));
+        const replaceConfirm = await screen.findByRole("dialog", { name: "Buat tautan baru?" });
+        expect(mocks.loaderIds).toEqual([second.id]);
+        fireEvent.click(within(replaceConfirm).getByRole("button", { name: "Buat Tautan Baru" }));
+        const shown = await screen.findByRole("dialog", { name: "Tautan Reset Kata Sandi" });
+        expect(shown.textContent).toContain("Akun: kedua@example.test");
+        expect(mocks.issue.mock.calls).toEqual([[{ replace_link_id: "l-2" }]]);
+        fireEvent.click(within(shown).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        mocks.loaderIds.length = 0;
+        openRowMenu("kedua@example.test");
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Tautan" }));
+        fireEvent.click(within(await screen.findByRole("dialog", { name: "Batalkan tautan?" })).getByRole("button", { name: "Batalkan Tautan" }));
+        await waitFor(() => expect(mocks.voidLink.mock.calls).toEqual([[{ link_id: "l-2" }]]));
+        expect(mocks.loaderIds.every((id) => id === second.id)).toBe(true);
+        expect(mocks.loaderIds).not.toContain(first.id);
+    });
 
     it("loads the detail first, then shows the confirm with link_expires_at when a link is live; only the confirm sends replace_link_id", async () => {
         mocks.loadState.mockResolvedValue({ link_state: "LIVE", link_id: "l-7", link_expires_at: SOON });

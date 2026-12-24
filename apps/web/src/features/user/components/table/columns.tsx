@@ -73,12 +73,14 @@ export const companyLabel = ({
 /**
  * True when the row menu offers "Buat Tautan Akun" and "Batalkan Tautan" (UA-BR3, UA-BR5, AA-BR10; UX only, the API
  * decides): the caller holds `user:update`, the account is not the own account, it has no employee, it is not a
- * protected target, and the session is not an act-as session.
+ * protected target, and the session is not an act-as session. Without a known `currentUserId` the own account cannot be
+ * told apart, so no action shows (UA-BR5).
  */
 export const canMakeAccessLink = (
     user: Pick<ResponseUserListItemDTO, "id" | "employee_id" | "is_restricted">,
     { currentUserId, canUpdate, isActAs }: { currentUserId?: string; canUpdate: boolean; isActAs?: boolean },
-): boolean => canUpdate && !isActAs && user.id !== currentUserId && !user.employee_id && !user.is_restricted;
+): boolean =>
+    canUpdate && !isActAs && currentUserId !== undefined && user.id !== currentUserId && !user.employee_id && !user.is_restricted;
 
 export const UserColumns = ({ onAction, can, isSystem, currentUserId, isActAs }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
     {
