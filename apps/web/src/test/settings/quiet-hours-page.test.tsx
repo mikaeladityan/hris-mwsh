@@ -445,6 +445,9 @@ describe("Quiet hours page: Dampak (AC96)", () => {
         // The old date ends the version on 2027-01-10. The new date ends it on 2027-01-11.
         hooks.impactFor = (date) => (date === "2026-12-31" ? ended("2027-01-11") : ended("2027-01-10"));
         renderPage(GROUP_MAKER);
+        // The first request holds the start date of the form, not null and not another date.
+        expect(hooks.impactDate).toHaveBeenCalledWith("2026-12-30");
+        expect(hooks.impactDate).not.toHaveBeenCalledWith("2026-12-31");
         expect(screen.getByText(formatCalendarDate(new Date("2027-01-10")))).toBeTruthy();
 
         pickDay("31");

@@ -47,7 +47,11 @@ func setAge(t *testing.T, p *pushJobEnv, notificationID string, age time.Duratio
 		notificationID, age.Seconds())
 }
 
-func (p *pushJobEnv) at(now time.Time) { p.worker.now = func() time.Time { return now } }
+// at sets the fake clock of the worker and the "now" that the quiet hours decision takes from the row instant.
+func (p *pushJobEnv) at(now time.Time) {
+	p.worker.now = func() time.Time { return now }
+	p.worker.quietNow = func(time.Time) time.Time { return now }
+}
 
 // AC78, BR51, BR52: a push at 23:30 WIB sends no request and snoozes to 06:00 WIB. The run at the wake time
 // sends exactly one request, and its TTL header is the TTL that is left (86,400 s minus 6.5 hours).
@@ -109,27 +113,44 @@ func TestQuietWaitBoundaryOfTheDeadline(t *testing.T) { // AC79
 	}
 }
 
-// AC79: the deadline is absolute, so a slow answer of the row query and the later reads do not move it. The first
-// call of the clock (before the query) gives 23:30 WIB. Every later call gives two seconds more, as if the answer
-// of the query arrived late. A TTL equal to the time to the window end, measured from the query, still drops the
-// push. A deadline taken from the clock after the answer would defer it.
-func TestADelayedDecisionKeepsTheDeadlineOfTheRowRead(t *testing.T) { // AC79
-	p := newPushJobEnv(t, &fakeSender{}, "23400", "")
-	seedQuietHours(t, p, jakartaWindow)
-	nid, sid, _ := p.oneSubscription("ql", 0)
-	calls := 0
-	p.worker.now = func() time.Time {
-		calls++
-		if calls == 1 {
-			return wedNight
-		}
-		return wedNight.Add(2 * time.Second)
-	}
+// AC79: the window end and the deadline both come from the one instant of the row read (the clock of the database).
+// The clock of the worker is far outside the window (09:30 WIB), so a decision that read it would send at once.
+// The row instant is 23:30 WIB, so the push is dropped for a TTL equal to the time to the window end, and deferred
+// for a TTL of a full day. A slow connection or a slow answer cannot change either result, because no other
+// instant takes part.
+func TestTheDecisionUsesTheInstantOfTheRowReadAndNotTheClockOfTheWorker(t *testing.T) { // AC79
+	for _, c := range []struct {
+		name, ttl string
+		suppress  bool
+	}{
+		{"deadline equals the window end", "23400", true},
+		{"deadline after the window end", "86400", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPushJobEnv(t, &fakeSender{}, c.ttl, "")
+			seedQuietHours(t, p, jakartaWindow)
+			nid, sid, _ := p.oneSubscription("ql"+c.ttl, 0)
+			p.at(wedNight)
+			wrong := wedNight.Add(10 * time.Hour)
+			p.worker.now = func() time.Time { return wrong }
+			var seen time.Time
+			p.worker.quietNow = func(rowInstant time.Time) time.Time {
+				seen = rowInstant
+				return wedNight
+			}
 
-	err := p.run(nid, sid)
+			err := p.run(nid, sid)
 
-	if !isCancel(err) || p.sender.count() != 0 {
-		t.Fatalf("err = %v, requests = %d; want a cancel and no request", err, p.sender.count())
+			if seen.IsZero() || time.Since(seen) > time.Minute || time.Since(seen) < -time.Minute {
+				t.Fatalf("the row instant = %v, want the database time of the read (about now)", seen)
+			}
+			if _, snoozed := snoozeOf(err); snoozed == c.suppress || (c.suppress && !isCancel(err)) {
+				t.Fatalf("err = %v, want suppress %v", err, c.suppress)
+			}
+			if p.sender.count() != 0 {
+				t.Fatalf("%d requests, want none", p.sender.count())
+			}
+		})
 	}
 }
 
@@ -327,28 +348,63 @@ func TestQuietHoursNeverChangeTheInAppRow(t *testing.T) { // AC91
 // loggedRecord is one log call of the worker: the message and every attribute with its value as text.
 type loggedRecord struct {
 	msg   string
-	attrs map[string]string
+	attrs []loggedAttr // every attribute in order, with duplicates, groups flattened as "group.name"
 }
 
-// captureHandler keeps each record, so a test reads the attribute names and values, not a text line.
-type captureHandler struct {
+type loggedAttr struct{ name, value string }
+
+// captureSink is the shared list of records of a handler and of every handler that `With` derives from it.
+type captureSink struct {
 	mu      sync.Mutex
 	records []loggedRecord
 }
 
+// captureHandler keeps each record, so a test reads the attribute names and values, not a text line. It keeps the
+// attributes of `logger.With(...)` and `WithGroup`, and it keeps a repeated name.
+type captureHandler struct {
+	sink   *captureSink
+	prefix string       // the open groups, as "a.b."
+	bound  []loggedAttr // attributes of With
+}
+
+func newCaptureHandler() *captureHandler { return &captureHandler{sink: &captureSink{}} }
+
 func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
-func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler       { return h }
-func (h *captureHandler) WithGroup(string) slog.Handler            { return h }
+func (h *captureHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	next := *h
+	next.bound = append(append([]loggedAttr(nil), h.bound...), flattenAttrs(h.prefix, attrs)...)
+	return &next
+}
+func (h *captureHandler) WithGroup(name string) slog.Handler {
+	next := *h
+	next.prefix = h.prefix + name + "."
+	return &next
+}
 func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
-	rec := loggedRecord{msg: r.Message, attrs: map[string]string{}}
+	rec := loggedRecord{msg: r.Message, attrs: append([]loggedAttr(nil), h.bound...)}
+	var own []slog.Attr
 	r.Attrs(func(a slog.Attr) bool {
-		rec.attrs[a.Key] = a.Value.String()
+		own = append(own, a)
 		return true
 	})
-	h.mu.Lock()
-	h.records = append(h.records, rec)
-	h.mu.Unlock()
+	rec.attrs = append(rec.attrs, flattenAttrs(h.prefix, own)...)
+	h.sink.mu.Lock()
+	h.sink.records = append(h.sink.records, rec)
+	h.sink.mu.Unlock()
 	return nil
+}
+
+func flattenAttrs(prefix string, attrs []slog.Attr) []loggedAttr {
+	var out []loggedAttr
+	for _, a := range attrs {
+		v := a.Value.Resolve()
+		if v.Kind() == slog.KindGroup {
+			out = append(out, flattenAttrs(prefix+a.Key+".", v.Group())...)
+			continue
+		}
+		out = append(out, loggedAttr{name: prefix + a.Key, value: v.String()})
+	}
+	return out
 }
 
 // allowedLogAttrs is the closed set of attribute names of a defer and a suppress line.
@@ -369,29 +425,38 @@ func leakedAttribute(rec loggedRecord, secrets []string) string {
 	if holds(rec.msg) {
 		return "msg"
 	}
-	for name, value := range rec.attrs {
-		if !allowedLogAttrs[name] || holds(value) {
-			return name
+	for _, a := range rec.attrs {
+		if !allowedLogAttrs[a.name] || holds(a.value) {
+			return a.name
 		}
 	}
 	return ""
 }
 
 // The check itself must fail for a leak: a private key under a new attribute name, a secret inside an allowed
-// attribute, and a secret inside the message.
+// attribute, a secret inside the message, a leak through `logger.With`, a leak inside a group, and a repeated
+// allowed name whose second value holds the secret. Each case goes through a real slog logger and the handler.
 func TestTheLogCheckNamesALeakedAttribute(t *testing.T) { // AC92
 	secrets := []string{"MARKER-SECRET"}
 	for _, c := range []struct {
 		name string
-		rec  loggedRecord
+		log  func(l *slog.Logger)
 		want string
 	}{
-		{"clean", loggedRecord{msg: "push deferred", attrs: map[string]string{"job_id": "7", "wait_seconds": "60"}}, ""},
-		{"private key under a new name", loggedRecord{msg: "x", attrs: map[string]string{"vapidPrivateKey": "MARKER-SECRET"}}, "vapidPrivateKey"},
-		{"secret in an allowed attribute", loggedRecord{msg: "x", attrs: map[string]string{"reason": "a MARKER-SECRET b"}}, "reason"},
-		{"secret in the message", loggedRecord{msg: "MARKER-SECRET", attrs: map[string]string{}}, "msg"},
+		{"clean", func(l *slog.Logger) { l.Info("push deferred", "job_id", 7, "wait_seconds", 60) }, ""},
+		{"private key under a new name", func(l *slog.Logger) { l.Info("x", "vapidPrivateKey", "MARKER-SECRET") }, "vapidPrivateKey"},
+		{"secret in an allowed attribute", func(l *slog.Logger) { l.Info("x", "reason", "a MARKER-SECRET b") }, "reason"},
+		{"secret in the message", func(l *slog.Logger) { l.Info("MARKER-SECRET") }, "msg"},
+		{"leak through With", func(l *slog.Logger) { l.With("endpoint", "MARKER-SECRET").Info("x", "job_id", 7) }, "endpoint"},
+		{"leak through a group", func(l *slog.Logger) { l.Info("x", slog.Group("push", slog.String("auth", "MARKER-SECRET"))) }, "push.auth"},
+		{"repeated name, second value leaks", func(l *slog.Logger) { l.Info("x", "reason", "fine", "reason", "MARKER-SECRET") }, "reason"},
 	} {
-		if got := leakedAttribute(c.rec, secrets); got != c.want {
+		capture := newCaptureHandler()
+		c.log(slog.New(capture))
+		if len(capture.sink.records) != 1 {
+			t.Fatalf("%s: %d records, want 1", c.name, len(capture.sink.records))
+		}
+		if got := leakedAttribute(capture.sink.records[0], secrets); got != c.want {
 			t.Errorf("%s: leakedAttribute = %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -405,7 +470,7 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	nid, sid, endpoint := p.oneSubscription("qk", 0)
 	p256dh := scanOne[string](t, p.pool, `SELECT p256dh FROM push_subscriptions WHERE id = $1`, sid)
 	authKey := scanOne[string](t, p.pool, `SELECT auth FROM push_subscriptions WHERE id = $1`, sid)
-	capture := &captureHandler{}
+	capture := newCaptureHandler()
 	p.worker.log = slog.New(capture)
 	p.at(wedNight)
 
@@ -413,8 +478,8 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
 		t.Fatal("the run did not defer")
 	}
-	if len(capture.records) != 1 {
-		t.Fatalf("a defer wrote %d records, want 1", len(capture.records))
+	if len(capture.sink.records) != 1 {
+		t.Fatalf("a defer wrote %d records, want 1", len(capture.sink.records))
 	}
 
 	// A suppress: the same push, with an age that leaves a deadline before the window end.
@@ -422,13 +487,13 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	if err := p.run(nid, sid); !isCancel(err) {
 		t.Fatalf("err = %v, want a suppress", err)
 	}
-	if len(capture.records) != 2 {
-		t.Fatalf("a defer and a suppress wrote %d records, want 2", len(capture.records))
+	if len(capture.sink.records) != 2 {
+		t.Fatalf("a defer and a suppress wrote %d records, want 2", len(capture.sink.records))
 	}
 	// The worker never receives the VAPID private key, so the proof is a closed set of attribute names plus a scan
 	// of every name, value, and message for the secrets of the fixture. A failure names the attribute only.
 	secrets := []string{endpoint, p256dh, authKey, vapidPublic, currentKeyID(t), "push.example.test"}
-	for i, rec := range capture.records {
+	for i, rec := range capture.sink.records {
 		if name := leakedAttribute(rec, secrets); name != "" {
 			t.Fatalf("record %d: the part %q is outside the allowed set or holds a secret", i, name)
 		}

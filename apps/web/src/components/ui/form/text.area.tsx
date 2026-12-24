@@ -40,7 +40,7 @@ export function TextareaForm({
                             {...props}
                             id={name}
                             aria-invalid={error?.message ? true : props["aria-invalid"]}
-                            aria-describedby={error?.message ? `${name}-error` : props["aria-describedby"]}
+                            aria-describedby={[props["aria-describedby"], error?.message ? `${name}-error` : undefined].filter(Boolean).join(" ") || undefined}
                             maxLength={maxLength} // Pass maxLength to the Textarea component
                             value={field.value ?? ""}
                             onChange={(e) => {

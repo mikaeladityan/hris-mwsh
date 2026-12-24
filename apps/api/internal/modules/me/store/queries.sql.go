@@ -567,7 +567,8 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 const getPushSendRow = `-- name: GetPushSendRow :one
 SELECT n.title, n.message, n.link,
        s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
-       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds
+       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds,
+       EXTRACT(EPOCH FROM now())::float8 AS db_now_epoch
 FROM notifications n
 JOIN push_subscriptions s ON s.account_id = n.account_id
 WHERE n.id = $1 AND s.id = $2
@@ -587,11 +588,14 @@ type GetPushSendRowRow struct {
 	Auth       string
 	VapidKeyID string
 	AgeSeconds float64
+	DbNowEpoch float64
 }
 
 // BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
 // the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
 // notification by the clock of the database, so the deadline does not depend on the clock of the worker.
+// db_now_epoch is the instant of that age. Quiet hours use it as "now", so the window end and the deadline
+// come from one instant and a slow connection or a slow answer cannot move one against the other (AC79).
 func (q *Queries) GetPushSendRow(ctx context.Context, arg GetPushSendRowParams) (GetPushSendRowRow, error) {
 	row := q.db.QueryRow(ctx, getPushSendRow, arg.NotificationID, arg.SubscriptionID)
 	var i GetPushSendRowRow
@@ -604,6 +608,7 @@ func (q *Queries) GetPushSendRow(ctx context.Context, arg GetPushSendRowParams) 
 		&i.Auth,
 		&i.VapidKeyID,
 		&i.AgeSeconds,
+		&i.DbNowEpoch,
 	)
 	return i, err
 }
