@@ -25,7 +25,9 @@ import (
 func TestAC165_ThePublishWritesTheStoredSpellingWhenTheRulesChangeAfterThePreview(t *testing.T) {
 	e := newEnv(t)
 	ctx := e.stager(importKeys...)
-	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "Hans Von Braun"})) // the first value: von is not listed
+	// The raw cell differs from the tidy result, so a worker that copies the cell stores another text. With the first
+	// value `von` is not listed, so the staged tidy name is Hans Von Braun.
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "HANS VON BRAUN"}))
 	if got := queryString(t, e.pool, `SELECT full_name_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id); got != "Hans Von Braun" {
 		t.Fatalf("staged name = %q, want Hans Von Braun", got)
 	}

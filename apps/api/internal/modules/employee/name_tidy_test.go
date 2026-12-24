@@ -59,13 +59,21 @@ func TestAC159_ACreateWithAnEmptyNameAfterTheTidyAnswers422(t *testing.T) {
 
 func TestAC177_TheCreateKeepsTheTidyNameOfASecondSave(t *testing.T) {
 	e := newEnv(t)
-	first := e.created(e.body())
-	second := e.body()
-	second.FullName = first.FullName // the stored tidy name, sent again as typed
-	again := e.created(second)
+	// The first save types the name in capitals with a double space. A create that stores the raw text fails here.
+	typed := e.body()
+	typed.FullName = "BUDI  SANTOSO"
+	first := e.created(typed)
+	stored := queryString(t, e.pool, `SELECT full_name FROM employees WHERE id = $1`, first.Id)
+	if stored != "Budi Santoso" {
+		t.Fatalf("stored name after the first save = %q, want Budi Santoso", stored)
+	}
 
-	if again.FullName != first.FullName {
-		t.Fatalf("second save name = %q, want %q (the tidy is idempotent)", again.FullName, first.FullName)
+	// The second save sends the stored value as typed: the tidy keeps it.
+	second := e.body()
+	second.FullName = stored
+	again := e.created(second)
+	if got := queryString(t, e.pool, `SELECT full_name FROM employees WHERE id = $1`, again.Id); got != stored {
+		t.Fatalf("stored name after the second save = %q, want %q (the tidy is idempotent)", got, stored)
 	}
 }
 
@@ -79,6 +87,13 @@ func TestAC157_AC158_TheEditTidiesOnlyTheNameFieldsThatTheRequestSends(t *testin
 	wantStatus(t, rec, http.StatusOK)
 	if got := queryString(t, h.pool, `SELECT full_name || '|' || birth_place FROM employees WHERE id = $1`, created.Id); got != "SITI  AMINAH|BANDUNG" {
 		t.Fatalf("stored names = %q after a PATCH of phone, want them unchanged", got)
+	}
+
+	// A PATCH of full_name alone tidies full_name and leaves birth_place as stored: the edit tidies only what it sends.
+	rec = h.patch(h.managerToken(), created.Id, `{"full_name":"  SITI   aminah "}`)
+	wantStatus(t, rec, http.StatusOK)
+	if got := queryString(t, h.pool, `SELECT full_name || '|' || birth_place FROM employees WHERE id = $1`, created.Id); got != "Siti Aminah|BANDUNG" {
+		t.Fatalf("stored names = %q after a PATCH of full_name, want Siti Aminah|BANDUNG", got)
 	}
 
 	rec = h.patch(h.managerToken(), created.Id, `{"full_name":"  SITI   aminah ","preferred_name":"sITI","birth_place":"bANDUNG  kota"}`)
@@ -139,17 +154,21 @@ func TestAC178_AnEditThatSendsNoNameFieldReadsNoRulesAndANameFieldNeedsThem(t *t
 	h.removeNameTidyRules()
 
 	wantStatus(t, h.patch(h.managerToken(), created.Id, `{"phone":"08122222222"}`), http.StatusOK)
+	if got := queryString(t, h.pool, `SELECT phone FROM employees WHERE id = $1`, created.Id); got != "08122222222" {
+		t.Fatalf("phone = %q after the PATCH of phone, want 08122222222", got)
+	}
 
-	wantError(t, h.patch(h.managerToken(), created.Id, `{"full_name":"Nama Baru"}`), http.StatusInternalServerError, "")
-	if got := queryString(t, h.pool, `SELECT full_name FROM employees WHERE id = $1`, created.Id); got != created.FullName {
-		t.Fatalf("full name = %q after the 500, want %q", got, created.FullName)
+	// One PATCH with a name field and another field: the rules read fails first, so no field is saved (BR79).
+	wantError(t, h.patch(h.managerToken(), created.Id, `{"phone":"08133333333","full_name":"Nama Baru"}`), http.StatusInternalServerError, "")
+	if got := queryString(t, h.pool, `SELECT full_name || '|' || phone FROM employees WHERE id = $1`, created.Id); got != created.FullName+"|08122222222" {
+		t.Fatalf("stored name and phone = %q after the 500, want %q (nothing of the PATCH is saved)", got, created.FullName+"|08122222222")
 	}
 }
 
 func TestAB42_TheLengthCheckRunsOnTheRawText(t *testing.T) {
 	h := newHTTPEnv(t)
-	// 203 characters; the tidy result "Ab Cd" is short, but the raw request still breaks the limit of 200.
-	tooLong := "ab" + strings.Repeat(" ", 199) + "cd"
+	// 201 characters, one over the limit; the tidy result "Ab Cd" is short, but the raw request still breaks the limit of 200.
+	tooLong := "ab" + strings.Repeat(" ", 197) + "cd"
 	in := h.body()
 	in.FullName = tooLong
 	before := h.rows()
@@ -189,6 +208,34 @@ func TestS11_TwoSpellingsOfOneTidyNameWithOneKeyAnswer201Then409(t *testing.T) {
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Budi Santoso'`); n != 1 {
 		t.Fatalf("%d employees named Budi Santoso, want 1", n)
 	}
+}
+
+// S11, AC13: a replay of a finished create returns the first answer even when the rules value is gone by then. A new
+// key with the same body still answers 500 (BR79), so the rules read keeps its failure for a new create.
+func TestS11_AReplayOfAFinishedCreateAnswersFirstEvenWhenTheRulesAreGone(t *testing.T) {
+	e := newEnv(t)
+	first := e.body()
+	first.FullName = "BUDI  SANTOSO"
+	created := e.created(first)
+	e.removeNameTidyRules()
+	before := e.rows()
+
+	replay, err := e.create(first)
+	if err != nil {
+		t.Fatalf("replay with no rules: %v", err)
+	}
+	if !reflect.DeepEqual(created, replay) {
+		t.Fatalf("replay = %+v, want the first answer %+v", replay, created)
+	}
+	e.wantNothingSaved(before)
+
+	fresh := first
+	fresh.IdempotencyKey = e.newKey()
+	// The service returns a plain error here; the handler maps it to 500 (AC168).
+	if _, err = e.create(fresh); err == nil {
+		t.Fatal("a new key with no rules value created an employee, want an error")
+	}
+	e.wantNothingSaved(before)
 }
 
 func TestS05_AnEditOutsideTheCompanyScopeAnswers404AndKeepsTheName(t *testing.T) {
