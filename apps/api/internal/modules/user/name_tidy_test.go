@@ -12,15 +12,20 @@ import (
 
 const nameTidyKey = "name_tidy.rules"
 
-// withoutNameTidyRules deletes the global versions of the parameter and puts them back when the test ends, so the
-// loader has no value (BR79). The versions are a shared singleton of the package database (L279, L361).
+// withoutNameTidyRules deletes every version of the parameter and puts the same rows back, with every column, when the
+// test ends, so the loader has no value (BR79) and the history stays as it was. The versions are a shared singleton of
+// the package database (L279, L361). `scope_key` is a generated column, so the restore lists the columns that are not
+// generated (ntbe-r1-s9-F2).
 func (e *env) withoutNameTidyRules() {
 	e.t.Helper()
-	value := queryOne[string](e, `SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL`, nameTidyKey)
+	saved := queryOne[string](e, `SELECT COALESCE(jsonb_agg(to_jsonb(v)), '[]'::jsonb)::text FROM settings_parameter_versions v WHERE parameter_key = $1`, nameTidyKey)
+	columns := queryOne[string](e, `SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
+		FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'settings_parameter_versions' AND is_generated = 'NEVER'`)
 	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey)
 	e.t.Cleanup(func() {
-		e.exec(`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-			VALUES ($1, 'global', $2::jsonb, '2020-01-01', now())`, nameTidyKey, value)
+		e.exec(`INSERT INTO settings_parameter_versions (`+columns+`)
+			SELECT `+columns+` FROM jsonb_populate_recordset(NULL::settings_parameter_versions, $1::jsonb)`, saved)
 	})
 }
 
@@ -40,6 +45,32 @@ func TestAC153_TheCreateTidiesTheFirstAndTheLastNameByThemselves(t *testing.T) {
 
 	if got := e.storedNames(created["id"].(string)); got != "Budi|Santoso Wibowo" {
 		t.Fatalf("stored names = %q, want Budi|Santoso Wibowo", got)
+	}
+}
+
+// AC179: the reply holds both tidy names and the username comes from the full tidy name (BR58). A username from the first
+// name alone would be `sit`.
+func TestAC179_TheCreateReplyHoldsTheTidyNamesAndTheUsernameComesFromThem(t *testing.T) {
+	e := newEnv(t)
+	ids := e.seedScopeWorld()
+	body := createBody("tidy-reply@example.test", []string{scopeCompanyA})
+	body["first_name"] = " SITI "
+	body["last_name"] = " nur'aini "
+
+	created := data(t, e.do(http.MethodPost, base, e.adminToken(ids, "group"), body), 201)
+
+	profile := created["profile"].(map[string]any)
+	if profile["first_name"] != "Siti" || profile["last_name"] != "Nur'aini" {
+		t.Fatalf("reply profile = %v, want Siti and Nur'aini", profile)
+	}
+	if created["username"] != "sin" {
+		t.Fatalf("reply username = %v, want sin (first letters of Siti and Nur'aini, then the next letter of Siti)", created["username"])
+	}
+	if got := e.storedNames(created["id"].(string)); got != "Siti|Nur'aini" {
+		t.Fatalf("stored names = %q, want Siti|Nur'aini", got)
+	}
+	if got := queryOne[string](e, `SELECT identifier FROM login_identifiers WHERE account_id = $1 AND kind = 'USERNAME' AND retired_at IS NULL`, created["id"]); got != "sin" {
+		t.Fatalf("stored username = %q, want sin", got)
 	}
 }
 
