@@ -177,7 +177,7 @@ Floorplan: list report, paged.
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Table | `employee_name`, `work_date`, `source`, `reference_minutes`, `worked_minutes`, `proposed_units`, `status` | load → `GET /api/app/overtime/holiday-work?page&take&tab` | `overtime:holiday-work:validate` or `overtime:read` | AC14 |
-| Setujui, Tolak | `decision`, `note`, `expected_proposal_revision` (the `proposal_revision` the row showed), `idempotency_key`. A record that is not `ready` shows "Menunggu realisasi perintah lain" and both buttons stay off. On 409 `STALE_PROPOSAL` the dialog reloads and shows the current units | `POST /api/app/overtime/holiday-work/{id}/decisions` | `overtime:holiday-work:validate` | AC14, AC15, AC16, AC17 |
+| Setujui, Tolak | `decision`, `note`, `expected_proposal_revision` (the `proposal_revision` the row showed), `idempotency_key`. A record that is not `ready` shows "Menunggu realisasi perintah lain" and both buttons stay off. `proposal_revision` and `ready` come from the row of `GET /api/app/overtime/holiday-work`. On 409 `STALE_PROPOSAL` or `REALIZATION_PENDING` the list row reloads (one list call) and the dialog shows the current units and state | `POST /api/app/overtime/holiday-work/{id}/decisions` | `overtime:holiday-work:validate` | AC14, AC15, AC16, AC17 |
 
 ## Permission matrix
 
