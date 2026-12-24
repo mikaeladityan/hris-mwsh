@@ -48,7 +48,7 @@ Root causes of the fixed items:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5). Answers: Q1 = 1 (T1 also removes `LIMIT 100` of the session list: s6-F1, s7-F3), Q2 = 1 (settings pair items deferred, clamp stays the safety net), Q3 = 1 (`features/auth/` and `features/me/sessions/` belong to this track)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. The Orca worker of this session runs the plan; no `orchestrator` run
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
