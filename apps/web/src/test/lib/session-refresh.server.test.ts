@@ -144,6 +144,7 @@ describe("a transient refresh failure keeps the session (SP-BR16, SP-AC9, SP-AC2
       }) as RedisLike["set"],
       expire: base.expire,
       del: base.del,
+      eval: base.eval,
     };
     const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
     const id = await store.create(sessionData());
@@ -276,7 +277,7 @@ describe("one refresh at a time per session, two tabs (SP-BR24, SP-AC25, SP-AB12
 describe("Redis unavailable: fail closed (SP-BR23, SP-AC23, SP-AB17)", () => {
   const brokenRedis = (): RedisLike => {
     const boom = () => Promise.reject(new Error("ECONNREFUSED"));
-    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom };
+    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom, eval: boom };
   };
 
   it("requireSession answers 503 SESSION_UNAVAILABLE and makes no refresh call", async () => {
@@ -308,6 +309,7 @@ describe("Redis unavailable: fail closed (SP-BR23, SP-AC23, SP-AB17)", () => {
       set: ((...args: Parameters<RedisLike["set"]>) => (down ? Promise.reject(new Error("down")) : (base.set as (...a: unknown[]) => Promise<unknown>)(...args))) as RedisLike["set"],
       expire: base.expire,
       del: base.del,
+      eval: base.eval,
     };
     const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
     const id = await store.create(sessionData({ accessExpiresAt: NOW + 900_000 }));

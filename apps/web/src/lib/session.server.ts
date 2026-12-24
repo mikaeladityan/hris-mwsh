@@ -10,8 +10,14 @@ export const SESSION_COOKIE_OPTIONS = { httpOnly: true, secure: true, path: "/",
 
 /** Refresh when the access token has less than this left. */
 const REFRESH_WINDOW_MS = 30_000;
-const LOCK_TTL_MS = 10_000;
+/**
+ * The lock outlives the longest refresh: two attempts of the refresh timeout plus this margin for the Redis reads and writes
+ * (retro s21-F1). A lock that expires while its owner still runs would let a second refresher in.
+ */
+const LOCK_TTL_MARGIN_MS = 5_000;
 const LOCK_WAIT_LIMIT_MS = 10_000;
+/** Deletes the lock only when it still holds the value of this owner (compare-and-delete in one Redis call). */
+const RELEASE_LOCK_SCRIPT = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
 const DEFAULT_LOCK_WAIT_MS = 50;
 /** One refresh call to the API gets this long; then one retry with the same token and the same attemptId (SP-BR6). */
 const DEFAULT_REFRESH_TIMEOUT_MS = 5_000;
@@ -56,6 +62,8 @@ export interface RedisLike {
   set(key: string, value: string, mode: "PX", milliseconds: number, nx: "NX"): Promise<unknown>;
   expire(key: string, seconds: number): Promise<number>;
   del(key: string): Promise<number>;
+  /** Runs a Lua script. The store uses it only to release its own lock. */
+  eval(script: string, numKeys: number, ...args: string[]): Promise<unknown>;
 }
 
 /** The old key of a rotation lives this long, so a request sent before the new cookie arrived still finds a session. */
@@ -174,6 +182,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
   const now = options.now ?? Date.now;
   const lockWaitMs = options.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS;
   const refreshTimeoutMs = options.refreshTimeoutMs ?? DEFAULT_REFRESH_TIMEOUT_MS;
+  const lockTtlMs = refreshTimeoutMs * 2 + LOCK_TTL_MARGIN_MS;
 
   const write = async (id: string, data: SessionData): Promise<void> => {
     const seconds = Math.ceil((data.refreshExpiresAt - now()) / 1000);
@@ -271,14 +280,18 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
           : data.accessExpiresAt - now() <= REFRESH_WINDOW_MS;
 
       const deadline = now() + LOCK_WAIT_LIMIT_MS;
+      // A unique owner value: only this call may release the lock it took (retro s21-F1).
+      const owner = randomBytes(16).toString("hex");
       for (;;) {
         const data = await read(id);
         if (!data) return null;
         if (!needsRefresh(data)) return data;
 
-        const locked = await viaRedis(() => redis.set(lockKey(id), "1", "PX", LOCK_TTL_MS, "NX"));
+        // The waiter waits at most 10 s (SP-BR24). The deadline is checked before every try, so a waiter that wakes up
+        // after it never takes a free lock and starts a refresh of its own (retro s21-F5).
+        if (now() >= deadline) throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
+        const locked = await viaRedis(() => redis.set(lockKey(id), owner, "PX", lockTtlMs, "NX"));
         if (locked !== "OK") {
-          if (now() >= deadline) throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
           await sleep(lockWaitMs);
           continue;
         }
@@ -289,8 +302,8 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
           if (!needsRefresh(current)) return current;
           return await refreshLocked(id, current, refresh);
         } finally {
-          // A failed release must not hide the result: the lock key has a TTL.
-          await redis.del(lockKey(id)).catch(() => undefined);
+          // A failed release must not hide the result: the lock key has a TTL. The script deletes only our own value.
+          await redis.eval(RELEASE_LOCK_SCRIPT, 1, lockKey(id), owner).catch(() => undefined);
         }
       }
     },

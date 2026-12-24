@@ -1,6 +1,6 @@
 import type { RedisLike } from "@/lib/session.server";
 
-/** In-memory stand-in for the ioredis calls of `session.server.ts` (GET, SET EX, SET PX NX, EXPIRE, DEL). */
+/** In-memory stand-in for the ioredis calls of `session.server.ts` (GET, SET EX, SET PX NX, EXPIRE, DEL, EVAL of the lock release). */
 export function createFakeRedis(now: () => number = Date.now): RedisLike & {
   data: Map<string, string>;
   ttlMs: Map<string, number>;
@@ -41,6 +41,15 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
       data.delete(key);
       expiry.delete(key);
       return had ? 1 : 0;
+    },
+    /** Runs the one script of the store: delete KEYS[1] only when it holds ARGV[1]. */
+    async eval(script: string, _numKeys: number, ...args: string[]) {
+      if (!script.includes('redis.call("get", KEYS[1]) == ARGV[1]')) throw new Error("fake Redis: unknown script");
+      const [key, value] = args;
+      if (key === undefined || !alive(key) || data.get(key) !== value) return 0;
+      data.delete(key);
+      expiry.delete(key);
+      return 1;
     },
   };
 }

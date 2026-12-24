@@ -22,6 +22,13 @@ function setup(handler: Handler = () => ({})) {
     ops.push(`redis.del:${key.includes("lock") ? "lock" : "session"}`);
     return realDel(key);
   };
+  // The lock is released by a compare-and-delete script. The op names a release that removed the lock of this call.
+  const realEval = redis.eval.bind(redis);
+  redis.eval = async (script: string, numKeys: number, ...args: string[]) => {
+    const removed = await realEval(script, numKeys, ...args);
+    if (removed === 1) ops.push("redis.release:lock");
+    return removed;
+  };
   const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
   const api = {
     call: vi.fn(async (path: string, method: string, options: Omit<Call, "path" | "method">) => {
@@ -112,7 +119,7 @@ describe("signOut refreshes an expired own token once (AC60, AC61, AC76)", () =>
 
     expect(ops).toEqual([
       `api:post ${REFRESH_PATH}`,
-      "redis.del:lock",
+      "redis.release:lock",
       `api:delete ${PUSH_PATH}`,
       ...LOGOUT_AND_CLEANUP,
     ]);
@@ -138,7 +145,7 @@ describe("signOut refreshes an expired own token once (AC60, AC61, AC76)", () =>
     expect(ops).toEqual([
       `api:delete ${PUSH_PATH}`,
       `api:post ${REFRESH_PATH}`,
-      "redis.del:lock",
+      "redis.release:lock",
       `api:delete ${PUSH_PATH}`,
       ...LOGOUT_AND_CLEANUP,
     ]);

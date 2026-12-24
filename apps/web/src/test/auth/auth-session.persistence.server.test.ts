@@ -91,7 +91,7 @@ describe("sign-in forwards the browser user agent", () => {
 describe("sign-in fails closed when Redis is unreachable (SP-BR23, SP-AC23, SP-AB17)", () => {
   const brokenRedis = (): RedisLike => {
     const boom = () => Promise.reject(new Error("ECONNREFUSED"));
-    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom };
+    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom, eval: boom };
   };
 
   it("answers 503 SESSION_UNAVAILABLE and sets no cookie", async () => {

@@ -86,7 +86,7 @@ describe("changePasswordAsSession (SP-BR10)", () => {
     const { deps, ctx, call, cookies } = await setup();
     call.mockResolvedValueOnce(newSessionAnswer).mockResolvedValueOnce({});
     const boom = () => Promise.reject(new Error("ECONNREFUSED"));
-    deps.store = createSessionStore({ get: boom, set: boom as never, expire: boom, del: boom }, { now: () => NOW });
+    deps.store = createSessionStore({ get: boom, set: boom as never, expire: boom, del: boom, eval: boom }, { now: () => NOW });
     const result = await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "x" } as never);
     expect(result).toMatchObject({ ok: false, status: 503, body: { code: "SESSION_UNAVAILABLE" } });
     expect(call.mock.calls[1]?.[0]).toBe("/api/auth/logout");
