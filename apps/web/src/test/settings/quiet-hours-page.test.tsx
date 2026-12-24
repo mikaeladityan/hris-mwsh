@@ -1,0 +1,374 @@
+/** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
+import type { ResponseSettingsParameterDetailDTO } from "@/lib/contract-types";
+import { formatCalendarDate } from "@/lib/utils";
+import { errorAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
+
+const hooks = vi.hoisted(() => ({
+    summary: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
+    impact: { data: undefined as unknown, isLoading: false, isError: false },
+    impactDate: vi.fn(),
+    detail: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
+}));
+vi.mock("@/features/settings/quiet-hours/use.quiet-hours", () => ({
+    useQuietHoursSummary: () => hooks.summary,
+    useQuietHoursImpact: (date: string | null) => {
+        hooks.impactDate(date);
+        return hooks.impact;
+    },
+}));
+// The write hook is the real one, on a faked service (FS12).
+vi.mock("@/features/settings/parameter/use.parameter", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/parameter/use.parameter")>()),
+    useParameterDetail: () => hooks.detail,
+}));
+vi.mock("@/features/settings/parameter/parameter.service", () => ({
+    createVersion: vi.fn(),
+    updateVersion: vi.fn(),
+    cancelVersion: vi.fn(),
+}));
+
+import { QuietHoursPage } from "@/features/settings/quiet-hours/components/quiet-hours-page";
+import * as parameterService from "@/features/settings/parameter/parameter.service";
+
+const createVersion = () => vi.mocked(parameterService.createVersion);
+
+const DETAIL = { key: "notification.quiet_hours", earliest_effective_from: "2026-12-30" } as ResponseSettingsParameterDetailDTO;
+const WINDOW = { enabled: true, start: "22:00", end: "06:00", time_zone: "Asia/Jakarta" };
+const READ = PERMISSIONS.settings.read;
+const GROUP_MAKER = [READ, PERMISSIONS.settings.manage, PERMISSIONS.company.accessAll];
+
+const user = (permissions: string[]): AuthUser => ({
+    id: "u1", email: "a@b.com", status: "ACTIVE", role: "STAFF", permissions,
+    profile: { first_name: "Mika", last_name: null, photo: null },
+});
+
+function renderPage(permissions: string[]) {
+    const store = createStore();
+    store.set(currentUserAtom, user(permissions));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>
+                <QuietHoursPage />
+            </JotaiProvider>
+        </QueryClientProvider>,
+    );
+    return { store };
+}
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+Element.prototype.scrollIntoView ??= () => undefined;
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.releasePointerCapture = () => undefined;
+
+// `hidden: true` keeps the field findable while a Radix dialog marks the page behind it aria-hidden.
+const textbox = (label: RegExp) => screen.getByRole("textbox", { name: label, hidden: true }) as HTMLInputElement;
+const fill = (label: RegExp, value: string) => fireEvent.change(textbox(label), { target: { value } });
+const timeInput = (label: string) => screen.getByLabelText(new RegExp(`^${label}`)) as HTMLInputElement;
+const setTime = (label: string, value: string) => fireEvent.change(timeInput(label), { target: { value } });
+
+/** Opens the zone combobox, types a name, and picks "Buat baru". */
+function typeZone(name: string) {
+    fireEvent.click(screen.getByRole("combobox", { name: /Zona Waktu/ }));
+    fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: name } });
+}
+function pickNewZone(name: string) {
+    typeZone(name);
+    fireEvent.click(screen.getByRole("option", { name: `Buat baru: ${name}` }));
+}
+
+beforeEach(() => {
+    hooks.summary = { data: { current: WINDOW, next: null }, isLoading: false, isError: false, refetch: vi.fn() };
+    hooks.impact = { data: { affected_versions: [] }, isLoading: false, isError: false };
+    hooks.impactDate.mockReset();
+    hooks.detail = { data: DETAIL, isLoading: false, isError: false, refetch: vi.fn() };
+    createVersion().mockReset();
+});
+afterEach(() => vi.clearAllMocks());
+
+describe("Quiet hours page: summary (AC84, AC94)", () => {
+    it("shows an active window with times and zone", () => {
+        renderPage([READ]);
+
+        expect(screen.getByRole("heading", { name: "Jam Tenang Notifikasi" })).toBeTruthy();
+        expect(screen.getByText("Aktif, 22.00 sampai 06.00 (Asia/Jakarta)")).toBeTruthy();
+    });
+
+    it("shows Tidak aktif for a disabled value", () => {
+        hooks.summary = { ...hooks.summary, data: { current: { ...WINDOW, enabled: false }, next: null } };
+        renderPage([READ]);
+
+        expect(screen.getByText("Tidak aktif")).toBeTruthy();
+    });
+
+    it("shows Belum diatur and the sentence that push has no quiet hours", () => {
+        hooks.summary = { ...hooks.summary, data: { current: null, next: null } };
+        renderPage([READ]);
+
+        expect(screen.getByText("Belum diatur")).toBeTruthy();
+        expect(screen.getByText("Push dikirim tanpa jam tenang.")).toBeTruthy();
+    });
+
+    it("shows the line of the next version with its date", () => {
+        hooks.summary = { ...hooks.summary, data: { current: WINDOW, next: { effective_from: "2026-12-28", value: { ...WINDOW, enabled: false } } } };
+        renderPage([READ]);
+
+        const date = formatCalendarDate(new Date("2026-12-28"));
+        expect(screen.getByText(`Versi berikutnya mulai ${date}: Tidak aktif`)).toBeTruthy();
+    });
+
+    it("shows the fixed explanation in an Alert", () => {
+        renderPage([READ]);
+
+        expect(screen.getByText(/Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai/)).toBeTruthy();
+        expect(screen.getByText(/Notifikasi di lonceng tetap masuk\./)).toBeTruthy();
+    });
+
+    it("shows a skeleton while loading and a retry action on error", () => {
+        hooks.summary = { ...hooks.summary, data: undefined, isError: true };
+        renderPage([READ]);
+
+        expect(screen.getByText("Nilai jam tenang gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "Coba Lagi" })[0] as HTMLElement);
+        expect(hooks.summary.refetch).toHaveBeenCalled();
+    });
+});
+
+describe("Quiet hours page: who sees the form (AC93)", () => {
+    it("shows the form and Simpan only with settings:manage and company:access:all", () => {
+        renderPage(GROUP_MAKER);
+
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+        expect(screen.getByRole("switch", { name: "Aktif" })).toBeTruthy();
+    });
+
+    it.each([
+        ["a viewer", [READ]],
+        ["a maker without company:access:all", [READ, PERMISSIONS.settings.manage]],
+    ])("shows the read-only value and no Simpan to %s", (_, permissions) => {
+        renderPage(permissions);
+
+        expect(screen.queryByRole("button", { name: "Simpan" })).toBeNull();
+        expect(screen.queryByRole("switch")).toBeNull();
+        expect(screen.getByText("Asia/Jakarta")).toBeTruthy();
+        expect(screen.getByText("22.00")).toBeTruthy();
+    });
+});
+
+describe("Quiet hours page: field errors before the call (AC88, AC95)", () => {
+    it("refuses equal start and end times and sends nothing", async () => {
+        renderPage(GROUP_MAKER);
+
+        setTime("Selesai", "22:00");
+        fill(/Alasan/, "Uji jam sama");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Jam selesai harus berbeda dari jam mulai")).toBeTruthy();
+        expect(createVersion()).not.toHaveBeenCalled();
+    });
+
+    it("refuses an empty time and sends nothing", async () => {
+        renderPage(GROUP_MAKER);
+
+        setTime("Mulai", "");
+        fill(/Alasan/, "Uji jam kosong");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Jam harus berformat JJ:MM, 00:00 sampai 23:59")).toBeTruthy();
+        expect(createVersion()).not.toHaveBeenCalled();
+    });
+
+    it("refuses a blank reason", async () => {
+        renderPage(GROUP_MAKER);
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(createVersion()).not.toHaveBeenCalled();
+    });
+
+    it("does not let the maker pick the name Local", () => {
+        renderPage(GROUP_MAKER);
+
+        typeZone("Local");
+
+        expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+        expect(screen.getByText("Nama zona waktu tidak valid.")).toBeTruthy();
+    });
+
+    it("does not let the maker pick a name that breaks the pattern", () => {
+        renderPage(GROUP_MAKER);
+
+        typeZone("Mars Base!");
+
+        expect(screen.queryByRole("option", { name: /^Buat baru/ })).toBeNull();
+    });
+});
+
+describe("Quiet hours page: zone suggestions (AC95)", () => {
+    it("suggests the Indonesian zones first and the area-less names at the end", () => {
+        renderPage(GROUP_MAKER);
+
+        fireEvent.click(screen.getByRole("combobox", { name: /Zona Waktu/ }));
+        const names = screen.getAllByRole("option").map((option) => option.textContent ?? "");
+
+        expect(names.slice(0, 4)).toEqual(["Asia/Jakarta (WIB)", "Asia/Pontianak (WIB)", "Asia/Makassar (WITA)", "Asia/Jayapura (WIT)"]);
+        expect(names.slice(-5)).toEqual(["UTC", "EST5EDT", "CST6CDT", "MST7MDT", "PST8PDT"]);
+    });
+
+    it("sends a typed name that is not in the suggestions, such as GMT", async () => {
+        createVersion().mockResolvedValueOnce({ id: "v1" } as never);
+        renderPage(GROUP_MAKER);
+
+        pickNewZone("GMT");
+        fill(/Alasan/, "Pakai GMT");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(1));
+        expect(createVersion().mock.calls[0]).toEqual([
+            "notification.quiet_hours",
+            expect.objectContaining({
+                scope_level: "global",
+                scope_id: null,
+                value: { enabled: true, start: "22:00", end: "06:00", time_zone: "GMT" },
+                effective_from: "2026-12-30",
+                reason: "Pakai GMT",
+                idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
+            }),
+        ]);
+    });
+});
+
+describe("Quiet hours page: server answers (AC88, BR60)", () => {
+    it("shows a 422 on `value` in the form-level Alert and under no field", async () => {
+        createVersion().mockRejectedValueOnce(
+            new ApiClientError(422, "Validasi gagal", {
+                details: [{ code: "invalid_value", path: ["value"], message: "Nilai tidak sesuai dengan aturan parameter ini" }],
+            }),
+        );
+        renderPage(GROUP_MAKER);
+
+        pickNewZone("Mars/Base");
+        fill(/Alasan/, "Uji zona");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        const message = await screen.findByText("Nilai tidak sesuai dengan aturan parameter ini");
+        expect(message.closest('[data-slot="alert"]')).not.toBeNull();
+        expect((createVersion().mock.calls[0]?.[1] as { value: { time_zone: string } }).value.time_zone).toBe("Mars/Base");
+        const zoneField = screen.getByRole("combobox", { name: /Zona Waktu/ });
+        expect(zoneField.getAttribute("aria-invalid")).toBeNull();
+        expect(zoneField.parentElement?.querySelector("p.text-destructive")).toBeNull();
+    });
+
+    it("maps a 422 on reason to that field", async () => {
+        createVersion().mockRejectedValueOnce(
+            new ApiClientError(422, "Validasi gagal", { details: [{ code: "invalid_value", path: ["reason"], message: "Alasan terlalu pendek" }] }),
+        );
+        renderPage(GROUP_MAKER);
+
+        fill(/Alasan/, "x");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Alasan terlalu pendek")).toBeTruthy();
+    });
+
+    it("shows the toast text for a 403", async () => {
+        createVersion().mockRejectedValueOnce(new ApiClientError(403, "Forbidden", {}));
+        const { store } = renderPage(GROUP_MAKER);
+
+        fill(/Alasan/, "Uji akses");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom)?.message).toBe("Anda tidak punya akses untuk mengubah jam tenang."));
+    });
+
+    it("shows the uncertain state after a lost answer and resends with the same key (DS-M07)", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
+            .mockResolvedValueOnce({ id: "v1" } as never);
+        renderPage(GROUP_MAKER);
+
+        fill(/Alasan/, "Uji jaringan");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
+        expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+});
+
+describe("Quiet hours page: Dampak (AC96)", () => {
+    it("asks the impact for the start date and keeps Simpan enabled", () => {
+        renderPage(GROUP_MAKER);
+
+        expect(hooks.impactDate).toHaveBeenLastCalledWith("2026-12-30");
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("shows Diakhiri with the end date of the version that the change ends", () => {
+        hooks.impact = {
+            data: {
+                affected_versions: [
+                    { version_id: "v-old", effective_from: "2026-12-01", effective_to: "2026-12-28", value: WINDOW, change: "ended" },
+                ],
+            },
+            isLoading: false,
+            isError: false,
+        };
+        renderPage(GROUP_MAKER);
+
+        expect(screen.getByText("Diakhiri")).toBeTruthy();
+        expect(screen.getByText(formatCalendarDate(new Date("2026-12-28")))).toBeTruthy();
+    });
+
+    it("keeps Simpan enabled when the impact fails to load", () => {
+        hooks.impact = { data: undefined, isLoading: false, isError: true };
+        renderPage(GROUP_MAKER);
+
+        expect(screen.getByText("Dampak gagal dimuat. Perubahan tetap bisa disimpan.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+});
+
+describe("Quiet hours page: Setel Ulang (DS-O05)", () => {
+    it("asks before it drops changes and then restores the current value", async () => {
+        renderPage(GROUP_MAKER);
+
+        fill(/Alasan/, "Belum selesai");
+        fireEvent.click(screen.getByRole("button", { name: "Setel Ulang" }));
+
+        expect(await screen.findByText("Buang perubahan?")).toBeTruthy();
+        expect(textbox(/Alasan/).value).toBe("Belum selesai");
+        fireEvent.click(screen.getByRole("button", { name: "Buang" }));
+
+        await waitFor(() => expect(textbox(/Alasan/).value).toBe(""));
+    });
+
+    it("resets at once when nothing changed", () => {
+        renderPage(GROUP_MAKER);
+
+        fireEvent.click(screen.getByRole("button", { name: "Setel Ulang" }));
+
+        expect(screen.queryByText("Buang perubahan?")).toBeNull();
+    });
+});

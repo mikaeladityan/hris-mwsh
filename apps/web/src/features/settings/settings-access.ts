@@ -8,7 +8,7 @@ type Store = typeof jotaiStore;
 /** Opens the Settings shell: any tab read key (`ui.md` → Screens). UX only; the API `RequirePerm` decides. */
 export const SETTINGS_ENTRY_PERMS: PermissionKey[] = [PERMISSIONS.settings.read];
 
-export type SettingsTabKey = "parameters" | "approvals" | "workflows" | "templates";
+export type SettingsTabKey = "parameters" | "approvals" | "workflows" | "templates" | "quiet-hours";
 
 export interface SettingsTab {
     key: SettingsTabKey;
@@ -24,7 +24,16 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
     { key: "approvals", title: "Persetujuan", to: "/system-settings/approvals", perm: PERMISSIONS.settings.read },
     { key: "workflows", title: "Workflow", to: "/system-settings/workflows", perm: PERMISSIONS.settings.read },
     { key: "templates", title: "Template", to: "/system-settings/templates", perm: PERMISSIONS.settings.read },
+    { key: "quiet-hours", title: "Jam Tenang", to: "/system-settings/quiet-hours", perm: PERMISSIONS.settings.read },
 ];
+
+/**
+ * The quiet hours value is global, so a save needs both keys (Settings BR27). Any other account with `settings:read`
+ * sees the read-only view (AC93). UX only; the API answers 403.
+ */
+export function canSaveQuietHours(has: (key: PermissionKey) => boolean): boolean {
+    return has(PERMISSIONS.settings.manage) && has(PERMISSIONS.company.accessAll);
+}
 
 /** The `$list` values of `/master-data/$list`. */
 export const MASTER_DATA_LISTS = [
