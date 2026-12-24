@@ -42,6 +42,11 @@ Modules: [employee](../modules/employee/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | 64a15cdb → 95ac2067 | `bun run --cwd apps/web test:logic src/test/employee/import/import-term.test.ts` | 1 → 0 | RED 2 of 3, GREEN 3 of 3 |
+| security | T1 | claude:claude-sonnet-5-5 | 95ac2067 | `frontend-security-review` | n/a | `docs/reviews/2026-12-24-employee-import-term-mismatch-fe-security.md`, PASS |
+| review CODE r1 | T1 | cli codex gpt-6.2-astra, effort high | 95ac2067 | `codex exec -s read-only` | n/a | APPROVED, 3 low (F1–F3): `docs/reviews/2026-12-24-employee-import-term-mismatch-code-r1.md` |
+| fix r1 | T1 | claude:claude-sonnet-5-5 | 95ac2067 → 135c9045 | `bun test packages/shared/src/employee/employee-import.schema.test.ts` | 0 | 10 tests; F1 (shared part), F2, F3 fixed |
+| review CODE r2 | T1 | cli codex gpt-6.2-astra, effort high | 135c9045 | `codex exec -s read-only` | n/a | APPROVED, 2 low open as accepted risks (F1 test name, F4 PRD sentence length): `docs/reviews/2026-12-24-employee-import-term-mismatch-code-r2.md` |
 
 ## Record
 
@@ -51,7 +56,8 @@ Fix: the texts say "Mode kerja" (T1).
 Test: `import-term.test.ts` — failed before (2 of 3), passes after (3 of 3).
 Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap targeted checks run: `test:logic` import-term (exit 0), `test:ui` elements and import-step-upload (exit 0, 43 tests), `bun test` employee-import.schema.test.ts (exit 0, 9 tests), `typecheck:heap` (exit 0), `verify-greps.ts --include-ui` (no hit).
 Security: none — checked: `docs/reviews/2026-12-24-employee-import-term-mismatch-fe-security.md` (PASS).
-Review: pending (the orchestrator runs cli codex).
+Review: `docs/reviews/2026-12-24-employee-import-term-mismatch-code-r1.md` (APPROVED, 3 low, fixed in `135c9045`) and `docs/reviews/2026-12-24-employee-import-term-mismatch-code-r2.md` (APPROVED; F1 test name and F4 PRD sentence length stay open as accepted low risks). Cap 5, loop ended at round 2.
+Review verification: after the round 1 fixes, `bun test packages/shared/src/employee/employee-import.schema.test.ts` exit 0 (10 tests). The rest is CI only.
 Related risks: the Indonesian "mode kerja" in `IMPORT_TALENTA_PARAMS_REASON` already matched; schedule "Pola Kerja" untouched.
 Lessons: none — a one-step wording slip, no new rule.
 
