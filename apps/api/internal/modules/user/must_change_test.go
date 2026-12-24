@@ -3,6 +3,8 @@ package user_test
 import (
 	"net/http"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // UA-AC1, UA-BR1, AA-AC24: the User-menu create keeps the typed password and sets the flag "must change password".
@@ -20,6 +22,17 @@ func TestUAAC1_CreateSetsTheFlagAndTheNewAccountReachesOnlyTheAllowlist(t *testi
 	}
 	if !queryOne[bool](e, `SELECT default_password_since IS NOT NULL FROM accounts WHERE id = $1`, id) {
 		t.Fatal("the password period did not start for an ACTIVE flagged account (BR37)")
+	}
+
+	// s22-F1: the login of the new account works with the typed password. The user module cannot import the auth module
+	// (A04), so the test applies the two checks of the login to the stored row: an ACTIVE status and an argon2id hash of
+	// the typed password. A create that stores another password, or none, fails here while the 403 checks below pass.
+	stored := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, id)
+	if ok, err := auth.VerifyPassword(stored, strongPassword); err != nil || !ok {
+		t.Fatalf("the typed password does not verify against the stored hash (%v, %v)", ok, err)
+	}
+	if status := queryOne[string](e, `SELECT status::text FROM accounts WHERE id = $1`, id); status != "ACTIVE" {
+		t.Fatalf("status = %s, want ACTIVE", status)
 	}
 
 	// A token of the new account, with the permission that the route needs: only the flag stops the request.

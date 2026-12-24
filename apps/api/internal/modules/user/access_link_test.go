@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -45,7 +46,8 @@ func (e *env) issued(token, id string, body any) contract.ResponseAccountLinkIss
 	dec.DisallowUnknownFields()
 	var out contract.ResponseAccountLinkIssued
 	if err := dec.Decode(&out); err != nil {
-		e.t.Fatalf("data does not match the contract: %v\n%s", err, envelope.Data)
+		// The error text only: the data of a 201 holds the plain token, and a CI log must never show it (s21-F3, S03).
+		e.t.Fatalf("data does not match the contract: %v", err)
 	}
 	return out
 }
@@ -177,7 +179,30 @@ func TestUA_AC5_TheIssueAnswers201WithTheTokenAndKeepsThePasswordAndRefusesAPass
 	token := e.adminToken(ids, "hr-a")
 	account := ids["u-a"]
 
-	e.exec(`UPDATE accounts SET must_change_password = true WHERE id = $1`, account)
+	// s21-F1: the account holds a real argon2id hash of a known password and the login state of an active account. The
+	// issue must leave all of it, so the old password logs in before and after (the login needs ACTIVE, the matching
+	// hash, and no session revocation).
+	const oldPassword = "Old-Passw0rd!x"
+	hash, err := auth.HashPassword(oldPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE accounts SET must_change_password = true, password = $2 WHERE id = $1`, account, hash)
+	canLogin := func(stage string) {
+		t.Helper()
+		stored := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, account)
+		ok, err := auth.VerifyPassword(stored, oldPassword)
+		if err != nil || !ok {
+			t.Fatalf("%s: the old password does not verify (%v, %v)", stage, ok, err)
+		}
+		if status := queryOne[string](e, `SELECT status::text FROM accounts WHERE id = $1`, account); status != "ACTIVE" {
+			t.Fatalf("%s: status = %s, want ACTIVE", stage, status)
+		}
+		if revoked := queryOne[int](e, `SELECT count(*)::int FROM accounts WHERE id = $1 AND sessions_revoked_at IS NOT NULL`, account); revoked != 0 {
+			t.Fatalf("%s: the issue revoked the sessions", stage)
+		}
+	}
+	canLogin("before the issue")
 	rec := e.do(http.MethodPost, linkURL(account), token, nil) // an empty body is valid
 	wantStatus(t, rec, http.StatusCreated)
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" { // AA-AB8: the real header of the real reply
@@ -185,10 +210,12 @@ func TestUA_AC5_TheIssueAnswers201WithTheTokenAndKeepsThePasswordAndRefusesAPass
 	}
 	d := data(t, rec, http.StatusCreated)
 	if d["token"] == "" || d["token"] == nil || d["purpose"] != "ACTIVATE" || d["expires_at"] == nil {
-		t.Fatalf("answer = %v, want a token, purpose ACTIVATE, and expires_at", d)
+		t.Fatalf("answer: token = %t, purpose = %v, expires_at = %v, want a token, purpose ACTIVATE, and expires_at (the token is not printed)",
+			d["token"] != nil && d["token"] != "", d["purpose"], d["expires_at"])
 	}
-	if got := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, account); got != "x" {
-		t.Fatalf("password = %q, want the old value x", got)
+	canLogin("after the issue")
+	if got := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, account); got != hash {
+		t.Fatal("the issue changed the stored password")
 	}
 
 	// The same account with the flag off gets a RESET link (the purpose follows the flag, AA-BR3).
@@ -354,10 +381,18 @@ func TestUA_AC6_TheDetailAndTheListCarryTheLinkFields(t *testing.T) {
 
 	// A live link: the id, the purpose, and the expiry show on a later visit.
 	e.exec(`UPDATE accounts SET must_change_password = true WHERE id = $1`, live)
-	e.issued(token, live, nil)
+	answer := e.issued(token, live, nil)
 	d = detail(live)
 	if d["link_state"] != "LIVE" || d["link_id"] != e.liveLinkID(live) || d["link_purpose"] != "ACTIVATE" || d["link_expires_at"] == nil {
 		t.Fatalf("live detail = %v", d)
+	}
+	// s21-F2: the expiry of the detail is the expires_at of the issue answer, not another time such as created_at.
+	shown, err := time.Parse(time.RFC3339Nano, d["link_expires_at"].(string))
+	if err != nil {
+		t.Fatalf("link_expires_at = %v: %v", d["link_expires_at"], err)
+	}
+	if want := time.Time(answer.ExpiresAt); !shown.Equal(want) {
+		t.Fatalf("link_expires_at = %v, want the issue answer %v", shown, want)
 	}
 
 	// An expired link: the state shows, the id, the purpose, and the expiry are null.
