@@ -2,6 +2,7 @@ package csvimport
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -144,6 +145,25 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 	okCell := "CODE,NAME\nA," + strings.Repeat("z", MaxCellBytes) + "\n"
 	if _, err := Read(strings.NewReader(okCell), testSpec, Limits{MaxBytes: 64 << 10, MaxRows: 10}); err != nil {
 		t.Fatalf("a cell of MaxCellBytes must pass: %v", err)
+	}
+}
+
+// AB4, BR2: a file of exactly MaxColumns columns is read. The refusal starts at MaxColumns+1 (see the test above).
+func TestReadColumnCeilingAtTheEdge(t *testing.T) {
+	headers := make([]string, MaxColumns)
+	cells := make([]string, MaxColumns)
+	for i := range headers {
+		headers[i] = fmt.Sprintf("H%d", i)
+		cells[i] = "v"
+	}
+	src := strings.Join(headers, ",") + "\n" + strings.Join(cells, ",") + "\n"
+
+	tbl, err := Read(strings.NewReader(src), Spec{AllowUnknown: true}, testLimits)
+	if err != nil {
+		t.Fatalf("a file of %d columns must pass: %v", MaxColumns, err)
+	}
+	if len(tbl.Headers) != MaxColumns || len(tbl.Rows) != 1 {
+		t.Fatalf("headers = %d, rows = %d, want %d headers and 1 row", len(tbl.Headers), len(tbl.Rows), MaxColumns)
 	}
 }
 
