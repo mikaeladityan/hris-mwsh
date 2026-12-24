@@ -111,8 +111,8 @@ func (e *env) asyncDo(method, path, token string) func() *httptest.ResponseRecor
 	}
 }
 
-// UA-BR8, D14 (aabe-r1-r1-s20-F1): the issue and the void take RBAC_GRANT after the account session lock. A holder
-// transaction takes RBAC_GRANT and moves the target to a protected Role. The call must wait for the lock, read the Role
+// UA-BR8, D14 (aabe-r1-r1-s20-F1, aabe-r2-r2-s4-F1): the issue and the void take RBAC_GRANT after the account session lock. A holder
+// transaction takes RBAC_GRANT and moves the Role of the target to a protected Position. It leaves the account row free. The call must wait for the lock, read the Role
 // again, and refuse with 403. Without the lock the call would answer at once and make or void a link.
 func TestUA_BR8_TheIssueAndTheVoidWaitForTheGrantLockAndReadTheRoleAgain(t *testing.T) {
 	const waitFor = 300 * time.Millisecond
@@ -145,7 +145,10 @@ func TestUA_BR8_TheIssueAndTheVoidWaitForTheGrantLockAndReadTheRoleAgain(t *test
 			if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := tx.Exec(ctx, `UPDATE accounts SET role_id = $1 WHERE id = $2`, roleProtected, acc); err != nil {
+			// s4-F1: the holder changes the Role, not the account row. Only the RBAC_GRANT lock can make the call wait: with
+			// the lock call removed, the call reads the old Role at once, answers 201 or 200, and the select below fails.
+			// The Role moves to the system Position, so the target is protected after the commit.
+			if _, err := tx.Exec(ctx, `UPDATE roles SET position_id = $1 WHERE id = $2`, posSys, roleRegular); err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan int, 1)

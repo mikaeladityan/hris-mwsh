@@ -94,7 +94,10 @@ func TestUAAC1_AUserMenuAccountLogsInAndReachesOnlyTheChangePasswordStep(t *test
 	if again.Code != http.StatusOK {
 		t.Fatalf("login with the new password = %d %s; want 200", again.Code, again.Body.String())
 	}
-	if rec := withToken(h, http.MethodGet, "/api/app/users", accessTokenOf(t, again), nil); bodyOf(t, rec)["code"] == "PASSWORD_CHANGE_REQUIRED" {
-		t.Fatalf("GET /api/app/users after the change still gives PASSWORD_CHANGE_REQUIRED: %s", rec.Body.String())
+	// s0-F1: the role holds no permission key, so the flag no longer stops the request and RBAC does: exactly 403
+	// FORBIDDEN. A 401 or any other code would mean the new token is refused for another reason.
+	rec := withToken(h, http.MethodGet, "/api/app/users", accessTokenOf(t, again), nil)
+	if code := bodyOf(t, rec)["code"]; rec.Code != http.StatusForbidden || code != "FORBIDDEN" {
+		t.Fatalf("GET /api/app/users after the change = %d, code %v; want 403 FORBIDDEN from RBAC (not the flag)", rec.Code, code)
 	}
 }

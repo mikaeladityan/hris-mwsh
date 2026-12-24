@@ -589,11 +589,15 @@ func TestRedeemAuditLineHoldsTheLinkExpiryAndTheEmployeeNumber(t *testing.T) {
 	line := scanOne[string](t, e.pool, `SELECT description FROM logging_activities WHERE email = $1 AND description LIKE '%'||$2||'%'`, email, link.ID)
 	for _, want := range []string{link.ID, "expires " + link.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z"), "employee EMP202601010077"} {
 		if !strings.Contains(line, want) {
-			t.Fatalf("audit line %q lacks %q", line, want)
+			// s1-F1: the attribute only. The line is not printed, because a failing line may hold a secret.
+			t.Fatalf("the audit line lacks %q", want)
 		}
 	}
-	if strings.Contains(line, link.Token) || strings.Contains(line, newPass) {
-		t.Fatalf("audit line %q holds a secret", line)
+	if strings.Contains(line, link.Token) {
+		t.Fatal("the audit line holds the link token")
+	}
+	if strings.Contains(line, newPass) {
+		t.Fatal("the audit line holds the new password")
 	}
 }
 

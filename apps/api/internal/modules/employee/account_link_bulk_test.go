@@ -347,9 +347,15 @@ func TestAA_AC21_OneFailedItemDoesNotStopTheRun(t *testing.T) {
 // the transaction at that point, so the test proves the rollback of a saved link.
 func (h *httpEnv) failActivityInsert(employeeNumber string) {
 	h.t.Helper()
+	// s2-F1 (D04): the number is a bound value in a fixture table, and the constant trigger matches it with strpos, so
+	// a `_` or `%` in the value stays literal.
+	mustExec(h.t, h.pool, `CREATE TABLE test_fail_activity_number (number text NOT NULL)`)
+	mustExec(h.t, h.pool, `INSERT INTO test_fail_activity_number (number) VALUES ($1)`, employeeNumber)
 	mustExec(h.t, h.pool, `CREATE FUNCTION test_fail_activity_insert() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN
-			IF NEW.description LIKE '%`+employeeNumber+`%' THEN RAISE EXCEPTION 'test: activity insert refused'; END IF;
+			IF EXISTS (SELECT 1 FROM test_fail_activity_number t WHERE strpos(NEW.description, t.number) > 0) THEN
+				RAISE EXCEPTION 'test: activity insert refused';
+			END IF;
 			RETURN NEW;
 		END $$`)
 	mustExec(h.t, h.pool, `CREATE TRIGGER test_fail_activity_insert BEFORE INSERT ON logging_activities
@@ -357,6 +363,7 @@ func (h *httpEnv) failActivityInsert(employeeNumber string) {
 	h.t.Cleanup(func() {
 		mustExec(h.t, h.pool, `DROP TRIGGER IF EXISTS test_fail_activity_insert ON logging_activities`)
 		mustExec(h.t, h.pool, `DROP FUNCTION IF EXISTS test_fail_activity_insert()`)
+		mustExec(h.t, h.pool, `DROP TABLE IF EXISTS test_fail_activity_number`)
 	})
 }
 

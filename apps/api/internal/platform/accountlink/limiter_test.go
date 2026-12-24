@@ -38,18 +38,23 @@ func TestIssueLimiterAllows60Per900Seconds(t *testing.T) {
 		if err := l.Issue(ctx, "actor-1"); err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
-		if i == 1 {
+		switch i {
+		case 1:
 			wantFullWindow(t, rdb, "link_issue:acct:actor-1")
+			shortenWindow(t, rdb, "link_issue:acct:actor-1")
+		case 2:
+			// An accepted hit keeps the window of the first hit (s5-F2).
+			wantTTLAtMost(t, rdb, "link_issue:acct:actor-1", "an accepted hit")
 		}
 	}
 	wantApp(t, l.Issue(ctx, "actor-1"), 429, "")
+	wantTTLAtMost(t, rdb, "link_issue:acct:actor-1", "a refused hit (429)")
 	if err := l.Issue(ctx, "actor-2"); err != nil {
 		t.Fatalf("another actor: %v", err)
 	}
 	if accountlink.IssueLimit != 60 || accountlink.WindowSeconds != 900 {
 		t.Fatalf("limit = %d per %d s, want 60 per 900 s", accountlink.IssueLimit, accountlink.WindowSeconds)
 	}
-	wantWindowNotExtended(t, rdb, "link_issue:acct:actor-1", func() error { return l.Issue(ctx, "actor-1") })
 }
 
 // wantFullWindow checks the TTL of a key right after its first hit: the window of WindowSeconds, less the few seconds
@@ -63,18 +68,22 @@ func wantFullWindow(t *testing.T, rdb *goredis.Client, key string) {
 	}
 }
 
-// wantWindowNotExtended shortens the TTL of the key through Redis, hits again, and checks that the hit did not give the
-// window back. The window is fixed: only the first hit sets it (s27-F1).
-func wantWindowNotExtended(t *testing.T, rdb *goredis.Client, key string, hit func() error) {
+// shortenWindow sets the TTL of the key to 100 s through Redis. The window is fixed: a later hit must not give it back
+// (s27-F1, s5-F2). Call it right after the first hit, then check with wantTTLAtMost after each kind of hit.
+func shortenWindow(t *testing.T, rdb *goredis.Client, key string) {
 	t.Helper()
-	ctx := context.Background()
-	if err := rdb.Expire(ctx, key, 100*time.Second).Err(); err != nil {
+	if err := rdb.Expire(context.Background(), key, 100*time.Second).Err(); err != nil {
 		t.Fatal(err)
 	}
-	_ = hit() // the answer may be a 429; the counter still runs
-	ttl, err := rdb.TTL(ctx, key).Result()
+}
+
+// wantTTLAtMost fails when the TTL of the key is gone or longer than the 100 s that shortenWindow set. A limiter that
+// refreshes the TTL on an accepted hit, or on a refused one, fails here.
+func wantTTLAtMost(t *testing.T, rdb *goredis.Client, key, after string) {
+	t.Helper()
+	ttl, err := rdb.TTL(context.Background(), key).Result()
 	if err != nil || ttl <= 0 || ttl > 100*time.Second {
-		t.Fatalf("ttl of %s after a later hit = %v (%v), want at most 100 s: the hit extended the window", key, ttl, err)
+		t.Fatalf("ttl of %s after %s = %v (%v), want 1 s to 100 s: the hit gave the window back", key, after, ttl, err)
 	}
 }
 
@@ -94,11 +103,16 @@ func TestRedeemLimiterAllows20Per900SecondsAndKeepsNoRawIP(t *testing.T) {
 		if err := l.Redeem(ctx, ip); err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
-		if i == 1 {
+		switch i {
+		case 1:
 			wantFullWindow(t, rdb, keyOf(ip))
+			shortenWindow(t, rdb, keyOf(ip))
+		case 2:
+			wantTTLAtMost(t, rdb, keyOf(ip), "an accepted hit")
 		}
 	}
 	wantApp(t, l.Redeem(ctx, ip), 429, "")
+	wantTTLAtMost(t, rdb, keyOf(ip), "a refused hit (429)")
 	if err := l.Redeem(ctx, other); err != nil {
 		t.Fatalf("another IP: %v", err)
 	}
@@ -113,7 +127,6 @@ func TestRedeemLimiterAllows20Per900SecondsAndKeepsNoRawIP(t *testing.T) {
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys = %v, want %v", keys, want)
 	}
-	wantWindowNotExtended(t, rdb, keyOf(ip), func() error { return l.Redeem(ctx, ip) })
 	if accountlink.RedeemLimit != 20 {
 		t.Fatalf("redeem limit = %d, want 20", accountlink.RedeemLimit)
 	}
