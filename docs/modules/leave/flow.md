@@ -38,12 +38,12 @@ sequenceDiagram
 
 Rules of the port:
 
-1. A call is idempotent by `(request id, kind, date, bucket, lot)`. A replay returns the first result (BR7, AC9).
+1. A call is idempotent by its `leave_operations` row `(reference_type, reference_id, operation_kind)`. Under the employee lock the service reads that row first. A replay returns the stored entries and never selects lots again, so a replay after lot A is used up does not move to lot B (BR7, AC9, [data.md](data.md) rule 5).
 2. The lock is the advisory lock "leave employee ledger", taken first in every function that writes entries of one employee (D12). It comes after the idempotency row of `permohonan` and before any `plannedwork` lock (lock order in `permohonan` flow.md).
-3. `Hold` checks `available = balance - held >= units` after the lock, in the same transaction as the insert. The CHECKs on the head are the second guard (D03).
+3. `Hold` checks `usable(asOf) - held >= units` after the lock (`asOf` is the business date of the work location, [data.md](data.md) rule 3a), in the same transaction as the insert. A lot past its `expires_on` is not usable even before the expiry job runs. The CHECKs on the head are the second guard (D03). A `Hold` is only for a type with `deducts` of `ANNUAL` or `COMPENSATORY`. `permohonan` does not call it for `NONE` (BR16 there).
 4. `Use` converts the hold of the request. It writes one `USE` per lot and per day: `balance_units` negative, `held_units` negative with the same amount. The sum of `held_units` of all `USE` of a request equals its hold. A partial approval does not exist: the unit count is fixed at submit (BR9).
 5. `Release` after a `Use` gives 409 `LEDGER_CONFLICT` (AC10). A cancellation of an approved request calls `Reverse`, not `Release`.
-6. `Reverse` writes one `REVERSAL` per original `USE` row of the cancelled days, in the same lot, with the lot `expires_on` unchanged. If the lot has already lapsed, the reversed units expire at once on the next expiry run, so no lapsed day comes back to the employee. [Likely]
+6. `Reverse` writes one `REVERSAL` per original `USE` row of the cancelled days, in the same lot, with the lot `expires_on` unchanged. If the lot is already past its `expires_on`, the reversed units are balance but not usable (data rule 3a) and the next expiry run expires them. So no new hold can take them in the gap, and no lapsed day comes back to the employee (AC28).
 7. Days are counted by the type `count_basis`. `WORK_DAYS` reads `plannedwork` for the range once (open item O3 below). `CALENDAR_DAYS` counts dates.
 
 ## 2. Grant job (annual leave)
@@ -67,17 +67,17 @@ Decisions:
 
 1. **Cursor (open item O1, ARC decision).** `leave_cursors.grant_from` starts at the go-live date, set by a seed migration to the deploy date. The job never grants an anniversary before `grant_from`. The opening balance comes from the adjustment upload. The cursor moves forward only after a full pass. Each employee grant is its own transaction, so a crash restarts at the cursor and the unique key skips the done rows. Recommendation: this design. Rejected: a per-employee "first grant done" flag (one more column, same effect).
 2. **Catch-up for a missed day.** The job selects anniversaries from `grant_from` to today, not only today. A day with the job down is caught up the next day. A grant row carries `anniversary_no`, so the unique key (`employee_id`, `anniversary_no`) decides.
-3. **Eligibility.** `leave.annual.eligible` is read per employee (scope employee type) on the anniversary date. An employee who is not active on the day of the job gets no grant. A grant lost by a late activation is an HR adjustment (BR20).
-4. **Lot dates.** `period_start` is the anniversary. `period_end` is the day before the next anniversary. `expires_on` is the next anniversary plus `leave.annual.expiry_months` (AC1). The days come from `leave.annual.days` read at the anniversary date, so a later Settings change does not rewrite an old grant.
+3. **Eligibility.** `leave.annual.eligible` is read per employee (scope employee type) on the anniversary date. An employee who is not active on the day of the job gets no grant. A grant lost by a late activation is an HR adjustment (BR20). A period that is not granted (not eligible, or zero days) still gets a `leave_grant_marks` row so the next pass skips it and the cursor can advance (AC29).
+4. **Lot dates.** The anniversary is `join_date` plus a multiple of `leave.annual.period_months` (first value 12, user decision Q4). `period_start` is the anniversary. `period_end` is the day before the next anniversary. `expires_on` is the next anniversary plus `leave.annual.expiry_months` (AC1). The days come from `leave.annual.days` read at the anniversary date, so a later Settings change does not rewrite an old grant or move a past anniversary. A change of the period length applies to anniversaries after its effective date only.
 5. **Two workers.** `FOR UPDATE SKIP LOCKED` on the due rows plus the unique key make a second worker safe (AB9).
 
 ## 3. Expiry and carry-over job
 
 Kind `leave_lot_expiry`. Daily at 01:30, after the grant job.
 
-1. Select lots with `expires_on <= today` and units left, in batches of 200 (`DueExpiryLots`).
+1. Select lots with `expires_on <= today` and units left, by keyset `(expires_on, id)` in pages of 200 (`DueExpiryLots`). The run keeps its last key and moves on, so 200 lots that are all held do not block a later lot in the same run (J03). The operation of a lot is `(SYSTEM, <lot id>:<run date>, EXPIRE)`, so a retry of the run is idempotent.
 2. Per employee, one transaction: take the lock, then for each lot compute `expirable = min(left, balance - held)`.
-3. Apply the carry-over (BR5) to the annual bucket only: `carry = min(carry_over_max_days × 2 − carry already moved this run, expirable)`. Write `CARRY` of `carry` units as a new lot with `source = 'CARRY'` and `expires_on` equal to the `expires_on` of the next open grant lot (a carried lot lapses with its period). Write `EXPIRE` for `expirable − carry` units. With the first value 0 no `CARRY` is written (AC4, AC5).
+3. Apply the carry-over (BR5) to the annual bucket only. `limitLeft = carry_over_max_days × 2 − Σ CARRY-in units already stored for the employee and the target period` ([data.md](data.md) rule 5a). `carry = min(limitLeft, expirable)`. The carry is a **transfer** of `carry` units. In one statement write a `CARRY` entry of `−carry` on the source lot and a `CARRY` entry of `+carry` on a new lot with `source = 'CARRY'`, sharing one `transfer_id`. The pair changes the balance by zero. Then write `EXPIRE` for `expirable − carry` units on the source lot. The source lot ends at zero: with the example of AC5 (10 units, carry 4) the source lot is `−4` carry `−6` expire `= −10` and the carry lot is `+4`, so the balance is 4. The carry lot's `expires_on` is the `expires_on` that the next period's grant lot has or would have, computed from `join_date`, `leave.annual.period_months`, and `leave.annual.expiry_months`. The job does not read the next grant lot. A grant that was never issued, or one that is used up, does not change this date. With carry-over 0 no `CARRY` is written (AC4, AC5).
 4. Units under a hold stay in the lot. The job tries again the next day (**ARC decision O-L1**, recommendation: this design). Rejected: expiring held units, which breaks `held <= balance`. Risk: a request that waits longer than the lot life holds the lot open; a request lasts at most `permohonan` expiry days, so the delay is bounded.
 5. The compensatory bucket expires by the same job and has no carry-over (BR14).
 
@@ -85,11 +85,11 @@ The job writes one notification row per employee for a lapse of 1 or more days, 
 
 ## 4. Compensatory credit
 
-`overtime` calls the port `timeoffports.CompCreditor.Credit(employee, units, source reference)` in its own transaction. `leave` takes the lock, inserts a lot (`source = 'COMP_CREDIT'`, `expires_on` = date plus `leave.comp.expiry_days`), the `COMP_CREDIT` entry, and updates the head (AC17). The unique key on `(reference_id, kind, reference_date, bucket, lot_key)` makes a replay safe; the reference type is `OVERTIME`. `leave` does not read `overtime` tables (A03). [`overtime` flow.md](../overtime/flow.md) names the caller.
+`overtime` calls the port `timeoffports.CompCreditor.Credit(employee, units, source reference)` in its own transaction. `leave` takes the lock, inserts a lot (`source = 'COMP_CREDIT'`, `expires_on` = date plus `leave.comp.expiry_days`), the `COMP_CREDIT` entry, and updates the head (AC17). The operation `(OVERTIME, <holiday work record id>, CREDIT)` is unique, so a second call with the same record returns the first lot and entry and creates no second lot (AC17). The lookup runs under the lock before the lot is created. `leave` does not read `overtime` tables (A03). [`overtime` flow.md](../overtime/flow.md) names the caller.
 
 ## 5. Single adjustment
 
-`POST /balances/{employee_id}/adjustments` runs in one transaction: scope check (404 out of scope), self check (403), daily count check (BR21), lock, head check, entries, activity line (S02). A positive adjustment makes a lot with `source = 'ADJUST'`. A negative one takes from open lots first-expiring-first and writes one `ADJUST` entry per lot. If the available balance is less than the amount the answer is 422 `INSUFFICIENT_BALANCE`.
+`POST /balances/{employee_id}/adjustments` runs in one transaction: scope check (404 out of scope), self check (403), lock, operation lookup `(ADJUST_KEY, <actor>:<key>, ADJUST)` (same key and same hash replays with 200, same key and another hash gives 409), head check, entries, counter bump (`BumpAdjustCounter`, atomic, alert only, BR21), activity line (S02). A positive adjustment makes a lot with `source = 'ADJUST'`. A negative one takes from open lots first-expiring-first and writes one `ADJUST` entry per lot. If the available balance is less than the amount the answer is 422 `INSUFFICIENT_BALANCE`.
 
 ## 6. Adjustment upload
 
@@ -97,13 +97,13 @@ Follows the import platform flow ([`import-platform` flow.md](../import-platform
 
 | Step | Module part |
 |---|---|
-| Preview | The module checks each row against BR17 in batch: one query for the numbers (`= ANY`), one for the company access list, one for the balances. Duplicate numbers in the file are found in memory. A negative row is checked against the available balance after the earlier valid rows of the same employee (a row cannot be valid twice) |
+| Preview | The module looks each number up **inside the company access list of the actor**. A number that does not exist and a number of an employee outside the list give the same issue `UNKNOWN_NUMBER` with the same public text (S05, AB4). The module checks the other rules of BR17 in batch: one query for the numbers (`= ANY`), one for the balances. Duplicate numbers in the file are found in memory. A negative row is checked against the usable balance after the earlier valid rows of the same employee |
 | Store | `Store.Create` with the valid rows and the `reason` in the payload |
-| Execute | One transaction: `Enqueue`, `InsertTx` (unique by `import_id`), activity line "adjustment run queued" with the count and reason, insert `leave_adjustment_runs` with the counts at zero |
-| Job | `RunChunks` writes 100 rows per chunk. Each row runs the same function as a single adjustment, in the chunk transaction. A row that fails the balance check at write time (the balance changed since the preview) is counted as skipped with the issue `WOULD_GO_NEGATIVE`, not as a failed run |
-| End | The job updates the counts of the summary row and writes the activity summary (count, reason, run id) (BR18) |
+| Execute | One transaction: `Enqueue`, `InsertTx` (unique by `import_id`), activity line "adjustment run queued" with the count and reason, insert `leave_adjustment_runs` with `state = 'QUEUED'` and the counts at zero |
+| Job | `RunChunks` writes 100 rows per chunk. Before a chunk writes, it collects the distinct employee ids of the chunk and takes their locks in ascending id order, in one statement, so two uploads A-B and B-A never wait for each other (D14). The CSV row number stays on each result for the report. Each row runs the same function as a single adjustment, in the chunk transaction. A row that fails the balance check at write time is counted as skipped with the issue `WOULD_GO_NEGATIVE`, not as a failed run |
+| End | The job sets `COMPLETED` (or `FAILED` with `error_code`) and the final counts on the summary row, and writes the activity summary (count, reason, run id) (BR18) |
 
-The count alert of BR21 (more than 20 `ADJUST` by one actor in a day) does not apply per row of an upload run. It counts upload runs as one event, and each upload run raises the alert when its row count passes the run cap. [Guessing]: the alert is a log line and a notification to Admin, like attendance BR44. The plan sets the exact threshold from Settings.
+**Alert (BR21).** The unit is one adjustment operation: a single call, or one valid upload row. A negative adjustment over several lots counts once. The counter is a single atomic upsert (`BumpAdjustCounter`), so two parallel adjustments at count 19 cannot both read 19. The first operation that makes the count pass 20 sets `alerted_at` and writes one alert line, and nothing is refused. A file with 21 valid rows writes 21 operations, applies all of them, and raises one alert (AC27). The row cap of the upload is a preview refusal (BR17), not part of the alert.
 
 ## 7. Leave types
 
@@ -116,6 +116,8 @@ The list `leave_type` is a Data Master list. Two writes belong to one action: th
 | C. `leave` owns its own item rows in `leave_types` with `code`, `name`, `active`, and the Settings scope FK points to `leave_types` | No change to settings lists | The Data Master list engine does not show the list; the FK shape differs from `employee_type` (user decision Q3 asked for the same shape) | Hard |
 
 **ARC recommendation: A.** `platform` never imports `modules` (A08), and a module never imports another module (A04). A writer in the platform keeps the single composite FK of user decision Q3. This is an open question for the DESIGN review: it moves code of `settings` ([`settings/delta-time-off.md`](../settings/delta-time-off.md) names the change).
+
+Authority: a type has no company, so a write needs `master-data:manage` and the all-company access (`company:access:all`, [data.md](data.md) rule 9). Writes take an idempotency key stored in `leave_commands`. A deactivation is a global effect, which is why a one-company manager cannot do it.
 
 Type edits and the request snapshot: `permohonan` reads the type through `TypeReader.Get(typeId, asOf)` at submit, builds the snapshot (attributes plus the three numbers in force), and stores it (BR12). `leave` never stores a snapshot.
 

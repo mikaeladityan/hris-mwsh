@@ -5,7 +5,7 @@ The browser never calls these endpoints. The web server calls them with the BFF 
 
 Every item is `planned` (no plan file yet).
 
-All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **Exception** (same as attendance A13 and [`permohonan` api.md](../permohonan/api.md)): the routes under `/me/` chain Authenticate, RequireActive, Validate and carry `x-permission: "-"`. Each `/me/` handler reads the employee from the token and never from the request (own rows only). Every mutating endpoint writes the activity log in the same transaction (S02). Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (UUID) (S11). A missing key gives 422. The server never reads `units`, `balance`, `bucket` of a request-driven entry, or `kind` from a body (AB1). The days of an adjustment are the one number a client sends, and the server converts them to half-day units.
+All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **S01 exception, a rule change.** The catalog `backend-dev-flow/references/rules.md` (S01, line 153) and `references/rules/security.md:50` limit the no-`RequirePerm` exception to eight named attendance routes. This design adds exactly these two `GET` routes to that list and to the BSEC001 allow-list: `GET /api/app/leave/me/balances` and `GET /api/app/leave/me/ledger`. No other `/me/` route exists in this module. The routes chain Authenticate, RequireActive, Validate and carry `x-permission: "-"`. The plan has a task "S01 and BSEC001 list change" with a review of another model family. Each route reads the employee from the token and never from the request. Tests: 401 without a token, and an isolation test that two employees read only their own rows (AC24). Every mutating endpoint writes the activity log in the same transaction (S02). Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (UUID) (S11). A missing key gives 422. The server never reads `units`, `balance`, or `kind` from a body, and never reads a `bucket` for a request-driven operation (AB1): the bucket there comes from the type. The manual adjustment is the one operation that takes a `bucket` and `days` from the client, and the server converts the days to half-day units. The form sends `days` (for example `0.5`), never `units` (AC18).
 
 **Act-as.** The adjustment, the upload, and the type writes carry `x-guards: [forbid-act-as]`: an act-as token gets 403 `ACT_AS_BLOCKED`.
 
@@ -22,19 +22,21 @@ All routes chain Authenticate, RequireActive, RequirePerm, Validate (S01). **Exc
 | GET | `/balances` | HR list of balances in the company access list: `page`, `take` ≤ 100 (default 25), `search`, `company_id`, `division_id`, `status`, `sortBy`, `sortOrder`. Consumer: `/cuti/saldo` | `leave:balance:read` | 200 | 401, 403, 422 | planned |
 | GET | `/balances/{employee_id}` | Balances and open lots of one employee. Out of scope and missing give the same 404 body. Consumer: `/cuti/saldo/$employeeId` | `leave:balance:read` | 200 | 401, 403, 404 | planned |
 | GET | `/balances/{employee_id}/ledger` | Ledger of one employee, `page`, `take` ≤ 100 (default 25). Consumer: `/cuti/saldo/$employeeId` | `leave:balance:read` | 200 | 401, 403, 404, 422 | planned |
-| POST | `/balances/{employee_id}/adjustments` | One adjustment: `bucket`, `days` (steps of 0.5, not 0), `reason`. Refuses the own balance. Consumer: adjust side panel | `leave:balance:adjust` | 201 (200 for a replay) | 401, 403 (own balance, act-as), 404, 422 | planned |
+| POST | `/balances/{employee_id}/adjustments` | One adjustment: `bucket`, `days` (steps of 0.5, not 0), `reason`. Refuses the own balance. Takes `idempotency_key`; the same key with another payload gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: adjust side panel | `leave:balance:adjust` | 201 (200 for a replay) | 401, 403 (own balance, act-as), 404, 409, 422, 429 | planned |
 | GET | `/lookups/employees` | Employee search for the filter (id, number, name; company scope). Consumer: `/cuti/saldo` | `leave:balance:read` | 200 | 401, 403 | planned |
 | GET | `/adjustment-imports/template` | CSV template with BOM and CRLF (import platform `ServeTemplate`). Consumer: wizard step 1 | `leave:balance:adjust` | 200 | 401, 403 | planned |
 | POST | `/adjustment-imports/preview` | Multipart: `file`, `reason`. Reads the file, checks each row, stores the valid rows in the run record. Consumer: wizard step 1 | `leave:balance:adjust` | 201 | 400, 401, 403, 413, 422 | planned |
 | POST | `/adjustment-imports/execute` | `import_id`. Queues the River job in one transaction (`InsertTx`). Consumer: wizard step 2 | `leave:balance:adjust` | 202 | 401, 403, 404, 409, 422 | planned |
-| GET | `/adjustment-imports/{import_id}/status` | Run state and progress. A run of another account gives 404 (Admin reads any). Consumer: wizard step 3 | `leave:balance:adjust` | 200 | 401, 403, 404 | planned |
-| GET | `/adjustment-imports` | Upload history from `leave_adjustment_runs`: `page`, `take` ≤ 100 (default 25). Owner rows, Admin sees all. Consumer: `/cuti/penyesuaian` | `leave:balance:adjust` | 200 | 401, 403, 422 | planned |
+| GET | `/adjustment-imports/{import_id}/status` | Run state and progress. A run of another account gives 404, also for an Admin (BR18). Consumer: `/cuti/penyesuaian/$importId` | `leave:balance:adjust` | 200 | 401, 403, 404 | planned |
+| GET | `/adjustment-imports` | Upload history from `leave_adjustment_runs`: `page`, `take` ≤ 100 (default 25). Only the rows of the caller's own account, for every role. Consumer: `/cuti/penyesuaian` | `leave:balance:adjust` | 200 | 401, 403, 422 | planned |
 | GET | `/types` | Leave types, `page`, `take`, `active`. Consumer: `/data-master/jenis-cuti` | `master-data:manage` | 200 | 401, 403, 422 | planned |
-| GET | `/types/{id}` | One type with its attributes and the numbers in force today (read through `settings.Reader`). Consumer: side panel | `master-data:manage` | 200 | 401, 403, 404 | planned |
-| POST | `/types` | Create a type: item and attributes in one transaction. A duplicate `code` gives 409. Consumer: side panel | `master-data:manage` | 201 | 401, 403 (act-as), 409, 422 | planned |
-| PATCH | `/types/{id}` | Change the name, the order, or an attribute. `code` is not changeable (422). A request in flight keeps its snapshot (BR12). Consumer: side panel | `master-data:manage` | 200 | 401, 403 (act-as), 404, 422 | planned |
-| POST | `/types/{id}/deactivate` | Deactivate. A new request cannot use the type. Consumer: row action | `master-data:manage` | 200 | 401, 403 (act-as), 404, 409 | planned |
-| POST | `/types/{id}/activate` | Activate again. Consumer: row action | `master-data:manage` | 200 | 401, 403 (act-as), 404, 409 | planned |
+| GET | `/types/{id}` | One type with its attributes and the numbers in force today (read through `settings.Reader`). Consumer: type page | `master-data:manage` | 200 | 401, 403, 404 | planned |
+| POST | `/types` | Create a type: item and attributes in one transaction. A duplicate `code` gives 409. Needs the all-company access (data rule 9). Takes `idempotency_key` (`leave_commands`). Consumer: type page | `master-data:manage` | 201 (200 for a replay) | 401, 403 (not all-company, act-as), 409, 422, 429 | planned |
+| PATCH | `/types/{id}` | Change the name, the order, or an attribute. `code` is not changeable (422). A request in flight keeps its snapshot (BR12). Same authority and key rule as create. Consumer: type page | `master-data:manage` | 200 | 401, 403 (not all-company, act-as), 404, 409, 422 | planned |
+| POST | `/types/{id}/deactivate` | Deactivate. A new request cannot use the type. Global effect: same authority. Consumer: row action | `master-data:manage` | 200 | 401, 403 (not all-company, act-as), 404, 409 | planned |
+| POST | `/types/{id}/activate` | Activate again. Consumer: row action | `master-data:manage` | 200 | 401, 403 (not all-company, act-as), 404, 409 | planned |
+
+The generic Data Master write routes of `settings` refuse the kind `leave_type` ([`settings/delta-time-off.md`](../settings/delta-time-off.md) §3), so an item cannot exist without its `leave_types` row.
 
 `master-data:manage` is an existing key, so `permissions.yaml` gets only two new keys: `leave:balance:read` and `leave:balance:adjust`. Reading the types for a request form is not an endpoint: `permohonan` reads them through the `TypeReader` port.
 
@@ -60,7 +62,7 @@ The own ledger uses `cursor` (opaque) and `limit` (1–100, default 30).
 | `TYPE_NOT_ALLOWED` | 422 | Gender mismatch, or the type is inactive (BR13) |
 | `EMPLOYEE_INACTIVE` | 422 | A hold or adjust for an inactive employee (BR20) |
 | `SELF_ADJUST` | 403 | An adjustment of the own balance (BR15) |
-| `ADJUST_DAILY_LIMIT` | 422 | A day count of more than 20 adjustments by one actor (BR21 invariant) |
+| `IDEMPOTENCY_CONFLICT` | 409 | The same `idempotency_key` with a different payload hash (S11) |
 | `NOT_PREVIEWED` | 409 | Execute before preview, or a second execute (import platform) |
 | `LEDGER_CONFLICT` | 409 | `Release` for a request already used (AC10) |
 | `TYPE_CODE_TAKEN` | 409 | A duplicate `code` on create |
