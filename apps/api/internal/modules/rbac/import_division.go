@@ -88,23 +88,28 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 	var stack []int
 	var resolve func(i int)
 	// lookup finds the child `seg` of the node `cur` in the stored tree, then among the rows. ok is false when the
-	// child does not exist, is hidden, or when resolving it meets a cycle.
+	// child does not exist, is hidden, or when resolving it meets a cycle. A row that is still resolving is a cycle only
+	// when no other row can be the parent, so the verdict does not depend on the order of the rows (AC16).
 	lookup := func(cur, seg string) (string, bool) {
 		if d, found := existing[divKey{cur, seg}]; found {
 			return d.ID, !d.Hidden
 		}
+		resolving := -1
 		for _, j := range byName[seg] {
 			if rows[j].state == 1 {
-				at := slices.Index(stack, j)
-				for _, k := range stack[at:] {
-					rows[k].cycle, rows[k].ok = true, false
-					rows[k].code, rows[k].column = importCodeCycle, "parent_path"
-				}
-				return "", false
+				resolving = j
+				continue
 			}
 			resolve(j)
 			if rows[j].ok && !rows[j].skipped && rows[j].parent == cur {
 				return rows[j].ref, true
+			}
+		}
+		if resolving >= 0 {
+			at := slices.Index(stack, resolving)
+			for _, k := range stack[at:] {
+				rows[k].cycle, rows[k].ok = true, false
+				rows[k].code, rows[k].column = importCodeCycle, "parent_path"
 			}
 		}
 		return "", false
@@ -151,11 +156,12 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 		resolve(i)
 	}
 
-	// A name twice under one parent: the later row is the error and names the first (BR10).
+	// A name twice under one parent: the later row is the error and names the first (BR10, settings BR50). A row of a
+	// name that exists counts too: both rows are `skipped`, and the second is still a duplicate.
 	seen := map[divKey]int{}
 	for i := range rows {
 		r := &rows[i]
-		if !r.ok || r.skipped {
+		if !r.ok {
 			continue
 		}
 		k := divKey{r.parent, r.key}

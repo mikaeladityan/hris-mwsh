@@ -1,0 +1,98 @@
+package rbac
+
+import (
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
+)
+
+// Unit tests of the review step of the structure imports. They need no database.
+
+// divisionTable builds a table of the divisions file from (name, parent_path) pairs. Row numbers start at 2.
+func divisionTable(pairs ...[2]string) *csvimport.Table {
+	t := &csvimport.Table{Headers: []string{"name", "parent_path"}}
+	for i, p := range pairs {
+		t.Rows = append(t.Rows, csvimport.Row{Number: i + 2, Cells: []string{p[0], p[1]}})
+	}
+	return t
+}
+
+func reviewIssue(t *testing.T, rv importReview, row int, code string) csvimport.Issue {
+	t.Helper()
+	for _, it := range rv.issues.Items() {
+		if it.Row == row && it.Code == code {
+			return it
+		}
+	}
+	t.Fatalf("no issue %s on row %d in %+v", code, row, rv.issues.Items())
+	return csvimport.Issue{}
+}
+
+// RBAC AC16, BR9, BR12 (review finding s5-F1): the file `A,A` then `A,` on an empty tree defines a child of the root `A`
+// that row 3 creates. The verdict must not depend on the order of the rows.
+func TestReviewDivisionsCycleVerdictDoesNotDependOnRowOrder(t *testing.T) {
+	orders := map[string]*csvimport.Table{
+		"child first": divisionTable([2]string{"A", "A"}, [2]string{"A", ""}),
+		"root first":  divisionTable([2]string{"A", ""}, [2]string{"A", "A"}),
+	}
+	for name, table := range orders {
+		t.Run(name, func(t *testing.T) {
+			rv := reviewDivisions(table, nil)
+
+			if rv.issues.ErrorRows() != 0 || len(rv.valid) != 2 {
+				t.Fatalf("error rows = %d, valid = %d; want 0 and 2; issues %+v", rv.issues.ErrorRows(), len(rv.valid), rv.issues.Items())
+			}
+		})
+	}
+}
+
+// A division that names itself as its only parent is still a cycle (AC16).
+func TestReviewDivisionsStillRefusesASelfParent(t *testing.T) {
+	rv := reviewDivisions(divisionTable([2]string{"A", "A"}), nil)
+
+	if len(rv.valid) != 0 {
+		t.Fatalf("valid = %d, want 0", len(rv.valid))
+	}
+	reviewIssue(t, rv, 2, importCodeCycle)
+}
+
+// Settings BR50 (review finding s5-F2): a root that exists is `skipped`, and a second row of the same key in the file
+// is a DUPLICATE_KEY error that names the first row, as for a new key.
+func TestReviewDivisionsCountsASkippedRowForTheDuplicateCheck(t *testing.T) {
+	all := []store.ImportAllDivisionsRow{{ID: "d1", Name: "Keuangan", Slug: "keuangan"}}
+
+	rv := reviewDivisions(divisionTable([2]string{"Keuangan", ""}, [2]string{"keuangan", ""}), all)
+
+	reviewIssue(t, rv, 2, importCodeKeyExists)
+	dup := reviewIssue(t, rv, 3, importCodeDuplicateKey)
+	if dup.Params["first_row"] != "2" {
+		t.Fatalf("first_row = %q, want 2", dup.Params["first_row"])
+	}
+	if len(rv.valid) != 1 || rv.skipped != 1 {
+		t.Fatalf("valid = %d, skipped = %d; want 1 and 1", len(rv.valid), rv.skipped)
+	}
+}
+
+// Settings BR50 (review finding s8-F1): the first row of a name counts as its first occurrence even when another
+// cell of that row is wrong, so the later row of the same name is the duplicate.
+func TestReviewPositionsRecordsTheFirstRowOfANameWithABadFlag(t *testing.T) {
+	table := &csvimport.Table{
+		Headers: []string{"name", "is_cross_division"},
+		Rows: []csvimport.Row{
+			{Number: 2, Cells: []string{"Staf", "mungkin"}},
+			{Number: 3, Cells: []string{"staf", "ya"}},
+		},
+	}
+
+	rv := reviewPositions(table, nil)
+
+	reviewIssue(t, rv, 2, importCodeInvalidFlag)
+	dup := reviewIssue(t, rv, 3, importCodeDuplicateKey)
+	if dup.Params["first_row"] != "2" {
+		t.Fatalf("first_row = %q, want 2", dup.Params["first_row"])
+	}
+	if len(rv.valid) != 0 {
+		t.Fatalf("valid = %d, want 0", len(rv.valid))
+	}
+}

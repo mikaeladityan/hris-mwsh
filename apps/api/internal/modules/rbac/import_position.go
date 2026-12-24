@@ -57,15 +57,18 @@ func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) impo
 		fail := func(column, code string, params map[string]string) {
 			rv.issues.Add(csvimport.Issue{Row: src.Number, Column: column, Code: code, Severity: csvimport.SeverityError, Params: params})
 		}
-		if code := nameCode(name); code != "" && rv.issues.ErrorRows() == before {
-			fail("name", code, nil)
+		formula := rv.issues.ErrorRows() != before
+		nameIssue := nameCode(name)
+		if nameIssue != "" && !formula {
+			fail("name", nameIssue, nil)
 		}
 		value, ok := parseCrossDivision(flag)
 		if !ok {
 			fail("is_cross_division", importCodeInvalidFlag, nil)
 		}
 		key := strings.ToLower(name)
-		if rv.issues.ErrorRows() == before {
+		// The first row of a good name is its first occurrence, also when another cell of that row is wrong (BR50).
+		if nameIssue == "" && !formula {
 			if first, dup := seen[key]; dup {
 				fail("name", importCodeDuplicateKey, map[string]string{"first_row": strconv.Itoa(first)})
 			} else {
