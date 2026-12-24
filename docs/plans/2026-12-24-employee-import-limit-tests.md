@@ -47,8 +47,11 @@ Format: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | build | T1 | claude:claude-sonnet-5-5 | `6c0943cb` → `74065179` | `go vet ./internal/platform/csvimport/`; `go test -count=1 -run TestReadColumn ./internal/platform/csvimport/` | 0 | `TestReadColumnCeilingAtTheEdge`: 100 columns read, 100 headers and 1 row. The test passes at once because the boundary already holds (tests-only refactor, no RED) |
 | build | T2 | claude:claude-sonnet-5-5 | `74065179` → `7d3b6cde` | `go vet ./internal/modules/employee/` | 0 | `TestStageImportRowLimitAtTheSettingsMaximum` runs in CI only (needs Postgres) |
+| review CODE r1 | T1, T2 | codex:gpt-6.2-astra high (cli, read-only) | `f6b915e2` | `codex exec -s read-only`, full branch diff | 0 | REVISE: F1 medium (test follows `MaxColumns`), F2 low (stale `today` clauses in the PRD row); `docs/reviews/2026-12-24-employee-import-limit-tests-code-r1.md` |
+| fix F1, F2 | T1 | claude:claude-sonnet-5-5 | `f6b915e2` → `3c1ab437` | `go vet ./internal/platform/csvimport/`; `go test -count=1 -run TestReadColumn ./internal/platform/csvimport/` | 0 | Literals 100 and 101; 100 headers and 1 row asserted; both `today` clauses removed |
+| review CODE r2 | T1 | codex:gpt-6.2-astra high (cli, read-only) | `3c1ab437` | `codex exec -s read-only`, delta `f6b915e2..3c1ab437` | 0 | APPROVED, no finding; `docs/reviews/2026-12-24-employee-import-limit-tests-code-r2.md` |
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation).
+Verification: CI only (user decision 2026-12-23, temporary deviation). Local: `go vet` of both packages and `go test -run TestReadColumn` of `csvimport`, exit 0. CODE review: APPROVED at round 2 by `gpt-6.2-astra`; no open finding.
 Security evidence: no production source changes, so no `docs/reviews/*-security.md` file is needed.
