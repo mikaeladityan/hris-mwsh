@@ -647,4 +647,4 @@ Lesson ids on staging differ from main for these lessons:
 | L607 | 2026-12-24 | process | Before a lock tightens a response bound, grep ValidateResponses route tests and direct fixtures that write the old values. | ValidateResponses, respcheck, minimum, contract-lock, fixture, response, row_number, plan | active |
 | L608 | 2026-12-24 | process | When a lock widens a field to string, list each web type derived from it; a typecheck shows no error. | contract-lock, enum, string, Record, exhaustive, derived-type, typecheck, L566 | active |
 | L609 | 2026-12-24 | process | Open or hash each worker screenshot before you cite it; a copied file can repeat another state. | screenshot, worker, browser, evidence, duplicate, md5, qa | active |
-| L610 | 2026-12-25 | frontend | Take a screenshot of each changed phone screen at 390 px with a root font size of 32 px before its commit. | text size, 200 percent, rem, overflow, phone, screenshot | active |
+| L610 | 2026-12-25 | frontend | Before its commit, take a 390 px screenshot of each changed phone screen with a 32 px root font. | text size, 200 percent, rem, overflow, phone, screenshot | active |

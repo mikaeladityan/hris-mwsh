@@ -15,7 +15,7 @@ The grid had three fixed columns, and the action row could not wrap.
 
 ## Rule
 
-Take a screenshot of each changed phone screen at 390 px with a root font size of 32 px before its commit.
+Before its commit, take a 390 px screenshot of each changed phone screen with a 32 px root font.
 
 ## Guard
 
