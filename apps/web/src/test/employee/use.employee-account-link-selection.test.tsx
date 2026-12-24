@@ -76,6 +76,32 @@ describe("useAccountLinkSelection", () => {
     expect(result.current.ids).toEqual([]);
   });
 
+  it("drops a late answer of view A after A→B with no edit in B (AA-AC19)", () => {
+    const { result, rerender } = setup("A");
+    const ticket = result.current.startPick();
+    rerender({ key: "B" });
+    act(() => result.current.selectMany(ids(1, 3), undefined, ticket));
+    expect(result.current.ids).toEqual([]);
+    expect(result.current.count).toBe(0);
+    // Back in A, the dropped answer left nothing behind.
+    rerender({ key: "A" });
+    expect(result.current.ids).toEqual([]);
+  });
+
+  it("drops a late answer of view A after A→B→A, the first call of the answer being the one in A (AA-AC19)", () => {
+    const { result, rerender } = setup("A");
+    const ticket = result.current.startPick();
+    rerender({ key: "B" });
+    rerender({ key: "A" });
+    act(() => result.current.selectMany(ids(1, 3), 3, ticket));
+    expect(result.current.ids).toEqual([]);
+    expect(result.current.cappedTotal).toBeNull();
+    // A new request in the view A that is on screen now works.
+    const fresh = result.current.startPick();
+    act(() => result.current.selectMany(ids(1, 2), undefined, fresh));
+    expect(result.current.ids).toEqual(ids(1, 2));
+  });
+
   it("drops a late answer after the user edited the selection in the same view", () => {
     const { result } = setup("A");
     const ticket = result.current.startPick();

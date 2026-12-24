@@ -122,17 +122,31 @@ describe("request middleware body: the final answer (AA-AC26, AA-BR9)", () => {
 
   it("gives the nonce of the request to `remember` and sets the first headers before next", async () => {
     const calls: string[] = [];
+    const headers: Record<string, string> = {};
+    let remembered = "";
     await withSecurityHeaders({
       request: new Request("https://hris.example/aktivasi"),
-      setHeader: (name) => calls.push(`set:${name}`),
-      remember: () => calls.push("remember"),
+      setHeader: (name, value) => {
+        calls.push(`set:${name}`);
+        headers[name] = String(value);
+      },
+      remember: (_request, nonce) => {
+        calls.push("remember");
+        remembered = String(nonce);
+      },
       production: true,
       next: async () => {
         calls.push("next");
         return { response: new Response("ok") };
       },
     });
+    const referrer = calls.indexOf("set:Referrer-Policy");
+    const next = calls.indexOf("next");
     expect(calls[0]).toBe("remember");
-    expect(calls.indexOf("set:Referrer-Policy")).toBeLessThan(calls.indexOf("next"));
+    expect(referrer).not.toBe(-1);
+    expect(next).not.toBe(-1);
+    expect(referrer).toBeLessThan(next);
+    expect(remembered).not.toBe("");
+    expect(headers["Content-Security-Policy"]).toContain(`'nonce-${remembered}'`);
   });
 });

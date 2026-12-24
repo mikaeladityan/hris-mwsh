@@ -182,6 +182,21 @@ describe("selection controls (AA-AC19)", () => {
         expect(screen.getByText("1 dipilih")).toBeTruthy();
     });
 
+    it("drops the answer of filter A after A→B with no pick in B, and after A→B→A (AA-AC19)", async () => {
+        let resolvePick: (value: unknown) => void = () => undefined;
+        mocks.pickAll.mockReturnValue(new Promise((resolve) => (resolvePick = resolve)));
+        mocks.table.queryParams = { page: 1, take: 25, status: "ACTIVE" };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Pilih semua hasil filter" }));
+        mocks.table.queryParams = { page: 1, take: 25, status: "SUSPENDED" };
+        rerenderList();
+        mocks.table.queryParams = { page: 1, take: 25, status: "ACTIVE" };
+        rerenderList();
+        await act(async () => resolvePick({ ids: ["a1", "a2"], total: 2, capped: false }));
+        expect(screen.queryByText("2 dipilih")).toBeNull();
+        expect((screen.getByRole("button", { name: /Aksi/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
     it("keeps the ids of two pages for one preview call (AA-AC38)", async () => {
         mocks.previewState.data = { eligible: 5 };
         mocks.query.items = [row("e1", "MDL1", "Budi Santoso"), row("e2", "MDL2", "Siti Aminah")];

@@ -4,11 +4,12 @@
 // The real column renderers and flows; fakes only for the feature hooks. A plain table stub renders the rows, because
 // the real DataTable virtualizes rows and jsdom cannot measure them.
 import { flexRender } from "@tanstack/react-table";
-import { useState } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { UserColumns } from "@/features/user/components/table/columns";
 import type { ResponseUserListItemDTO } from "@/lib/contract-types";
 import type { PermissionKey } from "@/shared/permissions";
@@ -20,9 +21,27 @@ const mocks = vi.hoisted(() => ({
     issue: vi.fn(),
     voidLink: vi.fn(),
     detail: { data: undefined as unknown, isError: false },
+    rows: [] as unknown[],
 }));
 
-vi.mock("@/features/user/use.user", () => ({
+vi.mock("@/features/user/use.user", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/user/use.user")>()),
+    // The page reads its list through these three hooks. The rows come from the test.
+    useUserTableState: () => ({
+        search: "",
+        setSearch: vi.fn(),
+        status: undefined,
+        roleId: undefined,
+        page: 1,
+        take: 25,
+        queryParams: { page: 1, take: 25 },
+        setPage: vi.fn(),
+        setPageSize: vi.fn(),
+        setStatus: vi.fn(),
+        setRole: vi.fn(),
+    }),
+    useUserQuery: () => ({ items: mocks.rows, total: mocks.rows.length, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() }),
+    useRoleOptions: () => ({ options: [], isLoading: false }),
     // The id of the account that a flow reads is part of the evidence (UA-AC8): a flow for the wrong row reads another id.
     useAccountLinkStateLoader: (id: string) => {
         mocks.loaderIds.push(id);
@@ -33,6 +52,31 @@ vi.mock("@/features/user/use.user", () => ({
     useUserDetail: () => mocks.detail,
 }));
 
+// The real DataTable virtualizes rows and jsdom cannot measure them: the stub renders the real column cells of the page.
+vi.mock("@/components/ui/table/data", async () => {
+    const { flexRender } = await import("@tanstack/react-table");
+    return {
+        DataTable: ({ columns, data }: { columns: { id?: string; cell?: unknown }[]; data: { id: string }[] }) => (
+            <table>
+                <tbody>
+                    {data.map((row) => (
+                        <tr key={row.id}>
+                            {columns.map((column, index) => (
+                                <td key={column.id ?? index}>
+                                    {/* reason: the stub passes only what the column cells read (`row.original`). */}
+                                    {flexRender(column.cell as never, { row: { original: row } } as never)}
+                                </td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        ),
+    };
+});
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+
+import { UserManagementPage } from "@/features/user/components";
 import { UserAccessLinkIssue, UserAccessLinkVoid } from "@/features/user/components/dialogs/access-link";
 import { UserAccountState } from "@/features/user/components/dialogs/user-account-state";
 
@@ -99,17 +143,27 @@ function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[], extra
     return render(<RowsTable rows={rows} can={can} onAction={vi.fn()} extra={{ currentUserId: VIEWER_ID, ...extra }} />);
 }
 
-// The wiring of `components/index.tsx`: a menu action sets the active row, and the flow of that row opens.
-function ConnectedRows({ rows, can }: { rows: ResponseUserListItemDTO[]; can: PermissionKey[] }) {
-    const [active, setActive] = useState<{ user: ResponseUserListItemDTO; action: string } | null>(null);
-    const close = () => setActive(null);
-    return (
-        <>
-            <RowsTable rows={rows} can={can} onAction={(user, action) => setActive({ user, action })} extra={{ currentUserId: VIEWER_ID }} />
-            {active?.action === "link" ? <UserAccessLinkIssue user={active.user} onClose={close} /> : null}
-            {active?.action === "link-void" ? <UserAccessLinkVoid user={active.user} onClose={close} /> : null}
-        </>
+// The production page: its own wiring opens the flow of the clicked row (UA-AC8).
+function renderPage(rows: ResponseUserListItemDTO[], can: PermissionKey[]) {
+    mocks.rows = rows;
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: VIEWER_ID,
+        email: "viewer@example.test",
+        status: "ACTIVE",
+        role: "manager",
+        permissions: can,
+        profile: { first_name: "Viewer", last_name: null, photo: null },
+    } as never);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <UserManagementPage />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
+    return store;
 }
 
 function openRowMenu(email: string) {
@@ -229,12 +283,15 @@ describe("row action flows (UA-AC8, AA-AC36)", () => {
         mocks.loadState.mockResolvedValue({ link_state: "LIVE", link_id: "l-2", link_expires_at: SOON });
         mocks.issue.mockResolvedValue({ ...ISSUED, purpose: "RESET" });
         mocks.voidLink.mockResolvedValue({ success: true });
-        renderFlow(<ConnectedRows rows={[first, second]} can={UPDATE} />);
+        renderPage([first, second], UPDATE);
 
         openRowMenu("kedua@example.test");
         fireEvent.click(await screen.findByRole("menuitem", { name: "Buat Tautan Akun" }));
         const replaceConfirm = await screen.findByRole("dialog", { name: "Buat tautan baru?" });
-        expect(mocks.loaderIds).toEqual([second.id]);
+        expect(mocks.loadState).toHaveBeenCalled();
+        expect(mocks.loaderIds.length).toBeGreaterThan(0);
+        expect(mocks.loaderIds.every((id) => id === second.id)).toBe(true);
+        expect(mocks.loaderIds).not.toContain(first.id);
         fireEvent.click(within(replaceConfirm).getByRole("button", { name: "Buat Tautan Baru" }));
         const shown = await screen.findByRole("dialog", { name: "Tautan Reset Kata Sandi" });
         expect(shown.textContent).toContain("Akun: kedua@example.test");
@@ -243,10 +300,13 @@ describe("row action flows (UA-AC8, AA-AC36)", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
         mocks.loaderIds.length = 0;
+        mocks.loadState.mockClear();
         openRowMenu("kedua@example.test");
         fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Tautan" }));
         fireEvent.click(within(await screen.findByRole("dialog", { name: "Batalkan tautan?" })).getByRole("button", { name: "Batalkan Tautan" }));
         await waitFor(() => expect(mocks.voidLink.mock.calls).toEqual([[{ link_id: "l-2" }]]));
+        expect(mocks.loadState).toHaveBeenCalled();
+        expect(mocks.loaderIds.length).toBeGreaterThan(0);
         expect(mocks.loaderIds.every((id) => id === second.id)).toBe(true);
         expect(mocks.loaderIds).not.toContain(first.id);
     });

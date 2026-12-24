@@ -37,6 +37,29 @@ import * as authService from "@/features/auth/auth.service";
 import { ApiClientError } from "@/lib/api-error";
 import { buildCsp } from "@/lib/csp";
 
+// Static checks of AA-BR9. An external target is `http(s)://` or protocol-relative `//`, in an @import (string or url()),
+// a url(), or a src or href attribute. A package import such as `@import "tailwindcss"` is local.
+const EXTERNAL = /^\s*(?:https?:)?\/\//i;
+function thirdPartyRefs(source: string): string[] {
+  const targets: string[] = [];
+  for (const match of source.matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s;]+)/gi)) targets.push(match[1] ?? "");
+  for (const match of source.matchAll(/url\(\s*["']?([^"')\s]+)/gi)) targets.push(match[1] ?? "");
+  for (const match of source.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) targets.push(match[1] ?? "");
+  for (const match of source.matchAll(/https?:\/\/[^\s"')]+/gi)) targets.push(match[0]);
+  return targets.filter((target) => EXTERNAL.test(target));
+}
+
+const LOADING_DIRECTIVES = new Set(["default-src", "script-src", "style-src", "font-src", "connect-src", "worker-src", "frame-src", "child-src", "manifest-src", "media-src"]);
+const LOCAL_SOURCE = /^(?:'self'|'none'|'unsafe-inline'|'nonce-[^']+'|data:|blob:)$/;
+/** The directives that load something and allow a source beyond the own origin. `img-src` is out: the profile photo host is a deploy setting. */
+function looseCspDirectives(csp: string): string[] {
+  return csp
+    .split(";")
+    .map((part) => part.trim().split(/\s+/))
+    .filter(([name, ...sources]) => name && LOADING_DIRECTIVES.has(name) && sources.some((source) => !LOCAL_SOURCE.test(source)))
+    .map(([name]) => name as string);
+}
+
 const TOKEN = "Zy9_-".repeat(8) + "abc";
 const PASSWORD = "Abcdef1!";
 const redeem = vi.mocked(authService.redeemLink);
@@ -109,14 +132,26 @@ describe("token handling (AA-AC26)", () => {
     ];
     for (const file of files) {
       const source = readFileSync(file, "utf8");
-      expect(source, file).not.toMatch(/https?:\/\//);
-      expect(source, file).not.toMatch(/(?:src|href)\s*=\s*["']\/\//);
-      expect(source, file).not.toMatch(/url\(\s*["']?\/\//);
+      expect(thirdPartyRefs(source), file).toEqual([]);
       expect(source, file).not.toMatch(/<script|<img|<iframe/);
     }
-    // A font or script origin in the CSP would be the only way to load one: the policy names none.
+    // The CSP is the other way to load one: no directive that loads code, style, fonts, or connections names an origin.
     const csp = buildCsp({ nonce: "N", production: true, pathname: "/aktivasi" });
-    expect(csp).not.toMatch(/https?:\/\/|\*\./);
+    expect(looseCspDirectives(csp)).toEqual([]);
+  });
+
+  it("the static check itself catches an external @import, a protocol-relative url, and a loose CSP directive", () => {
+    expect(thirdPartyRefs('@import "//cdn.example/theme.css";')).not.toEqual([]);
+    expect(thirdPartyRefs("@import url(//cdn.example/theme.css);")).not.toEqual([]);
+    expect(thirdPartyRefs('@import url("https://fonts.example/css");')).not.toEqual([]);
+    expect(thirdPartyRefs("@import 'http://cdn.example/a.css';")).not.toEqual([]);
+    expect(thirdPartyRefs("a { background: url(//cdn.example/a.png) }")).not.toEqual([]);
+    expect(thirdPartyRefs('<link href="//cdn.example/a.css" />')).not.toEqual([]);
+    expect(thirdPartyRefs('@import "tailwindcss";')).toEqual([]);
+    expect(looseCspDirectives("default-src 'self'; style-src 'self' https:")).toEqual(["style-src"]);
+    expect(looseCspDirectives("default-src 'self'; font-src https://fonts.gstatic.com")).toEqual(["font-src"]);
+    expect(looseCspDirectives("default-src *")).toEqual(["default-src"]);
+    expect(looseCspDirectives("default-src 'self'; script-src 'self' 'nonce-abc'; img-src 'self' https:")).toEqual([]);
   });
 });
 
