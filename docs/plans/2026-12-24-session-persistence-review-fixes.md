@@ -138,6 +138,15 @@ Each one names a test that still passes with a wrong implementation. T1–T8 wri
 | F5 | s14-F2, s14-F3, s14-F5, s14-F7, s15-F1, s15-F2, s30-F1, s29-F3 | Migration or contract: shared area, ARC |
 | F6 | s15-F3, s17-F1, s17-F2, s17-F3, s18-F1–F5, s19-F2, s21-F7, s26-F2, s30-F2, s7-F5, s12-F3, s12-F4, s13-F2, s13-F3, s20-F2, s21-F8, s23-F3 | Lower severity after the 8-task cap |
 | F7 | All TEST-GAP items above | Test hardening with no defect |
+| F8 | Real-Redis test of the Lua scripts in `session.server.ts` (retro s5-F2) | The fake Redis runs a JS mirror of each script, so a Lua typo is not caught. `apps/web` has no real-Redis test, and the CI frontend jobs start no Redis (only `backend-integration` does). User decision 2026-12-24: no CI change in this branch. Needs a Redis service in the frontend logic job, then one test file that runs the four scripts |
+
+## Decisions (CODE review round 1)
+
+| Id | Decision | Why |
+|---|---|---|
+| D-R1 | A 401 for an ID that is gone, replaced, ended by `SESSION_PASSWORD_CHANGED`, or ended for an unknown reason (`SESSION_ENDED`) never clears the cookie. This holds in `guardSession` and in `settleFailure`. A reason that proves the session dead (idle, absolute, remote, reuse) and a missing or malformed cookie (`UNAUTHORIZED`) still clear it. Only an explicit logout of the current ID clears it by itself | The browser may already hold the cookie of a new session. A late 401 for the old ID would delete it. A dead server-side session makes the stale cookie harmless, and the next sign-in sets a new cookie. This replaces the narrower H4 rule that only `SESSION_REPLACED` keeps the cookie (the marker lives 15 s, so a 16 s old request hit the clear path) |
+| D-R2 | Rotation, replace, and destroy are three Lua scripts (`ROTATE_SESSION_SCRIPT`, `REPLACE_SESSION_SCRIPT`, `DESTROY_SESSION_SCRIPT`). Rotation rewrites every key of the chain it walked (asked ID to owner), not every alias of the owner: an alias that was not walked still reaches the new owner through the owner pointer. The walk limit is 8 pointers | Redis keeps no index of the aliases of a session. One owner of the tokens stays true because the owner key itself becomes the pointer. A longer chain fails closed as an ended session |
+| D-R3 | The fake Redis in `session.fixtures.ts` runs one JS function per script, chosen by the exported script constant | User decision 2026-12-24 (option 3). Gap recorded as F8 |
 
 ## Open questions (user decision)
 
@@ -153,7 +162,7 @@ Format: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | plan | – | claude:claude-sonnet-5-5 | edba91a0~1 → 119db8b7 | plan mini commit, then approval commit `edba91a0` | 0 | plan stop approved by the user 2026-12-24 |
 | build | T1 | claude:claude-sonnet-5-5 | edba91a0 → 3c37201c | `go -C apps/api vet ./internal/modules/me/`; `go -C apps/api build ./...` | 0 | tests are CI only (Postgres): `sessions_recheck_test.go` |
-| build | T2 | claude:claude-sonnet-5-5 | 3c37201c → dd17186b | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | CI only: `TestRefreshEndsIdleSessionAfterIdleLimitLowered`; pure test `TestGraceApplies*` in `grace_error_test.go` |
+| build | T2 | claude:claude-sonnet-5-5 | 3c37201c → dd17186b | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | CI only: `TestRefreshEndsIdleSessionAfterIdleLimitLowered`. The M9 read-error scenario is tested through the decision path: `TestDecideRefreshReturnsTheT2ReadErrorWithoutEndingTheSession` in `grace_error_test.go` runs `decideRefresh` on a scripted transaction, expects the read error, and expects zero writes (no `REUSE` end). `TestGraceApplies*` tests only the helper (retro s6-F2) |
 | build | T3 | claude:claude-sonnet-5-5 | dd17186b → ce2fae69 | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | CI only: `TestSessionRetentionIgnoresTheTokenRetention`, `TestCleanupDeletesEndedSessionsInBatches` |
 | build | T4 | claude:claude-sonnet-5-5 | ce2fae69 → c1fd0031 | `bun run --cwd apps/web test:logic src/test/lib/session-refresh-lock.server.test.ts` | 1 → 0 | RED on the old source (3 of 4 failed), GREEN after; `typecheck:heap` exit 0 |
 | build | T5 | claude:claude-sonnet-5-5 | c1fd0031 → 3976fe8e | `bun run --cwd apps/web test:logic src/test/lib src/test/auth src/test/me`; `typecheck:heap` | 0 | 8 new tests in `session-rotate.server.test.ts`; RED is structural (`rotateSession` did not exist) |
@@ -162,15 +171,35 @@ Format: `docs/ai-development-flow.md` §7.
 | build | T8 | claude:claude-sonnet-5-5 | 71850d76 → 3cc69d20 | `go -C apps/api test ./internal/platform/authsettings/ ./internal/platform/devicesession/ -run 'TestDecodeDays|TestIssueAccess'`; `go build ./...` | 0 | pure tests, no database |
 | self-review | BE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-session-persistence-review-fixes-be-security.md` | – | Status PASS |
 | self-review | FE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-session-persistence-review-fixes-fe-security.md` | – | Status PASS, one should-fix found and fixed (F1) |
+| review-fix | sp-r1-r1-s0-F1 | claude:claude-sonnet-5-5 | 5ccd6836 → a0f91a49 | `go -C apps/api vet ./internal/modules/auth/`; `go build ./...` | 0 | idle end counts from the later of `last_seen_at` and the live row `created_at`. Test `TestRefreshUsesTheLiveRowTimeWhenLastSeenIsStale` (CI only; fails on the old rule: idle end day 7, refresh on day 8) |
+| review-fix | sp-r1-r1-s0-F2 | claude:claude-sonnet-5-5 | a0f91a49 | same | 0 | `TestCleanupDeletesEndedSessionsInBatches` calls `DeleteEndedAuthSessions` once with batch 1,000 and expects 1,500 left, then runs `Cleanup` for the rest. A single `DELETE` without `LIMIT` leaves 0 (CI only) |
+| review-fix | sp-r1-r1-s0-F3 | claude:claude-sonnet-5-5 | a0f91a49 | `go vet` of `auth` | 0 | `TestDecideRefreshReturnsTheT2ReadErrorWithoutEndingTheSession`: no DB, scripted `pgx.Tx`. A `decideRefresh` that ignores the T2 error calls `RevokeRefreshFamily` and the test sees a write. Not run locally: the `auth` package has a DB `TestMain` (CI) |
+| review-fix | sp-r1-r1-s1-F1 | claude:claude-sonnet-5-5 | a0f91a49 | `go vet` of `me` | 0 | `TestEndOthersWaitingOnTheLockSeesAPasswordChangeThatCommitsFirst`: the request waits on the account lock while the caller is live; the password change commits first; expects 401 and a live replacement (CI only) |
+| review-fix | sp-r1-r1-s1-F2 | claude:claude-sonnet-5-5 | a0f91a49 | same | 0 | the one `current` row must carry the id of `famA` (CI only) |
+| review-fix | sp-r1-r1-s2-F1 | claude:claude-sonnet-5-5 | 5ccd6836 → 7ebf2cb6 | `bun run --cwd apps/web test:logic src/test/lib src/test/auth src/test/me` | 1 → 0 | D-R1. `session-call.password-race.server.test.ts` holds the API 401 `SESSION_PASSWORD_CHANGED` until the cookie jar has the new ID; mutation back to the old rule fails it |
+| review-fix | sp-r1-r1-s2-F2 | claude:claude-sonnet-5-5 | 7ebf2cb6 | same | 1 → 0 | `rotateAfterApiSuccess` answers a `SessionError` as a value; `session-call.rotate-race.server.test.ts` replaces the session between API success and rotation; the old code threw |
+| review-fix | sp-r1-r1-s2-F3 | claude:claude-sonnet-5-5 | 7ebf2cb6 | same | 1 → 0 | the clock is read after `rotateSession`; test advances 5 s during the lock wait and expects `Max-Age` 95, the old code gave 100 |
+| review-fix | sp-r1-r1-s3-F1 | claude:claude-sonnet-5-5 | 5ccd6836 → c7efd2c1 | same | 1 → 0 | D-R2. A logout between the read and the rotation script aborts the rotation: `session-atomic.server.test.ts`; run on the old store: 8 of 8 failed |
+| review-fix | sp-r1-r1-s3-F2 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | `replace` walks the chain and marks every ID `SESSION_REPLACED`; the new ID of an earlier rotation answers the marker and has no session |
+| review-fix | sp-r1-r1-s3-F3 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | one script rewrites the chain A → B to C; the test fails the second pointer write of the old code and counts one owner |
+| review-fix | sp-r1-r1-s3-F4 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | `refreshLocked` returns `null` when the conditional write fails; a logout during the refresh gives `null` and no tokens |
+| review-fix | sp-r1-r1-s3-F5 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | `endedReason` walks pointers up to the walk limit: A → B → C answers the reason of C |
+| review-fix | sp-r1-r1-s3-F6 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | an alias keeps its remaining TTL (1 s left at second 14); the active ID gets the 15 s grace |
+| review-fix | sp-r1-r1-s4-F1 | claude:claude-sonnet-5-5 | 7ebf2cb6 | same | 1 → 0 | D-R1. The test moves the clock 16 s past the marker, then runs the guard: 401 `SESSION_ENDED`, `clearCookie` not called |
+| review-fix | sp-r1-r1-s5-F1 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 1 → 0 | call B takes the expired lock through the store; call A finishes; B's lock stays. Mutation to a constant owner value fails the test |
+| review-fix | sp-r1-r1-s5-F2 | claude:claude-sonnet-5-5 | c7efd2c1 | same | 0 | user decision option 3: no real Redis. The release script runs through the fake by its exported constant: matching owner returns 1 and deletes, other owner returns 0 and keeps. Gap F8 |
+| review-fix | sp-r1-r1-s5-F3 | claude:claude-sonnet-5-5 | 7ebf2cb6 | same | 1 → 0 | `openActAs` runs through a context that holds `refresh-1`; a parallel refresh stores `refresh-2`; the new ID must hold `refresh-2` and the act-as state. A `rotate` that copies `ctx.session` fails it |
+| review-fix | sp-r1-r1-s6-F1 | claude:claude-sonnet-5-5 | 7ebf2cb6 | same | 1 → 0 | same test and decision as s4-F1 (D-R1) |
+| review-fix | sp-r1-r1-s6-F2 | claude:claude-sonnet-5-5 | this commit | – | – | the M9 ledger row names the decision-path test (see the T2 row) |
 
 ## Record
 
 Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed by the user on 2026-12-24).
-Cheap local checks only: web `test:logic`, `typecheck:heap`, `go vet`, `go build ./...`. Last local run: web `test:logic src/test/lib src/test/auth src/test/me` 94 files, 852 tests passed; `typecheck:heap` exit 0; `go vet` and `go build ./...` exit 0. The Go tests of T1 to T3 need Postgres and Redis: CI only. `check:security` not run: CI.
+Cheap local checks only: web `test:logic`, `typecheck:heap`, `go vet`, `go build ./...`. Last local run (after review round 1): web `test:logic src/test/lib src/test/auth src/test/me` 97 files, 871 tests passed; `typecheck:heap` exit 0; `go vet` and `go build ./...` exit 0. The Go tests of T1 to T3 need Postgres and Redis: CI only. `check:security` not run: CI.
 
 Design notes of the build (differences from the plan text):
 - T5: the old key of a session rotation (act-as start and end, flag change) holds a pointer record `{movedTo: <hash of the new ID>, actAs?}` for 15 s. Old and new ID share one lock, one token owner, and one `attemptId`.
-- T6: the password change deletes the old key at once (a thief with the old cookie must get nothing). The old ID keeps the reason `SESSION_REPLACED` for 15 s. The guard and `settleFailure` keep the cookie for that code.
+- T6: the password change deletes the old key at once (a thief with the old cookie must get nothing). The old ID keeps the reason `SESSION_REPLACED` for 15 s. The guard and `settleFailure` keep the cookie for that code. Review round 1 widened this to D-R1 and moved the write into one script (D-R2).
 - T4: `RedisLike` has a new `eval` and an `XX` form of `set`. The fake Redis of the tests implements both.
 - Existing tests changed: `auth-session.push-logout.server.test.ts` (lock release op), `session-call.password.server.test.ts` (old key), `auth-session.persistence.server.test.ts` (Redis write fails after a read), `sessions.format.test.ts` (step-up boundary, AC15).
 - Not touched: the doc rows of `docs/modules/auth/` that mention the old ID of a password change; they hold ("deletes the old key at once").

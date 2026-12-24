@@ -7,7 +7,7 @@ Scope: apps/web
 Skill: frontend-security-review
 Findings: 1 should-fix found and fixed during the review (F1); no open finding; 2 observations (O1, O2)
 Remediation: F1 fixed in commit `3b4b9080`.
-Re-review: F1 was a regression of the first T6 commit `307b7da7`; the second commit removes it and its tests prove the fix. `bun run check:security` is not run in this launch (verification is CI only, user decision 2026-12-23, temporary deviation). CI runs it on the pushed branch.
+Re-review (CODE review round 1, 2026-12-24): the security surface changed. Rotation, password-change replace, and logout are now three Redis scripts. Rotation aborts when a key of its chain is gone or changed, so a logout is final and the old ID never comes back. A password change deletes every key on the chain, and a thief with an old cookie gets no session. A 401 for a gone, replaced, or password-changed ID keeps the cookie (plan D-R1): the stale cookie is harmless because no server session stands behind it. The scripts name keys outside KEYS (single Redis node, ADR 0033). No new secret, route, or input. The Lua text is tested only through a JS mirror (plan F8). Earlier: F1 was a regression of the first T6 commit `307b7da7`; the second commit removes it and its tests prove the fix. `bun run check:security` is not run in this launch (verification is CI only, user decision 2026-12-23, temporary deviation). CI runs it on the pushed branch.
 Status: PASS
 
 ## What changed
