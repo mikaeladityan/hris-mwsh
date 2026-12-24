@@ -31,7 +31,7 @@ Recommendation: keep the route `/system-settings`, rename its sidebar entry to "
 give each tab its own child route. The reason: `/settings` is already Struktur Organisasi, and a child
 route per tab gives each tab its own permission guard, loader, and URL state (FD04).
 
-### Delta: tab "Jam Tenang" (planned, `docs/plans/2026-12-24-notification-quiet-hours.md`)
+### Delta: tab "Jam Tenang" (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
 
 The shell gets a fifth tab, "Jam Tenang", after "Template". Its route is `/system-settings/quiet-hours`
 with the guard `settings:read` (user, 2026-12-24). The screen belongs to module `notification`:

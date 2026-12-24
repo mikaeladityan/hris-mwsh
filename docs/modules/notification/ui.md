@@ -143,7 +143,7 @@ The service worker only posts a `resync` message to open windows on `pushsubscri
 
 The worker has no `fetch` handler, no `caches` call, and no import. Scope `/`.
 
-## Quiet hours page (planned, `docs/plans/2026-12-24-notification-quiet-hours.md`)
+## Quiet hours page (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
 
 Rules: [`quiet-hours.md`](quiet-hours.md) BR49 to BR58. Feature code: `apps/web/src/features/settings/quiet-hours/`
 (the page saves a Settings parameter version, so it lives beside the parameter feature). Route:

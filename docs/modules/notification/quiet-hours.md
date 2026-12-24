@@ -1,6 +1,6 @@
 # Notification — Quiet hours for Web Push (discovery delta)
 
-Status: Ready 2026-12-24; design written 2026-12-24 (waiting for the combined DESIGN+PLAN review).
+Status: implemented 2026-12-25 on branch `feature/notification-quiet-hours` (Ready 2026-12-24; design and plan approved 2026-12-24). Verification is CI only (user decision 2026-12-23).
 Job: feature, Standard. One track set (backend worker and catalog, one frontend page), modules `notification` and `settings`. No new table, no new endpoint is required by the rules; design confirms. Branch: `feature/notification-quiet-hours`.
 Input: [README](README.md) → Clarifications Q3. PRD row: "Quiet hours for Web Push".
 BR, AC, and AB numbers continue those of the [README](README.md) (BR49 and AC78 and AB13 onward).
@@ -39,8 +39,8 @@ BR, AC, and AB numbers continue those of the [README](README.md) (BR49 and AC78 
 
 | Actor | Can | Permission key | Scope | Status |
 |---|---|---|---|---|
-| Settings maker | See the quiet-hours page and change the value | `settings:read` to view; `settings:manage` and `company:access:all` to change (Settings BR27) | global | planned |
-| Worker (system) | Defer or suppress a push by the value | none | all subscriptions | planned |
+| Settings maker | See the quiet-hours page and change the value | `settings:read` to view; `settings:manage` and `company:access:all` to change (Settings BR27) | global | implemented |
+| Worker (system) | Defer or suppress a push by the value | none | all subscriptions | implemented |
 
 No new permission key (A16).
 
@@ -48,18 +48,18 @@ No new permission key (A16).
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR49 | One Settings parameter `notification.quiet_hours`, global scope only, holds an object: `enabled` (boolean), `start` and `end` (time of day `HH:MM`, 24 hours), `time_zone` (IANA name). It is not sensitive: a change applies on submit and writes a history row (Settings BR13). | Q6, Q8 answers | Settings catalog | planned |
-| BR50 | The window runs from `start` (included) to `end` (not included) in `time_zone`, every day. When `end` is earlier than `start`, the window crosses midnight. `start` and `end` must differ. `time_zone` must be an IANA name that the server loads (with or without an area; the name may hold digits, so `UTC` and `EST5EDT` are valid), and not `Local`. The server loads the name with `time.LoadLocation`, the same call and the same host tzdata assumption as `BUSINESS_TIME_ZONE` (`config.go:179`). | Q8 answer; `config.go:179` | catalog schema, `Parameter.Check` | planned |
-| BR59 | The window end is the earliest instant after the time of the run at which the local clock of `time_zone` reads `end`. Two rules cover a zone with daylight saving time. (1) The local time `end` does not exist on that day (the clock skips it): the end is the first valid instant after the skip, which is the instant of the transition. (2) The local time `end` occurs twice (the clock repeats it): the end is the first occurrence that is after the time of the run. A deferral always has a positive length. | A17 (design review r1) | `platform/notify` | planned |
-| BR51 | The send worker decides at run time, with the time of the run and not the time of the notification. A job that wakes again decides again. | Q7 answer | send worker | planned |
-| BR52 | When a run falls inside the window, the worker defers the job to the end of the window. When the window end is at or after the TTL deadline (notification time plus TTL), the worker cancels the job (suppress), logs one line with no endpoint, and keeps the row. | Q7 answer; `jobs.go:142-145` | send worker | planned |
-| BR53 | The rule applies to every push and every day. No notification type and no weekday changes it. | Q9 answer | send worker | planned |
-| BR54 | `enabled` false, a missing version, or a value that does not match the schema means no quiet hours: the push goes out as before. The first value from the catalog sync is `enabled` false, so a deployment does not change until a maker sets a window. | Q8 answer | worker, catalog | planned |
-| BR55 | A defer, a suppress, and a send keep the rules BR33, BR38, BR41, BR42, and BR43. After a wake the worker runs every earlier check again: the owner check, the key check, the TTL, and the status handling. | README BR33 to BR43 | send worker | planned |
-| BR56 | A defer and a suppress write no activity row (like a send, BR48). The worker logs a counter with `log/slog`; the line holds no endpoint and no key. | README BR48; S02 | send worker | planned |
-| BR57 | The notification module has its own Settings page, "Jam Tenang Notifikasi", for this parameter. The page shows the current value, the start date of the earliest coming version, the fields `enabled`, `start`, `end`, and `time_zone`, and the impact of the chosen start date (the versions that the save ends or replaces, Settings BR33). The page saves through the Settings version rules (BR9, BR13, BR27). A user without the change permission sees the value and no save control. | User decision 2026-12-24 (the flat parameter list does not say what a parameter does) | web, Settings | planned |
-| BR60 | The version route answers a failed value check with 422 and the location `value`, and a message that names no inner field. The form schema of the page checks the time format and the difference of `start` and `end`, and the form of the zone name (the schema pattern, and not `Local`), in the browser and shows the error under each field. It cannot load a zone, so a pattern-valid name that the server refuses (for example `Mars/Base`) is sent, and the server 422 shows at form level. A server 422 on `value` shows in an `Alert` at the top of the form, with the server message. The page maps a server error to a field only when its location names that field. | Design review r1 (qh1-s0-F6) | web | planned |
-| BR58 | The in-app notification row, its unread count, and the bell do not change inside the window (README BR33). | README BR33 | worker | planned |
+| BR49 | One Settings parameter `notification.quiet_hours`, global scope only, holds an object: `enabled` (boolean), `start` and `end` (time of day `HH:MM`, 24 hours), `time_zone` (IANA name). It is not sensitive: a change applies on submit and writes a history row (Settings BR13). | Q6, Q8 answers | Settings catalog | implemented |
+| BR50 | The window runs from `start` (included) to `end` (not included) in `time_zone`, every day. When `end` is earlier than `start`, the window crosses midnight. `start` and `end` must differ. `time_zone` must be an IANA name that the server loads (with or without an area; the name may hold digits, so `UTC` and `EST5EDT` are valid), and not `Local`. The server loads the name with `time.LoadLocation`, the same call and the same host tzdata assumption as `BUSINESS_TIME_ZONE` (`config.go:179`). | Q8 answer; `config.go:179` | catalog schema, `Parameter.Check` | implemented |
+| BR59 | The window end is the earliest instant after the time of the run at which the local clock of `time_zone` reads `end`. Two rules cover a zone with daylight saving time. (1) The local time `end` does not exist on that day (the clock skips it): the end is the first valid instant after the skip, which is the instant of the transition. (2) The local time `end` occurs twice (the clock repeats it): the end is the first occurrence that is after the time of the run. A deferral always has a positive length. | A17 (design review r1) | `platform/notify` | implemented |
+| BR51 | The send worker decides at run time, with the time of the run and not the time of the notification. A job that wakes again decides again. | Q7 answer | send worker | implemented |
+| BR52 | When a run falls inside the window, the worker defers the job to the end of the window. When the window end is at or after the TTL deadline (notification time plus TTL), the worker cancels the job (suppress), logs one line with no endpoint, and keeps the row. | Q7 answer; `jobs.go:142-145` | send worker | implemented |
+| BR53 | The rule applies to every push and every day. No notification type and no weekday changes it. | Q9 answer | send worker | implemented |
+| BR54 | `enabled` false, a missing version, or a value that does not match the schema means no quiet hours: the push goes out as before. The first value from the catalog sync is `enabled` false, so a deployment does not change until a maker sets a window. | Q8 answer | worker, catalog | implemented |
+| BR55 | A defer, a suppress, and a send keep the rules BR33, BR38, BR41, BR42, and BR43. After a wake the worker runs every earlier check again: the owner check, the key check, the TTL, and the status handling. | README BR33 to BR43 | send worker | implemented |
+| BR56 | A defer and a suppress write no activity row (like a send, BR48). The worker logs a counter with `log/slog`; the line holds no endpoint and no key. | README BR48; S02 | send worker | implemented |
+| BR57 | The notification module has its own Settings page, "Jam Tenang Notifikasi", for this parameter. The page shows the current value, the start date of the earliest coming version, the fields `enabled`, `start`, `end`, and `time_zone`, and the impact of the chosen start date (the versions that the save ends or replaces, Settings BR33). The page saves through the Settings version rules (BR9, BR13, BR27). A user without the change permission sees the value and no save control. | User decision 2026-12-24 (the flat parameter list does not say what a parameter does) | web, Settings | implemented |
+| BR60 | The version route answers a failed value check with 422 and the location `value`, and a message that names no inner field. The form schema of the page checks the time format and the difference of `start` and `end`, and the form of the zone name (the schema pattern, and not `Local`), in the browser and shows the error under each field. It cannot load a zone, so a pattern-valid name that the server refuses (for example `Mars/Base`) is sent, and the server 422 shows at form level. A server 422 on `value` shows in an `Alert` at the top of the form, with the server message. The page maps a server error to a field only when its location names that field. | Design review r1 (qh1-s0-F6) | web | implemented |
+| BR58 | The in-app notification row, its unread count, and the bell do not change inside the window (README BR33). | README BR33 | worker | implemented |
 
 ## Acceptance criteria
 
@@ -96,10 +96,10 @@ Setup of AC78 to AC83: window `22:00` to `06:00`, `time_zone` `Asia/Jakarta` (UT
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB13 | Window that hides push all day | A maker sets `00:00` to `23:59` | Allowed. It is a business value. The history row names the maker. In-app rows stay (BR58) | BR49, BR58 | AC86, AC91 | planned |
-| AB14 | Bad zone or time text | A maker submits a zone or a time that breaks the worker | 422 at submit; a stored value that fails the schema means no quiet hours | BR50, BR54 | AC88, AC84 | planned |
-| AB15 | Scope widening | A company admin submits the value for one company | Refused | BR49 | AC87 | planned |
-| AB16 | Urgent approval hidden at night | An approver misses a night push | Accepted: the bell keeps the row, and a bypass type is a follow-up row | BR53, BR58 | AC91 | planned |
+| AB13 | Window that hides push all day | A maker sets `00:00` to `23:59` | Allowed. It is a business value. The history row names the maker. In-app rows stay (BR58) | BR49, BR58 | AC86, AC91 | implemented |
+| AB14 | Bad zone or time text | A maker submits a zone or a time that breaks the worker | 422 at submit; a stored value that fails the schema means no quiet hours | BR50, BR54 | AC88, AC84 | implemented |
+| AB15 | Scope widening | A company admin submits the value for one company | Refused | BR49 | AC87 | implemented |
+| AB16 | Urgent approval hidden at night | An approver misses a night push | Accepted: the bell keeps the row, and a bypass type is a follow-up row | BR53, BR58 | AC91 | implemented |
 
 ## SOP decisions
 

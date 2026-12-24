@@ -115,7 +115,7 @@ No job is inserted when the list `notification.push_types` is empty or lacks the
 Deadline: `notification.created_at + notification.push_ttl_seconds`. A job that wakes after the deadline ends with `river.JobCancel` and one `slog` line (J05).
 The `TTL` header is the seconds left to the deadline, at least 1. `Urgency` is `normal` (A5). No `Topic`: each notification shows on its own.
 
-### Quiet hours decision (planned, BR51 to BR56)
+### Quiet hours decision (implemented, BR51 to BR56)
 
 The send worker decides in `PushSendWorker.Work` (`apps/api/internal/modules/me/jobs.go`), after the owner check, the TTL check, and the VAPID key check, and before the content mode and the send. The fan-out and the enqueue step stay unchanged. The value is read with `Reader.Resolve` and the business date of `BUSINESS_TIME_ZONE`, like the TTL.
 

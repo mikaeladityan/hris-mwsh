@@ -87,9 +87,9 @@ Registered in the code catalog (BR2, BR35 of Settings). Global scope only. Detai
 | `notification.push_types` | object `{"types": [NotificationType…]}`, unique items | `{"types":["GENERAL"]}` | no |
 | `notification.push_content_mode` | enum `generic`, `full` | none (a sensitive key takes no first value; the sender uses `generic` while it has no version) | yes (approval) |
 | `notification.push_ttl_seconds` | integer 60 to 2,419,200 | 86,400 | no |
-| `notification.quiet_hours` (planned) | object `{"enabled": boolean, "start": "HH:MM", "end": "HH:MM", "time_zone": IANA name}`, all four required, no extra property | `{"enabled":false,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}` | no |
+| `notification.quiet_hours` | object `{"enabled": boolean, "start": "HH:MM", "end": "HH:MM", "time_zone": IANA name}`, all four required, no extra property | `{"enabled":false,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}` | no |
 
-### Quiet hours value (planned, BR49, BR50, BR54)
+### Quiet hours value (implemented, BR49, BR50, BR54)
 
 - Schema (JSON Schema): `start` and `end` match `^([01][0-9]|2[0-3]):[0-5][0-9]$`; `time_zone` is a string of 1 to 64 characters that matches `^[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+)*$` (the area part is optional and the first segment may hold digits, so `UTC` and `EST5EDT` pass; the location CHECK in `docs/modules/settings/data.md` keeps its own stricter pattern with a required area); `additionalProperties` is false.
 - A schema cannot compare two fields or load a zone. A new optional hook `Parameter.Check` of the Settings catalog does both (see `docs/modules/settings/README.md` → Catalog entries of other modules). The hook for this key refuses `start` equal to `end`, a zone that `time.LoadLocation` does not load, and the zone `Local` (BR50). It answers the same 422 as the schema (`value`).
