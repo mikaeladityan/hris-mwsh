@@ -1,6 +1,7 @@
 package rbac_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -42,6 +43,18 @@ func TestPositionImportSkipsAnExistingNameAndRanksTheNewOnesInFileOrder(t *testi
 	}
 	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM roles`); n != roles {
 		t.Fatalf("roles = %d, want %d: a new position has no Jabatan (BR12)", n, roles)
+	}
+}
+
+// Settings BR55 (review finding s7-F4): the end line of a position import holds the five counts.
+func TestPositionImportEndLineHasTheFiveCounts(t *testing.T) {
+	f := newImportFixture(t)
+
+	f.finish("positions", posHeader+"Staf,ya\r\n")
+
+	got := queryString(t, f.pool, `SELECT description FROM logging_activities WHERE description LIKE '%selesai%'`)
+	if want := "Impor positions selesai: dibuat 1, diperbarui 0, dilewati 0, gagal 0, ditolak 0"; !strings.HasSuffix(got, want) {
+		t.Fatalf("end line = %q, want it to end with %q", got, want)
 	}
 }
 

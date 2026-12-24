@@ -371,8 +371,8 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 		},
 		Finish: func(ctx context.Context, res importResult) {
 			actor := auth.WithUser(ctx, importrun.ActorUser(args.ActorID, args.ActorEmail, args.TargetEmail))
-			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, dilewati %d, gagal %d, ditolak %d",
-				def.Name, res.Created, res.Skipped, res.Failed, res.Rejected))
+			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
+				def.Name, res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
 		},
 	})
 }
