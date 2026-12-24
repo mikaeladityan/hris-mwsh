@@ -118,7 +118,7 @@ export function useAccountLinkStateLoader(employeeId: string) {
     const qc = useQueryClient();
     const user = useAtomValue(currentUserAtom);
     return useCallback(async () => {
-        const employee = await qc.fetchQuery({ ...employeeQueries.detail(user?.id ?? "", employeeId), staleTime: 0 });
+        const employee = await qc.query({ ...employeeQueries.detail(user?.id ?? "", employeeId), staleTime: 0 });
         return {
             link_state: employee.account?.link_state ?? "NONE",
             link_id: employee.account?.link_id ?? null,

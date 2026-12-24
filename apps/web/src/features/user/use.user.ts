@@ -165,7 +165,7 @@ export function useActionAccountLinkVoid(id: string) {
 export function useAccountLinkStateLoader(id: string) {
     const qc = useQueryClient();
     return useCallback(async () => {
-        const user = await qc.fetchQuery({ ...userQueries.detail(id), staleTime: 0 });
+        const user = await qc.query({ ...userQueries.detail(id), staleTime: 0 });
         return {
             link_state: user.link_state ?? "NONE",
             link_id: user.link_id ?? null,
