@@ -41,7 +41,7 @@ version route of Settings, so `api.md` and the contract do not change. Elements 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Tab "Jam Tenang" | – | navigate to `/system-settings/quiet-hours` | `settings:read` | AC93 |
+| Tab "Jam Tenang" | – | navigate to `/system-settings/quiet-hours` | `settings:read` | AC98 |
 
 ## Screen flow
 

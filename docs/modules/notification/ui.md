@@ -183,19 +183,21 @@ Jam Tenang Notifikasi @primary | Lihat Riwayat Versi @muted
 Nilai Saat Ini: Aktif, 22.00 sampai 06.00 (Asia/Jakarta) | Versi berikutnya mulai 2026-12-30 @muted
 Aktif @switch | Mulai @input | Selesai @input | Zona Waktu @select
 Berlaku Mulai @input | Alasan @input
+Dampak: versi yang diakhiri atau diganti @table
 Setel Ulang @muted | Simpan @primary
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Summary "Nilai Saat Ini" | `value` of the version with status Berlaku at the global scope (`enabled`, `start`, `end`, `time_zone`), formatted as "Aktif, 22.00 sampai 06.00 (<zona>)" or "Tidak aktif"; "Belum diatur" when no version exists | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=active&take=1` | `settings:read` | AC84, AC93 |
-| Summary "Versi berikutnya" | `effective_from` and `value` of the earliest version with status Terjadwal, when one exists | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=scheduled&take=1` | `settings:read` | AC94 |
+| Summary "Nilai Saat Ini" | `value` of the version with status Berlaku at the global scope (`enabled`, `start`, `end`, `time_zone`), formatted as "Aktif, 22.00 sampai 06.00 (<zona>)" or "Tidak aktif"; "Belum diatur" when no version exists | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=effective&take=1` | `settings:read` | AC84, AC93 |
+| Summary "Versi berikutnya" | `effective_from` and `value` of the earliest version with status Terjadwal, when one exists. The list is ordered by `effective_from` descending, so the page reads every page of `status=scheduled` (`take=100`, `nextListPage`) and keeps the smallest `effective_from` | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=scheduled&take=100&page=n` | `settings:read` | AC94 |
 | Info `Alert` | Fixed text: "Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai. Jika selesainya melewati batas waktu pengiriman, push tidak dikirim. Notifikasi di lonceng tetap masuk." | – | `settings:read` | AC78, AC79, AC91 |
 | Aktif (switch) | `enabled` | form field | `settings:manage` + `company:access:all` | AC86 |
 | Mulai, Selesai (time inputs) | `start`, `end` | form fields; the helper text under Selesai says "Boleh lewat tengah malam." | same | AC81, AC88 |
-| Zona Waktu (combobox) | `time_zone`; options from `time-zones.ts` | form field | same | AC82, AC88 |
+| Zona Waktu (combobox) | `time_zone`; options: `timeZoneOptions()` of `time-zones.ts` (Indonesian zones first) plus the option `UTC` at the end. The quiet-hours form builds its own list; the location form keeps its list, because a location zone must have an area (data.md of Settings, CHECK) | form field | same | AC82, AC88, AC95 |
 | Berlaku Mulai (date picker) | `earliest_effective_from` is the lower bound and the default (`GET /api/app/settings/parameters/notification.quiet_hours`) | form field | same | AC86, AC94 |
 | Alasan (textarea, required) | – | form field | same | AC86 |
+| Dampak (read-only section) | `affected_versions[]` (`effective_from`, `effective_to`, `value`, `change`: Diakhiri or Diganti); no account count (global scope has none) | `GET /api/app/settings/parameters/notification.quiet_hours/impact?scope_level=global&effective_from` after each change of Berlaku Mulai; not a gate, "Simpan" stays enabled (DS-O04) | `settings:manage` | AC96 |
 | Simpan | `scope_level` `global`, `value`, `effective_from`, `reason`, `idempotency_key` | `POST /api/app/settings/parameters/notification.quiet_hours/versions` | `settings:manage` + `company:access:all` (service check, Settings BR27) | AC86, AC87, AC88 |
 | Setel Ulang | – | resets the form to the current value; asks "Buang perubahan?" when the form changed (DS-O05) | – | – |
 | Link "Lihat Riwayat Versi" | – | → `/system-settings/parameters/notification.quiet_hours`, where a maker corrects or cancels a scheduled version | `settings:read` | – |
@@ -203,16 +205,20 @@ Setel Ulang @muted | Simpan @primary
 A viewer without the change permission sees the summary and the `Alert`. The fields show the current
 value as read-only text, and the footer has no "Simpan" (AC93). The form fields start with the
 current value; when `enabled` is false, the time and zone fields stay editable so a maker can prepare a window.
-Server errors map to fields: `422` on `value` shows under the field that the message names
-(`start`, `end`, `time_zone`); `422` on `effective_from` and `reason` as in the Settings version form;
-`403` shows the toast "Anda tidak punya akses untuk mengubah jam tenang."; `409` shows a toast and reloads.
+Errors (BR60, decision 2026-12-24: form level, the smaller change): the form schema of `packages/shared`
+checks `start`, `end`, and `time_zone` in the browser and shows each error under its field. The API 422 for a bad
+value carries the location `value` and a generic message (`service_version.go:205`); it names no inner field,
+so the page shows that message in an `Alert` at the top of the form and maps it to no field. The `Check` hook
+of Settings gets no field location. `422` on `effective_from` and `reason` maps to those fields, as in the Settings
+version form. `403` shows the toast "Anda tidak punya akses untuk mengubah jam tenang."; `409` shows a toast and reloads.
 
 ### States (quiet hours)
 
 | Region | Loading | Empty | Error | No permission |
 |---|---|---|---|---|
 | Summary | line skeleton | "Belum diatur. Push dikirim tanpa jam tenang." | `Alert` "Nilai jam tenang gagal dimuat." + "Coba Lagi" | route guard (`settings:read`) |
-| Form | field skeleton | – (the form always shows) | `Alert` "Form gagal dimuat." + "Coba Lagi" | read-only text, no "Simpan" |
+| Form | field skeleton | – (the form always shows) | `Alert` "Form gagal dimuat." + "Coba Lagi"; a server 422 on `value`: `Alert` at the top of the form with the server message | read-only text, no "Simpan" |
+| Dampak | section skeleton | "Isi Berlaku Mulai untuk melihat dampak." | "Dampak gagal dimuat. Perubahan tetap bisa disimpan." | section hidden |
 
 ## Permission matrix (quiet hours)
 
