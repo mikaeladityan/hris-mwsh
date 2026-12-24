@@ -1,0 +1,228 @@
+# Permohonan — UI
+
+Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
+Feature code: `apps/web/src/features/permohonan/`. Routes: `apps/web/src/app/(employee)/me/permohonan/` (employee shell, mobile only, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/permohonan/` (backoffice shell, mobile-first per DS-L02).
+QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned` (no plan file yet).
+
+The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The sibling screens of `leave` and `overtime` share the same employee page: the bottom-nav item `Permohonan` has three tabs (Pengajuan, Saldo Cuti, Lembur). This file owns the shell page and the tab Pengajuan. The tabs Saldo Cuti and Lembur are in [`leave`](../leave/ui.md) and [`overtime`](../overtime/ui.md).
+
+## Screen design decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Task of the employee screens | An employee asks for time off, a day off, new hours for one day, or an attendance fix, and follows the status | A few times a month, on a phone |
+| Entry (user decision, design batch 1 Q4) | A fifth bottom-nav item `Permohonan` opens `/me/permohonan` with three tabs: `Pengajuan`, `Saldo Cuti`, `Lembur`. The default tab is `Pengajuan` | One door for the time-off area. Five is the practical limit of a bottom nav |
+| Floorplan `/me/permohonan` | Fiori **list report**, phone form: a title, the tabs, a status filter (chips: Semua, Menunggu, Disetujui, Ditolak), one card per request. The primary action `Buat Permohonan` sits beside the title (DS-F02). No table | DS-F01, DS-F02. Phone reads cards |
+| List loading mode (user decision 2026-12-24, Q1) | Infinite scroll, no virtualization, at most 100 rows loaded, like `Pengumuman` | `AGENTS.md` → Open decisions |
+| Floorplan `/me/permohonan/baru` | **Object page in create mode**, one column. First field "Jenis Permohonan" (radio group of up to 4: Cuti dan Izin, Ubah Hari Kerja, Perbaikan Absensi; cancellation starts from a detail page). Fields change with the kind | DS-F03, DS-O02. The kind decides the fields, so the user chooses it first |
+| Create as page, not a side panel | The form has more than 8 fields in the worst case (type, dates, part, reason, attachments) and a file picker | DS-F04 |
+| Finishing action | One primary button `Ajukan` in the sticky bottom bar (`success` variant); `Batal` beside it. A changed form asks `Buang perubahan?` before leaving (DS-O05) | DS-B01, DS-B02, DS-W01 |
+| Balance hint | For a type that deducts a balance, a line under the date fields shows "Sisa saldo 18 hari. Pengajuan ini memakai 3 hari." and updates when the dates change. The count comes from the server (`POST /me/requests/preview`), never from the client | BR16. The client never counts days (S10) |
+| Attachment | A file field for JPG, PNG, PDF up to 5 MiB, up to 3 files. It shows only when the server says the type needs one for the chosen days (`attachment_required` in the preview) | BR13 |
+| Backdate refusal | If the start date is past the limit, the field shows "Tanggal mulai melewati batas. Hubungi HR untuk membuat permohonan ini." No HR-on-behalf action shows on the employee page | BR11, BR12 |
+| Detail `/me/permohonan/$id` | **Object page, display**: header (kind and status chip), key facts (at most 5: Jenis, Tanggal, Bagian Hari, Hari, Saldo), a "Persetujuan" section (steps with status, approver name, time, note), "Lampiran". Actions in the sticky bar: `Batalkan Permohonan` (PENDING), `Ajukan Pembatalan` (APPROVED with future days), `Ajukan Ulang` (REJECTED, once) | DS-F03, BR7, BR9, BR17 |
+| Cancel confirmations | `ConfirmDialog` "Batalkan permohonan cuti 11 sampai 15 Januari 2027?" with `Batalkan Permohonan` and `Kembali` (business cancellation, DS-W04). A cancellation request of an approved leave opens a small form (future days to cancel as checkboxes, reason) in a bottom `Sheet` | DS-W04, DS-F04 |
+| Approver view | One **worklist** in the backoffice at `/permohonan/persetujuan` for the Atasan and HR (user decision 2026-12-24, Q2). Tabs with counts: `Menunggu Saya`, `Tim Saya` (the whole subordinate tree, read only, with filters), no filter row on the first tab (DS-F02). `Tim Saya` is a list report with filters | BR20 |
+| Decision | In the detail page of the queue (`/permohonan/persetujuan/$id`): the request, the balance snapshot, the attachment, the earlier steps. Two buttons in the header: `Setujui` (`success`) and `Tolak` (`destructive`). Each opens a `Dialog` with an optional note. A decision pair has no other primary action (DS-B03). A request that is not for the viewer shows read only with the reason "Menunggu persetujuan <nama>" | DS-B01, DS-B03, AC25 |
+| HR list `/permohonan` | List report, **paged** (page, take 25, URL state), filters in a filter dialog (Status, Jenis, Karyawan, Periode), identifier first (`Nomor Permohonan`), row action menu. Primary action `Buat untuk Karyawan` beside the title | DS-F02, DS-G01, DS-G02, DS-G04 |
+| HR on behalf `/permohonan/buat` | Object page, create mode: employee combobox (server search), kind, the same fields as the employee form, and a required "Alasan HR" (10 to 1,000 characters). Primary `Buat Permohonan` | BR11, AC11 |
+| Messages | Success: toast (object plus passive verb: "Permohonan diajukan", "Permohonan disetujui", "Permohonan ditolak", "Permohonan dibatalkan"). Field problem: at the field. Page state: `Alert`. Lost answer: DS-M07 pattern with the same idempotency key | DS-M01, DS-M07, DS-W11 |
+| Empty states | `Pengajuan`: "Belum ada permohonan" with `Buat Permohonan`. Filter empty: "Tidak ada permohonan untuk filter ini" with `Reset Filter`. Queue: "Tidak ada permohonan yang menunggu kamu" | DS-G06, DS-W05 |
+
+## Names (DS-W06 to DS-W11)
+
+| Meaning | UI text | Never write | Source |
+|---|---|---|---|
+| The module and one request | Permohonan | Request, Pengajuan for the object | Glossary term to add; `docs/prd/README.md` row 110 |
+| The verb "send for approval" | Ajukan (toast "Permohonan diajukan") | Kirim, Submit | DS-W01 |
+| Approver relation | Atasan Langsung | Manager, Supervisor | `docs/product-context.md` term to add |
+| Approve, reject | Setujui, Tolak ("Permohonan disetujui", "Permohonan ditolak") | Approve, Reject | DS-W11 |
+| Statuses | Menunggu, Disetujui, Ditolak, Dibatalkan, Kedaluwarsa | Pending, Expired | BR7 |
+| The kinds | Cuti dan Izin, Ubah Hari Kerja, Perbaikan Absensi | Time Off, Day Change | BR1 |
+| Attendance sub-kinds | Lupa Absen Masuk, Lupa Absen Pulang, Absen Gagal (Perangkat atau Jaringan), Alasan Terlambat, Alasan Pulang Awal, Tinjauan Di Luar Titik Absen | the enum codes | attendance ports |
+| Resubmit | Ajukan Ulang | Banding, Appeal | BR9; legacy removed rows #27 |
+| Cancel | Batalkan Permohonan, Ajukan Pembatalan | Hapus | DS-W04 |
+| HR on behalf | Buat untuk Karyawan | Proxy | BR11 |
+
+No text says "potongan", "denda", or "sanksi". New terms go to the Glossary in a plan task.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  tab["/me/permohonan tab Pengajuan"] -->|"Buat Permohonan"| new["/me/permohonan/baru"]
+  new -->|"Ajukan"| detail["/me/permohonan/$id"]
+  tab -->|"card"| detail
+  detail -->|"Batalkan"| cancelDlg{{"Cancel dialog"}}
+  detail -->|"Ajukan Pembatalan"| cancelSheet{{"Cancel sheet"}}
+  detail -->|"Ajukan Ulang"| new
+  inbox["/permohonan/persetujuan"] -->|"row"| dec["/permohonan/persetujuan/$id"]
+  dec -->|"Setujui or Tolak"| decDlg{{"Decision dialog"}}
+  hr["/permohonan"] -->|"Buat untuk Karyawan"| onbehalf["/permohonan/buat"]
+  hr -->|"row"| hrDetail["/permohonan/$id"]
+```
+
+Entry points: an employee opens the bottom nav `Permohonan`. An Atasan and HR open the sidebar item `Persetujuan` (group "Cuti dan Lembur") that shows the queue first. HR also opens `Daftar Permohonan`.
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/me/permohonan` (`app/(employee)/me/permohonan/index.tsx`) | Own requests, infinite scroll | none (own rows) | create, open | planned |
+| `/me/permohonan/baru` | Create (also resubmit with `?ulang=<id>`) | none | submit | planned |
+| `/me/permohonan/$id` | Own request detail | none | cancel, request cancellation, resubmit | planned |
+| `/permohonan/persetujuan` | Worklist for the Atasan and HR | `permohonan:approve` | open | planned |
+| `/permohonan/persetujuan/$id` | Decide one request | `permohonan:approve` | approve, reject (`permohonan:approve`) | planned |
+| `/permohonan` | HR list of every request in scope | `permohonan:read` | create for an employee (`permohonan:create:onbehalf`) | planned |
+| `/permohonan/$id` | HR detail, read only | `permohonan:read` | none | planned |
+| `/permohonan/buat` | HR creates for an employee | `permohonan:create:onbehalf` | submit | planned |
+
+## Elements
+
+### Own list `/me/permohonan`
+
+Floorplan: list report, phone, infinite scroll.
+
+```wireframe
+Top bar | Permohonan | Bell
+Tabs | Pengajuan @primary | Saldo Cuti | Lembur
+Buat Permohonan @primary
+Chips | Semua | Menunggu | Disetujui | Ditolak
+Card | Cuti Tahunan | 11-15 Jan 2027 | Menunggu
+Card | Alasan Terlambat | 5 Jan 2027 | Disetujui
+Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Card | `reference`, `kind`, `type_name`, `start_date`, `end_date`, `status` | open → `/me/permohonan/$id` | none | AC1 |
+| Status chips | – | filter → `GET /api/app/permohonan/me/requests?status` | none | AC1 |
+| Buat Permohonan | – | → `/me/permohonan/baru` | none | AC1 |
+
+### Create `/me/permohonan/baru`
+
+Floorplan: object page, create mode.
+
+```wireframe
+Top bar | Buat Permohonan
+Radio | Jenis Permohonan | Cuti dan Izin | Ubah Hari Kerja | Perbaikan Absensi
+Select | Jenis Cuti/Izin
+Date | Mulai | Sampai
+Radio | Bagian Hari | Penuh | Pagi | Siang
+Hint | Sisa saldo 18 hari. Pengajuan ini memakai 3 hari.
+Textarea | Alasan
+File | Lampiran
+Bar | Batal | Ajukan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Kind, type, dates, part, reason | `kind`, `leave_type_id`, `start_date`, `end_date`, `day_part`, `reason` | preview → `POST /api/app/permohonan/me/requests/preview` | none | AC1, AC12 |
+| Form options | `types` with limits, `attendance_kinds`, `day_change_allowed` | load → `GET /api/app/permohonan/me/form-options` | none | AC11 |
+| Balance hint | `units`, `available_units`, `attachment_required` | from the preview | none | AC1, AC13 |
+| Lampiran | `files` (JPG, PNG, PDF, 5 MiB, 3) | part of submit | none | AC13 |
+| Ajukan | – | `POST /api/app/permohonan/me/requests` (multipart, `idempotency_key`) | none | AC1, AC4, AC10, AC12, AC13, AC15, AC16 |
+| Attendance fix fields | `work_date`, `attendance_kind`, `proposed_in`, `proposed_out` | same submit | none | AC9, AC10 |
+| Day change fields | `date`, `day_change_kind` (Libur or jam kerja), `custom_start`, `custom_end` | same submit | none | AC19 |
+
+### Own detail `/me/permohonan/$id`
+
+Floorplan: object page, display.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header, key facts | `reference`, `kind`, `status`, `type_name`, `start_date`, `end_date`, `day_part`, `units` | load → `GET /api/app/permohonan/me/requests/{id}` | none | AC1 |
+| Persetujuan | `steps` (`order`, `status`, `approver_name`, `decided_at`, `note`) | – | none | AC2, AC23 |
+| Lampiran | `attachments` (`name`, `size`) | open → `GET /api/app/permohonan/me/requests/{id}/attachments/{aid}` | none | AC13 |
+| Batalkan Permohonan | – | `POST /api/app/permohonan/me/requests/{id}/cancel` | none | AC24 |
+| Ajukan Pembatalan | `days` of the future days | `POST /api/app/permohonan/me/requests/{id}/cancellations` | none | AC17 |
+| Ajukan Ulang | – | → `/me/permohonan/baru?ulang=id` then submit with `previous_request_id` | none | AC8 |
+
+### Queue `/permohonan/persetujuan`
+
+Floorplan: worklist (tab `Menunggu Saya`, no filter row) and list report (tab `Tim Saya`, paged).
+
+```wireframe
+Sidebar @sidebar | Persetujuan @primary
+Tabs | Menunggu Saya (3) @primary | Tim Saya
+Table @table
+< 1 2 3 > @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Menunggu Saya rows | `reference`, `employee_name`, `kind`, `type_name`, `start_date`, `end_date`, `submitted_at`, `due_at` | open → `/permohonan/persetujuan/$id` | `permohonan:approve` | AC2, AC3 |
+| Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take` | `permohonan:approve` | AC20 |
+| Tab counts | `waiting_count` | `GET /api/app/permohonan/inbox?tab=waiting` | `permohonan:approve` | AC2 |
+
+### Decision `/permohonan/persetujuan/$id`
+
+Floorplan: object page, display, with a header decision pair.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header and facts | `reference`, `employee_name`, `status`, `kind`, `type_name`, dates, `units` | load → `GET /api/app/permohonan/requests/{id}` | `permohonan:read` or `permohonan:approve` | AC20 |
+| Balance snapshot | `balance_units`, `available_units` (read from `leave`) | – | same | AC1 |
+| Steps | `steps` | – | same | AC3 |
+| Setujui, Tolak | `note` (optional, 1 to 500 characters) | `POST /api/app/permohonan/requests/{id}/decisions` (`decision`, `note`, `idempotency_key`) | `permohonan:approve` | AC2, AC3, AC5, AC6, AC7, AC25 |
+
+### HR list `/permohonan`
+
+Floorplan: list report, paged. Filter dialog: Status, Jenis, Karyawan, Periode. Columns: `Nomor`, `Karyawan`, `Jenis`, `Tanggal`, `Hari`, `Status`, `Langkah Saat Ini`.
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Table | `reference`, `employee_name`, `type_name`, `start_date`, `end_date`, `units`, `status`, `current_step` | open → `/permohonan/$id` | `permohonan:read` | AC20 |
+| Filters | – | `GET /api/app/permohonan/requests?status&kind&employee_id&from&to&page&take` | `permohonan:read` | AC20 |
+| Buat untuk Karyawan | – | → `/permohonan/buat` | `permohonan:create:onbehalf` | AC11 |
+
+### HR create `/permohonan/buat`
+
+Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. Submit: `POST /api/app/permohonan/requests` (multipart). AC11.
+
+## Permission matrix
+
+| Action (permission) | Employee | Atasan | HR | Admin |
+|---|---|---|---|---|
+| create own, cancel own, read own (none) | allow | allow | allow | allow |
+| read the tree (`permohonan:approve`) | deny | allow | allow | allow |
+| decide a step that names the viewer (`permohonan:approve`) | deny | allow | allow | allow |
+| read all in company scope (`permohonan:read`) | deny | deny | allow | allow |
+| create for an employee (`permohonan:create:onbehalf`) | deny | deny | allow | allow |
+
+An employee who is also an Atasan has both rows. A holder of `permohonan:approve` who is not the resolved approver reads but cannot decide (the buttons are hidden, the API answers 403).
+
+## List loading mode (user decision 2026-12-24, FD04)
+
+| Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
+|---|---|---|---|---|---|
+| `/me/permohonan` | infinite scroll, no virtualization | 25 | 4 (100 rows) | 30 s | 2026-12-24, user (Q1) |
+| `/permohonan/persetujuan` (both tabs) | paged | 25 | – | 15 s | 2026-12-24, user (Q1) |
+| `/permohonan` | paged | 25 | – | 30 s | 2026-12-24, user (Q1) |
+
+## List state in the URL (FD04)
+
+| Route | URL params | Default |
+|---|---|---|
+| `/me/permohonan` | `status` | all |
+| `/permohonan/persetujuan` | `tab`, `page`, `take`, `status`, `kind`, `employee_id`, `from`, `to` | `waiting`, 1, 25 |
+| `/permohonan` | `page`, `take`, `status`, `kind`, `employee_id`, `from`, `to` | 1, 25 |
+
+## Forms
+
+| Form | Fields (from `packages/shared/src/permohonan/`) | Server errors mapped | Status |
+|---|---|---|---|
+| time off | `leave_type_id`, `start_date`, `end_date`, `day_part`, `reason`, `files` | 422 `INSUFFICIENT_BALANCE` → banner, `BACKDATE_LIMIT` → `start_date`, `ATTACHMENT_REQUIRED` → `files`, `OVERLAP` → dates, `TYPE_NOT_ALLOWED` → type, `NO_WORK_DAY` → dates | planned |
+| day change | `date`, `day_change_kind`, `custom_start`, `custom_end`, `reason` | 422 `PATTERN_NOT_ALLOWED` → banner, `OVERLAP` → date | planned |
+| attendance fix | `work_date`, `attendance_kind`, `proposed_in`, `proposed_out`, `reason` | 422 `DEADLINE_PASSED` → `work_date`, `DUPLICATE_REQUEST` → banner | planned |
+| decision | `note` | 409 → `Alert` "Permohonan sudah diputuskan." | planned |
+| cancellation | `days`, `reason` | 422 `DAY_PASSED` → days | planned |
+| HR on behalf | the fields above plus `employee_id`, `on_behalf_reason` | 403 for the own account | planned |
+
+## States
+
+- Loading: a skeleton card list or table region. Empty: see Screen design decisions.
+- Error: an `Alert` with "Permohonan tidak dapat dimuat. Coba lagi." and `Muat Ulang`.
+- A request out of scope: the standard "Halaman tidak ditemukan" (404, never 403).
+- A lost answer on submit: the DS-M07 pattern; `Kirim Ulang` sends the same `idempotency_key` and files.
+- No network: `Alert` "Permohonan belum terkirim. Periksa jaringan lalu coba lagi." Nothing is queued on the phone.

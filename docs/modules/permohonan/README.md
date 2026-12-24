@@ -1,6 +1,6 @@
 # Permohonan
 
-Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). Design written 2026-12-24: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). No plan, no code.
 Owner modules (target): backend `apps/api/internal/modules/permohonan/`, contract `packages/contract/openapi/paths/permohonan.yaml`, form schemas `packages/shared/src/permohonan/`, frontend `apps/web/src/features/permohonan/`
 Base path (target): `/api/app/permohonan`. The self-service routes of an employee live in this module under `/api/app/permohonan/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -149,27 +149,27 @@ Fixture: company X; employee Reffy (FIXED pattern, Monday to Friday, no holiday 
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1, BR16 | Given Reffy with 24 units, when she sends `TIME_OFF` annual leave for 3 work days, then the request is `PENDING`, 6 units are held, and the available balance is 18. | `/permohonan/baru` | service test |
+| AC1 | BR1, BR16 | Given Reffy with 24 units, when she sends `TIME_OFF` annual leave for 3 work days, then the request is `PENDING`, 6 units are held, and the available balance is 18. | `/me/permohonan/baru` | service test |
 | AC2 | BR3 | Given the process `permohonan.time_off` has step 1 `ATASAN` and step 2 the HR key, when Reffy submits, then Ragel gets one notification and Sinta gets none. After Ragel approves, Sinta gets one. | `/permohonan` | service test |
-| AC3 | BR3, BR5 | Given step 1 `ATASAN`, when Sinta (not the Atasan of Reffy) tries to decide step 1, then 403 and the step stays `WAITING`. | `/permohonan/$id` | service test |
-| AC4 | BR4 | Given Reffy has no Atasan on the submit date and the process has a key step 2, when she submits, then step 1 is `SKIPPED` and Sinta decides. Given a process with only the `ATASAN` step, then 422 `NO_APPROVER` and no row exists. | `/permohonan/baru` | service test |
-| AC5 | BR5 | Given Ragel's own request, when Ragel approves it, then 403. Given HR creates a request on behalf of Reffy, when the same HR account decides it, then 403. | `/permohonan/$id` | service test |
-| AC6 | BR6 | Given a `PENDING` request, when Ragel sends approve and Sinta sends reject at the same time, then exactly one succeeds and the other gets 409. | `/permohonan/$id` | concurrency test |
+| AC3 | BR3, BR5 | Given step 1 `ATASAN`, when Sinta (not the Atasan of Reffy) tries to decide step 1, then 403 and the step stays `WAITING`. | `/permohonan/persetujuan/$id` | service test |
+| AC4 | BR4 | Given Reffy has no Atasan on the submit date and the process has a key step 2, when she submits, then step 1 is `SKIPPED` and Sinta decides. Given a process with only the `ATASAN` step, then 422 `NO_APPROVER` and no row exists. | `/me/permohonan/baru` | service test |
+| AC5 | BR5 | Given Ragel's own request, when Ragel approves it, then 403. Given HR creates a request on behalf of Reffy, when the same HR account decides it, then 403. | `/permohonan/persetujuan/$id` | service test |
+| AC6 | BR6 | Given a `PENDING` request, when Ragel sends approve and Sinta sends reject at the same time, then exactly one succeeds and the other gets 409. | `/permohonan/persetujuan/$id` | concurrency test |
 | AC7 | BR7, BR8 | Given an approved decision, when the applier answers an error, then the request stays `PENDING`, no step is `APPROVED`, and no ledger `USE` entry exists. | - | service test (fake applier) |
-| AC8 | BR9 | Given a rejected request R1, when Reffy sends R2 with `previous_request_id = R1`, then R2 skips the `ATASAN` step and waits for the HR step. When R2 is rejected and Reffy sends R3 linked to R2, then 422 `RESUBMIT_LIMIT`. | `/permohonan/$id` | service test |
-| AC9 | BR10 | Given an open `FORGOT_CLOCK_OUT` request for 2027-01-05, when Reffy sends another `FORGOT_CLOCK_OUT` for the same date, then 422 `DUPLICATE_REQUEST`. A `FORGOT_CLOCK_IN` for the same date is accepted. | `/permohonan/baru` | service test |
-| AC10 | BR10 | Given the deadline 7 days and a work date 2027-01-05, when the request is sent on 2027-01-12, then 201. On 2027-01-13 then 422 `DEADLINE_PASSED` and HR may still correct in `attendance`. | `/permohonan/baru` | service test |
-| AC11 | BR11 | Given a request past the backdating limit, when Reffy sends it herself, then 422 `BACKDATE_LIMIT`. When Sinta creates it on behalf with a 12-character reason, then 201. With a 5-character reason, then 422. | `/permohonan/baru` | service test |
-| AC12 | BR12 | Given today is Wednesday 2027-01-13 and the sick limit is 3 work days, when Reffy sends sick leave for Monday 2027-01-11 (2 work days back), then 201. For Thursday 2027-01-07 (4 work days back), then 422 `BACKDATE_LIMIT`. For annual leave dated yesterday, then 422 (limit 0). | `/permohonan/baru` | service test |
-| AC13 | BR13 | Given the attachment threshold 2, when Reffy sends sick leave for 1 day with no file, then 201. For 2 consecutive days with no file, then 422 `ATTACHMENT_REQUIRED`. For 1 day that follows an approved sick day, then 422. With a 6 MiB file, then 413; with an `.exe`, then 422. | `/permohonan/baru` | service test |
+| AC8 | BR9 | Given a rejected request R1, when Reffy sends R2 with `previous_request_id = R1`, then R2 skips the `ATASAN` step and waits for the HR step. When R2 is rejected and Reffy sends R3 linked to R2, then 422 `RESUBMIT_LIMIT`. | `/me/permohonan/$id` | service test |
+| AC9 | BR10 | Given an open `FORGOT_CLOCK_OUT` request for 2027-01-05, when Reffy sends another `FORGOT_CLOCK_OUT` for the same date, then 422 `DUPLICATE_REQUEST`. A `FORGOT_CLOCK_IN` for the same date is accepted. | `/me/permohonan/baru` | service test |
+| AC10 | BR10 | Given the deadline 7 days and a work date 2027-01-05, when the request is sent on 2027-01-12, then 201. On 2027-01-13 then 422 `DEADLINE_PASSED` and HR may still correct in `attendance`. | `/me/permohonan/baru` | service test |
+| AC11 | BR11 | Given a request past the backdating limit, when Reffy sends it herself, then 422 `BACKDATE_LIMIT`. When Sinta creates it on behalf with a 12-character reason, then 201. With a 5-character reason, then 422. | `/me/permohonan/baru` | service test |
+| AC12 | BR12 | Given today is Wednesday 2027-01-13 and the sick limit is 3 work days, when Reffy sends sick leave for Monday 2027-01-11 (2 work days back), then 201. For Thursday 2027-01-07 (4 work days back), then 422 `BACKDATE_LIMIT`. For annual leave dated yesterday, then 422 (limit 0). | `/me/permohonan/baru` | service test |
+| AC13 | BR13 | Given the attachment threshold 2, when Reffy sends sick leave for 1 day with no file, then 201. For 2 consecutive days with no file, then 422 `ATTACHMENT_REQUIRED`. For 1 day that follows an approved sick day, then 422. With a 6 MiB file, then 413; with an `.exe`, then 422. | `/me/permohonan/baru` | service test |
 | AC14 | BR14 | Given an approved leave type with `excuses_attendance` true on 2027-01-12, then the reader answers that date as time off. Given "tugas luar", then the reader answers no excuse and attendance still expects punches. | - | service test (reader) |
-| AC15 | BR15 | Given an approved annual leave on 2027-02-01, when Reffy sends sick leave that covers 2027-02-01, then 422 `OVERLAP`. A morning half day and an afternoon half day on one date are both accepted. Two morning half days: 422. | `/permohonan/baru` | service + DB test |
+| AC15 | BR15 | Given an approved annual leave on 2027-02-01, when Reffy sends sick leave that covers 2027-02-01, then 422 `OVERLAP`. A morning half day and an afternoon half day on one date are both accepted. Two morning half days: 422. | `/me/permohonan/baru` | service + DB test |
 | AC16 | BR16 | Given 2 available units, when two requests of 1 day each for different dates run in parallel, then one is 201 and one is 422 `INSUFFICIENT_BALANCE`; the balance is never negative. | - | concurrency test |
-| AC17 | BR17 | Given an approved leave 2027-02-01 to 2027-02-05 and today 2027-02-03, when Reffy cancels 2027-02-04 and 2027-02-05, then a cancellation request runs the same workflow. When it is approved, 4 units return. A cancel that names 2027-02-02 gives 422 `DAY_PASSED`. | `/permohonan/$id` | service test |
+| AC17 | BR17 | Given an approved leave 2027-02-01 to 2027-02-05 and today 2027-02-03, when Reffy cancels 2027-02-04 and 2027-02-05, then a cancellation request runs the same workflow. When it is approved, 4 units return. A cancel that names 2027-02-02 gives 422 `DAY_PASSED`. | `/me/permohonan/$id` | service test |
 | AC18 | BR18 | Given a `PENDING` request for 2027-02-01 and the job runs on 2027-02-02, then the status is `EXPIRED`, the hold is released, and the requester has one notification. | - | job test (fixed clock) |
-| AC19 | BR19 | Given Reffy (FIXED) sends `DAY_CHANGE` "Libur" for 2027-03-10, when it is approved, then the schedule reader answers `DAY_OFF` for that date. Given a SHIFT employee, then 422 `PATTERN_NOT_ALLOWED`. Given a date in the past, then 422. | `/permohonan/baru` | service test (fake port) |
+| AC19 | BR19 | Given Reffy (FIXED) sends `DAY_CHANGE` "Libur" for 2027-03-10, when it is approved, then the schedule reader answers `DAY_OFF` for that date. Given a SHIFT employee, then 422 `PATTERN_NOT_ALLOWED`. Given a date in the past, then 422. | `/me/permohonan/baru` | service test (fake port) |
 | AC20 | BR20 | Given Ragel with Reffy as a direct report and Dimas as a direct report of Reffy (an indirect report of Ragel), when Ragel opens the list, then the requests of Reffy and of Dimas both show. A person outside the tree (Tara) does not show, and her request id answers 404. A request id of company Y read by an account with company X only answers 404. | `/permohonan` | service test |
-| AC25 | BR20, BR3 | Given a `PENDING` request of Dimas whose step 1 is `ATASAN` (resolves to Reffy), when Ragel (Atasan of Reffy, indirect Atasan of Dimas) tries to decide it, then 403 and the step stays `WAITING`. Reffy decides it. | `/permohonan/$id` | service test |
+| AC25 | BR20, BR3 | Given a `PENDING` request of Dimas whose step 1 is `ATASAN` (resolves to Reffy), when Ragel (Atasan of Reffy, indirect Atasan of Dimas) tries to decide it, then 403 and the step stays `WAITING`. Reffy decides it. | `/permohonan/persetujuan/$id` | service test |
 | AC26 | BR20 | Given a chain of manager links deeper than the depth limit, then the list returns the levels inside the limit and no error; a cycle in the data (not allowed by `ManagerChainCycle`, but present in a bad import) ends the walk without a loop. | - | service test |
 | AC21 | BR21 | Given a step with a 72-hour limit and no decision after 72 hours, then the escalation key holders get one notification. | - | job test |
 | AC22 | BR22 | Given any create, decide, or cancel, then one activity log row exists in the same transaction. A rollback leaves none. | - | service test |
@@ -225,6 +225,14 @@ QA scope: black box AC1 to AC26 plus the rows of the endpoint list; white box BR
 | C13 | Completion signal | Clear | each AC is a test or a QA black-box case |
 
 ## Clarifications
+
+### Session 2026-12-24 (design batch 1)
+
+- Q1 (list modes) → A: every backoffice list is paged (page, take 25, state in the URL). The employee list in the mobile shell is infinite scroll with no virtualization, at most 100 rows. (user, option 1)
+- Q2 (where the Atasan decides) → A: one `Antrean Persetujuan` in the backoffice at `/permohonan/persetujuan` for the Atasan and HR. The employee shell is for submit, status, accept or refuse overtime, and balance. (user, option 1)
+- Q3 (per-type numbers) → A: a new Settings scope level "Jenis Cuti/Izin" that targets the `leave_type` reference item with a composite FK like `employee_type`. The numbers stay versioned with maker-checker. The non-number attributes live in the table `leave_types` of `leave`, 1:1 with the item. (user, option 1)
+- Q4 (employee entry) → A: a fifth bottom-nav item `Permohonan` with the tabs Pengajuan, Saldo Cuti, Lembur. (user, option 1)
+- ARC decision O8 (subordinate tree read): option A of flow.md (recursive CTE with a depth limit of 10, a cycle guard, and a partial index). (design, recommendation)
 
 ### Session 2026-12-24
 
