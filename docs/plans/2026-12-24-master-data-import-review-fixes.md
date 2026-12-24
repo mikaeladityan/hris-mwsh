@@ -64,6 +64,15 @@ Every task: test first, fix at the root cause, one `fix:` commit. A task that ne
 - **Q4** (s29-F1, s29-F2). The shared wizard text differs from the settings docs. Shared: "Impor 112 baris valid? 8 baris tidak valid tidak akan diimpor." and "Sebagian baris mungkin sudah tersimpan." (`components/import/import-messages.ts:21`, `import-progress.tsx:95`). AC83 and `ui.md`: "Jalankan impor 112 baris valid? 8 baris bermasalah tidak diimpor." and "Sebagian data mungkin sudah tersimpan. Unggah berkas lagi dengan mode Lewati." The wizard serves every import (L149).
 - **Q5** (s33-F1; low s32-F1, s33-F2, s30-F2, s31-F1, s31-F2). Contract text fixes touch `packages/contract/openapi/` (shared area, flow §6.3).
 
+### Answers (user, 2026-12-24)
+
+- Q1 = 1: the payload row keeps a `new at preview` flag. A new key uses insert-on-conflict-skip in both modes. A run without the flag keeps the old behavior. No contract change.
+- Q2 = 1: an empty required update cell of an existing key keeps the stored value. Docs fixed: `settings/README.md` BR46, `settings/api.md` Import columns.
+- Q3 = 1: the hint shows no row number. Dependency: the import-platform track makes `CsvUploadPanel` `rules.maxRows` optional. After that lands, the three pages (`rbac-import-page.tsx`, `master-data-import-page.tsx`, `contract-type-import-page.tsx`) stop passing it. Until then the pages stay unchanged (follow-up F4).
+- Q4 = 1: settings docs now use the shared wizard text (`settings/README.md` BR59, AC83; `settings/ui.md` Confirm and States).
+- Q5 = 1: contract text fixes are follow-up F5.
+- Coordination = 1: import-platform keeps `JobSpec.Finish` and adds a new field. The three module callbacks do not change.
+
 ## Disposition table
 
 Status: CONFIRMED (c), REJECTED (r), NEEDS-USER (u), HANDED (platform or contract track). `Follow-up` means a confirmed item that is not a task (cap of 8 tasks, or low impact).
@@ -111,7 +120,7 @@ Low items (21), grouped. None is fixed here unless noted.
 - Web code: s19-F1 to s19-F3, s20-F2, s20-F3, s21-F1 (shared components and hooks, platform paths); s21-F2 (docs wording "file") → follow-up F2.
 - Contract: s30-F2 (schema), s31-F1, s31-F2, s32-F1, s33-F2 → Q5.
 
-Follow-up rows (not in this plan): F1 test-gap hardening of the web and Go import tests; F2 low items above; F3 pair-based `ImportLocationKeys`; F2 also holds the deadlock order (M5) and the collation key (M2).
+Follow-up rows (not in this plan): F1 test-gap hardening of the web and Go import tests; F2 low items above; F3 pair-based `ImportLocationKeys`; F2 also holds the deadlock order (M5) and the collation key (M2); F4 the three pages that stop passing `maxRows` (Q3); F5 the contract text fixes (Q5).
 
 ## Handed over
 
