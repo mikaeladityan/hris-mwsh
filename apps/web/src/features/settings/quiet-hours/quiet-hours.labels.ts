@@ -1,3 +1,4 @@
+import { QUIET_HOURS_TIME_OF_DAY_PATTERN, QUIET_HOURS_TIME_ZONE_PATTERN } from "@hris/shared/settings/quiet-hours.schema";
 import { ApiClientError } from "@/lib/api-error";
 import type { RequestSettingsVersionDTO } from "@/lib/contract-types";
 
@@ -14,13 +15,23 @@ export type QuietHoursFormField = "effective_from" | "reason";
 
 const FORM_FIELDS: readonly string[] = ["effective_from", "reason"];
 
-/** Reads a stored value. A value that breaks the shape gives `null`, as if no version existed. */
+const VALUE_PROPERTIES: readonly string[] = ["enabled", "start", "end", "time_zone"];
+
+/**
+ * Reads a stored value with the rules of the worker (BR54, AC84): exactly the four properties, no more and no
+ * other name, a `HH:MM` time, different start and end, and a zone name of the right form. A value that breaks
+ * a rule gives `null`: quiet hours do not apply, and the page says so.
+ */
 export function parseQuietHoursValue(value: unknown): QuietHoursValue | null {
-    if (typeof value !== "object" || value === null) return null;
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const names = Object.keys(value);
+    if (names.length !== VALUE_PROPERTIES.length || !VALUE_PROPERTIES.every((name) => names.includes(name))) return null;
     const { enabled, start, end, time_zone } = value as Record<string, unknown>;
     if (typeof enabled !== "boolean" || typeof start !== "string" || typeof end !== "string" || typeof time_zone !== "string") {
         return null;
     }
+    if (!QUIET_HOURS_TIME_OF_DAY_PATTERN.test(start) || !QUIET_HOURS_TIME_OF_DAY_PATTERN.test(end) || start === end) return null;
+    if (time_zone.length > 64 || !QUIET_HOURS_TIME_ZONE_PATTERN.test(time_zone) || time_zone.toLowerCase() === "local") return null;
     return { enabled, start, end, time_zone };
 }
 

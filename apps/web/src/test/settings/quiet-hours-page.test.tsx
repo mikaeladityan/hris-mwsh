@@ -60,14 +60,16 @@ function renderPage(permissions: string[]) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(
+    const tree = () => (
         <QueryClientProvider client={qc}>
             <JotaiProvider store={store}>
                 <QuietHoursPage />
             </JotaiProvider>
-        </QueryClientProvider>,
+        </QueryClientProvider>
     );
-    return { store };
+    const { rerender } = render(tree());
+    // The hooks are mocked objects: a rerender reads their new state without a remount of the page.
+    return { store, rerender: () => rerender(tree()) };
 }
 
 globalThis.ResizeObserver ??= class {
@@ -139,16 +141,35 @@ describe("Quiet hours page: summary (AC84, AC94)", () => {
         renderPage([READ]);
 
         expect(screen.getByText(/Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai/)).toBeTruthy();
+        expect(screen.getByText(/berakhir tepat pada atau setelah batas waktu pengiriman, push tidak dikirim/)).toBeTruthy(); // AC79
         expect(screen.getByText(/Notifikasi di lonceng tetap masuk\./)).toBeTruthy();
     });
 
-    it("shows a skeleton while loading and a retry action on error", () => {
+    it("shows a skeleton while loading", () => {
+        hooks.summary = { ...hooks.summary, data: undefined, isLoading: true };
+        renderPage([READ]);
+
+        expect(document.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+        expect(screen.queryByText("Nilai jam tenang gagal dimuat.")).toBeNull();
+    });
+
+    it("shows a retry action on error", () => {
         hooks.summary = { ...hooks.summary, data: undefined, isError: true };
         renderPage([READ]);
 
         expect(screen.getByText("Nilai jam tenang gagal dimuat.")).toBeTruthy();
         fireEvent.click(screen.getAllByRole("button", { name: "Coba Lagi" })[0] as HTMLElement);
         expect(hooks.summary.refetch).toHaveBeenCalled();
+    });
+
+    // AC84: the worker ignores a stored value that breaks the rules, so the page must not say "Aktif".
+    it("says that quiet hours do not apply when the stored value breaks the rules", () => {
+        hooks.summary = { ...hooks.summary, data: { current: null, currentInvalid: true, next: null } };
+        renderPage([READ]);
+
+        expect(screen.getByText("Nilai tersimpan tidak valid. Jam tenang tidak berlaku.")).toBeTruthy();
+        expect(screen.queryByText("Belum diatur")).toBeNull();
+        expect(screen.getByText("Push dikirim tanpa jam tenang.")).toBeTruthy();
     });
 });
 
@@ -163,6 +184,8 @@ describe("Quiet hours page: who sees the form (AC93)", () => {
     it.each([
         ["a viewer", [READ]],
         ["a maker without company:access:all", [READ, PERMISSIONS.settings.manage]],
+        // The scope permission alone is not enough: settings:manage is the check under test.
+        ["an account with company:access:all but no settings:manage", [READ, PERMISSIONS.company.accessAll]],
     ])("shows the read-only value and no Simpan to %s", (_, permissions) => {
         renderPage(permissions);
 
@@ -287,7 +310,10 @@ describe("Quiet hours page: server answers (AC88, BR60)", () => {
         fill(/Alasan/, "x");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        expect(await screen.findByText("Alasan terlalu pendek")).toBeTruthy();
+        // The message sits under the Alasan field, in the same wrapper as the textarea, and not in the form Alert.
+        const message = await screen.findByText("Alasan terlalu pendek");
+        expect(message.closest('[data-slot="alert"]')).toBeNull();
+        expect(message.parentElement?.contains(textbox(/Alasan/))).toBe(true);
     });
 
     it("shows the toast text for a 403", async () => {
@@ -315,6 +341,74 @@ describe("Quiet hours page: server answers (AC88, BR60)", () => {
         await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
         expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
     });
+
+    // FS12: the attempt slot is in the page. A failed detail read replaces the form, and the remount keeps the attempt.
+    it("keeps the attempt and its key when the detail read fails and recovers", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
+            .mockResolvedValueOnce({ id: "v1" } as never);
+        const { rerender } = renderPage(GROUP_MAKER);
+        fill(/Alasan/, "Uji pemuatan ulang");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+
+        hooks.detail = { data: undefined, isLoading: false, isError: true, refetch: vi.fn() };
+        rerender();
+        expect(screen.getByText("Form gagal dimuat.")).toBeTruthy();
+        hooks.detail = { data: DETAIL, isLoading: false, isError: false, refetch: vi.fn() };
+        rerender();
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(textbox(/Alasan/).value).toBe("Uji pemuatan ulang");
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
+        expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+
+    it("locks the fields and Setel Ulang while the answer is uncertain", async () => {
+        createVersion().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        renderPage(GROUP_MAKER);
+        fill(/Alasan/, "Uji kunci");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+
+        expect(textbox(/Alasan/).closest("fieldset")?.disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Setel Ulang" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("locks the fields while the first save is pending and unlocks them after a refusal", async () => {
+        let refuse: (error: unknown) => void = () => undefined;
+        createVersion().mockReturnValueOnce(new Promise((_, reject) => (refuse = reject)));
+        renderPage(GROUP_MAKER);
+        fill(/Alasan/, "Uji menunggu");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(textbox(/Alasan/).closest("fieldset")?.disabled).toBe(true));
+        expect((screen.getByRole("button", { name: "Setel Ulang" }) as HTMLButtonElement).disabled).toBe(true);
+
+        refuse(new ApiClientError(422, "Validasi gagal", { details: [{ code: "invalid_value", path: ["reason"], message: "Alasan ditolak" }] }));
+
+        await screen.findByText("Alasan ditolak");
+        await waitFor(() => expect(textbox(/Alasan/).closest("fieldset")?.disabled).toBe(false));
+    });
+
+    it("resets the form from the sent payload after a resend succeeds", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
+            .mockResolvedValueOnce({ id: "v1" } as never);
+        renderPage(GROUP_MAKER);
+        setTime("Selesai", "05:30");
+        fill(/Alasan/, "Uji kirim ulang");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(textbox(/Alasan/).value).toBe(""));
+        expect(timeInput("Selesai").value).toBe("05:30");
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
 });
 
 describe("Quiet hours page: Dampak (AC96)", () => {
@@ -323,6 +417,17 @@ describe("Quiet hours page: Dampak (AC96)", () => {
 
         expect(hooks.impactDate).toHaveBeenLastCalledWith("2026-12-30");
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("asks the impact again for the new date after the maker changes the start date", () => {
+        renderPage(GROUP_MAKER);
+
+        fireEvent.click(screen.getByRole("button", { name: "Berlaku Mulai" }));
+        const day31 = screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((b) => b?.textContent === "31");
+        fireEvent.click(day31 as HTMLElement);
+
+        expect(hooks.impactDate).toHaveBeenLastCalledWith("2026-12-31");
+        expect(hooks.impactDate.mock.calls.some(([date]) => date === "2026-12-30")).toBe(true);
     });
 
     it("shows Diakhiri with the end date of the version that the change ends", () => {

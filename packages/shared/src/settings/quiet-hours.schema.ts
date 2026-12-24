@@ -12,9 +12,12 @@ export const QUIET_HOURS_KEY = "notification.quiet_hours";
  */
 export const QUIET_HOURS_TIME_ZONE_PATTERN = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/;
 
+/** The 24-hour `HH:MM` form of `start` and `end`. The summary of the page reads a stored value with the same pattern (BR54). */
+export const QUIET_HOURS_TIME_OF_DAY_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+
 const TimeOfDaySchema = z
   .string({ message: "Jam wajib diisi" })
-  .regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, "Jam harus berformat JJ:MM, 00:00 sampai 23:59");
+  .regex(QUIET_HOURS_TIME_OF_DAY_PATTERN, "Jam harus berformat JJ:MM, 00:00 sampai 23:59");
 
 const TimeZoneSchema = z
   .string({ message: "Zona waktu wajib diisi" })

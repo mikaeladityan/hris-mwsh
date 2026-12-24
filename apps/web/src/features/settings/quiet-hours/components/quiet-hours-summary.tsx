@@ -5,6 +5,8 @@ import { formatCalendarDate } from "@/lib/utils";
 import { formatQuietHoursSummary } from "../quiet-hours.labels";
 import type { useQuietHoursSummary } from "../use.quiet-hours";
 
+const INVALID_TEXT = "Nilai tersimpan tidak valid. Jam tenang tidak berlaku.";
+
 /** Region "Nilai Saat Ini": the effective value and the next scheduled version (`ui.md` → Quiet hours page). */
 export function QuietHoursSummaryCard({ summary }: { summary: ReturnType<typeof useQuietHoursSummary> }) {
     return (
@@ -31,15 +33,15 @@ function SummaryBody({ summary }: { summary: ReturnType<typeof useQuietHoursSumm
             </Alert>
         );
     }
-    const { current, next } = summary.data;
+    const { current, currentInvalid, next } = summary.data;
     return (
         <div className="flex flex-col gap-1">
-            <p className="text-sm font-bold text-foreground">{formatQuietHoursSummary(current)}</p>
+            <p className="text-sm font-bold text-foreground">{currentInvalid ? INVALID_TEXT : formatQuietHoursSummary(current)}</p>
             {current === null && <p className="text-sm text-muted-foreground">Push dikirim tanpa jam tenang.</p>}
             {next && (
                 <p className="text-sm text-muted-foreground">
                     Versi berikutnya mulai {formatCalendarDate(new Date(next.effective_from))}:{" "}
-                    {formatQuietHoursSummary(next.value)}
+                    {next.value ? formatQuietHoursSummary(next.value) : INVALID_TEXT}
                 </p>
             )}
         </div>

@@ -8,9 +8,11 @@ import { parseQuietHoursValue, type QuietHoursValue } from "./quiet-hours.labels
 export const QUIET_HOURS_SCHEDULED_TAKE = 100;
 
 export interface QuietHoursSummary {
-    /** The value of the version with the status Berlaku, or `null` when none exists or it breaks the shape. */
+    /** The value of the version with the status Berlaku, or `null` when none exists or it breaks the rules. */
     current: QuietHoursValue | null;
-    /** The earliest scheduled version, or `null` when none exists. */
+    /** True when an effective version exists but its value breaks the rules: the worker ignores it (AC84). */
+    currentInvalid: boolean;
+    /** The earliest scheduled version, or `null` when none exists. A `null` value means the value breaks the rules. */
     next: { effective_from: string; value: QuietHoursValue | null } | null;
 }
 
@@ -35,8 +37,10 @@ export async function loadSummary(take: number = QUIET_HOURS_SCHEDULED_TAKE): Pr
         null,
     );
     const first = effective.items[0];
+    const current = first ? parseQuietHoursValue(first.value) : null;
     return {
-        current: first ? parseQuietHoursValue(first.value) : null,
+        current,
+        currentInvalid: first !== undefined && current === null,
         next: earliest ? { effective_from: earliest.effective_from, value: parseQuietHoursValue(earliest.value) } : null,
     };
 }

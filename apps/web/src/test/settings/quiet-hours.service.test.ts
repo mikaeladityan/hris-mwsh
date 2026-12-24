@@ -13,8 +13,10 @@ vi.mock("@/features/settings/parameter/parameter.functions", () => ({
 }));
 
 import * as fns from "@/features/settings/parameter/parameter.functions";
+import * as parameterService from "@/features/settings/parameter/parameter.service";
 import {
     formatQuietHoursSummary,
+    parseQuietHoursValue,
     splitQuietHoursIssues,
     toQuietHoursBody,
 } from "@/features/settings/quiet-hours/quiet-hours.labels";
@@ -79,15 +81,30 @@ describe("quietHoursService.loadSummary", () => {
     it("answers no current value and no next version when none exists", async () => {
         vi.mocked(fns.parameterVersionListFn).mockResolvedValue(ok(page([], 1, 100, 0)));
 
-        expect(await quietHoursService.loadSummary()).toEqual({ current: null, next: null });
+        expect(await quietHoursService.loadSummary()).toEqual({ current: null, currentInvalid: false, next: null });
     });
 
-    it("treats a stored value that breaks the shape as not set", async () => {
+    it("treats a stored value that breaks the rules as not applied and flags it", async () => {
         vi.mocked(fns.parameterVersionListFn)
             .mockResolvedValueOnce(ok(page([version("v-now", "2026-12-01", { enabled: "yes" } as never)], 1, 1, 1)))
             .mockResolvedValueOnce(ok(page([], 1, 100, 0)));
 
-        expect((await quietHoursService.loadSummary()).current).toBeNull();
+        const summary = await quietHoursService.loadSummary();
+
+        expect(summary.current).toBeNull();
+        expect(summary.currentInvalid).toBe(true);
+    });
+
+    // AC84: the worker sends at once for a value with an extra property, so the summary must not say "Aktif".
+    it("flags a stored value with an extra property", async () => {
+        vi.mocked(fns.parameterVersionListFn)
+            .mockResolvedValueOnce(ok(page([version("v-now", "2026-12-01", { ...value(), extra: 1 } as never)], 1, 1, 1)))
+            .mockResolvedValueOnce(ok(page([], 1, 100, 0)));
+
+        const summary = await quietHoursService.loadSummary();
+
+        expect(summary.current).toBeNull();
+        expect(summary.currentInvalid).toBe(true);
     });
 
     it("throws the ApiClientError of a failed read", async () => {
@@ -120,6 +137,47 @@ describe("toQuietHoursBody", () => {
             effective_from: "2026-12-30",
             reason: "Malam hari",
         });
+    });
+});
+
+describe("saving the quiet hours version (T13, AC87)", () => {
+    // The page saves through `parameterService.createVersion`. A resend calls it again with the stored key.
+    it("sends the same idempotency_key on both calls of a resend, for the global scope of the quiet hours key", async () => {
+        vi.mocked(fns.parameterVersionCreateFn).mockResolvedValue(ok({ id: "v1", status: "scheduled" }));
+        const body = {
+            ...toQuietHoursBody({ enabled: true, start: "22:00", end: "06:00", time_zone: "GMT", effective_from: "2026-12-30", reason: "Malam hari" }),
+            idempotency_key: "5c1d0a4e-6b6a-4f0e-9a39-0d0b5b0f2a11",
+        };
+
+        await parameterService.createVersion(KEY, body);
+        await parameterService.createVersion(KEY, body);
+
+        const calls = vi.mocked(fns.parameterVersionCreateFn).mock.calls;
+        expect(calls).toHaveLength(2);
+        for (const [call] of calls) {
+            expect(call.data.params).toEqual({ key: KEY });
+            expect(call.data.body).toMatchObject({ scope_level: "global", idempotency_key: "5c1d0a4e-6b6a-4f0e-9a39-0d0b5b0f2a11" });
+        }
+        expect(calls[1]).toEqual(calls[0]);
+    });
+});
+
+describe("parseQuietHoursValue (BR54, AC84)", () => {
+    it("accepts a value with exactly the four properties", () => {
+        expect(parseQuietHoursValue(value())).toEqual(value());
+    });
+
+    it.each([
+        ["an extra property", { ...value(), extra: 1 }],
+        ["a property name in another case", { ENABLED: true, start: "22:00", end: "06:00", time_zone: "Asia/Jakarta" }],
+        ["a missing property", { enabled: true, start: "22:00", end: "06:00" }],
+        ["a time that is not HH:MM", value({ start: "6:5" })],
+        ["equal start and end", value({ end: "22:00" })],
+        ["the zone Local", value({ time_zone: "Local" })],
+        ["a zone name over 64 characters", value({ time_zone: "A".repeat(65) })],
+        ["an array", [value()]],
+    ])("refuses %s", (_, stored) => {
+        expect(parseQuietHoursValue(stored)).toBeNull();
     });
 });
 

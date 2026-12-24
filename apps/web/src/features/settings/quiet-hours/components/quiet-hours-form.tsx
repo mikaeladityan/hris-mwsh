@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import { UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
-import { useFormParameterVersion, useParameterDetail, useParameterVersionSlot } from "@/features/settings/parameter/use.parameter";
+import { useFormParameterVersion, useParameterDetail, type VersionSlot } from "@/features/settings/parameter/use.parameter";
 import { SESSION_CHANGED_MESSAGE, writeAnswer } from "@/features/settings/settings-command";
 import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
 import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiErrorCode } from "@/lib/api-error";
@@ -33,8 +33,12 @@ const FORBIDDEN_MESSAGE = "Anda tidak punya akses untuk mengubah jam tenang.";
 
 const DEFAULT_VALUE: QuietHoursValue = { enabled: false, start: "22:00", end: "06:00", time_zone: "Asia/Jakarta" };
 
-/** Region "Form": the maker form. It waits for the catalog entry (the earliest start date) before it mounts the fields. */
-export function QuietHoursForm({ current }: { current: QuietHoursValue | null }) {
+/**
+ * Region "Form": the maker form. It waits for the catalog entry (the earliest start date) before it mounts the fields.
+ * The attempt slot comes from the page, which stays mounted when a read fails, so a lost answer keeps its key and
+ * body for "Kirim Ulang" (FS12).
+ */
+export function QuietHoursForm({ current, slot }: { current: QuietHoursValue | null; slot: VersionSlot }) {
     const detail = useParameterDetail(QUIET_HOURS_KEY);
     if (detail.isLoading) return <Skeleton className="h-72 w-full" />;
     if (detail.isError || !detail.data) {
@@ -49,14 +53,12 @@ export function QuietHoursForm({ current }: { current: QuietHoursValue | null })
             </Alert>
         );
     }
-    return <QuietHoursFormBody current={current} earliest={detail.data.earliest_effective_from} />;
+    return <QuietHoursFormBody current={current} earliest={detail.data.earliest_effective_from} slot={slot} />;
 }
 
-function QuietHoursFormBody({ current, earliest }: { current: QuietHoursValue | null; earliest: string }) {
+function QuietHoursFormBody({ current, earliest, slot }: { current: QuietHoursValue | null; earliest: string; slot: VersionSlot }) {
     const qc = useQueryClient();
     const setError = useSetAtom(errorAtom);
-    // The attempt lives in this component, so a lost answer keeps its key and body for "Kirim Ulang" (FS12).
-    const slot = useParameterVersionSlot();
     const write = useFormParameterVersion(slot);
     const [formMessage, setFormMessage] = useState<string | null>(null);
     const [confirmReset, setConfirmReset] = useState(false);
@@ -110,14 +112,20 @@ function QuietHoursFormBody({ current, earliest }: { current: QuietHoursValue | 
     const submitForm = form.handleSubmit((values) =>
         run(() => write.submit({ key: QUIET_HOURS_KEY, body: toQuietHoursBody(values) }), values),
     );
-    // An uncertain form resends the stored attempt with the same key; the fields stay read-only.
+    // An uncertain form resends the stored attempt with the same key; the fields stay read-only. A successful
+    // resend resets the form from the payload that was sent, not from the fields (the attempt is gone by then).
     const onSubmit = (event: FormEvent) => {
         if (!uncertain) return submitForm(event);
         event.preventDefault();
-        return run(write.resend);
+        const body = write.attempt?.payload.body;
+        const sent = parseQuietHoursValue(body?.value);
+        return run(write.resend, body && sent ? { ...sent, effective_from: body.effective_from, reason: "" } : undefined);
     };
 
     const pending = write.isSaving || form.formState.isSubmitting;
+    // The fields and "Setel Ulang" stay locked from the click until the answer is certain: a late answer must not
+    // overwrite an edit, and a reset must not change what "Kirim Ulang" sends (FS12).
+    const locked = pending || uncertain;
     const submitLabel = pending ? "Menyimpan..." : uncertain ? "Kirim Ulang" : "Simpan";
     const resetToCurrent = () => {
         form.reset({ ...base, effective_from: earliest, reason: "" });
@@ -133,7 +141,7 @@ function QuietHoursFormBody({ current, earliest }: { current: QuietHoursValue | 
                     <AlertDescription>{formMessage}</AlertDescription>
                 </Alert>
             )}
-            <fieldset disabled={uncertain} className="flex flex-col gap-5">
+            <fieldset disabled={locked}className="flex flex-col gap-5">
                 <section aria-labelledby="quiet-hours-value-heading" className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
                     <h3 id="quiet-hours-value-heading" className="text-sm font-semibold text-foreground">
                         Nilai
@@ -184,7 +192,7 @@ function QuietHoursFormBody({ current, earliest }: { current: QuietHoursValue | 
             </fieldset>
             <QuietHoursImpact effectiveFrom={impactDate} />
             <div className="flex justify-end gap-2">
-                <Button type="button" variant="ghost" disabled={pending} onClick={() => (isDirty ? setConfirmReset(true) : resetToCurrent())}>
+                <Button type="button" variant="ghost" disabled={locked} onClick={() => (isDirty ? setConfirmReset(true) : resetToCurrent())}>
                     Setel Ulang
                 </Button>
                 <Button type="submit" className="font-bold" disabled={pending}>

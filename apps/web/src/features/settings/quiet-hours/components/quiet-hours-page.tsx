@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { useParameterVersionSlot, type VersionSlot } from "@/features/settings/parameter/use.parameter";
 import { canSaveQuietHours } from "@/features/settings/settings-access";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useQuietHoursSummary } from "../use.quiet-hours";
@@ -16,6 +17,8 @@ export function QuietHoursPage() {
     const { has } = usePermissions();
     const summary = useQuietHoursSummary(has(PERMISSIONS.settings.read));
     const canSave = canSaveQuietHours(has);
+    // The slot lives here: this component stays mounted when the summary or the detail read fails (FS12).
+    const slot = useParameterVersionSlot();
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -33,16 +36,16 @@ export function QuietHoursPage() {
             <QuietHoursSummaryCard summary={summary} />
             <Alert>
                 <AlertDescription>
-                    Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai. Jika selesainya melewati batas waktu pengiriman, push tidak
-                    dikirim. Notifikasi di lonceng tetap masuk.
+                    Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai. Jika jam tenang berakhir tepat pada atau setelah batas waktu
+                    pengiriman, push tidak dikirim. Notifikasi di lonceng tetap masuk.
                 </AlertDescription>
             </Alert>
-            <FormRegion summary={summary} canSave={canSave} />
+            <FormRegion summary={summary} canSave={canSave} slot={slot} />
         </div>
     );
 }
 
-function FormRegion({ summary, canSave }: { summary: ReturnType<typeof useQuietHoursSummary>; canSave: boolean }) {
+function FormRegion({ summary, canSave, slot }: { summary: ReturnType<typeof useQuietHoursSummary>; canSave: boolean; slot: VersionSlot }) {
     if (summary.isLoading) return <Skeleton className="h-72 w-full" />;
     if (summary.isError || !summary.data) {
         return (
@@ -56,5 +59,5 @@ function FormRegion({ summary, canSave }: { summary: ReturnType<typeof useQuietH
             </Alert>
         );
     }
-    return canSave ? <QuietHoursForm current={summary.data.current} /> : <QuietHoursReadOnly current={summary.data.current} />;
+    return canSave ? <QuietHoursForm current={summary.data.current} slot={slot} /> : <QuietHoursReadOnly current={summary.data.current} />;
 }
