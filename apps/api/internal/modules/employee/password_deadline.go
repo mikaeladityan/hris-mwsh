@@ -121,7 +121,7 @@ func (s *Service) DisablePastDeadline(ctx context.Context) (PasswordDeadlineResu
 			case err != nil:
 				res.Failed++
 				// Ids only: no personal value reaches the log (BR41).
-				s.log.ErrorContext(ctx, "employee password deadline: an account failed", "employee_id", row.EmployeeID, "error", err.Error())
+				s.log.ErrorContext(ctx, "employee password deadline: an account failed", "account_id", row.AccountID, "employee_id", row.EmployeeID, "error", err.Error())
 			case locked:
 				res.Disabled++
 			default:
@@ -139,16 +139,21 @@ func (s *Service) DisablePastDeadline(ctx context.Context) (PasswordDeadlineResu
 	return res, nil
 }
 
-// disableOne locks one account in its own transaction: the employee row (step 3), the session lock (step 4), the
-// conditional update (D12), the revoke, the activity line, and the notification. It returns false when the
-// conditional update matched no row.
+// disableOne locks one account in its own transaction: the employee row (step 3, only when the account has one),
+// the session lock (step 4), the conditional update (D12), the revoke, the activity line, and the notification. It
+// returns false when the conditional update matched no row.
+//
+// An account with no employee (User-menu create, A11) skips the employee lock and takes the session lock directly.
+// An employee row that is gone between the select and the lock still skips the account (HasEmployee was true).
 func (s *Service) disableOne(ctx context.Context, row store.ListAccountsPastDeadlineRow, cutoff time.Time, days int) (bool, error) {
 	locked := false
 	err := s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		if _, err := q.LockEmployee(ctx, row.EmployeeID); errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		} else if err != nil {
-			return fmt.Errorf("lock employee: %w", err)
+		if row.HasEmployee {
+			if _, err := q.LockEmployee(ctx, row.EmployeeID); errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			} else if err != nil {
+				return fmt.Errorf("lock employee: %w", err)
+			}
 		}
 		if err := accountadmin.LockSessions(ctx, tx, row.AccountID); err != nil {
 			return err
@@ -160,9 +165,13 @@ func (s *Service) disableOne(ctx context.Context, row store.ListAccountsPastDead
 		if err := accountadmin.RevokeSessions(ctx, tx, row.AccountID); err != nil {
 			return fmt.Errorf("revoke sessions: %w", err)
 		}
-		// BR41: the number, the id, and the days; no email and no name.
+		// BR41: the number, the id, and the days; no email and no name. An account with no employee has no number: the
+		// line holds the account id.
 		description := fmt.Sprintf("Akun karyawan %s (%s) dinonaktifkan karena kata sandi awal tidak diganti dalam %d hari",
 			row.EmployeeNumber, row.EmployeeID, days)
+		if !row.HasEmployee {
+			description = fmt.Sprintf("Akun %s dinonaktifkan karena kata sandi awal tidak diganti dalam %d hari", row.AccountID, days)
+		}
 		if err := s.activity.LogAsTx(ctx, tx, systemActorEmail, "", activity.Update, description); err != nil {
 			return fmt.Errorf("write activity log: %w", err)
 		}
@@ -178,6 +187,9 @@ func (s *Service) disableOne(ctx context.Context, row store.ListAccountsPastDead
 // notifyDisabled writes the notification of BR38 to the holders of employee:manage of the company. The text holds
 // the employee number and no email, no name, and no password. An empty list of holders writes nothing.
 func (s *Service) notifyDisabled(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.ListAccountsPastDeadlineRow) error {
+	if !row.HasEmployee {
+		return s.notifyDisabledAccount(ctx, tx, q, row)
+	}
 	holders, err := q.ListEmployeeManageHolders(ctx, store.ListEmployeeManageHoldersParams{
 		Permission: rbac.EmployeeManage, AllKey: rbac.CompanyAccessAll, CompanyID: row.CompanyID,
 	})
@@ -189,4 +201,20 @@ func (s *Service) notifyDisabled(ctx context.Context, tx pgx.Tx, q *store.Querie
 	}
 	message := fmt.Sprintf("Akun karyawan %s dinonaktifkan karena kata sandi awal tidak diganti sampai batas waktu. HR dapat mengaktifkannya kembali.", row.EmployeeNumber)
 	return s.pusher.InsertAndPush(ctx, tx, s.businessDate(), holders, "Akun karyawan dinonaktifkan", message, "/employee/"+row.EmployeeID)
+}
+
+// notifyDisabledAccount is the notice of an account with no employee (A11): the active holders of user:update for
+// whom the account is visible by user BR1. The text holds the account id, no email, no name, and no password.
+func (s *Service) notifyDisabledAccount(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.ListAccountsPastDeadlineRow) error {
+	holders, err := q.ListUserUpdateHolders(ctx, store.ListUserUpdateHoldersParams{
+		Permission: rbac.UserUpdate, AllKey: rbac.CompanyAccessAll, TargetAccountID: row.AccountID,
+	})
+	if err != nil {
+		return fmt.Errorf("list the notification holders: %w", err)
+	}
+	if len(holders) == 0 {
+		return nil
+	}
+	message := fmt.Sprintf("Akun %s dinonaktifkan karena kata sandi awal tidak diganti sampai batas waktu. Aktifkan kembali akun dari menu User.", row.AccountID)
+	return s.pusher.InsertAndPush(ctx, tx, s.businessDate(), holders, "Akun dinonaktifkan", message, "/user")
 }

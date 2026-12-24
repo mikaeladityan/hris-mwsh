@@ -1045,9 +1045,11 @@ func (q *Queries) ListAccountCompanyIDs(ctx context.Context, accountID string) (
 
 const listAccountsPastDeadline = `-- name: ListAccountsPastDeadline :many
 
-SELECT a.id AS account_id, e.id AS employee_id, e.employee_number, e.company_id
+SELECT a.id AS account_id, (e.id IS NOT NULL)::boolean AS has_employee,
+       COALESCE(e.id, '')::text AS employee_id, COALESCE(e.employee_number, '')::text AS employee_number,
+       COALESCE(e.company_id, '')::text AS company_id
 FROM accounts a
-JOIN employees e ON e.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.status = 'ACTIVE' AND a.must_change_password AND a.default_password_since <= $1::timestamptz
   AND a.id > $2::text
 ORDER BY a.id
@@ -1062,6 +1064,7 @@ type ListAccountsPastDeadlineParams struct {
 
 type ListAccountsPastDeadlineRow struct {
 	AccountID      string
+	HasEmployee    bool
 	EmployeeID     string
 	EmployeeNumber string
 	CompanyID      string
@@ -1071,6 +1074,8 @@ type ListAccountsPastDeadlineRow struct {
 // The accounts that the daily deadline job looks at: ACTIVE with the flag and a period that began at or before the
 // cutoff (now minus the deadline days). A SUSPENDED account (resign, state change, or already locked) never matches.
 // Keyset order by account id, so a row that fails or is skipped is not read again in the same run.
+// LEFT JOIN: an account with no employee (User-menu create, UA-BR1, A11) is selected too. Its employee columns are
+// null; `has_employee` tells the job which lock path to take, so a null id is never read as "employee deleted".
 func (q *Queries) ListAccountsPastDeadline(ctx context.Context, arg ListAccountsPastDeadlineParams) ([]ListAccountsPastDeadlineRow, error) {
 	rows, err := q.db.Query(ctx, listAccountsPastDeadline, arg.Cutoff, arg.AfterID, arg.RowLimit)
 	if err != nil {
@@ -1082,6 +1087,7 @@ func (q *Queries) ListAccountsPastDeadline(ctx context.Context, arg ListAccounts
 		var i ListAccountsPastDeadlineRow
 		if err := rows.Scan(
 			&i.AccountID,
+			&i.HasEmployee,
 			&i.EmployeeID,
 			&i.EmployeeNumber,
 			&i.CompanyID,
@@ -2128,6 +2134,63 @@ func (q *Queries) ListTakenEmployeeNumbers(ctx context.Context, numbers []string
 			return nil, err
 		}
 		items = append(items, employee_number)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserUpdateHolders = `-- name: ListUserUpdateHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR $1::text = ANY(r.permissions))
+  AND (
+      p.is_system OR $2::text = ANY(r.permissions)
+      OR EXISTS (
+          SELECT 1
+          FROM accounts t
+          JOIN roles tr ON tr.id = t.role_id
+          JOIN positions tp ON tp.id = tr.position_id
+          WHERE t.id = $3::text
+            AND NOT tp.is_system
+            AND tr.slug <> 'developer'
+            AND NOT ($2::text = ANY(tr.permissions))
+            AND EXISTS (
+                SELECT 1 FROM account_companies hc
+                JOIN account_companies tc ON tc.company_id = hc.company_id
+                WHERE hc.account_id = a.id AND tc.account_id = t.id)
+      )
+  )
+ORDER BY a.id ASC
+`
+
+type ListUserUpdateHoldersParams struct {
+	Permission      string
+	AllKey          string
+	TargetAccountID string
+}
+
+// The notice of an account with no employee (A11, user BR1): the active accounts that hold `user:update` and see the
+// target account. An all-scope holder (the all key, or a system Position) always sees it. A holder with a company access
+// list sees it only when the target is not a system Position, not the developer Role, holds no all key, and its list
+// shares a company with the holder list. An empty list on the target reaches the all-scope holders only.
+func (q *Queries) ListUserUpdateHolders(ctx context.Context, arg ListUserUpdateHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listUserUpdateHolders, arg.Permission, arg.AllKey, arg.TargetAccountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
