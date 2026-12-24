@@ -23,8 +23,9 @@ function AnnouncementRow({ row, onOpen }: { row: ResponseOwnAnnouncementItemDTO;
                 onClick={() => onOpen(row.id)}
                 className="h-auto w-full flex-col items-stretch gap-1.5 whitespace-normal rounded-md border border-border bg-background px-3 py-3 text-left"
             >
-                <span className="flex items-start justify-between gap-2">
-                    <span className={cn("text-sm", row.pending ? "font-semibold text-foreground" : "font-medium text-foreground")}>
+                {/* The badge goes to a new line only when one word of the title does not fit beside it (large text). */}
+                <span className="flex flex-wrap items-start justify-between gap-2">
+                    <span className={cn("flex-1 text-sm", row.pending ? "font-semibold text-foreground" : "font-medium text-foreground")}>
                         {row.title}
                     </span>
                     {row.pending && <Badge variant="default">Perlu Konfirmasi</Badge>}

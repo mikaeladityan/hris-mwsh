@@ -10,6 +10,8 @@ import { EMPLOYEE_NAV_ITEMS, type EmployeeNavItem } from "@/components/employee-
 vi.mock("@tanstack/react-router", async importOriginal => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
     useRouterState: () => "/me",
+    useRouter: () => ({}),
+    useCanGoBack: () => false,
     Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
         <a href={to} className={className}>
             {children}
@@ -47,6 +49,32 @@ describe("employee shell layout (ADR 0039, BR27)", () => {
             </EmployeeShell>,
         );
         expect(within(screen.getByRole("banner")).queryByRole("button")).toBeNull();
+    });
+});
+
+describe("AC161: the page head (BR27)", () => {
+    it("has no background and no border, and scrolls with the page", () => {
+        render(
+            <EmployeeShell navItems={ITEMS}>
+                <p>Isi halaman</p>
+            </EmployeeShell>,
+        );
+        const head = screen.getByRole("banner");
+        expect(head.className).not.toMatch(/(^|\s)(bg-|border)/);
+        expect(screen.getByTestId("employee-scroll").contains(head)).toBe(true);
+        expect(screen.getByTestId("employee-scroll").contains(screen.getByRole("main"))).toBe(true);
+    });
+
+    it("on the dark panel it keeps the title for a screen reader only, and the bell", () => {
+        render(
+            <EmployeeShell navItems={ITEMS} overlayHead bell={<button type="button">Notifikasi</button>}>
+                <p>x</p>
+            </EmployeeShell>,
+        );
+        const head = screen.getByRole("banner");
+        expect(within(head).getByRole("heading", { level: 1 }).className).toContain("sr-only");
+        expect(within(head).getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+        expect(head.className).toContain("absolute");
     });
 });
 

@@ -4,10 +4,10 @@ import { InstallCard } from "@/components/employee-shell/install-card";
 import { usePageTitle } from "@/components/providers/page-title";
 import { FingerprintArcs } from "@/features/attendance/components/fingerprint-arcs";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { displayName } from "@/features/auth/profile-name";
 import { RequiredCard } from "@/features/me/announcement/components/required-card";
 import { isNoticePending } from "@/features/privacy-notice/notice-pending";
 import { useMePrivacyNotice } from "@/features/privacy-notice/use.privacy-notice";
-import { displayName } from "../home.logic";
 import { HomeShortcuts } from "./home-shortcuts";
 import { HomeTodayCard } from "./home-today-card";
 
@@ -21,13 +21,11 @@ export function HomePage() {
   const { data: notice, isPending: noticePending } = useMePrivacyNotice();
   return (
     <div className="attendance-surface flex flex-col gap-5">
-      {/* The card waits for the notice, so it never shows and then gives way to the banner (AC154). */}
-      <InstallCard blocked={noticePending || isNoticePending(notice)} />
-      {/* The panel touches the top bar only when no install card sits above it. */}
-      <div className="first:-mt-4">
+      <div>
+        {/* The panel starts the page, and the bell of the shell lies on it (AC161). */}
         <div className="relative -mx-4 overflow-hidden bg-hero px-4 pt-5 pb-24 text-hero-foreground">
           <FingerprintArcs />
-          <div className="relative flex min-w-0 flex-col gap-0.5">
+          <div className="relative flex min-w-0 flex-col gap-0.5 pr-10">
             <h2 className="text-2xl font-semibold tracking-tight break-words">{user ? displayName(user.profile) : ""}</h2>
             {user?.position?.name && (
               <p data-testid="home-position" className="text-sm text-hero-muted">
@@ -41,6 +39,8 @@ export function HomePage() {
         </div>
       </div>
       <HomeShortcuts />
+      {/* The card waits for the notice, so it never shows and then gives way to the banner (AC154). */}
+      <InstallCard blocked={noticePending || isNoticePending(notice)} />
       <EmployeeCardSlot>
         <RequiredCard />
       </EmployeeCardSlot>

@@ -1,6 +1,6 @@
 // BR64, AC157, AC158: the pure helpers of Beranda.
 import { describe, expect, it } from "vitest";
-import { displayName, homePeriod, punchLinkLabel } from "@/features/home/home.logic";
+import { homePeriod, punchLinkLabel } from "@/features/home/home.logic";
 import { periodOf, splitPeriods, todayOf } from "./home.fixtures";
 
 describe("homePeriod: the period of the shift bar (BR64)", () => {
@@ -39,13 +39,5 @@ describe("punchLinkLabel (AC157, AC158)", () => {
     expect(punchLinkLabel(todayOf({ next_action: { kind: "CLOCK_IN", reason: "WINDOW_NOT_OPEN", opens_at: "2027-01-05T01:00:00Z" } }))).toBeNull();
     expect(punchLinkLabel(todayOf({ next_action: { kind: "NONE", reason: null } }))).toBeNull();
     expect(punchLinkLabel(todayOf({ privacy_acknowledged: false }))).toBeNull();
-  });
-});
-
-describe("displayName", () => {
-  it("joins the names and drops a missing last name", () => {
-    expect(displayName({ first_name: "Ratna", last_name: "Wulandari" })).toBe("Ratna Wulandari");
-    expect(displayName({ first_name: "Ratna", last_name: null })).toBe("Ratna");
-    expect(displayName({ first_name: "Ratna", last_name: " " })).toBe("Ratna");
   });
 });
