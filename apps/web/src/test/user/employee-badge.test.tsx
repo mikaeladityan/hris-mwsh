@@ -33,7 +33,8 @@ const OWNED_NULL = user("rina@example.test", { employee_id: null, employee_numbe
 const ALL: PermissionKey[] = ["user:read", "user:update", "user:delete"] as PermissionKey[];
 
 function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[] = ALL) {
-    const columns = UserColumns({ onAction: vi.fn(), can: (permission) => can.includes(permission), isSystem: false });
+    // A known caller that is none of the rows: the link actions need a known caller id (UA-BR5).
+    const columns = UserColumns({ onAction: vi.fn(), can: (permission) => can.includes(permission), isSystem: false, currentUserId: "caller-id" });
     return render(
         <table>
             <tbody>
