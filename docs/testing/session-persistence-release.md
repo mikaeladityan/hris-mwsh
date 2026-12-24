@@ -1,7 +1,7 @@
 # Session persistence: release checklist, Redis durability, rollback
 
 Status: implemented (PR #104). Records: 2026-12-24.
-Owner module docs: [`docs/modules/auth/`](../modules/auth/README.md) (SP-BR18, SP-BR23, SP-AC21). Decision: [ADR 0039](../architecture/0039-device-sessions.md).
+Owner module docs: [`docs/modules/auth/`](../modules/auth/README.md) (SP-BR18, SP-BR23, SP-AC21). Decision: [ADR 0040](../architecture/0040-device-sessions.md).
 Schema and the rollback rules: [`data.md`](../modules/auth/data.md) → Migration and Rollback. Sources of truth for the SQL are the migration `apps/api/migrations/00034_auth_sessions.sql` and its test `apps/api/migrations/auth_sessions_test.go`.
 
 ## Redis durability requirement (SP-BR18)

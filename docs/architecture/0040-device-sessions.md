@@ -1,8 +1,8 @@
-# 0039 Device sessions
+# 0040 Device sessions
 
 Status: Accepted (2026-12-23, user answers Q1, Q2, Q3, Q5; ARC decisions Q4 and O1). Built in PR #104 (merge commit `4677f705`). Plan: `docs/plans/2026-12-23-session-persistence.md`.
 Supersedes: the session lifetime rule of [ADR 0033](0033-bff-session.md) §3 (the key TTL equals the refresh token expiry, with no absolute limit). The other rules of ADR 0033 stay.
-Number: this file keeps the number 0039 that the plan named. [`0039-employee-shell-minimal.md`](0039-employee-shell-minimal.md) uses the same number, from a parallel branch. The file names differ. A later cleanup may renumber one of them.
+Number: the plan named this ADR 0039. The number 0039 belongs to [`0039-employee-shell-minimal.md`](0039-employee-shell-minimal.md), so this ADR is 0040.
 
 ## Context
 
