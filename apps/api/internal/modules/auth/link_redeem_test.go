@@ -195,12 +195,14 @@ func TestRedeemAnswers404Before422(t *testing.T) {
 	mism := e.issueLink(links, "mism")
 	mustExec(t, e.pool, `UPDATE accounts SET default_password_since = NULL, must_change_password = false WHERE id = 'mism'`)
 
-	for name, token := range map[string]string{"suspended": susp.Token, "mismatch": mism.Token} {
-		wantError(t, e.redeem(token, "weak"), 404, "NotFoundError", "LINK_INVALID", "")         // short password
-		wantError(t, e.redeem(token, "alllowercase"), 404, "NotFoundError", "LINK_INVALID", "") // policy failure
-		if rec := e.redeem(token, newPass); rec.Code != 404 {                                   // strong password
-			t.Fatalf("%s ok pw: %d %s, want 404", name, rec.Code, rec.Body.String())
-		}
+	tooLong := strings.Repeat("Aa1!", 32) + "A" // 129 characters, one over the policy maximum of 128
+	for name, token := range map[string]string{"suspended": susp.Token, "mismatch": mism.Token, "unknown": strings.Repeat("A", 43)} {
+		t.Run(name, func(t *testing.T) {
+			wantError(t, e.redeem(token, "weak"), 404, "NotFoundError", "LINK_INVALID", "")         // short password
+			wantError(t, e.redeem(token, "alllowercase"), 404, "NotFoundError", "LINK_INVALID", "") // policy failure
+			wantError(t, e.redeem(token, tooLong), 404, "NotFoundError", "LINK_INVALID", "")        // long password (s0-F1)
+			wantError(t, e.redeem(token, newPass), 404, "NotFoundError", "LINK_INVALID", "")        // strong password (s0-F2)
+		})
 	}
 	if used, _ := e.linkRow(susp.ID); used != nil {
 		t.Fatal("a suspended account's link was marked used")
@@ -222,6 +224,11 @@ func TestRedeemPolicyFailureKeepsTheLink(t *testing.T) {
 	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "")
 	if used, voided := e.linkRow(link.ID); used != nil || voided != nil {
 		t.Fatal("the 422 changed the link")
+	}
+	// s0-F1: a 129-character password on a live link is a policy failure (422) after the link check, and keeps the link.
+	wantError(t, e.redeem(link.Token, strings.Repeat("Aa1!", 32)+"A"), 422, "ValidationError", "VALIDATION_ERROR", "")
+	if used, voided := e.linkRow(link.ID); used != nil || voided != nil {
+		t.Fatal("the 422 for a long password changed the link")
 	}
 	// aabe-r1-r1-s3-F2: the stored hash is the same right after the 422, before any retry can hide a change.
 	if got := scanOne[string](t, e.pool, `SELECT password FROM accounts WHERE id = 'w1'`); got != hashBefore {
