@@ -62,6 +62,7 @@ Start bundle decisions (user, 2026-12-24, recorded as given):
 - Docs and plan: approved. Execution mode: 1 = Full execution.
 - ASSUMPTION A15 (no jitter), A16 (no new permission key), A19 (`start` and `end` must differ), A20 (the worker reads the value on each run with the business date; a change applies from the start date of its version), and A21 (the time input is `type="time"`, 24-hour `HH:MM`): all accepted as decisions.
 - Merge order: this branch merges before `feature/name-tidy-up` (see Execution Context).
+- User decision 2026-12-25: the quiet hours decision at the window edge may be off by the job latency (seconds: database round trip, log write, scheduler delay). Accepted low risk. No further clock machinery for it (CODE review r5 F1 and F2). The deadline stays exact and no push leaves after it (r5 F3).
 
 Notes:
 - N1: no contract lock. `quiet-hours.schema.ts` is a form-only Zod schema that holds the same bounds as the catalog schema. It `satisfies` the request type of the version route. The two schemas must agree on the time pattern and the equal-time rule; T8 and T4 test the same values.
@@ -140,6 +141,9 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | fix CODE r3 | – | claude:claude-sonnet-5-5 | `3f2fb443` → this commit | GREEN: `go build`, `go vet` and `golangci-lint` on `me`, `gofmt -l`, `sqlc generate` then `sqlc diff` (clean), `go test ./internal/archtest/`; web `test:ui` for the page (33) and the new `text-area.test.tsx` (3), `typecheck:heap`, `check:conventions`, `check:arch` | 0 each | r3-s0-F1..F4, s1-F1. The row query returns `db_now_epoch`; the worker uses it as "now" for window and deadline (one instant). `go test` of `me` is CI only |
 | CODE review r4 | – | codex gpt-6.2-astra high read-only | `76f3e7d9` | delta `3f2fb443..76f3e7d9`, 2 slices | REVISE | 3 medium, 1 low; all accepted; output in `/tmp/codecr/qh-r4` |
 | fix CODE r4 | – | claude:claude-sonnet-5-5 | `76f3e7d9` → this commit | GREEN: `go build`, `go vet` and `golangci-lint` on `me`, `gofmt -l`, `sqlc generate` then `sqlc diff` (clean), `go test ./internal/archtest/` | 0 each | r4-s0-F1..F4. The row query returns `age_micros` (bigint) and `db_now` (timestamptz); `pushDeadline` is exact; "now" is read after the settings read; the snooze is cut again before `JobSnooze`. `go test` of `me` is CI only. No web change |
+| CODE review r5 | – | codex gpt-6.2-astra high read-only | `2bdc9cf2` | delta `76f3e7d9..2bdc9cf2` | REVISE | 3 medium, 1 low; output in `/tmp/codecr/qh-r5` |
+| user decision 2026-12-25 | – | user | `2bdc9cf2` | seconds tolerance at the window edge | accepted | F1 and F2 accepted as low risk, no code change; F3 and F4 fixed |
+| fix CODE r5 | – | claude:claude-sonnet-5-5 | `2bdc9cf2` → this commit | GREEN: `go build`, `go vet` and `golangci-lint` on `me`, `gofmt -l`, `go test ./internal/archtest/`. No query change, so no `sqlc diff` | 0 each | r5-F3: deadline check right before the send, TTL header from what is left; new test `TestAJobThatResumesAfterTheDeadlineSendsNothing`. r5-F4: the crossing test advances the clock when the settings read completes. Nothing removed from the r4 clock code: every part still serves an AC test. `go test` of `me` is CI only |
 | fix CODE r1 docs | – | claude:claude-sonnet-5-5 | `1824eb69` → this commit | docs only; no command | – | s7-F2, s8-F1..F3, s5-F1/s4-F5 wording; both security evidence files get a Re-review line; ledger rows above (s9-F1) |
 
 ## DESIGN+PLAN review r1 dispositions

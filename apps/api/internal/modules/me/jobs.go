@@ -161,6 +161,7 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	// The deadline is absolute and exact: the database instant of the row read minus the age plus the TTL (AC79).
 	// "Now" is that instant plus the time that passed since the read, measured by the monotonic clock of the worker.
 	// The decision reads "now" after the settings read (BR51), and the wait is cut again just before the snooze.
+	// The edge of the window may be off by the job latency (seconds): an accepted low risk (user decision 2026-12-25).
 	rowInstant := row.DbNow.Time
 	nowAt := func() time.Time { return w.quietNow(rowInstant, w.now().Sub(readAt)) }
 	wake, suppress, err := w.quietDecision(ctx, nowAt, deadline)
@@ -187,8 +188,15 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 		return w.cancel(ctx, job, "the payload cannot be built")
 	}
 
+	// Never send after the deadline: the job may have waited (a snooze that resumed late, a slow read). The TTL
+	// header is what is left now (AC79).
+	left := deadline.Sub(nowAt())
+	if left <= 0 {
+		return w.cancel(ctx, job, "the job is past its deadline")
+	}
+
 	result, err := w.sender.Send(ctx, push.Subscription{Endpoint: row.Endpoint, P256dh: row.P256dh, Auth: row.Auth},
-		plaintext, int(math.Ceil(remaining.Seconds())))
+		plaintext, int(math.Ceil(left.Seconds())))
 	switch {
 	case errors.Is(err, push.ErrBlockedAddress):
 		if _, derr := q.DeletePushSubscriptionByID(ctx, args.SubscriptionID); derr != nil {

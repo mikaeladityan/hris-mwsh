@@ -186,10 +186,14 @@ func TestAWindowThatStartsDuringTheSettingsReadStillApplies(t *testing.T) { // B
 	nid, sid, _ := p.oneSubscription("qn", 0)
 	base := time.Date(2026, 12, 23, 14, 59, 59, 0, time.UTC) // 21:59:59 WIB
 	p.worker.quietNow = func(_ time.Time, elapsed time.Duration) time.Time { return base.Add(elapsed) }
-	first := true
-	p.worker.now = func() time.Time { // the first call is the read of the row; every later call is two seconds on
-		if first {
-			first = false
+	// The clock advances when the settings read completes. The calls of the worker are: 1 the row read, 2 the TTL
+	// read (business date), 3 the business date of the quiet hours read (just before Resolve), 4 "now" of the
+	// decision (after Resolve). The clock stands still for calls 1 to 3 and is two seconds on from call 4. A
+	// decision that took "now" before the settings read would see 21:59:59 and send.
+	calls := 0
+	p.worker.now = func() time.Time {
+		calls++
+		if calls <= 3 {
 			return base
 		}
 		return base.Add(2 * time.Second)
@@ -199,6 +203,29 @@ func TestAWindowThatStartsDuringTheSettingsReadStillApplies(t *testing.T) { // B
 
 	if _, snoozed := snoozeOf(err); !snoozed || p.sender.count() != 0 {
 		t.Fatalf("err = %v, requests = %d; want a snooze and no request", err, p.sender.count())
+	}
+}
+
+// AC79: the job resumes after the deadline. The decision defers (the window end is one second before the deadline),
+// but the clock is past the wake time and the deadline when the job comes back to send. No request leaves.
+func TestAJobThatResumesAfterTheDeadlineSendsNothing(t *testing.T) { // AC79
+	p := newPushJobEnv(t, &fakeSender{}, "23401", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qp", 0)
+	calls := 0
+	p.worker.quietNow = func(time.Time, time.Duration) time.Time {
+		calls++
+		// Calls: 1 deadline anchor, 2 decision, 3 the cut before the snooze. From call 3 the job is late.
+		if calls <= 2 {
+			return wedNight
+		}
+		return wedNight.Add(23402 * time.Second) // after the wake (23,400 s) and after the deadline (23,401 s)
+	}
+
+	err := p.run(nid, sid)
+
+	if !isCancel(err) || p.sender.count() != 0 {
+		t.Fatalf("err = %v, requests = %d; want a cancel and no request", err, p.sender.count())
 	}
 }
 
