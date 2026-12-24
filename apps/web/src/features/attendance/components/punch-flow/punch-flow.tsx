@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { ResponseAttendancePunchDTO } from "@/lib/contract-types";
 import { CloseUncertainDialog } from "@/features/settings/components/uncertain-outcome";
+import { cn } from "@/lib/utils";
 import type { PunchKind } from "@/features/attendance/file-upload";
 import type { PunchSlot } from "@/features/attendance/use.attendance-commands";
 import { usePunchFlow, type PunchStep } from "@/features/attendance/use.attendance-punch-flow";
@@ -47,28 +48,35 @@ export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFl
     else onClose();
   };
 
+  // The step Catatan comes after the three steps, so every segment is full.
+  const reached = flow.step === "note" ? 3 : STEP_NUMBER[flow.step];
   const progress = flow.step === "note" ? "Langkah tambahan" : `Langkah ${STEP_NUMBER[flow.step]} dari 3`;
 
   return (
     <Sheet open onOpenChange={(open) => !open && requestClose()}>
-      <SheetContent side="bottom" className="mx-auto h-dvh max-w-md gap-0 overflow-auto" aria-describedby={undefined}>
+      <SheetContent side="bottom" className="attendance-surface mx-auto h-dvh max-w-md gap-0 overflow-auto pb-[env(safe-area-inset-bottom)]" aria-describedby={undefined}>
         <SheetHeader>
-          <SheetTitle>{TITLES[kind]}</SheetTitle>
+          <SheetTitle className="text-xl">{TITLES[kind]}</SheetTitle>
           <SheetDescription>
             {progress} · {STEP_NAMES[flow.step]}
           </SheetDescription>
+          <div aria-hidden="true" className="mt-1 flex gap-1.5">
+            {[1, 2, 3].map((segment) => (
+              <span key={segment} className={cn("h-1 flex-1 rounded-full", segment <= reached ? "bg-primary" : "bg-border")} />
+            ))}
+          </div>
         </SheetHeader>
-        <div className="flex flex-col gap-4 p-4">
+        <div className="flex flex-1 flex-col gap-3 p-4">
           {flow.notice && (
             <Alert variant={flow.notice.tone === "error" ? "destructive" : "warning"}>
               <AlertDescription className="flex flex-col items-start gap-2">
                 <span>{flow.notice.text}</span>
                 {flow.notice.canResend && (
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button type="button" variant="outline" size="sm" disabled={flow.sending} onClick={() => void flow.resend()}>
+                    <Button type="button" variant="outline" className="h-11 rounded-md" disabled={flow.sending} onClick={() => void flow.resend()}>
                       Kirim Ulang
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" disabled aria-disabled="true">
+                    <Button type="button" variant="ghost" className="h-11 rounded-md" disabled aria-disabled="true">
                       Ajukan Koreksi (Segera hadir)
                     </Button>
                   </div>
@@ -92,13 +100,13 @@ export function PunchFlow({ kind, slot, maxAccuracyM, onClose, onDone }: PunchFl
           )}
           {flow.step === "note" && <NoteStep zone={flow.noteZone} sending={flow.sending} onSend={(note) => void flow.send(note)} />}
 
-          <div className="flex gap-2">
+          <div className={cn("flex justify-center gap-2", uncertain && "mt-auto")}>
             {flow.step !== "location" && !uncertain && (
-              <Button type="button" variant="ghost" onClick={flow.goBack} disabled={flow.sending}>
+              <Button type="button" variant="ghost" className="h-11 rounded-md" onClick={flow.goBack} disabled={flow.sending}>
                 Kembali
               </Button>
             )}
-            <Button type="button" variant="ghost" onClick={requestClose} disabled={flow.sending}>
+            <Button type="button" variant="ghost" className="h-11 rounded-md" onClick={requestClose} disabled={flow.sending}>
               Batal
             </Button>
           </div>
