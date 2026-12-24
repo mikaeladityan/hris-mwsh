@@ -20,7 +20,7 @@ Every `DS-xxx` rule still binds these screens. The table "Differences" lists the
 The employee opens the screen for a few seconds, on a phone, often outdoors. The screen answers three questions
 in order: when do I work, am I ready to punch, and what is recorded.
 
-- **One dark panel at the top.** It carries the day, the planned hours, and the location. Nothing else is dark.
+- **One dark panel at the top.** It carries the day, the planned hours, and the location. On Beranda it carries the name and the position. Nothing else is dark.
 - **One signature: the shift bar.** It draws the planned hours and the recorded hours on one line.
 - **One primary action.** It stays in reach of the thumb, above the bottom navigation.
 
@@ -87,6 +87,7 @@ Poppins only (DS-T01). Every time and count uses `tabular-nums`.
 
 `bg-hero text-hero-foreground rounded-md p-5`. Order: date and work mode chip, planned hours, location, zone state.
 
+- On Beranda the panel carries the name and the position. The date, hours, work mode, location, and action are in the white card that overlaps it.
 - The planned hours are the large text. A split day adds the number of periods under them.
 - The API sends no server clock, and the screen never shows the phone clock. So the panel has **no live clock**.
 - A day without a plan shows no planned hours. The reason line of the action bar explains the day.

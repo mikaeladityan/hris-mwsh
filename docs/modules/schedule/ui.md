@@ -394,21 +394,21 @@ The layout `(employee)` is mobile-only. A top bar shows the page title and a bel
 
 ### Kartu Pasang Aplikasi (employee shell, BR63)
 
-Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) in the banner slot under the top bar. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when no other banner is in the slot (the privacy notice banner wins).
+Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) at the top of Beranda, above the panel. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when the banner slot of the shell is empty (the privacy notice banner wins).
 
 ```wireframe
-Jadwal Saya @primary
+Beranda @primary
 Pasang aplikasi di layar utama agar jadwal terbuka lebih cepat, tanpa membuka peramban. | Pasang Aplikasi @muted | Tutup @muted
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
-Jadwal @primary | Pengumuman @muted | Akun @muted
+Ratna Wulandari | Staf Gudang
+Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
 ```
 
 iOS Safari shows the steps instead of a button:
 
 ```wireframe
-Jadwal Saya @primary
+Beranda @primary
 Pasang aplikasi di layar utama: 1. Ketuk Bagikan (ikon kotak dengan panah ke atas). 2. Pilih Tambah ke Layar Utama (ikon tanda plus dalam kotak). 3. Ketuk Tambah. | Tutup @muted
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
+Ratna Wulandari | Staf Gudang
 ```
 
 | Element | Data shown or sent | Action | Condition | AC |
@@ -438,13 +438,16 @@ Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @mu
 
 | Element | Data shown or sent | Action | Condition | AC |
 |---|---|---|---|---|
-| Panel | `profile.first_name`, `profile.last_name`, `position.name` of `/auth/me` | none | the position hides when it is absent | AC157 |
-| Card "Jadwal Hari Ini" | `GET /api/app/attendance/me/today`: date, first start to last end, number of periods, work mode, location, shift bar of the current period | `Absen Masuk` or `Absen Pulang` opens `/me/attendance` | the server names the action; otherwise one reason line shows | AC157, AC158 |
-| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (the card on `/me`), Privasi | – | AC160 |
+| Panel (dark) | `profile.first_name`, `profile.last_name`, `position.name` of `/auth/me` | none | the position hides when it is absent | AC157 |
+| Card "Jadwal Hari Ini" | `GET /api/app/attendance/me/today`: date, first start to last end, number of periods, work mode, location, shift bar of the period of BR64. On a WFA day the location is the area name | `Absen Masuk` or `Absen Pulang` opens `/me/attendance` | the link shows only when `next_action` has a kind and no reason, and the notice is acknowledged. Otherwise the reason line shows. The hours and the bar hide without a period | AC157, AC158 |
+| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (`/me#tanda-tangan`, the signature card), Privasi | – | AC160 |
 | Pengumuman Wajib Dibaca | the component of `announcement` (BR29) | a row opens the announcement; `Lihat semua` | hidden without a pending row | AC159 |
-| Install card | BR63 | BR63 | BR63 | AC152 to AC155 |
+| Install card | BR63 | BR63 | hidden while the privacy notice banner shows (applicable, required, not compliant) | AC152 to AC155 |
 
-States: each part has its own skeleton. A failed read of today shows "Absensi gagal dimuat." and `Muat Ulang` in its card only.
+Bottom navigation: five items share the width by the length of their label. At 360 px every label shows whole. At 200% text a label
+may be cut with an ellipsis, but labels never overlap and the page never scrolls sideways. The accessible name stays whole.
+
+States: the name comes from the session, so it needs no loading state. The card of today and the announcements each have a skeleton. A failed read of today shows "Absensi gagal dimuat." and `Muat Ulang` in its card only.
 The page has one primary action: the punch link. The API sends no company name, so the panel shows none.
 
 ### Jadwal Saya `/me/schedule` (employee shell)

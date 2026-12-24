@@ -15,21 +15,32 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 |---|---|
 | The API has every value: `/auth/me` (name, position), `/attendance/me/today`, `/announcements?filter=pending` | `auth.yaml`, `attendance.queries.ts`, `announcement.queries.ts` |
 | The API sends no company name to an employee | `ResponseAuthMe`. The mockup shows one; the page does not |
+| `/me/privacy-notice` (`useMePrivacyNotice`) tells if the banner shows; the install card must hide then | `employee-notice-banner.tsx`, `install-card.tsx` prop `blocked`. Today Jadwal does not pass it (AC154) |
+| A feature folder without a spec tag fails the strict parity check | `scripts/parity/module-parity.ts`; T1 adds `features/home` to the allowlist |
 | The signature has no page of its own. It is a card on `/me` | `features/me/components/index.tsx`. The shortcut links to an anchor |
 | An installed app opens Akun today, because the manifest starts at `/me` | `apps/web/public/manifest.json` |
 | The item Akun is marked current on every employee page, because `/me` is a prefix of all of them [Likely] | `bottom-nav.tsx` sets no match option; T2 proves it with a test. The item with the longest matching path wins, so `/me/address` keeps `Akun` |
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC151 to AC155, AC157 to AC160; announcement BR29, AC54.
+Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement BR29, AC54.
 
 ## Tasks
 
-| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
-|---|---|---|---|---|---|---|---|
-| T1 | fe | FE | Page Beranda, route | `apps/web/src/features/home/components/*`, `apps/web/src/app/(employee)/me/home.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/me/announcement/components/required-card.tsx`, `apps/web/src/features/me/signature/components/signature-card.tsx` (anchor), `apps/web/src/test/home/home-page.test.tsx` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | `bun run --cwd apps/web test:ui src/test/home` (fails first; AC157 to AC160) | - |
-| T2 | fe | FE | Landing, navigation, manifest, move of the two cards | `apps/web/src/features/auth/auth.landing.ts`, `apps/web/src/components/employee-shell/{bottom-nav,install-card,card-slot}.tsx`, `apps/web/src/components/layout/account-menu.config.ts`, `apps/web/public/manifest.json`, `apps/web/src/features/schedule/components/my-schedule-page.tsx`, tests in `apps/web/src/test/{auth,employee-shell,layout,schedule,attendance,me}` | `frontend-auth`, `frontend-route`, `frontend-testing` | `bun run --cwd apps/web test:logic src/test/auth src/test/employee-shell src/test/schedule src/test/attendance`; `bun run --cwd apps/web test:ui src/test/employee-shell src/test/layout src/test/schedule src/test/me` (fail first; AC50, AC151 to AC155, AC160) | T1 |
-| T3 | fe | FE | Gates, browser check, QA delta | `docs/reviews/2026-12-25-employee-home-fe-security.md`, `docs/qa/2026-12-25-employee-home.md`, `docs/prd/README.md` | `frontend-security-review`, `frontend-verify` | `frontend-verify` on the final commit; browser at 360, 390, and 430 px and 200 percent text on the real API | T2 |
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | fe | FE | Page Beranda, route | `apps/web/src/features/home/home.logic.ts`, `apps/web/src/features/home/components/*`, `apps/web/src/app/(employee)/me/home.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/me/announcement/components/required-card.tsx` (look only), `apps/web/src/features/me/signature/components/signature-card.tsx` (`id="tanda-tangan"`), `scripts/parity/allowlist.ts`, `apps/web/src/test/home/*` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | FA01, FA03, FU02, FU04, FU05, FS11 | `bun run --cwd apps/web test:logic src/test/home` and `test:ui src/test/home src/test/me/announcement src/test/me/signature` (fail first; AC157 to AC159, links and redirect of AC160, AC154 on Beranda); `bun scripts/check-parity.ts --strict`; `bun run --cwd apps/web typecheck` | – |
+| T2 | fe | FE | Landing, navigation, manifest, move of the two cards | `apps/web/src/features/auth/auth.landing.ts`, `apps/web/src/components/employee-shell/{bottom-nav,install-card,card-slot}.tsx`, `apps/web/src/components/employee-shell/bottom-nav.logic.ts`, `apps/web/src/components/layout/account-menu.config.ts`, `apps/web/public/manifest.json`, `apps/web/src/features/schedule/components/my-schedule-page.tsx`, tests in `apps/web/src/test/{auth,employee-shell,layout,schedule,attendance,me}` | `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-route`, `frontend-testing` | FS01, FS04, FU03, FU05 | `bun run --cwd apps/web test:logic src/test/auth src/test/employee-shell src/test/layout src/test/schedule src/test/attendance`; `test:ui src/test/employee-shell src/test/layout src/test/schedule src/test/me` (fail first; AC50, AC60, AC151 to AC155, the current item of AC160); `bun run --cwd apps/web typecheck` | T1 |
+| T3 | docs | ARC | records | `docs/modules/schedule/{README,ui}.md` (status of BR64 and Beranda), `docs/prd/README.md` | `module-documentation` | – | `bun run check:workflow`; lands before the CODE review | T2 |
+| T4 | fe | FE | self-review | – | `frontend-code-review` | – | Ledger row `self-review FE` on the diff | T3 |
+
+The gates follow the tasks: security review, CODE review, `frontend-verify`, and the browser check. The browser check runs at 360, 390, and
+430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
+The QA report covers the scope line below. Solo mode has no hand-off rows.
+
+## Ownership
+
+One track, one executor. T1 and T3 are the only writers of `scripts/parity/allowlist.ts` and `docs/prd/README.md`.
 
 ## Risks
 
@@ -38,23 +49,28 @@ Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC151 to AC155, AC157 to AC160; an
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-25 (start bundle, flow §5)
+- Plan approved: user, 2026-12-25. The user approved the plan before the doc review, and chose that review in the same answer
 - Execution mode: 1 (full execution)
 - Transport: inline
 - Orchestrator: none
 - Doc author: claude:opus-5.6
-- Doc reviewer: codex:gpt-6.1-sol, effort high (one combined DESIGN and PLAN review)
+- Doc reviewer: agy:gemini-4-neon-high (one combined DESIGN and PLAN review). The user chose codex:gpt-6.1-sol first; its quota is empty until 2026-12-27
 - Main executor: claude:opus-5.6 (this session, chosen by the user)
 - Parallel executors: none
-- Code reviewer: codex:gpt-6.1-sol, effort high
+- Code reviewer: agy:gemini-4-neon-high (same reason)
 - Review cap: 2 in total (Standard)
 - Finish: stop before push
 - GitHub tracking: no
 - Team mode: solo
 - Positions: solo (this developer holds every position)
-- QA report: `docs/qa/2026-12-25-employee-home.md`
+- QA report: `docs/qa/2026-12-25-employee-home.md`. Scope: the Coverage line of this plan
 - Contract SHA: n/a
+- Fork SHA: n/a (no track worktree)
 - Base commit: `a21bc4c7` (HEAD of `feature/attendance-mobile-redesign`)
+
+## Record
+
+Lessons: none yet
 
 ## Ledger
 
@@ -62,7 +78,5 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-
-## Record
-
-Lessons: none yet
+| review DESIGN+PLAN r1 | – | codex:gpt-6.1-sol | `d8f5d9ce` | `codex exec -s read-only` | 1 | No review: usage limit until 2026-12-27 |
+| review DESIGN+PLAN r1 | – | agy:gemini-4-neon-high | `d8f5d9ce` | `agy --mode plan --sandbox` | 0 | REVISE, 11 findings. `docs/reviews/2026-12-25-employee-home-design-r1.md` |
