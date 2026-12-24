@@ -30,19 +30,33 @@ type Service struct {
 	jobs *river.Client[pgx.Tx]
 	// policy reads the Settings rules of the name tidy-up (employee BR71); the position paths call it (BR74).
 	policy *hrsettings.Policy
+	// now is the clock and zone is the business time zone; together they give the business date of the rules version (BR74).
+	now  func() time.Time
+	zone *time.Location
 }
 
-// NewService returns the Service on the pool. The policy gives the name tidy rules of the position paths.
-func NewService(pool *pgxpool.Pool, log *slog.Logger, policy *hrsettings.Policy) *Service {
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log), policy: policy}
+// NewService returns the Service on the pool. The policy gives the name tidy rules of the position paths. now is the
+// clock (nil means time.Now) and zone is the business time zone (nil means UTC).
+func NewService(pool *pgxpool.Pool, log *slog.Logger, policy *hrsettings.Policy, now func() time.Time, zone *time.Location) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	if zone == nil {
+		zone = time.UTC
+	}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), policy: policy, now: now, zone: zone}
+}
+
+// businessDate is the date of now in the business zone, as a UTC midnight.
+func businessDate(now time.Time, zone *time.Location) time.Time {
+	local := now.In(zone)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 }
 
 // nameTidyRules reads the tidy rules once for a request or a job, outside any write transaction (design D2). A missing
 // or invalid value is an error: the caller answers 500 and writes nothing (BR79). The error text holds no name.
 func (s *Service) nameTidyRules(ctx context.Context) (nametidy.Rules, error) {
-	now := time.Now()
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	rules, err := s.policy.NameTidyRules(ctx, s.pool, today)
+	rules, err := s.policy.NameTidyRules(ctx, s.pool, businessDate(s.now(), s.zone))
 	if err != nil {
 		return nametidy.Rules{}, fmt.Errorf("rbac: read name tidy rules: %w", err)
 	}

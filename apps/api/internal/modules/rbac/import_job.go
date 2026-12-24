@@ -329,7 +329,16 @@ type ImportWorker struct {
 
 // NewImportWorker builds the worker from the process dependencies.
 func NewImportWorker(d deps.Deps) *ImportWorker {
-	return &ImportWorker{svc: NewService(d.Pool, d.Logger, hrsettings.NewPolicy(platformsettings.NewReader()))}
+	return &ImportWorker{svc: NewService(d.Pool, d.Logger, hrsettings.NewPolicy(platformsettings.NewReader()), d.Now, businessZone(d))}
+}
+
+// businessZone loads Config.BusinessTimeZone. The config check already proved the name, so a failure falls back to UTC.
+func businessZone(d deps.Deps) *time.Location {
+	zone, err := time.LoadLocation(d.Config.BusinessTimeZone)
+	if err != nil {
+		return time.UTC
+	}
+	return zone
 }
 
 // RegisterJobs adds the worker of the module to workers (J01). The module has no periodic job.

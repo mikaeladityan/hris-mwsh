@@ -52,7 +52,7 @@ func newImportFixture(t *testing.T) importFixture {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	return importFixture{
-		env: e, svc: rbac.NewService(e.pool, logger, hrsettings.NewPolicy(settings.NewReader())).WithJobs(client),
+		env: e, svc: rbac.NewService(e.pool, logger, hrsettings.NewPolicy(settings.NewReader()), time.Now, time.UTC).WithJobs(client),
 		ctx: auth.WithUser(context.Background(), auth.User{ID: e.superID, Email: "superadmin@test.local"}),
 		d:   deps.Deps{Pool: e.pool, Logger: logger, Now: time.Now},
 	}
