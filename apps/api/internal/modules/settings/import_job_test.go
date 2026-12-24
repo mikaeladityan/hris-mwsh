@@ -48,10 +48,54 @@ func (f importFixture) runOf(importID string) finishedRun {
 // runJob runs the worker as River would, on attempt of max.
 func (f importFixture) runJob(importID, list string, attempt, max int) error {
 	f.t.Helper()
-	// The fixture actor holds `company:access:all`, as ExecuteImport records it in the args.
-	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email, ScopeAll: true}
+	// The fixture actor is on a system Position, so the database gives it `company:access:all` when the job reads it.
+	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email}
 	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: attempt, MaxAttempts: max}, Args: args}
 	return settings.NewImportWorker(f.deps).Work(context.Background(), job)
+}
+
+// runQueuedJob runs the newest stored job with the args that the real execute wrote, as River reads them.
+func (f importFixture) runQueuedJob() {
+	f.t.Helper()
+	var raw []byte
+	if err := f.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'settings_master_data_import' ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
+		f.t.Fatal(err)
+	}
+	var args settings.ImportArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		f.t.Fatal(err)
+	}
+	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// BR53, S05, L142 (review finding s10-F1): an actor whose `company:access:all` key is revoked after the execute writes no
+// company. The job reads the key from the database in each chunk, not from its args.
+func TestImportJobReadsScopeFresh(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.roleStaff(rbac.MasterDataManage, rbac.CompanyAccessAll)
+	ctx := f.asActor(scoped, rbac.MasterDataManage, rbac.CompanyAccessAll)
+	pv, err := f.previewAs(ctx, "companies", "code,legal_name\r\nFLB,Flower Co\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "companies", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.pool, `UPDATE roles SET permissions = ARRAY['master-data:manage']::text[] WHERE id = (SELECT role_id FROM accounts WHERE id = $1)`, scoped.ID)
+
+	f.runQueuedJob()
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 0, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "NOT_PERMITTED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 NOT_PERMITTED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM companies WHERE code = 'FLB'`); n != 0 {
+		t.Fatalf("a company was written after the key was revoked")
+	}
 }
 
 // finish previews a file, executes it, and runs the job once: the whole path of one import.
@@ -198,7 +242,7 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 	x := f.company("TX", "Company X", true)
 	y := f.company("TY", "Company Y", true)
 	f.item("location_type", "HQ", "Head office", true)
-	scoped := f.staff(rbac.MasterDataManage)
+	scoped := f.env.roleStaff(rbac.MasterDataManage)
 	f.grantCompanies(scoped.ID, x, y)
 	ctx := f.asActor(scoped, rbac.MasterDataManage)
 	pv, err := f.previewAs(ctx, "locations", "company_code,code,name,location_type_code,time_zone\r\n"+
@@ -210,19 +254,8 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, f.pool, `DELETE FROM account_companies WHERE account_id = $1 AND company_id = $2`, scoped.ID, y)
-	var raw []byte
-	if err := f.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'settings_master_data_import' ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-	var args settings.ImportArgs
-	if err := json.Unmarshal(raw, &args); err != nil {
-		t.Fatal(err)
-	}
 
-	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
-	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
+	f.runQueuedJob()
 
 	run := f.runOf(pv.ImportId)
 	wantCounts(t, run, 1, 0, 0, 1, 0)

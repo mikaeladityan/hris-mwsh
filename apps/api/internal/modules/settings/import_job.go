@@ -11,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
@@ -26,8 +27,6 @@ type ImportArgs struct {
 	ActorEmail string `json:"actor_email"`
 	// TargetEmail is the account that an act-as session acts as; empty outside act-as (importrun.ActorUser).
 	TargetEmail string `json:"target_email,omitempty"`
-	// ScopeAll is true when the actor held `company:access:all` at execute. Otherwise the job reads the access list.
-	ScopeAll bool `json:"scope_all"`
 }
 
 // Kind is the job kind name (platform/jobs).
@@ -59,22 +58,26 @@ func (w *ImportWorker) Work(ctx context.Context, job *river.Job[ImportArgs]) err
 	return importrun.HandleWorkError(ctx, importrun.NewStore(w.svc.pool).WithClock(w.svc.now), job.Args.ImportID, job.Attempt, job.MaxAttempts, err)
 }
 
+// actorCompanyScope reads the current company scope of the account that owns the run, with the chunk transaction. A
+// missing or inactive account has an empty scope: every row of the chunk then fails (S05).
+func actorCompanyScope(ctx context.Context, tx pgx.Tx, accountID string) (companyScope, error) {
+	actor, err := rbac.ReadActAsActor(ctx, platformstore.New(tx), accountID)
+	if err != nil {
+		return companyScope{}, err
+	}
+	if actor == nil {
+		return companyScope{ids: []string{}}, nil
+	}
+	all, ids := actor.CompanyParams()
+	return companyScope{all: all, ids: ids}, nil
+}
+
 // runImport gives the shared job flow of platform/importrun the chunk write and the result of this module. A run that
 // is gone or already final cancels the job and writes nothing (BR51).
 func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 	def, ok := importListFor(args.List)
 	if !ok {
 		return fmt.Errorf("%w: unknown import list", importrun.ErrInvalidPayload)
-	}
-	// The company scope of the actor, read fresh at the start of the job: the all-companies flag of the execute, or the
-	// access list as it is now (S05).
-	actorUser := auth.User{ID: args.ActorID, Email: args.ActorEmail}
-	if args.ScopeAll {
-		actorUser.Perms = []string{rbac.CompanyAccessAll}
-	}
-	scope, err := s.scopeOf(ctx, actorUser)
-	if err != nil {
-		return err
 	}
 	return importrun.RunJob(ctx, s.pool, importrun.NewStore(s.pool).WithClock(s.now), importrun.JobSpec[importRow, importResult]{
 		Scope:     importrun.Scope{Module: importPayloadModule, ImportType: def.Name, OwnerAccountID: args.ActorID},
@@ -90,6 +93,12 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			}
 		},
 		Write: func(ctx context.Context, tx pgx.Tx, run importrun.Run, rows []importRow, res *importResult) error {
+			// The scope is read again in the chunk transaction, so a key or a company that the actor lost after the
+			// execute stops the next chunk (S05, BR26, BR53, L142).
+			scope, err := actorCompanyScope(ctx, tx, args.ActorID)
+			if err != nil {
+				return err
+			}
 			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, scope, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {

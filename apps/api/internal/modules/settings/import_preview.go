@@ -30,7 +30,9 @@ const (
 	importCodeNoReference  = "REFERENCE_NOT_FOUND"
 	importCodeDuplicateKey = "DUPLICATE_KEY"
 	importCodeKeyExists    = "KEY_EXISTS"
-	importSampleRowCount   = 10
+	// importCodeForbidden is a company row of a job whose actor lost `company:access:all` after the execute (BR53).
+	importCodeForbidden  = "NOT_PERMITTED"
+	importSampleRowCount = 10
 	importPayloadModule    = "settings"
 )
 

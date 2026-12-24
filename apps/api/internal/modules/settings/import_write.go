@@ -38,14 +38,22 @@ func failRow(res *importResult, row int, column, code string) {
 func writeImportChunk(ctx context.Context, q *store.Queries, def importList, rows []importRow, mode, actor string, scope companyScope, res *importResult) error {
 	switch def.Name {
 	case importCompanies:
-		return writeCompanyChunk(ctx, q, rows, mode, actor, res)
+		return writeCompanyChunk(ctx, q, rows, mode, actor, scope, res)
 	case importLocations:
 		return writeLocationChunk(ctx, q, rows, mode, actor, scope, res)
 	}
 	return writeItemChunk(ctx, q, def.Kind, rows, mode, actor, res)
 }
 
-func writeCompanyChunk(ctx context.Context, q *store.Queries, rows []importRow, mode, actor string, res *importResult) error {
+func writeCompanyChunk(ctx context.Context, q *store.Queries, rows []importRow, mode, actor string, scope companyScope, res *importResult) error {
+	// The companies import needs `company:access:all` (BR53). The scope is read in this chunk transaction, so a key
+	// that was revoked after the execute fails the rows and writes nothing (L142).
+	if !scope.all {
+		for _, r := range rows {
+			failRow(res, r.Row, "code", importCodeForbidden)
+		}
+		return nil
+	}
 	codes := make([]string, 0, len(rows))
 	for _, r := range rows {
 		codes = append(codes, r.Cells["code"])
