@@ -275,3 +275,32 @@ Round 1 (user answered option 1 of each question, relayed by the coordinator):
 Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
 Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`, `flow.md` here; deltas in `rbac` and
 `activity-log`. DESIGN review pending (the orchestrator runs it).
+
+---
+
+# Delta 2026-12-24: account activation and reset by link
+
+Status: Ready 2026-12-24 (user). The shared discovery (problem, findings, rules AA-BR1 to AA-BR20, examples, abuse cases) is in
+[`auth`](../auth/README.md) → "Change 2026-12-24". This delta lists only what changes in `user`. Row IDs use the prefix `UA-`.
+
+## UA Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| UA-BR1 | The User-menu create keeps the typed password and sets `must_change_password`, so the new account reaches only the change-password step until the person changes the password. The 30-day deadline of employee BR37 counts it. | User Q4 (2026-12-24); auth AA-BR17 | service | proposed |
+| UA-BR2 | `POST /api/app/users/{id}/reset-password` no longer takes a typed password. It is replaced by "make a link" for the account (purpose RESET, or ACTIVATE for an account nobody activated), gated by `user:update` in the user scope, with the rules AA-BR3 to AA-BR12 of `auth`. A caller that sends a password field gets 422. | User round 1 Q2 words; auth ASSUMPTION A1 | service + contract | proposed (breaking contract change; `ARC` decides the path and the version of the old route) |
+| UA-BR3 | An account that belongs to an employee gets its link from the employee screen (`employee:manage`, employee BR14 scope). The User menu answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` for the link of such an account, as it does for status, role, and delete (`user` BR8). | `user` BR8; employee BR13 | service | proposed |
+| UA-BR4 | The User detail shows the account state of AA-BR18 for an account with no employee. The phone for the wa.me button is `users.phone`. | auth AA-BR13, AA-BR18 | web + API | proposed |
+
+Note on UA-BR3 against today: `user` AC18 keeps the password reset allowed for an employee-owned account (employee BR13). With the link, the User menu no longer resets
+a password for any account, so the employee screen is the only place for an employee account. `ARC` confirms this at design; if the User menu must keep it, UA-BR3 loses its
+last sentence.
+
+## UA Acceptance criteria
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| UA-AC1 | UA-BR1 | Given an administrator creates an account with the typed password `Aa1!aaaa`, when the person logs in, then the login answers 200, `must_change_password` is true, and `GET /api/app/users` answers 403 `PASSWORD_CHANGE_REQUIRED`. | route test |
+| UA-AC2 | UA-BR2 | Given a request body with a `password` field on the old reset route, then the reply is 422. Given no body, then the reply is 200 with the one-time token and the expiry, and the old password still works. | route test |
+| UA-AC3 | UA-BR3 | Given an account that belongs to an employee, when the User menu makes a link, then the reply is 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`; the employee route makes it. | route test |
+| UA-AC4 | UA-BR2 | Given an administrator of company A and an account of company B, when the administrator makes a link, then the reply is 404 with the body of an unknown id. | route test |

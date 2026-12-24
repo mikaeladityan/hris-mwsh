@@ -537,3 +537,307 @@ SA hand-off note (screens exist, so `ui.md` was written before this hand-off):
   `X-Client-User-Agent` (api.md → OI3). `step_up_valid_until` is part of the list answer. The guard name is `step-up` (always together with `forbid-act-as` or
   `act-as-capability`). Still open: the cap of live sessions (OI1, not in the first build) and the exact shortening of the IP in the list (BE rule, shown in `ui.md`).
 - Next: ARC.
+
+---
+
+# Change 2026-12-24: account activation and reset by link
+
+Status: **Ready 2026-12-24** (user; SA, solo mode). Next: `ui.md`, then design. Branch `feature/account-activation`. Tier: **Full** (goose migration, contract
+change, auth and security change, retirement of shipped import code). PRD rows: "Account activation by invite link", "Bulk account creation by invite
+link", and "Unique random initial password and the initial-password lock" (all three in `docs/prd/README.md`). Row IDs carry the prefix `AA-`.
+Roster: `docs/plans/` records it later (doc author claude:claude-sonnet-5-5; doc reviewer cli codex gpt-6.2-astra high; executors PENDING; code reviewer cli codex gpt-6.2-astra high; finish push + draft PR + CI; verification CI only).
+Discovery writes requirements only: no table, endpoint, or screen layout. `feature-design` does that after Ready.
+
+## AA Problem and impact
+
+- Problem: every new account starts with a secret that HR knows or can read. The employee form gives every account one shared default password
+  (`NEW_ACCOUNT_DEFAULT_PASSWORD`, `employee/create.go:53-63`). The import gives each account a random password, in an encrypted CSV that the uploader
+  downloads once (`employee/import_credentials.go`). The User menu create and reset take a password that an administrator types, and set no
+  "must change" flag (`user/service.go:424`, `:592`). A person can be found by employee number, so a known or guessable first secret is an account
+  takeover path (employee AB34, R1b).
+- Who has it: every new employee and every account that an administrator resets; HR, who must hand over a secret and keep it safe.
+- Outcome: a new account has no usable password. HR makes a link and hands it over by hand (copy, or a WhatsApp message). The person opens the link and
+  sets a password. HR never sees or types a password. The same mechanism resets a forgotten password.
+- Success signal: no code path creates an account with a password that a second person knows; every AA-AC row passes; a black-box run shows that a
+  used, expired, voided, or wrong link gets one uniform answer.
+- Non-goals: email delivery and any mail platform (user decision Q2, 2026-12-24); self-service "forgot password" with no HR (needs a verified channel,
+  open decision); MFA and step-up (removed legacy rows ID-08 to ID-10); changing the login rate limit; SSO; a new permission key.
+- Affected modules and data: `auth` (public redeem route, link issue), `user` (create and reset routes), `employee` (form create, import publish,
+  credential download retired, bulk action, status column), `me` (change-password lock stays), `settings` (three keys), `notification` (one in-app event),
+  `apps/web` (public activation page, link dialog, bulk result, wa.me button, BFF), contract, one migration (link table, activation marker).
+
+## AA Codebase findings
+
+Labels: **[Certain]** read in code or doc in this session; **[Likely]** inferred; **[Guessing]** a gap fill.
+
+Exists:
+- Login takes one identifier (email, employee number, or username), uses a dummy hash for an unknown identifier, answers one generic 401, and limits
+  10 tries per identifier and IP and 30 per IP in 15 minutes (`apps/api/internal/modules/auth/service.go:143-166`, `:35-37`) **[Certain]**.
+- The lock exists: `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for a flagged account on every route except `MustChangeAllowlist`
+  (`PATCH /api/app/me/password`, `GET /api/app/me`). The flag clears only in the change-password route (`platform/httpx/middleware/guard.go:239-287`;
+  employee BR23, BR54) **[Certain]**.
+- Columns: `accounts.must_change_password`, `default_password_since`, `locked_for_default_password_at` (`migrations/00006_employee.sql:15`,
+  `00035_employee_import.sql:58-68`); the daily job of employee BR37 suspends a flagged account 30 days after it became ACTIVE **[Certain]**.
+- Form create: ACTIVE or PENDING account, flag true, the shared default password (`employee/create.go:179-204`). A future join date makes the employee
+  PRE_ONBOARDING and the account PENDING; a login is refused until ACTIVE (employee BR10, AC39) **[Certain]**.
+- Import: `generateImportPassword` (14 characters, `crypto/rand`), argon2id before the transaction, AES-256-GCM credential file, one download by the
+  uploader, key `IMPORT_CREDENTIAL_KEY` (`employee/import_password.go`, `import_credentials.go`, `import_credential_download.go`) **[Certain]**.
+  A resign row gets a hash of random bytes that nobody holds (`unusableHash`): the pattern for "no usable password" **[Certain]**.
+- User menu: `createUser` makes an ACTIVE account with the typed password and no flag; `resetPassword` writes the typed hash, ends every session
+  (`ADMIN_RESET`), sets no flag (`user/service.go:386-430`, `:592-627`) **[Certain]**.
+- Device sessions: password change keeps the current device and ends the rest (SP-BR10); a redeem must end every session of the account **[Certain]**.
+- The web has one public route, `(auth)/login.tsx`. The BFF owns the origin: `APP_ORIGIN` in `apps/web/.env.example:17`. The API has no public-origin
+  setting, so the BFF (not the API) must build the link text **[Certain]**.
+- The phone: `employees.phone` (nullable, 1 to 20 characters, `08…` or `+62…`, employee BR48) is copied to `users.phone` at create
+  (`employee/create.go:206-209`). The Settings list `employee.required_fields` seeds "personal phone" as required, but a resign row and a
+  non-employee account can have none **[Certain]**.
+- `platform/push` is the only outbound channel. The API has no mail sender, no SMTP setting, and the notification module lists email as a non-goal
+  (`docs/modules/notification/README.md:22`, `:40`) **[Certain]**. This is why the user dropped email (Q2).
+- `accounts.password` is `NOT NULL`; the password policy is one function, `auth.PasswordPolicyViolations` (min 8, max 128, needs a special
+  character) (`platform/auth/password.go:25-41`). The legacy minimum of 8 characters is met; the stricter repo rule stands (`docs/product-context.md`
+  → Legacy HRIS Reference) **[Certain]**.
+
+Not found:
+- Any table of one-time tokens. Any public API route except login, refresh, and logout. Any link or URL builder.
+- A rule for who may see a phone number for a non-employee account; this design reads the phone only to build the button, for a holder of the issue key.
+
+Legacy input (read-only; `PRD.md` and `DIBUANG.md` of the legacy HRIS, copied under `/private/tmp/next/legacy/`):
+- Legacy PRD §4.1: one account per employee; HR makes an invite link valid 7 days and copies and sends it; the person sets a password of at least 8
+  characters; an expired or used link is refused; a new link voids the old one; login by employee number or email; HR can make a reset link valid 1
+  hour for any employee, and the action goes to the audit log. Five failed logins lock 15 minutes (the repo rate limit replaces it, kept as is).
+- Legacy PRD §18.3: bulk run for selected employees, at most 200, over the cap is refused before anything is made; each employee runs alone;
+  skip reasons: account already active, account disabled, resign date set, live link not expired (so a sent link is not voided), employee number
+  clashes with another username; result table plus an XLSX of links, available only on the result screen, because links are stored in a form that cannot
+  be read again. Legacy decision (2026-12-16): the last column is "Status email"; an over-limit upload keeps the button and is refused with the limit.
+- Legacy decisions LIF-02 and ID-05 (`DIBUANG.md`): the one-time activation code for staff with no company email is dropped; every employee gets an
+  invite link and logs in with number or email. Followed (`docs/prd/legacy-alignment.md:43`).
+- Conflicts with this repo, decided by the user: the legacy sends email when the employee has one (user Q2: no email); the legacy has no PENDING
+  state for a future join date (user Q3: PENDING stays, the link works).
+
+### Practice (sourced)
+
+Sources are secondary where the label says so. The official text of each item needs a re-read at design review.
+
+- **Initial secrets.** OWASP ASVS 5.0 **V6.4.1**: a system-generated initial password or activation code is random, follows the password policy,
+  is short-lived or single-use, and does not become the long-term password. Source: [ASVS 5.0 V6.4.1 summary](https://www.safeguard.sh/resources/blog/asvs-5-v6-4-1-initial-passwords-codes)
+  (secondary; official text at [OWASP ASVS](https://github.com/OWASP/ASVS)); it carries over ASVS 4.0 **2.3.1** ([annotated](https://owasp-aasvs4.readthedocs.io/en/latest/2.3.1.html)) **[Likely]**.
+  Effect: an activation link must be single-use and expire; no shared default password.
+- **Not in clear text.** ASVS 4.0 **2.5.1**: a system-generated activation or recovery secret is not sent in clear text to the user
+  ([annotated](https://owasp-aasvs4.readthedocs.io/en/latest/2.5.1.html)). The 5.0 successor number is not confirmed **[Guessing]**. Effect: the link travels over a
+  chat that HR chooses by hand; this is a gap against the control and an accepted risk (R3 below).
+- **Reset tokens.** OWASP Forgot Password Cheat Sheet: a reset token is long, random, single-use, expires after a stated period, is stored in a secure
+  form (see the Password Storage Cheat Sheet), and the answer for a bad token does not tell why. The sheet names no length and no lifetime; 128 bits and
+  15 to 60 minutes are common practice only **[Likely]**. Source: [Forgot Password Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html).
+  Effect: 256-bit token, hash stored, single use, uniform answer, reset lifetime 1 hour (legacy §4.1).
+- **Authentication.** [Authentication Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html): a generic answer for
+  every failure, and a rate limit on every credential endpoint. Effect: AA-BR5, AA-BR6.
+- **NIST SP 800-63B-4.** Section 3.1.1.2 sets the password rules (length; no composition rules); §4.1.2 covers binding an authenticator, in which a
+  one-time binding code reaches an authenticated or verified endpoint; the lifetime numbers of that section are not confirmed here **[Guessing]**.
+  Source: [SP 800-63B-4 authenticators](https://pages.nist.gov/800-63-4/sp800-63b/authenticators), [changelog](https://pages.nist.gov/800-63-4/sp800-63b/changelog).
+  The repo policy (min 8, a special character) already deviates from the NIST "no composition rules" text; this job does not change it (non-goal).
+- **Token in the URL.** A path or query token leaks through server logs, the `Referer` header, and browser history. A URL fragment is never sent to
+  the server (RFC 3986 §3.5). Source: [RFC 3986 §3.5](https://www.rfc-editor.org/rfc/rfc3986#section-3.5) **[Certain]**. Effect: AA-BR9.
+- **wa.me.** The WhatsApp click-to-chat link takes the full number with country code, digits only, no `+`, no leading zeros, and an optional URL-encoded
+  `text` parameter. Source: [WhatsApp FAQ: click to chat](https://faq.whatsapp.com/5913398998672934) **[Likely]** (page not re-read in this session).
+  Effect: AA-BR13; the message passes through WhatsApp servers (end-to-end encrypted in transit) and stays in chat history, linked devices, and backups.
+
+### Weak points of the request
+
+1. **A link sent by WhatsApp is a bearer secret in a place HRIS does not control.** Anyone who sees the chat before the owner opens it can set the
+   password. Single use, 7 days, and "a new link voids the old one" bound it; they do not close it. Accepted risk R3 (user round 1: manual delivery).
+2. **HR holds the same link, so HR could activate or reset an account and act as that person.** Today an administrator who types a reset password has the
+   same power (`user/service.go:592`), so the change does not add a power. The controls are the audit line (who issued, which account, never the token),
+   the in-app notice to the owner, and the end of every session when a link is used (AA-BR11, AA-BR12). Accepted risk R4.
+3. **Retiring the import password code removes a security feature that was built two days ago** (employee BR53, BR55, merged 2026-12-23). The retirement
+   is a deliberate replacement (user Q1). Risk: a batch published before the release still has a credential file. See ASSUMPTION A9.
+4. **Row 87 caps a run at 200, the import creates up to 2,000 accounts.** An import then needs up to 10 bulk runs. The cap is a legacy rule; it stays, and
+   the cost is HR time, not security.
+5. **The create response cannot carry a link.** The create call is replay-safe by an idempotency key and a replay returns the stored view
+   (`employee/create.go:70-77`); a stored view must never hold a secret. So "create the account and the link in one call" fails. The link is its own call.
+6. **A link for a PENDING account sets a password for an account that cannot log in yet.** The person needs a clear message (user Q3) and must not
+   get a session from activation. AA-BR8.
+7. **No weak point found** in the choice to drop email: HRIS has no mail platform and the deployment has no provider (Certain, see findings).
+
+## AA Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) |
+|---|---|---|---|
+| Employee account, not yet activated, or with a live reset link | Open the public activation page, set a password | none: public route; the secret is the link | the link's own account only |
+| HR (employee) | Make, view the state of, and void the link of an employee account; bulk run | `employee:manage` (existing) | companies in the access list; outside answers 404 (employee BR14) |
+| Administrator (User menu) | Same for an account with no employee | `user:update` (existing) | the user scope of `user` BR1; outside answers 404 |
+| Any actor | Make a link for the own account | refused: 403 | - |
+| Act-as session | Nothing here | `ForbidActAs` | - |
+| System job | Void expired links, delete used and expired rows after 30 days | none | all rows |
+
+A system or developer account follows the protected-target rules of `accountadmin` (only a system actor may touch it). No new permission key (A6).
+
+## AA Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| AA-BR1 | **No secret for a person to hand over.** An account that the employee form, the employee import, or a link-capable account create makes has a password hash of random bytes that nobody holds (the `unusableHash` pattern). No code path creates an account with a password that a second person knows, except the User-menu create of AA-BR17. | User Q1; ASVS 5.0 V6.4.1; employee AB34 | service | proposed |
+| AA-BR2 | **The token.** A link holds a token of 256 bits from `crypto/rand`, URL-safe. The database stores only its SHA-256 hash. The plaintext exists in the memory of the issue call, in its one answer, and in the bulk XLSX of the same run. It is never in the database, a log, the activity log, a notification, a job argument, an error, or a cache. | ASVS 5.0 V6.4.1; Forgot Password Cheat Sheet; legacy §18.3 ("cannot be read again") | service | proposed |
+| AA-BR3 | **Two purposes, chosen by the server.** The link of an account that no person has activated has the purpose ACTIVATE. The link of an activated account, or of an account that holds an old shared secret (flag true, activated or not set), has the purpose RESET. The caller never picks the purpose. | Legacy §4.1; user Q4 and round 2 | service | proposed |
+| AA-BR4 | **Lifetime.** An ACTIVATE link lives 7 days; a RESET link lives 1 hour. Both come from Settings keys with hard limits in code (A5). The expiry is fixed at issue time; a later change of the key does not move a live link. | Row "Account activation by invite link"; legacy §4.1 | service + Settings | proposed |
+| AA-BR5 | **Single use and one live link.** A link works once. An account has at most one live link: a new link voids the live one in the same transaction, under the account session lock. The redeem is one atomic statement that marks the link used only when it is unused, unexpired, and unvoided (D03: no check-then-act). Two parallel redeems: one wins, the other gets the uniform answer. | Cheat Sheet "single use"; D03; legacy §4.1 | service + SQL | proposed |
+| AA-BR6 | **Uniform answer and a limit.** An unknown, used, expired, voided, or wrong-account link gets one status code and one body, and one Indonesian message that says only that the link does not apply and that HR can make a new one. The redeem route has a rate limit per client IP (Redis, fixed window, default 20 per 15 minutes) and answers 429 beyond it. The lookup is by the indexed hash, so the time does not depend on which case holds. | Authentication Cheat Sheet; AB4 of this change | API (public route behind the BFF credential) | proposed |
+| AA-BR7 | **The redeem sets a password, nothing more.** Body: the token and a new password. The password must pass `auth.PasswordPolicyViolations`. In one transaction under the account session lock: the link is marked used; the password hash is written; the flag `must_change_password` and the password period are cleared; the activation marker is set (ACTIVATE); every session and refresh row of the account ends (`end_reason PASSWORD_RESET`); one activity line is written. | ASVS 5.0 V6.4.1 ("does not become the long-term password"); SP-BR10, SP-BR11 | service | proposed |
+| AA-BR8 | **No session from a redeem.** The answer holds no token and no cookie. The page then opens the sign-in page with a notice. For an account whose status is PENDING (employee PRE_ONBOARDING) the page says "Akun aktif pada tanggal masuk"; the account status does not change (the start job of employee BR10 does it). | User Q3; ASVS session rule 7.2.4 (a new session at authentication) | service + BFF | proposed |
+| AA-BR9 | **The token never reaches a server log or a `Referer`.** The link puts the token in the URL fragment (never sent to the server). The activation page sends the token only in the POST body, sets `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, loads no third-party resource, and the BFF and the API log no body of this route (S03, S26). The exact link shape is a design choice that keeps this rule (A10). | RFC 3986 §3.5; OWASP Logging Cheat Sheet | web + BFF + API | proposed |
+| AA-BR10 | **Who may issue.** The link of an employee account needs `employee:manage` in the company scope of the employee (404 outside). The link of an account with no employee needs `user:update` in the user scope. Own account: 403. Act-as: 403 `ACT_AS_BLOCKED`. A target that is SUSPENDED by the password deadline or by a manager, or whose employee is INACTIVE or has a resign date, gets no link (409; in a bulk run a skip with a reason). | `employee` BR14; `user` BR1, BR2; legacy §18.3 skip reasons | service | proposed |
+| AA-BR11 | **Audit and notice.** Issue, void, and redeem each write one activity line in the transaction: the actor, the employee number or account id, the purpose, and the expiry; never the token or a password. A RESET issue for an activated account, and every redeem of a RESET link, sends one in-app notification to the account owner (no email, no phone, no link in it). | Legacy §4.1 (audit); S02, S26 | service + `notify` | proposed |
+| AA-BR12 | **A redeem of a RESET link ends every session** of the account and the old password stops working at once. An issue of a RESET link changes nothing else: the old password and the sessions stay valid until the link is used, so HR cannot lock a person out by issuing a link. | SP-BR11; legacy §4.1 | service | proposed |
+| AA-BR13 | **Hand-over by hand.** The issue answer gives the plaintext token once; the BFF builds the link text from `APP_ORIGIN` and shows it with a copy button. A "Kirim lewat WhatsApp" button opens `https://wa.me/<digits>?text=<encoded>`. The digits come from the phone of the employee (`employees.phone`; `users.phone` for an account with no employee): digits only, a leading `+` dropped, a leading `0` replaced by the default country code, which is a Settings value (seed 62) and not code. No usable number means no button; copy stays. The message is fixed Indonesian wording that gives the link and its expiry and says not to forward it. The link text lives only in browser memory: it is not a TanStack Query cache entry, and it is gone when the dialog closes. | User Q2 words; user round 2 (A3); no-hardcode rule | web + Settings | proposed |
+| AA-BR14 | **Bulk run.** HR selects employees and starts one run of at most 200 (a larger selection is refused with 422 before anything is made). Each employee runs in its own transaction: one failure does not stop the others. A target with a live link is skipped (a sent link is not voided); to replace it HR uses the single action, which asks for a confirmation that says the old link stops working. Skip reasons: account active and activated, account suspended, employee inactive or resign date set, live link exists, outside scope. The result shows one row per employee ("tautan dibuat" or "dilewati: <reason>"). | Legacy §18.3; row "Bulk account creation by invite link" | service | proposed |
+| AA-BR15 | **The link list file.** The run answer holds the links once. The browser builds an XLSX of one row per created link: employee number, name, division, phone, link, valid until. The file exists only on the result screen; leaving the page loses it, and HR makes new links. The API stores no file. A cell that starts with `=`, `+`, `-`, `@`, tab, or CR is written as text (the rule of `csvimport.CheckFormula`; a link starts with `https`). | Legacy §18.3; export-csv rules | web | proposed |
+| AA-BR16 | **The form and the import stop making secrets.** The employee form makes the account with the unusable hash of AA-BR1 and no flag period. The import publish does the same, makes no password, no credential file, and no worker secret. The shared default password and `IMPORT_CREDENTIAL_KEY` are no longer needed. HR makes links after the create or the publish (single action or bulk). The create and the publish answers never hold a token (replay safety, weak point 5). | User Q1; employee BR10, BR53, BR55 | `employee` | proposed (retires implemented code) |
+| AA-BR17 | **The lock shrinks, it does not go.** The flag `must_change_password` with the allowlist and the 30-day deadline of employee BR37 stay for: (a) the User-menu create, which keeps the typed password and now sets the flag; (b) an account that already holds the shared default password or an import password; (c) an account that waits for activation (it cannot log in; the deadline of A8 suspends it when nobody activates it). The User-menu reset-password that takes a typed password is replaced by the RESET link of AA-BR3 (A1). | User Q4 and round 1 Q1; employee BR23, BR54 | `user`, middleware | proposed |
+| AA-BR18 | **State shown to HR.** The employee detail and the user detail show one state of the account: "Belum diaktivasi", "Tautan berlaku sampai <date>", "Tautan kedaluwarsa", or "Aktif sejak <date>". The state holds no token. The list filter and column for it are a design choice. | Legacy §4.1 ("belum aktif") | web + API | proposed |
+| AA-BR19 | **Cleanup.** A used, voided, or expired link row is deleted 30 days after it ends, by the existing cleanup worker. A row that is live is never deleted. | D11; BR1 above | worker | proposed |
+| AA-BR20 | **Login stays as it is.** Login by employee number or email, the generic 401, the rate limits, and the device session rules do not change. An account with an unusable hash fails login like a wrong password. | employee BR43; `auth/service.go:143-166` | auth | implemented, unchanged |
+
+## AA Acceptance criteria
+
+Examples use an issue at 2026-12-24 10:00 WIB. ACTIVATE lifetime 7 days, so it ends 2026-12-31 10:00. RESET lifetime 1 hour, so it ends 2026-12-24 11:00.
+Redeem rate limit 20 per 15 minutes per IP.
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| AA-AC1 | AA-BR1, BR16 | Given HR creates an employee by the form with no email, then the account holds an unusable hash, a login by number with any password answers 401 `Invalid credentials`, and the create answer holds no token. | service + route test |
+| AA-AC2 | AA-BR2 | Given a link issue, when the row is read from the database, then it holds a 32-byte hash and no plaintext, and the answer holds a token of 43 URL-safe characters (256 bits). | service test |
+| AA-AC3 | AA-BR3, BR4 | Given an account that nobody activated, when HR issues a link at 10:00 on 2026-12-24, then the purpose is ACTIVATE and it ends 2026-12-31 10:00. Given an activated account, then the purpose is RESET and it ends 2026-12-24 11:00. | service test |
+| AA-AC4 | AA-BR7, BR8 | Given a live ACTIVATE link of an ACTIVE account, when the person sends a password that passes the policy at 2026-12-26, then the reply is 200 with no token, the password works at login, the link is used, and the account has the activation marker. | route test |
+| AA-AC5 | AA-BR8 | Given a link of an employee PRE_ONBOARDING (join date 2027-01-05, account PENDING), when the person redeems it, then the password is set, the status stays PENDING, a login answers 401 until 2027-01-05, and the page text is "Akun aktif pada tanggal masuk". | route test |
+| AA-AC6 | AA-BR5, BR6 | Given a used link, when it is sent again, then the answer is the uniform one and no row changes. | route test |
+| AA-AC7 | AA-BR4, BR6 | Given an ACTIVATE link, when it is sent at exactly 2026-12-31 10:00:00.000, then it is refused (the end is exclusive); at 09:59:59.999 it is accepted. Given a RESET link, the same boundary holds at 2026-12-24 11:00. | service test (fixed clock) |
+| AA-AC8 | AA-BR5 | Given a live link L1, when HR issues a new link L2 for the same account, then L1 is voided in the same transaction and L1 gets the uniform answer; L2 works. | service test |
+| AA-AC9 | AA-BR5 | Given a live link, when two redeems with two valid passwords run at the same time, then exactly one answers 200 and the other answers the uniform answer; the stored hash matches the winner. | race test |
+| AA-AC10 | AA-BR6 | Given the answer bodies of an unknown token, a used link, an expired link, and a voided link, then status, code, and message are equal byte for byte. | route test |
+| AA-AC11 | AA-BR6 | Given 20 redeem attempts from one IP in 15 minutes, then the 21st answers 429, also with a valid token. | QA black box (limiter off under test, L190) |
+| AA-AC12 | AA-BR7 | Given a new password that fails the policy, then the reply is 422, the link stays live, and the password does not change. | route test |
+| AA-AC13 | AA-BR7, BR12 | Given an activated account with 2 live sessions and a RESET link, when the link is redeemed, then both sessions end with `PASSWORD_RESET`, the old password gives 401, and the new password works. | service test |
+| AA-AC14 | AA-BR12 | Given a live RESET link that is not redeemed, then the old password and the sessions stay valid. | service test |
+| AA-AC15 | AA-BR10 | Given HR of company A and an employee of company B, when HR issues a link, then the reply is 404 `NOT_FOUND` with the body of an unknown id. Given HR issues a link for the own account, then the reply is 403. Given an act-as session, then 403 `ACT_AS_BLOCKED`. | route test |
+| AA-AC16 | AA-BR10 | Given an account suspended by the password deadline, or an employee INACTIVE, when HR issues a link, then the reply is 409 and no row is made. | route test |
+| AA-AC17 | AA-BR11 | Given a link issue, redeem, and void, then each writes one activity line; the three lines hold no token and no password; a RESET issue for an activated account sends one in-app notification to the owner that holds no link. | service test |
+| AA-AC18 | AA-BR13 | Given a phone `08123456789` and default country code 62, then the button opens `https://wa.me/628123456789?text=…`. Given `+628123456789`, the same. Given `+62 812 345 6789` (spaces), the same digits. Given an empty or non-digit phone, then no button shows and copy works. Given the Settings value 60, `0123456789` gives `60123456789`. | web logic test |
+| AA-AC19 | AA-BR14 | Given a selection of 201 employees, then the reply is 422 naming the limit of 200 and nothing is made. Given 200, then the run proceeds. | route test |
+| AA-AC20 | AA-BR14 | Given a run of 5 employees: 2 with no link, 1 with a live link, 1 activated, 1 resign date set, then the result has 2 "tautan dibuat" and 3 skips with the reasons "tautan masih berlaku", "sudah aktif", "tanggal keluar terisi"; the live link of the third is unchanged. | service test |
+| AA-AC21 | AA-BR14 | Given one employee of a bulk run fails with a server error, then the other 4 still get links and the failed row reads "gagal diproses server, coba buat lagi". | service test |
+| AA-AC22 | AA-BR15 | Given a run result with a name cell `=HYPERLINK("x")`, then the XLSX cell holds text, not a formula; given the page is left, then no API route returns the links again. | web logic test + route test |
+| AA-AC23 | AA-BR16 | Given an import publish of 3 rows, then 3 accounts hold unusable hashes, no row exists in the credential table, the batch needs no `IMPORT_CREDENTIAL_KEY`, and the batch answer holds no token. | service test |
+| AA-AC24 | AA-BR17 | Given the User-menu create with a typed password, then the account has the flag, a login works, and every route but the allowlist answers 403 `PASSWORD_CHANGE_REQUIRED`. | route test |
+| AA-AC25 | AA-BR17 | Given an account with the old shared default password and the flag, when HR issues a RESET link and the person redeems it, then the flag clears, the period clears, and the old password stops working. | service test |
+| AA-AC26 | AA-BR9 | Given the activation page, then its response has `Referrer-Policy: no-referrer` and `Cache-Control: no-store`, and no access log line of the BFF or the API holds the token. | web test + QA |
+| AA-AC27 | AA-BR19 | Given a used link 30 days and 1 s old, when the cleanup runs, then the row is gone; at 29 days it stays; a live link stays whatever its age. | cleanup test |
+| AA-AC28 | AA-BR18 | Given states: no link, a live link until 2026-12-31, an expired link, an activated account, then the employee detail shows "Belum diaktivasi", "Tautan berlaku sampai 31 Desember 2026", "Tautan kedaluwarsa", "Aktif sejak <date>". | UI test |
+
+QA scope: black box per AC, with AA-AC11 (429) and AA-AC26 (headers, logs) as manual rows; white box per BR; the QA report goes in `docs/qa/`.
+
+## AA Abuse cases
+
+Each row becomes a test (T11).
+
+| ID | Case | Attack | Expected result | Rule | Test |
+|---|---|---|---|---|---|
+| AA-AB1 | Guess a token | Attacker tries tokens against the public route | 256 bits cannot be guessed; the IP limit answers 429 after 20; every miss gets the uniform answer | AA-BR2, BR6 | AA-AC10, AA-AC11 |
+| AA-AB2 | Learn which links exist | Attacker compares answers for unknown, used, and expired tokens | Equal status, code, message, and no timing signal | AA-BR6 | AA-AC10 |
+| AA-AB3 | Replay a used link | A link from an old chat is sent again | Uniform refusal; the password is not changed | AA-BR5 | AA-AC6 |
+| AA-AB4 | Race the redeem | Two clients redeem at once | One wins; the stored hash is the winner's | AA-BR5 | AA-AC9 |
+| AA-AB5 | Link read in a chat | A colleague reads the WhatsApp chat before the owner | Accepted risk R3: single use and 7 days bound it. The owner who finds the link used sees "tidak berlaku", tells HR, and HR makes a new link; the intruder's account use is in the activity log | AA-BR4, BR5, BR11 | AA-AC8 |
+| AA-AB6 | HR takes over an account | HR issues a RESET link, redeems it, and acts as the person | Accepted risk R4: the same power as today's typed reset. Controls: audit line of the actor, in-app notice to the owner, all sessions end (the owner sees it) | AA-BR11, BR12 | AA-AC17 |
+| AA-AB7 | Lock a person out | HR or an attacker issues links again and again to break the owner | An issued RESET link changes nothing until used; the old password stays valid | AA-BR12 | AA-AC14 |
+| AA-AB8 | Token leak through the browser | The token goes to a log, the `Referer`, or a cache | Fragment link, no-referrer, no-store, no body logging | AA-BR9 | AA-AC26 |
+| AA-AB9 | IDOR on issue | HR of company A issues a link for company B | 404 as for an unknown id | AA-BR10 | AA-AC15 |
+| AA-AB10 | Link for the own account | HR issues a link for self to bypass a password rule | 403 | AA-BR10 | AA-AC15 |
+| AA-AB11 | Link for a suspended or resigned account | HR re-opens a locked account through a link | 409; re-enable stays the job of employee BR39 | AA-BR10 | AA-AC16 |
+| AA-AB12 | Secret in the create answer | A replayed create returns a stored token | The create and publish answers never hold a token | AA-BR16 | AA-AC1, AA-AC23 |
+| AA-AB13 | Formula in the XLSX | A name cell starts with `=` | Written as text | AA-BR15 | AA-AC22 |
+| AA-AB14 | Mass issue | A client sends 5,000 ids | 422 before any row | AA-BR14 | AA-AC19 |
+| AA-AB15 | Token in a log or job | A worker argument, error, or log line holds the token | None exists: no job carries it | AA-BR2 | AA-AC17 + code review |
+| AA-AB16 | Weak new password | The person sets `12345678` | 422 by the policy | AA-BR7 | AA-AC12 |
+| AA-AB17 | A link survives a suspend | An account is suspended after the link is issued; the link is redeemed | The redeem sets no state; login still refuses a SUSPENDED account; the uniform answer is given when the account is SUSPENDED at redeem | AA-BR6, BR10 | AA-AC16 |
+| AA-AB18 | Residual shared password | An attacker walks employee numbers against an old shared default password | Closed for new accounts (no shared secret). Old flagged accounts keep the lock and the 30-day deadline; HR can issue a RESET link to close them early | AA-BR17 | AA-AC25 |
+
+Accepted risk R3: the link passes through WhatsApp or another chat that HRIS does not control (user decision, round 1 Q2). Accepted risk R4: HR can take
+over an account through a RESET link, as it can today through a typed reset.
+
+## AA Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | `AA Problem and impact` |
+| C2 | Actors, permissions, scope | Clear | `AA Actors and permissions`; no new key (A6) |
+| C3 | Scope and non-goals | Clear | `AA Problem and impact`; user Q2 (no email) |
+| C4 | Rules and examples | Clear | AA-BR1 to AA-BR20, AA-AC1 to AA-AC28 |
+| C5 | Data, lifecycle, delete strategy | Clear | AA-BR2, BR5, BR19; the table shape is a design choice |
+| C6 | States and transitions | Clear | AA-BR3, BR5, BR8, BR18: not activated, link live, link expired, activated; PENDING stays PENDING |
+| C7 | UX flow and list mode | Partial | Screens exist (link dialog, bulk result, public page, state column); the list filter and the paged or infinite choice of the bulk selection belong to `ui.md` and the list screen of employee (open to design; the user decides each list mode) |
+| C8 | Edge, failure, and abuse cases | Clear | AA-AB1 to AA-AB18; AA-AC7, AA-AC9 |
+| C9 | Integrations and background work | Clear | Cleanup job only (AA-BR19); no mail, no queue per link |
+| C10 | Non-functional, privacy, compliance | Clear | Secrets never stored; phone read only to build the button; UU 27/2022 retention of used rows 30 days (D11); `data-protection` row stays separate |
+| C11 | Impact on modules and the contract | Clear | `AA Problem and impact` → Affected; the plan lists every call site of the retired code with `codegraph callers` (L167) |
+| C12 | Terminology | Clear | "Tautan" for the link (legacy glossary "Tautan Undangan"); "Belum diaktivasi"; the Indonesian message wording is fixed in `ui.md` (DS-W) |
+| C13 | Completion signal | Clear | AA-AC1 to AA-AC28 |
+
+## AA Clarifications
+
+### Session 2026-12-24
+
+- Q1 (key): Does the invite link replace the initial password for new accounts? → A: **Yes, replace** (user, round 1). Form and import make accounts with an
+  unusable hash and a link; the credential CSV, `IMPORT_CREDENTIAL_KEY`, and `NEW_ACCOUNT_DEFAULT_PASSWORD` are retired; the lock stays for old and
+  admin-typed accounts. AA-BR1, BR16, BR17.
+- Q2: Email of the link? → A: **No** (user, round 1; user words: "Tidak perlu, jadi nanti ada metode sendiri dimana link reset password akan dikirim manual via wa
+  atau dengan wa me no wa yang sudah diisi saat create"). No mail platform. HR copies the link or uses a wa.me link built from the phone number entered at create.
+  This also covers the reset link. The email part of row 85 is dropped. AA-BR13.
+- Q3: Employee in PRE_ONBOARDING? → A: **A link works**; activation sets only the password; the status stays PENDING until the start job; the page says "Akun aktif pada tanggal masuk" (user, round 1). AA-BR8.
+- Q4: Accounts whose password an administrator types? → A: **Flag plus lock** for the User-menu create and reset (user, round 1). AA-BR17. Round 2 A1 refines the reset part.
+- Round 2 Q1: Reset link in this job? → A: **Yes** (user, round 2). One token mechanism, two purposes: ACTIVATE 7 days, RESET 1 hour. HR no longer types a reset password. The old password stays valid until the link is used. The owner gets an in-app notice when a reset link is issued and when the password changes. A1 confirmed. New PRD row added (auth, after the initial-password row).
+- Round 2 Q2: Import and links? → A: **Accounts only** (user, round 2). Publish creates accounts and no link. HR makes links in bulk (200 per run, XLSX once). No secret in the worker. The encrypted credential file is removed. A2 confirmed; A9 (when the old download route and table go) stays open for the Ready stop.
+- Round 2 Q3: wa.me button? → A: **Yes, in this job** (user, round 2): on the link dialog and the bulk result list; `employees.phone`, or `users.phone` for an account with no employee; default country code is a Settings parameter (seed 62); no number means copy only; fixed Indonesian message with "jangan teruskan tautan ini". A3 confirmed.
+- Round 2 Q4: Extra check on the page? → A: **Link only** (user, round 2; legacy §4.1). Accepted risk: whoever holds the link first can activate. A4 confirmed.
+- The Ready stop confirms A5 to A10; A1 to A4 are user answers, not assumptions any more.
+
+### ASSUMPTION rows (the Ready stop shows them)
+
+A1 to A4 became user answers in round 2 (see Clarifications). They stay in the table as the record of the rule and of its fallback. Only A5 to A10 are open assumptions.
+
+| ID | Assumption (default that applies) | Why | If wrong |
+|---|---|---|---|
+| A1 (answered) | The RESET link is in this job: one mechanism, two purposes; the User-menu reset with a typed password is retired (AA-BR17). The orchestrator adds a PRD row for the reset link. | User words: the reset link goes by the same manual method | Keep the typed reset with flag + lock (round 1 Q4); drop the RESET purpose from AA-BR3 and AA-AC13, AC14, AC25 |
+| A2 | The import creates accounts only; HR makes links afterward (single or bulk, 200 per run). No worker secret, no encrypted file (AA-BR16). | Removes the encrypted-file code and its key; matches legacy §18.2 and §18.3 | Publish makes links and keeps a one-time encrypted link file: AA-BR16 changes and the key stays |
+| A3 | The wa.me button is in this job, with the country code from Settings (seed 62). | Small client-side code; matches the user words | Copy only now; wa.me becomes a later row; AA-BR13 and AA-AC18 shrink |
+| A4 | The link is the only proof. No second factor on the page. | Legacy §4.1; a second factor on a semi-public value adds little | Add the typed employee number or the birth date to AA-BR7 and its ACs |
+| A5 | Settings keys `auth.link.activate_days` (seed 7, limits 1 to 14), `auth.link.reset_minutes` (seed 60, limits 15 to 1,440), `auth.link.default_country_code` (seed 62). The first two are sensitive (maker-checker, as settings BR16); limits live in code. [Guessing on the limits] | No hardcoded business values (`docs/product-context.md`) | Fixed values in code; needs a user waiver |
+| A6 | No new permission key: `employee:manage` and `user:update` gate the issue (AA-BR10). | Simplified RBAC; no per-module keys | A new key `auth:link:issue` plus a seed and a Jabatan grant step |
+| A7 | A redeem opens no session; the person signs in on the next screen. | A new session at authentication (ASVS 7.2.4); smaller change | The redeem answer carries an `AuthSession` and the BFF stores it |
+| A8 | The 30-day deadline of employee BR37 counts accounts that wait for activation, so an unclaimed account is suspended and HR can re-enable it. | A stale unclaimed account is attack surface | The deadline skips unactivated accounts |
+| A9 | Retirement of the credential download is two steps: this job stops making files and the key; the download route and the table stay until no row is left, then a later chore removes them. | A batch published before release may still hold a file; deleting it would lose the passwords | The route and table go in this job; the operator downloads every open file before release |
+| A10 | The token lives in the URL fragment (`/aktivasi#t=<token>`); the page posts it in a body. | RFC 3986 §3.5 keeps it out of logs and `Referer` | A path token with log redaction and the same headers |
+
+## AA Ready
+
+Ready: 2026-12-24, user (answer "1 = Ready" through the orchestrator). A1 to A4 are user decisions of round 2. A5 to A10 are accepted as written.
+Accepted risks R3 (link passes through a chat) and R4 (HR can take over an account by a RESET link) are accepted. Every category of `AA Coverage` is Clear
+except C7 (Partial: the list mode of the bulk selection and the state column are `ui.md` choices; the user decides each list mode).
+
+SA hand-off (screens exist, so `ui.md` comes first and `Next` stays `SA`):
+- Self-review: every AA-BR has an AA-AC (BR1 → AC1; BR2 → AC2; BR3, BR4 → AC3, AC7; BR5 → AC6, AC8, AC9; BR6 → AC10, AC11; BR7 → AC4, AC12, AC13; BR8 → AC5;
+  BR9 → AC26; BR10 → AC15, AC16; BR11 → AC17; BR12 → AC13, AC14; BR13 → AC18; BR14 → AC19 to AC21; BR15 → AC22; BR16 → AC1, AC23; BR17 → AC24, AC25;
+  BR18 → AC28; BR19 → AC27; BR20 unchanged, covered by the existing login tests). Times were recomputed: 2026-12-24 10:00 + 7 days = 2026-12-31 10:00; + 1 hour = 11:00;
+  43 characters = ceil(256 / 6).
+- Open for `ui.md` (SA): the link dialog, the public activation page and its notices, the bulk result screen, the state column and its filter, and the list mode of the bulk selection.
+- Open for `ARC`: the link table and the activation marker; whether the flag stays true while an account waits for activation; the contract change of the User-menu reset route
+  (breaking); the XLSX writer dependency; the fragment link shape (A10); the two-step retirement of the credential download (A9); the call sites of the retired code
+  (`codegraph callers`, L167): `NEW_ACCOUNT_DEFAULT_PASSWORD` and `IMPORT_CREDENTIAL_KEY` config, `employee.Create`, import publish, `import_credential_download.go`.
+- Re-read at design review (marked Guessing above): NIST SP 800-63B-4 §3.1.1.2 and §4.1.2 numbers, the ASVS 5.0 requirement for "not sent in clear text", and the official WhatsApp click-to-chat page.
+- PRD rows: "Account activation by invite link" is now "no email" (user Q2); its email wording is superseded here. The row "initial password" is superseded in part: the random password and the
+  encrypted download are replaced by the link; its lock stays (AA-BR17).
+- Next: SA (`ui.md` first), then ARC.
+
+## AA Open questions for design (not for the user)
+
+- Table shape: one link table with purpose, hash, expiry, used, voided, issuer; the activation marker on `accounts` or derived from the link table. `ARC`.
+- Whether `accounts.must_change_password` stays true for an account that waits for activation (it cannot log in anyway) or a separate marker is clearer. `ARC`.
+- Bulk selection UI on the employee list: paged or infinite (the user decides each list mode, `AGENTS.md` → Open decisions). `SA` in `ui.md`.
+- The XLSX writer: the repo has CSV export only; a spreadsheet library is a new dependency (needs the dependency rule check). `ARC`.
