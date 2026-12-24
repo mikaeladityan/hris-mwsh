@@ -82,7 +82,7 @@ describe("the month list (AC22, AC84)", () => {
     expect(rows[0]?.textContent).toContain("Selasa 5 Jan");
     // Each day shows its times in the zone that the API names for it, with the label of that zone (never the browser zone).
     expect(rows[0]?.textContent).toContain("09:12 - 17:35 WIB Terlambat 12 menit");
-    expect(rows[1]?.textContent).toContain("10:12 - 18:35 WITALengkap");
+    expect(rows[1]?.textContent).toContain("10:12 - 18:35 WITA Lengkap");
   });
 
   it("shows one row for a split date with one line for each period (AC84)", () => {
