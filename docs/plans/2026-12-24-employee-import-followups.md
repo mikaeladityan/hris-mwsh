@@ -51,6 +51,8 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| docs | T1 | claude:sonnet-5-5 (Agent subagent) | `d4173f1a` → `826f3e1d` | `git diff --stat`; `bun run team:queue --mine` | 0 | Diff: only `docs/prd/README.md`, 2 insertions after line 74; queue: SA 39 (37 + 2 new rows), ARC 1, BE 0, FE 0, QA 1, USER 0 |
+| self-review ARC | T2 | claude:opus-5-5 | `826f3e1d` → this commit | row-by-row diff read against Design items 1 and 2 | 0 | Both rows match the Design and QA report Q1, Q2, Q4; status `idea`, Next `SA`; no other row or file changed; no build or test runs for a docs-only change |
 
 ## Record
 
