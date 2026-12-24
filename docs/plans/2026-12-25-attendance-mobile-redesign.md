@@ -46,9 +46,16 @@ Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <co
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.6 | `5ea08863` → `9f44f7c1` | `test:logic` shift-bar and today; `test:ui` today page | 0 | RED first: 2 failed files (missing module, 2 assertions). GREEN: 38 logic and 37 UI tests |
+| build | T2 | claude:opus-5.6 | `9f44f7c1` → `350ace41` | `test:ui` today page and photo step | 0 | 40 passed. No send, key, or `disabled` condition changed |
+| build | T3 | claude:opus-5.6 | `350ace41` → `3fa95a9e` | `test:logic` history; `test:ui` history view | 0 | RED first: 7 failed. GREEN: 32 logic and 17 UI tests. New file `history-row.tsx` |
+| security | T1–T3 | claude:opus-5.6 | `3fa95a9e` | `bun run check:security` | 0 | PASS, no finding. `docs/reviews/2026-12-25-attendance-mobile-redesign-security.md` |
+| verify | T1–T3 | claude:opus-5.6 | `3fa95a9e` | conventions, arch, typecheck, `test:logic`, `test:ui`, build, verify-greps, parity | 0 | 0 error and 0 warn; arch 22, logic 2836, UI 2252 passed; greps no hit |
+| visual | T1–T3 | claude:opus-5.6 | `3fa95a9e` | preview harness with fake data, 390 px, 360 px, and 200 percent text | 0 | Before-and-after images in `.design-board/qa/attendance-mobile/` (not committed). No run against the real API |
+| self-review FE | T1–T3 | claude:opus-5.6 | `3fa95a9e` → this commit | diff read against DESIGN.md and the plan | 0 | `docs/DESIGN.md` unchanged. The bottom navigation labels overlap at 200 percent text; the shell is out of scope |
 
 ## Record
 
 QA report: PENDING. The module README makes QA mandatory; the user decides at the finish.
 
-Lessons: PENDING
+Lessons: L610 (large text on phone screens)
