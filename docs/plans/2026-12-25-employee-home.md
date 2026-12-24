@@ -35,6 +35,11 @@ Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement
 | T4 | docs | ARC | records | `docs/modules/schedule/{README,ui}.md` | `module-documentation` | – | The links resolve; BR64 and Beranda have the status `implemented`; committed before the CODE review | T3 |
 | T5 | qa | QA | black box, white box | `docs/qa/2026-12-25-employee-home.md` | `module-documentation` | – | One case for each AC and one row for each BR of the Coverage line | T4 |
 | T6 | qa | QA | self-review | – | none (QA checklist: `docs/qa/README.md`) | – | Ledger row `self-review QA` | T5 |
+| T7 | fe | FE | Page head of the shell | `apps/web/src/components/employee-shell/{employee-shell,top-bar,bell,bottom-nav.logic,back-link}`, `apps/web/src/app/(employee)/route.tsx`, `apps/web/src/features/home/components/home-page.tsx`, tests in `apps/web/src/test/{employee-shell,home}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU03, FU05 | `test:logic` and `test:ui` of `src/test/employee-shell src/test/home` (fail first; AC161) | T6 |
+| T8 | fe | FE | Akun as a menu, three pages | `apps/web/src/features/me/components/*`, `apps/web/src/features/me/{address,change-password,sessions,signature}/components/*`, `apps/web/src/components/employee-shell/{menu-row,install-app-item}.tsx`, `apps/web/src/app/(employee)/me/{index,profile,signature,devices}.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/home/components/home-shortcuts.tsx`, tests in `apps/web/src/test/{me,home,employee-shell}` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | FA01, FA03, FA08, FU01, FU05, FS01 | `test:ui src/test/me src/test/home src/test/employee-shell`; `typecheck` (fail first; AC162, AC163) | T7 |
+| T9 | qa | QA | security evidence, full verify, browser rows | `docs/reviews/2026-12-25-employee-home-fe-security.md`, `docs/qa/2026-12-25-employee-home.md` | `frontend-security-review`, `frontend-verify` | – | The full gate on the final commit; the browser at 360, 390, and 430 px and 200 percent text | T8 |
+
+T7 to T9 come from the user message of 2026-12-25 after the draft PR: a transparent head as in the mockup, and Akun as in the mockup.
 
 The CODE review and `frontend-verify` follow T4. The browser check of T5 runs at 360, 390, and
 430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
@@ -53,6 +58,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 ## Execution Context
 
 - Plan approved: user, 2026-12-25. The user approved the plan before the doc review, and chose that review in the same answer
+- Plan delta T7 to T9: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
 - Execution mode: 1 (full execution)
 - Transport: inline
 - Orchestrator: none
@@ -62,7 +68,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 - Parallel executors: none
 - Code reviewer: agy:gemini-4-neon-high (same reason)
 - Review cap: 2 in total (Standard)
-- Finish: stop before push
+- Finish: draft PR #129 (user, 2026-12-25). No merge
 - GitHub tracking: no
 - Team mode: solo
 - Positions: solo (this developer holds every position)

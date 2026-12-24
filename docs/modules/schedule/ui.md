@@ -390,11 +390,11 @@ States: empty list "Belum ada siklus." with the action `Tambah Siklus`; with a f
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A page head shows the title and a bell with the unread count (BR35, NEW). The head is transparent and scrolls with the page [changed 2026-12-25: was a white bar with a border]. A page below a menu item has a back link in the head. On Beranda the head lies on the dark panel and shows the bell only (AC161). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the head. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Kartu Pasang Aplikasi (employee shell, BR63)
 
-Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) at the top of Beranda, above the panel. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when the banner slot of the shell is empty (the privacy notice banner wins).
+Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) on Beranda, below the shortcuts [changed 2026-12-25: was above the panel]. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when the banner slot of the shell is empty (the privacy notice banner wins).
 
 ```wireframe
 Beranda @primary
@@ -420,7 +420,7 @@ Ratna Wulandari | Staf Gudang
 | Fallback | text "Buka menu peramban, lalu pilih Pasang aplikasi atau Tambahkan ke layar utama." | none | a Chromium browser (Chrome or Edge, on Android or on a computer) where `beforeinstallprompt` did not fire within the first 3 seconds of the page; the card is dismissible as above | AC155 |
 | Item "Pasang Aplikasi" on `/me` (Akun) | a row with the same action (the button on Android, the steps in a `Sheet` on iOS) | same as the card | the same conditions, except that it ignores "closed until" so an employee who closed the card can still find the action | AC154 |
 
-Where it shows: the landing page `/me/home` (above the panel) [changed 2026-12-25: was `/me/schedule`] and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+Where it shows: the landing page `/me/home` (below the shortcuts) [changed 2026-12-25: was `/me/schedule`] and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
 
 ### Beranda `/me/home` (employee shell, BR64)
 
@@ -440,7 +440,7 @@ Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @mu
 |---|---|---|---|---|
 | Panel (dark) | `profile.first_name`, `profile.last_name`, `position.name` of `/auth/me` | none | the position hides when it is absent | AC157 |
 | Card "Jadwal Hari Ini" | `GET /api/app/attendance/me/today`: date, first start to last end, number of periods, work mode, location, shift bar of the period of BR64. On a WFA day the location is the area name | `Absen Masuk` or `Absen Pulang` opens `/me/attendance` | the link shows only when `next_action` has a kind and no reason, and the notice is acknowledged. Otherwise the reason line shows. The hours and the bar hide without a period | AC157, AC158 |
-| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (`/me#tanda-tangan`, the signature card), Privasi | – | AC160 |
+| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (`/me/signature`), Privasi | – | AC160 |
 | Pengumuman Wajib Dibaca | the component of `announcement` (BR29) | a row opens the announcement; `Lihat semua` | hidden without a pending row | AC159 |
 | Install card | BR63 | BR63 | hidden while the privacy notice banner shows (applicable, required, not compliant) | AC152 to AC155 |
 
@@ -480,17 +480,31 @@ Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`)
 | Notification list | title, text with the changed dates, time, unread mark | `GET /api/app/me/notifications` (existing) | none (own rows) | AC72 |
 | Item | – | `POST /api/app/me/notifications/{slug}/read`, then link `/me/schedule` | none (own rows) | AC72 |
 
-### Akun `/me` (employee shell)
+### Akun `/me` (employee shell, BR65)
 
-Floorplan: overview page. Items: `Profil Saya`, `Alamat`, `Ubah Password`, `Pemberitahuan Privasi` (link to `/me/privacy-notice`, owned by `privacy-notice`), `Buka Backoffice` (only when the account has a backoffice destination, BR28), `Keluar`.
+Floorplan: overview page, a menu without a form. The look follows [attendance DESIGN.md](../attendance/DESIGN.md) [changed 2026-12-25: the page held every profile card].
+
+```wireframe
+Akun @primary | Lonceng @muted
+RW | Ratna Wulandari | Staf Gudang | ratna@example.com @muted
+Data Saya: Profil Saya | Alamat | Tanda Tangan
+Pengaturan: Ubah Password | Perangkat Aktif | Pemberitahuan Privasi | Pasang Aplikasi | Buka Backoffice
+Keluar @danger
+```
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Account summary | profile name and email from `/auth/me` | – | none | AC52 |
-| `Profil Saya`, `Alamat`, `Ubah Password` | the existing profile components, moved to `/me`, `/me/address`, `/me/change-password` (photo and signature stay in `Profil Saya`) | existing `me` endpoints (no change) | none (own account) | AC58 |
-| `Pemberitahuan Privasi` | – | link `/me/privacy-notice` | none | AC61 |
+| Account summary | photo or initials, name, email of `GET /api/app/me`; position of `/auth/me`. The API sends no company name | – | none | AC162 |
+| `Profil Saya` | – | link `/me/profile`: photo, name, phone, WhatsApp, username | none (own account) | AC162, AC163 |
+| `Alamat`, `Ubah Password` | – | links `/me/address`, `/me/change-password` | none (own account) | AC58 |
+| `Tanda Tangan` | – | link `/me/signature` | none (own account) | AC163 |
+| `Perangkat Aktif` | – | link `/me/devices` | hidden during an act-as session | AC162, AC163 |
+| `Pemberitahuan Privasi` | – | link `/me/privacy-notice`, owned by `privacy-notice` | none | AC61 |
+| `Pasang Aplikasi` | – | BR63 | BR63 | AC154 |
 | `Buka Backoffice` | – | link `/` | none (UX only) | AC52 |
 | `Keluar` | – | logout (existing auth action) | none | AC52 |
+
+The pages below Akun use the components of `/account` in one column. A page under the shell has no second title below the head.
 
 The labels "Ubah Password" and "Profil Saya" follow the existing profile components; the copywriting refactor of existing screens (PRD idea row) renames them ("Kata Sandi") and is not part of this module.
 
