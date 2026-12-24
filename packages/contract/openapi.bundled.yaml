@@ -2529,56 +2529,6 @@ paths:
           $ref: '#/components/responses/ServiceUnavailable'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
-  /api/app/users/{id}/reset-password:
-    post:
-      operationId: userResetPassword
-      tags:
-        - user
-      summary: Reset the password of a user
-      description: The API never logs the body of this route. It revokes the refresh tokens of the user.
-      x-permission: user:update
-      parameters:
-        - $ref: '#/components/parameters/IdPath'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RequestUserPassword'
-      responses:
-        '200':
-          description: The password changed.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/SuccessEnvelope'
-                  - type: object
-                    required:
-                      - data
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ResponseSuccessFlag'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
-        '415':
-          $ref: '#/components/responses/UnsupportedMediaType'
-        '422':
-          $ref: '#/components/responses/ValidationFailed'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '504':
-          $ref: '#/components/responses/GatewayTimeout'
   /api/app/users/{id}/username:
     post:
       operationId: userSetUsername
@@ -7752,8 +7702,9 @@ paths:
       operationId: employeeImportDownloadCredentials
       tags:
         - employee
+      deprecated: true
       summary: Download the credential file of a published batch, one time
-      description: 'A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.'
+      description: 'Deprecated: the import no longer makes credential files (account activation). The route stays only to drain the files of batches that were published before. A later task removes it. A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.'
       x-permission: employee:import
       x-guards:
         - forbid-act-as
@@ -16318,22 +16269,6 @@ components:
             - string
             - 'null'
           description: The digits of the phone for a `wa.me` link, or null when the phone gives no valid number.
-    RequestUserPassword:
-      type: object
-      required:
-        - password
-      properties:
-        password:
-          $ref: '#/components/schemas/Password'
-    ResponseSuccessFlag:
-      type: object
-      required:
-        - success
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
     RequestUserUsername:
       type: object
       required:
@@ -16344,6 +16279,15 @@ components:
           type: string
           pattern: ^[a-z]{3}$
           description: Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`.
+    ResponseSuccessFlag:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
     MessageResult:
       type: object
       required:

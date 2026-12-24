@@ -46,7 +46,6 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/users/{id}/role": ["patch"],
   "/api/app/users/{id}/status": ["patch"],
   "/api/app/users/{id}/access-link": ["post", "delete"],
-  "/api/app/users/{id}/reset-password": ["post"],
   "/api/app/users/{id}/username": ["post"],
   "/api/app/users/{id}/hard": ["delete"],
   "/api/app/users/{id}/act-as-grant": ["get", "put", "delete"],

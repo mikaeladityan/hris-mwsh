@@ -255,9 +255,6 @@ UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(
 -- name: UpdateAccountRole :execrows
 UPDATE accounts SET role_id = sqlc.arg(role_id), updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
 
--- name: UpdateAccountPassword :execrows
-UPDATE accounts SET password = sqlc.arg(password) WHERE id = sqlc.arg(id)::text;
-
 -- ── act-as grant ──────────────────────────────────────────────────────────────
 
 -- name: LockGrantee :one

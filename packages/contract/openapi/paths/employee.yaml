@@ -889,8 +889,11 @@
   get:
     operationId: employeeImportDownloadCredentials
     tags: [employee]
+    deprecated: true
     summary: Download the credential file of a published batch, one time
     description: >-
+      Deprecated: the import no longer makes credential files (account activation). The route stays only to drain
+      the files of batches that were published before. A later task removes it.
       A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and
       active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during
       act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside

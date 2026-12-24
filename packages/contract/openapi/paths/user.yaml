@@ -458,55 +458,6 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
-/api/app/users/{id}/reset-password:
-  post:
-    operationId: userResetPassword
-    tags: [user]
-    summary: Reset the password of a user
-    description: The API never logs the body of this route. It revokes the refresh tokens of the user.
-    x-permission: "user:update"
-    parameters:
-      - $ref: "../components/parameters.yaml#/IdPath"
-    requestBody:
-      required: true
-      content:
-        application/json:
-          schema:
-            $ref: "../components/user.yaml#/RequestUserPassword"
-    responses:
-      "200":
-        description: The password changed.
-        content:
-          application/json:
-            schema:
-              allOf:
-                - $ref: "../components/common.yaml#/SuccessEnvelope"
-                - type: object
-                  required: [data]
-                  properties:
-                    data:
-                      $ref: "../components/user.yaml#/ResponseSuccessFlag"
-      "400":
-        $ref: "../components/responses.yaml#/BadRequest"
-      "401":
-        $ref: "../components/responses.yaml#/Unauthorized"
-      "403":
-        $ref: "../components/responses.yaml#/Forbidden"
-      "404":
-        $ref: "../components/responses.yaml#/NotFound"
-      "413":
-        $ref: "../components/responses.yaml#/PayloadTooLarge"
-      "415":
-        $ref: "../components/responses.yaml#/UnsupportedMediaType"
-      "422":
-        $ref: "../components/responses.yaml#/ValidationFailed"
-      "429":
-        $ref: "../components/responses.yaml#/TooManyRequests"
-      "500":
-        $ref: "../components/responses.yaml#/InternalError"
-      "504":
-        $ref: "../components/responses.yaml#/GatewayTimeout"
-
 /api/app/users/{id}/username:
   post:
     operationId: userSetUsername

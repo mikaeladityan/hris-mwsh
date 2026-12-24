@@ -40,7 +40,6 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PATCH /api/app/users/{id}/profile", rbac.UserUpdate, h.updateProfile)
 	route("PATCH /api/app/users/{id}/role", rbac.UserUpdate, h.changeRole)
 	route("PATCH /api/app/users/{id}/status", rbac.UserUpdate, h.changeStatus)
-	route("POST /api/app/users/{id}/reset-password", rbac.UserUpdate, h.resetPassword)
 	// x-guards: forbid-act-as. An act-as token carries the permissions of the target, so the guard runs before the
 	// permission check and answers ACT_AS_BLOCKED (BR59).
 	mux.Handle("POST /api/app/users/{id}/username", httpx.Chain(httpx.Handler(h.setUsername),
@@ -48,8 +47,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("DELETE /api/app/users/{id}/hard", rbac.UserDelete, h.hardDelete)
 
 	// The account link routes refuse act-as (x-guards: forbid-act-as), before the permission check. They need
-	// `user:update`, never `user:create` (UA-BR2). The issue answer holds a token (AA-AB8). `reset-password` above
-	// stays until the removal task of the plan (N5).
+	// `user:update`, never `user:create` (UA-BR2). The issue answer holds a token (AA-AB8). The route
+	// `POST /users/{id}/reset-password` is retired (UA-AC2): it has no pattern, so the mux answers 404.
 	noActAs := func(perm string) httpx.Middleware {
 		check := middleware.RequirePerm(perm)
 		return func(next http.Handler) http.Handler { return middleware.ForbidActAs(check(next)) }

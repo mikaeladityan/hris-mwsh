@@ -837,26 +837,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/app/users/{id}/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Reset the password of a user
-         * @description The API never logs the body of this route. It revokes the refresh tokens of the user.
-         */
-        post: operations["userResetPassword"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/app/users/{id}/username": {
         parameters: {
             query?: never;
@@ -2435,7 +2415,8 @@ export interface paths {
         };
         /**
          * Download the credential file of a published batch, one time
-         * @description A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.
+         * @deprecated
+         * @description Deprecated: the import no longer makes credential files (account activation). The route stays only to drain the files of batches that were published before. A later task removes it. A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.
          */
         get: operations["employeeImportDownloadCredentials"];
         put?: never;
@@ -5486,16 +5467,13 @@ export interface components {
             /** @description The digits of the phone for a `wa.me` link, or null when the phone gives no valid number. */
             whatsapp_number: string | null;
         };
-        RequestUserPassword: {
-            password: components["schemas"]["Password"];
+        RequestUserUsername: {
+            /** @description Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`. */
+            username: string;
         };
         ResponseSuccessFlag: {
             /** @enum {boolean} */
             success: true;
-        };
-        RequestUserUsername: {
-            /** @description Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`. */
-            username: string;
         };
         MessageResult: {
             message: string;
@@ -10583,44 +10561,6 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];
-            504: components["responses"]["GatewayTimeout"];
-        };
-    };
-    userResetPassword: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["IdPath"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RequestUserPassword"];
-            };
-        };
-        responses: {
-            /** @description The password changed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SuccessEnvelope"] & {
-                        data: components["schemas"]["ResponseSuccessFlag"];
-                    };
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
-            415: components["responses"]["UnsupportedMediaType"];
-            422: components["responses"]["ValidationFailed"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
         };
     };

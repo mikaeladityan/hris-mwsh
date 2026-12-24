@@ -294,29 +294,6 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
-	actor, err := middleware.UserFromRequest(r)
-	if err != nil {
-		return err
-	}
-	body, err := decodeBody[contract.RequestUserPassword](r)
-	if err != nil {
-		return err
-	}
-	if err := checkPassword(body.Password); err != nil {
-		return err
-	}
-	id := r.PathValue("id")
-	if err := refuseRealActor(actor, id); err != nil {
-		return err
-	}
-	if err := resetPassword(r.Context(), h.pool, h.activity, id, body.Password, actor); err != nil {
-		return err
-	}
-	httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})
-	return nil
-}
-
 func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 	actor, err := middleware.UserFromRequest(r)
 	if err != nil {

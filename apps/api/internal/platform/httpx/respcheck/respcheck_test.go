@@ -11,9 +11,9 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/respcheck"
 )
 
-const resetPath = "/api/app/users/u1/reset-password"
+const usernamePath = "/api/app/users/u1/username"
 
-// serve runs one POST on the reset-password operation through Wrap and returns what the validator reported.
+// serve runs one POST on the set-username operation through Wrap and returns what the validator reported.
 func serve(t *testing.T, handler http.HandlerFunc) (*httptest.ResponseRecorder, []error) {
 	t.Helper()
 	doc, err := contract.GetSpec()
@@ -26,11 +26,11 @@ func serve(t *testing.T, handler http.HandlerFunc) (*httptest.ResponseRecorder, 
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, resetPath, strings.NewReader(`{"password":"x"}`)))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, usernamePath, strings.NewReader(`{"username":"abc01"}`)))
 	return rec, reported
 }
 
-// AC13, BR10: the QA mutation of the reset-password handler. The handler answers 200 with a body
+// AC13, BR10: the QA mutation of the set-username handler. The handler answers 200 with a body
 // type that the spec does not define for this operation; no compiler sees it, so the validator must.
 func TestWrapFailsAResponseTypeThatTheSpecDoesNotDefine(t *testing.T) {
 	rec, reported := serve(t, func(w http.ResponseWriter, _ *http.Request) {

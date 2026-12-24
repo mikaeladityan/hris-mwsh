@@ -629,44 +629,6 @@ func setStatusLocked(ctx context.Context, tx pgx.Tx, id string, status contract.
 	return notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status)))
 }
 
-func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id, newPassword string, actor auth.User) error {
-	if err := precheckManageable(ctx, pool, actor, id); err != nil {
-		return err
-	}
-	hash, err := auth.HashPassword(newPassword)
-	if err != nil {
-		return err
-	}
-	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		queries := store.New(tx)
-		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
-			return err
-		}
-		if _, err := assertInScope(ctx, tx, actor, id); err != nil {
-			return err
-		}
-		if err := recheckManageableLocked(ctx, queries, id, actor.ID); err != nil {
-			return err
-		}
-		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
-			return err
-		}
-		n, err := queries.UpdateAccountPassword(ctx, store.UpdateAccountPasswordParams{Password: hash, ID: id})
-		if err != nil {
-			return fmt.Errorf("user: update password: %w", err)
-		}
-		if n == 0 {
-			return errUserNotFound()
-		}
-		// SP-BR11: every session ends with ADMIN_RESET.
-		if err := notFound(accountadmin.ResetSessions(ctx, tx, id)); err != nil {
-			return err
-		}
-		// The activity log never holds the password.
-		return logAccountTx(ctx, tx, w, id, activity.Update, "User password reset: "+id)
-	})
-}
-
 // hardDelete removes a SUSPENDED account for good. A live account answers 409 and an unknown one 404.
 //
 // The scope check comes right after the own-account rule and before every other read of the target (BR2): an

@@ -191,13 +191,6 @@ RequestUserStatus:
     status:
       $ref: "./common.yaml#/Status"
 
-RequestUserPassword:
-  type: object
-  required: [password]
-  properties:
-    password:
-      $ref: "#/Password"
-
 ResponseSuccessFlag:
   type: object
   required: [success]

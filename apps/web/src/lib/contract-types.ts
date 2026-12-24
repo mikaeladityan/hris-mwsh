@@ -86,7 +86,6 @@ export type RequestUserCreateDTO = Schema<"RequestUserCreate">;
 export type RequestUserProfileDTO = Schema<"RequestUserProfile">;
 export type RequestUserRoleDTO = Schema<"RequestUserRole">;
 export type RequestUserStatusDTO = Schema<"RequestUserStatus">;
-export type RequestUserPasswordDTO = Schema<"RequestUserPassword">;
 export type ResponseActAsGrantDTO = Schema<"ResponseActAsGrant">;
 export type RequestActAsGrantDTO = Schema<"RequestActAsGrant">;
 

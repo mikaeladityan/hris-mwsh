@@ -770,23 +770,6 @@ func (q *Queries) TouchAccount(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const updateAccountPassword = `-- name: UpdateAccountPassword :execrows
-UPDATE accounts SET password = $1 WHERE id = $2::text
-`
-
-type UpdateAccountPasswordParams struct {
-	Password string
-	ID       string
-}
-
-func (q *Queries) UpdateAccountPassword(ctx context.Context, arg UpdateAccountPasswordParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateAccountPassword, arg.Password, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateAccountRole = `-- name: UpdateAccountRole :execrows
 UPDATE accounts SET role_id = $1, updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
 `
