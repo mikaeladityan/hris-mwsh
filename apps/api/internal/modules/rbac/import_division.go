@@ -22,7 +22,7 @@ type divKey struct{ parent, name string }
 type divRow struct {
 	number       int
 	name, path   string
-	key          string
+	key, full    string // full: the lower-case parent path and name joined by ">"
 	formula      bool
 	state        int // 0 not resolved, 1 resolving, 2 done
 	ok, skipped  bool
@@ -82,20 +82,35 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 			continue
 		}
 		r.key = strings.ToLower(r.name)
+		r.full = fullPath(r.path, r.key)
 		byName[r.key] = append(byName[r.key], i)
 	}
 
 	var stack []int
 	var resolve func(i int)
-	// lookup finds the child `seg` of the node `cur` in the stored tree, then among the rows. ok is false when the
-	// child does not exist, is hidden, or when resolving it meets a cycle. A row that is still resolving is a cycle only
-	// when no other row can be the parent, so the verdict does not depend on the order of the rows (AC16).
-	lookup := func(cur, seg string) (string, bool) {
+	// lookup finds the child `seg` of the node `cur` in the stored tree, then among the rows. `want` is the text path
+	// of that child. A row whose full path equals `want` comes first: its path is shorter than the row that asks, so it
+	// never closes a cycle. Other rows of the same name are the fallback. ok is false when the child does not exist, is
+	// hidden, or when resolving it meets a cycle. A row that is still resolving is a cycle only when no other row can
+	// be the parent, so the verdict does not depend on the order of the rows (AC16).
+	lookup := func(cur, seg, want string) (string, bool) {
 		if d, found := existing[divKey{cur, seg}]; found {
 			return d.ID, !d.Hidden
 		}
+		for _, j := range byName[seg] {
+			if rows[j].full != want {
+				continue
+			}
+			resolve(j)
+			if rows[j].ok && !rows[j].skipped && rows[j].parent == cur {
+				return rows[j].ref, true
+			}
+		}
 		resolving := -1
 		for _, j := range byName[seg] {
+			if rows[j].full == want {
+				continue
+			}
 			if rows[j].state == 1 {
 				resolving = j
 				continue
@@ -128,13 +143,19 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 
 		parent := ""
 		if r.path != "" {
+			want := ""
 			for _, seg := range strings.Split(r.path, ">") {
 				seg = strings.TrimSpace(seg)
 				if seg == "" {
 					r.code, r.column = importCodeInvalidPath, "parent_path"
 					return
 				}
-				ref, ok := lookup(parent, strings.ToLower(seg))
+				seg = strings.ToLower(seg)
+				if want != "" {
+					want += ">"
+				}
+				want += seg
+				ref, ok := lookup(parent, seg, want)
 				if r.cycle {
 					return
 				}
@@ -191,6 +212,18 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 	// A parent comes before its children: the job writes in order of depth (BR12). The sort keeps the file order.
 	sortByDepth(&rv)
 	return rv
+}
+
+// fullPath joins the parent path and the name of a row in one lower-case text path: "a>b" for `b` under `a`.
+func fullPath(path, key string) string {
+	if path == "" {
+		return key
+	}
+	segs := strings.Split(path, ">")
+	for i, s := range segs {
+		segs[i] = strings.ToLower(strings.TrimSpace(s))
+	}
+	return strings.Join(segs, ">") + ">" + key
 }
 
 func (r divRow) segsOfPath() []string {

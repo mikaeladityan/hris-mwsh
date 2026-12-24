@@ -64,6 +64,28 @@ func TestReviewDivisionsCycleVerdictDoesNotDependOnRowOrder(t *testing.T) {
 	}
 }
 
+// RBAC BR9, BR10, BR12 (review finding mdi-r1-r1-s0-F1): on an empty tree the rows `A` under `B`, `B` under `B > A`
+// and `B` at the root are the valid chain B > A > B. A parent is matched by its full path, so the name `B` of row 3
+// does not make row 3 wait for row 2, in any order of the rows.
+func TestReviewDivisionsMatchesAParentByItsFullPath(t *testing.T) {
+	a, mid, root := [2]string{"A", "B"}, [2]string{"B", "B > A"}, [2]string{"B", ""}
+	orders := map[string][][2]string{
+		"deepest first": {a, mid, root},
+		"root first":    {root, mid, a},
+		"middle first":  {mid, a, root},
+		"mixed":         {a, root, mid},
+	}
+	for name, pairs := range orders {
+		t.Run(name, func(t *testing.T) {
+			rv := reviewDivisions(divisionTable(pairs...), nil)
+
+			if rv.issues.ErrorRows() != 0 || len(rv.valid) != 3 {
+				t.Fatalf("error rows = %d, valid = %d; want 0 and 3; issues %+v", rv.issues.ErrorRows(), len(rv.valid), rv.issues.Items())
+			}
+		})
+	}
+}
+
 // A division that names itself as its only parent is still a cycle (AC16).
 func TestReviewDivisionsStillRefusesASelfParent(t *testing.T) {
 	rv := reviewDivisions(divisionTable([2]string{"A", "A"}), nil)
