@@ -84,7 +84,7 @@ func TestE_AC11_E_AC26_ACreateMakesTheEmployeeTheProfileTheAccountTheAccessRowAn
 
 // ---- E-AC16: join date today ------------------------------------------------------------------------------------
 
-func TestE_AC16_ACreateWithAJoinDateOfTodayMakesAnActiveEmployeeAndAnActiveAccountWithTheDefaultPassword(t *testing.T) {
+func TestE_AC16_ACreateWithAJoinDateOfTodayMakesAnActiveEmployeeAndAnActiveAccountThatWaitsForActivation(t *testing.T) {
 	e := newEnv(t)
 
 	out := e.created(e.body())
@@ -92,20 +92,59 @@ func TestE_AC16_ACreateWithAJoinDateOfTodayMakesAnActiveEmployeeAndAnActiveAccou
 	if out.Status != contract.EmployeeStatusACTIVE || out.Account == nil || out.Account.Status != contract.StatusACTIVE {
 		t.Fatalf("status = %s, account = %+v, want ACTIVE and ACTIVE", out.Status, out.Account)
 	}
-	var hash string
-	var flag bool
-	if err := e.pool.QueryRow(context.Background(), `SELECT password, must_change_password FROM accounts WHERE id = $1`, out.Account.Id).Scan(&hash, &flag); err != nil {
+	var flag, activated, periodStarted bool
+	if err := e.pool.QueryRow(context.Background(), `SELECT must_change_password, activated_at IS NOT NULL, default_password_since IS NOT NULL
+		FROM accounts WHERE id = $1`, out.Account.Id).Scan(&flag, &activated, &periodStarted); err != nil {
 		t.Fatal(err)
 	}
-	if !flag {
-		t.Fatal("must_change_password = false, want true (BR10)")
+	if !flag || activated {
+		t.Fatalf("flag = %v, activated = %v, want the flag and no activation (AA-BR1)", flag, activated)
 	}
-	ok, err := auth.VerifyPassword(hash, defaultPassword)
-	if err != nil || !ok {
-		t.Fatalf("the stored hash does not verify the default password (ok = %v, err = %v)", ok, err)
+	// EA-AC5: an ACTIVE create starts the password period, so the daily job can lock the account after 30 days.
+	if !periodStarted {
+		t.Fatal("default_password_since is empty on an ACTIVE create, want the start of the period")
 	}
-	if strings.Contains(hash, defaultPassword) {
-		t.Fatal("the stored password holds the plain default password")
+}
+
+// EA-AC1, AA-AC1, AA-BR16: the form create reads no password from the process environment. The account holds an
+// unusable hash: no known value verifies, and the hash is not the hash of the legacy default.
+func TestEA_AC1_ACreateGivesTheAccountAnUnusableHashAndReadsNoPasswordFromTheEnvironment(t *testing.T) {
+	t.Setenv("NEW_ACCOUNT_DEFAULT_PASSWORD", "")
+	e := newEnv(t)
+
+	first := e.created(e.body())
+	second := e.created(e.body())
+
+	hashOf := func(id string) string {
+		return queryString(t, e.pool, `SELECT password FROM accounts WHERE id = $1`, id)
+	}
+	a, b := hashOf(first.Account.Id), hashOf(second.Account.Id)
+	if !strings.HasPrefix(a, "$argon2id$") || a == "" {
+		t.Fatalf("hash = %q, want an argon2id hash", a)
+	}
+	if a == b {
+		t.Fatal("two creates share one hash, want one unusable hash for each create")
+	}
+	for _, known := range []string{defaultPassword, "", "password"} {
+		if ok, _ := auth.VerifyPassword(a, known); ok {
+			t.Fatalf("the hash verifies %q, want a hash that no value opens", known)
+		}
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND must_change_password AND activated_at IS NULL`, first.Account.Id); n != 1 {
+		t.Fatal("the account has no flag, or has an activation, want the flag and activated_at null")
+	}
+}
+
+// EA-AC5: an employee that starts later has a PENDING account with no password period. The start job starts it.
+func TestEA_AC5_ACreateWithAFutureJoinDateStartsNoPasswordPeriod(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.JoinDate = date("2027-02-01")
+
+	out := e.created(in)
+
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM accounts WHERE id = $1 AND default_password_since IS NULL AND activated_at IS NULL AND must_change_password`, out.Account.Id); n != 1 {
+		t.Fatal("a PENDING account has a password period, want none until the start job")
 	}
 }
 

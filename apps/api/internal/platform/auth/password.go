@@ -42,8 +42,7 @@ const (
 
 // PasswordPolicyViolations is the one policy of a new password (BR11, S03): the length and the character
 // classes. It returns the message of each broken rule, length rules first, and nil when the password passes.
-// The change-password route and the start check of NEW_ACCOUNT_DEFAULT_PASSWORD both call it, so the
-// first-login change is always possible with the default value.
+// The change-password route and the check of a NEW_ACCOUNT_DEFAULT_PASSWORD value that is set both call it.
 func PasswordPolicyViolations(password string) []string {
 	var out []string
 	switch n := utf8.RuneCountInString(password); {

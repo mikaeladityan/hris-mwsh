@@ -52,10 +52,11 @@ type Config struct {
 	// Only cmd/api needs it: LoadAPI requires it, Load does not.
 	BFFSecret string `env:"BFF_SECRET"`
 
-	// NewAccountDefaultPassword is the one password of every new account (employee README BR10, BR11, accepted
-	// risk R1). cmd/api needs it: LoadAPI requires it. Load checks it only when set. It must pass the password
-	// policy, it is stored only as an argon2id hash, and no log, response, or error holds it (S25): String and
-	// LogValue leave it out, and a refusal names the variable, never the value.
+	// NewAccountDefaultPassword is the legacy default password of the accounts that were made before account links
+	// (AA-BR16). No process needs it: a new account holds an unusable hash and the owner redeems a link. The
+	// change-password route still compares a new password with it for an old account. Load checks it only when
+	// set: it must pass the password policy. No log, response, or error holds it (S25): String and LogValue leave
+	// it out, and a refusal names the variable, never the value.
 	NewAccountDefaultPassword string `env:"NEW_ACCOUNT_DEFAULT_PASSWORD"`
 
 	// ImportCredentialKey is the key that encrypts the credential file of an import (employee BR55): 32 bytes in
@@ -141,7 +142,8 @@ func Load() (Config, error) {
 }
 
 // LoadAPI is Load for cmd/api. It also requires BFF_SECRET with at least 32 characters (BR3): the
-// API refuses to start without the credential it demands of every caller.
+// API refuses to start without the credential it demands of every caller. It does not require
+// NEW_ACCOUNT_DEFAULT_PASSWORD (AA-BR16).
 func LoadAPI() (Config, error) {
 	cfg, err := Load()
 	if err != nil {
@@ -149,9 +151,6 @@ func LoadAPI() (Config, error) {
 	}
 	if len(cfg.BFFSecret) < minBFFSecretLen {
 		return Config{}, fmt.Errorf("config: BFF_SECRET must be at least %d characters", minBFFSecretLen)
-	}
-	if cfg.NewAccountDefaultPassword == "" {
-		return Config{}, fmt.Errorf("config: NEW_ACCOUNT_DEFAULT_PASSWORD is required: the API creates accounts with it")
 	}
 	return cfg, nil
 }
