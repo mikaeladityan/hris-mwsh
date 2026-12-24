@@ -260,3 +260,9 @@ Format and writer: `docs/ai-development-flow.md` §7. In solo mode the orchestra
 | PR #128 opened, ready for CI | orchestrator | - | b4738eb0 | - | - | draft PR of `feature/account-activation` |
 | CODE integration r1 | review | codex gpt-6.2-astra high read-only | b4738eb0 | REVISE 2 medium, 3 low | /tmp/codecr/aa-int-r1 | all five accepted |
 | CODE integration r1 fixes | contract | claude:claude-sonnet-5-5 (ARC, solo) | b4738eb0 → the two commits after it | go vet on `internal/modules/user`, gofmt (local); DB tests CI only | 0 | s1-F1 order in `auth/api.md` and `auth/ui.md`; s1-F2 these ledger rows; s0-F1 test checks `end_reason`; s1-F3 `user/ui.md` Permission cell; s1-F4 two `employee/data.md` rows and the heading to implemented |
+| CODE integration r2 | review | codex gpt-6.2-astra high read-only | 347e547d | APPROVED | /tmp/codecr/aa-int-r2 | - |
+| CI fix sop-gate | fix | claude:claude-sonnet-5-5 | 9965417f merged 3ca0885f | canonical grep hits cleared (6c, 6d) | - | - |
+| CI fix backend-integration | fix | claude:claude-sonnet-5-5 | 8710a2cc, 374e4392, 18a75275, 894b5fea, 810c2ef1 | 20 failing tests; local DB tests green in 7 packages | - | user decision 2026-12-25: local DB tests allowed for CI fixes |
+| CODE CI fix delta r1 | review | codex gpt-6.2-astra high read-only | 810c2ef1 | REVISE 2 medium | /tmp/codecr/aa-ci-r1 | - |
+| CI fix delta r1 fixes | fix | claude:claude-sonnet-5-5 | 58d3ad57, c6d79ae8 | auth, parity, app local green | - | - |
+| CODE CI fix delta r2 | review | codex gpt-6.2-astra high read-only | c6d79ae8 | APPROVED | /tmp/codecr/aa-ci-r2 | - |

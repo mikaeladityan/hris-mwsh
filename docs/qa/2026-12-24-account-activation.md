@@ -196,10 +196,11 @@ The `check:security` scan and `vulncheck` are CI steps. QA ran neither (CI-only 
 | CODE be r2 | `e8e2120f` | REVISE (4 medium, 4 low) | Fixed `356a1514`, `ef629071`, `b74f7101`. |
 | CODE be r3 | `b74f7101` | APPROVED | None. be track settled. |
 | CODE integration r1 | `b4738eb0` | REVISE (2 medium, 3 low) | All five accepted and fixed (two commits after `b4738eb0`). |
-| CODE integration r2 | the integration delta after the r1 fixes | APPROVED (task brief; no ledger row yet) | None. |
-| CODE CI fix delta r1 to r2 | the CI fix commits, last `c6d79ae8` | APPROVED at r2 (task brief; no ledger row yet; QA does not know the r1 verdict) | None. |
+| CODE integration r2 | `347e547d` | APPROVED | None. |
+| CODE CI fix delta r1 | `810c2ef1` | REVISE (2 medium) | Fixed `58d3ad57`, `c6d79ae8`. |
+| CODE CI fix delta r2 | `c6d79ae8` | APPROVED | None. |
 
-Reviewer of every round: Codex `gpt-6.2-astra`, effort high, read-only. The review files of the fe, be, and integration rounds are under `/tmp/codecr/` (aafe-r1 to r4, aabe-r1a, aabe-r1b, aabe-r2, aabe-r3, aa-int-r1), local to the orchestrator and not committed. QA did not read them: the ledger rows above are the record. The integration r2 and CI fix delta rows come from the task brief; the plan ledger has no row for them yet (Q5). The review files of those two rounds are not named in the brief.
+Reviewer of every round: Codex `gpt-6.2-astra`, effort high, read-only. The review files of the fe, be, and integration rounds are under `/tmp/codecr/` (aafe-r1 to r4, aabe-r1a, aabe-r1b, aabe-r2, aabe-r3, aa-int-r1), local to the orchestrator and not committed. QA did not read them: the ledger rows above are the record. The integration r2 and CI fix delta rows come from the plan ledger (Q5). Their review files are `/tmp/codecr/aa-int-r2`, `aa-ci-r1`, and `aa-ci-r2`.
 
 User decisions that bind this report: A11=1 (the deadline job also selects accounts with no employee), A12=1 (`ADMIN_RESET`, no second migration), A13=1 (60 per 900 s, fail closed), and the account state line in the Edit Profil dialog (2026-12-25).
 
@@ -211,7 +212,7 @@ User decisions that bind this report: A11=1 (the deadline job also selects accou
 | Q2 | low | EA-AC6 asks for a login with an import-made password, then 403 `PASSWORD_CHANGE_REQUIRED`. No test logs in with a random import password. `TestAC112_...` covers the lock for any flagged account, and `TestRedeemActivateEndsTheSessionsOfAnOldAccount` covers the import password at the redeem. | open |
 | Q3 | low | The security observation O4 (which client address the redeem limit counts behind the BFF and the proxy) has no test. BB21 checks it on staging. | open, waits for the user's yes |
 | Q4 | low | The permission matrix line "See the state line" of `user/ui.md` follows the Edit Profil dialog: only `user:update` sees it, not `user:create` only or `user:read` only (plan N10, user decision 2026-12-25). | accepted by the user (2026-12-25) |
-| Q5 | low | The plan ledger has no row for CODE integration r2 and CODE CI fix delta r1 and r2. The task brief names them as APPROVED. The orchestrator adds the rows. | open |
+| Q5 | low | The plan ledger had no row for CODE integration r2 and CODE CI fix delta r1 and r2. The ledger now holds them (CI fix delta r1: REVISE 2 medium on `810c2ef1`, fixed in `58d3ad57` and `c6d79ae8`; r2: APPROVED). | fixed in the ledger commit after `99f51f19` |
 | Q6 | low | Three queries of the old credential flow stay unused (`CountImportAccountRows`, `ListCredentialEntryInfo`, `InsertImportCredentials`). | accepted by plan: PRD backlog row "Retire the import credential download and key (A9 step 2)" |
 
 No high or medium finding is open. QA did not check the CI result, so the report cannot become PASS yet.
