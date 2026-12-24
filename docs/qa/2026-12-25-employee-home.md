@@ -3,7 +3,7 @@
 - Branch: `feature/employee-home` (on top of `feature/attendance-mobile-redesign`)
 - Plan: `docs/plans/2026-12-25-employee-home.md`
 - Module docs: `docs/modules/schedule/`, `docs/modules/announcement/`
-- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form)
+- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form), `ba4f4df6` (Jadwal, Pengumuman)
 - QA holder: kujangga · Mode: solo
 - Result: PENDING. Each row is PASS. The user signs the black box part at the end stop.
 
@@ -51,6 +51,10 @@ Announcements and accounts are test rows in the copy.
 | BB29 | AC164 | Save a new phone with a taken username. | The phone is saved. The username field shows its error. | As expected. | PASS | `P1`, `P2` |
 | BB30 | AC164 | Save a free username, then clear the phone. | The username is saved and locks with its date. The phone still saves. | As expected, also after a reload. | PASS | `P3` to `P5` |
 | BB31 | - | Measure each employee page: control height, axe, 360 px with 200 percent text. | 44 px or higher, no violation, no sideways scroll. | As expected. | PASS | `P6` to `P8` |
+| BB32 | AC165 | Open Jadwal on a split day of three periods, on a WFA plan, and on days off. | Dark panel for today, cards, all periods, and muted days off. | As expected: `00:05 - 11:00 WIB`, "3 periode", and three lines. | PASS | `j-*.png` |
+| BB33 | AC165 | Tap a date of the strip. | The card of the day comes into view with the focus. The URL stays. | As expected. | PASS | `L3` |
+| BB34 | announcement AC57 | Open the list, acknowledge one row, and open the list again. | The row moves from "Perlu Konfirmasi" to "Lainnya". The count drops. | 3, then 2. | PASS | `p-list.png`, `p-list2.png` |
+| BB35 | - | axe, 360 and 430 px, and 360 px with 200 percent text on both pages. | No violation, no cut text, 44 px or higher. | As expected after a fix of the strip and of the icon beside a title. | PASS | `L1`, `L2`, `L4` |
 
 BB26 to BB31 ran on `7a7d9355` or on the commits of T7 and T8 just before it.
 
@@ -74,6 +78,11 @@ Code paths are relative to `apps/web/src/`, and test paths to `apps/web/src/test
 | WB10 | BR27 | `components/employee-shell/back-link.tsx` | `employee-shell/back-link.test.tsx` | PASS | RED before the change. |
 | WB11 | BR65 | `features/me/components/account-hub.tsx` | `me/profile.account-hub.test.tsx`, `me/profile.routes.test.tsx` | PASS | |
 | WB12 | BR65, employee BR59 | `features/me/components/employee-profile-form.tsx` | `me/employee-profile-form.test.tsx` (9 cases) | PASS | The tests were written with the form, so no RED run exists. |
+| WB13 | BR22, BR62 | `features/schedule/my-schedule.format.ts` (`daySummary`) | `schedule/my-schedule.format.test.ts`, `schedule/my-schedule.page.test.tsx` | PASS | RED before the change. |
+| WB14 | announcement BR20 | `features/me/announcement/components/own-announcement-list.tsx` | `AC57: the two groups` (`me/announcement/own-announcement-list.test.tsx`) | PASS | RED before the change. |
+
+Suites on `ba4f4df6`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2856 passed; UI 2314 passed; `build`, `check-parity --strict`,
+`check:bun`, and `verify-greps` exit 0. The UI suite ran just before a change of one logic test file.
 
 Suites on `7a7d9355`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2853 passed; UI 2308 passed; `build`, `check-parity --strict`,
 `check:bun`, and `verify-greps` exit 0.
@@ -103,7 +112,7 @@ The Go suite, the contract gate, and `check:audit` did not run: no file of them 
 | `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` | `454b85de` | REVISE | None: all findings are fixed |
 | `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` | `57150079` | APPROVED | None |
 
-T7 to T10 have no code review by another model family. The user deferred it on 2026-12-25.
+T7 to T11 have no code review by another model family. The user deferred it on 2026-12-25.
 
 ## Findings
 
@@ -111,6 +120,7 @@ T7 to T10 have no code review by another model family. The user deferred it on 2
 |---|---|---|---|
 | Q11 | Low | The hydration mismatch Q8 of the attendance report is on each employee page, also on Beranda: 7 or 8 of 8 page loads on the development server. The cause is the shared pattern of `startQuery` in a loader. React repairs the page. | open, on `staging` too |
 | Q12 | Low | At 360 px the heading "Pengumuman Wajib Dibaca" takes two lines beside the badge and "Lihat semua". No text is lost. | open, by design |
+| Q13 | Medium | Jadwal showed only the first period of a split day, so an employee read `00.05 - 03.00` for a day that ends at 11:00. The API sent all periods. | fixed in `ba4f4df6` |
 
 ## Sign-off
 

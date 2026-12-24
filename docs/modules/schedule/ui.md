@@ -452,20 +452,23 @@ An account without an `employee_id` goes to `/account` (BR64, AC160). The page h
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 
-Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. The card slot and the install card moved to Beranda (BR64) [changed 2026-12-25].
+Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; a date strip and 14 day cards from today. The look follows the [employee app design](../attendance/DESIGN.md) → Day cards [changed 2026-12-25]. The card slot and the install card moved to Beranda (BR64) [changed 2026-12-25].
 
 ```wireframe
 Jadwal Saya @primary
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
-Selasa 9 Mar | Libur Nasional @muted
-Kamis 11 Mar | 09.00 - 17.30 | WFA | Dekat Office 1 dan Manukan
+Sen 8 | Sel 9 | Rab 10 | Kam 11 | Jum 12 | Sab 13 | Min 14
+Hari ini, Senin 8 Mar | 10:00 - 19:00 WIB | Istirahat 60 menit @primary
+Selasa 9 Mar | Libur | Libur Nasional @muted
+Kamis 11 Mar | WFA | 09:00 - 17:30 WIB | Istirahat 60 menit, Dekat Office 1 dan Manukan
 Rabu 10 Mar | Belum ada jadwal @muted
 Jadwal @primary | Pengumuman @muted | Akun @muted
 ```
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Day card | date, weekday, status (Terjadwal, Libur, Belum ada jadwal), local start and end with the zone label (WIB, WITA, WIT), break minutes, day type badge from the calendar; **UX delta**: the Tempat Kerja badge ("WFO" or "WFA") when the answer has `work_mode`, and the Area WFA name under a WFA badge | `GET /api/app/me/schedule` | none (own rows) | AC39, AC128 |
+| Day card | date, weekday, status (Terjadwal, Libur, Belum ada jadwal), local start and end with the zone label (WIB, WITA, WIT), break minutes, day type badge from the calendar; **UX delta**: the Tempat Kerja badge ("WFO" or "WFA") when the answer has `work_mode`, and the Area WFA name under a WFA badge | `GET /api/app/me/schedule` | none (own rows) | AC39, AC128, AC165 |
+| Date strip | [new 2026-12-25] the first seven days: weekday, date, and a dot on a planned day | moves to the card; no request | none | AC165 |
+| Periods of a split day | [new 2026-12-25] `occurrences`: hours, break, and area of each period. Before, the card showed the first period only | – | none | AC165 |
 | Empty state | "Akun ini belum terhubung dengan data karyawan." | – | – | AC40 |
 
 The card never shows a roster that is Konsep or Diajukan (BR22). The status label for NO_SCHEDULE_MATCH is "Belum ada jadwal" for every reason. The employee only reads the Tempat Kerja; there is no control to change it (AB18).

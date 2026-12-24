@@ -383,8 +383,9 @@ UX delta examples (AC103–AC133). Team of the company form FRM-IT-07: employees
 | AC162 | BR65 | Given E opens `/me`, then the page shows the name, the position, the email, the groups "Data Saya" and "Pengaturan" with the rows of BR65, and Keluar, and no form. An account without a photo shows its initials. During an act-as session there is no row Perangkat Aktif. | `/me` | UI test |
 | AC163 | BR65, BR30 | Given an account without an `employee_id`, when it opens `/me/profile`, `/me/signature`, or `/me/devices`, then it goes to `/account`. Given one with it, then the page shows. `/account` still shows profile, photo, signature, password, and devices on one page. | `/me/*`, `/account` | UI test |
 | AC164 | BR65, employee BR59 | Given E opens `/me/profile` with the username `kac`, then one form shows the name, the phone numbers, and the username, with one button `Simpan`. When E changes the phone and the username to `kab`, then the profile saves first and the username second. When only the username changes, then only the username request runs. When the username is taken, then its field shows "Username sudah dipakai." and the profile stays saved. When the next change date is in the future, then the username is disabled with that date, and the rest saves. | `/me/profile` | UI test + browser |
+| AC165 | BR22, BR62 | Given E opens `/me/schedule` on a split day of 00:05 to 03:00 and 09:00 to 11:00, then today is the dark panel with `00:05 - 11:00 WIB`, "2 periode", and one line for each period with its break and area. The other days are cards, and a day off is a muted card with its status. The strip shows the first seven days; a tap moves the view and the focus to the card of that day, and the URL does not change. | `/me/schedule` | UI test + browser |
 
-QA scope: black box AC1–AC164, white box BR1–BR65. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC165, white box BR1–BR65. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 

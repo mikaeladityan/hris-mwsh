@@ -58,3 +58,11 @@ Entry points: three new routes, no new server function, and no new API call.
 5. Sensitive data (FS02, FS11): PASS. No token and no personal data in a URL or in storage. `data-shell` on `body` is a constant.
 6. Rendering (FS03): PASS. React text nodes only. The photo URL comes from the API as before.
 7. Two sessions that save at the same time: the last save wins, as on `/account`.
+
+## Addendum: Jadwal and Pengumuman (T11)
+
+Reviewed range: `b1269aad..ba4f4df6` for `apps/web`. Same reviewer. Result: PASS, no finding.
+
+The change is display only: no new route, server function, API call, or write. It reads `occurrences` of the own schedule answer, which the
+page already received (FS01). Titles and area names are React text nodes, and the body still renders through `markdown-lite` (FS03). A tap on the date
+strip changes no URL and stores nothing (FS11). The acknowledgement sends the same version and hash as before (FS10).

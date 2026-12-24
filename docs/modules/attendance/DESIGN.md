@@ -25,10 +25,10 @@ or from a prop such as `compact`. Do not change the default look of a shared com
 
 | In scope | Out of scope |
 |---|---|
-| `/me/home` (Beranda, schedule BR64), `/me/attendance` (Absensi), `/me` (Akun) and its pages (schedule BR65) | The backoffice |
+| `/me/home` (Beranda, schedule BR64), `/me/attendance` (Absensi), `/me` (Akun) and its pages (schedule BR65), `/me/schedule` (Jadwal), `/me/announcements` and its detail (Pengumuman) | The backoffice |
 | The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The bottom navigation and the banner slot of the shell: schedule `ui.md` |
-| `/me/attendance/history` and the sheet Rincian Hari | The cards of Jadwal and Pengumuman: they keep their first look until a task changes them |
-| Buttons and form fields of each employee page, with Jadwal and Pengumuman | |
+| `/me/attendance/history` and the sheet Rincian Hari | The cards of `/me/notifications` and `/me/privacy-notice`: they keep their first look until a task changes them |
+| Buttons and form fields of each employee page | |
 
 **Authority.** [docs/DESIGN.md](../../DESIGN.md) stays the design system of HRIS, and this file does not change it.
 Every `DS-xxx` rule still binds these screens. The table "Differences" lists the only values that differ.
@@ -174,6 +174,21 @@ Use `InputForm` and the other wrappers of `@/components/ui/form`. The mark gives
 
 Akun is a list of links. Each row has an icon tile, a label, and a chevron, and is at least 52 px high (`MenuRow`). A form is never on
 the menu page. It has its own page.
+
+### Day cards (Jadwal)
+
+- Today is the hero panel. Each other day is one white card. A day off or a day without a plan is a `bg-muted` card with no shadow.
+- Order in a card: date and work mode chip, hours, then break and area. The hours are `HH:MM - HH:MM`, as on Beranda.
+- A planned day has no visible status badge: the hours say it. The status stays as `sr-only` text.
+- A split day shows the first start to the last end, then one line for each period.
+- The date strip shows seven days from today. Today is filled with `primary`. A dot marks a planned day. A tap moves to the card of the day.
+
+### Grouped list (Pengumuman)
+
+- One section title and one card for each group. Rows use `divide-y`. An empty group has no title.
+- A row that waits for the employee has an icon tile and a semibold title. The count beside the title has a `+` while more rows can follow.
+- A state is an icon and text in one line: due date `warning`, overdue `destructive` with its badge, confirmed `success`.
+- A detail page has one card for the title and facts and one card for the text. Its action is in the action bar.
 
 ### Action bar
 

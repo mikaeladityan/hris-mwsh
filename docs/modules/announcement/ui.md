@@ -200,19 +200,21 @@ acknowledge. The second says that employees no longer see it and HR still reads 
 
 ### My announcements `/me/announcements`
 
-Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the top bar and the bottom navigation. Each row is a card, not a table row.
+Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the page head and the bottom navigation. Two groups, "Perlu Konfirmasi" and "Lainnya", are one card each, not a table [changed 2026-12-25]. The look follows the [employee app design](../attendance/DESIGN.md) → Grouped list.
 
 ```wireframe
 Top bar | Pengumuman Saya @primary
-Judul pengumuman | Perlu Konfirmasi (badge) @table
-Diterbitkan 15 Mar 2027 | Tenggat 20 Mar 2027 @muted
+Perlu Konfirmasi | 2 (badge)
+Judul pengumuman | Diterbitkan 15 Mar 2027 | Tenggat 20/03/2027 | > @table
+Lainnya
+Judul pengumuman | Diterbitkan 7 Mar 2027 | Sudah Dikonfirmasi | > @table
 (sentinel: memuat saat terlihat) @muted
 Bottom nav | Jadwal | Pengumuman @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row | `title`, `published_at`, `ack_required`, `acknowledged` (badge "Perlu Konfirmasi" or "Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50 |
+| Row | `title`, `published_at`, `ack_required`, `pending` (the group "Perlu Konfirmasi" with its count), `acknowledged` ("Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50, AC57 |
 
 The list shows the pending acknowledgements first, then the rest newest first. It shows no draft, scheduled, or archived version.
 
