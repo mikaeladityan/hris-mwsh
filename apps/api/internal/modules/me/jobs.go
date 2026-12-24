@@ -151,6 +151,19 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 		return w.cancel(ctx, job, "the subscription holds another VAPID key; it is deleted")
 	}
 
+	// Quiet hours come after the owner, deadline, and key checks, so a wake runs them again (BR52, AC83).
+	wait, suppress, err := w.quietDecision(ctx, remaining)
+	if err != nil {
+		return err
+	}
+	if suppress {
+		return w.cancel(ctx, job, "quiet hours end at or after the deadline; the push is dropped")
+	}
+	if wait > 0 {
+		w.log.InfoContext(ctx, "push deferred by quiet hours", "job_id", job.ID, "wait_seconds", int64(wait/time.Second))
+		return river.JobSnooze(wait)
+	}
+
 	mode, err := w.contentMode(ctx)
 	if err != nil {
 		return err
@@ -242,6 +255,38 @@ func (w *PushSendWorker) ttlSeconds(ctx context.Context) (int, bool, error) {
 		return 0, false, nil // the schema forbids this value: fail closed
 	}
 	return ttl, true, nil
+}
+
+// quietDecision applies quiet hours to a push that is about to be sent (BR51 to BR54). It returns a positive wait
+// when the push falls inside the window and the window end is before the deadline, and suppress when the end is at
+// or after the deadline. Both zero means: send now. A key with no version, a disabled window, and a stored value
+// that the rules refuse each mean send now (fail open, BR54, AB14): a settings problem never drops a push.
+func (w *PushSendWorker) quietDecision(ctx context.Context, remaining time.Duration) (wait time.Duration, suppress bool, err error) {
+	resolved, err := w.reader.Resolve(ctx, w.pool, notify.KeyQuietHours, settings.Subject{}, w.today())
+	if errors.Is(err, settings.ErrNoValue) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, fmt.Errorf("me: read %s: %w", notify.KeyQuietHours, err)
+	}
+	window, err := notify.ParseQuietHours(resolved.Value)
+	if err != nil {
+		// The error text names no stored value (S03).
+		w.log.WarnContext(ctx, "quiet hours value is not valid; the push is sent", "reason", err.Error())
+		return 0, false, nil
+	}
+	now := w.now()
+	if !window.InWindow(now) {
+		return 0, false, nil
+	}
+	end, ok := window.WindowEnd(now)
+	if !ok || !end.After(now) {
+		return 0, false, nil
+	}
+	if !end.Before(now.Add(remaining)) {
+		return 0, true, nil
+	}
+	return end.Sub(now), false, nil
 }
 
 // contentMode reads notification.push_content_mode. A key with no version gives the generic mode: a security

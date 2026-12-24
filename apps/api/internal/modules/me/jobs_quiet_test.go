@@ -1,0 +1,294 @@
+package me
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+)
+
+// The window of most cases: 22:00 to 06:00 in Asia/Jakarta (UTC+7, no daylight saving).
+const jakartaWindow = `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`
+
+// Wednesday 2026-12-23 23:30 WIB, and the wake time 06:00 WIB of the next day. 6.5 hours (23,400 s) lie between.
+var (
+	wedNight = time.Date(2026, 12, 23, 16, 30, 0, 0, time.UTC)
+	thuWake  = time.Date(2026, 12, 23, 23, 0, 0, 0, time.UTC)
+	// Saturday 2026-12-26 23:30 WIB (AC89).
+	satNight = time.Date(2026, 12, 26, 16, 30, 0, 0, time.UTC)
+)
+
+// seedQuietHours writes the parameter of quiet hours into the test database. An empty value seeds the parameter
+// with no version. The schema is open on purpose: a test may store a value that the real schema refuses
+// (AC84). Call it before the first run: the reader caches by settings revision, and a direct insert keeps it.
+func seedQuietHours(t *testing.T, p *pushJobEnv, value string) {
+	t.Helper()
+	mustExec(t, p.pool,
+		`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, sensitive, scope_levels, updated_at)
+		 VALUES ($1, 'notification', $1, 'object'::settings_value_type, '{}'::jsonb, false, '{global}'::settings_scope_level[], now())`,
+		notify.KeyQuietHours.String())
+	if value != "" {
+		mustExec(t, p.pool,
+			`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+			 VALUES ($1, 'global', $2::jsonb, '2026-01-01', now())`, notify.KeyQuietHours.String(), value)
+	}
+}
+
+// setAge moves the creation time of the notification, so that the age that the worker reads is `age` (the worker
+// reads the age from the database, not from the fake clock).
+func setAge(t *testing.T, p *pushJobEnv, notificationID string, age time.Duration) {
+	t.Helper()
+	mustExec(t, p.pool, `UPDATE notifications SET created_at = localtimestamp(3) - make_interval(secs => $2) WHERE id = $1`,
+		notificationID, age.Seconds())
+}
+
+func (p *pushJobEnv) at(now time.Time) { p.worker.now = func() time.Time { return now } }
+
+// AC78, BR51, BR52: a push at 23:30 WIB sends no request and snoozes to 06:00 WIB. The run at the wake time
+// sends exactly one request, and its TTL header is the TTL that is left (86,400 s minus 6.5 hours).
+func TestAPushInsideQuietHoursWaitsForTheWindowEndAndThenSends(t *testing.T) { // AC78
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qa", 0)
+
+	p.at(wedNight)
+	err := p.run(nid, sid)
+
+	wait, snoozed := snoozeOf(err)
+	if !snoozed || wait != 6*time.Hour+30*time.Minute {
+		t.Fatalf("run 1: err = %v, want a snooze of 6h30m", err)
+	}
+	if p.sender.count() != 0 {
+		t.Fatalf("run 1: %d requests, want none", p.sender.count())
+	}
+
+	setAge(t, p, nid, 23400*time.Second)
+	p.at(thuWake)
+	if err := p.run(nid, sid); err != nil {
+		t.Fatalf("run 2: %v", err)
+	}
+	if p.sender.count() != 1 {
+		t.Fatalf("run 2: %d requests, want 1", p.sender.count())
+	}
+	if got := p.sender.calls[0].ttlSeconds; got != 63000 {
+		t.Fatalf("run 2: TTL header = %d, want 63000", got)
+	}
+}
+
+// AC79, BR53: the push is dropped when the window end is at or after the TTL deadline. The deadline that equals
+// the window end drops the push; one second more defers it. No request is sent in any case.
+func TestAPushIsSuppressedWhenTheWindowEndIsNotBeforeTheDeadline(t *testing.T) { // AC79
+	for _, c := range []struct {
+		ttl      string
+		suppress bool
+	}{
+		{"3600", true},
+		{"23400", true}, // the deadline equals the window end
+		{"23401", false},
+	} {
+		t.Run("ttl "+c.ttl, func(t *testing.T) {
+			p := newPushJobEnv(t, &fakeSender{}, c.ttl, "")
+			seedQuietHours(t, p, jakartaWindow)
+			nid, sid, _ := p.oneSubscription("qb", 0)
+			p.at(wedNight)
+
+			err := p.run(nid, sid)
+
+			if _, snoozed := snoozeOf(err); snoozed == c.suppress || (c.suppress && !isCancel(err)) {
+				t.Fatalf("err = %v, want suppress %v", err, c.suppress)
+			}
+			if p.sender.count() != 0 {
+				t.Fatalf("%d requests, want none", p.sender.count())
+			}
+		})
+	}
+}
+
+// AC83, BR38, BR42: a wake runs the owner check and the key check again.
+func TestAWakeAfterQuietHoursChecksTheOwnerAndTheKeyAgain(t *testing.T) { // AC83
+	t.Run("owner moved", func(t *testing.T) {
+		p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+		seedQuietHours(t, p, jakartaWindow)
+		nid, sid, _ := p.oneSubscription("qc", 0)
+		p.account("qd")
+		p.at(wedNight)
+		if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
+			t.Fatal("run 1 did not snooze")
+		}
+		mustExec(t, p.pool, `UPDATE push_subscriptions SET account_id = 'qd' WHERE id = $1`, sid)
+
+		setAge(t, p, nid, 23400*time.Second)
+		p.at(thuWake)
+		err := p.run(nid, sid)
+
+		if !isCancel(err) || p.sender.count() != 0 {
+			t.Fatalf("err = %v, requests = %d; want a cancel and no request", err, p.sender.count())
+		}
+	})
+	t.Run("key changed", func(t *testing.T) {
+		p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+		seedQuietHours(t, p, jakartaWindow)
+		nid, sid, _ := p.oneSubscription("qe", 0)
+		p.at(wedNight)
+		if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
+			t.Fatal("run 1 did not snooze")
+		}
+		mustExec(t, p.pool, `UPDATE push_subscriptions SET vapid_key_id = 'old-key' WHERE id = $1`, sid)
+
+		setAge(t, p, nid, 23400*time.Second)
+		p.at(thuWake)
+		err := p.run(nid, sid)
+
+		if !isCancel(err) || p.sender.count() != 0 || subscriptionExists(t, p.env, sid) {
+			t.Fatalf("err = %v, requests = %d; want a cancel, no request, and a deleted subscription", err, p.sender.count())
+		}
+	})
+}
+
+// AC84, BR54, AB14: no window means one request at once. A disabled value, a key with no version, and a stored
+// value that breaks the schema each call the push service exactly once and return no snooze.
+func TestAPushIsSentAtOnceWhenNoValidWindowApplies(t *testing.T) { // AC84, AB14
+	for _, c := range []struct{ name, value string }{
+		{"disabled", `{"enabled":false,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`},
+		{"no version", ""},
+		// A valid window plus a forbidden property, written straight into the table. A worker that skips the schema
+		// check would defer here.
+		{"extra property", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta","extra":1}`},
+		{"unknown zone", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Mars/Base"}`},
+		{"equal times", `{"enabled":true,"start":"22:00","end":"22:00","time_zone":"Asia/Jakarta"}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+			seedQuietHours(t, p, c.value)
+			nid, sid, _ := p.oneSubscription("qf", 0)
+			p.at(wedNight)
+
+			err := p.run(nid, sid)
+
+			if _, snoozed := snoozeOf(err); snoozed || err != nil {
+				t.Fatalf("err = %v, want nil", err)
+			}
+			if p.sender.count() != 1 {
+				t.Fatalf("%d requests, want 1", p.sender.count())
+			}
+		})
+	}
+}
+
+// AC97 (first case), BR59: the window 22:00 to 02:30 in America/New_York skips its end on 2026-03-08. A run at
+// 06:30 UTC (01:30 EST) snoozes to the transition instant, 07:00 UTC: exactly 30 minutes.
+func TestTheSnoozeEndsAtTheInstantOfASkippedWindowEnd(t *testing.T) { // AC97
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, `{"enabled":true,"start":"22:00","end":"02:30","time_zone":"America/New_York"}`)
+	nid, sid, _ := p.oneSubscription("qg", 0)
+	p.at(time.Date(2026, 3, 8, 6, 30, 0, 0, time.UTC))
+
+	err := p.run(nid, sid)
+
+	if wait, snoozed := snoozeOf(err); !snoozed || wait != 30*time.Minute {
+		t.Fatalf("err = %v, want a snooze of exactly 30 minutes", err)
+	}
+	if p.sender.count() != 0 {
+		t.Fatalf("%d requests, want none", p.sender.count())
+	}
+}
+
+// AC89, BR50: the window repeats every day, so a Saturday night defers like a weekday.
+func TestAPushOnASaturdayNightIsDeferred(t *testing.T) { // AC89
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qh", 0)
+	p.at(satNight)
+
+	err := p.run(nid, sid)
+
+	if wait, snoozed := snoozeOf(err); !snoozed || wait != 6*time.Hour+30*time.Minute {
+		t.Fatalf("err = %v, want a snooze of 6h30m", err)
+	}
+	if p.sender.count() != 0 {
+		t.Fatalf("%d requests, want none", p.sender.count())
+	}
+}
+
+// AC90: a 410 after the wake deletes the subscription, as it does outside quiet hours.
+func TestA410AfterTheWakeDeletesTheSubscription(t *testing.T) { // AC90
+	p := newPushJobEnv(t, answers(410, 0), "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qi", 0)
+	p.at(wedNight)
+	if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
+		t.Fatal("run 1 did not snooze")
+	}
+
+	setAge(t, p, nid, 23400*time.Second)
+	p.at(thuWake)
+	err := p.run(nid, sid)
+
+	if !isCancel(err) || p.sender.count() != 1 {
+		t.Fatalf("err = %v, requests = %d; want a cancel after one request", err, p.sender.count())
+	}
+	if subscriptionExists(t, p.env, sid) {
+		t.Fatal("the subscription stayed after a 410")
+	}
+}
+
+// AC91, BR55: a defer and a suppress never change the in-app row: the row stays and stays unread.
+func TestQuietHoursNeverChangeTheInAppRow(t *testing.T) { // AC91
+	p := newPushJobEnv(t, &fakeSender{}, "3600", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qj", 0)
+	p.at(wedNight)
+
+	err := p.run(nid, sid) // TTL 3600 s: the window end is after the deadline, so this one is suppressed
+
+	if !isCancel(err) {
+		t.Fatalf("err = %v, want a suppress", err)
+	}
+	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE id = $1 AND read_at IS NULL`, nid); n != 1 {
+		t.Fatalf("unread rows = %d, want 1", n)
+	}
+	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE account_id = 'qj' AND read_at IS NULL`); n != 1 {
+		t.Fatalf("unread count = %d, want 1", n)
+	}
+}
+
+// AC92, BR56, S03: a defer and a suppress each write one log line. No line holds the endpoint, a browser key, or the
+// VAPID key. No activity row is written.
+func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, endpoint := p.oneSubscription("qk", 0)
+	p256dh := scanOne[string](t, p.pool, `SELECT p256dh FROM push_subscriptions WHERE id = $1`, sid)
+	authKey := scanOne[string](t, p.pool, `SELECT auth FROM push_subscriptions WHERE id = $1`, sid)
+	p.at(wedNight)
+
+	// A defer.
+	if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
+		t.Fatal("the run did not defer")
+	}
+	deferLines := strings.Count(strings.TrimSpace(p.logs.String()), "\n") + 1
+	if strings.TrimSpace(p.logs.String()) == "" || deferLines != 1 {
+		t.Fatalf("a defer wrote %d lines, want 1:\n%s", deferLines, p.logs.String())
+	}
+
+	// A suppress: the same push, with an age that leaves a deadline before the window end.
+	setAge(t, p, nid, 86400*time.Second-3600*time.Second)
+	if err := p.run(nid, sid); !isCancel(err) {
+		t.Fatalf("err = %v, want a suppress", err)
+	}
+	lines := strings.Split(strings.TrimSpace(p.logs.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("a defer and a suppress wrote %d lines, want 2:\n%s", len(lines), p.logs.String())
+	}
+	for _, line := range lines {
+		for _, secret := range []string{endpoint, p256dh, authKey, vapidPublic, currentKeyID(t), "push.example.test"} {
+			if strings.Contains(line, secret) {
+				t.Fatalf("a log line holds a secret %q:\n%s", secret, line)
+			}
+		}
+	}
+	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM logging_activities`); n != 0 {
+		t.Fatalf("activity rows = %d, want 0", n)
+	}
+}
