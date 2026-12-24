@@ -218,7 +218,7 @@ DS-W01 gets one verb: **Akhiri** (end a Sesi). "Keluarkan" keeps its meaning (a 
 
 ---
 
-# Change 2026-12-24: account activation and reset by link (planned)
+# Change 2026-12-24: account activation and reset by link (implemented)
 
 Rows: AA-BR1 to AA-BR20, AA-AC1 to AA-AC28 in [README.md](README.md). API: [api.md](api.md). Flow: [flow.md](flow.md) → Account links. Feature code:
 `apps/web/src/features/auth/` (the public page and its hooks), the shared dialog in `apps/web/src/components/account-link/` (used by `employee` and `user`; a feature
@@ -280,12 +280,12 @@ confirm dialogs are the same shared components.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/aktivasi` (`app/(auth)/aktivasi.tsx`) | Public page; the token is in the URL fragment | public | Simpan Kata Sandi (the link itself) | planned |
-| `/employee/account-links/result` (`app/(application)/employee/account-links/result.tsx`) | Result of one bulk run, in memory only | `employee:manage` | Unduh Daftar Tautan (CSV), per-row WhatsApp button, Kembali ke Daftar Karyawan | planned |
-| `/employee` (touched) | Checkbox column, menu "Aksi", filter "Status Akun", column "Status Akun" | `employee:read` | Buat Tautan Akun (`employee:manage`) | planned |
-| `/employee/$id` (touched) | Group "Akun": state, Buat Tautan, Batalkan Tautan | `employee:read` | `employee:manage` | planned |
-| `/user` (touched) | Row action "Buat Tautan Akun" replaces "Reset Kata Sandi" | `user:read` | `user:update` | planned |
-| `/login` (touched) | Two new notices | public | – | planned |
+| `/aktivasi` (`app/(auth)/aktivasi.tsx`) | Public page; the token is in the URL fragment | public | Simpan Kata Sandi (the link itself) | implemented |
+| `/employee/account-links/result` (`app/(application)/employee/account-links/result.tsx`) | Result of one bulk run, in memory only | `employee:manage` | Unduh Daftar Tautan (CSV), per-row WhatsApp button, Kembali ke Daftar Karyawan | implemented |
+| `/employee` (touched) | Checkbox column, menu "Aksi", filter "Status Akun", column "Status Akun" | `employee:read` | Buat Tautan Akun (`employee:manage`) | implemented |
+| `/employee/$id` (touched) | Group "Akun": state, Buat Tautan, Batalkan Tautan | `employee:read` | `employee:manage` | implemented |
+| `/user` (touched) | Row action "Buat Tautan Akun" replaces "Reset Kata Sandi" | `user:read` | `user:update` | implemented |
+| `/login` (touched) | Two new notices | public | – | implemented |
 
 ## AA Elements
 
@@ -467,7 +467,7 @@ and for the own account. Detail in [user/ui.md](../user/ui.md).
 
 | Form | Fields (form schema in `packages/shared/src/auth/`) | Server errors mapped | Status |
 |---|---|---|---|
-| Public page | `password`, `password_confirm` (client-only check: equal) | 422 → field "Kata sandi baru" with the policy message; 404 → `Alert` and the form hides; 429 → `Alert` | planned |
+| Public page | `password`, `password_confirm` (client-only check: equal) | 422 → field "Kata sandi baru" with the policy message; 404 → `Alert` and the form hides; 429 → `Alert` | implemented |
 
 Schema `RequestAuthLinkRedeemSchema` follows `frontend-forms`: wrapper fields, no `z.coerce`. The token is not a form field: the page adds it from memory when it builds the request body. The mutation hook is `useFormAuthLinkRedeem`
 `<ResponseDTO, ApiClientError, RequestDTO>`; the dialog hooks are `useActionAccountLinkIssue`, `useActionAccountLinkVoid`, `useActionAccountLinkBulk` (no form: they have no fields).

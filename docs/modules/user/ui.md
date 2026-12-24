@@ -116,7 +116,7 @@ Hubungi administrator grup." and "Simpan" stays disabled, because the API would 
 
 ---
 
-# Delta 2026-12-24: account activation and reset by link (planned)
+# Delta 2026-12-24: account activation and reset by link (implemented)
 
 Rules: `UA-BR1` to `UA-BR4` in [README.md](README.md); the shared design (the dialog, the states, the wording) is in [`auth/ui.md`](../auth/ui.md) → "Change 2026-12-24".
 This file lists only what changes on `/user`.

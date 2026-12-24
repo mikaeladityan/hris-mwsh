@@ -103,7 +103,7 @@ count of accounts with an empty list is read from the development data in the pl
 | `user` | `platform/activity` (`LogTxCompanies`, new) | one log row per company ([`activity-log` flow](../activity-log/flow.md)) |
 | `platform/rbac` (`FindActAsTarget`) | `platform/db` | scope predicate |
 
-## Delta 2026-12-24: links (planned)
+## Delta 2026-12-24: links (implemented)
 
 The issue, the void, and the redeem flows are in [`auth/flow.md`](../auth/flow.md) → "Account links". The `user` part:
 

@@ -280,7 +280,7 @@ Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`
 
 # Delta 2026-12-24: account activation and reset by link
 
-Status: Ready 2026-12-24 (user). The shared discovery (problem, findings, rules AA-BR1 to AA-BR20, examples, abuse cases) is in
+Status: implemented (plan `docs/plans/2026-12-24-account-activation.md`; Ready 2026-12-24 by the user). The shared discovery (problem, findings, rules AA-BR1 to AA-BR20, examples, abuse cases) is in
 [`auth`](../auth/README.md) → "Change 2026-12-24". This delta lists only what changes in `user`. Row IDs use the prefix `UA-`.
 
 ## UA Business rules

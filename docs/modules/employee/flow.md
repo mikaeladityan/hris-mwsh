@@ -377,7 +377,7 @@ The caller passes `store.DBTX`; the shared code never opens its own transaction 
 
 ---
 
-# Delta 2026-12-24: create and publish without a password (planned)
+# Delta 2026-12-24: create and publish without a password (implemented)
 
 The link flows (issue, redeem, bulk run, lock order) are in [`../auth/flow.md`](../auth/flow.md). This section lists only what changes in the employee flows.
 

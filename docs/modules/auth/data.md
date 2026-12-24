@@ -212,7 +212,7 @@ the only values the user asked about ("jangan sampai terlogout"), so they are th
 
 ---
 
-# Account links (change 2026-12-24, planned)
+# Account links (change 2026-12-24, implemented)
 
 Source of truth after the migration: `apps/api/migrations/`. Rules: [README.md](README.md) → AA-BR1 to AA-BR20. Flow: [flow.md](flow.md) → Account links. The change adds **one table**
 (`account_links`), **one nullable column** (`accounts.activated_at`), one trigger, and Redis counters. It stops writing the table `employee_import_credentials` (see [employee/data.md](../employee/data.md) → Delta 2026-12-24).

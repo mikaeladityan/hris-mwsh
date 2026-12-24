@@ -542,7 +542,7 @@ SA hand-off note (screens exist, so `ui.md` was written before this hand-off):
 
 # Change 2026-12-24: account activation and reset by link
 
-Status: **Ready 2026-12-24** (user; SA, solo mode). Next: `ui.md`, then design. Branch `feature/account-activation`. Tier: **Full** (goose migration, contract
+Status: **implemented** (plan `docs/plans/2026-12-24-account-activation.md`; Ready 2026-12-24 by the user, SA, solo mode; built and reviewed on the tracks `feature/account-activation-be` and `-fe`, 2026-12-25; QA black box and white box follow). Branch `feature/account-activation`. Tier: **Full** (goose migration, contract
 change, auth and security change, retirement of shipped import code). PRD rows: "Account activation by invite link", "Bulk account creation by invite
 link", and "Unique random initial password and the initial-password lock" (all three in `docs/prd/README.md`). Row IDs carry the prefix `AA-`.
 Roster: `docs/plans/` records it later (doc author claude:claude-sonnet-5-5; doc reviewer cli codex gpt-6.2-astra high; executors PENDING; code reviewer cli codex gpt-6.2-astra high; finish push + draft PR + CI; verification CI only).

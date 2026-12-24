@@ -352,7 +352,7 @@ copy in Postgres is **not** proposed: it doubles the token store and moves the s
 
 ---
 
-# Account links (change 2026-12-24, planned)
+# Account links (change 2026-12-24, implemented)
 
 Rules: [README.md](README.md) → AA-BR1 to AA-BR20. Data: [data.md](data.md) → Account links. API: [api.md](api.md). Screens: [ui.md](ui.md). Shared code: `internal/platform/accountlink/`.
 

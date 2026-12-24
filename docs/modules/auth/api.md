@@ -60,10 +60,10 @@ If the stored `absolute_expires_at` is later than `started_at + the current limi
 
 ---
 
-# Account links — API (change 2026-12-24, planned)
+# Account links — API (change 2026-12-24, implemented)
 
 After the contract lock, the source of truth is the OpenAPI files (`packages/contract/openapi/paths/auth.yaml`, `employee.yaml`, `user.yaml`). This section lists the delta. Rules: [README.md](README.md) → AA-BR1 to AA-BR20.
-The browser never calls these endpoints; the BFF does (ADR 0033). Status of every item: `planned`. Consumers are the `Elements` rows of [ui.md](ui.md) → "Change 2026-12-24".
+The browser never calls these endpoints; the BFF does (ADR 0033). Status of every item: `implemented`. Consumers are the `Elements` rows of [ui.md](ui.md) → "Change 2026-12-24".
 No new permission key (user assumption A6): the issue routes use `employee:manage` and `user:update`.
 
 ## AA New endpoints

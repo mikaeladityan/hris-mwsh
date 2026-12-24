@@ -870,7 +870,7 @@ Docs touched: `ui.md`, `api.md`, `data.md`, `flow.md` (section "Platform adoptio
 
 # Delta 2026-12-24: the form and the import stop making secrets (planned)
 
-Status: design written 2026-12-24 (feature-design, branch `feature/account-activation`). The discovery and the rules are in [`auth`](../auth/README.md) → "Change 2026-12-24" (AA-BR1, AA-BR16, AA-BR17). This delta lists what they change here.
+Status: implemented (plan `docs/plans/2026-12-24-account-activation.md`; design written 2026-12-24, branch `feature/account-activation`). The discovery and the rules are in [`auth`](../auth/README.md) → "Change 2026-12-24" (AA-BR1, AA-BR16, AA-BR17). This delta lists what they change here.
 The old rows below stay in the file as the record of what was built. A row marked "superseded" stops being true when the plan of `auth` AA lands; the plan task for this delta marks the status in place.
 
 ## EA Superseded and changed rows

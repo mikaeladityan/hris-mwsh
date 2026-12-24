@@ -61,7 +61,7 @@ No change. An account stays a hard delete (`DELETE /users/{id}/hard`); its `acco
   keeps no foreign key to a company (`activity-log` data), so a company deletion never needs a log update.
 - Accounts that exist before the release keep an empty list. No migration fills it (BR7, ASSUMPTION A1).
 
-## Delta 2026-12-24: links (planned)
+## Delta 2026-12-24: links (implemented)
 
 `user` owns no new table. The table `account_links` and the column `accounts.activated_at` are described in [`auth/data.md`](../auth/data.md) → "Account links". The `user` list and detail queries read the latest link state of each
 account through the shared `platform/accountlink` read (one lateral join, one row per account, no N+1). The phone of the WhatsApp button is `users.phone`.
