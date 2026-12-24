@@ -18,10 +18,11 @@ import { HomeTodayCard } from "./home-today-card";
 export function HomePage() {
   usePageTitle("Beranda");
   const user = useAtomValue(currentUserAtom);
-  const { data: notice } = useMePrivacyNotice();
+  const { data: notice, isPending: noticePending } = useMePrivacyNotice();
   return (
     <div className="attendance-surface flex flex-col gap-5">
-      <InstallCard blocked={isNoticePending(notice)} />
+      {/* The card waits for the notice, so it never shows and then gives way to the banner (AC154). */}
+      <InstallCard blocked={noticePending || isNoticePending(notice)} />
       {/* The panel touches the top bar only when no install card sits above it. */}
       <div className="first:-mt-4">
         <div className="relative -mx-4 overflow-hidden bg-hero px-4 pt-5 pb-24 text-hero-foreground">

@@ -7,11 +7,14 @@ describe("homePeriod: the period of the shift bar (BR64)", () => {
   it("is the period that the server names", () => {
     const today = todayOf({ periods: splitPeriods("DONE", "NEXT"), next_action: { kind: "CLOCK_IN", occurrence_no: 2, reason: null } });
     expect(homePeriod(today)?.occurrence_no).toBe(2);
+    // Period 1 is named, but it is not the first open period and not the last one.
+    const first = todayOf({ periods: splitPeriods("NOT_OPEN", "NEXT"), next_action: { kind: "CLOCK_IN", occurrence_no: 1, reason: "WINDOW_NOT_OPEN" } });
+    expect(homePeriod(first)?.occurrence_no).toBe(1);
   });
 
   it("is the first NEXT or IN_PROGRESS period when the server names none", () => {
     const none = { kind: "NONE", reason: "PRIVACY_NOT_ACKNOWLEDGED" } as const;
-    expect(homePeriod(todayOf({ periods: splitPeriods("DONE", "IN_PROGRESS"), next_action: none }))?.occurrence_no).toBe(2);
+    expect(homePeriod(todayOf({ periods: splitPeriods("IN_PROGRESS", "NOT_OPEN"), next_action: none }))?.occurrence_no).toBe(1);
     expect(homePeriod(todayOf({ periods: splitPeriods("NEXT", "NOT_OPEN"), next_action: none }))?.occurrence_no).toBe(1);
   });
 

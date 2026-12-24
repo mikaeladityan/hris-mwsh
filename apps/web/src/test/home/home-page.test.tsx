@@ -11,13 +11,14 @@ const state = vi.hoisted(() => ({
   today: {} as Record<string, unknown>,
   required: {} as Record<string, unknown>,
   notice: {} as Record<string, unknown>,
+  install: "manual",
   readPosition: vi.fn(),
   openCamera: vi.fn(),
 }));
 vi.mock("@/features/attendance/use.attendance", () => ({ useAttendanceToday: () => state.today }));
 vi.mock("@/features/me/announcement/use.announcement", () => ({ useRequiredAnnouncements: () => state.required }));
 vi.mock("@/features/privacy-notice/use.privacy-notice", () => ({ useMePrivacyNotice: () => state.notice }));
-vi.mock("@/components/employee-shell/use-pwa-install", () => ({ usePwaInstall: () => ({ mode: "manual", install: vi.fn(), close: vi.fn() }) }));
+vi.mock("@/components/employee-shell/use-pwa-install", () => ({ usePwaInstall: () => ({ mode: state.install, install: vi.fn(), close: vi.fn() }) }));
 vi.mock("@/features/attendance/geolocation", () => ({ readPosition: state.readPosition }));
 vi.mock("@/features/attendance/camera", () => ({ openCamera: state.openCamera }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
@@ -34,7 +35,7 @@ import { Route } from "@/app/(employee)/me/home";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { HomePage } from "@/features/home/components/home-page";
-import { splitPeriods, todayOf } from "./home.fixtures";
+import { announcementOf, noticeOf, splitPeriods, todayOf } from "./home.fixtures";
 
 const userOf = (over: Partial<AuthUser> = {}): AuthUser => ({
   id: "u1",
@@ -47,7 +48,6 @@ const userOf = (over: Partial<AuthUser> = {}): AuthUser => ({
   employee_id: "0198f0c2-7a1e-7c3b-9d1e-2f6a8b4c5d70",
   ...over,
 });
-const pendingRow = { id: "a-1", version_id: "v-1", version_number: 1, title: "Aturan jam masuk gudang", due_date: "2027-01-10", overdue: false };
 
 function show(today?: ResponseAttendanceTodayDTO, user: AuthUser = userOf()) {
   if (today) state.today = { data: today, isLoading: false, isError: false, refetch: vi.fn() };
@@ -60,12 +60,15 @@ function show(today?: ResponseAttendanceTodayDTO, user: AuthUser = userOf()) {
   );
 }
 const card = () => within(screen.getByRole("region", { name: "Jadwal Hari Ini" }));
+/** Any element with the text of the action: a disabled button is not allowed either (AC158). */
+const punchText = () => screen.queryByText(/^Absen (Masuk|Pulang)$/);
 const punchLink = () => screen.queryByRole("link", { name: /^Absen (Masuk|Pulang)$/ });
 
 beforeEach(() => {
   state.today = { data: todayOf(), isLoading: false, isError: false, refetch: vi.fn() };
-  state.required = { data: { items: [pendingRow], next_cursor: null }, isLoading: false, isError: false };
-  state.notice = { data: { applicable: true, required: true, compliant: true } };
+  state.required = { data: { items: [announcementOf()], next_cursor: null }, isLoading: false, isError: false };
+  state.notice = { data: noticeOf(), isPending: false };
+  state.install = "manual";
 });
 afterEach(() => {
   cleanup();
@@ -119,21 +122,25 @@ describe("AC158: a day without an action shows one reason and no button", () => 
     ["DAY_COMPLETE", /sudah lengkap/],
     ["RECORD_CLOSED", /sudah ditutup/],
   ];
-  it.each(REASONS)("%s", (reason, text) => {
-    show(todayOf({ next_action: { kind: "NONE", reason, opens_at: "2027-01-05T01:00:00Z" } }));
-    expect(card().getByText(text)).toBeTruthy();
-    expect(screen.queryByText(/^Absen (Masuk|Pulang)$/)).toBeNull();
+  it.each(REASONS)("%s, with and without an action kind", (reason, text) => {
+    for (const kind of ["NONE", "CLOCK_IN", "CLOCK_OUT"] as const) {
+      show(todayOf({ next_action: { kind, reason, opens_at: "2027-01-05T01:00:00Z" } }));
+      expect(card().getByText(text)).toBeTruthy();
+      expect(punchText()).toBeNull();
+      cleanup();
+    }
   });
 
   it("hides the action while the notice is not acknowledged, also when the server names a kind", () => {
     show(todayOf({ privacy_acknowledged: false }));
     expect(card().getByText(/pemberitahuan privasi/)).toBeTruthy();
-    expect(punchLink()).toBeNull();
+    expect(punchText()).toBeNull();
   });
 
   it("shows the date and the reason, and no hours or bar, for a day without a period", () => {
     show(todayOf({ periods: [], work_mode: null, location_name: null, next_action: { kind: "NONE", reason: "DAY_OFF" } }));
     expect(card().getByText("Selasa 5 Jan 2027")).toBeTruthy();
+    expect(card().getByText(/Hari ini libur/)).toBeTruthy();
     expect(card().queryByTestId("home-hours")).toBeNull();
     expect(card().queryByTestId("shift-bar")).toBeNull();
   });
@@ -201,8 +208,25 @@ describe("AC154: one strip for each page", () => {
     show();
     expect(screen.getByTestId("install-card")).toBeTruthy();
     cleanup();
-    state.notice = { data: { applicable: true, required: true, compliant: false } };
+    state.notice = { data: noticeOf({ compliant: false }), isPending: false };
     show();
     expect(screen.queryByTestId("install-card")).toBeNull();
+  });
+
+  it("waits for the notice before the install card shows, and shows it when that read fails", () => {
+    state.notice = { data: undefined, isPending: true };
+    show();
+    expect(screen.queryByTestId("install-card")).toBeNull();
+    cleanup();
+    state.notice = { data: undefined, isPending: false, isError: true };
+    show();
+    expect(screen.getByTestId("install-card")).toBeTruthy();
+  });
+
+  it("the punch link stays the only primary action beside the install button (DS-B01)", () => {
+    state.install = "prompt";
+    show();
+    expect(screen.getByRole("button", { name: "Pasang Aplikasi" }).className).not.toContain("bg-primary");
+    expect(punchLink()?.className).toContain("bg-primary");
   });
 });

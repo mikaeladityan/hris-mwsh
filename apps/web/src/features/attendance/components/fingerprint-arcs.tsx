@@ -9,8 +9,12 @@ const ARCS = [
   [184, 66, 165],
 ] as const;
 
+interface FingerprintArcsProps {
+  className?: string;
+}
+
 /** The decoration of the dark panel (attendance DESIGN.md → Hero panel). The panel clips it. */
-export function FingerprintArcs({ className }: { className?: string }) {
+export function FingerprintArcs({ className }: FingerprintArcsProps) {
   return (
     <svg
       viewBox="0 0 400 400"

@@ -32,7 +32,8 @@ export function InstallCard({ blocked = false }: Props) {
                 {mode === "manual" && <p>{MANUAL_HINT}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                     {mode === "prompt" && (
-                        <Button type="button" size="sm" className="min-h-11" onClick={() => void install()}>
+                        // The punch link of Beranda is the only primary action of the page (DS-B01).
+                        <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => void install()}>
                             Pasang Aplikasi
                         </Button>
                     )}

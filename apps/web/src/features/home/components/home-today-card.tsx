@@ -10,8 +10,18 @@ import { useAttendanceToday } from "@/features/attendance/use.attendance";
 import type { AttendancePeriodDTO, ResponseAttendanceTodayDTO } from "@/lib/contract-types";
 import { homePeriod, punchLinkLabel } from "../home.logic";
 
+interface PeriodBarProps {
+  period: AttendancePeriodDTO;
+  timeZone: string | null | undefined;
+  /** A split day names the period. */
+  split: boolean;
+}
+
+/** Room for two times. A short plan or large text moves the row to the left, so no time leaves the card. */
+const TIMES_WIDTH = "6.5rem";
+
 /** The shift bar with the planned start and end under the two ends of the plan. */
-function PeriodBar({ period, timeZone, split }: { period: AttendancePeriodDTO; timeZone: string | null | undefined; split: boolean }) {
+function PeriodBar({ period, timeZone, split }: PeriodBarProps) {
   const bar = shiftBar(period);
   if (!bar) return null;
   return (
@@ -21,7 +31,7 @@ function PeriodBar({ period, timeZone, split }: { period: AttendancePeriodDTO; t
       <div
         data-testid="home-bar-times"
         className="flex justify-between gap-2 text-xs tabular-nums text-muted-foreground"
-        style={{ paddingLeft: `${bar.planned.left}%`, paddingRight: `${100 - bar.planned.left - bar.planned.width}%` }}
+        style={{ marginLeft: `min(${bar.planned.left}%, calc(100% - ${TIMES_WIDTH}))`, width: `${bar.planned.width}%`, minWidth: TIMES_WIDTH }}
       >
         <span>{formatClock(period.planned_start_at, timeZone)}</span>
         <span>{formatClock(period.planned_end_at, timeZone)}</span>
@@ -30,7 +40,11 @@ function PeriodBar({ period, timeZone, split }: { period: AttendancePeriodDTO; t
   );
 }
 
-function TodayContent({ today }: { today: ResponseAttendanceTodayDTO }) {
+interface TodayContentProps {
+  today: ResponseAttendanceTodayDTO;
+}
+
+function TodayContent({ today }: TodayContentProps) {
   const zone = today.time_zone;
   const { mode, place } = headerLines(today);
   const summary = scheduleSummary(today, zone);

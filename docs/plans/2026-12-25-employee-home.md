@@ -89,3 +89,5 @@ Format: `docs/ai-development-flow.md` §7.
 | build | T1, T2 | claude:opus-5.6 | `69b1cc73` → `688094d7` | browser at 360, 390, 430 px and 200% text; `test:ui` | 0 | Fixed: panel margin below the install card, touch height of the install card, menu pill and hours at large text. 114 tests |
 | self-review FE | T3 | claude:opus-5.6 | `688094d7` → this commit | diff read against ui.md, DESIGN.md, and the plan | 0 | `docs/DESIGN.md` unchanged. Security PASS: `docs/reviews/2026-12-25-employee-home-fe-security.md`. The announcement heading takes two lines at 360 px with a badge |
 | docs | T4 | claude:opus-5.6 | this commit | `bun run check:workflow` | 0 | BR64 is `implemented` |
+| review CODE r1 | – | agy:gemini-4-neon-high | `454b85de` | `agy --mode plan --sandbox`, four slices | 0 | REVISE: 1 high, 3 medium, 6 low (one finding came twice). All accepted. `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` |
+| fix CODE r1 | T1, T2 | claude:opus-5.6 | `454b85de` → this commit | `test:logic src/test/home`; `test:ui` of home, signature, announcement, employee-shell; `typecheck` | 0 | RED: 2 failures. GREEN: 7 and 129 tests |
