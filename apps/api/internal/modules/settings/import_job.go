@@ -21,7 +21,8 @@ import (
 // ImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay in
 // import_runs.payload. The job is unique by its args, and the import id inside them is unique (J03).
 type ImportArgs struct {
-	ImportID   string `json:"import_id"`
+	// ImportID alone makes the unique key (J03, BR52): the actor fields differ between two inserts of one run.
+	ImportID   string `json:"import_id" river:"unique"`
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`

@@ -29,7 +29,8 @@ var importLiveStates = []rivertype.JobState{
 // ContractTypeImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay
 // in import_runs.payload.
 type ContractTypeImportArgs struct {
-	ImportID   string `json:"import_id"`
+	// ImportID alone makes the unique key (J03, BR52): the actor fields differ between two inserts of one run.
+	ImportID   string `json:"import_id" river:"unique"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
 	// TargetEmail is the account that an act-as session acts as; empty outside act-as (importrun.ActorUser).
