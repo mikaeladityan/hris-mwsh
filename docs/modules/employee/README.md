@@ -868,7 +868,7 @@ Docs touched: `ui.md`, `api.md`, `data.md`, `flow.md` (section "Platform adoptio
 
 ## Name tidy-up delta (job `name-tidy-up`, discovery 2026-12-24)
 
-Status: discovery written, waiting for the Ready stop (branch `feature/name-tidy-up`). Input: PRD row "Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data" (`docs/prd/README.md`); legacy HRIS PRD §17 (see ASSUMPTION A1). New rows continue the numbering: BR70 and up, AC153 and up, AB42 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
+Status: Ready 2026-12-24, tier Full (branch `feature/name-tidy-up`). Input: PRD row "Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data" (`docs/prd/README.md`); legacy HRIS PRD §17 (see ASSUMPTION A1). New rows continue the numbering: BR70 and up, AC153 and up, AB42 and up. Round 1 (Q1 to Q4) is answered: the user chose every recommended option (session 2026-12-24 below).
 
 ### Tidy-up: problem and impact
 
@@ -990,6 +990,12 @@ All examples use the first value of BR71 (N = 3; fixed words bin, binti, van, de
 - ASSUMPTION A3 (rule order): the short-capitals rule comes before the fixed words, as in BR47 (`Ahmad AL Faruq` keeps `AL`). Default: keep, so the import does not change behavior.
 - ASSUMPTION A4 (stored shapes): the stored shapes of names were not read (CI only, no database read in this launch). Default: no rule depends on them; the dry-run command is the first look (BR80).
 - ASSUMPTION A5 (profile fields): the `me` and User menu paths tidy `first_name` and `last_name` each by itself (BR76). Default as written.
+
+### Tidy-up Ready
+
+Ready: 2026-12-24, user. Tier Full (user answer to the Ready stop: option 1). 13 rules (BR70 to BR82), 22 examples (AC153 to AC174), 5 abuse cases (AB42 to AB46), 5 ASSUMPTION rows (A1 to A5), 4 open items. Round 1 (Q1 to Q4) holds user decisions.
+
+SA hand-off: the job has a backend track and a frontend track (the Settings word-list editor), so `ui.md` comes first in design (`feature-design` step 6 part A). PRD row `ready`, Next `SA`, then `ARC`.
 
 ### Tidy-up: open items
 
