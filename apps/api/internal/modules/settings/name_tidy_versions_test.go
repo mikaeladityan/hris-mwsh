@@ -124,6 +124,9 @@ func TestNameTidyRulesVersionNeedsAnActorWithTheWriteKeys(t *testing.T) {
 
 	wantError(t, e.do(http.MethodPost, versionsPath(key), "", body()), http.StatusUnauthorized, "")
 	wantError(t, e.create(e.staff(rbac.SettingsRead), key, body()), http.StatusForbidden, "")
+	// Each write key alone is not enough: removing either check must fail this test (ntbe-r1-s8-F2).
+	wantError(t, e.create(e.staff(rbac.SettingsManage), key, body()), http.StatusForbidden, "")
+	wantError(t, e.create(e.staff(rbac.CompanyAccessAll), key, body()), http.StatusForbidden, "")
 	if n := e.versionCount(key); n != 0 {
 		t.Fatalf("version count = %d, want 0 after the refused requests", n)
 	}
