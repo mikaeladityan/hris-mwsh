@@ -32,7 +32,22 @@ export function parseQuietHoursValue(value: unknown): QuietHoursValue | null {
     }
     if (!QUIET_HOURS_TIME_OF_DAY_PATTERN.test(start) || !QUIET_HOURS_TIME_OF_DAY_PATTERN.test(end) || start === end) return null;
     if (time_zone.length > 64 || !QUIET_HOURS_TIME_ZONE_PATTERN.test(time_zone) || time_zone.toLowerCase() === "local") return null;
+    if (!canLoadZone(time_zone)) return null;
     return { enabled, start, end, time_zone };
+}
+
+/**
+ * The worker loads the zone with `time.LoadLocation` and sends at once when that fails (BR50, BR54). The browser
+ * cannot call Go, so it asks its own time zone database: `Intl` throws a `RangeError` for a name it does not know,
+ * such as `Mars/Base`. This is the closest client check. The server `Check` hook already refuses such a name at write time.
+ */
+function canLoadZone(name: string): boolean {
+    try {
+        new Intl.DateTimeFormat("en-US", { timeZone: name });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 const clock = (time: string): string => time.replace(":", ".");

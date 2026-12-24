@@ -16,6 +16,8 @@ const hooks = vi.hoisted(() => ({
     summary: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
     impact: { data: undefined as unknown, isLoading: false, isError: false },
     impactDate: vi.fn(),
+    // When set, the impact answer depends on the date (AC96).
+    impactFor: undefined as undefined | ((date: string | null) => unknown),
     detail: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
 }));
 
@@ -27,7 +29,7 @@ vi.mock("@/features/settings/quiet-hours/use.quiet-hours", () => ({
     useQuietHoursSummary: () => hooks.summary,
     useQuietHoursImpact: (date: string | null) => {
         hooks.impactDate(date);
-        return hooks.impact;
+        return hooks.impactFor ? hooks.impactFor(date) : hooks.impact;
     },
 }));
 // The write hook is the real one, on a faked service (FS12).
@@ -92,6 +94,12 @@ function typeZone(name: string) {
     fireEvent.click(screen.getByRole("combobox", { name: /Zona Waktu/ }));
     fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: name } });
 }
+/** Opens the real calendar of "Berlaku Mulai" and picks a day of the month that it shows (December 2026). */
+function pickDay(day: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Berlaku Mulai" }));
+    const cell = screen.getAllByRole("gridcell").map((c) => c.querySelector("button")).find((b) => b?.textContent === day);
+    fireEvent.click(cell as HTMLElement);
+}
 function pickNewZone(name: string) {
     typeZone(name);
     fireEvent.click(screen.getByRole("option", { name: `Buat baru: ${name}` }));
@@ -101,6 +109,7 @@ beforeEach(() => {
     hooks.summary = { data: { current: WINDOW, next: null }, isLoading: false, isError: false, refetch: vi.fn() };
     hooks.impact = { data: { affected_versions: [] }, isLoading: false, isError: false };
     hooks.impactDate.mockReset();
+    hooks.impactFor = undefined;
     hooks.detail = { data: DETAIL, isLoading: false, isError: false, refetch: vi.fn() };
     createVersion().mockReset();
 });
@@ -310,10 +319,13 @@ describe("Quiet hours page: server answers (AC88, BR60)", () => {
         fill(/Alasan/, "x");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        // The message sits under the Alasan field, in the same wrapper as the textarea, and not in the form Alert.
+        // The message is not in the form Alert. The field is invalid and refers to the message by its id.
         const message = await screen.findByText("Alasan terlalu pendek");
         expect(message.closest('[data-slot="alert"]')).toBeNull();
-        expect(message.parentElement?.contains(textbox(/Alasan/))).toBe(true);
+        const field = textbox(/Alasan/);
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        expect(message.id).not.toBe("");
+        expect(field.getAttribute("aria-describedby")).toBe(message.id);
     });
 
     it("shows the toast text for a 403", async () => {
@@ -348,6 +360,8 @@ describe("Quiet hours page: server answers (AC88, BR60)", () => {
             .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
             .mockResolvedValueOnce({ id: "v1" } as never);
         const { rerender } = renderPage(GROUP_MAKER);
+        setTime("Selesai", "05:30");
+        pickDay("31");
         fill(/Alasan/, "Uji pemuatan ulang");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
@@ -359,7 +373,10 @@ describe("Quiet hours page: server answers (AC88, BR60)", () => {
         rerender();
 
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        // The locked form shows exactly what "Kirim Ulang" sends: the time, the date, and the reason of the attempt.
         expect(textbox(/Alasan/).value).toBe("Uji pemuatan ulang");
+        expect(timeInput("Selesai").value).toBe("05:30");
+        expect(screen.getByRole("button", { name: "Berlaku Mulai" }).textContent).toContain("31");
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
         expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
@@ -419,15 +436,22 @@ describe("Quiet hours page: Dampak (AC96)", () => {
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it("asks the impact again for the new date after the maker changes the start date", () => {
+    it("shows the impact of the new date and drops the impact of the old date after the maker changes the start date", () => {
+        const ended = (effective_to: string) => ({
+            data: { affected_versions: [{ version_id: "v-old", effective_from: "2026-12-01", effective_to, value: WINDOW, change: "ended" }] },
+            isLoading: false,
+            isError: false,
+        });
+        // The old date ends the version on 2027-01-10. The new date ends it on 2027-01-11.
+        hooks.impactFor = (date) => (date === "2026-12-31" ? ended("2027-01-11") : ended("2027-01-10"));
         renderPage(GROUP_MAKER);
+        expect(screen.getByText(formatCalendarDate(new Date("2027-01-10")))).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "Berlaku Mulai" }));
-        const day31 = screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((b) => b?.textContent === "31");
-        fireEvent.click(day31 as HTMLElement);
+        pickDay("31");
 
         expect(hooks.impactDate).toHaveBeenLastCalledWith("2026-12-31");
-        expect(hooks.impactDate.mock.calls.some(([date]) => date === "2026-12-30")).toBe(true);
+        expect(screen.getByText(formatCalendarDate(new Date("2027-01-11")))).toBeTruthy();
+        expect(screen.queryByText(formatCalendarDate(new Date("2027-01-10")))).toBeNull();
     });
 
     it("shows Diakhiri with the end date of the version that the change ends", () => {

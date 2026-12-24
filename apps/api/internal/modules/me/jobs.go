@@ -122,6 +122,9 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 		return w.cancel(ctx, job, "push is off: the VAPID settings are missing")
 	}
 	q := store.New(w.pool)
+	// The clock is read before the query. The database computes the age while the query runs, so the instant
+	// is never later than the instant of that age. A slow answer then cannot move the deadline to a later time (AC79).
+	queryAt := w.now()
 
 	// The owner check: the join reads the subscription only for the account of the notification (BR38, AC74).
 	row, err := q.GetPushSendRow(ctx, store.GetPushSendRowParams{NotificationID: args.NotificationID, SubscriptionID: args.SubscriptionID})
@@ -131,7 +134,6 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	if err != nil {
 		return fmt.Errorf("me: read push send row: %w", err)
 	}
-	readAt := w.now() // the instant of the age that the row holds
 
 	ttl, found, err := w.ttlSeconds(ctx)
 	if err != nil {
@@ -153,8 +155,8 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	}
 
 	// Quiet hours come after the owner, deadline, and key checks, so a wake runs them again (BR52, AC83).
-	// One absolute deadline: creation time plus TTL. Later reads then cannot move it (AC79).
-	deadline := readAt.Add(remaining)
+	// One absolute deadline on the clock of the worker. Later reads and a slow answer cannot move it (AC79).
+	deadline := queryAt.Add(remaining)
 	wait, suppress, err := w.quietDecision(ctx, deadline)
 	if err != nil {
 		return err

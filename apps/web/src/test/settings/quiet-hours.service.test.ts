@@ -107,6 +107,19 @@ describe("quietHoursService.loadSummary", () => {
         expect(summary.currentInvalid).toBe(true);
     });
 
+    it("flags a zone that no host loads, for the effective and the scheduled version", async () => {
+        const mars = value({ time_zone: "Mars/Base" });
+        vi.mocked(fns.parameterVersionListFn)
+            .mockResolvedValueOnce(ok(page([version("v-now", "2026-12-01", mars)], 1, 1, 1)))
+            .mockResolvedValueOnce(ok(page([version("v-next", "2026-12-30", mars)], 1, 100, 1)));
+
+        const summary = await quietHoursService.loadSummary();
+
+        expect(summary.current).toBeNull();
+        expect(summary.currentInvalid).toBe(true);
+        expect(summary.next).toEqual({ effective_from: "2026-12-30", value: null });
+    });
+
     it("throws the ApiClientError of a failed read", async () => {
         vi.mocked(fns.parameterVersionListFn).mockResolvedValueOnce({ ok: false, status: 403, message: "no" } as never);
 
@@ -176,6 +189,8 @@ describe("parseQuietHoursValue (BR54, AC84)", () => {
         ["the zone Local", value({ time_zone: "Local" })],
         ["a zone name over 64 characters", value({ time_zone: "A".repeat(65) })],
         ["an array", [value()]],
+        // The pattern accepts the name, but no host loads it: the worker sends at once (BR50, AC84).
+        ["a zone that no host loads", value({ time_zone: "Mars/Base" })],
     ])("refuses %s", (_, stored) => {
         expect(parseQuietHoursValue(stored)).toBeNull();
     });

@@ -1,9 +1,11 @@
 package me
 
 import (
+	"context"
+	"log/slog"
 	"math"
-	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -107,9 +109,10 @@ func TestQuietWaitBoundaryOfTheDeadline(t *testing.T) { // AC79
 	}
 }
 
-// AC79: the deadline is absolute, so a slow read between the row and the decision does not move it. The clock of
-// the worker advances one second at each call. A TTL equal to the time to the window end, measured from the row
-// read, still drops the push. A deadline taken from the clock at decision time would defer it.
+// AC79: the deadline is absolute, so a slow answer of the row query and the later reads do not move it. The first
+// call of the clock (before the query) gives 23:30 WIB. Every later call gives two seconds more, as if the answer
+// of the query arrived late. A TTL equal to the time to the window end, measured from the query, still drops the
+// push. A deadline taken from the clock after the answer would defer it.
 func TestADelayedDecisionKeepsTheDeadlineOfTheRowRead(t *testing.T) { // AC79
 	p := newPushJobEnv(t, &fakeSender{}, "23400", "")
 	seedQuietHours(t, p, jakartaWindow)
@@ -117,7 +120,10 @@ func TestADelayedDecisionKeepsTheDeadlineOfTheRowRead(t *testing.T) { // AC79
 	calls := 0
 	p.worker.now = func() time.Time {
 		calls++
-		return wedNight.Add(time.Duration(calls-1) * time.Second)
+		if calls == 1 {
+			return wedNight
+		}
+		return wedNight.Add(2 * time.Second)
 	}
 
 	err := p.run(nid, sid)
@@ -318,8 +324,78 @@ func TestQuietHoursNeverChangeTheInAppRow(t *testing.T) { // AC91
 	}
 }
 
-// logKeyPattern finds the attribute names of one text log line.
-var logKeyPattern = regexp.MustCompile(`(?:^| )([a-z_]+)=`)
+// loggedRecord is one log call of the worker: the message and every attribute with its value as text.
+type loggedRecord struct {
+	msg   string
+	attrs map[string]string
+}
+
+// captureHandler keeps each record, so a test reads the attribute names and values, not a text line.
+type captureHandler struct {
+	mu      sync.Mutex
+	records []loggedRecord
+}
+
+func (h *captureHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *captureHandler) WithAttrs([]slog.Attr) slog.Handler       { return h }
+func (h *captureHandler) WithGroup(string) slog.Handler            { return h }
+func (h *captureHandler) Handle(_ context.Context, r slog.Record) error {
+	rec := loggedRecord{msg: r.Message, attrs: map[string]string{}}
+	r.Attrs(func(a slog.Attr) bool {
+		rec.attrs[a.Key] = a.Value.String()
+		return true
+	})
+	h.mu.Lock()
+	h.records = append(h.records, rec)
+	h.mu.Unlock()
+	return nil
+}
+
+// allowedLogAttrs is the closed set of attribute names of a defer and a suppress line.
+var allowedLogAttrs = map[string]bool{"job_id": true, "reason": true, "wait_seconds": true}
+
+// leakedAttribute returns the name of the first part of the record that is outside the allowed set or holds a
+// secret ("msg" for the message). It returns "" for a clean record. It returns a name only, never a value, so a
+// failure cannot print a key into the CI output (S03).
+func leakedAttribute(rec loggedRecord, secrets []string) string {
+	holds := func(text string) bool {
+		for _, secret := range secrets {
+			if strings.Contains(text, secret) {
+				return true
+			}
+		}
+		return false
+	}
+	if holds(rec.msg) {
+		return "msg"
+	}
+	for name, value := range rec.attrs {
+		if !allowedLogAttrs[name] || holds(value) {
+			return name
+		}
+	}
+	return ""
+}
+
+// The check itself must fail for a leak: a private key under a new attribute name, a secret inside an allowed
+// attribute, and a secret inside the message.
+func TestTheLogCheckNamesALeakedAttribute(t *testing.T) { // AC92
+	secrets := []string{"MARKER-SECRET"}
+	for _, c := range []struct {
+		name string
+		rec  loggedRecord
+		want string
+	}{
+		{"clean", loggedRecord{msg: "push deferred", attrs: map[string]string{"job_id": "7", "wait_seconds": "60"}}, ""},
+		{"private key under a new name", loggedRecord{msg: "x", attrs: map[string]string{"vapidPrivateKey": "MARKER-SECRET"}}, "vapidPrivateKey"},
+		{"secret in an allowed attribute", loggedRecord{msg: "x", attrs: map[string]string{"reason": "a MARKER-SECRET b"}}, "reason"},
+		{"secret in the message", loggedRecord{msg: "MARKER-SECRET", attrs: map[string]string{}}, "msg"},
+	} {
+		if got := leakedAttribute(c.rec, secrets); got != c.want {
+			t.Errorf("%s: leakedAttribute = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
 
 // AC92, BR56, S03: a defer and a suppress each write one log line. No line holds the endpoint, a browser key, or the
 // VAPID key. No activity row is written.
@@ -329,15 +405,16 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	nid, sid, endpoint := p.oneSubscription("qk", 0)
 	p256dh := scanOne[string](t, p.pool, `SELECT p256dh FROM push_subscriptions WHERE id = $1`, sid)
 	authKey := scanOne[string](t, p.pool, `SELECT auth FROM push_subscriptions WHERE id = $1`, sid)
+	capture := &captureHandler{}
+	p.worker.log = slog.New(capture)
 	p.at(wedNight)
 
 	// A defer.
 	if _, snoozed := snoozeOf(p.run(nid, sid)); !snoozed {
 		t.Fatal("the run did not defer")
 	}
-	deferLines := strings.Count(strings.TrimSpace(p.logs.String()), "\n") + 1
-	if strings.TrimSpace(p.logs.String()) == "" || deferLines != 1 {
-		t.Fatalf("a defer wrote %d lines, want 1:\n%s", deferLines, p.logs.String())
+	if len(capture.records) != 1 {
+		t.Fatalf("a defer wrote %d records, want 1", len(capture.records))
 	}
 
 	// A suppress: the same push, with an age that leaves a deadline before the window end.
@@ -345,23 +422,15 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	if err := p.run(nid, sid); !isCancel(err) {
 		t.Fatalf("err = %v, want a suppress", err)
 	}
-	lines := strings.Split(strings.TrimSpace(p.logs.String()), "\n")
-	if len(lines) != 2 {
-		t.Fatalf("a defer and a suppress wrote %d lines, want 2:\n%s", len(lines), p.logs.String())
+	if len(capture.records) != 2 {
+		t.Fatalf("a defer and a suppress wrote %d records, want 2", len(capture.records))
 	}
-	// The worker never receives the VAPID private key, so the proof is a closed set of attribute names. A new
-	// attribute fails here and names itself; the value stays out of the CI output.
-	allowed := map[string]bool{"time": true, "level": true, "msg": true, "job_id": true, "reason": true, "wait_seconds": true}
-	for _, line := range lines {
-		for _, m := range logKeyPattern.FindAllStringSubmatch(line, -1) {
-			if !allowed[m[1]] {
-				t.Fatalf("a log line holds the attribute %q, which is not in the allowed set", m[1])
-			}
-		}
-		for _, secret := range []string{endpoint, p256dh, authKey, vapidPublic, currentKeyID(t), "push.example.test"} {
-			if strings.Contains(line, secret) {
-				t.Fatalf("a log line holds a secret %q:\n%s", secret, line)
-			}
+	// The worker never receives the VAPID private key, so the proof is a closed set of attribute names plus a scan
+	// of every name, value, and message for the secrets of the fixture. A failure names the attribute only.
+	secrets := []string{endpoint, p256dh, authKey, vapidPublic, currentKeyID(t), "push.example.test"}
+	for i, rec := range capture.records {
+		if name := leakedAttribute(rec, secrets); name != "" {
+			t.Fatalf("record %d: the part %q is outside the allowed set or holds a secret", i, name)
 		}
 	}
 	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM logging_activities`); n != 0 {
