@@ -89,6 +89,10 @@ type ImportTidy struct {
 	EmployeeNumber                                string
 }
 
+// transitionalRules are the first value of the parameter `name_tidy.rules` (BR71). They keep the tree building after
+// the signature of `nametidy.Tidy` changed (T8). T12 deletes this variable and passes the rules that the loader read.
+var transitionalRules = nametidy.NewRules([]string{"bin", "binti", "van", "de", "al"}, 3)
+
 // TidyImportRow tidies the four text columns and maps the four lists of a raw row. It changes no cell.
 func TidyImportRow(row ImportRow) ImportTidy {
 	gender, _ := MapImportValue(ValueGender, row.Value(contract.EmployeeImportColumnGender))
@@ -96,10 +100,10 @@ func TidyImportRow(row ImportRow) ImportTidy {
 	marital, _ := MapImportValue(ValueMarital, row.Value(contract.EmployeeImportColumnMaritalStatus))
 	blood, _ := MapImportValue(ValueBlood, row.Value(contract.EmployeeImportColumnBloodType))
 	return ImportTidy{
-		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName)),
-		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName)),
-		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace)),
-		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition)),
+		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName), transitionalRules),
+		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName), transitionalRules),
+		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace), transitionalRules),
+		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition), transitionalRules),
 		Gender:         gender,
 		Religion:       religion,
 		MaritalStatus:  marital,
