@@ -7,7 +7,7 @@ Scope: apps/api
 Skill: backend-security-review
 Findings: no must-fix and no should-fix finding; 2 observations (O1, O2), none a security defect
 Remediation: none needed.
-Re-review (CODE review round 1, 2026-12-24): the idle end now counts from the later of `last_seen_at` and the live row `created_at` (a trusted time, so a stale row never ends a live session early; it never extends a session past the row expiry or the absolute end). `GetRefreshTokenByJTI` selects one more column. Everything else in this round is test code. No new route, permission, or input. Earlier: first review of the track. `bun run check:security` is not run in this launch (verification is CI only, user decision 2026-12-23, temporary deviation). CI runs it on the pushed branch.
+Re-review: CODE review round 1, 2026-12-24 — the idle end now counts from the later of `last_seen_at` and the live row `created_at` (a trusted time, so a stale row never ends a live session early; it never extends a session past the row expiry or the absolute end). `GetRefreshTokenByJTI` selects one more column. Everything else in this round is test code. No new route, permission, or input. Earlier: first review of the track. `bun run check:security` is not run in this launch (verification is CI only, user decision 2026-12-23, temporary deviation). CI runs it on the pushed branch.
 Status: PASS
 
 ## What changed
