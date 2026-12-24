@@ -102,3 +102,14 @@ count of accounts with an empty list is read from the development data in the pl
 | `user` | `platform/accountadmin` (`InsertCompanies`, new) | list insert on create |
 | `user` | `platform/activity` (`LogTxCompanies`, new) | one log row per company ([`activity-log` flow](../activity-log/flow.md)) |
 | `platform/rbac` (`FindActAsTarget`) | `platform/db` | scope predicate |
+
+## Delta 2026-12-24: links (planned)
+
+The issue, the void, and the redeem flows are in [`auth/flow.md`](../auth/flow.md) → "Account links". The `user` part:
+
+| Caller → callee | Trigger | Lock | Notes |
+|---|---|---|---|
+| `user` handler → `platform/accountlink` (issue, void) | `POST` and `DELETE /users/{id}/access-link` | `RBAC_GRANT` is **not** taken (no role change); the account session lock only (step 4), after the scope and protected-target checks of `user` | the order of checks: key 403, own account 403, scope 404, employee-owned 409, state 409 |
+| `user` create → `platform/accountadmin` | `POST /users` | as today | passes `MustChangePassword: true` (UA-BR1); the 30-day deadline of employee BR37 counts the account |
+
+The old `resetPassword` function and its flow (typed hash, `ResetSessions`) are removed. The redeem calls the same `ResetSessions` (`PASSWORD_RESET`).

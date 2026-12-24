@@ -113,3 +113,42 @@ Roles come from `README.md` → Actors and permissions.
 Loading, error, and no-permission states of the list stay as today. The create panel adds one state: the company
 lookup is loading (the field shows a skeleton) or empty (an actor with no company sees "Anda belum punya perusahaan.
 Hubungi administrator grup." and "Simpan" stays disabled, because the API would answer 422).
+
+---
+
+# Delta 2026-12-24: account activation and reset by link (planned)
+
+Rules: `UA-BR1` to `UA-BR4` in [README.md](README.md); the shared design (the dialog, the states, the wording) is in [`auth/ui.md`](../auth/ui.md) → "Change 2026-12-24".
+This file lists only what changes on `/user`.
+
+## UA Screen design decisions
+
+| Screen | Task | Floorplan | Create or edit | Primary action | Rule |
+|---|---|---|---|---|---|
+| `/user` row menu (touched) | An administrator makes a link for an account that has no employee; rare | Existing list report; one row action changes | – | none (the page keeps "+ Tambah User") | DS-G04, DS-B01 |
+| Create panel (touched) | An administrator creates an account with a typed password; rare | Existing side panel | Side panel, unchanged | Simpan | DS-F04 |
+
+No new list screen, so no list-mode question. The list stays paged as today.
+
+## UA Elements
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Row action "Buat Tautan Akun" (replaces "Reset Kata Sandi"; hidden for the own account and for an account with an employee: the item field that marks it today, user BR8) | – | opens the shared dialog "Tautan Akun" (and the confirm when `link_state` is LIVE) → `POST /api/app/users/{id}/access-link` | `user:update` | UA-AC2, UA-AC3 |
+| Row action "Batalkan Tautan" (shown only while a link is live) | – | confirm → `DELETE /api/app/users/{id}/access-link` | `user:update` | UA-AC2 |
+| Column "Status Akun" is **not** added here | – | the state shows inside the row action labels only (a live link shows "Batalkan Tautan"); the user list needs no new column for the rare task | – | – |
+| Create panel, new help text under the password field | "Karyawan baru memakai tautan dari halaman karyawan. Kata sandi ini harus diganti saat masuk pertama." | – | `user:create` | UA-AC1 |
+| Dialog "Reset Kata Sandi" (`reset-password.tsx`) | removed | the file, its hook, its service function, and its server function go (api.md → Removed) | – | UA-AC2 |
+
+The row state needs `link_state` on the user list item (api.md). The phone for the WhatsApp button is `users.phone`, returned only by the issue answer as `whatsapp_number` (the list item stays unchanged).
+
+## UA Permission matrix
+
+| Action | Holder of `user:update` (user scope) | Holder of `user:read` only | Act-as session |
+|---|---|---|---|
+| Make or replace a link of an account with no employee | allow | deny | deny |
+| Void a live link | allow | deny | deny |
+| Typed password at create | allow (`user:create`; the account gets the flag) | deny | per the keys of the target |
+| Reset with a typed password | removed | removed | removed |
+
+Wording: toast "Tautan dibuat" and "Tautan dibatalkan" (DS-W11). The panel keeps its title "Tambah User".

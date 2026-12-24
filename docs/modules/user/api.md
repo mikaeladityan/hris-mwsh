@@ -62,3 +62,22 @@ the service, after the key check, so 401 comes before 403 and 403 before 404.
 | 2026-12-22 | Additive: query `without_company`; fields `company_all`, `company_count` on the user item; optional `company_ids` on the create request. The scope narrows rows and answers 404 where it answered 200: a behavior change for a non-all actor, not a schema break. The web app is the only client | no | planned (plan path TBD <!-- verify: feature-plan -->) |
 
 Old fields of the user item and of the create request: all kept.
+
+---
+
+# Delta 2026-12-24: account activation and reset by link (planned)
+
+The full contract of the link routes is in [`auth/api.md`](../auth/api.md) → "Account links". This section lists the `user` part. No new permission key (`user:update`).
+
+| Method | Path | Change | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| POST | `/api/app/users/{id}/access-link` | **New.** Makes or replaces the link of an account with no employee. Body: optional `replace`. An account of an employee answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (UA-BR3) | `user:update` | 201 `{ token, purpose, expires_at, whatsapp_number }`, `no-store` | 401, 403, 404, 409, 422, 429 | planned |
+| DELETE | `/api/app/users/{id}/access-link` | **New.** Voids the live link | `user:update` | 200 | 401, 403, 404, 409 | planned |
+| POST | `/api/app/users/{id}/reset-password` | **Removed** (breaking, user decision 2026-12-24). Replacement: `access-link`. All old response fields dropped (`OkResult` only) | – | – | the route answers 404 | planned (removal) |
+| POST | `/api/app/users` | The request keeps the typed `password`. The account is made with `must_change_password = true` (UA-BR1). The answer is unchanged | `user:create` | 201 | 401, 403, 404, 409, 422 | planned (behavior) |
+| GET | `/api/app/users`, `/api/app/users/{id}` | Each item gains `link_state` and `activated_at` (nullable); additive | `user:read` | 200 | as today | planned |
+
+Route chain of both new routes: Authenticate → RequireActive → ForbidActAs → RequirePerm → Validate (S01). The user scope check (BR1, BR2) runs in the service as on the other mutation routes: out of scope answers 404.
+The actor is not the target (own account: 403). A system or developer target follows the protected-target rules of `accountadmin` (as role and status changes do).
+
+Compatibility (H06): the removal is breaking for the one consumer, the BFF; both deploy in one release (`auth/api.md` → Rollout). A test asserts that the old path answers 404.
