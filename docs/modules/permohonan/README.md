@@ -575,6 +575,17 @@ Reviewer: Codex, round 4 on delta `ec55ad62..b8b00f79` (15 findings: 5 high, 8 m
 | to4-s1-F6 | fixed, closes also to3-s2-F9 and to3-s3-F5 (permohonan/api.md, ui.md, README.md AC36, settings and overtime port rows): the cost per request stays bounded (`page × take ≤ 1000`), and `next_cursor` with `cursor` continues past row 1,000 with `take` rows per source. A test reaches the 1,001st task |
 | to4-s1-F7 | fixed, closes also to3-s2-F10 (permohonan/README.md AC30, ui.md create form): the form part maps to `/me/permohonan/baru` and the element `Lampiran` (with `attachment_allowed`); the concurrency part stays a service test |
 
+## DESIGN review r5 dispositions
+
+Reviewer: Codex, round 5 on delta `b8b00f79..d7b49d03` (4 findings: 2 high, 1 medium, 1 low). All 4 are fixed; none is rejected. Paths are under `docs/modules/`. Commits: `b6ace511` (leave), `bf718790` (overtime), `512b01fe` (permohonan). No product decision is needed.
+
+| Finding | Disposition |
+|---|---|
+| to5-s0-F1 | fixed, closes also to4-s0-F4 (leave/flow.md §2 item 1, data.md `leave_cursors`, README.md AC35 case C): `grant_from` is the fixed go-live date and never moves. Progress is the `next_due_on` of each employee, so a run that skips an inactive employee changes nothing. The run on 12 March writes exactly one grant for 10 March |
+| to5-s0-F2 | fixed, closes also to4-s0-F1 (overtime/data.md `HolidayWorkReady`, flow.md §6 rule 5, README.md BR11): `ready` has its own query that starts from all `ACTIVE` qualifying orders of the employee and date and checks each for a realization and a link row. The list and the decision under the record row lock use the same query. `OrderHolidayCandidates` no longer computes it |
+| to5-s0-F3 | fixed, closes also to4-s1-F6 (permohonan/flow.md queue merge, api.md, ui.md, README.md AC36): a failed source gives a partial page with `partial = true` and no `next_cursor`; the screen offers `Coba lagi`. The test shows the 10:00 overtime task after the retry |
+| to5-s0-F4 | fixed, closes also to4-s1-F3 (permohonan/flow.md sequence diagram and the lock-order paragraph): the order is activity log and notification, then `InsertCommand`, then commit, in both |
+
 ## Open questions
 
 None. The scope of the BR18 review window is closed: user decision (8), 2026-12-24, option 1 (only back-dated requests). See Clarifications.
