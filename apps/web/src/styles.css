@@ -132,6 +132,141 @@
   --hero-success: #a9e2c4;
 }
 
+/*
+ * Motion of the employee app (docs/modules/attendance/DESIGN.md, Motion). Each rule has one job. The backoffice has none of it.
+ * Every animation is inside `no-preference`: with reduced motion a state changes at once, and nothing waits for an end event.
+ */
+[data-shell="employee"] {
+  --motion-press: 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --motion-enter: 180ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-exit: 120ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-panel-enter: 240ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-panel-exit: 180ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  --motion-fill: 240ms cubic-bezier(0.645, 0.045, 0.355, 1);
+  --motion-record: 500ms cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+/* Press feedback. A row inside a card changes its color only: a full-width row that shrinks leaves gaps at its edges. */
+[data-shell="employee"] :is(button, a).transition-all {
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease, scale var(--motion-press);
+}
+
+[data-shell="employee"] :is(button, a).rounded-none:active {
+  scale: 1;
+  background-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Panels and dialogs. Radix keeps the content until the exit animation ends. */
+  [data-shell="employee"] :is([data-slot="sheet-overlay"], [data-slot="dialog-overlay"])[data-state="open"] {
+    animation: shell-fade var(--motion-panel-enter) both;
+  }
+  [data-shell="employee"] :is([data-slot="sheet-overlay"], [data-slot="dialog-overlay"])[data-state="closed"] {
+    animation: shell-fade-out var(--motion-panel-exit) both;
+  }
+  [data-shell="employee"] [data-slot="sheet-content"][data-state="open"] {
+    animation: shell-sheet var(--motion-panel-enter) both;
+  }
+  [data-shell="employee"] [data-slot="sheet-content"][data-state="closed"] {
+    animation: shell-sheet-out var(--motion-panel-exit) both;
+  }
+  [data-shell="employee"] [data-slot="dialog-content"][data-state="open"] {
+    animation: shell-dialog var(--motion-panel-enter) both;
+  }
+  [data-shell="employee"] [data-slot="dialog-content"][data-state="closed"] {
+    animation: shell-dialog-out var(--motion-panel-exit) both;
+  }
+
+  /* A leaving panel takes no tap: a double tap on its last button must not send twice. Radix sets the property inline. */
+  [data-shell="employee"] :is([data-slot="sheet-content"], [data-slot="dialog-content"])[data-state="closed"] {
+    pointer-events: none !important;
+  }
+
+  /* The alert of the shell. */
+  [data-shell="employee"] .shell-alert {
+    animation: shell-alert var(--motion-enter) both;
+  }
+  [data-shell="employee"] .shell-alert[data-state="closed"] {
+    animation: shell-alert-out var(--motion-exit) both;
+  }
+
+  /* The punch flow: the new step comes from the side of its direction. The first step moves with the panel only. */
+  [data-shell="employee"] [data-direction="forward"] > .punch-step {
+    animation: punch-step-forward var(--motion-enter) both;
+  }
+  [data-shell="employee"] [data-direction="back"] > .punch-step {
+    animation: punch-step-back var(--motion-enter) both;
+  }
+  [data-shell="employee"] .punch-progress {
+    transition: scale var(--motion-fill);
+  }
+  [data-shell="employee"] .punch-result {
+    animation: shell-pop var(--motion-enter) both;
+  }
+
+  /* A punch that the server has just stored. The delay lets the panel leave first. */
+  [data-shell="employee"] dd[data-fresh] {
+    animation: shell-fade var(--motion-enter) 180ms both;
+  }
+  [data-shell="employee"] .shift-bar-fill[data-fresh] {
+    animation: shift-bar-fill var(--motion-record) 180ms both;
+  }
+  [data-shell="employee"] .shift-bar-mark[data-fresh] {
+    animation: shift-bar-mark var(--motion-panel-enter) 180ms both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shell="employee"] :is(.animate-pulse, .animate-bounce) {
+    animation: none;
+  }
+  /* The press rule above is more specific, and the end state must still show. */
+  [data-shell="employee"] :is(button, a, .transition-transform) {
+    transition-duration: 0s !important;
+  }
+}
+
+@keyframes shell-fade {
+  from { opacity: 0; }
+}
+@keyframes shell-fade-out {
+  to { opacity: 0; }
+}
+@keyframes shell-sheet {
+  from { translate: 0 100%; }
+}
+@keyframes shell-sheet-out {
+  to { translate: 0 100%; }
+}
+@keyframes shell-dialog {
+  from { opacity: 0; scale: 0.95; }
+}
+@keyframes shell-dialog-out {
+  to { opacity: 0; scale: 0.95; }
+}
+@keyframes shell-alert {
+  from { opacity: 0; translate: 0 -8px; }
+}
+@keyframes shell-alert-out {
+  to { opacity: 0; translate: 0 -8px; }
+}
+@keyframes shell-pop {
+  from { opacity: 0; scale: 0.96; }
+}
+@keyframes punch-step-forward {
+  from { opacity: 0; translate: 16px 0; }
+}
+@keyframes punch-step-back {
+  from { opacity: 0; translate: -16px 0; }
+}
+@keyframes shift-bar-fill {
+  from { clip-path: inset(0 100% 0 0 round 9999px); }
+  to { clip-path: inset(0 0 0 0 round 9999px); }
+}
+@keyframes shift-bar-mark {
+  from { opacity: 0; scale: 0.5; }
+}
+
 @layer base {
   * {
     border-color: var(--border);

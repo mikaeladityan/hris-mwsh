@@ -52,7 +52,7 @@ export function RequiredCard() {
                             <Link
                                 to="/me/announcements/$id"
                                 params={{ id: row.id }}
-                                className="flex min-h-14 items-center gap-3 rounded-md p-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                className="flex min-h-14 items-center gap-3 rounded-md p-4 text-sm active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <span className="flex min-w-0 flex-1 flex-col gap-1">
                                     <span className="font-semibold break-words text-foreground">{row.title}</span>

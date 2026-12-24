@@ -2,20 +2,26 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AttendanceMyHistoryDayDTO } from "@/lib/contract-types";
+import { useLastValue } from "@/hooks/use-last-value";
 import { dayHeading, employeeAnomalyNames, statusText } from "@/features/attendance/history.logic";
 import { formatClockWithZone } from "@/features/attendance/today.logic";
 import { PunchEvidence } from "./punch-evidence";
 
-type HistoryDaySheetProps = { day: AttendanceMyHistoryDayDTO | null; onClose: () => void };
+type HistoryDaySheetProps = {
+  /** The open day; null closes the sheet. */
+  day: AttendanceMyHistoryDayDTO | null;
+  onClose: () => void;
+};
 
 /**
  * The bottom Sheet "Rincian Hari" (ui.md → Day detail): one block for each period. The note shows as plain text (AC69). The
  * times show in the zone that the API names for the day, with its label (never the zone of the browser).
  */
-export function HistoryDaySheet({ day, onClose }: HistoryDaySheetProps) {
+export function HistoryDaySheet({ day: selected, onClose }: HistoryDaySheetProps) {
+  const day = useLastValue(selected);
   const zone = day?.time_zone;
   return (
-    <Sheet open={day !== null} onOpenChange={(open) => !open && onClose()}>
+    <Sheet open={selected !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent side="bottom" className="attendance-surface mx-auto max-h-dvh max-w-md gap-0 overflow-auto rounded-t-md pb-[env(safe-area-inset-bottom)]" aria-describedby={undefined}>
         <SheetHeader>
           <SheetTitle>Rincian Hari</SheetTitle>

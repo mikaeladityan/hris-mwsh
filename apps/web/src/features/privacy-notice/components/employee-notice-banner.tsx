@@ -1,6 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ShieldAlert, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { isNoticePending } from "../notice-pending";
@@ -19,13 +19,36 @@ export function EmployeeNoticeBanner() {
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     // Memory only: the alert must come back on the next load.
     const [closedVersion, setClosedVersion] = useState<string | null>(null);
+    const [closing, setClosing] = useState(false);
+    const alertRef = useRef<HTMLDivElement>(null);
+    const requiredVersion = data?.required_version_id ?? null;
+    // Without an exit animation (reduced motion) no end event comes, so the alert goes away at once.
+    useEffect(() => {
+        const alert = alertRef.current;
+        if (!closing || !alert) return;
+        const finish = () => {
+            setClosing(false);
+            setClosedVersion(requiredVersion);
+        };
+        const animation = getComputedStyle(alert).animationName;
+        if (!animation || animation === "none") return finish();
+        alert.addEventListener("animationend", finish);
+        return () => alert.removeEventListener("animationend", finish);
+    }, [closing, requiredVersion]);
 
     if (!isNoticePending(data)) return null;
     if (pathname.replace(/\/$/, "") === NOTICE_PATH) return null;
-    if (closedVersion !== null && closedVersion === data?.required_version_id) return null;
+    if (closedVersion !== null && closedVersion === requiredVersion) return null;
 
     return (
-        <Alert variant="warning" role="alert" data-testid="privacy-notice-banner" className="bg-card pr-12 shadow-elevated">
+        <Alert
+            ref={alertRef}
+            variant="warning"
+            role="alert"
+            data-testid="privacy-notice-banner"
+            data-state={closing ? "closed" : "open"}
+            className="shell-alert bg-card pr-12 shadow-elevated"
+        >
             <ShieldAlert aria-hidden="true" />
             <AlertDescription>
                 <p className="[overflow-wrap:anywhere]">Ada pemberitahuan privasi baru yang perlu Anda baca.</p>
@@ -39,7 +62,7 @@ export function EmployeeNoticeBanner() {
                 size="icon"
                 aria-label="Tutup"
                 className="absolute top-0.5 right-0.5 size-11 text-muted-foreground"
-                onClick={() => setClosedVersion(data?.required_version_id ?? null)}
+                onClick={() => setClosing(true)}
             >
                 <X aria-hidden="true" />
             </Button>

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T40, P-AC40 (BR31): the banner in the banner slot of the employee shell follows `compliant`.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
@@ -50,6 +50,23 @@ describe("P-AC40: the banner follows compliant", () => {
         unmount();
         render(<EmployeeNoticeBanner />);
         expect(screen.getByRole("alert")).toBeTruthy();
+    });
+
+    it("AC167: 'Tutup' waits for the exit animation, and then removes the alert", () => {
+        const real = window.getComputedStyle.bind(window);
+        const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+            const style = real(element, pseudo);
+            Object.defineProperty(style, "animationName", { configurable: true, value: "shell-alert-out" });
+            return style;
+        });
+        render(<EmployeeNoticeBanner />);
+        const alert = screen.getByTestId("privacy-notice-banner");
+        fireEvent.click(within(alert).getByLabelText("Tutup"));
+        expect(alert.getAttribute("data-state")).toBe("closed");
+        expect(alert.isConnected).toBe(true);
+        fireEvent.animationEnd(alert);
+        expect(alert.isConnected).toBe(false);
+        spy.mockRestore();
     });
 
     it("AC166: a newer required version shows the alert again after a close", () => {

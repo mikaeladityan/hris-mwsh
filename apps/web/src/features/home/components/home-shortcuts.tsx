@@ -2,8 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { History, MapPinHouse, ShieldCheck, Signature } from "lucide-react";
 
 const linkClass =
-  "flex min-h-11 flex-col items-center gap-2 rounded-md text-center text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const iconClass = "flex size-13 items-center justify-center rounded-md bg-primary/10 text-primary [&>svg]:size-6";
+  "group flex min-h-11 flex-col items-center gap-2 rounded-md text-center text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const iconClass = "flex size-13 items-center justify-center rounded-md bg-primary/10 text-primary transition-transform duration-120 group-active:scale-94 [&>svg]:size-6";
 
 /** The four shortcuts of Beranda (BR64). The columns are in rem, so large text gets two columns and no overlap. */
 export function HomeShortcuts() {

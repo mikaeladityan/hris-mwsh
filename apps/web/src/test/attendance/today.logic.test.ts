@@ -12,6 +12,7 @@ import {
   periodLine,
   punchRefusalText,
   scheduleSummary,
+  showsStoredPunch,
 } from "@/features/attendance/today.logic";
 
 const TZ = "Asia/Jakarta";
@@ -225,5 +226,21 @@ describe("the note step and the refusals never name a flag (BR48, AC70, AC71)", 
       ...(["MISSING_CLOCK_OUT"] as const).map(() => messageStrip(today({ periods: [period({ state: "MISSING_CLOCK_OUT" })] }))?.text ?? ""),
     ];
     for (const text of texts) expect(text).not.toMatch(/potongan|denda|sanksi|fraud|curang|palsu/i);
+  });
+});
+
+describe("showsStoredPunch (schedule AC167): the punch just stored marks its own period and time only", () => {
+  const stored = (kind: "CLOCK_IN" | "CLOCK_OUT", occurrence_no: 1 | 2 = 1) => ({ kind, occurrence_no }) as Parameters<typeof showsStoredPunch>[1];
+  const working = period({ effective_in_at: "2027-01-05T01:00:00Z" });
+
+  it("is off without a punch and for another period", () => {
+    expect(showsStoredPunch(working, null)).toBe(false);
+    expect(showsStoredPunch(working, stored("CLOCK_IN", 2))).toBe(false);
+  });
+
+  it("waits for the new time: a Clock Out does not mark the Clock In that is already there", () => {
+    expect(showsStoredPunch(working, stored("CLOCK_IN"))).toBe(true);
+    expect(showsStoredPunch(working, stored("CLOCK_OUT"))).toBe(false);
+    expect(showsStoredPunch({ ...working, effective_out_at: "2027-01-05T03:00:00Z" }, stored("CLOCK_OUT"))).toBe(true);
   });
 });
