@@ -19,8 +19,9 @@ const failTimeout = 10 * time.Second
 //   - nil stays nil.
 //   - A river.JobCancel error, or an error that wraps ErrInvalidPayload: the run fails now with
 //     INVALID_PAYLOAD and the job is cancelled, so River never retries it.
-//   - A stopped worker (the context is done): the error returns as it is and the run stays
-//     active for the retry.
+//   - A stopped worker (the context is cancelled): the error returns as it is and the run
+//     stays active for the retry. A context that passed its deadline on the last attempt
+//     counts as a failure: the run fails with INTERNAL, because River discards the job.
 //   - Another error before the last attempt: it returns as it is, and River retries.
 //   - Another error on the last attempt: the run fails with INTERNAL and the error returns.
 //
@@ -35,10 +36,11 @@ func HandleWorkError(ctx context.Context, s *Store, runID string, attempt, maxAt
 	var cancelErr *rivertype.JobCancelError
 	if errors.As(err, &cancelErr) || errors.Is(err, ErrInvalidPayload) {
 		failErr := failFinal(ctx, s, runID, FailedInvalidPayload)
-		if failErr != nil && attempt < maxAttempts && ctx.Err() == nil {
+		if failErr != nil && attempt < maxAttempts {
 			// The failure is not recorded. A cancel would end the job and leave the run queued or
-			// active for ever (J05). Return a plain error, so River retries and the next attempt
-			// cancels and records again. The text of the cause stays; its cancel type does not.
+			// active for ever (J05), also when the job context is done: River reschedules a plain
+			// error. Return a plain error, so River retries and the next attempt cancels and
+			// records again. The text of the cause stays; its cancel type does not.
 			return fmt.Errorf("importrun: record failure: %w (cause: %s)", failErr, err.Error())
 		}
 		if !errors.As(err, &cancelErr) {
@@ -47,7 +49,9 @@ func HandleWorkError(ctx context.Context, s *Store, runID string, attempt, maxAt
 		return errors.Join(err, failErr)
 	}
 
-	if ctx.Err() != nil {
+	// A stopped worker (the context is cancelled) keeps the run active: River reschedules a soft-stopped job without
+	// a failure. A deadline is a failure. On the last attempt River discards the job, so the run must fail now.
+	if ctx.Err() != nil && !(attempt >= maxAttempts && errors.Is(ctx.Err(), context.DeadlineExceeded)) {
 		return err
 	}
 	if attempt < maxAttempts {
