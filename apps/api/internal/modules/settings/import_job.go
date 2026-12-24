@@ -60,17 +60,18 @@ func (w *ImportWorker) Work(ctx context.Context, job *river.Job[ImportArgs]) err
 }
 
 // actorCompanyScope reads the current company scope of the account that owns the run, with the chunk transaction. A
-// missing or inactive account has an empty scope: every row of the chunk then fails (S05).
-func actorCompanyScope(ctx context.Context, tx pgx.Tx, accountID string) (companyScope, error) {
+// missing or inactive account is not active: the caller fails every row of the chunk before any writer runs, also for
+// a list that needs no company access (S05, BR53). An active account with an empty company list is active.
+func actorCompanyScope(ctx context.Context, tx pgx.Tx, accountID string) (scope companyScope, active bool, err error) {
 	actor, err := rbac.ReadActAsActor(ctx, platformstore.New(tx), accountID)
 	if err != nil {
-		return companyScope{}, err
+		return companyScope{}, false, err
 	}
 	if actor == nil {
-		return companyScope{ids: []string{}}, nil
+		return companyScope{ids: []string{}}, false, nil
 	}
 	all, ids := actor.CompanyParams()
-	return companyScope{all: all, ids: ids}, nil
+	return companyScope{all: all, ids: ids}, true, nil
 }
 
 // runImport gives the shared job flow of platform/importrun the chunk write and the result of this module. A run that
@@ -96,9 +97,15 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 		Write: func(ctx context.Context, tx pgx.Tx, run importrun.Run, rows []importRow, res *importResult) error {
 			// The scope is read again in the chunk transaction, so a key or a company that the actor lost after the
 			// execute stops the next chunk (S05, BR26, BR53, L142).
-			scope, err := actorCompanyScope(ctx, tx, args.ActorID)
+			scope, active, err := actorCompanyScope(ctx, tx, args.ActorID)
 			if err != nil {
 				return err
+			}
+			if !active {
+				for _, r := range rows {
+					failRow(res, r.Row, def.Required[0], importCodeForbidden)
+				}
+				return nil
 			}
 			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, scope, res)
 		},

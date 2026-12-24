@@ -324,6 +324,51 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 	}
 }
 
+// S05, BR53 (finding mdi-r1-r1-s2-F1): a list that needs no company access still stops when the account is inactive
+// at the chunk. An active account with an empty company list writes the same list (BR53); only the inactive one fails.
+func TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.env.roleStaff(rbac.MasterDataManage) // no company access at all
+	ctx := f.asActor(scoped, rbac.MasterDataManage)
+	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "location-types", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = $1`, scoped.ID)
+
+	f.runQueuedJob()
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 0, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "NOT_PERMITTED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 NOT_PERMITTED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM reference_list_items WHERE kind = 'location_type' AND code = 'HQ'`); n != 0 {
+		t.Fatalf("a location type of an inactive account was written")
+	}
+}
+
+// BR53: the same list from an active account with an empty company list is written.
+func TestImportJobWritesAListWithoutCompanyAccessForAnActiveActorWithNoCompany(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.env.roleStaff(rbac.MasterDataManage)
+	ctx := f.asActor(scoped, rbac.MasterDataManage)
+	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "location-types", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+
+	f.runQueuedJob()
+
+	wantCounts(t, f.runOf(pv.ImportId), 1, 0, 0, 0, 0)
+}
+
 // AC73 (BR50, BR51): 2 valid rows and 1 row error: 2 records exist, rejected is 1, and the bad row is never written.
 func TestImportWritesOnlyTheValidRows(t *testing.T) { // AC73
 	f := newImportFixture(t)
