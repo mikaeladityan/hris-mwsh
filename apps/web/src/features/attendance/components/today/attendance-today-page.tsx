@@ -81,10 +81,10 @@ export function AttendanceTodayPage() {
     <div className="attendance-surface flex min-h-full flex-col gap-5">
       {strip && (
         <Alert variant={strip.tone} data-testid="message-strip">
-          <AlertDescription className="flex flex-col items-start gap-1">
+          <AlertDescription className="flex flex-col items-start">
             <span>{strip.text}</span>
             {strip.link && (
-              <Button asChild variant="link" size="sm" className="h-auto p-0">
+              <Button asChild variant="link" size="sm" className="h-auto min-h-11 p-0 text-warning underline">
                 <a href={strip.link.href}>{strip.link.label}</a>
               </Button>
             )}

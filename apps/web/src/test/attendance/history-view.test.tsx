@@ -81,7 +81,7 @@ describe("the month list (AC22, AC84)", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("Selasa 5 Jan");
     // Each day shows its times in the zone that the API names for it, with the label of that zone (never the browser zone).
-    expect(rows[0]?.textContent).toContain("09:12 - 17:35 WIBTerlambat 12 menit");
+    expect(rows[0]?.textContent).toContain("09:12 - 17:35 WIB Terlambat 12 menit");
     expect(rows[1]?.textContent).toContain("10:12 - 18:35 WITALengkap");
   });
 
@@ -99,7 +99,7 @@ describe("the month list (AC22, AC84)", () => {
     });
     expect(screen.getAllByTestId("history-row")).toHaveLength(1);
     const lines = screen.getAllByTestId("history-line").map((line) => line.textContent);
-    expect(lines).toEqual(["P108:00 - 10:00 WIBLengkap", "P2Masuk 14:00 WIBSedang Bekerja"]);
+    expect(lines).toEqual(["P1 08:00 - 10:00 WIB Lengkap", "P2 Masuk 14:00 WIB Sedang Bekerja"]);
   });
 
   it("shows the break and missing Clock Out names, and hides a flag-like kind (AC17, AC22)", () => {

@@ -42,11 +42,11 @@ export function HistoryRow({ day, onOpen }: HistoryRowProps) {
               <span data-testid="history-line" className="flex flex-wrap items-baseline justify-between gap-x-3">
                 {line.times && (
                   <span className="font-semibold tabular-nums">
-                    {line.prefix && <span className="mr-1.5 font-normal text-muted-foreground">{line.prefix}</span>}
+                    {line.prefix && <span className="font-normal text-muted-foreground">{line.prefix} </span>}
                     {line.times} <span className="text-xs font-normal text-muted-foreground">{line.zone}</span>
                   </span>
                 )}
-                {!line.times && line.prefix && <span className="text-muted-foreground">{line.prefix}</span>}
+                {!line.times && line.prefix && <span className="text-muted-foreground">{line.prefix}</span>}{" "}
                 <span className={cn("text-xs font-medium", TONE[line.tone])}>{line.status}</span>
               </span>
               <ShiftBar period={period} late={period.late_minutes > 0} className="h-1.5" />

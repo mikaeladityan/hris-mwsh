@@ -197,6 +197,8 @@ describe("the sticky button and its reason (AC1, AC2, AC14, AC36)", () => {
     const strip = within(screen.getByTestId("message-strip"));
     expect(strip.getByText("Baca pemberitahuan privasi dulu")).toBeTruthy();
     expect(strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" }).getAttribute("href")).toBe("/me/privacy-notice");
+    // DESIGN.md → Touch: 44 px. The primary color fails the contrast on the warning surface (QA Q5).
+    expect(strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" }).className).toMatch(/min-h-11.*text-warning/);
     expect(screen.getByRole("button", { name: "Absen Masuk" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("action-reason").textContent).toBe("Baca pemberitahuan privasi dulu.");
   });
