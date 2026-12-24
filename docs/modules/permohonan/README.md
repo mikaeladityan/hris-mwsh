@@ -283,7 +283,7 @@ SA hand-off note: this module has screens, so `SA` still writes the `ui.md` requ
 | O4 | Retention of attachments of a decided request. Attendance keeps evidence for 6 months; leave attachments have no rule yet. | `ARC` design; user |
 | O5 | `settings` delta: approver kind `ATASAN` in workflow steps, three processes, a category "Permohonan", the first seeds. `platform/approval` delta: `ManagerOf(employee, date)` reader and step skipping. | `ARC` |
 | O6 | `attendance` delta: implement the time-off reader to stop judging an excused day (A4), judge a half day, and read an approved day change. `attendance` also gets a reader for punches used by `overtime`. | `ARC` |
-| O7 | `schedule` delta: the day-exception table and the applier port (UX-Q7, UXBR8), and a read of approved time off for the roster board (display only). | `ARC` |
+| O7 | `schedule` delta: the day-exception table and the applier port (UX-Q7, UXBR8), and a read of approved time off for the roster board (display and a WARN, never a BLOCK, on a roster save for a time-off day: user decision (6)). | `ARC` |
 | O8 | Resolved (design batch 1): a recursive CTE to the leaf with a cycle guard (no business depth limit, a code safety cap only) and an index on `employee_assignments(manager_id)`. A query in a loop over rows (N+1) is not allowed (D02). The same reader serves `leave` and `overtime`. | `ARC` design |
 
 ## Open questions

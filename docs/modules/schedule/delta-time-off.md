@@ -13,7 +13,7 @@ Every item is `planned` (no plan file yet). Owner of this file: `ARC` (solo mode
 | Owner | `schedule`. `permohonan` never writes the table. It calls the applier port (§2) |
 | Table | `schedule_day_exceptions` |
 | Columns (names) | `id`, `employee_id`, `work_date`, `kind` (`DAY_OFF`, `CUSTOM_HOURS`), `custom_start`, `custom_end` (local times), `reason`, `source` (`HR`, `REQUEST`), `request_id` (text, no FK: `permohonan` owns requests), `created_by_account_id`, `created_at`, `cancelled_at`, `cancelled_by_account_id` |
-| Constraints | FK `employee_id` RESTRICT; FK accounts RESTRICT. `CHECK (kind IN ('DAY_OFF','CUSTOM_HOURS'))`. `CHECK ((kind = 'CUSTOM_HOURS') = (custom_start IS NOT NULL AND custom_end IS NOT NULL))`. `CHECK (custom_end <> custom_start)`. `CHECK ((source = 'REQUEST') = (request_id IS NOT NULL))`. `CHECK ((cancelled_at IS NULL) = (cancelled_by_account_id IS NULL))`. Partial `UNIQUE (employee_id, work_date) WHERE cancelled_at IS NULL` (one live exception per day, D03). Partial `UNIQUE (request_id, work_date) WHERE request_id IS NOT NULL AND cancelled_at IS NULL` (a replay of the applier is a no-op) |
+| Constraints | FK `employee_id` RESTRICT; FK accounts RESTRICT. `CHECK (kind IN ('DAY_OFF','CUSTOM_HOURS'))`. Explicit CHECKs (to-s8-F7): `DAY_OFF` has `custom_start` and `custom_end` both null; `CUSTOM_HOURS` has both set and `custom_end <> custom_start` (an overnight span is allowed and ends on the next day). `CHECK ((source = 'REQUEST') = (request_id IS NOT NULL))`. `CHECK ((cancelled_at IS NULL) = (cancelled_by_account_id IS NULL))`. Partial `UNIQUE (employee_id, work_date) WHERE cancelled_at IS NULL` (one live exception per day, D03). `UNIQUE (request_id, work_date) WHERE request_id IS NOT NULL` **without** a `cancelled_at` condition (to-s8-F3): a replay of `Apply` after `Remove` finds the cancelled row and stays cancelled, so Apply, Remove, Apply never revives a removed exception. An HR exception (no `request_id`) is not covered by this key |
 | Indexes | The partial unique key serves the reader (`employee_id, work_date`). `(created_by_account_id)` for the FK. `(request_id)` for the removal by request |
 | Delete strategy (D11) | Never deleted. A removal sets `cancelled_at` |
 | Read step | In the `plannedwork` reader: a live exception beats the pattern and loses to a roster entry (UXBR8). The answer carries the exception id and the source, as the UX discovery says |
@@ -29,7 +29,7 @@ The port lives in `platform/timeoffports` (a new package that `permohonan` also 
 |---|---|
 | Interface | `DayChangeApplier.Apply(ctx, tx DBTX, in DayChangeInput) (exceptionID string, err error)` and `Remove(ctx, tx DBTX, requestID string, dates []time.Time, actorAccountID string) error` |
 | `DayChangeInput` | `EmployeeID`, `WorkDate`, `Kind`, `CustomStart`, `CustomEnd`, `Reason`, `RequestID`, `ActorAccountID` |
-| Idempotency | `Apply` for the same `(request_id, work_date)` returns the first exception id (the partial unique key). `Remove` of an already cancelled row does nothing |
+| Idempotency | `Apply` for the same `(request_id, work_date)` returns the first exception id (the unique key), also when that row is cancelled. `Remove` of an already cancelled row does nothing |
 | Locks | Takes the exclusive employee lock of `platform/plannedwork` (namespace `7_311_001`) for the employee, as the save in BR34 does. A clock-in of the same employee waits. Lock order after the lock of `leave` (see `permohonan` flow.md → lock order) |
 | Attendance check | Before the insert, the applier asks the attendance port (BR34) for the pair `(employee, work_date)`. An existing punch answers 422 `ATTENDANCE_EXISTS`. The approval rolls back and the request stays `PENDING`. `permohonan` also checks at submit (UI hint) and the check here is the authority |
 | Past date | The applier refuses a date before the business date of the call (422 `DAY_PASSED`). `permohonan` limits the request date range by its own backdate rule, so this guard is a second line |
@@ -45,7 +45,7 @@ A `CANCELLATION` of an approved `DAY_CHANGE` calls `Remove` for the future dates
 |---|---|
 | `plannedwork.CountWorkDays` | Described in [`settings/delta-time-off.md`](../settings/delta-time-off.md) § `platform/plannedwork`. `schedule` data feeds it. The change is in the platform package, which `schedule` and `calendar` already feed through their reader inputs |
 | Roster board display | The weekly grid of `schedule` shows approved time off in a cell (display only). It reads `timeoffports.TimeOffReader` for the visible employee-date pairs in one batch call. A time-off cell is never a roster entry and never blocks a save |
-| Conflict rules | No new conflict rule in v1. A roster save for a day with approved time off shows a WARN finding "Karyawan cuti pada tanggal ini" and needs a reason, like the other WARN rules. [Guessing]: the user may prefer BLOCK; open question |
+| Conflict rules | User decision (6), 2026-12-24: a roster save for a day with approved time off is **WARN, not BLOCK**. It shows the finding "Karyawan cuti pada tanggal ini" and needs a reason, like the other WARN rules. The roster entry still wins over a day exception and over the time-off display. The attendance port rule BR34 and the integration statement in the `permohonan` README name this WARN (to-s8-F6; the reviewer asked for BLOCK and the user decided WARN) |
 | Contract | The grid response gets an optional `time_off` object per cell (type name, part). Additive (H06) |
 
 ## 4. Contract and data summary
@@ -60,7 +60,7 @@ A `CANCELLATION` of an approved `DAY_CHANGE` calls `Remove` for the future dates
 
 ## 5. Risks and open points for the DESIGN review
 
-1. **[Likely]** A day change on a day that already has a leave claim. `permohonan_day_claims` has an exclusion on `(employee_id, work_date, slot)`, so two requests cannot claim the same slot. A day change claims the full day. Test: a day change on an approved leave day is refused at submit (409 `DAY_CLAIMED`).
+1. **[Likely]** A day change on a day that already has a leave claim. `permohonan_day_claims` has an exclusion on `(employee_id, work_date, slot)`, so two requests cannot claim the same slot. A day change claims the full day. Test: a day change on an approved leave day is refused at submit with 422 `OVERLAP` (one code, as `permohonan` BR15 and its API; `DAY_CLAIMED` does not exist, to-s8-F5).
 2. **[Likely]** The reader step order (roster entry, exception, pattern) must stay one rule in `plannedwork`. A second copy in `schedule` would drift (L224). The plan task keeps the step in the reader only.
-3. **[Guessing]** WARN versus BLOCK for a roster save on a time-off day (§3). The user decides.
+3. Resolved: WARN, by user decision (6), 2026-12-24 (§3).
 4. A day exception makes `schedule` a writer of data that another module requests. If the UX slice (UX-Q7) is dropped, `DAY_CHANGE` can still ship alone with this table.
