@@ -553,6 +553,28 @@ Reviewer: Codex, round 3 on delta `dc74abef..ec55ad62` (35 findings: 13 high, 19
 | to3-s3-F4 | fixed (settings/delta-time-off.md §4: start and exclusive end of every version are boundaries, example with `half = 20` ending 2027-03-01) |
 | to3-s3-F5 | fixed (settings/delta-time-off.md §5 `ListWaiting`, permohonan/api.md: merge window of 1,000 rows, `PAGE_TOO_DEEP`, tests) |
 
+## DESIGN review r4 dispositions
+
+Reviewer: Codex, round 4 on delta `ec55ad62..b8b00f79` (15 findings: 5 high, 8 medium, 2 low). All 15 are fixed; none is rejected. Paths are under `docs/modules/`. Commits: `cf2eafd5` (leave), `ff7ae108` and `d63f8590` (overtime), `95fa7df8` (permohonan), `9d37906f` (settings). Eight findings reopen a round 3 finding; each row says how the new text closes both. No finding needs a product decision.
+
+| Finding | Disposition |
+|---|---|
+| to4-s0-F1 | fixed, closes also to3-s0-F4 and to3-s1-F3 (overtime/data.md `OrderHolidayCandidates`, flow.md §6 rule 5, README.md BR11 and AC30): `ready` now needs a realization **and** a link row for every qualifying order, checked under the record row lock for both `APPROVE` and `REFUSE`. The r3 text checked only that a realization existed, so a stored but unlinked realization passed. It now gives 409 `REALIZATION_PENDING` and no credit, also at a matching revision |
+| to4-s0-F2 | fixed, closes also to3-s0-F2 (leave/data.md rule 5a, flow.md §3, README.md AC28 and AC33): `R` counts `REVERSAL` entries with `occurred_on >= expires_on`, so a cancellation on the `expires_on` date before the job counts. Same-day case added: 2 units lapse, 0 carry |
+| to4-s0-F3 | fixed, closes also to3-s0-F2 (leave/data.md rule 5a, flow.md §3, AC33): `R` and `E` are stated by column and sign (`E = −Σ balance_units of EXPIRE`, a positive magnitude), with the signed ledger sequence tested up to the hold release |
+| to4-s0-F4 | fixed, closes also to3-s0-F6 (leave/flow.md §2 item 3, README.md BR3 and AC35): each due grant date is judged by `IsActiveOn(employee, date)` from the effective status history. The `ActiveSince` rule is withdrawn. Two separate tests: active on the due date (granted, also when the job is late) and inactive (skip mark). The status source stays marked verify |
+| to4-s0-F5 | fixed, closes also to3-s0-F4 (overtime/README.md AC30): both arrival orders are written out, `2 → 1` for 240 first and `0 → 1` for 100 first, and both reject a decision at revision 1 |
+| to4-s0-F6 | fixed, closes also to3-s0-F8 (leave/README.md AC32): two lots L1 and L2 for one target period. L1 carries 4 under limit 8, L2 expires after the limit drops to 2 and carries 0. A second run for L1 still reads limit 8 |
+| to4-s0-F7 | fixed, closes also to3-s0-F9 (overtime/README.md O1): O1 now names `EffectivePunchReader` with intervals `{in, out, open}` per pair and no minutes, as in flow.md §7 |
+| to4-s0-F8 | fixed (overtime/api.md, ui.md): `proposal_revision` and `ready` are on the rows of `GET /holiday-work`, the detail reference is removed, and the row reloads after `STALE_PROPOSAL` or `REALIZATION_PENDING` |
+| to4-s1-F1 | fixed, closes also to3-s2-F3 and to3-s3-F1 (permohonan/ui.md decision elements): the detail load accepts `permohonan:hr-step:approve` in its scope as api.md does, and the element `Lampiran` (open attachment) is added. Both map to AC37 |
+| to4-s1-F2 | fixed (permohonan/api.md Decision key rules): order is identity, permission, company scope, then the stored command (replay returns 200 and stops), and only a new command checks `PENDING`, the active step, and the approver. The replay test uses an HR-step-only holder (AC29) |
+| to4-s1-F3 | fixed (permohonan/flow.md lock order and sequence): `InsertCommand` is the last write before commit and stores the result. The key lock and `GetCommand` come first, then the header lock |
+| to4-s1-F4 | fixed, closes also to3-s2-F8 (permohonan/api.md error catalog and BR9): `RESUBMIT_LIMIT` only for an own parent that has a parent; a foreign or unknown parent gives `RESUBMIT_INVALID` first |
+| to4-s1-F5 | fixed (permohonan/README.md BR18 and AC18): the window follows the dates under decision (8), whoever creates the request. An own sick request two days back (AC12) is added to AC18. HR on behalf stays for requests beyond the BR12 limit |
+| to4-s1-F6 | fixed, closes also to3-s2-F9 and to3-s3-F5 (permohonan/api.md, ui.md, README.md AC36, settings and overtime port rows): the cost per request stays bounded (`page × take ≤ 1000`), and `next_cursor` with `cursor` continues past row 1,000 with `take` rows per source. A test reaches the 1,001st task |
+| to4-s1-F7 | fixed, closes also to3-s2-F10 (permohonan/README.md AC30, ui.md create form): the form part maps to `/me/permohonan/baru` and the element `Lampiran` (with `attachment_allowed`); the concurrency part stays a service test |
+
 ## Open questions
 
 None. The scope of the BR18 review window is closed: user decision (8), 2026-12-24, option 1 (only back-dated requests). See Clarifications.
