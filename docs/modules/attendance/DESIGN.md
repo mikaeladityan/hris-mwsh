@@ -8,9 +8,9 @@ This file owns the look of the employee attendance screens. [ui.md](ui.md) owns 
 
 | In scope | Out of scope |
 |---|---|
-| `/me/attendance` (Absensi) | The backoffice screens under `/attendance/*` |
+| `/me/home` (Beranda, schedule BR64) and `/me/attendance` (Absensi) | The backoffice screens under `/attendance/*` |
 | The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The employee shell: top bar, bottom navigation, banner slot |
-| `/me/attendance/history` and the sheet Rincian Hari | Jadwal, Pengumuman, Akun, and a future Beranda |
+| `/me/attendance/history` and the sheet Rincian Hari | Jadwal, Pengumuman, Akun |
 
 **Authority.** [docs/DESIGN.md](../../DESIGN.md) stays the design system of HRIS, and this file does not change it.
 Every `DS-xxx` rule still binds these screens. The table "Differences" lists the only values that differ.

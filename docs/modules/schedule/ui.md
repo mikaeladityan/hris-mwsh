@@ -130,6 +130,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/rosters/$id` | Jadwal Mingguan of a saved revision (same component) | object page | `schedule:read` | planned |
 | `/schedule/cycles` | Siklus (list) | list report | `schedule:read` | **UX delta** |
 | `/schedule/cycles/new`, `/schedule/cycles/$id` | Siklus (create, edit) | object page | `schedule:read` (write: `schedule:roster:manage`) | **UX delta** |
+| `/me/home` (employee shell) | Beranda | overview page | none (own rows) | planned |
 | `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
 | `/me` (employee shell) | Akun (hub) | overview page | none | planned |
 | `/me/notifications` (employee shell) | Pemberitahuan (own notifications, BR35) | overview page (list) | none (own rows) | planned |
@@ -387,7 +388,7 @@ States: empty list "Belum ada siklus." with the action `Tambah Siklus`; with a f
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/schedule` also has a card slot above the day cards, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Kartu Pasang Aplikasi (employee shell, BR63)
 
@@ -417,11 +418,36 @@ Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
 | Fallback | text "Buka menu peramban, lalu pilih Pasang aplikasi atau Tambahkan ke layar utama." | none | a Chromium browser (Chrome or Edge, on Android or on a computer) where `beforeinstallprompt` did not fire within the first 3 seconds of the page; the card is dismissible as above | AC155 |
 | Item "Pasang Aplikasi" on `/me` (Akun) | a row with the same action (the button on Android, the steps in a `Sheet` on iOS) | same as the card | the same conditions, except that it ignores "closed until" so an employee who closed the card can still find the action | AC154 |
 
-Where it shows: the landing page `/me/schedule` (the banner slot) and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+Where it shows: the landing page `/me/home` (above the panel) [changed 2026-12-25: was `/me/schedule`] and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+
+### Beranda `/me/home` (employee shell, BR64)
+
+Task: an employee opens the app several times a day to see the hours of today, to punch, and to read what is required.
+Floorplan: overview page. One column, no filter, no paging. The look follows [attendance DESIGN.md](../attendance/DESIGN.md).
+
+```wireframe
+Beranda @primary | Lonceng @muted
+Ratna Wulandari | Staf Gudang
+Senin 28 Des 2026 | 09:00 - 17:30 | WFO | Kantor Contoh (Monas) | Absen Masuk @primary
+Riwayat Absensi | Alamat | Tanda Tangan | Privasi
+Pengumuman Wajib Dibaca | Aturan jam masuk gudang | Tenggat 30 Des 2026 | Lihat semua
+Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
+```
+
+| Element | Data shown or sent | Action | Condition | AC |
+|---|---|---|---|---|
+| Panel | `profile.first_name`, `profile.last_name`, `position.name` of `/auth/me` | none | the position hides when it is absent | AC157 |
+| Card "Jadwal Hari Ini" | `GET /api/app/attendance/me/today`: date, first start to last end, number of periods, work mode, location, shift bar of the current period | `Absen Masuk` or `Absen Pulang` opens `/me/attendance` | the server names the action; otherwise one reason line shows | AC157, AC158 |
+| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (the card on `/me`), Privasi | – | AC160 |
+| Pengumuman Wajib Dibaca | the component of `announcement` (BR29) | a row opens the announcement; `Lihat semua` | hidden without a pending row | AC159 |
+| Install card | BR63 | BR63 | BR63 | AC152 to AC155 |
+
+States: each part has its own skeleton. A failed read of today shows "Absensi gagal dimuat." and `Muat Ulang` in its card only.
+The page has one primary action: the punch link. The API sends no company name, so the panel shows none.
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 
-Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. A card slot sits above the day cards (NEW, review request d5): another module fills it. The `announcement` module puts at most 5 rows there (announcement BR29). This module only renders the slot and its place. An empty slot takes no space.
+Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. The card slot and the install card moved to Beranda (BR64) [changed 2026-12-25].
 
 ```wireframe
 Jadwal Saya @primary

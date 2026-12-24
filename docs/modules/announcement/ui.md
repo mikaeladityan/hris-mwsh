@@ -237,18 +237,18 @@ Bottom nav | Jadwal | Pengumuman @primary | Akun
 The button shows only when the version requires acknowledgement, is PUBLISHED, and the row is pending. In an act-as session the page shows the text and
 no button (BR17).
 
-### Home card `Pengumuman Wajib Dibaca` (on `/me/schedule`) [new 2026-12-23]
+### Home card `Pengumuman Wajib Dibaca` (on `/me/home`) [new 2026-12-23, moved 2026-12-25]
 
 Floorplan: a card in the card slot of the landing page of the employee shell, one column, mobile-only. The `schedule` pipeline provides the slot; this module provides the component `apps/web/src/features/me/announcement/components/required-card.tsx` and the slot mounts it (README BR29, Dependency below).
 
 ```wireframe
-Top bar | Jadwal Saya @primary
+Top bar | Beranda @primary
 Card: Pengumuman Wajib Dibaca (badge 3) @table
 Judul pengumuman | Tenggat 20 Mar 2027 | Lewat Tenggat (badge) @muted
 Judul pengumuman | Tenggat 22 Mar 2027 @muted
 Lihat semua @muted
-(isi jadwal) @muted
-Bottom nav | Jadwal @primary | Pengumuman | Akun
+(isi Beranda) @muted
+Bottom nav | Beranda @primary | Jadwal | Absensi | Pengumuman | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -262,7 +262,7 @@ States: no card when the fetch returns no row (nothing to do); skeleton while it
 
 The `schedule` pipeline owns the employee shell: the route group `(employee)`, the layout (top bar and bottom navigation), the landing rule, and the web app manifest (ADR 0039, `docs/architecture/0039-employee-shell-minimal.md` on `feature/schedule`) [changed 2026-12-23: was "ADR 0037 amendment"].
 The shell holds Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya. The URL `/me/announcements` does not change, because a route group is not part of the URL.
-The card of BR29 needs one more thing from `schedule`: a card slot on the landing page `/me/schedule`. `schedule` documents it. Until it does, the card task stops.
+The card of BR29 needs one more thing from `schedule`: a card slot on the landing page `/me/home` (schedule BR64). `schedule` documents it. Until it does, the card task stops.
 The frontend part B of this module (the two employee pages, the bottom navigation item, and the card) depends on ADR 0039 and the shell being on staging. The plan states this. The backend and contract tracks and the HR screens do not depend on it.
 There is no service worker and no offline cache now; they come with attendance (#54). The screens must not rely on them.
 

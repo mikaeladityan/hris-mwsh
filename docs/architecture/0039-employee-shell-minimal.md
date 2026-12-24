@@ -53,3 +53,10 @@ Their frontend tasks depend on this shell being on `staging`. `schedule` owns th
 - `apps/web` gains a route group, a layout, a manifest, and the moved profile routes.
 - `auth` gains one additive field, `employee_id`, in `ResponseAuthMe`.
 - Old profile URLs redirect. A test covers each redirect (AC58).
+
+## Amendment 2026-12-25 — Beranda
+
+The user decided that the employee shell gets a home page. `/me/home` replaces `/me/schedule` as the landing page of
+Decision 2 and Decision 4. The card slot and the install card move there. The bottom navigation has five items:
+`Beranda`, `Jadwal`, `Absensi`, `Pengumuman`, `Akun`. The manifest starts at `/me/home`. Its `id` stays `/me`, so an
+installed app stays the same app. The rule is schedule BR64.
