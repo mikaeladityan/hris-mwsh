@@ -16,6 +16,8 @@ describe("homePeriod: the period of the shift bar (BR64)", () => {
     const none = { kind: "NONE", reason: "PRIVACY_NOT_ACKNOWLEDGED" } as const;
     expect(homePeriod(todayOf({ periods: splitPeriods("IN_PROGRESS", "NOT_OPEN"), next_action: none }))?.occurrence_no).toBe(1);
     expect(homePeriod(todayOf({ periods: splitPeriods("NEXT", "NOT_OPEN"), next_action: none }))?.occurrence_no).toBe(1);
+    // The open period is not first: the fallback must skip the finished period 1 and not take periods[0].
+    expect(homePeriod(todayOf({ periods: splitPeriods("DONE", "NEXT"), next_action: none }))?.occurrence_no).toBe(2);
   });
 
   it("is the last period on a complete day, and none without a period", () => {
