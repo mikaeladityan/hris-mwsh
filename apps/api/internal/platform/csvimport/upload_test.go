@@ -73,6 +73,42 @@ func TestReadUploadFileOneByteOverLimit(t *testing.T) {
 	}
 }
 
+// s5-F2 (BR2): the size check comes first. A file one byte over the limit with a wrong header is 413, not 400.
+func TestReadUploadSizeBeforeHeader(t *testing.T) {
+	bad := "WRONG,HEADER\r\nA,B\r\n"
+	req := multipartRequest(t, part{"file", "x.csv", bad})
+	_, _, err := ReadUpload(req, testSpec, Limits{MaxBytes: int64(len(bad)) - 1, MaxRows: 10}, UploadOptions{})
+	mustFileError(t, err, 413, CodeFileTooLarge)
+}
+
+// s4-F2 (BR25, AC27): a module cannot raise the field limit above 2,048 bytes; a lower limit stays.
+func TestReadUploadFieldCeiling(t *testing.T) {
+	over := multipartRequest(t, part{"reason", "", strings.Repeat("a", 2049)}, part{"file", "x.csv", goodCSV})
+	_, _, err := ReadUpload(over, testSpec, testLimits, UploadOptions{Fields: []string{"reason"}, MaxFieldBytes: 4096})
+	mustFileError(t, err, 400, CodeFileInvalid)
+
+	atCeiling := multipartRequest(t, part{"reason", "", strings.Repeat("a", 2048)}, part{"file", "x.csv", goodCSV})
+	if _, _, err := ReadUpload(atCeiling, testSpec, testLimits, UploadOptions{Fields: []string{"reason"}, MaxFieldBytes: 4096}); err != nil {
+		t.Fatalf("2048 bytes must pass: %v", err)
+	}
+
+	small := multipartRequest(t, part{"reason", "", "12345678901"}, part{"file", "x.csv", goodCSV})
+	_, _, err = ReadUpload(small, testSpec, testLimits, UploadOptions{Fields: []string{"reason"}, MaxFieldBytes: 10})
+	mustFileError(t, err, 400, CodeFileInvalid)
+}
+
+// s4-F1 (BR25): a body that ends right after the boundary of a part has no final boundary. The upload is not complete,
+// even when the file part is whole, because a field after it would be lost.
+func TestReadUploadTruncatedBoundary(t *testing.T) {
+	const boundary = "XBOUNDARYX"
+	body := "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"x.csv\"\r\n\r\n" +
+		goodCSV + "\r\n--" + boundary
+	req := httptest.NewRequest(http.MethodPost, "/import/preview", strings.NewReader(body))
+	req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+	_, _, err := ReadUpload(req, testSpec, testLimits, UploadOptions{Fields: []string{"reason"}})
+	mustFileError(t, err, 400, CodeFileInvalid)
+}
+
 // AC27
 func TestReadUploadFields(t *testing.T) {
 	opt := UploadOptions{Fields: []string{"reason"}}
