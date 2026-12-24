@@ -124,7 +124,7 @@ Coordination note: when import-platform changes `JobSpec.Finish`, the three modu
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5; answers Q1=1, Q2=1, Q3=1, Q4=1, Q5=1, coordination=1)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline.
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
