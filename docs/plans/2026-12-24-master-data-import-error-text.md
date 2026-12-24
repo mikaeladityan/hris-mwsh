@@ -5,9 +5,10 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 
 ## Brief
 
-- Goal: Data Master import screens show the English server text for the four file codes of `csvimport`.
-- Expected result: each upload error with `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_FILE_TOO_LARGE`, or `IMPORT_ROW_LIMIT` shows the Indonesian text of `IMPORT_FILE_ERROR_MESSAGES`.
-- Non-goals: the execute error text, the issue codes, the API messages, and the employee import screen.
+- Goal: Data Master import screens show Indonesian text for every upload error.
+- Current behavior: an upload error with `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_FILE_TOO_LARGE`, or `IMPORT_ROW_LIMIT` shows the Indonesian text of `IMPORT_FILE_ERROR_MESSAGES`. A 413 shows the too-large text. Another answer shows `IMPORT_UPLOAD_FAILED_MESSAGE`.
+- Symptom (fixed): the screens showed the English API message of the four file codes of `csvimport`.
+- Non-goals: the execute error text, the issue codes, and the API messages.
 
 ## Design
 
@@ -15,14 +16,15 @@ Symptom: the upload step of the contract type, master data, and RBAC import scre
 Trigger: upload a file with a wrong header, a size over the limit, a bad encoding, or too many rows.
 Expected result: the shared map `IMPORT_FILE_ERROR_MESSAGES` (PRD row 74; user decision 2026-12-24, employee import adoption, Q3). The employee screen already uses it (`apps/web/src/features/employee/import/use.import-form.ts:36`).
 Root cause: `importUploadErrorMessage` handles only status 429 and returns `error.message` for every other status (`apps/web/src/components/import/import-error-messages.ts:31-33`). The three pages call it (`master-data-import-page.tsx:58`, `contract-type-import-page.tsx:56`, `rbac-import-page.tsx:53`). A test pins the old behavior (`import-page-parts.test.tsx:71`).
-Fix: in `importUploadErrorMessage`, return the map text when `apiErrorCode(error)` is one of the four codes. Use `Object.hasOwn`, as the employee hook does. No new map and no page change.
-The shared file `import-error-messages.ts` and its test need the orchestrator's approval before the edit.
+Fix: `importFileErrorText(error)` (new, shared) returns the map text for the four codes with `Object.hasOwn`. `importUploadErrorMessage` uses it after the 429 check, then maps 413 to the too-large text, then returns `IMPORT_UPLOAD_FAILED_MESSAGE`. The employee `importErrorMessage` uses the same helper. No new map and no page change.
+Review round 1 (F2): other answers of the three upload endpoints can carry an English message: 500 `Internal Server Error` (`apps/api/internal/platform/httpx/errors.go:113`), 403 `Permission required: <key>` (`middleware/perm.go:19`), 401 `Invalid or expired access token` (`middleware/guard.go:102`), 403 `Account is not active` (`middleware/guard.go:277`). So an unknown code shows the generic text (DS-W09). Messages that are Indonesian today (`Daftar tidak ditemukan`, `import_columns.go:95`; the body limit `Ukuran berkas impor melebihi batas`, `settings/routes.go:120`; the BFF refusals, `import-file-route.server.ts:48-82`) are not lost: the 413 ones map to the too-large text, and a refused permission is a guard case, not an upload case.
+The shared file `import-error-messages.ts` and its test were approved by the user at the Plan stop.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | fe | FE | logic | `apps/web/src/components/import/import-error-messages.ts`, `apps/web/src/test/components/import/import-page-parts.test.tsx` | `frontend-testing`, `frontend-design` (wording only) | `bun run --cwd apps/web test:logic src/test/components/import/import-page-parts.test.tsx` (fails first) | – |
+| T1 | fe | FE | logic | `apps/web/src/components/import/import-error-messages.ts`, `apps/web/src/features/employee/import/use.import-form.ts`, `apps/web/src/test/components/import/import-error-messages.test.ts`, `apps/web/src/test/components/import/import-page-parts.test.tsx` | `frontend-testing`, `frontend-design` (wording only) | `bun run --cwd apps/web test:logic src/test/components/import/import-error-messages.test.ts` (fails first) | – |
 | T2 | fe | FE | docs | `docs/reviews/2026-12-24-master-data-import-error-text-fe-security.md`, `docs/prd/README.md` (row 74) | `frontend-security-review` | `bun run --cwd apps/web typecheck:heap` | T1 |
 
 ## Execution Context
@@ -48,16 +50,19 @@ Format: `docs/ai-development-flow.md` §7.
 | T1 typecheck | T1 | claude:claude-sonnet-5-5 | 8c55cdb8 | `bun run --cwd apps/web typecheck:heap` | 0 | no output |
 | T1 greps | T1 | claude:claude-sonnet-5-5 | 8c55cdb8 | `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` | 0 | no hit |
 | self-review FE | T1, T2 | claude:claude-sonnet-5-5 | 8c55cdb8 | `docs/reviews/2026-12-24-master-data-import-error-text-fe-security.md` | – | Status: PASS, no finding |
+| CODE r1 fix | T1 | claude:claude-sonnet-5-5 | 1341929a → 44913333 | `bun run --cwd apps/web test:logic src/test/components/import/import-error-messages.test.ts src/test/employee/import/use.import-form.test.tsx` | 0 | 38 passed |
+| CODE r1 fix | T1 | claude:claude-sonnet-5-5 | 44913333 | `bun run --cwd apps/web test:ui src/test/components/import/import-page-parts.test.tsx src/test/employee/import` | 0 | 135 passed |
+| CODE r1 fix | T1 | claude:claude-sonnet-5-5 | 44913333 | `bun run --cwd apps/web typecheck:heap` | 0 | no output |
 
 ## Record
 
 Bug: Data Master import screens (master data, contract type, RBAC) show the English API message for `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, `IMPORT_FILE_TOO_LARGE`, and `IMPORT_ROW_LIMIT`.
 Root cause: `importUploadErrorMessage` returned `error.message` for every status except 429 — evidence: `apps/web/src/components/import/import-error-messages.ts:31-33` before the fix; test `import-page-parts.test.tsx` pinned that behavior.
-Fix: `importUploadErrorMessage` returns the `IMPORT_FILE_ERROR_MESSAGES` text for the four codes; the stale doc comment is corrected (8c55cdb8).
-Test: `importUploadErrorMessage › shows the Indonesian text, not the English server message, for <code>` (four cases) — failed before, passes after.
-Verification: CI only (user decision 2026-12-23, temporary deviation). Targeted checks run: the test file above (21 passed), `typecheck:heap` (exit 0), `verify-greps` (no hit).
+Fix: `importUploadErrorMessage` returns the `IMPORT_FILE_ERROR_MESSAGES` text for the four codes; the stale doc comment is corrected (8c55cdb8). Review round 1: the real status per code (400 or 413), the 413 mapping, the generic text for other answers, and the shared helper `importFileErrorText` (44913333).
+Test: `importUploadErrorMessage (Data Master import screens) › shows the Indonesian text, not the English API message, for <code> with status <status>` (four cases, real status pairs) — failed before, passes after. Also the 413, English 500/403/401, and unknown-code cases, and `importFileErrorText`, in `import-error-messages.test.ts`.
+Verification: CI only (user decision 2026-12-23, temporary deviation). Targeted checks run: `import-error-messages.test.ts` and `use.import-form.test.tsx` (38 passed), `test:ui` of `import-page-parts.test.tsx` and `src/test/employee/import` (135 passed), `typecheck:heap` (exit 0).
 Security: none — checked: client-side text mapping only, `Object.hasOwn` lookup, no new route, request, or HTML sink (`docs/reviews/2026-12-24-master-data-import-error-text-fe-security.md`).
-Review: pending — CODE review by cli codex gpt-6.2-astra, run by the orchestrator.
+Review: round 1 REVISE (F1 to F4, all fixed in 44913333 and the doc commit that follows); round 2 pending — CODE review by cli codex gpt-6.2-astra, run by the orchestrator.
 Related risks: the old English text still exists in historical design records (`docs/modules/employee/README.md`); they stay as records.
 
 QA report: n/a — Bug tier; no QA position job in solo mode.
