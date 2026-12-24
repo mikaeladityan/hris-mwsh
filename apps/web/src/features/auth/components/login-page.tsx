@@ -1,7 +1,8 @@
 import { Link, useSearch } from "@tanstack/react-router";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { brand } from "@/lib/brand";
-import { isSessionNotice } from "../login-notice";
+import { isLinkNotice, isSessionNotice } from "../login-notice";
+import { LinkNoticeAlert } from "./link-notice-alert";
 import { LoginForm } from "./login-form";
 import { SessionNoticeAlert } from "./session-notice-alert";
 
@@ -47,6 +48,7 @@ export function LoginPage() {
         )}
 
         {isSessionNotice(notice) && <SessionNoticeAlert notice={notice} />}
+        {isLinkNotice(notice) && <LinkNoticeAlert notice={notice} />}
 
         <Card className="rounded-md border border-border/60 bg-card/80 backdrop-blur-sm shadow-none">
           <CardHeader className="space-y-1 pt-8 pb-6 text-center">

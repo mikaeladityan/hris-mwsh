@@ -33,7 +33,8 @@ const OWNED_NULL = user("rina@example.test", { employee_id: null, employee_numbe
 const ALL: PermissionKey[] = ["user:read", "user:update", "user:delete"] as PermissionKey[];
 
 function renderRows(rows: ResponseUserListItemDTO[], can: PermissionKey[] = ALL) {
-    const columns = UserColumns({ onAction: vi.fn(), can: (permission) => can.includes(permission), isSystem: false });
+    // A known caller that is none of the rows: the link actions need a known caller id (UA-BR5).
+    const columns = UserColumns({ onAction: vi.fn(), can: (permission) => can.includes(permission), isSystem: false, currentUserId: "caller-id" });
     return render(
         <table>
             <tbody>
@@ -75,13 +76,14 @@ describe("badge Karyawan (E-AC23)", () => {
 });
 
 describe("row menu of an employee account (E-AC23, BR13)", () => {
-    it("hides Ganti Jabatan, Ubah Status, and Suspend; Edit Profil and Reset Password stay", async () => {
+    it("hides Ganti Jabatan, Ubah Status, Suspend, and the link actions; Edit Profil stays (UA-BR3)", async () => {
         renderRows([EMPLOYEE]);
         openRowMenu("budi@example.test");
         await screen.findAllByRole("menuitem");
         const names = menuNames();
         expect(names).toContain("Edit Profil");
-        expect(names).toContain("Reset Password");
+        expect(names).not.toContain("Reset Password");
+        expect(names).not.toContain("Buat Tautan Akun");
         expect(names).not.toContain("Ganti Jabatan");
         expect(names).not.toContain("Ubah Status");
         expect(names).not.toContain("Suspend");
@@ -100,7 +102,8 @@ describe("row menu of an employee account (E-AC23, BR13)", () => {
         renderRows([PLAIN]);
         openRowMenu("sari@example.test");
         await screen.findAllByRole("menuitem");
-        expect(menuNames()).toEqual(expect.arrayContaining(["Edit Profil", "Ganti Jabatan", "Ubah Status", "Reset Password", "Suspend"]));
+        expect(menuNames()).toEqual(expect.arrayContaining(["Edit Profil", "Ganti Jabatan", "Ubah Status", "Buat Tautan Akun", "Suspend"]));
+        expect(menuNames()).not.toContain("Reset Password");
     });
 
     it("keeps Aktifkan Kembali and Hapus Permanen on a suspended plain account", async () => {

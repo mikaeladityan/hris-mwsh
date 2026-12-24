@@ -9,11 +9,20 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { roleOptionQueries, userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
+import {
+    issueOnce,
+    tokenFreeIssue,
+    type AccountLinkIssued,
+    type AccountLinkIssuedMeta,
+    type AccountLinkIssueVariables,
+} from "@/lib/account-link";
 import type {
+    RequestAccountLinkIssueDTO,
     RequestUserCreateDTO,
     RequestUserProfileDTO,
     RequestUserRoleDTO,
     RequestUserStatusDTO,
+    ResponseOkDTO,
     ResponseRoleOptionDTO,
     ResponseUserDTO,
 } from "@/lib/contract-types";
@@ -71,7 +80,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changeRole, changeStatus, resetPassword, hardDelete
+// 6.3 ACTION — changeRole, changeStatus, hardDelete
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -100,12 +109,6 @@ export function useActionUser(id: string) {
         onError: (err) => setErr({ message: err.message }),
     });
 
-    // Caller generates the temp password, shows it ONCE; intentionally no notif here.
-    const resetPassword = useMutation<{ success: true }, ApiClientError, string>({
-        mutationFn: (password) => userService.resetPassword(id, password),
-        onError: (err) => FetchError(err, setErr),
-    });
-
     const hardDelete = useMutation<{ message: string }, ApiClientError, void>({
         mutationFn: () => userService.hardDelete(id),
         onSuccess: () => {
@@ -115,7 +118,60 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changeRole, changeStatus, resetPassword, hardDelete };
+    return { changeRole, changeStatus, hardDelete };
+}
+
+// 6.3b ACTION — account link of an account with no employee (AA-BR13). The dialog owns every message (DS-M07), so these
+// hooks show no toast. `gcTime: 0` drops the mutation, and the link with it, when the dialog unmounts. No retry: a
+// replay makes a second link and the first cannot be read again.
+export function useActionAccountLinkIssue(id: string) {
+    const qc = useQueryClient();
+    // The mutation holds no link: `tokenFreeIssue` hands it to the caller and `mutation.state.data` has none (AA-BR13).
+    const mutation = useMutation<AccountLinkIssuedMeta, ApiClientError, AccountLinkIssueVariables<RequestAccountLinkIssueDTO>>({
+        mutationKey: ["user.access-link.issue", id],
+        mutationFn: tokenFreeIssue((body) => userService.issueAccessLink(id, body)),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: USER_LIST_KEY });
+            void qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id] });
+        },
+        gcTime: 0,
+        retry: false,
+    });
+    return {
+        mutateAsync: (body: RequestAccountLinkIssueDTO): Promise<AccountLinkIssued> => issueOnce(mutation.mutateAsync, body),
+        isPending: mutation.isPending,
+    };
+}
+
+/** Void the live link. Variables: the `link_id` of the link that the administrator saw and confirmed. */
+export function useActionAccountLinkVoid(id: string) {
+    const qc = useQueryClient();
+    return useMutation<ResponseOkDTO, ApiClientError, { link_id: string }>({
+        mutationKey: ["user.access-link.void", id],
+        mutationFn: ({ link_id }) => userService.voidAccessLink(id, link_id),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: USER_LIST_KEY });
+            void qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id] });
+        },
+        gcTime: 0,
+        retry: false,
+    });
+}
+
+/**
+ * A fresh read of the link facts of one account (UA-AC8). The list row has no `link_id`, so the row actions read the
+ * detail first and ignore the cache (`staleTime: 0`). It returns the facts only.
+ */
+export function useAccountLinkStateLoader(id: string) {
+    const qc = useQueryClient();
+    return useCallback(async () => {
+        const user = await qc.fetchQuery({ ...userQueries.detail(id), staleTime: 0 });
+        return {
+            link_state: user.link_state ?? "NONE",
+            link_id: user.link_id ?? null,
+            link_expires_at: user.link_expires_at ?? null,
+        };
+    }, [qc, id]);
 }
 
 // 6.4 TableState — URL state via TanStack Router

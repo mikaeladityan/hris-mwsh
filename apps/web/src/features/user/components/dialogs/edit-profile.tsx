@@ -16,6 +16,7 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { useFormUser } from "@/features/user/use.user";
 import { RequestUserSchema, type ResponseUserDTO } from "@/features/user/user.schema";
+import { UserAccountState } from "./user-account-state";
 
 const UpdateProfileSchema = RequestUserSchema.pick({
     first_name: true,
@@ -53,6 +54,7 @@ export function EditProfileDialog({ user, open, onClose }: Props) {
                         Ubah nama untuk <strong>{user.email}</strong>.
                     </DialogDescription>
                 </DialogHeader>
+                <UserAccountState user={user} />
                 <Form
                     methods={form}
                     onSubmit={form.handleSubmit(onSubmit)}

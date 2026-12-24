@@ -24,7 +24,6 @@ vi.mock("@/features/user/user.service", () => ({
     updateProfile: vi.fn(),
     changeRole: vi.fn(),
     changeStatus: vi.fn(),
-    resetPassword: vi.fn(),
     hardDelete: vi.fn(),
 }));
 

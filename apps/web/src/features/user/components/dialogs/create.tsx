@@ -179,6 +179,10 @@ function CreateUserPanel({ onClose, requestClose }: { onClose: () => void; reque
                         >
                             <Wand2 className="mr-1 size-3" /> Buat Password
                         </Button>
+                        {/* A new employee gets a link, not a typed password (UA-AC1). */}
+                        <p className="text-xs text-muted-foreground">
+                            Karyawan baru memakai tautan dari halaman karyawan. Kata sandi ini harus diganti saat masuk pertama.
+                        </p>
                     </div>
                     <SelectForm
                         control={form.control}
