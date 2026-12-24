@@ -289,14 +289,14 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 
 ---
 
-# Delta 2026-12-24: no secrets at create (planned)
+# Delta 2026-12-24: no secrets at create (implemented)
 
 The new table `account_links` and the column `accounts.activated_at` belong to `auth`: see [`../auth/data.md`](../auth/data.md) → Account links. This module adds no table and no column.
 
 | Item | Change | Status |
 |---|---|---|
-| `accounts` row made by the form or the import | `must_change_password` true, `password_hash` is the shared unusable hash (argon2id of random bytes, `platform/auth.UnusableHash`), `activated_at` null. No login can match it | planned |
-| `accounts.default_password_since` | Starts when a flagged account becomes ACTIVE: at create for an ACTIVE employee, at the start job for PRE_ONBOARDING (today's rule). A PENDING account has no period, as today. It now also counts the wait for activation (A8). A redeem clears it with the flag. The deadline job reads a non-null period (`employee/queries.sql:263`), so an ACTIVE flagged account with a null period would never be suspended: the create must set it (aa-s0-F3, aa-s1-F10, aa-s2-F3) | planned |
+| `accounts` row made by the form or the import | `must_change_password` true, `password_hash` is the shared unusable hash (argon2id of random bytes, `platform/auth.UnusableHash`), `activated_at` null. No login can match it | implemented |
+| `accounts.default_password_since` | Starts when a flagged account becomes ACTIVE: at create for an ACTIVE employee, at the start job for PRE_ONBOARDING (today's rule). A PENDING account has no period, as today. It now also counts the wait for activation (A8). A redeem clears it with the flag. The deadline job reads a non-null period (`employee/queries.sql:263`), so an ACTIVE flagged account with a null period would never be suspended: the create must set it (aa-s0-F3, aa-s1-F10, aa-s2-F3) | implemented |
 | `employee_import_credentials` | **No longer written.** Rows made before the release stay until the uploader downloads them or the cleanup deletes them. The table and the key `IMPORT_CREDENTIAL_KEY` go in a later chore, when the table is empty (A9 step 2) | implemented (drain) |
 | `employee_import_batches.credentials_available` (derived) | Unchanged definition: a credential row exists **and** it is not past its expiry (`employee/api.md:111`). A batch published after the release never has a row. A row past its expiry that the cleanup has not deleted yet gives false, so the button never shows for a download that answers 404 (aa-s2-F12) | planned |
 | `IMPORT_CREDENTIAL_KEY` | Stays configured until step 2 of A9: the download of an old file needs it to decrypt. The publish no longer reads it (AA-BR16 says it is not needed to *publish*; it is needed to *download*) (aa-s0-F9) | planned |
