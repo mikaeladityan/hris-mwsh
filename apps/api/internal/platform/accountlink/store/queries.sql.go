@@ -20,7 +20,7 @@ SELECT CASE
        l.id, l.purpose, l.expires_at
 FROM account_links l
 WHERE l.account_id = $1::text
-ORDER BY l.created_at DESC
+ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC
 LIMIT 1
 `
 
@@ -31,7 +31,8 @@ type GetLinkStateRow struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
-// The state read (AA-BR18) from the latest row by created_at. No row, or a used or voided latest row: NONE. A live row:
+// The state read (AA-BR18) from the latest row by created_at; the unused, unvoided row (the only live candidate, by the
+// one-live-link index) wins a tie on created_at. No row, or a used or voided latest row: NONE. A live row:
 // LIVE. An unused, unvoided row past its expiry: EXPIRED. It reads now(): one statement, one clock.
 // No row at all: the caller reads pgx.ErrNoRows as NONE.
 func (q *Queries) GetLinkState(ctx context.Context, accountID string) (GetLinkStateRow, error) {
@@ -78,7 +79,12 @@ SELECT gen_random_uuid()::text, a.id,
        CASE WHEN a.must_change_password THEN 'ACTIVATE' ELSE 'RESET' END,
        $1::bytea, t.at,
        t.at + (CASE WHEN a.must_change_password THEN $2::float8 ELSE $3::float8 END) * interval '1 second',
-       $4::text, $5::text
+       $4::text,
+       COALESCE((SELECT COALESCE(NULLIF(btrim(e.full_name), ''), NULLIF(btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''))
+                 FROM accounts ia
+                 LEFT JOIN employees e ON e.account_id = ia.id
+                 LEFT JOIN users u ON u.account_id = ia.id
+                 WHERE ia.id = $4::text), $5::text)
 FROM accounts a
 CROSS JOIN (SELECT COALESCE($6::timestamptz, clock_timestamp()) AS at) t
 WHERE a.id = $7::text
@@ -104,6 +110,8 @@ type InsertLinkRow struct {
 
 // The purpose follows the flag at the time of the insert (AA-BR3): ACTIVATE while the flag is on, else RESET. The
 // lifetime is fixed on the row (AA-BR4). The unique violation of the one-live-link index is the D03 guard.
+// issued_by_name is the name of the issuer: the employee full name, else the profile name. The passed value (the email)
+// stays as the fallback for an issuer with no name.
 func (q *Queries) InsertLink(ctx context.Context, arg InsertLinkParams) (InsertLinkRow, error) {
 	row := q.db.QueryRow(ctx, insertLink,
 		arg.TokenHash,

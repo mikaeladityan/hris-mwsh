@@ -166,6 +166,37 @@ func TestAA_AC28_TheStateAndTheDetailReadTheLatestLinkOfAnAccountWithTwoLinks(t 
 	}
 }
 
+// AA-BR18 (aabe-r1-r1-s17-F1): two links with the same created_at, the first voided and the second live. The list, the
+// count, and the detail say LINK_LIVE with the id of the live link. A read that sorts by created_at alone takes the first
+// row of the tie, the voided one, and answers NOT_ACTIVATED.
+func TestAA_BR18_TwoLinksWithTheSameCreatedAtReadAsTheLiveOne(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.bodyOf("Tielink Person", h.companyMDL, h.locMDL, "2026-12-22"))
+	voided := h.seedLink(e.Id, "ACTIVATE", "voided")
+	live := h.seedLink(e.Id, "ACTIVATE", "live")
+	mustExec(t, h.pool, `UPDATE account_links SET created_at = now() - interval '1 day' WHERE id = ANY($1)`, []string{voided, live})
+	token := h.readerToken()
+
+	got := h.list(token, url.Values{"search": {"Tielink"}, "account_state": {"LINK_LIVE"}})
+	if !slices.Equal(ids(got), []string{e.Id}) || got.Total != 1 {
+		t.Fatalf("LINK_LIVE list = %v total %d, want %s alone", ids(got), got.Total, e.Id)
+	}
+	if none := h.list(token, url.Values{"search": {"Tielink"}, "account_state": {"NOT_ACTIVATED"}}); none.Total != 0 {
+		t.Fatalf("NOT_ACTIVATED total = %d, want 0", none.Total)
+	}
+	managerToken := h.token(platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
+	if sel := h.selection(managerToken, url.Values{"search": {"Tielink"}, "account_state": {"LINK_LIVE"}}); !slices.Equal(sel.Ids, []string{e.Id}) {
+		t.Fatalf("LINK_LIVE selection = %v, want %s", sel.Ids, e.Id)
+	}
+	rec := h.do(http.MethodGet, createPath+"/"+e.Id, token, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var detail contract.ResponseEmployee
+	strictData(t, rec, &detail)
+	if detail.Account == nil || detail.Account.LinkId == nil || *detail.Account.LinkId != live {
+		t.Fatalf("detail link id = %+v, want the live link %s", detail.Account, live)
+	}
+}
+
 // AA-AC28 (aabe-r1-r1-s10-F2): the filter runs before the page limit. The matching employee is second in the order. A
 // page of one row holds that employee; a limit that ran first would hold the other employee and an empty page.
 func TestAA_AC28_ThePageOfOneRowHoldsTheMatchingEmployeeThatIsSecondInTheOrder(t *testing.T) {

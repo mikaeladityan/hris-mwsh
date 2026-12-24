@@ -88,8 +88,8 @@ type Lifetimes struct {
 	Reset    time.Duration
 }
 
-// IssueInput is one issue. IssuedByName is the snapshot of the actor name for the audit; it stays when the actor
-// account is deleted.
+// IssueInput is one issue. IssuedByName is the fallback for the snapshot of the actor name: the insert stores the name
+// of the actor profile when it has one. The snapshot stays when the actor account is deleted.
 type IssueInput struct {
 	AccountID string
 	// ReplaceLinkID is the id of the live link that the caller saw in a confirm and approved, or "" for none.

@@ -22,7 +22,8 @@ CROSS JOIN LATERAL (SELECT CASE
                   WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
                   WHEN l2.expires_at > now() THEN 'LINK_LIVE'
                   ELSE 'LINK_EXPIRED'
-              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.created_at DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
     END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
@@ -1298,7 +1299,8 @@ CROSS JOIN LATERAL (SELECT CASE
                   WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
                   WHEN l2.expires_at > now() THEN 'LINK_LIVE'
                   ELSE 'LINK_EXPIRED'
-              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.created_at DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
     END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
@@ -1937,7 +1939,7 @@ SELECT e.id, e.company_id, e.status, e.resign_date, e.account_id,
        COALESCE(a.activated_at IS NOT NULL, false)::boolean AS activated,
        COALESCE((SELECT l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > now()
                  FROM account_links l WHERE l.account_id = e.account_id
-                 ORDER BY l.created_at DESC LIMIT 1), false)::boolean AS link_live
+                 ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC LIMIT 1), false)::boolean AS link_live
 FROM employees e
 LEFT JOIN accounts a ON a.id = e.account_id
 WHERE e.id = ANY($1::text[])
@@ -2611,7 +2613,8 @@ CROSS JOIN LATERAL (SELECT CASE
                   WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
                   WHEN l2.expires_at > now() THEN 'LINK_LIVE'
                   ELSE 'LINK_EXPIRED'
-              END FROM account_links l2 WHERE l2.account_id = a.id ORDER BY l2.created_at DESC LIMIT 1), 'NOT_ACTIVATED')
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.created_at DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
     END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x

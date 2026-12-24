@@ -38,12 +38,19 @@ WHERE account_id = sqlc.arg(account_id)::text
 -- name: InsertLink :one
 -- The purpose follows the flag at the time of the insert (AA-BR3): ACTIVATE while the flag is on, else RESET. The
 -- lifetime is fixed on the row (AA-BR4). The unique violation of the one-live-link index is the D03 guard.
+-- issued_by_name is the name of the issuer: the employee full name, else the profile name. The passed value (the email)
+-- stays as the fallback for an issuer with no name.
 INSERT INTO account_links (id, account_id, purpose, token_hash, created_at, expires_at, issued_by_account_id, issued_by_name)
 SELECT gen_random_uuid()::text, a.id,
        CASE WHEN a.must_change_password THEN 'ACTIVATE' ELSE 'RESET' END,
        sqlc.arg(token_hash)::bytea, t.at,
        t.at + (CASE WHEN a.must_change_password THEN sqlc.arg(activate_seconds)::float8 ELSE sqlc.arg(reset_seconds)::float8 END) * interval '1 second',
-       sqlc.narg(issued_by_account_id)::text, sqlc.arg(issued_by_name)::text
+       sqlc.narg(issued_by_account_id)::text,
+       COALESCE((SELECT COALESCE(NULLIF(btrim(e.full_name), ''), NULLIF(btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''))
+                 FROM accounts ia
+                 LEFT JOIN employees e ON e.account_id = ia.id
+                 LEFT JOIN users u ON u.account_id = ia.id
+                 WHERE ia.id = sqlc.narg(issued_by_account_id)::text), sqlc.arg(issued_by_name)::text)
 FROM accounts a
 CROSS JOIN (SELECT COALESCE(sqlc.narg(at)::timestamptz, clock_timestamp()) AS at) t
 WHERE a.id = sqlc.arg(account_id)::text
@@ -75,7 +82,8 @@ WHERE l.token_hash = sqlc.arg(token_hash)::bytea
 RETURNING l.id, l.account_id, l.purpose, l.expires_at;
 
 -- name: GetLinkState :one
--- The state read (AA-BR18) from the latest row by created_at. No row, or a used or voided latest row: NONE. A live row:
+-- The state read (AA-BR18) from the latest row by created_at; the unused, unvoided row (the only live candidate, by the
+-- one-live-link index) wins a tie on created_at. No row, or a used or voided latest row: NONE. A live row:
 -- LIVE. An unused, unvoided row past its expiry: EXPIRED. It reads now(): one statement, one clock.
 -- No row at all: the caller reads pgx.ErrNoRows as NONE.
 SELECT CASE
@@ -86,5 +94,5 @@ SELECT CASE
        l.id, l.purpose, l.expires_at
 FROM account_links l
 WHERE l.account_id = sqlc.arg(account_id)::text
-ORDER BY l.created_at DESC
+ORDER BY (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.created_at DESC, l.id DESC
 LIMIT 1;

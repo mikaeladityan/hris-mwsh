@@ -76,7 +76,7 @@ func TestUAAC7_TheJobSuspendsAnAccountWithNoEmployee(t *testing.T) {
 
 	// A second run changes nothing.
 	res, err = e.startService(atWIB(2027, 1, 23, 0, 30), &bytes.Buffer{}).DisablePastDeadline(context.Background())
-	if err != nil || res.Disabled != 0 || res.Skipped != 0 {
+	if err != nil || res.Disabled != 0 || res.Skipped != 0 || res.Failed != 0 {
 		t.Fatalf("second run = %+v, %v, want nothing", res, err)
 	}
 }
@@ -196,16 +196,25 @@ func TestUAAC7_AnAccountWithAnEmployeeStillNotifiesTheHoldersOfEmployeeManage(t 
 func TestAAAC33_TheJobLeavesALiveLinkUnvoided(t *testing.T) {
 	e := newEnv(t)
 	account := e.noEmployeeAccount("user-link", []string{"employee:read"}, e.companyMDL)
-	issued, err := accountlink.New().Issue(context.Background(), e.pool, accountlink.IssueInput{
+	// s16-F1: the link is issued on the day before the job time, so it is still live at the job time. With the default
+	// clock the 7 days end before 22 January 2027, and a job that voids only a live link would pass this test.
+	jobAt := atWIB(2027, 1, 22, 0, 30)
+	issued, err := accountlink.NewWithFixedClock(atWIB(2027, 1, 21, 0, 30)()).Issue(context.Background(), e.pool, accountlink.IssueInput{
 		AccountID: account, IssuedByName: "HR Admin",
 		Lifetimes: accountlink.Lifetimes{Activate: 7 * 24 * time.Hour, Reset: time.Hour},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !issued.ExpiresAt.After(jobAt()) {
+		t.Fatalf("link expires %v, not after the job time %v: the premise of a live link is gone", issued.ExpiresAt, jobAt())
+	}
 
-	if res, err := e.runDeadline(atWIB(2027, 1, 22, 0, 30)); err != nil || res.Disabled != 1 {
+	if res, err := e.runDeadline(jobAt); err != nil || res.Disabled != 1 {
 		t.Fatalf("run = %+v, %v, want 1 disabled", res, err)
+	}
+	if got := queryString(t, e.pool, `SELECT status::text FROM accounts WHERE id = $1`, account); got != "SUSPENDED" {
+		t.Fatalf("account = %s, want SUSPENDED", got)
 	}
 	if got := queryInt(t, e.pool, `SELECT count(*)::int FROM account_links WHERE id = $1 AND used_at IS NULL AND voided_at IS NULL`, issued.ID); got != 1 {
 		t.Fatal("the job used or voided the live link")

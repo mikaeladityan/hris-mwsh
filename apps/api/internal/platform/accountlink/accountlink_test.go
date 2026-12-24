@@ -175,6 +175,69 @@ func TestIssueStoresOnlyTheHashOfA43CharacterToken(t *testing.T) {
 	}
 }
 
+// s18-F1, data.md `account_links`: issued_by_name is a copy of the issuer name. An issuer with a profile gets the profile
+// name, not the email the caller passed; an issuer with no profile keeps the passed value. The two values differ, so a
+// store of the email fails the first check.
+func TestIssueStoresTheNameOfTheIssuerNotTheEmail(t *testing.T) {
+	pool := seed(t)
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO users (id, account_id, first_name, last_name, updated_at) VALUES ('u-hr', 'hr', 'Siti', 'Rahma', now())`); err != nil {
+		t.Fatal(err)
+	}
+	links := accountlink.New()
+	issue := func(accountID string) accountlink.Issued {
+		var out accountlink.Issued
+		if err := lockedTx(t, pool, accountID, func(tx pgx.Tx) (err error) {
+			out, err = links.Issue(context.Background(), tx, accountlink.IssueInput{
+				AccountID: accountID, IssuedByAccountID: "hr", IssuedByName: "hr@example.test", Lifetimes: lifetimes,
+			})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	got := issue("waiting")
+	if r := rowByID(t, pool, "waiting", got.ID); r.IssuerName != "Siti Rahma" {
+		t.Fatalf("issued_by_name = %q, want the profile name %q", r.IssuerName, "Siti Rahma")
+	}
+
+	if _, err := pool.Exec(context.Background(), `DELETE FROM users WHERE account_id = 'hr'`); err != nil {
+		t.Fatal(err)
+	}
+	got = issue("waiting2")
+	if r := rowByID(t, pool, "waiting2", got.ID); r.IssuerName != "hr@example.test" {
+		t.Fatalf("issued_by_name = %q, want the passed fallback when the issuer has no profile", r.IssuerName)
+	}
+}
+
+// s25-F1, AA-BR4: Issue uses the settings lifetimes. A lifetime that differs from the default (7 days, 1 hour) shows in the
+// answer and in the stored row, so an Issue that ignores Lifetimes fails.
+func TestIssueUsesTheGivenLifetimes(t *testing.T) {
+	pool := seed(t)
+	links := accountlink.New()
+	custom := accountlink.Lifetimes{Activate: 48 * time.Hour, Reset: 30 * time.Minute}
+	for _, tc := range []struct {
+		account string
+		want    time.Duration
+	}{{"waiting", 48 * time.Hour}, {"active", 30 * time.Minute}} {
+		var issued accountlink.Issued
+		if err := lockedTx(t, pool, tc.account, func(tx pgx.Tx) (err error) {
+			issued, err = links.Issue(context.Background(), tx, accountlink.IssueInput{AccountID: tc.account, IssuedByName: "HR Admin", Lifetimes: custom})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if got := issued.ExpiresAt.Sub(issued.CreatedAt); got != tc.want {
+			t.Fatalf("%s answer lifetime = %v, want %v", tc.account, got, tc.want)
+		}
+		if r := rowByID(t, pool, tc.account, issued.ID); r.ExpiresAt.Sub(r.CreatedAt) != tc.want {
+			t.Fatalf("%s stored lifetime = %v, want %v", tc.account, r.ExpiresAt.Sub(r.CreatedAt), tc.want)
+		}
+	}
+}
+
 // AA-AC3, AA-AC25: the purpose follows the flag at issue time, and the lifetime is fixed on the row.
 func TestIssuePurposeFollowsTheFlagAndFixesTheLifetime(t *testing.T) {
 	pool := seed(t)
@@ -437,15 +500,27 @@ func TestRedeemWaitingForTheLockPastExpiryIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The holder rolls back on every path, so a failed start of the second transaction never leaves the lock held (s26-F2).
+	defer func() { _ = holder.Rollback(ctx) }()
 	if err := accountadmin.LockSessions(ctx, holder, "waiting"); err != nil {
 		t.Fatal(err)
 	}
 
+	errStartedLate := errors.New("the second transaction began after expires_at")
 	started := make(chan struct{})
 	result := make(chan error, 1)
 	go func() {
 		result <- db.InTx(ctx, pool, func(tx pgx.Tx) error {
-			close(started) // the transaction has begun: its now() is before expires_at
+			// s26-F1: prove the premise. The start of this transaction is before expires_at, so only the decision time
+			// after the lock wait can refuse the token.
+			var beganBeforeExpiry bool
+			if err := tx.QueryRow(ctx, `SELECT transaction_timestamp() < $1::timestamptz`, issued.ExpiresAt).Scan(&beganBeforeExpiry); err != nil {
+				return err
+			}
+			if !beganBeforeExpiry {
+				return errStartedLate
+			}
+			close(started)
 			if err := accountadmin.LockSessions(ctx, tx, "waiting"); err != nil {
 				return err
 			}
@@ -453,13 +528,24 @@ func TestRedeemWaitingForTheLockPastExpiryIsRefused(t *testing.T) {
 			return err
 		})
 	}()
-	<-started
+	select {
+	case <-started:
+	case err := <-result:
+		t.Fatalf("the second transaction ended before it waited for the lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the second transaction did not start within 10 s")
+	}
 	time.Sleep(time.Until(issued.ExpiresAt) + 500*time.Millisecond)
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := <-result; !errors.Is(err, accountlink.ErrNotRedeemable) {
-		t.Fatalf("redeem after the wait: err = %v, want ErrNotRedeemable", err)
+	select {
+	case err := <-result:
+		if !errors.Is(err, accountlink.ErrNotRedeemable) {
+			t.Fatalf("redeem after the wait: err = %v, want ErrNotRedeemable", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the redeem did not finish within 10 s after the lock release")
 	}
 	if r := rowByID(t, pool, "waiting", issued.ID); r.UsedAt != nil {
 		t.Fatal("used_at is set after a wait past the expiry")
@@ -631,5 +717,29 @@ func TestReadState(t *testing.T) {
 	}
 	if got := state("active"); got.State != accountlink.StateNone {
 		t.Fatalf("used latest: %+v, want NONE", got)
+	}
+}
+
+// s17-F1, AA-BR18: two rows with the same created_at, the old one voided and its replacement live. The state is LIVE with
+// the id of the replacement. A read that orders by created_at alone picks the first row of the tie (the voided one, which
+// the insert order puts first) and answers NONE.
+func TestReadStateOfTwoLinksWithTheSameCreatedAtIsTheLiveOne(t *testing.T) {
+	pool := seed(t)
+	ctx := context.Background()
+	fixed := accountlink.NewWithFixedClock(time.Now().Add(-time.Minute).Truncate(time.Millisecond))
+	first := mustIssue(t, pool, fixed, "waiting", "")
+	if err := lockedTx(t, pool, "waiting", func(tx pgx.Tx) error { return fixed.Void(ctx, tx, "waiting", first.ID) }); err != nil {
+		t.Fatal(err)
+	}
+	second := mustIssue(t, pool, fixed, "waiting", "")
+	if !first.CreatedAt.Equal(second.CreatedAt) {
+		t.Fatalf("created_at differs (%v, %v): the premise of the tie is gone", first.CreatedAt, second.CreatedAt)
+	}
+	got, err := accountlink.ReadState(ctx, pool, "waiting")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != accountlink.StateLive || got.LinkID != second.ID {
+		t.Fatalf("state = %+v, want LIVE with link %s", got, second.ID)
 	}
 }
