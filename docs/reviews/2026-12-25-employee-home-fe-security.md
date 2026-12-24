@@ -81,3 +81,15 @@ Reviewed range: `c01eace1..74d18c13` for `apps/web`. Same reviewer. Result: PASS
 No new route, server function, API call, or write. `Tutup` changes memory of the page only: it stores nothing in Web Storage (FS02) and sends no
 acknowledgement. The API still refuses a punch without the acknowledgement (attendance BR26), so the alert protects nothing by itself (FS01).
 A failed read of the announcements has its own fixed text and shows no error detail (FS06).
+
+## Addendum: motion of the employee app (T15 to T17)
+
+Reviewed range: `e7326771..3cb80bf2` for `apps/web`. Same reviewer. Result: PASS, no open finding.
+
+No new route, server function, API call, write, or package. The motion is CSS in `styles.css`, so the CSP does not change.
+
+1. Integrity (FS10, FS12): the punch panel now stays 180 ms after the answer. A second tap in that time could send a new punch. The panel is `inert` from the
+   first frame of the exit, and each closing panel of the shell takes no pointer event. The browser check counts one send. The attempt slot and the key are unchanged.
+2. Sensitive data (FS02, attendance BR49): the photo and the position stay in memory. The flow unmounts when the panel has left, and each run has its own state.
+   The answer of the last punch stays in memory of the page: it holds the kind, the period, and the time that the page already shows.
+3. Rendering (FS03): React text nodes only. `data-fresh`, `data-direction`, and `data-state` hold constants.

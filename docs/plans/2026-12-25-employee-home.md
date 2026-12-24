@@ -23,7 +23,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC61, AC151 to AC166; announcement BR20, BR29, AC54, AC57, AC58.
+Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC61, AC151 to AC167; announcement BR20, BR29, AC54, AC57, AC58.
 
 ## Tasks
 
@@ -94,7 +94,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 
 ## Record
 
-Lessons: L611, L612. T11: no new lesson (the Elements map test caught the new `ui.md` rows as it should)
+Lessons: L611, L612. T15 to T17: no new lesson (L076 already covers the closing panel). T11: no new lesson (the Elements map test caught the new `ui.md` rows as it should)
 
 ## Ledger
 
@@ -124,3 +124,4 @@ Format: `docs/ai-development-flow.md` §7.
 | build, QA | T11 | claude:opus-5.6 | `b1269aad` → `ba4f4df6` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 8 UI and 3 logic failures. GREEN: 2856 logic and 2314 UI tests. BB32 to BB35 PASS. The CODE review is still deferred |
 | build, QA | T12 | claude:opus-5.6 | `7b1a9948` → `5a06a77e` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 2856 logic and 2314 UI tests. BB36 to BB38 PASS; the first run of BB37 failed on test data, no lesson. The CODE review is still deferred |
 | build, QA | T13, T14 | claude:opus-5.6 | `c01eace1` → `74d18c13` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 4 and 3 UI failures. GREEN: 2856 logic and 2317 UI tests. UI shard 1 failed once under host load and passed alone (L534), no new lesson. BB39 to BB43 PASS. The CODE review is still deferred |
+| build, QA | T15, T16, T17 | claude:opus-5.6 | `e7326771` → `3cb80bf2` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 3 UI failures and 1 missing module. GREEN: 2858 logic and 2323 UI tests. The self-review found that a closing panel took a second tap; fixed before the commit (L076). BB44 to BB50 PASS. The CODE review is still deferred |

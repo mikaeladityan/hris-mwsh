@@ -3,7 +3,7 @@
 - Branch: `feature/employee-home` (on top of `feature/attendance-mobile-redesign`)
 - Plan: `docs/plans/2026-12-25-employee-home.md`
 - Module docs: `docs/modules/schedule/`, `docs/modules/announcement/`
-- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form), `ba4f4df6` (Jadwal, Pengumuman), `5a06a77e` (Pemberitahuan, Pemberitahuan Privasi), `74d18c13` (privacy alert, home card)
+- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form), `ba4f4df6` (Jadwal, Pengumuman), `5a06a77e` (Pemberitahuan, Pemberitahuan Privasi), `74d18c13` (privacy alert, home card), `3cb80bf2` (motion)
 - QA holder: kujangga · Mode: solo
 - Result: PENDING. Each row is PASS. The user signs the black box part at the end stop.
 
@@ -64,6 +64,17 @@ Announcements and accounts are test rows in the copy.
 | BB42 | announcement AC58 | Open Beranda without and with pending rows. | The placeholder, then the rows with the badge 2. | As expected. | PASS | `N6`, `c-priv.png`, `c-split.png` |
 | BB43 | - | axe, 360 and 430 px, and 360 px with 200 percent text. | No violation, no cut text, 44 px or higher. | As expected. | PASS | `N1`, `N4`, `N6`, `N7` |
 
+| BB44 | AC167 | Load an employee page with a required notice. Tap `Tutup`. | The alert enters, leaves, and is gone. | As expected. | PASS | `M1`, `M2` |
+| BB45 | AC167 | Press a shortcut of Beranda. | The icon goes to 0.94. | As expected. | PASS | `M3` |
+| BB46 | AC167 | Open and close the address dialog and the day detail of Riwayat. | Both enter and leave. The dialog stays centered. The sheet keeps its height and text until it is gone. | Equal height and text in each of 15 frames. | PASS | `M4`, `M5` |
+| BB47 | AC167 | Do two full punches with one account, and a Clock Out with a second account. | Steps move forward and back. After the send, one bar or mark and one time move, once. A page load moves none. | As expected. The first run looked for a class name in place of the animation name; the check was wrong, not the page. | PASS | `M7` to `M10` |
+| BB48 | AC167 | Look at the button of the closing punch panel, and count the sends. | The panel takes no tap. One send, plus one with the note that the server asks for. | As expected. | PASS | `M11` |
+| BB49 | AC167 | Repeat BB44 to BB46 and a Clock Out with reduced motion. | No animation and no movement. Each state changes at once. | As expected, after a fix of the press rule. | PASS | `M1` to `M11`, reduced |
+| BB50 | AC167 | Open `/account` as a backoffice user. | No motion property and no new animation. | As expected. | PASS | `M6` |
+
+BB44 to BB50 use `results-motion.tsv` and `results-motion-punch.tsv`. The harness records each start event of an animation. Nobody measured the
+frame rate on a real phone.
+
 BB26 to BB31 ran on `7a7d9355` or on the commits of T7 and T8 just before it.
 
 AC156 (start date lookup of the roster) is in the number range of the plan, but this branch does not touch it.
@@ -88,6 +99,12 @@ Code paths are relative to `apps/web/src/`, and test paths to `apps/web/src/test
 | WB12 | BR65, employee BR59 | `features/me/components/employee-profile-form.tsx` | `me/employee-profile-form.test.tsx` (9 cases) | PASS | The tests were written with the form, so no RED run exists. |
 | WB13 | BR22, BR62 | `features/schedule/my-schedule.format.ts` (`daySummary`) | `schedule/my-schedule.format.test.ts`, `schedule/my-schedule.page.test.tsx` | PASS | RED before the change. |
 | WB14 | announcement BR20 | `features/me/announcement/components/own-announcement-list.tsx` | `AC57: the two groups` (`me/announcement/own-announcement-list.test.tsx`) | PASS | RED before the change. |
+| WB15 | attendance BR49 | `features/attendance/components/today/attendance-today-page.tsx` (`FlowRun`) | `a closed flow keeps nothing: the next one starts at Lokasi with a new challenge and no photo` (`attendance/attendance-today-page.test.tsx`) | PASS | It guards the old behavior, so it was green before the change. |
+| WB16 | AC167 | `features/attendance/today.logic.ts` (`showsStoredPunch`) | `showsStoredPunch` (`attendance/today.logic.test.ts`); `after a punch only the period and the time of that punch are fresh` (`attendance/attendance-today-page.test.tsx`) | PASS | RED before the change (UI test). |
+| WB17 | BR31 | `features/privacy-notice/components/employee-notice-banner.tsx` | `AC167: 'Tutup' waits for the exit animation, and then removes the alert`; the AC166 cases run without an animation | PASS | RED before the change. |
+
+Suites on `3cb80bf2`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2858 passed; UI 2323 passed (1040 and 1283); `build`, `check-parity --strict`,
+`check:bun`, and `verify-greps` exit 0.
 
 Suites on `74d18c13`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2856 passed; UI 2317 passed; `build`, `check-parity --strict`,
 `check:bun`, and `verify-greps` exit 0. The first run of UI shard 1 had 2 failures under host load (`calendar/change-form`: timeout,
@@ -127,7 +144,7 @@ The Go suite, the contract gate, and `check:audit` did not run: no file of them 
 | `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` | `454b85de` | REVISE | None: all findings are fixed |
 | `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` | `57150079` | APPROVED | None |
 
-T7 to T14 have no code review by another model family. The user deferred it on 2026-12-25.
+T7 to T17 have no code review by another model family. The user deferred it on 2026-12-25.
 
 ## Findings
 

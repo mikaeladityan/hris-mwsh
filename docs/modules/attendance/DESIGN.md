@@ -230,9 +230,31 @@ layout does not jump.
 
 ## Motion
 
-- Press feedback: the existing `active:scale-[0.98]` of `Button`.
-- The pulse of the location rings runs only while the position loads. `motion-reduce` stops it.
-- No other animation.
+These rules are for the employee app only. The backoffice has no motion of this section.
+The values are the `--motion-*` properties of `[data-shell="employee"]` in `apps/web/src/styles.css`.
+
+A motion must do one job: show where a thing comes from, show a direction, or confirm an action. Add no other motion.
+
+| Motion | Job | Values |
+|---|---|---|
+| Panel from below, dialog, and overlay | Shows where the panel comes from and goes to | In 240 ms, out 180 ms |
+| Punch step | Shows the direction: forward from the right, back from the left | 180 ms, 16 px and fade |
+| Progress segment | Shows the progress | 240 ms |
+| Location result | Marks the end of the wait | 180 ms, once |
+| Stored punch | Confirms the record: the bar fills or the mark appears, and the time fades in | 500 ms, 240 ms, 180 ms |
+| Privacy alert | Shows that it lies over the page | In 180 ms, out 120 ms, 8 px and fade |
+| Press | Answers the touch | 120 ms: a button to 0.98, a shortcut icon to 0.94. A row changes its color only |
+| Location rings | Shows that the position loads | Pulse while it loads |
+
+Rules:
+
+- Animate only `opacity`, `translate`, `scale`, and `clip-path`. Never animate a size or a position of the layout.
+- Write each animation in CSS, inside `prefers-reduced-motion: no-preference`. With reduced motion, a state changes at once.
+- Code that waits for an exit must also work without an animation.
+- A leaving panel takes no tap. It keeps its content until it is gone.
+- The stored punch moves only after the server stored a punch in this page. A page load moves no record.
+- The camera, the send button, and a message never wait for an animation.
+- Do not animate a page change, the bottom navigation, a list, or a number that counts up. No bounce.
 
 ## Source of the rules
 
