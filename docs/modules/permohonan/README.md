@@ -1,6 +1,6 @@
 # Permohonan
 
-Status: discovery (Ready stop pending). No design, no plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code.
 Owner modules (target): backend `apps/api/internal/modules/permohonan/`, contract `packages/contract/openapi/paths/permohonan.yaml`, form schemas `packages/shared/src/permohonan/`, frontend `apps/web/src/features/permohonan/`
 Base path (target): `/api/app/permohonan`. The self-service routes of an employee live in this module under `/api/app/permohonan/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -244,7 +244,9 @@ QA scope: black box AC1 to AC26 plus the rows of the endpoint list; white box BR
 
 ## Ready
 
-Not ready. The Ready stop has not passed. See "Open questions".
+Ready: 2026-12-24, user (through the orchestrator) — the Definition of Ready holds (`feature-discovery` step 7). The remaining ASSUMPTION rows are accepted as written.
+
+SA hand-off note: this module has screens, so `SA` still writes the `ui.md` requirements (`feature-design` step 6 part A) before `ARC` starts. Self-review: every BR has an AC and a negative case; no organization boundary is assumed (S09); sources of legal points are secondary (see `leave` A7). Open items for `ARC` are O1 to O8 below. Roster of this launch (record it in the plan): transport orca; doc author claude:claude-sonnet-5-5; doc reviewer cli codex gpt-6.2-astra effort high; executors claude:claude-sonnet-5-5; code reviewer cli codex gpt-6.2-astra high; finish push + draft PR + CI; verification CI only (temporary deviation, user decision 2026-12-23).
 
 ## Open items (deltas to other modules; not edited here)
 

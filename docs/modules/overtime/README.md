@@ -1,6 +1,6 @@
 # Overtime
 
-Status: discovery (Ready stop pending). No design, no plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
+Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code. The order flow (Q9), the holiday work credit (Q10), and the Atasan read scope (Q12) are user decisions of round 3.
 Owner modules (target): backend `apps/api/internal/modules/overtime/`, contract `packages/contract/openapi/paths/overtime.yaml`, form schemas `packages/shared/src/overtime/`, frontend `apps/web/src/features/overtime/`
 Base path (target): `/api/app/overtime`. The self-service routes of an employee (see and accept an order) live under `/api/app/overtime/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -203,7 +203,9 @@ QA scope: black box AC1 to AC20 plus endpoint rows; white box BR1 to BR17; every
 
 ## Ready
 
-Not ready. The Ready stop has not passed. See "Open questions".
+Ready: 2026-12-24, user (through the orchestrator) — the Definition of Ready holds (`feature-discovery` step 7). The remaining ASSUMPTION rows are accepted as written.
+
+SA hand-off note: this module has screens (order form, employee acceptance, verification list, holiday work list), so `SA` still writes the `ui.md` requirements before `ARC` starts. Open items for `ARC`: O1 to O6 below. Confirm the Pasal 27 reading (A6) with HR or Legal before production.
 
 ## Open items (deltas to other modules; not edited here)
 

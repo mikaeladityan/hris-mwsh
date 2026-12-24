@@ -1,6 +1,6 @@
 # Leave
 
-Status: discovery (Ready stop pending). No design, no plan, no code.
+Status: ready (discovery passed the Ready stop on 2026-12-24). No design, no plan, no code.
 Owner modules (target): backend `apps/api/internal/modules/leave/`, contract `packages/contract/openapi/paths/leave.yaml`, form schemas `packages/shared/src/leave/`, frontend `apps/web/src/features/leave/`
 Base path (target): `/api/app/leave`. The self-service routes of an employee live under `/api/app/leave/me/` (same exception as attendance A13, rule S01).
 Plans: none yet.
@@ -218,7 +218,9 @@ QA scope: black box AC1 to AC26 plus endpoint rows; white box BR1 to BR21; every
 
 ## Ready
 
-Not ready. The Ready stop has not passed. See "Open questions".
+Ready: 2026-12-24, user (through the orchestrator) — the Definition of Ready holds (`feature-discovery` step 7). The remaining ASSUMPTION rows are accepted as written.
+
+SA hand-off note: this module has screens (employee balance, HR balance and adjustment, upload, leave type list), so `SA` still writes the `ui.md` requirements before `ARC` starts. Open items for `ARC`: O1 to O5 below, and `permohonan` O2 and O8. The HR check of the seed values (A7) comes before production.
 
 ## Open items (deltas to other modules; not edited here)
 
