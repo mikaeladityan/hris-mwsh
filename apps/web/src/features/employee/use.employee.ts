@@ -98,6 +98,23 @@ export function useActionAccountLinkVoid(employeeId: string) {
     });
 }
 
+/**
+ * A fresh read of the link facts of one employee account, for the flows that decide from the live state (AA-AC36). It
+ * ignores the cache (`staleTime: 0`) and returns the facts only. The caller shows the confirm from this answer.
+ */
+export function useAccountLinkStateLoader(employeeId: string) {
+    const qc = useQueryClient();
+    const user = useAtomValue(currentUserAtom);
+    return useCallback(async () => {
+        const employee = await qc.fetchQuery({ ...employeeQueries.detail(user?.id ?? "", employeeId), staleTime: 0 });
+        return {
+            link_state: employee.account?.link_state ?? "NONE",
+            link_id: employee.account?.link_id ?? null,
+            link_expires_at: employee.account?.link_expires_at ?? null,
+        };
+    }, [qc, user?.id, employeeId]);
+}
+
 /** One bulk run. Variables: at most 200 employee ids. The list reads refresh because accounts changed state. */
 export function useActionAccountLinkBulk() {
     const qc = useQueryClient();

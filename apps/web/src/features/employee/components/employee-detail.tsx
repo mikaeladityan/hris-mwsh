@@ -109,7 +109,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Fact label="Perusahaan" value={employee.company.name} />
                     <Fact label="Bergabung" value={calendarDate(employee.join_date)} />
-                    <Fact label="Status Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
+                    <Fact label="Akses Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
                 </dl>
             </div>
 
@@ -117,7 +117,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <Alert variant="warning">
                     <AlertTitle>Akun dinonaktifkan</AlertTitle>
                     <AlertDescription>
-                        Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
+                        Akun login dinonaktifkan karena kata sandi tidak diatur dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
                     </AlertDescription>
                 </Alert>
             )}

@@ -56,7 +56,7 @@ function ApproveDialog({ batch, onClose }: Omit<Props, "decision">) {
             <div className="space-y-1 text-sm text-muted-foreground">
                 {(positions > 0 || jabatan > 0) && <p>{`${positions} posisi dan ${jabatan} jabatan baru akan dibuat tanpa hak akses.`}</p>}
                 {batch.resign_count > 0 && <p>{`${batch.resign_count} karyawan nonaktif akan dibuat.`}</p>}
-                <p>Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai.</p>
+                <p>Akun dibuat tanpa kata sandi. Setelah batch selesai, buat tautan aktivasi dari Daftar Karyawan dan kirim ke tiap karyawan.</p>
             </div>
         </ConfirmDialog>
     );

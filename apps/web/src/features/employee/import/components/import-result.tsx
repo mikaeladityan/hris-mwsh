@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { ResponseEmployeeImportBatchDTO } from "@/lib/contract-types";
 import { formatNumber, formatWib } from "@/lib/utils";
@@ -48,6 +49,15 @@ export function ImportResult({ batch }: { batch: ResponseEmployeeImportBatchDTO 
                         <Fact label="Karyawan dibuat" value={formatNumber(batch.created_count)} />
                         <Fact label="Dilewati (duplikat)" value={formatNumber(batch.duplicate_rows)} />
                     </dl>
+                    {/* A fixed fact of the publish. The design keeps no batch-to-employee link, so no live count shows (EA-AC4). */}
+                    {batch.created_count > 0 && (
+                        <div className="space-y-1">
+                            <p className="text-sm text-foreground">{`${formatNumber(batch.created_count)} akun dibuat. Buat tautan aktivasi dari Daftar Karyawan.`}</p>
+                            <Link to="/employee" search={{ account_state: "NOT_ACTIVATED" }} className="text-sm font-medium text-primary hover:underline">
+                                Lihat Akun Belum Diaktivasi
+                            </Link>
+                        </div>
+                    )}
                 </section>
             )}
 

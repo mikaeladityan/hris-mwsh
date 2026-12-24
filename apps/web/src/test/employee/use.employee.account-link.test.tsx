@@ -23,6 +23,7 @@ import * as employeeService from "@/features/employee/employee.service";
 import { EMPLOYEE_KEY, EMPLOYEE_LIST_STALE_TIME, employeeQueries } from "@/features/employee/employee.queries";
 import {
   EMPLOYEE_LIST_TAKE,
+  useAccountLinkStateLoader,
   useActionAccountLinkBulk,
   useActionAccountLinkIssue,
   useActionAccountLinkPreview,
@@ -42,6 +43,29 @@ function setup() {
 }
 
 afterEach(() => vi.resetAllMocks());
+
+describe("useAccountLinkStateLoader (AA-AC36)", () => {
+  const detail = (account: Record<string, unknown> | null) => ({ id: ID, account }) as unknown as Awaited<ReturnType<typeof employeeService.detail>>;
+
+  it("reads the detail again even when a fresh copy is cached, and returns only the link facts", async () => {
+    vi.mocked(employeeService.detail).mockResolvedValue(
+      detail({ id: "a", link_state: "LIVE", link_id: LINK_ID, link_expires_at: "2026-12-31T03:00:00Z", activated_at: null }),
+    );
+    const { qc, wrapper } = setup();
+    qc.setQueryData(employeeQueries.detail("", ID).queryKey, detail({ id: "a", link_state: "NONE" }));
+    const { result } = renderHook(() => useAccountLinkStateLoader(ID), { wrapper });
+    const state = await result.current();
+    expect(state).toEqual({ link_state: "LIVE", link_id: LINK_ID, link_expires_at: "2026-12-31T03:00:00Z" });
+    expect(vi.mocked(employeeService.detail).mock.calls).toEqual([[ID]]);
+  });
+
+  it("reads NONE and no ids for an employee with no account", async () => {
+    vi.mocked(employeeService.detail).mockResolvedValue(detail(null));
+    const { wrapper } = setup();
+    const { result } = renderHook(() => useAccountLinkStateLoader(ID), { wrapper });
+    expect(await result.current()).toEqual({ link_state: "NONE", link_id: null, link_expires_at: null });
+  });
+});
 
 describe("useActionAccountLinkIssue (AA-BR13)", () => {
   it("sends no replace id for a first link and replace_link_id for a confirmed state", async () => {
