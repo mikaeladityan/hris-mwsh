@@ -2,9 +2,10 @@
 // `name_tidy.rules`, scans the six name columns of BR70, and reports which stored names the tidy would change and which
 // position names would collide. It never writes a row: the whole run is one READ ONLY, REPEATABLE READ transaction.
 //
-// Usage: nametidy [--out <file under /tmp>] [--counts-only] [--batch-size <n>]
+// Usage: nametidy [--out <file name>] [--counts-only] [--batch-size <n>]
 // Environment: DATABASE_URL; BUSINESS_TIME_ZONE (default Asia/Jakarta).
-// The report holds personal data (BR81): it goes to the terminal or to a new file under /tmp with mode 0600.
+// The report holds personal data (BR81): it goes to the terminal, or with --out to a new file in a new private
+// directory (mode 0700) that the command makes under /tmp. The file has mode 0600. The command prints its path.
 package main
 
 import (
@@ -79,6 +80,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, "nametidy:", err)
 		return 1
 	}
+	if path := report.path(); path != "" {
+		if _, err := fmt.Fprintln(stdout, "report file:", path); err != nil {
+			fmt.Fprintln(stderr, "nametidy:", err)
+			return 1
+		}
+	}
 	return 0
 }
 
@@ -86,7 +93,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags := flag.NewFlagSet("nametidy", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	var opts options
-	flags.StringVar(&opts.out, "out", "", "write the report to this new file under /tmp (mode 0600)")
+	flags.StringVar(&opts.out, "out", "", "write the report to a new file with this name (no path) in a new private directory under /tmp (mode 0600)")
 	flags.BoolVar(&opts.countsOnly, "counts-only", false, "print the counts only: no value, no id")
 	flags.IntVar(&opts.batchSize, "batch-size", defaultBatchSize, "rows per read")
 	if err := flags.Parse(args); err != nil {
