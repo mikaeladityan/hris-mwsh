@@ -40,12 +40,23 @@ func (q *Queries) ActiveRefreshRateLimitAccount(ctx context.Context, arg ActiveR
 
 const deleteEndedAuthSessions = `-- name: DeleteEndedAuthSessions :execrows
 DELETE FROM auth_sessions
-WHERE ended_at IS NOT NULL AND ended_at < $1::timestamptz
+WHERE id IN (
+    SELECT t.id FROM auth_sessions t
+    WHERE t.ended_at IS NOT NULL AND t.ended_at < $1::timestamptz
+    LIMIT $2::int
+)
+AND ended_at IS NOT NULL AND ended_at < $1::timestamptz
 `
 
-// SP-BR21, D11: a session row is deleted when it ended before the cutoff. A live row never qualifies.
-func (q *Queries) DeleteEndedAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEndedAuthSessions, cutoff)
+type DeleteEndedAuthSessionsParams struct {
+	Cutoff    pgtype.Timestamptz
+	BatchSize int32
+}
+
+// SP-BR21, D11: one batch of the cleanup job. A session row is deleted when it ended before the cutoff. A live row never
+// qualifies. The delete repeats the guard, so a row that changed after the select stays.
+func (q *Queries) DeleteEndedAuthSessions(ctx context.Context, arg DeleteEndedAuthSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEndedAuthSessions, arg.Cutoff, arg.BatchSize)
 	if err != nil {
 		return 0, err
 	}
