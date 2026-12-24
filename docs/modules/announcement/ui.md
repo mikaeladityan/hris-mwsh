@@ -22,7 +22,7 @@ The employee page lives under `/me/announcements` (user decision Q5).
 | Expire and archive dialogs | A publisher ends or archives a version; rare | Dialog (a confirmation, no field) | Dialog | Akhiri Sekarang, Arsipkan | DS-B02, DS-M |
 | My announcements `/me/announcements` | An employee reads what HR sent and sees what still needs an acknowledgement; several times a week | List report, infinite scroll (Q3), pending first | – | none; the row opens the announcement | DS-F02 |
 | My announcement `/me/announcements/$id` | An employee reads one announcement and acknowledges it; once per announcement | Object page, display | – | Saya Sudah Membaca (acknowledgement required and pending) | DS-F03, DS-B01 |
-| Home card "Pengumuman Wajib Dibaca" (on `/me/schedule`) [new 2026-12-23] | An employee sees at a glance the required announcements that it has not acknowledged; every day | A card in the card slot of the landing page of the employee shell (mobile, one column) | – | none; each row opens the announcement, and "Lihat semua" opens the list | DS-F03 |
+| Home card "Pengumuman Wajib Dibaca" (on `/me/home`) [new 2026-12-23, moved 2026-12-25] | An employee sees at a glance the required announcements that it has not acknowledged; every day | A card in the card slot of the landing page of the employee shell (mobile, one column) | – | none; each row opens the announcement, and "Lihat semua" opens the list | DS-F03 |
 
 Recommendation: the create and edit form is one page, not a wizard and not a panel. The reason: it holds three groups (the text of up to
 20,000 characters, an audience with up to five filters or a list of employees, and the acknowledgement rule). One panel would be too narrow
@@ -54,7 +54,7 @@ Continuation (design review a2-F1):
 
 ## Screen flow
 
-Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the home card on `/me/schedule`, the notification bell, or Web Push.
+Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the home card on `/me/home`, the notification bell, or Web Push.
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   menu(["Bottom nav: Pengumuman, bell, Web Push"]) --> mine["/me/announcements"]
-  card(["Home card on /me/schedule"]) -->|"row"| one
+  card(["Home card on /me/home"]) -->|"row"| one
   card -->|"Lihat semua"| mine
   mine -->|"row"| one["/me/announcements/$id"]
   one -->|"Saya Sudah Membaca"| one
@@ -88,7 +88,7 @@ flowchart LR
 | `/announcement/new` | Create form | `announcement:manage` | Buat Draf (`announcement:manage`) | planned |
 | `/announcement/$id` | Detail | `announcement:read` | Ubah, Buat Koreksi, Hapus Draf (`announcement:manage`); Terbitkan, Batalkan Jadwal, Akhiri Sekarang, Arsipkan (`announcement:publish`) | planned |
 | `/announcement/$id/edit` | Edit form of the draft version | `announcement:manage` | Simpan (`announcement:manage`) | planned |
-| `/me/schedule` (card slot of the landing page; the page is owned by `schedule`) | Home card of unread required announcements [new 2026-12-23] | any signed-in account | rows open `/me/announcements/$id`; "Lihat semua" opens `/me/announcements` | planned |
+| `/me/home` (card slot of the landing page; the page is owned by `schedule`) | Home card of unread required announcements [new 2026-12-23] | any signed-in account | rows open `/me/announcements/$id`; "Lihat semua" opens `/me/announcements` | planned |
 | `/me/announcements` (route group `(employee)`, feature `me/announcement`) | Own list | any signed-in account | – | planned |
 | `/me/announcements/$id` | Own announcement | any signed-in account | Saya Sudah Membaca (own recipient row) | planned |
 
@@ -290,7 +290,7 @@ employee who also holds an HR key gets the cells of that key column too.
 | `/announcement` | `status`, `company_id`, `page`, `take`, `sortBy`, `sortOrder` | selects, paging | all, 1, 25, `updated_at`, `desc` |
 | `/announcement/$id` | `version`, `ack_status`, `ack_page`, `ack_take` | version select, the filter "Belum konfirmasi", paging | current, all, 1, 25 |
 | `/me/announcements` | none (infinite: no filter, no sort; the cursor is never in the URL) | – | – |
-| `/me/schedule` (home card) | none (the card state is not in the URL) | – | – |
+| `/me/home` (home card) | none (the card state is not in the URL) | – | – |
 
 No personal data is in a URL (FS11): the params hold ids, filters, and paging only.
 

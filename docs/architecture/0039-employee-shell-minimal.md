@@ -19,7 +19,7 @@ with a web app manifest and no service worker.
 3. **Auth guard.** The shell shares the session, CSRF, and CSP of the backoffice (ADR 0033). A guard server function reads `/auth/me`. Both shells use the same guard code.
 4. **Shell rule (closes the open point of ADR 0037 §3).** `GET /api/auth/me` returns an additive nullable `employee_id`. No permission key selects a shell. After login:
    - An account with at least one backoffice sidebar destination goes to `/`.
-   - Another account with an `employee_id` goes to `/me/schedule`.
+   - Another account with an `employee_id` goes to `/me/schedule` (amended 2026-12-25: `/me/home`, see the amendment).
    - An account with neither goes to `/` as today.
    The rule is written as BR26 and AC49 to AC52, AC59 in [`schedule`](../modules/schedule/README.md). It is UX only. The API `RequirePerm` stays the authority (FS01).
 5. **Forced password change.** An account with `must_change_password` and an `employee_id` goes to `/me/change-password`. An account without one goes to `/account/change-password`.

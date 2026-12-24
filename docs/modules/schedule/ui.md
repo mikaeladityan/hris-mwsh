@@ -98,9 +98,11 @@ Employee shell, mobile-only (BR26 to BR31):
 ```mermaid
 flowchart LR
   LG["/login"] -->|"has backoffice destination"| BO["/ backoffice"]
-  LG -->|"employee_id only"| ME["/me/schedule Jadwal Saya"]
+  LG -->|"employee_id only"| ME["/me/home Beranda"]
   LG -->|"must change password and employee_id"| CP["/me/change-password"]
   LG -->|"must change password and no employee_id"| CB["/account/change-password"]
+  ME -->|"bottom nav Jadwal"| JS["/me/schedule Jadwal Saya"]
+  ME -->|"bottom nav Absensi, Absen Masuk, Absen Pulang"| AB["/me/attendance"]
   ME -->|"bottom nav Pengumuman"| AN["/me/announcements"]
   ME -->|"top bar bell"| NT["/me/notifications"]
   ME -->|"bottom nav Akun"| AC["/me Akun"]
@@ -497,7 +499,7 @@ The same components open at `/account`, `/account/address`, `/account/change-pas
 
 | Element | Data shown | Action | Permission | AC |
 |---|---|---|---|---|
-| `Buka Aplikasi Karyawan` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
+| `Buka Aplikasi Karyawan` | – | link `/me/home` [changed 2026-12-25] | shown when `employee_id` is set | AC52 |
 | `Jadwal Saya` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
 
 ## Permission matrix

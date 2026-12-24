@@ -17,7 +17,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | The API sends no company name to an employee | `ResponseAuthMe`. The mockup shows one; the page does not |
 | The signature has no page of its own. It is a card on `/me` | `features/me/components/index.tsx`. The shortcut links to an anchor |
 | An installed app opens Akun today, because the manifest starts at `/me` | `apps/web/public/manifest.json` |
-| The item Akun is marked current on every employee page, because `/me` is a prefix of all of them [Likely] | `bottom-nav.tsx` has no exact match; T2 proves it with a test |
+| The item Akun is marked current on every employee page, because `/me` is a prefix of all of them [Likely] | `bottom-nav.tsx` sets no match option; T2 proves it with a test. The item with the longest matching path wins, so `/me/address` keeps `Akun` |
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
