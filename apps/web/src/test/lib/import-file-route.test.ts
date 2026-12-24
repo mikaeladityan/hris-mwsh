@@ -98,8 +98,11 @@ describe("handleCsvUpload: what it refuses (FS08, FQ07, FF05)", () => {
 
   it("answers 413 when the declared length is over the body limit, before it reads the body", async () => {
     const { deps, call } = setup();
-    const response = await handleCsvUpload(deps, await uploadRequest({ contentLength: uploadRule.bodyLimitBytes + 1 }), uploadRule);
+    const request = await uploadRequest({ contentLength: uploadRule.bodyLimitBytes + 1 });
+    const response = await handleCsvUpload(deps, request, uploadRule);
     expect(response.status).toBe(413);
+    // s19-F1: the refusal comes from the declared length. A handler that parsed the multipart body first would use it.
+    expect(request.bodyUsed).toBe(false);
     expect(await bodyOf(response)).toMatchObject({ ok: false, status: 413, body: { code: "PAYLOAD_TOO_LARGE" } });
     expect(call).not.toHaveBeenCalled();
   });
@@ -128,6 +131,29 @@ describe("handleCsvUpload: what it refuses (FS08, FQ07, FF05)", () => {
     const sheet = csv("data.xlsx", "application/octet-stream");
     const response = await handleCsvUpload(deps, await uploadRequest({ parts: [["file", sheet]] }), uploadRule);
     expect(response.status).toBe(400);
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  // s15-F1 (T14): the name must end in .csv. A CSV media type alone does not make a spreadsheet name pass.
+  it("answers 400 for a .xlsx name that the browser types as text/csv", async () => {
+    const { deps, call } = setup();
+    const sheet = csv("data.xlsx", "text/csv");
+    const response = await handleCsvUpload(deps, await uploadRequest({ parts: [["file", sheet]] }), uploadRule);
+    expect(response.status).toBe(400);
+    expect(await bodyOf(response)).toMatchObject({ body: { code: "UNSUPPORTED_FILE_TYPE" } });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  // s15-F2 (BR25, AC27): a refused text field answers with the same code as the API (IMPORT_FILE_INVALID).
+  it.each([
+    ["an undeclared field", [["other", "x"], ["file", csv()]] as Part[]],
+    ["a repeated field", [["reason", "a"], ["reason", "b"], ["file", csv()]] as Part[]],
+    ["a field over 2,048 bytes", [["reason", "é".repeat(1025)], ["file", csv()]] as Part[]],
+  ])("answers 400 IMPORT_FILE_INVALID for %s", async (_label, parts) => {
+    const { deps, call } = setup();
+    const response = await handleCsvUpload(deps, await uploadRequest({ parts }), uploadRule);
+    expect(response.status).toBe(400);
+    expect(await bodyOf(response)).toMatchObject({ ok: false, status: 400, body: { code: "IMPORT_FILE_INVALID" } });
     expect(call).not.toHaveBeenCalled();
   });
 
