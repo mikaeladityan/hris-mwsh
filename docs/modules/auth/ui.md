@@ -252,8 +252,7 @@ List modes (user decisions 2026-12-24, design batch 1 Q2 and Q3):
 | Bulk result table | full list, no paging; at most 200 rows (the run cap) | – | – | none: it is not a query; it lives in memory | 2026-12-24, user |
 
 Selection (user decision 2026-12-24, Q3): rows are selected on the paged `/employee` list. A "Pilih semua hasil filter" action selects up to 200 rows that match the filters, not only the page.
-When the filters match more than 200 rows, it selects the first 200 in the sort order and says so. The selection clears when a filter, the sort, or the page changes (DS-B06 rule for a view change,
-applied here by choice: a selection must not hide rows the user cannot see).
+When the filters match more than 200 rows, it selects the first 200 in the sort order and says so. The selection (a set of ids, at most 200) **survives a page change** (aa3-s0-F3): HR can tick rows on two pages and run one preview and one bulk call. A tick beyond 200 is refused with the toast "Maksimal 200 karyawan per proses." The selection clears when a filter or the sort changes (the ids may no longer match the view), and on leaving the list. The count line "<k> dipilih" and a "Hapus Pilihan" button keep the hidden rows visible to the user (DS-G05).
 
 ## AA Screen flow
 
@@ -487,7 +486,7 @@ Schema `RequestAuthLinkRedeemSchema` follows `frontend-forms`: wrapper fields, n
 | Result page | Reload, or return by history, or a new session | Empty state of DS-G06 (above) |
 | Public page | Missing fragment | `Alert` and no form |
 | Public page | 404, 429, 422, 503, unknown outcome | As in Elements |
-| List | Selection of rows on several pages | The selection holds only ids; "Pilih semua hasil filter" replaces it |
+| List | Selection of rows on several pages | The selection holds only ids, bounded by 200, and survives a page change; a filter or sort change and leaving the list clear it. "Pilih semua hasil filter" replaces it |
 
 ## AA Accessibility and device notes
 
