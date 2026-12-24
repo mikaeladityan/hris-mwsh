@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { IMPORT_FILE_ERROR_MESSAGES, type ImportFileErrorCode } from "@/components/import/import-error-messages";
+import { importFileErrorText } from "@/components/import/import-error-messages";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 import { apiErrorCode, type ApiClientError } from "@/lib/api-error";
 import type {
@@ -32,8 +32,9 @@ const CREDENTIALS_GONE_TEXT = "Berkas kredensial sudah diunduh atau kedaluwarsa.
 export function importErrorMessage(error: ApiClientError, context?: "credentials"): string {
     if (context === "credentials" && error.status === 404) return CREDENTIALS_GONE_TEXT;
     if (error.status === 429) return IMPORT_RATE_LIMIT_MESSAGE;
+    const fileText = importFileErrorText(error);
+    if (fileText) return fileText;
     const code = apiErrorCode(error);
-    if (code && Object.hasOwn(IMPORT_FILE_ERROR_MESSAGES, code)) return IMPORT_FILE_ERROR_MESSAGES[code as ImportFileErrorCode];
     if (code && Object.hasOwn(IMPORT_ERROR_TEXT, code)) return IMPORT_ERROR_TEXT[code] ?? error.message;
     return error.message;
 }

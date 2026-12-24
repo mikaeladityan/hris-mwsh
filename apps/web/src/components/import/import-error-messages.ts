@@ -27,12 +27,27 @@ export const IMPORT_FILE_ERROR_MESSAGES = {
 
 export type ImportFileErrorCode = keyof typeof IMPORT_FILE_ERROR_MESSAGES;
 
-/** The text of an upload (preview) error. A file code shows its Indonesian map text, because the API message of these codes is English. */
+/** Shown for an upload error that has no text of its own. Some API answers carry an English message (DS-W09). */
+export const IMPORT_UPLOAD_FAILED_MESSAGE = "Berkas gagal diunggah. Coba unggah lagi.";
+
+/** The Indonesian text of a file code of the platform reader, or `undefined` when the error has another code. */
+export function importFileErrorText(error: ApiClientError): string | undefined {
+  const code = apiErrorCode(error);
+  return code && Object.hasOwn(IMPORT_FILE_ERROR_MESSAGES, code) ? IMPORT_FILE_ERROR_MESSAGES[code as ImportFileErrorCode] : undefined;
+}
+
+/**
+ * The text of an upload (preview) error. A file code shows its map text, because the API message of these codes is
+ * English. Every 413 means a file over the size limit: the route body limit and the BFF route answer it with their own
+ * code. Any other answer can carry an English API message (`httpx/errors.go:113` 500, `middleware/perm.go:19` 403,
+ * `middleware/guard.go:102` 401), so it shows the generic text.
+ */
 export function importUploadErrorMessage(error: ApiClientError): string {
   if (error.status === 429) return IMPORT_RATE_LIMIT_MESSAGE;
-  const code = apiErrorCode(error);
-  if (code && Object.hasOwn(IMPORT_FILE_ERROR_MESSAGES, code)) return IMPORT_FILE_ERROR_MESSAGES[code as ImportFileErrorCode];
-  return error.message;
+  const fileText = importFileErrorText(error);
+  if (fileText) return fileText;
+  if (error.status === 413) return IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE;
+  return IMPORT_UPLOAD_FAILED_MESSAGE;
 }
 
 /** The text of an execute error, by the check order of the API (BR59). */

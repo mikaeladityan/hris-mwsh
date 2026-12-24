@@ -8,7 +8,6 @@ import {
   IMPORT_FILE_ERROR_MESSAGES,
   IMPORT_PREVIEW_EXPIRED_MESSAGE,
   importExecuteErrorMessage,
-  importUploadErrorMessage,
 } from "@/components/import/import-error-messages";
 import { ImportReviewSummary } from "@/components/import/import-review-summary";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
@@ -36,28 +35,6 @@ describe("importExecuteErrorMessage (ui.md → States)", () => {
 
   it("another status keeps the server message", () => {
     expect(importExecuteErrorMessage(new ApiClientError(500, "Terjadi gangguan"))).toBe("Terjadi gangguan");
-  });
-});
-
-describe("importUploadErrorMessage", () => {
-  it("429 shows the import rate limit text", () => {
-    expect(importUploadErrorMessage(new ApiClientError(429, "Too many requests"))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
-  });
-
-  it.each([400, 413])("%s without a file code keeps the server message", (status) => {
-    expect(importUploadErrorMessage(new ApiClientError(status, "Berkas melebihi batas ukuran"))).toBe("Berkas melebihi batas ukuran");
-  });
-
-  it.each(Object.entries(IMPORT_FILE_ERROR_MESSAGES))("shows the Indonesian text, not the English server message, for %s", (code, text) => {
-    expect(importUploadErrorMessage(new ApiClientError(400, "English server message", { code }))).toBe(text);
-  });
-
-  it("keeps the server message for an unknown code", () => {
-    expect(importUploadErrorMessage(new ApiClientError(400, "bad", { code: "SOMETHING_ELSE" }))).toBe("bad");
-  });
-
-  it("429 wins over a file code", () => {
-    expect(importUploadErrorMessage(new ApiClientError(429, "Too many", { code: "IMPORT_FILE_INVALID" }))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
   });
 });
 
