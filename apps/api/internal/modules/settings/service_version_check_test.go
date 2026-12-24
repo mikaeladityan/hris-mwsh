@@ -51,6 +51,7 @@ func TestANewVersionThatFailsTheCheckAnswers422(t *testing.T) {
 	if got := body["message"]; got == nil {
 		t.Fatalf("body has no message: %v", body)
 	}
+	wantPairIssue(t, body, "invalid_value") // the form marks the field `value`, not another one
 	if n := e.versionCount(key); n != 0 {
 		t.Fatalf("versionCount = %d, want 0: a refused value writes nothing", n)
 	}
@@ -64,7 +65,8 @@ func TestACorrectionThatFailsTheCheckAnswers422(t *testing.T) {
 	maker := e.maker()
 	v := e.created(maker, key, e.versionBody("global", nil, 4, "2027-04-01", "Even value"))
 	path := versionsPath(key) + "/" + v.Id
-	wantError(t, e.do(http.MethodPut, path, maker.Token, e.versionBody("global", nil, 5, "2027-04-01", "Odd value")), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	body := wantError(t, e.do(http.MethodPut, path, maker.Token, e.versionBody("global", nil, 5, "2027-04-01", "Odd value")), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+	wantPairIssue(t, body, "invalid_value")
 	if got := e.versionRowByID(v.Id).Value; got != "4" {
 		t.Fatalf("stored value = %s, want 4: a refused correction changes nothing", got)
 	}

@@ -19,7 +19,8 @@ func TestTheParameterVersionRoutesAnswer401And403(t *testing.T) {
 	nobody := e.staff()
 	wantError(t, e.do(http.MethodGet, versionsPath(key), nobody.Token, nil), http.StatusForbidden, "")
 
-	reader := e.staff("settings:read")
+	// The reader holds the scope permission too, so the 403 below can come only from the missing settings:manage.
+	reader := e.staff("settings:read", "company:access:all")
 	wantStatus(t, e.do(http.MethodGet, versionsPath(key), reader.Token, nil), http.StatusOK)
 	wantError(t, e.do(http.MethodPost, versionsPath(key), reader.Token, body()), http.StatusForbidden, "")
 

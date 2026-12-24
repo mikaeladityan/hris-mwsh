@@ -50,6 +50,19 @@ type quietHoursJSON struct {
 // the host cannot load (`time.LoadLocation`, the same call as BUSINESS_TIME_ZONE). The error text names no
 // stored value, so a caller may log it.
 func ParseQuietHours(raw json.RawMessage) (QuietHours, error) {
+	// encoding/json matches property names without case, so check the exact names first (BR54, AC84).
+	var props map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &props); err != nil {
+		return QuietHours{}, errors.New("quiet hours: the value is not an object with the known properties")
+	}
+	for _, name := range []string{"enabled", "start", "end", "time_zone"} {
+		if _, ok := props[name]; !ok {
+			return QuietHours{}, errors.New("quiet hours: a property is missing")
+		}
+	}
+	if len(props) != 4 {
+		return QuietHours{}, errors.New("quiet hours: the value is not an object with the known properties")
+	}
 	var in quietHoursJSON
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()

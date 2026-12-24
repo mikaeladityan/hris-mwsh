@@ -60,7 +60,7 @@ func RegisterCatalog(reg *platformsettings.Registry) error {
 			Key:         notify.KeyQuietHours,
 			OwnerModule: pushOwnerModule,
 			Name:        "Jam tenang notifikasi perangkat",
-			Description: "Jendela waktu harian tempat notifikasi perangkat tidak dikirim. Notifikasi yang jatuh di jendela ditunda sampai jendela berakhir. Notifikasi di dalam aplikasi tidak berubah.",
+			Description: "Jendela waktu harian tempat notifikasi perangkat tidak dikirim. Notifikasi yang jatuh di jendela ditunda sampai jendela berakhir. Jika masa berlaku notifikasi habis sebelum atau tepat pada akhir jendela, notifikasi perangkat dibatalkan. Notifikasi di dalam aplikasi tidak berubah.",
 			ValueType:   platformsettings.ValueObject,
 			// Time of day is 24-hour HH:MM (A21). The zone pattern equals the form schema pattern (BR50). The rules that a
 			// schema cannot state (start differs from end, a zone the host can load, not Local) run in Check.

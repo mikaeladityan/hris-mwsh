@@ -1,6 +1,8 @@
 package me
 
 import (
+	"math"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -63,6 +65,7 @@ func TestAPushInsideQuietHoursWaitsForTheWindowEndAndThenSends(t *testing.T) { /
 		t.Fatalf("run 1: %d requests, want none", p.sender.count())
 	}
 
+	started := time.Now()
 	setAge(t, p, nid, 23400*time.Second)
 	p.at(thuWake)
 	if err := p.run(nid, sid); err != nil {
@@ -71,21 +74,70 @@ func TestAPushInsideQuietHoursWaitsForTheWindowEndAndThenSends(t *testing.T) { /
 	if p.sender.count() != 1 {
 		t.Fatalf("run 2: %d requests, want 1", p.sender.count())
 	}
-	if got := p.sender.calls[0].ttlSeconds; got != 63000 {
-		t.Fatalf("run 2: TTL header = %d, want 63000", got)
+	// The age comes from the database clock, which runs while the test runs: the TTL is 63,000 s minus the real
+	// seconds between setAge and the end of the run (rounded up to a whole second).
+	slack := int(math.Ceil(time.Since(started).Seconds()))
+	if got := p.sender.calls[0].ttlSeconds; got > 63000 || got < 63000-slack {
+		t.Fatalf("run 2: TTL header = %d, want between %d and 63000", got, 63000-slack)
 	}
 }
 
-// AC79, BR53: the push is dropped when the window end is at or after the TTL deadline. The deadline that equals
-// the window end drops the push; one second more defers it. No request is sent in any case.
+// AC79, BR53: the exact boundary, with a fixed clock and no database. The deadline that equals the window end
+// drops the push; one second more defers it.
+func TestQuietWaitBoundaryOfTheDeadline(t *testing.T) { // AC79
+	window, err := notify.ParseQuietHours([]byte(jakartaWindow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name     string
+		deadline time.Time
+		suppress bool
+	}{
+		{"deadline before the end", thuWake.Add(-time.Second), true},
+		{"deadline equals the end", thuWake, true},
+		{"deadline one second after the end", thuWake.Add(time.Second), false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wait, suppress := quietWait(window, wedNight, c.deadline)
+			if suppress != c.suppress || (!c.suppress && wait != 6*time.Hour+30*time.Minute) || (c.suppress && wait != 0) {
+				t.Fatalf("wait = %v, suppress = %v; want suppress %v", wait, suppress, c.suppress)
+			}
+		})
+	}
+}
+
+// AC79: the deadline is absolute, so a slow read between the row and the decision does not move it. The clock of
+// the worker advances one second at each call. A TTL equal to the time to the window end, measured from the row
+// read, still drops the push. A deadline taken from the clock at decision time would defer it.
+func TestADelayedDecisionKeepsTheDeadlineOfTheRowRead(t *testing.T) { // AC79
+	p := newPushJobEnv(t, &fakeSender{}, "23400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("ql", 0)
+	calls := 0
+	p.worker.now = func() time.Time {
+		calls++
+		return wedNight.Add(time.Duration(calls-1) * time.Second)
+	}
+
+	err := p.run(nid, sid)
+
+	if !isCancel(err) || p.sender.count() != 0 {
+		t.Fatalf("err = %v, requests = %d; want a cancel and no request", err, p.sender.count())
+	}
+}
+
+// AC79, BR53: the push is dropped when the window end is at or after the TTL deadline. One TTL is far before the
+// end, one is well after it. The exact boundary is TestQuietWaitBoundaryOfTheDeadline: the age comes from the
+// database clock, so a boundary of one second would depend on the speed of the test.
 func TestAPushIsSuppressedWhenTheWindowEndIsNotBeforeTheDeadline(t *testing.T) { // AC79
 	for _, c := range []struct {
 		ttl      string
 		suppress bool
 	}{
 		{"3600", true},
-		{"23400", true}, // the deadline equals the window end
-		{"23401", false},
+		{"23400", true}, // the deadline is at most the window end: the age only makes it earlier
+		{"23460", false},
 	} {
 		t.Run("ttl "+c.ttl, func(t *testing.T) {
 			p := newPushJobEnv(t, &fakeSender{}, c.ttl, "")
@@ -155,6 +207,8 @@ func TestAPushIsSentAtOnceWhenNoValidWindowApplies(t *testing.T) { // AC84, AB14
 		// A valid window plus a forbidden property, written straight into the table. A worker that skips the schema
 		// check would defer here.
 		{"extra property", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta","extra":1}`},
+		// encoding/json matches names without case; the schema does not (BR54).
+		{"property name in another case", `{"ENABLED":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`},
 		{"unknown zone", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Mars/Base"}`},
 		{"equal times", `{"enabled":true,"start":"22:00","end":"22:00","time_zone":"Asia/Jakarta"}`},
 	} {
@@ -235,23 +289,37 @@ func TestA410AfterTheWakeDeletesTheSubscription(t *testing.T) { // AC90
 
 // AC91, BR55: a defer and a suppress never change the in-app row: the row stays and stays unread.
 func TestQuietHoursNeverChangeTheInAppRow(t *testing.T) { // AC91
-	p := newPushJobEnv(t, &fakeSender{}, "3600", "")
-	seedQuietHours(t, p, jakartaWindow)
-	nid, sid, _ := p.oneSubscription("qj", 0)
-	p.at(wedNight)
+	for _, c := range []struct {
+		name, ttl string
+		account   string
+		suppress  bool
+	}{
+		{"suppress", "3600", "qj", true}, // the window end is after the deadline
+		{"defer", "86400", "qm", false},  // the window end is before the deadline
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := newPushJobEnv(t, &fakeSender{}, c.ttl, "")
+			seedQuietHours(t, p, jakartaWindow)
+			nid, sid, _ := p.oneSubscription(c.account, 0)
+			p.at(wedNight)
 
-	err := p.run(nid, sid) // TTL 3600 s: the window end is after the deadline, so this one is suppressed
+			err := p.run(nid, sid)
 
-	if !isCancel(err) {
-		t.Fatalf("err = %v, want a suppress", err)
-	}
-	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE id = $1 AND read_at IS NULL`, nid); n != 1 {
-		t.Fatalf("unread rows = %d, want 1", n)
-	}
-	if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE account_id = 'qj' AND read_at IS NULL`); n != 1 {
-		t.Fatalf("unread count = %d, want 1", n)
+			if _, snoozed := snoozeOf(err); snoozed == c.suppress || (c.suppress && !isCancel(err)) {
+				t.Fatalf("err = %v, want suppress %v", err, c.suppress)
+			}
+			if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE id = $1 AND read_at IS NULL`, nid); n != 1 {
+				t.Fatalf("unread rows = %d, want 1", n)
+			}
+			if n := scanOne[int](t, p.pool, `SELECT count(*)::int FROM notifications WHERE account_id = $1 AND read_at IS NULL`, c.account); n != 1 {
+				t.Fatalf("unread count = %d, want 1", n)
+			}
+		})
 	}
 }
+
+// logKeyPattern finds the attribute names of one text log line.
+var logKeyPattern = regexp.MustCompile(`(?:^| )([a-z_]+)=`)
 
 // AC92, BR56, S03: a defer and a suppress each write one log line. No line holds the endpoint, a browser key, or the
 // VAPID key. No activity row is written.
@@ -281,7 +349,15 @@ func TestQuietHoursLogsOneLineAndNoSecret(t *testing.T) { // AC92
 	if len(lines) != 2 {
 		t.Fatalf("a defer and a suppress wrote %d lines, want 2:\n%s", len(lines), p.logs.String())
 	}
+	// The worker never receives the VAPID private key, so the proof is a closed set of attribute names. A new
+	// attribute fails here and names itself; the value stays out of the CI output.
+	allowed := map[string]bool{"time": true, "level": true, "msg": true, "job_id": true, "reason": true, "wait_seconds": true}
 	for _, line := range lines {
+		for _, m := range logKeyPattern.FindAllStringSubmatch(line, -1) {
+			if !allowed[m[1]] {
+				t.Fatalf("a log line holds the attribute %q, which is not in the allowed set", m[1])
+			}
+		}
 		for _, secret := range []string{endpoint, p256dh, authKey, vapidPublic, currentKeyID(t), "push.example.test"} {
 			if strings.Contains(line, secret) {
 				t.Fatalf("a log line holds a secret %q:\n%s", secret, line)

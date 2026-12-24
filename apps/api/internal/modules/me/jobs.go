@@ -131,6 +131,7 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	if err != nil {
 		return fmt.Errorf("me: read push send row: %w", err)
 	}
+	readAt := w.now() // the instant of the age that the row holds
 
 	ttl, found, err := w.ttlSeconds(ctx)
 	if err != nil {
@@ -152,7 +153,9 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	}
 
 	// Quiet hours come after the owner, deadline, and key checks, so a wake runs them again (BR52, AC83).
-	wait, suppress, err := w.quietDecision(ctx, remaining)
+	// One absolute deadline: creation time plus TTL. Later reads then cannot move it (AC79).
+	deadline := readAt.Add(remaining)
+	wait, suppress, err := w.quietDecision(ctx, deadline)
 	if err != nil {
 		return err
 	}
@@ -261,7 +264,7 @@ func (w *PushSendWorker) ttlSeconds(ctx context.Context) (int, bool, error) {
 // when the push falls inside the window and the window end is before the deadline, and suppress when the end is at
 // or after the deadline. Both zero means: send now. A key with no version, a disabled window, and a stored value
 // that the rules refuse each mean send now (fail open, BR54, AB14): a settings problem never drops a push.
-func (w *PushSendWorker) quietDecision(ctx context.Context, remaining time.Duration) (wait time.Duration, suppress bool, err error) {
+func (w *PushSendWorker) quietDecision(ctx context.Context, deadline time.Time) (wait time.Duration, suppress bool, err error) {
 	resolved, err := w.reader.Resolve(ctx, w.pool, notify.KeyQuietHours, settings.Subject{}, w.today())
 	if errors.Is(err, settings.ErrNoValue) {
 		return 0, false, nil
@@ -275,18 +278,24 @@ func (w *PushSendWorker) quietDecision(ctx context.Context, remaining time.Durat
 		w.log.WarnContext(ctx, "quiet hours value is not valid; the push is sent", "reason", err.Error())
 		return 0, false, nil
 	}
-	now := w.now()
+	wait, suppress = quietWait(window, w.now(), deadline)
+	return wait, suppress, nil
+}
+
+// quietWait is the pure part of quietDecision: the wait or the suppress for a run at `now` with an absolute
+// `deadline`. A window end equal to the deadline suppresses (AC79).
+func quietWait(window notify.QuietHours, now, deadline time.Time) (wait time.Duration, suppress bool) {
 	if !window.InWindow(now) {
-		return 0, false, nil
+		return 0, false
 	}
 	end, ok := window.WindowEnd(now)
 	if !ok || !end.After(now) {
-		return 0, false, nil
+		return 0, false
 	}
-	if !end.Before(now.Add(remaining)) {
-		return 0, true, nil
+	if !end.Before(deadline) {
+		return 0, true
 	}
-	return end.Sub(now), false, nil
+	return end.Sub(now), false
 }
 
 // contentMode reads notification.push_content_mode. A key with no version gives the generic mode: a security

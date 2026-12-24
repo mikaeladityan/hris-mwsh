@@ -2,6 +2,7 @@ package notify_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -191,10 +192,21 @@ func TestParseQuietHours(t *testing.T) {
 		"not an object":      `[]`,
 		"not JSON":           `{broken`,
 		"zone over 64 chars": `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}`,
+		// encoding/json matches property names without case. The schema does not (BR54, AC84).
+		"property name in another case": `{"ENABLED":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`,
+		"time zone name in snake case":  `{"enabled":true,"start":"22:00","end":"06:00","timeZone":"Asia/Jakarta"}`,
 	}
 	for name, raw := range bad {
 		if err := notify.CheckQuietHours(json.RawMessage(raw)); err == nil {
 			t.Errorf("%s: CheckQuietHours(%s) = nil, want an error", name, raw)
 		}
+	}
+	// The length limit is its own cause: a name over 64 characters fails on the pattern text, while an
+	// unknown but well-formed name fails later, on the host load.
+	if err := notify.CheckQuietHours(json.RawMessage(bad["zone over 64 chars"])); err == nil || !strings.Contains(err.Error(), "breaks the pattern") {
+		t.Errorf("zone over 64 chars: error = %v, want the pattern error", err)
+	}
+	if err := notify.CheckQuietHours(json.RawMessage(bad["unknown zone"])); err == nil || !strings.Contains(err.Error(), "cannot load") {
+		t.Errorf("unknown zone: error = %v, want the load error", err)
 	}
 }
