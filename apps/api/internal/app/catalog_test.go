@@ -419,6 +419,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
 		"employee.username.self_change_interval_days",
 		"master_data.import.max_rows",
+		"name_tidy.rules",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
@@ -454,9 +455,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
 	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
 	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
-	// (settings BR43), six employee-import values, and the ten attendance values (BR30, T9).
-	if got.SeededParameterVersions != 54 {
-		t.Fatalf("seeded parameter versions = %d, want 54 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, and ten attendance keys)", got.SeededParameterVersions)
+	// (settings BR43), six employee-import values, the ten attendance values (BR30, T9), and the name tidy-up
+	// rules (BR71).
+	if got.SeededParameterVersions != 55 {
+		t.Fatalf("seeded parameter versions = %d, want 55 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, and the name tidy-up rules)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

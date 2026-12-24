@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/archtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -44,6 +46,7 @@ var wantSeeds = map[string]string{
 		`"NEW_DEVICE":"FLAG","SHARED_DEVICE":"FLAG","NON_MOBILE_AGENT":"FLAG"}`,
 
 	"master_data.import.max_rows":                 `1000`,
+	"name_tidy.rules":                             `{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}`,
 	"calendar.import.max_rows":                    `500`,
 	"calendar.import.max_items":                   `100`,
 	"calendar.import.max_file_kib":                `256`,
@@ -694,6 +697,179 @@ func TestPolicyReadsTheImportAndDeadlineNumbersAndFailsClosed(t *testing.T) {
 	} {
 		if _, err := c.read(fresh); err == nil {
 			t.Fatalf("%s: want an error when no value exists", c.name)
+		}
+	}
+}
+
+// ---- name tidy-up rules (employee BR71, BR79, AC169, AC175) ------------------------------------------
+
+const nameTidyKey = "name_tidy.rules"
+
+// AC169: the catalog registers name_tidy.rules with its Indonesian name and description, global level only.
+func TestNameTidyRulesAreRegisteredWithTheirNameAndDescription(t *testing.T) { // AC169
+	p := parameter(t, nameTidyKey)
+	if p.Name != "Aturan perapian nama" {
+		t.Fatalf("name = %q, want %q", p.Name, "Aturan perapian nama")
+	}
+	wantDescription := "Kata yang ditulis persis seperti daftar dan batas huruf kapital pendek saat nama disimpan."
+	if p.Description != wantDescription {
+		t.Fatalf("description = %q, want %q", p.Description, wantDescription)
+	}
+	if p.OwnerModule != "settings" || p.ValueType != settings.ValueObject {
+		t.Fatalf("owner = %q, type = %q; want settings, object", p.OwnerModule, p.ValueType)
+	}
+}
+
+// BR71, data.md: the first value and one bad value are checked against the schema. The check also shows that the
+// validator accepts the pattern with \p{C}.
+func TestNameTidyRulesSchemaAcceptsTheFirstValueAndRefusesBadValues(t *testing.T) {
+	p := parameter(t, nameTidyKey)
+	if !accepts(t, p, string(p.FirstValue)) {
+		t.Fatalf("the schema refuses the first value %s", p.FirstValue)
+	}
+	if !accepts(t, p, `{"fixed_words":[],"short_capitals_max_letters":0}`) {
+		t.Fatal("the schema refuses an empty list and a limit of 0")
+	}
+	words := func(n int) string {
+		list := make([]string, n)
+		for i := range list {
+			list[i] = `"w` + strconv.Itoa(i) + `"`
+		}
+		return strings.Join(list, ",")
+	}
+	if !accepts(t, p, `{"fixed_words":[`+words(200)+`],"short_capitals_max_letters":10}`) {
+		t.Fatal("the schema refuses 200 words and a limit of 10")
+	}
+	for name, value := range map[string]string{
+		"a space":                `{"fixed_words":["dua kata"],"short_capitals_max_letters":3}`,
+		"a no-break space":       "{\"fixed_words\":[\"dua\u00a0kata\"],\"short_capitals_max_letters\":3}",
+		"an em space":            "{\"fixed_words\":[\"dua\u2003kata\"],\"short_capitals_max_letters\":3}",
+		"a zero-width space":     "{\"fixed_words\":[\"dua\u200bkata\"],\"short_capitals_max_letters\":3}",
+		"an empty word":          `{"fixed_words":[""],"short_capitals_max_letters":3}`,
+		"a word of 31 letters":   `{"fixed_words":["` + strings.Repeat("a", 31) + `"],"short_capitals_max_letters":3}`,
+		"201 words":              `{"fixed_words":[` + words(201) + `],"short_capitals_max_letters":3}`,
+		"the same word twice":    `{"fixed_words":["de","de"],"short_capitals_max_letters":3}`,
+		"a limit above 10":       `{"fixed_words":[],"short_capitals_max_letters":11}`,
+		"a negative limit":       `{"fixed_words":[],"short_capitals_max_letters":-1}`,
+		"a missing limit":        `{"fixed_words":[]}`,
+		"a missing list":         `{"short_capitals_max_letters":3}`,
+		"an extra property":      `{"fixed_words":[],"short_capitals_max_letters":3,"x":1}`,
+		"a text instead of rule": `"bin"`,
+	} {
+		if accepts(t, p, value) {
+			t.Errorf("the schema accepts %s: %s", name, value)
+		}
+	}
+	// 30 letters is the longest word that the schema accepts.
+	if !accepts(t, p, `{"fixed_words":["`+strings.Repeat("a", 30)+`"],"short_capitals_max_letters":3}`) {
+		t.Fatal("the schema refuses a word of 30 letters")
+	}
+}
+
+// nameTidyFixture syncs the catalog, then removes the name_tidy.rules versions, so each case writes its own.
+func nameTidyFixture(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	_, pool := policyFixture(t)
+	clean := func() {
+		if _, err := pool.Exec(context.Background(), `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clean()
+	t.Cleanup(func() {
+		clean()
+		// Give the next test the seed again.
+		reg, err := app.NewCatalog()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := app.SyncCatalog(context.Background(), pool, reg, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	})
+	return pool
+}
+
+func writeNameTidyValue(t *testing.T, pool *pgxpool.Pool, value string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, 'global', $2::jsonb, '2026-01-01', now())`, nameTidyKey, value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+var nameTidyOn = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
+// BR71, AC154, AC155, AC156: the loader builds the rules of the first value that the catalog sync wrote.
+func TestNameTidyRulesLoadTheSeededFirstValue(t *testing.T) { // AC154, AC155, AC156
+	_, pool := policyFixture(t)
+	rules, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(context.Background(), pool, nameTidyOn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		"a PT":           "A Pt",
+		"Budi PT":        "Budi PT",
+		"bin ANI":        "bin Ani",
+		"bin AL":         "bin al",
+		"Ahmad AL Faruq": "Ahmad AL Faruq",
+	} {
+		if got := nametidy.Tidy(in, rules); got != want {
+			t.Errorf("Tidy(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// BR79: a missing value and an invalid value are errors. The code holds no default.
+func TestNameTidyRulesLoaderFailsOnAMissingOrInvalidValue(t *testing.T) { // BR79
+	pool := nameTidyFixture(t)
+	ctx := context.Background()
+
+	if _, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(ctx, pool, nameTidyOn); err == nil {
+		t.Fatal("a missing value: want an error")
+	} else if !errors.Is(err, settings.ErrNoValue) {
+		t.Fatalf("a missing value: error = %v, want ErrNoValue inside", err)
+	}
+
+	for name, value := range map[string]string{
+		"a text":              `"bin"`,
+		"a missing limit":     `{"fixed_words":["bin"]}`,
+		"a missing list":      `{"short_capitals_max_letters":3}`,
+		"a wrong list type":   `{"fixed_words":"bin","short_capitals_max_letters":3}`,
+		"a limit above 10":    `{"fixed_words":[],"short_capitals_max_letters":11}`,
+		"a negative limit":    `{"fixed_words":[],"short_capitals_max_letters":-1}`,
+		"a non-integer limit": `{"fixed_words":[],"short_capitals_max_letters":2.5}`,
+	} {
+		if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey); err != nil {
+			t.Fatal(err)
+		}
+		writeNameTidyValue(t, pool, value)
+		if _, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(ctx, pool, nameTidyOn); err == nil {
+			t.Errorf("%s (%s): want an error", name, value)
+		}
+	}
+}
+
+// AC175: of two words with the same match key the loader keeps the first, on every read.
+func TestNameTidyRulesLoaderKeepsTheFirstOfTwoWordsWithTheSameKey(t *testing.T) { // AC175
+	pool := nameTidyFixture(t)
+	ctx := context.Background()
+	for _, c := range []struct{ value, want string }{
+		{`{"fixed_words":["SE","se"],"short_capitals_max_letters":0}`, "Budi SE"},
+		{`{"fixed_words":["se","SE"],"short_capitals_max_letters":0}`, "Budi se"},
+	} {
+		if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey); err != nil {
+			t.Fatal(err)
+		}
+		writeNameTidyValue(t, pool, c.value)
+		for range 2 {
+			rules, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(ctx, pool, nameTidyOn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := nametidy.Tidy("budi Se", rules); got != c.want {
+				t.Fatalf("%s: Tidy = %q, want %q", c.value, got, c.want)
+			}
 		}
 	}
 }
