@@ -280,9 +280,9 @@ Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`
 
 | Item | Change |
 |---|---|
-| Account create (`POST /api/app/users`) and profile update (`PATCH /api/app/users/{id}/profile`) | The service tidies `first_name` and `last_name`, each by itself, before the store (BR70, BR74, BR76). The reply holds the stored values. `FullName` in the activity data is built from the tidy values |
+| Account create (`POST /api/app/users`) and profile update (`PATCH /api/app/users/{id}/profile`) | The service tidies `first_name` and `last_name`, each by itself, before the store (BR70, BR74, BR76). The reply holds the stored values. The account create builds `FullName` (`fullNameOf`, `user/service.go:425`) from the tidy names, only to form the username (BR58) through `accountadmin.Create`. The activity text does not change: the create line holds the email and the role, and the profile update line holds the id (`user/service.go:441`, `:498`). A profile PATCH reads the rules only when it sends `first_name` or `last_name`; the route accepts only these two fields |
 | Shared create | `platform/accountadmin` takes tidy names from its caller and never reads Settings (A08). The employee create passes the split of the tidy full name |
 | Failure | With no valid rules value the write answers 500 and stores nothing (BR79) |
 | Constructor | `user.NewService` receives `*hrsettings.Policy` (D4) |
 | Seed | The seed account `Super Admin` is not changed (BR78) |
-| Tests | AC158, AC159, AC168 of the employee README |
+| Tests | AC179 (account create: reply, stored profile, the username source, and the 500 with no rows when the rules have no value) and AC180 (profile PATCH: the field that is not sent stays untouched, and the 500 leaves the row unchanged) of the employee README; AC177 for the idempotence |
