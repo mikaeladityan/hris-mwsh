@@ -35,7 +35,9 @@ func (f importFixture) upload(list, token, csv string) *httptest.ResponseRecorde
 	}
 	req := httptest.NewRequest(http.MethodPost, importBase+"/"+list+"/preview", &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	f.handler.ServeHTTP(rec, req)
 	return rec
@@ -85,6 +87,8 @@ func TestImportRoutesAnswer401And403(t *testing.T) { // AC77, AC88
 			wantError(t, f.do(c.method, c.path, "", c.body), http.StatusUnauthorized, "")
 			wantError(t, f.do(c.method, c.path, reader.Token, c.body), http.StatusForbidden, "")
 		}
+		// Review finding s16-F2: the preview upload answers 401 with no session, not 403.
+		wantError(t, f.upload(list, "", oneCompany), http.StatusUnauthorized, "")
 		wantError(t, f.upload(list, reader.Token, oneCompany), http.StatusForbidden, "")
 	}
 	for _, c := range calls("companies") {
