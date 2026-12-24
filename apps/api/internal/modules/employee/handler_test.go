@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	goredis "github.com/redis/go-redis/v9"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -39,6 +41,8 @@ type httpEnv struct {
 	handler http.Handler
 	tokens  *auth.Tokens
 	actAs   *platformrbac.ActAsStore
+	// redis is the client of the module under test: the link tests fill or close it (AA-AC37).
+	redis *goredis.Client
 }
 
 // Redis slot of this package (list in dbtest.go).
@@ -68,7 +72,7 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	}
 	employee.Register(mux, deps.Deps{
 		Pool: e.pool, Redis: redis, Jobs: jobsClient, Config: config.Config{
-			NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta",
+			BusinessTimeZone:    "Asia/Jakarta",
 			ImportCredentialKey: base64.StdEncoding.EncodeToString(testCredentialKey), // the HTTP service reads the credential file with the same key as e.svc
 		}, Tokens: tk, Guard: guard,
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
@@ -80,7 +84,7 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 		VALUES (gen_random_uuid()::text, 'Http Position', 'http-position', 10, false, now()) RETURNING id`)
 	mustExec(t, e.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
 		VALUES (gen_random_uuid()::text, 'http-role', $1, $2, '{}'::text[], now())`, e.division, e.position)
-	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs}
+	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, redis: redis}
 }
 
 // token returns an access token of the seeded account "acc" with the given permissions. IsSystem is false, so
@@ -217,6 +221,10 @@ func TestE_AC11_ACreateOverHTTPAnswers201AndTheResponseNeverHoldsTheDefaultPassw
 	// The account summary holds password_change_due_at (a date, BR37); it must hold no password value or hash.
 	if body := strings.ToLower(rec.Body.String()); strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") || strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatalf("the response body names a password field: %s", rec.Body.String())
+	}
+	// AA-AC1: the answer holds no link and no token. HR issues the link with its own route.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(body, "token") || strings.Contains(body, "link_url") {
+		t.Fatalf("the response body holds a token or a link: %s", rec.Body.String())
 	}
 	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1`, out.Id); got != 1 {
 		t.Fatalf("employees with the id = %d, want 1", got)

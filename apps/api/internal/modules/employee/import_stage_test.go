@@ -252,7 +252,7 @@ func (e *env) tracedService(counter *statementCounter) *employee.Service {
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(traced.Close)
-	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
+	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	return svc
 }

@@ -38,6 +38,32 @@ func (q *Queries) ActiveRefreshRateLimitAccount(ctx context.Context, arg ActiveR
 	return account_id, err
 }
 
+const deleteEndedAccountLinks = `-- name: DeleteEndedAccountLinks :execrows
+DELETE FROM account_links
+WHERE id IN (
+    SELECT l.id FROM account_links l
+    WHERE COALESCE(l.used_at, l.voided_at, l.expires_at) < $1::timestamptz
+      AND NOT (l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > clock_timestamp())
+    LIMIT $2::int
+)
+AND COALESCE(used_at, voided_at, expires_at) < $1::timestamptz
+`
+
+type DeleteEndedAccountLinksParams struct {
+	Cutoff    pgtype.Timestamptz
+	BatchSize int32
+}
+
+// AA-BR19: one batch of the cleanup. A link ends at COALESCE(used_at, voided_at, expires_at); the row goes when that is
+// before the cutoff, so a row that ends exactly at the cutoff stays. A live row never matches: its end is in the future.
+func (q *Queries) DeleteEndedAccountLinks(ctx context.Context, arg DeleteEndedAccountLinksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEndedAccountLinks, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteEndedAuthSessions = `-- name: DeleteEndedAuthSessions :execrows
 DELETE FROM auth_sessions
 WHERE ended_at IS NOT NULL AND ended_at < $1::timestamptz
@@ -172,6 +198,28 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 	return email, err
 }
 
+const getAccountForLinkRedeem = `-- name: GetAccountForLinkRedeem :one
+SELECT a.email, a.status, e.employee_number
+FROM accounts a
+LEFT JOIN employees e ON e.account_id = a.id
+WHERE a.id = $1
+`
+
+type GetAccountForLinkRedeemRow struct {
+	Email          string
+	Status         STATUS
+	EmployeeNumber pgtype.Text
+}
+
+// The actor of the redeem audit line and the status for the answer (PENDING stays PENDING, AA-BR8). The employee number
+// is NULL for an account with no employee; the audit line holds it when it exists (AA-AC17).
+func (q *Queries) GetAccountForLinkRedeem(ctx context.Context, id string) (GetAccountForLinkRedeemRow, error) {
+	row := q.db.QueryRow(ctx, getAccountForLinkRedeem, id)
+	var i GetAccountForLinkRedeemRow
+	err := row.Scan(&i.Email, &i.Status, &i.EmployeeNumber)
+	return i, err
+}
+
 const getAuthSessionByFamily = `-- name: GetAuthSessionByFamily :one
 SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
 FROM auth_sessions
@@ -284,6 +332,31 @@ func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefr
 	return i, err
 }
 
+const listAccountCompanyIDs = `-- name: ListAccountCompanyIDs :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// The companies of the account access list, for one audit row per company (AA-BR11). Never read from the employee row.
+func (q *Queries) ListAccountCompanyIDs(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIDs, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAccountsWithExpiredAuthSessions = `-- name: ListAccountsWithExpiredAuthSessions :many
 SELECT DISTINCT s.account_id
 FROM auth_sessions s
@@ -386,6 +459,30 @@ type RevokeRefreshFamilyParams struct {
 // stays until the cleanup job deletes it, because reuse detection reads it until the token expires (C3).
 func (q *Queries) RevokeRefreshFamily(ctx context.Context, arg RevokeRefreshFamilyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeRefreshFamily, arg.RevokedAt, arg.FamilyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setPasswordFromLink = `-- name: SetPasswordFromLink :execrows
+UPDATE accounts
+SET password = $1,
+    must_change_password = false,
+    activated_at = COALESCE(activated_at, clock_timestamp()),
+    updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $2
+`
+
+type SetPasswordFromLinkParams struct {
+	Password string
+	ID       string
+}
+
+// AA-BR7: the new hash, the flag cleared, and the activation marker set once (ACTIVATE; a RESET keeps the first one).
+// The password period is cleared before this statement (accountadmin.ClearPeriod): the CHECK needs the flag while it runs.
+func (q *Queries) SetPasswordFromLink(ctx context.Context, arg SetPasswordFromLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPasswordFromLink, arg.Password, arg.ID)
 	if err != nil {
 		return 0, err
 	}
