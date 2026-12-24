@@ -285,4 +285,4 @@ Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`
 | Failure | With no valid rules value the write answers 500 and stores nothing (BR79) |
 | Constructor | `user.NewService` receives `*hrsettings.Policy` (D4) |
 | Seed | The seed account `Super Admin` is not changed (BR78) |
-| Tests | AC179 (account create: reply, stored profile, the username source, and the 500 with no rows when the rules have no value) and AC180 (profile PATCH: the field that is not sent stays untouched, and the 500 leaves the row unchanged) of the employee README; AC177 for the idempotence |
+| Tests | AC179 (account create: reply, stored profile, the username source, and the 500 with no rows when the rules have no value) and AC180 (profile PATCH: the field that is not sent keeps its stored spelling in the row and in the reply, and the 500 leaves the row unchanged) of the employee README; AC177 for the idempotence |
