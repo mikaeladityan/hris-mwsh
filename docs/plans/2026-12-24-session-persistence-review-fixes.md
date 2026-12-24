@@ -197,6 +197,9 @@ Format: `docs/ai-development-flow.md` §7.
 | review-fix | sp-r2-r2-s2-F2 | claude:claude-sonnet-5-5 | 63524fe9 | same | 0 | alias pointers use `SET ... KEEPTTL`, no PTTL read. The fake cannot model the PTTL 0 instant, so a text test asserts `KEEPTTL` and no `"pttl"` call; the TTL test of s3-F6 stays |
 | review-fix | sp-r2-r2-s2-F3 | claude:claude-sonnet-5-5 | 63524fe9 | same | 1 → 0 | `WALK_CHECK` in destroy and replace: a chain of 10 IDs (nine pointers) changes nothing, `replace` throws 401 `SESSION_ENDED` and issues no session. RED: with the walk limit raised in the fake, both tests failed |
 | review-fix | sp-r2-r2-s3-F1 | claude:claude-sonnet-5-5 | 63524fe9 | same | 0 | the pointer-write counter arms after B exists; the second pointer write of the rotation through A fails. No RED run on the pre-atomic store (it was replaced in `c7efd2c1`); the old flow by reading: A → C written, B write throws, two owners |
+| code-review | r1 | codex:gpt-6.2-astra (high, read-only) | 5ccd6836 | `docs/reviews/2026-12-24-session-persistence-review-fixes-code-r1.md` | – | REVISE: 4 high, 14 medium, 2 low; all fixed in `a0f91a49`, `c7efd2c1`, `7ebf2cb6`, `e9dd0c0f` |
+| code-review | r2 | codex:gpt-6.2-astra (high, read-only) | 5ccd6836..e9dd0c0f | `docs/reviews/2026-12-24-session-persistence-review-fixes-code-r2.md` | – | REVISE: 1 high, 3 medium, 2 low; all fixed in `2926f1c5`, `63524fe9` |
+| code-review | r3 | codex:gpt-6.2-astra (high, read-only) | e9dd0c0f..8a0d1c38 | `docs/reviews/2026-12-24-session-persistence-review-fixes-code-r3.md` | – | APPROVED, 0 findings. Lint fix before push: `7fdf63b6` (gofmt, S1016) |
 | review-fix | sp-r2-r2-s3-F2 | claude:claude-sonnet-5-5 | 63524fe9 | same | 1 → 0 | asserts `movedTo` of A and B equals the hash of C. RED: a mutant that rewrites only the last chain key failed it |
 
 ## Record
