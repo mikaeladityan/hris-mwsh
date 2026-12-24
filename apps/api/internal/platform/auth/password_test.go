@@ -11,6 +11,29 @@ import (
 // PasswordPolicyViolations is the one policy of a new password (BR11): the length of the contract (8 to 128
 // characters) and the four character classes. The change-password route and the start check of the default
 // password call it.
+func TestUnusableHashIsAnArgon2idHashNobodyCanGuess(t *testing.T) {
+	a, err := auth.UnusableHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := auth.UnusableHash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(a, "$argon2id$") {
+		t.Fatalf("hash = %q, want an argon2id PHC string", a)
+	}
+	if a == b {
+		t.Fatal("two calls gave the same hash: the random bytes are not random")
+	}
+	for _, guess := range []string{"", "password", "Password1!", a, strings.Repeat("0", 64)} {
+		ok, err := auth.VerifyPassword(a, guess)
+		if err != nil || ok {
+			t.Fatalf("VerifyPassword(%q) = %v, %v; want false and no error", guess, ok, err)
+		}
+	}
+}
+
 func TestPasswordPolicyViolations(t *testing.T) {
 	const (
 		tooShort = "Password harus memiliki minimal 8 karakter"

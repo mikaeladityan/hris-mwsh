@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"unicode/utf8"
 
@@ -18,6 +20,18 @@ func HashPassword(plain string) (string, error) {
 		return "", fmt.Errorf("auth: hash password: %w", err)
 	}
 	return hash, nil
+}
+
+// UnusableHash returns the argon2id hash of 32 random bytes that nobody keeps. An account that waits for activation
+// holds it, so no password logs in until the owner redeems a link (AA-BR1, data.md → Unusable password hash). One
+// hash may serve many accounts of one run: nobody holds its preimage. It costs one argon2id hash, so callers make it
+// outside every transaction and lock.
+func UnusableHash() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("auth: random bytes: %w", err)
+	}
+	return HashPassword(hex.EncodeToString(raw))
 }
 
 // The length rules of a new password. They equal `new_password` in the OpenAPI spec (8 to 128 characters).

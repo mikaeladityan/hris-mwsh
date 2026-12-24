@@ -100,14 +100,6 @@ func hashImportPasswords(ctx context.Context, plain []string) ([]string, error) 
 }
 
 // unusableHash is the hash of random bytes that nobody holds: the account of a resign row cannot log in (BR53 item 3).
-func unusableHash(ctx context.Context) (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", fmt.Errorf("employee import: random bytes: %w", err)
-	}
-	hashes, err := hashImportPasswords(ctx, []string{fmt.Sprintf("%x", raw)})
-	if err != nil {
-		return "", err
-	}
-	return hashes[0], nil
-}
+//
+// It delegates to auth.UnusableHash. T15 of the account activation plan moves the caller and deletes this function.
+func unusableHash(_ context.Context) (string, error) { return auth.UnusableHash() }
