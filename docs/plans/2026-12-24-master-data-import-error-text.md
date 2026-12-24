@@ -57,6 +57,9 @@ Format: `docs/ai-development-flow.md` §7.
 | CODE r1 fix | T1 | claude:claude-sonnet-5-5 | 44913333 | `bun run --cwd apps/web typecheck:heap` | 0 | no output |
 | CODE r2 fix | T1 | claude:claude-sonnet-5-5 | 4db16580 → 303aed88 | `bun run --cwd apps/web test:logic src/test/components/import/import-error-messages.test.ts` | 0 | 20 passed |
 | CODE r2 fix | T1 | claude:claude-sonnet-5-5 | 303aed88 | `bun run --cwd apps/web typecheck:heap` | 0 | no output |
+| CODE r1 | T1, T2 | cli codex gpt-6.2-astra high | 1341929a | `codex exec -s read-only` | – | REVISE: F1, F2 medium; F3, F4 low. `docs/reviews/2026-12-24-master-data-import-error-text-code-r1.md` |
+| CODE r2 | T1, T2 | cli codex gpt-6.2-astra high | 4db16580 | `codex exec -s read-only` | – | REVISE: F5 medium; F6, F7 low. `docs/reviews/2026-12-24-master-data-import-error-text-code-r2.md` |
+| CODE r3 | T1, T2 | cli codex gpt-6.2-astra high | 27c11865 | `codex exec -s read-only` | – | APPROVED; F8 low open, accepted. `docs/reviews/2026-12-24-master-data-import-error-text-code-r3.md` |
 
 ## Record
 
@@ -64,9 +67,9 @@ Bug: Data Master import screens (master data, contract type, RBAC) show the Engl
 Root cause: `importUploadErrorMessage` returned `error.message` for every status except 429 — evidence: `apps/web/src/components/import/import-error-messages.ts:31-33` before the fix; test `import-page-parts.test.tsx` pinned that behavior.
 Fix: `importUploadErrorMessage` returns the `IMPORT_FILE_ERROR_MESSAGES` text for the four codes; the stale doc comment is corrected (8c55cdb8). Review round 1: the real status per code (400 or 413), the 413 mapping, the generic text for other answers, and the shared helper `importFileErrorText` (44913333).
 Test: `importUploadErrorMessage (Data Master import screens) › shows the Indonesian text, not the English API message, for <code> with status <status>` (four cases, real status pairs) — failed before, passes after. Also the 413, English 500/403/401, and unknown-code cases, and `importFileErrorText`, in `import-error-messages.test.ts`.
-Verification: CI only (user decision 2026-12-23, temporary deviation). Targeted checks run: `import-error-messages.test.ts` and `use.import-form.test.tsx` (38 passed), `test:ui` of `import-page-parts.test.tsx` and `src/test/employee/import` (135 passed), `typecheck:heap` (exit 0).
+Verification: CI only (user decision 2026-12-23, temporary deviation). Targeted checks run: `import-error-messages.test.ts` and `use.import-form.test.tsx` (38 passed), `test:ui` of `import-page-parts.test.tsx` and `src/test/employee/import` (135 passed), `typecheck:heap` (exit 0). After round 2: `import-error-messages.test.ts` (20 passed) and `typecheck:heap` (exit 0). Branch checks after the code review loop are in the final worker report.
 Security: none — checked: client-side text mapping only, `Object.hasOwn` lookup, no new route, request, or HTML sink (`docs/reviews/2026-12-24-master-data-import-error-text-fe-security.md`).
-Review: round 1 REVISE (F1 to F4, fixed in 44913333 and 4db16580); round 2 REVISE (F5 to F7, fixed in 303aed88 and the doc commit that follows); round 3 pending — CODE review by cli codex gpt-6.2-astra, run by the orchestrator.
+Review: round 1 REVISE (F1 to F4, fixed in 44913333 and 4db16580); round 2 REVISE (F5 to F7, fixed in 303aed88 and the doc commit that follows); round 3 APPROVED on `27c11865` (cli codex gpt-6.2-astra, effort high, run by the orchestrator). Open low: F8, `import-error-messages.test.ts:50` asserts `not.toContain("byte")`, broader than F5 needs. Accepted low risk; the loop ended at the first APPROVED. Records: `docs/reviews/2026-12-24-master-data-import-error-text-code-r1.md`, `-code-r2.md`, `-code-r3.md`.
 Related risks: the old English text still exists in historical design records (`docs/modules/employee/README.md`); they stay as records.
 
 QA report: n/a — Bug tier; no QA position job in solo mode.
