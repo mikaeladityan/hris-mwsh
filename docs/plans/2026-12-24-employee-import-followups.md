@@ -33,13 +33,14 @@ L609 gets no PRD row. Features is the product feature list. L609 is an `active` 
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-24 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:sonnet-5-5 (chosen by the user at the Plan stop; Agent subagent of this session)
 - Code reviewer: none (docs job; `docs/prd/README.md` is not an agent doc, flow §2.0)
 - Review cap: 1
-- Finish: stop before push
+- Finish: push + PR + CI check (user, Plan stop)
+- GitHub tracking: no
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
