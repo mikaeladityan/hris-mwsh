@@ -154,7 +154,7 @@ Table @table
 |---|---|---|---|---|
 | Menunggu Saya rows | `reference`, `employee_name`, `kind`, `type_name`, `start_date`, `end_date`, `submitted_at`, `due_at` | open → `/permohonan/persetujuan/$id` | `permohonan:approve` (an `ATASAN` step) or `permohonan:hr-step:approve` (an HR step) | AC2, AC3 |
 | Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take` | `permohonan:approve` | AC20 |
-| Tab counts | `waiting_count`, `team_count` | from the `GET /api/app/permohonan/inbox` response (one call; counts only the sources the caller may see) | any queue key | AC2, AC34 |
+| Tab counts | `waiting_count` (`null` on a partial response: the tab shows no number until `Coba lagi` succeeds), `team_count` | from the `GET /api/app/permohonan/inbox` response (one call; counts only the sources the caller may see) | any queue key | AC2, AC34 |
 | Overtime order rows | `reference`, `employee_name`, `kind` = `OVERTIME_ORDER`, window, `due_at` | open → `/permohonan/persetujuan/lembur/$id` (`GET /api/app/permohonan/inbox/overtime-orders/{id}`) | `overtime:order:approve` or `overtime:hr-step:approve` | overtime AC5 |
 
 ### Decision `/permohonan/persetujuan/$id`
