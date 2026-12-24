@@ -6,9 +6,11 @@ import (
 	"net/http"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // rbacReadKeys: spec §8. Any RBAC key opens the RBAC read endpoints. These responses hold no Account
@@ -33,7 +35,7 @@ const basePath = "/api/app/rbac"
 // requireActive, the permission check, the body limit where the operation has one, the request
 // validator, and the handler. So 401 comes before 403, and 403 before 413 and 422.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger).WithJobs(d.Jobs)}
+	h := handler{svc: NewService(d.Pool, d.Logger, hrsettings.NewPolicy(settings.NewReader())).WithJobs(d.Jobs)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)

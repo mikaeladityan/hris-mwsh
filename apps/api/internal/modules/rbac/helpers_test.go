@@ -63,6 +63,7 @@ func newEnv(t *testing.T) *env {
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
 	mustExec(t, pool, `TRUNCATE logging_activities`)
+	setNameTidyRules(t, pool, nameTidyFirstValue)
 
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
 	if err != nil {

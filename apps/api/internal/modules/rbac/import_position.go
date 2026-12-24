@@ -12,6 +12,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
 
 // failRow counts a row that the job could not write and keeps its issue, the first 200 (settings BR51). It holds the
@@ -41,11 +43,14 @@ func parseCrossDivision(cell string) (value string, ok bool) {
 
 // reviewPositions checks every row of the file against the stored positions (BR10, BR11). A name that exists, without
 // regard to case, is a KEY_EXISTS warning and `skipped`; the rank of an existing position never changes.
-func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) importReview {
+//
+// The checks of KEY_EXISTS and of a duplicate row compare the match key of the tidy result (employee BR72, BR74, AC164).
+// The cache keeps the typed name; the job tidies it again with the rules that it reads at its start (BR77).
+func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow, rules nametidy.Rules) importReview {
 	rv := importReview{issues: csvimport.NewIssues(0)}
 	existing := make(map[string]bool, len(all))
 	for _, p := range all {
-		existing[strings.ToLower(p.Name)] = true
+		existing[rbacadmin.PositionNameKey(p.Name)] = true
 	}
 	nameCol, flagCol := t.Col("name"), t.Col("is_cross_division")
 	seen := map[string]int{}
@@ -64,7 +69,7 @@ func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) impo
 		if !ok {
 			fail("is_cross_division", importCodeInvalidFlag, nil)
 		}
-		key := strings.ToLower(name)
+		key := nametidy.Key(nametidy.Tidy(name, rules))
 		if rv.issues.ErrorRows() == before {
 			if first, dup := seen[key]; dup {
 				fail("name", importCodeDuplicateKey, map[string]string{"first_row": strconv.Itoa(first)})
@@ -90,7 +95,10 @@ func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) impo
 // (BR10, BR11). A name that exists is `skipped`. A new position gets the next rank after the highest non-system rank,
 // in file order, and the import changes no rank of an existing position. The slug is made as the manual create makes
 // it (BR49). It touches no role (BR12).
-func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow, res *importResult) error {
+//
+// Each row is tidied with the rules that the job read at its start, then its match key is checked against the match key
+// of every stored name inside the lock (employee BR74, AC182). A key that exists is `skipped` and the next row goes on.
+func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow, rules nametidy.Rules, res *importResult) error {
 	if err := takeLock(ctx, q, lockPositionOrder); err != nil {
 		return err
 	}
@@ -101,7 +109,7 @@ func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 	names := make(map[string]bool, len(all))
 	slugs := make([]string, 0, len(all))
 	for _, p := range all {
-		names[strings.ToLower(p.Name)] = true
+		names[rbacadmin.PositionNameKey(p.Name)] = true
 		slugs = append(slugs, p.Slug)
 	}
 	maxRank, err := q.MaxNonSystemPositionRank(ctx)
@@ -110,8 +118,8 @@ func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 	}
 
 	for _, r := range rows {
-		name := r.Cells["name"]
-		key := strings.ToLower(name)
+		name := nametidy.Tidy(r.Cells["name"], rules)
+		key := nametidy.Key(name)
 		if names[key] {
 			res.Skipped++
 			continue
