@@ -339,6 +339,32 @@ func TestRefreshKeepsSessionUsedInsideTheLoweredIdleLimit(t *testing.T) {
 	}
 }
 
+// Retro sp-r1-r1-s0-F1, SP-BR3: an old API rotates without a write to auth_sessions, so last_seen_at stays at day 0. The
+// live row of the day-6 rotation (created_at day 6, the old 30-day expiry) is the last trusted use: a refresh on day 8 is
+// 6 + 2 days after the sign-in but only 2 days after the last use, inside the 7-day idle limit.
+func TestRefreshUsesTheLiveRowTimeWhenLastSeenIsStale(t *testing.T) {
+	e := newEnv(t)
+	base := nowMS()
+	rt := str(t, e.liveSession("acc", base), "refreshToken")
+	fam := e.familyOf(rt)
+	day := 24 * time.Hour
+	mustExec(t, e.pool, `UPDATE refresh_tokens SET created_at = $2, expires_at = $3 WHERE family_id = $1 AND revoked_at IS NULL`,
+		fam, base.Add(6*day).UTC(), base.Add(36*day).UTC())
+	if got := e.session(fam).LastSeen; !sameInstant(got, base) {
+		t.Fatalf("last_seen_at = %v, want the sign-in time %v (stale)", got, base)
+	}
+	e.clk.set(base.Add(8 * day))
+
+	rec := e.refresh(rt, attemptX)
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if s := e.session(fam); s.Ended != nil {
+		t.Fatalf("the session ended with %v", s.Reason)
+	}
+}
+
 // rotated is a session whose token T1 was rotated to T2 at `at` by the attempt X.
 type rotated struct {
 	e      *env

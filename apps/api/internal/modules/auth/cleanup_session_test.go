@@ -5,7 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
 )
 
 // SP-AC22, SP-BR21, D11: the daily job deletes an ended session row 30 days after it ended. The boundary is exact:
@@ -117,12 +120,27 @@ func TestCleanupDeletesEndedSessionsInBatches(t *testing.T) {
 		       $1::timestamptz + interval '30 days', 'Perangkat uji', $1::timestamptz - interval '31 days' - i * interval '1 second', 'LOGOUT'
 		FROM generate_series(0, 2499) AS i`, run)
 
+	// Retro sp-r1-r1-s0-F2: one call of the batch query stops at the batch size. A single DELETE without LIMIT
+	// would remove all 2,500 rows here.
+	cutoff := pgtype.Timestamptz{Time: run.Add(-auth.SessionRetentionDays * day), Valid: true}
+	n, err := store.New(e.pool).DeleteEndedAuthSessions(context.Background(), store.DeleteEndedAuthSessionsParams{Cutoff: cutoff, BatchSize: auth.CleanupBatch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != auth.CleanupBatch {
+		t.Fatalf("one batch deleted %d rows, want %d", n, auth.CleanupBatch)
+	}
+	if left := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE id LIKE 'bs%'`); left != 1500 {
+		t.Fatalf("%d eligible sessions stay after one batch, want 1500", left)
+	}
+
+	// The job loops until no full batch remains, and its count is the total of the rest.
 	res := cleanup(t, e, run)
 
-	if res.SessionsDeleted != 2500 {
-		t.Fatalf("sessions deleted = %d, want 2500", res.SessionsDeleted)
+	if res.SessionsDeleted != 1500 {
+		t.Fatalf("sessions deleted by the job = %d, want the 1500 that remained", res.SessionsDeleted)
 	}
-	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE id LIKE 'bs%'`); n != 0 {
-		t.Fatalf("%d eligible sessions stay", n)
+	if left := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE id LIKE 'bs%'`); left != 0 {
+		t.Fatalf("%d eligible sessions stay", left)
 	}
 }

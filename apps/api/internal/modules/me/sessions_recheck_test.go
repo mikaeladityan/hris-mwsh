@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -44,6 +45,68 @@ func TestEndOthersAfterPasswordChangeKeepsNewSession(t *testing.T) {
 	_, err := newService(e.d).endOtherSessions(context.Background(), "a1", "famA")
 
 	wantAppError(t, err, http.StatusUnauthorized, "SESSION_ENDED")
+	if reason, ended := e.sessionEnded("famNew"); ended {
+		t.Fatalf("the replacement session ended with %s", reason)
+	}
+	if n := e.liveRows("famNew"); n != 1 {
+		t.Fatalf("live refresh rows of the replacement = %d, want 1", n)
+	}
+}
+
+// sp-r1-r1-s1-F1: the request starts while the caller session is live and waits for the account lock. A password change
+// holds that lock, ends the caller session, makes the replacement, and commits. The request then runs its check under the
+// lock: 401 and the replacement stays. A check before the lock, or no check, would end the replacement session.
+func TestEndOthersWaitingOnTheLockSeesAPasswordChangeThatCommitsFirst(t *testing.T) {
+	e, _ := sessionsEnv(t)
+	e.stepUp("famA", time.Now())
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := store.New(tx).LockAccountSessions(ctx, "a1"); err != nil {
+		t.Fatal(err)
+	}
+	type outcome struct {
+		ended int
+		err   error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		n, err := newService(e.d).endOtherSessions(ctx, "a1", "famA")
+		done <- outcome{n, err}
+	}()
+
+	// The caller session is still live while the request waits for the lock.
+	deadline := time.Now().Add(5 * time.Second)
+	for scanOne[int](t, e.pool, `SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the request never waited for the account lock")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ended := e.sessionEnded("famA"); ended {
+		t.Fatal("the caller session ended before the password change committed")
+	}
+
+	if _, err := tx.Exec(ctx, `UPDATE auth_sessions SET ended_at = now(), end_reason = 'PASSWORD_CHANGED' WHERE family_id = 'famA'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE family_id = 'famA'`); err != nil {
+		t.Fatal(err)
+	}
+	e.seedSession("a1", "famNew")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case got := <-done:
+		wantAppError(t, got.err, http.StatusUnauthorized, "SESSION_ENDED")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the request did not finish after the password change committed")
+	}
 	if reason, ended := e.sessionEnded("famNew"); ended {
 		t.Fatalf("the replacement session ended with %s", reason)
 	}
@@ -111,12 +174,19 @@ func TestListKeepsEveryLiveSession(t *testing.T) {
 		t.Fatalf("rows = %d, want 103 (A, B, C, and 100 more)", len(items))
 	}
 	current := 0
+	currentID := ""
 	for _, raw := range items {
-		if raw.(map[string]any)["current"] == true {
+		item := raw.(map[string]any)
+		if item["current"] == true {
 			current++
+			currentID, _ = item["id"].(string)
 		}
 	}
 	if current != 1 {
 		t.Fatalf("current rows = %d, want 1 although the current session is the oldest", current)
+	}
+	// Retro sp-r1-r1-s1-F2: the one marked row is the session of the caller, not another one.
+	if want := e.sessionID("famA"); currentID != want {
+		t.Fatalf("the current row is %q, want the caller session %q", currentID, want)
 	}
 }

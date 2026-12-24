@@ -341,7 +341,13 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 	case !cur.RevokedAt.Valid && !cur.ReplacedByID.Valid:
 		// The idle end is the earlier of the row expiry and last use + the idle limit now: a lowered limit applies at
 		// the next refresh (SP-BR3). A raised limit never extends a row that expires earlier.
-		idleEnd := devicesession.EarlierOf(cur.ExpiresAt.Time.UTC(), sess.LastSeenAt.Time.Add(limits.Idle()))
+		// An old API rotates without a write to auth_sessions, so last_seen_at can be older than the live row. The row
+		// was written by the last rotation: the later of the two is the last trusted use (retro sp-r1-r1-s0-F1).
+		lastUse := sess.LastSeenAt.Time
+		if rowAt := cur.CreatedAt.Time.UTC(); rowAt.After(lastUse) {
+			lastUse = rowAt
+		}
+		idleEnd := devicesession.EarlierOf(cur.ExpiresAt.Time.UTC(), lastUse.Add(limits.Idle()))
 		if !idleEnd.After(now) {
 			return s.endSession(ctx, q, cur, sess, devicesession.ReasonIdle, now)
 		}

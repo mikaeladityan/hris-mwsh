@@ -17,8 +17,9 @@ SELECT id FROM employees WHERE account_id = sqlc.arg(account_id)::text;
 SELECT pg_advisory_xact_lock(7302001, hashtext(sqlc.arg(account_id)::text));
 
 -- name: GetRefreshTokenByJTI :one
--- `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6).
-SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
+-- `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6). `created_at` is the time of the
+-- rotation that wrote the row, by any API build: it is a trusted last use when `auth_sessions.last_seen_at` is stale (SP-BR3).
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash, created_at
 FROM refresh_tokens
 WHERE jti = $1;
 

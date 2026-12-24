@@ -264,7 +264,7 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id string) (GetRefres
 }
 
 const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
-SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash, created_at
 FROM refresh_tokens
 WHERE jti = $1
 `
@@ -278,9 +278,11 @@ type GetRefreshTokenByJTIRow struct {
 	RevokedAt           pgtype.Timestamp
 	ReplacedByID        pgtype.Text
 	RotationAttemptHash pgtype.Text
+	CreatedAt           pgtype.Timestamp
 }
 
-// `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6).
+// `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6). `created_at` is the time of the
+// rotation that wrote the row, by any API build: it is a trusted last use when `auth_sessions.last_seen_at` is stale (SP-BR3).
 func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefreshTokenByJTIRow, error) {
 	row := q.db.QueryRow(ctx, getRefreshTokenByJTI, jti)
 	var i GetRefreshTokenByJTIRow
@@ -293,6 +295,7 @@ func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefr
 		&i.RevokedAt,
 		&i.ReplacedByID,
 		&i.RotationAttemptHash,
+		&i.CreatedAt,
 	)
 	return i, err
 }
