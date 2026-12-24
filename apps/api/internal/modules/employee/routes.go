@@ -54,5 +54,10 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	// The re-enable of an account that the password deadline disabled: no body, refuses act-as (BR39).
 	route("POST "+basePath+"/employees/{id}/account/reactivate", h.reactivateAccount, noActAs(manage))
 
+	// The account link routes refuse act-as (x-guards: forbid-act-as). The issue answer holds a token (AA-AB8).
+	route("POST "+basePath+"/employees/{id}/account-link", h.issueAccountLink, noActAs(manage),
+		middleware.BodyLimit(editBodyLimit, "Account link body exceeds 64 KiB"))
+	route("DELETE "+basePath+"/employees/{id}/account-link", h.voidAccountLink, noActAs(manage))
+
 	registerImportRoutes(route, h)
 }

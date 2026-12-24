@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -53,6 +54,19 @@ type Service struct {
 	// pusher adds a push fan-out job to the notification of the password deadline job (BR38). A nil pusher writes
 	// the notification rows only.
 	pusher *notify.Pusher
+	// links writes the account link table (platform/accountlink); limiter counts the issue calls of an actor in Redis
+	// (AA-BR6). A nil limiter makes the link routes fail closed with a 503 (S01).
+	links   *accountlink.Links
+	limiter *accountlink.Limiter
+	// linkReader reads the three link Settings keys (AA-BR4, AA-BR13).
+	linkReader *settings.Reader
+}
+
+// WithAccountLinks sets the link writer and the actor limiter of the link routes. It returns the service.
+func (s *Service) WithAccountLinks(links *accountlink.Links, limiter *accountlink.Limiter) *Service {
+	s.links = links
+	s.limiter = limiter
+	return s
 }
 
 // WithPusher sets the pusher of the deadline job notification (BR34). A nil pusher is valid. It returns the service.
@@ -69,6 +83,7 @@ func newServiceFromDeps(d deps.Deps) *Service {
 		hrsettings.NewPolicy(settings.NewReader()))
 	svc.SetImportJobs(d.Jobs)
 	svc.WithPusher(d.Pusher)
+	svc.WithAccountLinks(accountlink.New(), accountlink.NewLimiter(d.Redis))
 	if d.Config.ImportCredentialKeyEnabled() {
 		if key, err := d.Config.ImportCredentialKeyBytes(); err == nil {
 			svc.SetImportCredentialKey(key)
@@ -105,6 +120,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	return &Service{
 		pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
 		defaultPassword: defaultPassword, hr: hr, placement: placement.New(hr, now),
+		linkReader: settings.NewReader(),
 	}
 }
 

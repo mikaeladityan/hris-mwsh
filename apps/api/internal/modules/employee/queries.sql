@@ -193,6 +193,19 @@ WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
 -- Lock step 3 (D14). The company never changes (BR4), so the scope check can read it from the locked row.
 SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = @id FOR UPDATE;
 
+-- name: LockEmployeeForLink :one
+-- Lock step 3 (D14) of an account link issue or void (AA-BR10). It adds the resign date and the phone to LockEmployee.
+SELECT id, employee_number, company_id, account_id, status, resign_date, phone
+FROM employees WHERE id = @id FOR UPDATE;
+
+-- name: GetAccountForLink :one
+-- Read after the account session lock (step 4): the status decides the 409 of AA-BR10.
+SELECT id, status FROM accounts WHERE id = @id;
+
+-- name: ListAccountCompanyIDs :many
+-- The companies of the account access list: one audit row per company with the same link id (AA-BR11, AA-AC17).
+SELECT company_id FROM account_companies WHERE account_id = @account_id ORDER BY company_id;
+
 -- name: UpdateEmployeePersonal :exec
 -- One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
 UPDATE employees SET

@@ -313,6 +313,23 @@ func (q *Queries) FinishResignedEmployee(ctx context.Context, arg FinishResigned
 	return result.RowsAffected(), nil
 }
 
+const getAccountForLink = `-- name: GetAccountForLink :one
+SELECT id, status FROM accounts WHERE id = $1
+`
+
+type GetAccountForLinkRow struct {
+	ID     string
+	Status STATUS
+}
+
+// Read after the account session lock (step 4): the status decides the 409 of AA-BR10.
+func (q *Queries) GetAccountForLink(ctx context.Context, id string) (GetAccountForLinkRow, error) {
+	row := q.db.QueryRow(ctx, getAccountForLink, id)
+	var i GetAccountForLinkRow
+	err := row.Scan(&i.ID, &i.Status)
+	return i, err
+}
+
 const getCompanyForCreate = `-- name: GetCompanyForCreate :one
 
 SELECT id, code, legal_name, active FROM companies WHERE id = $1
@@ -982,6 +999,31 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 		arg.Phone,
 	)
 	return err
+}
+
+const listAccountCompanyIDs = `-- name: ListAccountCompanyIDs :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// The companies of the account access list: one audit row per company with the same link id (AA-BR11, AA-AC17).
+func (q *Queries) ListAccountCompanyIDs(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIDs, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccountsPastDeadline = `-- name: ListAccountsPastDeadline :many
@@ -1985,6 +2027,37 @@ func (q *Queries) LockEmployee(ctx context.Context, id string) (LockEmployeeRow,
 		&i.CompanyID,
 		&i.AccountID,
 		&i.Status,
+	)
+	return i, err
+}
+
+const lockEmployeeForLink = `-- name: LockEmployeeForLink :one
+SELECT id, employee_number, company_id, account_id, status, resign_date, phone
+FROM employees WHERE id = $1 FOR UPDATE
+`
+
+type LockEmployeeForLinkRow struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	AccountID      pgtype.Text
+	Status         EmployeeStatus
+	ResignDate     pgtype.Date
+	Phone          pgtype.Text
+}
+
+// Lock step 3 (D14) of an account link issue or void (AA-BR10). It adds the resign date and the phone to LockEmployee.
+func (q *Queries) LockEmployeeForLink(ctx context.Context, id string) (LockEmployeeForLinkRow, error) {
+	row := q.db.QueryRow(ctx, lockEmployeeForLink, id)
+	var i LockEmployeeForLinkRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.CompanyID,
+		&i.AccountID,
+		&i.Status,
+		&i.ResignDate,
+		&i.Phone,
 	)
 	return i, err
 }

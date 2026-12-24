@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	goredis "github.com/redis/go-redis/v9"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -39,6 +41,8 @@ type httpEnv struct {
 	handler http.Handler
 	tokens  *auth.Tokens
 	actAs   *platformrbac.ActAsStore
+	// redis is the client of the module under test: the link tests fill or close it (AA-AC37).
+	redis *goredis.Client
 }
 
 // Redis slot of this package (list in dbtest.go).
@@ -80,7 +84,7 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 		VALUES (gen_random_uuid()::text, 'Http Position', 'http-position', 10, false, now()) RETURNING id`)
 	mustExec(t, e.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
 		VALUES (gen_random_uuid()::text, 'http-role', $1, $2, '{}'::text[], now())`, e.division, e.position)
-	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs}
+	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, redis: redis}
 }
 
 // token returns an access token of the seeded account "acc" with the given permissions. IsSystem is false, so
