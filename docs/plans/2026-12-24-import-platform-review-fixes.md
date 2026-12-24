@@ -132,14 +132,30 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | 2a8e3ff5 → ae7d2039 | `go -C apps/api build ./...`; `go vet ./internal/platform/importrun/` | 0 | Tests need Postgres: CI only (`TestCleanupSkipsRunQueuedByOpenEnqueue`, `TestEnqueueAfterPreviewDeletedIsNotFound`) |
+| build | T2 | claude:claude-sonnet-5-5 | ae7d2039 → b529d7ad | `go test ./internal/platform/csvimport/ -run TestReadWideRecord` | 1 → 0 | RED: allocated 309 MiB for a 2 MiB input; GREEN: package ok |
+| build | T3 | claude:claude-sonnet-5-5 | b529d7ad → d9deb808 | `go -C apps/api vet ./internal/platform/importrun/ ./internal/modules/calendar/ ./internal/modules/schedule/` | 0 | CI only: `TestCompleteBeforeAllChunksConflicts`, `TestToStatusHidesPartialResult`; helper `doneRun` added to the tests that call `Complete` |
+| build | T4 | claude:claude-sonnet-5-5 | d9deb808 → 35e31a95 | `go -C apps/api vet ./internal/platform/importrun/` | 0 | CI only: `TestRunChunksRejectsGapSpans`, `TestRunChunksAcceptsPerGroupSpans`, `TestRetryWritesSpansThreeToFive` |
+| build | T5 | claude:claude-sonnet-5-5 | 35e31a95 → 92b245d0 | `go -C apps/api vet ./internal/platform/importrun/` | 0 | CI only: `TestHandleWorkErrorLastAttemptDeadlineFails`, `TestHandleWorkErrorRecordFailureKeepsRetryOnDoneContext` |
+| build | T6 | claude:claude-sonnet-5-5 | 92b245d0 → a6c86386 | `go test ./internal/platform/csvimport/ -run TestReadQuotedCommentBeforeHeader` and `-run TestReadFormatErrorBeforeHeaderError` | 1 → 0 | RED: 4 sub-cases and 1 test failed with IMPORT_HEADER_INVALID; GREEN: package ok |
+| build | T7 | claude:claude-sonnet-5-5 | a6c86386 → 3ac81cf6 | `go test ./internal/platform/csvimport/ -run TestReadUploadTruncatedBoundary` and `-run TestReadUploadFieldCeiling` | 1 → 0 | RED: both returned no error; GREEN: package ok |
+| build | T8 | claude:claude-sonnet-5-5 | 3ac81cf6 → 36ae6929 | `bun run --cwd apps/web test:logic src/test/lib/import-file-route.test.ts src/test/lib/import-status-poll.test.ts` | 1 → 0 | RED: 4 failed; GREEN: 42 passed; schedule and calendar route tests 109 passed |
+| build | T9 | claude:claude-sonnet-5-5 | 36ae6929 → 15e9b4be | `bun run --cwd apps/web test:ui src/test/components/import` | 1 → 0 | RED: 3 failed; GREEN with the two calendar tests: 134 passed |
+| build | T10 | claude:claude-sonnet-5-5 | 15e9b4be → 36e528cc | `go -C apps/api build ./...`; `go vet ./internal/platform/importrun/` | 0 | CI only: `TestRunJobFinishTxCommitsWithCompletion`; the three module `Finish` callbacks compile |
+| build | T11 | claude:claude-sonnet-5-5 | 36e528cc → 8e88d702 | `bun run --cwd apps/web test:ui src/test/components/import`; `bun run --cwd apps/web typecheck:heap` | 1 → 0 | RED: 1 failed; GREEN: 92 passed; typecheck exit 0 |
+| self-review | BE, FE | claude:claude-sonnet-5-5 | 8e88d702 → HEAD | backend-security-review, frontend-security-review | – | `docs/reviews/2026-12-24-import-platform-review-fixes-be-security.md`, `-fe-security.md`: Status PASS, no finding |
 
 ## Record
 
 Bug: the retro CODE review of PR #95 found defects in the CSV import platform; the confirmed ones are in `## Disposition`.
 Root cause: see `## Tasks` notes, one cause per task, each with `path:line`.
-Verification: CI only (user decision 2026-12-23, temporary deviation). Allowed local checks: `go vet` and `go build ./...` in `apps/api`, `go test` of `csvimport` (no database), `bun run --cwd apps/web test:logic <path>`, `typecheck:heap`.
+Fix: T1 `ae7d2039`, T2 `b529d7ad`, T3 `d9deb808`, T4 `35e31a95`, T5 `92b245d0`, T6 `a6c86386`, T7 `3ac81cf6`, T8 `36ae6929`, T9 `15e9b4be`, T10 `36e528cc`, T11 `8e88d702`.
+Test: the new tests are listed in the ledger. RED outputs are attached for the tests that run without a database (T2, T6, T7, T8, T9, T11); the `importrun` tests need Postgres and Redis and run in CI only.
+Verification: CI only (user decision 2026-12-23, temporary deviation). Local checks run: `go build ./...` and `go vet` of the touched packages (exit 0), `go test ./internal/platform/csvimport/` (exit 0), web `test:logic` and `test:ui` of the touched folders (exit 0), `typecheck:heap` (exit 0). Not run: `go test` of `importrun` and the module packages, `check:security`, the gates.
+Security: none — checked: owner scope, input limits, races, error exposure, BFF check order. Evidence files: `docs/reviews/2026-12-24-import-platform-review-fixes-be-security.md` and `-fe-security.md` (Status PASS).
 Review: pending (orchestrator, Codex).
+Related risks: T9 changes the text that `docs/modules/settings/ui.md` (lines 582 and 635, master-data-import track) still shows as "Diproses 480 dari 1.000 baris."; that track updates its doc and its tests. T3 changes `CompleteImportRun`: a module test that calls `Complete` on a run without chunks fails in CI. T10: the module callbacks keep `Finish`; the master-data-import track adopts `FinishTx` on its own branch.
 
 QA report: n/a — the platform has no route or screen of its own; the adopting modules carry the black box cases.
 
-Lessons: none yet — set after the review.
+Lessons: none yet — set after the CODE review by the orchestrator.
