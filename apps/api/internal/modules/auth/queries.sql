@@ -53,7 +53,7 @@ WHERE family_id = sqlc.arg(family_id) AND account_id = sqlc.arg(account_id) AND 
 
 -- name: GetAuthSessionByFamily :one
 -- The device session of a family. No row means a family that the backfill skipped (data.md → Rollback).
-SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
+SELECT id, account_id, started_at, last_seen_at, absolute_expires_at, ended_at, end_reason, device_label
 FROM auth_sessions
 WHERE family_id = $1;
 

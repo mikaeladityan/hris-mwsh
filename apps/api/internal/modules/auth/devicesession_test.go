@@ -305,6 +305,40 @@ func TestSPAC4_RefreshInsideTheIdleLimitSlidesTheWindow(t *testing.T) {
 	}
 }
 
+// Retro s5-F1, SP-BR3: a lowered idle limit applies at the next refresh. The session signed in under 7 days (row expiry
+// day 7), then the limit fell to 1 day. At day 2 the session is idle: 401 SESSION_IDLE_EXPIRED, end reason IDLE.
+func TestRefreshEndsIdleSessionAfterIdleLimitLowered(t *testing.T) {
+	e := newEnv(t)
+	base := nowMS()
+	rt := str(t, e.liveSession("acc", base), "refreshToken")
+	fam := e.familyOf(rt)
+	seedBrokenLimit(t, e, "auth.session_idle_days", "1")
+	at := base.Add(2 * 24 * time.Hour)
+	e.clk.set(at)
+	rows := countTokens(t, e.pool, `family_id = $1`, fam)
+
+	rec := e.refresh(rt, attemptX)
+
+	wantError(t, rec, 401, "UnauthorizedError", "SESSION_IDLE_EXPIRED", "")
+	wantSessionEnded(t, e, fam, "IDLE")
+	if n := countTokens(t, e.pool, `family_id = $1`, fam); n != rows {
+		t.Fatalf("refresh rows = %d, want %d: the refusal opened a row", n, rows)
+	}
+}
+
+// The same lowered limit does not end a session that was used inside it.
+func TestRefreshKeepsSessionUsedInsideTheLoweredIdleLimit(t *testing.T) {
+	e := newEnv(t)
+	base := nowMS()
+	rt := str(t, e.liveSession("acc", base), "refreshToken")
+	seedBrokenLimit(t, e, "auth.session_idle_days", "1")
+	e.clk.set(base.Add(23 * time.Hour))
+
+	if rec := e.refresh(rt, attemptX); rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 // rotated is a session whose token T1 was rotated to T2 at `at` by the attempt X.
 type rotated struct {
 	e      *env

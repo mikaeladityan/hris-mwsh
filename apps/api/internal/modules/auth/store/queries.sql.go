@@ -173,7 +173,7 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 }
 
 const getAuthSessionByFamily = `-- name: GetAuthSessionByFamily :one
-SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
+SELECT id, account_id, started_at, last_seen_at, absolute_expires_at, ended_at, end_reason, device_label
 FROM auth_sessions
 WHERE family_id = $1
 `
@@ -182,6 +182,7 @@ type GetAuthSessionByFamilyRow struct {
 	ID                string
 	AccountID         string
 	StartedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
 	AbsoluteExpiresAt pgtype.Timestamptz
 	EndedAt           pgtype.Timestamptz
 	EndReason         pgtype.Text
@@ -196,6 +197,7 @@ func (q *Queries) GetAuthSessionByFamily(ctx context.Context, familyID string) (
 		&i.ID,
 		&i.AccountID,
 		&i.StartedAt,
+		&i.LastSeenAt,
 		&i.AbsoluteExpiresAt,
 		&i.EndedAt,
 		&i.EndReason,
