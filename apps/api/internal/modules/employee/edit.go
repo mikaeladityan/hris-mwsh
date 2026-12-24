@@ -12,6 +12,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -63,7 +64,24 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 	if err := checkSensitiveEdit(user, in, present); err != nil {
 		return contract.ResponseEmployee{}, err
 	}
+	// A request with no name field reads no rules, so a PATCH of phone cannot fail on a missing parameter (BR75, AC178).
+	// The read stays outside the write transaction (decision D2).
 	fullName := strings.TrimSpace(deref(in.FullName))
+	if present["full_name"] || present["preferred_name"] || present["birth_place"] {
+		rules, err := s.nameTidyRules(ctx)
+		if err != nil {
+			return contract.ResponseEmployee{}, err
+		}
+		if present["full_name"] {
+			fullName = nametidy.Tidy(deref(in.FullName), rules)
+		}
+		if present["preferred_name"] {
+			in.PreferredName = tidyOptional(in.PreferredName, rules)
+		}
+		if present["birth_place"] {
+			in.BirthPlace = tidyOptional(in.BirthPlace, rules)
+		}
+	}
 	if present["full_name"] && fullName == "" {
 		return contract.ResponseEmployee{}, invalid("invalid_value", "Nama lengkap wajib diisi", "full_name")
 	}

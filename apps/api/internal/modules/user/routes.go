@@ -4,19 +4,33 @@ package user
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Register mounts the user routes on the mux. The chain of each route is authenticate, requireActive, the
 // permission key, the extra guards of the operation, the request validator, then the handler, so 401 comes
 // before 403 and 403 before 422 (T8).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{pool: d.Pool, activity: activity.New(d.Pool, d.Logger)}
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	zone, err := time.LoadLocation(d.Config.BusinessTimeZone)
+	if err != nil {
+		zone = time.UTC
+	}
+	h := &handler{
+		pool: d.Pool, activity: activity.New(d.Pool, d.Logger),
+		policy: hrsettings.NewPolicy(settings.NewReader()), now: now, zone: zone,
+	}
 	route := func(pattern, perm string, fn func(http.ResponseWriter, *http.Request) error, guards ...httpx.Middleware) {
 		chain := []httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(perm)}
 		chain = append(chain, guards...)

@@ -100,6 +100,25 @@ func TestCreate(t *testing.T) {
 		}
 	})
 
+	// BR74 (name tidy-up): the function takes a tidy name from its caller and never reads Settings. With no
+	// `name_tidy.rules` version in the database, a loader call would fail; this create succeeds. The package
+	// database is a clone that no other test of the package reads for this key.
+	t.Run("creates an account with a full name and reads no Settings", func(t *testing.T) {
+		if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`); err != nil {
+			t.Fatal(err)
+		}
+		err := inTx(t, pool, func(tx pgx.Tx) error {
+			_, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
+				Email: "named@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive,
+				FullName: "Budi Santoso", EmployeeNumber: "N-NAMED",
+			})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("Create with no name_tidy.rules value: %v", err)
+		}
+	})
+
 	t.Run("a taken email answers 409 and leaves one row", func(t *testing.T) {
 		err := inTx(t, pool, func(tx pgx.Tx) error {
 			_, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{Email: "new@example.test", PasswordHash: "h", RoleID: "narrow", Status: accountadmin.StatusActive})

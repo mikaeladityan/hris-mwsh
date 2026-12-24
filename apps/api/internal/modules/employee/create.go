@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -46,14 +47,24 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}
-	fullName := strings.TrimSpace(in.FullName)
+	// The create always sends full_name, so it always reads the tidy rules, before the transaction (BR74, BR75).
+	// A missing value answers 500 and stores nothing (BR79, AC168).
+	rules, err := s.nameTidyRules(ctx)
+	if err != nil {
+		return contract.ResponseEmployee{}, err
+	}
+	// The idempotency hash below stays on the raw payload, so a replay of the same raw request matches (BR74).
+	raw := in
+	in.PreferredName = tidyOptional(in.PreferredName, rules)
+	in.BirthPlace = tidyOptional(in.BirthPlace, rules)
+	fullName := nametidy.Tidy(in.FullName, rules)
 	if fullName == "" {
 		return contract.ResponseEmployee{}, invalid(codeRequiredFieldEmpty, "Nama lengkap wajib diisi", "full_name")
 	}
 	if s.defaultPassword == "" {
 		return contract.ResponseEmployee{}, errors.New("employee: no default password is configured")
 	}
-	payload := in
+	payload := raw
 	payload.IdempotencyKey = ""
 	req, err := newRequest(user.ID, in.IdempotencyKey, "employee.create", payload)
 	if err != nil {
@@ -444,6 +455,25 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 func splitName(full string) (first, last string) {
 	first, last, _ = strings.Cut(full, " ")
 	return truncate(first, 100), truncate(strings.TrimSpace(last), 100)
+}
+
+// nameTidyRules reads the tidy rules once, on the business date, outside any write transaction (BR74, decision D2).
+// The error text names no name; the handler answers 500 with a fixed message (E04, AC168).
+func (s *Service) nameTidyRules(ctx context.Context) (nametidy.Rules, error) {
+	rules, err := s.hr.NameTidyRules(ctx, s.pool, s.businessDate())
+	if err != nil {
+		return nametidy.Rules{}, fmt.Errorf("employee: read name tidy rules: %w", err)
+	}
+	return rules, nil
+}
+
+// tidyOptional tidies a sent optional name. A nil pointer stays nil (the field was not sent or is cleared).
+func tidyOptional(p *string, rules nametidy.Rules) *string {
+	if p == nil {
+		return nil
+	}
+	v := nametidy.Tidy(*p, rules)
+	return &v
 }
 
 func truncate(s string, n int) string {

@@ -1,0 +1,204 @@
+package employee_test
+
+import (
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+)
+
+// Tests of the name tidy-up on the employee write paths (employee README BR70 to BR79). They run on the real test
+// database. The catalog sync gives the global version of `name_tidy.rules` its first value: the fixed words
+// bin, binti, van, de, al and the short-capitals limit 3.
+
+const nameTidyKey = "name_tidy.rules"
+
+// removeNameTidyRules deletes every version of the parameter, so the loader has no value (BR79). The next newEnv
+// writes the seed versions again.
+func (e *env) removeNameTidyRules() {
+	e.t.Helper()
+	mustExec(e.t, e.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey)
+}
+
+func strPtr(s string) *string { return &s }
+
+func TestAC153_AC159_AC160_TheCreateTidiesEachNameFieldBeforeItStores(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.FullName = "  BUDI   santoso  "
+	in.PreferredName = strPtr(" bUD  ")
+	in.BirthPlace = strPtr("jAKARTA   sELATAN")
+
+	out := e.created(in)
+
+	if out.FullName != "Budi Santoso" || out.PreferredName == nil || *out.PreferredName != "Bud" {
+		t.Fatalf("reply names = %q and %v, want Budi Santoso and Bud", out.FullName, out.PreferredName)
+	}
+	if got := queryString(t, e.pool, `SELECT full_name || '|' || preferred_name || '|' || birth_place FROM employees WHERE id = $1`, out.Id); got != "Budi Santoso|Bud|Jakarta Selatan" {
+		t.Fatalf("stored employee names = %q, want Budi Santoso|Bud|Jakarta Selatan", got)
+	}
+	// BR76: the profile names come from the split of the tidy full name.
+	if got := queryString(t, e.pool, `SELECT first_name || '|' || last_name FROM users WHERE account_id = $1`, out.Account.Id); got != "Budi|Santoso" {
+		t.Fatalf("stored profile names = %q, want Budi|Santoso", got)
+	}
+}
+
+func TestAC159_ACreateWithAnEmptyNameAfterTheTidyAnswers422(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.FullName = " \u00a0 \u2003 "
+	before := e.rows()
+
+	_, err := e.create(in)
+
+	wantCode(t, err, http.StatusUnprocessableEntity, "")
+	e.wantNothingSaved(before)
+}
+
+func TestAC177_TheCreateKeepsTheTidyNameOfASecondSave(t *testing.T) {
+	e := newEnv(t)
+	first := e.created(e.body())
+	second := e.body()
+	second.FullName = first.FullName // the stored tidy name, sent again as typed
+	again := e.created(second)
+
+	if again.FullName != first.FullName {
+		t.Fatalf("second save name = %q, want %q (the tidy is idempotent)", again.FullName, first.FullName)
+	}
+}
+
+func TestAC157_AC158_TheEditTidiesOnlyTheNameFieldsThatTheRequestSends(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+	// Store a name that the tidy would change, directly: the edit of another field must not read or rewrite it.
+	mustExec(t, h.pool, `UPDATE employees SET full_name = 'SITI  AMINAH', birth_place = 'BANDUNG' WHERE id = $1`, created.Id)
+
+	rec := h.patch(h.managerToken(), created.Id, `{"phone":"08111111111"}`)
+	wantStatus(t, rec, http.StatusOK)
+	if got := queryString(t, h.pool, `SELECT full_name || '|' || birth_place FROM employees WHERE id = $1`, created.Id); got != "SITI  AMINAH|BANDUNG" {
+		t.Fatalf("stored names = %q after a PATCH of phone, want them unchanged", got)
+	}
+
+	rec = h.patch(h.managerToken(), created.Id, `{"full_name":"  SITI   aminah ","preferred_name":"sITI","birth_place":"bANDUNG  kota"}`)
+	wantStatus(t, rec, http.StatusOK)
+	var out contract.ResponseEmployee
+	strictData(t, rec, &out)
+	if out.FullName != "Siti Aminah" || out.PreferredName == nil || *out.PreferredName != "Siti" {
+		t.Fatalf("reply names = %q and %v, want Siti Aminah and Siti", out.FullName, out.PreferredName)
+	}
+	if got := queryString(t, h.pool, `SELECT full_name || '|' || preferred_name || '|' || birth_place FROM employees WHERE id = $1`, created.Id); got != "Siti Aminah|Siti|Bandung Kota" {
+		t.Fatalf("stored names = %q, want Siti Aminah|Siti|Bandung Kota", got)
+	}
+	// BR76: the profile follows the tidy full name.
+	if got := queryString(t, h.pool, `SELECT first_name || '|' || last_name FROM users WHERE account_id = $1`, created.Account.Id); got != "Siti|Aminah" {
+		t.Fatalf("stored profile names = %q, want Siti|Aminah", got)
+	}
+}
+
+func TestAC177_TheEditOfAStoredTidyNameChangesNoColumn(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+	query := `SELECT full_name || '|' || preferred_name FROM employees WHERE id = $1`
+
+	// The first save: AL stays (a short capital word in a cell with proper case), Bin gets its listed spelling.
+	wantStatus(t, h.patch(h.managerToken(), created.Id, `{"full_name":"Ahmad AL Faruq","preferred_name":"Bin ANI"}`), http.StatusOK)
+	if got := queryString(t, h.pool, query, created.Id); got != "Ahmad AL Faruq|bin Ani" {
+		t.Fatalf("columns after the first save = %q, want Ahmad AL Faruq|bin Ani", got)
+	}
+
+	// The second save sends the stored values as they are: no column changes.
+	wantStatus(t, h.patch(h.managerToken(), created.Id, `{"full_name":"Ahmad AL Faruq","preferred_name":"bin Ani"}`), http.StatusOK)
+	if got := queryString(t, h.pool, query, created.Id); got != "Ahmad AL Faruq|bin Ani" {
+		t.Fatalf("columns after the second save = %q, want Ahmad AL Faruq|bin Ani", got)
+	}
+}
+
+func TestAC168_AMissingRulesValueAnswers500AndSavesNothing(t *testing.T) {
+	h := newHTTPEnv(t)
+	in := h.body()
+	in.FullName = "RAHASIA   Nama"
+	h.removeNameTidyRules()
+	before := h.rows()
+
+	rec := h.do(http.MethodPost, createPath, h.managerToken(), payload(t, in))
+
+	wantError(t, rec, http.StatusInternalServerError, "")
+	h.wantNothingSaved(before)
+	for _, leak := range []string{"RAHASIA", "Rahasia"} {
+		if strings.Contains(rec.Body.String(), leak) || strings.Contains(h.logs.String(), leak) {
+			t.Fatalf("the reply or the log holds the name %q", leak)
+		}
+	}
+}
+
+func TestAC178_AnEditThatSendsNoNameFieldReadsNoRulesAndANameFieldNeedsThem(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+	h.removeNameTidyRules()
+
+	wantStatus(t, h.patch(h.managerToken(), created.Id, `{"phone":"08122222222"}`), http.StatusOK)
+
+	wantError(t, h.patch(h.managerToken(), created.Id, `{"full_name":"Nama Baru"}`), http.StatusInternalServerError, "")
+	if got := queryString(t, h.pool, `SELECT full_name FROM employees WHERE id = $1`, created.Id); got != created.FullName {
+		t.Fatalf("full name = %q after the 500, want %q", got, created.FullName)
+	}
+}
+
+func TestAB42_TheLengthCheckRunsOnTheRawText(t *testing.T) {
+	h := newHTTPEnv(t)
+	// 203 characters; the tidy result "Ab Cd" is short, but the raw request still breaks the limit of 200.
+	tooLong := "ab" + strings.Repeat(" ", 199) + "cd"
+	in := h.body()
+	in.FullName = tooLong
+	before := h.rows()
+	wantError(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, in)), http.StatusUnprocessableEntity, "")
+	h.wantNothingSaved(before)
+
+	// The same name with the spaces cut to exactly 200 characters is the positive control.
+	in.FullName = "ab" + strings.Repeat(" ", 196) + "cd"
+	in.IdempotencyKey = h.newKey()
+	wantStatus(t, h.do(http.MethodPost, createPath, h.managerToken(), payload(t, in)), http.StatusCreated)
+	if got := queryString(t, h.pool, `SELECT full_name FROM employees ORDER BY created_at DESC LIMIT 1`); got != "Ab Cd" {
+		t.Fatalf("stored name = %q, want Ab Cd", got)
+	}
+}
+
+func TestS11_TwoSpellingsOfOneTidyNameWithOneKeyAnswer201Then409(t *testing.T) {
+	e := newEnv(t)
+	first := e.body()
+	first.FullName = "BUDI  SANTOSO"
+	created := e.created(first)
+	before := e.rows()
+
+	second := first
+	second.FullName = "budi santoso" // the same tidy name, another raw spelling
+	_, err := e.create(second)
+	wantCode(t, err, http.StatusConflict, "IDEMPOTENCY_KEY_REUSED")
+	e.wantNothingSaved(before)
+
+	// The identical raw request replays the first answer.
+	replay, err := e.create(first)
+	if err != nil {
+		t.Fatalf("replay: %v", err)
+	}
+	if !reflect.DeepEqual(created, replay) {
+		t.Fatalf("replay = %+v, want the first answer %+v", replay, created)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Budi Santoso'`); n != 1 {
+		t.Fatalf("%d employees named Budi Santoso, want 1", n)
+	}
+}
+
+func TestS05_AnEditOutsideTheCompanyScopeAnswers404AndKeepsTheName(t *testing.T) {
+	h := newHTTPEnv(t)
+	other := h.created(h.bodyOf("Citra Dewi", h.companyFLB, h.locFLB, "2026-12-22"))
+	token := h.scopedActor("scoped-tidy", h.companyMDL)
+
+	wantError(t, h.patch(token, other.Id, `{"full_name":"CITRA  BARU"}`), http.StatusNotFound, "")
+
+	if got := queryString(t, h.pool, `SELECT full_name FROM employees WHERE id = $1`, other.Id); got != "Citra Dewi" {
+		t.Fatalf("full name = %q, want it unchanged", got)
+	}
+}
