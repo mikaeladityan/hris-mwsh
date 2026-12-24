@@ -11,15 +11,23 @@ import (
 
 const nameTidyKey = "name_tidy.rules"
 
-// withoutNameTidyRules deletes the global versions of the parameter and puts them back when the test ends, so the
-// loader has no value (BR79). The versions are a shared singleton of the package database (L279, L361).
+// inForceVersion selects the one global version that applies now: no end date, not cancelled.
+const inForceVersion = `parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL`
+
+// withoutNameTidyRules deletes the version of the parameter that is in force and puts back the same row, with every
+// column, when the test ends, so the loader has no value during the test (BR79). The other versions stay. The versions
+// are a shared singleton of the package database (L279, L361). `scope_key` is a generated column, so the restore
+// lists the columns that are not generated.
 func withoutNameTidyRules(t *testing.T, e *env) {
 	t.Helper()
-	value := queryOne(t, e.pool, `SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL`, nameTidyKey)
-	mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey)
+	saved := queryOne(t, e.pool, `SELECT to_jsonb(v)::text FROM settings_parameter_versions v WHERE `+inForceVersion, nameTidyKey)
+	columns := queryOne(t, e.pool, `SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
+		FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'settings_parameter_versions' AND is_generated = 'NEVER'`)
+	mustExec(t, e.pool, `DELETE FROM settings_parameter_versions WHERE `+inForceVersion, nameTidyKey)
 	t.Cleanup(func() {
-		mustExec(t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-			VALUES ($1, 'global', $2::jsonb, '2020-01-01', now())`, nameTidyKey, value)
+		mustExec(t, e.pool, `INSERT INTO settings_parameter_versions (`+columns+`)
+			SELECT `+columns+` FROM jsonb_populate_record(NULL::settings_parameter_versions, $1::jsonb)`, saved)
 	})
 }
 
