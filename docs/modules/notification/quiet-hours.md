@@ -1,68 +1,152 @@
 # Notification — Quiet hours for Web Push (discovery delta)
 
-Status: discovery DRAFT. Not Ready. Four user questions (Q6 to Q9) have no answer.
-Job: feature, Standard (proposed). Branch: `feature/notification-quiet-hours`.
-Input: [README](README.md) → Clarifications Q3. PRD row: "Quiet hours for Web Push" (`idea`).
+Status: discovery, waiting for the Ready stop.
+Job: feature, Standard. One track set (backend worker and catalog, one frontend page), modules `notification` and `settings`. No new table, no new endpoint is required by the rules; design confirms. Branch: `feature/notification-quiet-hours`.
+Input: [README](README.md) → Clarifications Q3. PRD row: "Quiet hours for Web Push".
+BR, AC, and AB numbers continue those of the [README](README.md) (BR49 and AC78 and AB13 onward).
 
 ## Problem and impact
 
 - Problem: a Web Push shows on a device at any hour. An approver can get a push at night.
 - Who has it: every account that turned push on for a device.
-- Outcome: a push does not show on a device during the quiet hours of the deployment. The in-app row stays (BR33).
-- Success signal: Missing until Q6 to Q9 are answered.
-- Non-goals (proposed): per-account quiet hours; per-weekday windows; email or other channels; a bypass for urgent types.
-- Affected modules and data: `notification` (send worker in `modules/me/jobs.go`), `settings` (catalog entry of module `me`). No new table is expected.
+- Outcome: the deployment sets a daily quiet window. A push that is due inside the window shows when the window ends. The in-app row is never affected (BR33).
+- Success signal: with the window 22:00 to 06:00 in `Asia/Jakarta`, a notification written at 23:30 shows on the device at 06:00 and not before (AC78).
+- Non-goals: quiet hours per account or per recipient location; windows per weekday; a type of notification that bypasses the window; email or other channels. The last three become follow-up PRD rows (Q9 answer).
+- Affected modules and data: `notification` (send worker `apps/api/internal/modules/me/jobs.go`), `settings` (one catalog entry of module `me`, one dedicated page). No new table.
 
 ## Weak points of the request
 
-1. [Pasti] The deployment time zone is not missing. `BUSINESS_TIME_ZONE` exists (`apps/api/internal/platform/config/config.go:39`, default `Asia/Jakarta`). README → Codebase findings (Not found) is outdated for this point.
-2. [Pasti] The Settings reader needs a business date to read any parameter (`apps/api/internal/modules/me/jobs.go:223-229`). A Settings time zone cannot give that date. The environment zone must stay as the bootstrap zone (Q6).
-3. [Pasti] A deferred push must fit the TTL deadline. The worker cancels a job when `ttl - age <= 0` (`jobs.go:142-145`). A window longer than the TTL turns "defer" into "suppress" (Q7).
-4. [Pasti] Indonesia has three zones (WIB, WITA, WIT). Locations store an IANA zone (`docs/modules/settings/README.md` BR29). One deployment zone is wrong for a recipient in another zone (Q6).
-5. [Pasti] Every notification has type `GENERAL` (`apps/api/migrations/00001_hris_init.sql:14`). No type can bypass quiet hours today (Q9).
-6. [Kemungkinan Besar] Deferred pushes arrive together when the window ends. An account with many pending rows gets a burst on its device.
+1. [Pasti] The deployment time zone already exists as the environment variable `BUSINESS_TIME_ZONE` (`apps/api/internal/platform/config/config.go:39`, default `Asia/Jakarta`). The README finding "Not found" is outdated for the zone itself. Only the Settings parameter is new.
+2. [Pasti] The Settings reader needs a business date to read any parameter (`apps/api/internal/modules/me/jobs.go:223-229`). The environment zone stays the zone for that date. The `time_zone` field of the quiet-hours value only places the window (BR50).
+3. [Pasti] A deferred push must fit the TTL deadline. The worker cancels a job when `ttl - age <= 0` (`jobs.go:142-145`). A window end after the deadline makes the push a suppress (BR52).
+4. [Pasti] Indonesia has three zones (WIB, WITA, WIT). One deployment zone fits a recipient in another zone badly. The user chose one deployment zone; the per-recipient zone is a follow-up row.
+5. [Pasti] Every notification has type `GENERAL` (`apps/api/migrations/00001_hris_init.sql:14`). No type can bypass the window today; the user chose no bypass (BR53).
+6. [Kemungkinan Besar] Deferred pushes of one account arrive together when the window ends. The user accepts this (A15).
+7. [Pasti] A maker can set a window of almost 24 hours. That hides push for most of the day. The change is audited by the Settings history (BR13) and is a business choice (AB13).
 
 ## Codebase findings
 
-- Exists: send worker `PushSendWorker.Work` reads the TTL setting and cancels past the deadline (`apps/api/internal/modules/me/jobs.go:116-177`). It already defers a job with `river.JobSnooze` on a 429 (`jobs.go:191-199`).
-- Exists: fan-out inserts one send job per subscription (`jobs.go:46-80`). Unique by args (`apps/api/internal/platform/notify/push.go:76-81`).
-- Exists: catalog entries `notification.push_types`, `notification.push_content_mode` (sensitive), `notification.push_ttl_seconds`, scope `global`, optional `FirstValue` for non-sensitive keys (`apps/api/internal/modules/me/catalog.go:24-55`).
-- Exists: location time zone (IANA) in master data; `BUSINESS_TIME_ZONE` is the fallback zone for jobs (`docs/modules/settings/flow.md:5-14`).
-- Not found: a clock-time (HH:MM) Settings parameter precedent. Design must check the value schema options.
-- Practice (legacy): the legacy HRIS had no device push (legacy decision ID-12; PRD §15.2; `docs/prd/legacy-alignment.md:32-33`). It gives no quiet-hour rule.
-- Practice (external): not researched in this session. Mobile platforms offer a user-level Do Not Disturb. A server rule is a separate layer. [Menebak]
+- Exists: the send worker reads the TTL setting and cancels past the deadline (`apps/api/internal/modules/me/jobs.go:116-177`). It already defers a job with `river.JobSnooze` after a 429 (`jobs.go:191-199`). [Kemungkinan Besar] A snooze does not use up an attempt in River; the 429 path already relies on it. Design confirms in the River source.
+- Exists: the fan-out inserts one send job per subscription, unique by args (`jobs.go:46-80`, `apps/api/internal/platform/notify/push.go:76-81`). A deferred job keeps its unique key while it is `scheduled` (live state), so a second insert is not made.
+- Exists: catalog entries `notification.push_types`, `notification.push_content_mode` (sensitive), `notification.push_ttl_seconds`; scope `global`; `FirstValue` only on a non-sensitive key (`apps/api/internal/modules/me/catalog.go:24-55`, Settings BR14).
+- Exists: a change to a non-sensitive parameter applies on submit and writes a history row (Settings BR13, AC19). A value version starts on a date after the latest local date (Settings BR9, `docs/modules/settings/flow.md:11`). A global value needs `settings:manage` and `company:access:all` (Settings BR27).
+- Exists: web Settings routes under `apps/web/src/app/(application)/settings/` and `apps/web/src/features/settings/`. The generic parameter screens live under `/system-settings/parameters/$key/versions/new` (Settings AC19).
+- Not found: a clock-time (HH:MM) Settings value precedent in the catalogs. Design chooses the JSON Schema form for it.
+- Legacy: the legacy HRIS had no device push (legacy decision ID-12; PRD §15.2; `docs/prd/legacy-alignment.md:32-33`). It gives no quiet-hour rule. Nothing to combine.
+- Practice (external): no source was researched for a standard quiet-hours rule. Operating systems offer a user-level Do Not Disturb; the server rule is a separate layer for the whole deployment. [Menebak]
 
-## Open questions (sent to the user through the orchestrator, no answer yet)
+## Actors and permissions
 
-Each option 1 is a recommendation, not a decision.
+| Actor | Can | Permission key | Scope | Status |
+|---|---|---|---|---|
+| Settings maker | See the quiet-hours page and change the value | `settings:read` to view; `settings:manage` and `company:access:all` to change (Settings BR27) | global | planned |
+| Worker (system) | Defer or suppress a push by the value | none | all subscriptions | planned |
 
-- Q6 Time zone source. 1 = Settings parameter inside one quiet-hours object (global), environment zone stays the bootstrap. 2 = reuse `BUSINESS_TIME_ZONE`. 3 = zone of the recipient location.
-- Q7 Delivery rule. 1 = defer to the end of the window, suppress when the end passes the TTL deadline. 2 = suppress. 3 = defer and restart the TTL at the window end.
-- Q8 Parameter shape. 1 = one object key `notification.quiet_hours` (`enabled`, `start`, `end`, `time_zone`), non-sensitive, first value `enabled=false`. 2 = same, sensitive. 3 = separate keys.
-- Q9 Exceptions. 1 = none, every day. 2 = a Settings list of types that bypass. 3 = a window per weekday.
+No new permission key (A16).
 
-## Business rules and acceptance criteria
+## Business rules
 
-Not written. They depend on Q6 to Q9. Writing them now would record a user choice that nobody made.
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR49 | One Settings parameter `notification.quiet_hours`, global scope only, holds an object: `enabled` (boolean), `start` and `end` (time of day `HH:MM`, 24 hours), `time_zone` (IANA name). It is not sensitive: a change applies on submit and writes a history row (Settings BR13). | Q6, Q8 answers | Settings catalog | planned |
+| BR50 | The window runs from `start` (included) to `end` (not included) in `time_zone`, every day. When `end` is earlier than `start`, the window crosses midnight. `start` and `end` must differ. `time_zone` must be an IANA name that the server loads, and not `Local`. | Q8 answer; `config.go:179` | catalog schema, service | planned |
+| BR51 | The send worker decides at run time, with the time of the run and not the time of the notification. A job that wakes again decides again. | Q7 answer | send worker | planned |
+| BR52 | When a run falls inside the window, the worker defers the job to the end of the window. When the window end is at or after the TTL deadline (notification time plus TTL), the worker cancels the job (suppress), logs one line with no endpoint, and keeps the row. | Q7 answer; `jobs.go:142-145` | send worker | planned |
+| BR53 | The rule applies to every push and every day. No notification type and no weekday changes it. | Q9 answer | send worker | planned |
+| BR54 | `enabled` false, a missing version, or a value that does not match the schema means no quiet hours: the push goes out as before. The first value from the catalog sync is `enabled` false, so a deployment does not change until a maker sets a window. | Q8 answer | worker, catalog | planned |
+| BR55 | A defer, a suppress, and a send keep the rules BR33, BR38, BR41, BR42, and BR43. After a wake the worker runs every earlier check again: the owner check, the key check, the TTL, and the status handling. | README BR33 to BR43 | send worker | planned |
+| BR56 | A defer and a suppress write no activity row (like a send, BR48). The worker logs a counter with `log/slog`; the line holds no endpoint and no key. | README BR48; S02 | send worker | planned |
+| BR57 | The notification module has its own Settings page, "Jam Tenang Notifikasi", for this parameter. The page shows the current value, the start date of a coming version, and the fields `enabled`, `start`, `end`, and `time_zone`. The page saves through the Settings version rules (BR9, BR13, BR27). A user without the change permission sees the value and no save control. | User decision 2026-12-24 (the flat parameter list does not say what a parameter does) | web, Settings | planned |
+| BR58 | The in-app notification row, its unread count, and the bell do not change inside the window (README BR33). | README BR33 | worker | planned |
+
+## Acceptance criteria
+
+Setup of AC78 to AC83: window `22:00` to `06:00`, `time_zone` `Asia/Jakarta` (UTC+7), TTL 86,400 s.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC78 | BR52 | Given a notification written at 2026-12-24 23:30 WIB (16:30 UTC) and an account with a subscription, when the send job runs at 23:30 WIB, then the worker sends no request and defers the job to 2026-12-25 06:00 WIB (2026-12-24 23:00 UTC). Then the worker sends once, with the remaining TTL of 17.5 hours (63,000 s). | - | worker test (fake clock, fake push service) |
+| AC79 | BR52 | Given TTL 3,600 s and a notification written at 23:30 WIB, when the job runs at 23:30 WIB, then the window end (06:00 WIB) is after the deadline (00:30 WIB), so the job is cancelled, no request leaves, and the notification row stays unread. | - | worker test |
+| AC80 | BR50 | Given a window `13:00` to `15:00` (same day), then a run at 13:00:00 defers to 15:00, a run at 14:00 defers to 15:00, and a run at 15:00:00 sends at once. A run at 12:59 sends at once. | - | worker test |
+| AC81 | BR50 | Given the window `22:00` to `06:00`, then a run at 21:59 WIB sends at once, and a run at 05:59 WIB defers to 06:00 of the same day. | - | worker test |
+| AC82 | BR50 | Given `time_zone` `Asia/Jayapura` (UTC+9) and a run at 2026-12-24 14:00 UTC (23:00 WIT), then the run is inside the window and defers to 2026-12-24 21:00 UTC (06:00 WIT of 12-25). | - | worker test |
+| AC83 | BR51 | Given a job deferred to 06:00 and the account unsubscribed in the meantime, when the job wakes, then the owner check fails, the job is cancelled, and no request leaves. Given the VAPID key changed, then the stale subscription is deleted (AC65 behavior). | - | worker test |
+| AC84 | BR54 | Given `enabled` false, or no version of `notification.quiet_hours`, when a job runs at 23:30 WIB, then the push is sent at once. | - | worker test |
+| AC85 | BR54 | Given a fresh catalog sync on an empty Settings store, then `notification.quiet_hours` has a global version with `enabled` false and no pending change. | - | catalog test |
+| AC86 | BR49 | Given a maker with `settings:manage` and `company:access:all` submits `enabled` true, `22:00`, `06:00`, `Asia/Jakarta`, then the version is scheduled at once with no pending change and one history row exists. | Quiet hours page | service test |
+| AC87 | BR49 | Given a maker proposes the value for the scope of one company, then Settings refuses it (like AC52). | - | route test |
+| AC88 | BR50 | Given `start` `22:00` and `end` `22:00`, or `time_zone` `Mars/Base`, or `Local`, or `start` `24:00`, or `end` `6:5`, when a maker submits, then the answer is 422 and no version exists. | Quiet hours page | service test |
+| AC89 | BR53 | Given any push (type `GENERAL`) inside the window on a Saturday or Sunday, then it defers like on a weekday. | - | worker test |
+| AC90 | BR55 | Given a deferred job that wakes outside the window and the push service answers 410, then the subscription is deleted and the job is not retried (AC62). | - | worker test |
+| AC91 | BR58 | Given the window is active and a Settings change writes a notification, then the row exists, the unread count is 1, and the Settings change is committed. | Bell popover | worker test, route test |
+| AC92 | BR56 | Given a defer or a suppress, then no activity row is written, and the log line holds no endpoint and no key. | - | worker test |
+| AC93 | BR57 | Given a signed-in account with `settings:read` only, when it opens the quiet-hours page, then it sees the value and the fields are read-only with no save control. Given no token, then the page request answers 401 (the BFF redirects to login). | Quiet hours page | UI test, route test |
+| AC94 | BR57 | Given a maker saves a window today, then the page shows the date when the version starts (Settings BR9) and the current value until then. | Quiet hours page | UI test |
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB13 | Window that hides push all day | A maker sets `00:00` to `23:59` | Allowed. It is a business value. The history row names the maker. In-app rows stay (BR58) | BR49, BR58 | AC86, AC91 | planned |
+| AB14 | Bad zone or time text | A maker submits a zone or a time that breaks the worker | 422 at submit; a stored value that fails the schema means no quiet hours | BR50, BR54 | AC88, AC84 | planned |
+| AB15 | Scope widening | A company admin submits the value for one company | Refused | BR49 | AC87 | planned |
+| AB16 | Urgent approval hidden at night | An approver misses a night push | Accepted: the bell keeps the row, and a bypass type is a follow-up row | BR53, BR58 | AC91 | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S02 | A defer or a suppress writes no activity row; the maker change is in the Settings history | BR56 |
+| J03, J05 | A deferred job keeps its unique key while `scheduled`; a suppress is a cancel with one log line | BR52 |
+| D13 | The schema, not a table constraint, backs the value rules | BR50 |
+| (no hardcode) | The window, the zone, and the switch are Settings values. The bootstrap zone `BUSINESS_TIME_ZONE` stays process configuration | `docs/modules/settings/flow.md:9` |
+
+## UI scope for design (requirements only)
+
+- One new screen: "Jam Tenang Notifikasi" (BR57). It edits one Settings parameter. Fields: `enabled`, `start`, `end`, `time_zone`. It shows the current value and the start date of a coming version.
+- Design decides the route, the place in the Settings menu, the time zone picker, the time input, and the floorplan (`frontend-design`). The page is a form, so no list mode is needed.
+- Wording is Indonesian and follows DS-W.
 
 ## Coverage
 
-| # | Category | Status |
-|---|---|---|
-| C1 | Problem and outcome | Partial (success signal) |
-| C2 | Actors, permissions, scope | Partial (Q6, Q8) |
-| C3 | Scope and non-goals | Partial (Q9) |
-| C4 | Rules and examples | Missing (Q6 to Q9) |
-| C5 | Data, lifecycle | Partial (Q8) |
-| C6 | States and transitions | Missing (Q7) |
-| C7 | UX flow | Partial (the Settings editor for a time-of-day value) |
-| C8 | Edge, failure, abuse | Missing (window across midnight, DST-free zones, window longer than TTL) |
-| C9 | Integrations and background work | Partial (Q7) |
-| C10 | Non-functional, privacy | Partial |
-| C11 | Impact on modules and contract | Partial |
-| C12 | Terminology | Missing ("quiet hours" is not in `docs/product-context.md`) |
-| C13 | Completion signal | Missing |
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Problem and impact; AC78 |
+| C2 | Actors, permissions, scope | Clear | Actors table; BR49; A16 |
+| C3 | Scope and non-goals | Clear | Problem and impact; Q9 answer |
+| C4 | Rules and examples | Clear | BR49 to BR58; AC78 to AC94 |
+| C5 | Data, lifecycle, delete strategy | Clear | One Settings parameter; no table; D11 not touched |
+| C6 | States and transitions | Clear | A job is sent, deferred, or suppressed (BR51, BR52) |
+| C7 | UX flow and list mode | Clear | UI scope; one form page, no list |
+| C8 | Edge, failure, and abuse cases | Clear | AC79 to AC83, AC88; AB13 to AB16; DST A17 |
+| C9 | Integrations and background work | Clear | BR51, BR52; River snooze (verify in design) |
+| C10 | Non-functional, privacy, compliance | Clear | BR56; no personal data added |
+| C11 | Impact on modules and the contract | Clear | `me` catalog and worker; Settings page; a contract change only if the page needs a new field (design) |
+| C12 | Terminology | Clear | "Jam tenang" is new; added to `docs/product-context.md` in design (A18) |
+| C13 | Completion signal | Clear | Each AC row names its test |
+
+## Clarifications
+
+### Session 2026-12-24
+
+Source of every answer: user, relayed by the orchestrator, 2026-12-24.
+
+- Q6 Where does the time zone come from? → A: The generic parameter list does not explain what each parameter does, so quiet hours get their own Settings page. `time_zone` is a field of the quiet-hours object, an IANA name, edited on that page. (BR49, BR50, BR57)
+- Q7 What is the delivery rule? → A: Defer until the window ends, then send. Suppress when the window end is after the TTL deadline. (BR52)
+- Q8 What is the parameter shape? → A: One object key `notification.quiet_hours` (`enabled`, `start`, `end` that may cross midnight, `time_zone`). Not sensitive. First value `enabled` false. A missing version means no quiet hours. (BR49, BR50, BR54)
+- Q9 Are there exceptions? → A: None. Every push follows quiet hours every day. Urgent types and per-day windows become follow-up PRD rows. (BR53)
+- ASSUMPTION A15: no jitter. All deferred jobs wake at the window end. The bound is the number of subscriptions (3 per account).
+- ASSUMPTION A16: no new permission key. The page uses `settings:read`, `settings:manage`, and `company:access:all` (RBAC stays simple; Settings BR27).
+- ASSUMPTION A17: Indonesian zones have no daylight saving time. For a zone that has it, the window is a local wall-clock time, and the end is the next moment when the local clock shows `end`. Design adds a test with such a zone. [Menebak]
+- ASSUMPTION A18: "Jam tenang" is the Indonesian term. Design adds it to the vocabulary of `docs/product-context.md`.
+- ASSUMPTION A19: `start` and `end` must differ (BR50). A window of 24 hours is not allowed; an empty `push_types` list turns push off instead. [Menebak]
+- ASSUMPTION A20: the worker reads the value on each run with the business date of `BUSINESS_TIME_ZONE`. A change applies from the start date of its version (Settings BR9), not at once the same day.
+- Follow-up rows proposed (the orchestrator adds them; this job does not edit other PRD rows): per-recipient zone from the employee location; bypass types for urgent notifications; windows per weekday.
 
 ## Ready
 
-Not Ready. No user confirmation. The PRD row stays `idea`.
+Not yet. Waiting for the user at the Ready stop.
+
+## Open questions
+
+- None for the user beyond the Ready stop. ASSUMPTION A15 to A20 go to the start bundle.
