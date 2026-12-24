@@ -3,8 +3,8 @@
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/me/sessions/` (the card and its hooks),
 `apps/web/src/features/auth/` (the login notices). Routes: `/account`
 (`apps/web/src/app/(application)/account/index.tsx`) renders `MeProfilePage` with `SessionsCard`.
-The employee shell page `/me` (`apps/web/src/app/(employee)/me/index.tsx`) renders `AccountHubPage`.
-It holds `<MeProfilePage compact />`, so it shows `SessionsCard` too (`apps/web/src/features/me/components/account-hub.tsx:79`).
+The employee app shows `SessionsCard` on its own page `/me/devices` (`apps/web/src/app/(employee)/me/devices.tsx`, `EmployeeDevicesPage`).
+The menu Akun (`/me`) links to it [changed 2026-12-25, schedule BR65].
 The login page is `/login`.
 QA report: `docs/qa/2026-12-23-session-persistence.md` (not written yet: QA tasks T16–T19 are open).
 
@@ -14,7 +14,7 @@ Rows of the module README: `SP-BR1`–`SP-BR22`, `SP-AC1`–`SP-AC22`. API: [api
 
 1. **Task.** An account holder sees where their account is signed in and ends one session or all other sessions. It happens rarely: after a lost
    phone, a new phone, or a doubt. A second task: the person sees why the app signed them out.
-2. **Floorplan.** The card "Perangkat Aktif" is a section of the existing page "Profil Saya" (`/me`, DS-F01). It is not a list report: it has a handful of rows,
+2. **Floorplan.** The card "Perangkat Aktif" is a section of the existing page "Profil Saya" (`/account`, DS-F01), and a page of its own in the employee app (`/me/devices`). It is not a list report: it has a handful of rows,
    no filter, no sort, no paging. The login notice is an `Alert` on the existing sign-in page.
 3. **Side panel or page?** None. Ending a session is a decision, so it uses a confirm dialog (DS-F04: a `Dialog` is for decisions). There is no create or edit form.
 4. **Layout.** The card spans the full width under the two existing columns (`md:col-span-3`). Each row shows what the user needs to
@@ -47,12 +47,12 @@ Entry point: every role. Under an act-as session the card is **hidden** (SP-BR22
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me` (existing, `features/me/components/index.tsx`) | Adds the card "Perangkat Aktif" | none (own account, S05) | end one session, end all other sessions (none; step-up by password) | planned |
+| `/account` (`features/me/components/index.tsx`) and `/me/devices` (employee app) | Adds the card "Perangkat Aktif" | none (own account, S05) | end one session, end all other sessions (none; step-up by password) | planned |
 | `/login` (existing, `app/(auth)/login.tsx`) | Adds five session-ended notices | public | – | planned |
 
 ## Elements
 
-### Card "Perangkat Aktif" on `/me`
+### Card "Perangkat Aktif" on `/account` and `/me/devices`
 
 Floorplan: object page section (card). Phone below 768 px: one column, each session is a stacked block. Desktop from `md`: one row per session, three columns.
 

@@ -41,3 +41,20 @@ Entry points reviewed: 1 route, no write.
 ## Observation
 
 O1. A page load of `/me/home` reports a React hydration mismatch in the development server: the server renders the skeleton and the browser already holds the streamed answer. `/me/attendance`, `/me/announcements`, and `/me/schedule` do the same (7 or 8 of 8 loads). The cause is the shared pattern of `startQuery` in a loader, which exists on `staging`. React renders the tree again and the page works. It is the finding Q8 of `docs/qa/2026-12-25-attendance-mobile-redesign.md`, not a security defect.
+
+## Addendum: page head, Akun menu, and profile form (T7 to T10)
+
+Reviewed range: `5b8a5374..7a7d9355` for `apps/web`. Same reviewer. Result: PASS, no finding.
+
+Entry points: three new routes, no new server function, and no new API call.
+
+- `/me/profile` → `EmployeeProfileForm` → `useFormMe`, `useFormMeUsername` → the own profile and the own username (`PATCH /api/app/me`, `PUT /api/app/me/username`).
+- `/me/signature` and `/me/devices` → the existing cards and hooks.
+
+1. Authorization (FS01): PASS. The routes are self-service and have no permission key. Each has the same guard as `/me`: an account without an `employee_id` goes to `/account`. `/me/devices` hides during an act-as session, and the API refuses that read.
+2. Integrity (FF05, FS09, FS10): PASS. The form sends only its own fields. The API keeps the format, uniqueness, and waiting time of a username. The profile goes first; a failed profile save sends no username. A saved part is not sent again. Neither request has an `idempotency_key` in the contract, and a repeat gives the same state.
+3. Redirects (FS04): PASS. The back link uses the browser history or a constant path of the navigation.
+4. Errors (FS06): PASS. A username error shows a fixed text on its field. No error object is shown.
+5. Sensitive data (FS02, FS11): PASS. No token and no personal data in a URL or in storage. `data-shell` on `body` is a constant.
+6. Rendering (FS03): PASS. React text nodes only. The photo URL comes from the API as before.
+7. Two sessions that save at the same time: the last save wins, as on `/account`.

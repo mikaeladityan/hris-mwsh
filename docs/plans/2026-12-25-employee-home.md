@@ -23,7 +23,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement BR29, AC54.
+Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC151 to AC164; announcement BR29, AC54.
 
 ## Tasks
 
@@ -38,8 +38,10 @@ Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement
 | T7 | fe | FE | Page head of the shell | `apps/web/src/components/employee-shell/{employee-shell,top-bar,bell,bottom-nav.logic,back-link}`, `apps/web/src/app/(employee)/route.tsx`, `apps/web/src/features/home/components/home-page.tsx`, tests in `apps/web/src/test/{employee-shell,home}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU03, FU05 | `test:logic` and `test:ui` of `src/test/employee-shell src/test/home` (fail first; AC161) | T6 |
 | T8 | fe | FE | Akun as a menu, three pages | `apps/web/src/features/me/components/*`, `apps/web/src/features/me/{address,change-password,sessions,signature}/components/*`, `apps/web/src/components/employee-shell/{menu-row,install-app-item}.tsx`, `apps/web/src/app/(employee)/me/{index,profile,signature,devices}.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/home/components/home-shortcuts.tsx`, tests in `apps/web/src/test/{me,home,employee-shell}` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | FA01, FA03, FA08, FU01, FU05, FS01 | `test:ui src/test/me src/test/home src/test/employee-shell`; `typecheck` (fail first; AC162, AC163) | T7 |
 | T9 | qa | QA | security evidence, full verify, browser rows | `docs/reviews/2026-12-25-employee-home-fe-security.md`, `docs/qa/2026-12-25-employee-home.md` | `frontend-security-review`, `frontend-verify` | – | The full gate on the final commit; the browser at 360, 390, and 430 px and 200 percent text | T8 |
+| T10 | fe | FE | One profile form, controls of the employee app | `apps/web/src/features/me/{employee-profile.schema.ts,components/employee-profile-form.tsx,components/account-pages.tsx}`, `apps/web/src/features/me/{address,change-password}/components/*`, `apps/web/src/components/employee-shell/employee-shell.tsx`, `apps/web/src/styles.css`, `docs/modules/attendance/DESIGN.md`, tests in `apps/web/src/test/me` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FF02, FU01, FU02, FU05 | `test:ui src/test/me src/test/employee-shell`; the browser (AC164) | T8 |
 
 T7 to T9 come from the user message of 2026-12-25 after the draft PR: a transparent head as in the mockup, and Akun as in the mockup.
+T10 comes from the next user message of that day: the username in the profile form, one style for buttons and fields, and the rules in the design file.
 
 The CODE review and `frontend-verify` follow T4. The browser check of T5 runs at 360, 390, and
 430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
@@ -58,7 +60,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 ## Execution Context
 
 - Plan approved: user, 2026-12-25. The user approved the plan before the doc review, and chose that review in the same answer
-- Plan delta T7 to T9: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
+- Plan delta T7 to T10: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
 - Execution mode: 1 (full execution)
 - Transport: inline
 - Orchestrator: none
@@ -101,3 +103,8 @@ Format: `docs/ai-development-flow.md` §7.
 | verify | – | claude:opus-5.6 | `57150079` | `gate`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; `check:security` | 0 | 22 arch, 2852 logic, and 2281 UI tests. Security PASS |
 | QA | T5 | claude:opus-5.6 | `57150079` → this commit | browser harness on the real API | 0 | 37 assertions PASS. `docs/qa/2026-12-25-employee-home.md` |
 | self-review QA | T6 | claude:opus-5.6 | this commit | report read against the Coverage line | 0 | Each AC has a case. AC156 is not in this change. The black box sign-off is with the user |
+| build | T7 | claude:opus-5.6 | `71104e4a` → `9d63bc86` | `test:logic` and `test:ui` of employee-shell, home; browser | 0 | RED: 6 failures. GREEN. The announcement badge wraps at 200% text |
+| build | T8 | claude:opus-5.6 | `9d63bc86` → `a0b1bd34` | `test:ui` of me, home, employee-shell, layout, privacy-notice; browser | 0 | A shell test in `privacy-notice` was red in the full suite only: its router mock missed `useRouter` (L611) |
+| build | T10 | claude:opus-5.6 | `a0b1bd34` → `7a7d9355` | `test:ui src/test/me src/test/employee-shell`; `typecheck`; browser | 0 | 276 tests. `/account` is equal pixel by pixel |
+| review CODE | T7, T8, T10 | – | – | – | – | Not run: deferred by the user, 2026-12-25 |
+| verify, QA | T9 | claude:opus-5.6 | `7a7d9355` → this commit | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 22 arch, 2853 logic, and 2308 UI tests. Security PASS (addendum). BB26 to BB31 PASS |

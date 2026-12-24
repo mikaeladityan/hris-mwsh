@@ -1,6 +1,6 @@
 # Schedule — UI
 
-Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Research and options of the UX delta: [discovery-ux.md](discovery-ux.md).
+Design rules: `docs/DESIGN.md`; for each employee page (`/me/*`) also the [employee app design](../attendance/DESIGN.md) (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Research and options of the UX delta: [discovery-ux.md](discovery-ux.md).
 Feature code: `apps/web/src/features/schedule/`. Routes: `apps/web/src/app/(application)/schedule/` (backoffice shell) and `apps/web/src/app/(employee)/` (employee shell, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-schedule.md`, written by the plan. Every item below is `planned`. Items marked **UX delta** change or add to the first design (2026-12-23); the frontend tasks T25–T32 are built, so each such item that touches a built screen is a rework task in the plan.
 
@@ -495,7 +495,7 @@ Keluar @danger
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Account summary | photo or initials, name, email of `GET /api/app/me`; position of `/auth/me`. The API sends no company name | – | none | AC162 |
-| `Profil Saya` | – | link `/me/profile`: photo, name, phone, WhatsApp, username | none (own account) | AC162, AC163 |
+| `Profil Saya` | – | link `/me/profile`: photo, then one form: name, phone, WhatsApp, username, and `Simpan` → `PATCH /api/app/me`, then `PUT /api/app/me/username` when the username changed | none (own account) | AC162, AC163, AC164 |
 | `Alamat`, `Ubah Password` | – | links `/me/address`, `/me/change-password` | none (own account) | AC58 |
 | `Tanda Tangan` | – | link `/me/signature` | none (own account) | AC163 |
 | `Perangkat Aktif` | – | link `/me/devices` | hidden during an act-as session | AC162, AC163 |
@@ -504,7 +504,7 @@ Keluar @danger
 | `Buka Backoffice` | – | link `/` | none (UX only) | AC52 |
 | `Keluar` | – | logout (existing auth action) | none | AC52 |
 
-The pages below Akun use the components of `/account` in one column. A page under the shell has no second title below the head.
+The pages below Akun use the components of `/account` in one column, except the form of Profil Saya (`EmployeeProfileForm`). A page under the shell has no second title below the head.
 
 The labels "Ubah Password" and "Profil Saya" follow the existing profile components; the copywriting refactor of existing screens (PRD idea row) renames them ("Kata Sandi") and is not part of this module.
 

@@ -1,6 +1,6 @@
 # Announcement — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
+Design rules: `docs/DESIGN.md`; for the employee pages (`/me/announcements`) also the [employee app design](../attendance/DESIGN.md). Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
 `apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/(employee)/me/announcements/` (employee). The group `(employee)` is the employee shell route group of ADR 0039 (`feature/schedule`, `docs/architecture/0039-employee-shell-minimal.md`; not yet on staging). The final name comes from ADR 0039 when it lands; the plan task T34 confirms it. [changed 2026-12-23: was a placeholder]
 The HR screens use the backoffice shell. The two employee screens use the employee shell and are mobile-only: one column, no desktop layout
 (user decision 2026-12-23; README Q5 and Clarifications). The `schedule` pipeline owns the shell (see Dependency below). QA report (black box per AC):

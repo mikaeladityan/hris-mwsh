@@ -3,7 +3,7 @@
 - Branch: `feature/employee-home` (on top of `feature/attendance-mobile-redesign`)
 - Plan: `docs/plans/2026-12-25-employee-home.md`
 - Module docs: `docs/modules/schedule/`, `docs/modules/announcement/`
-- Tested code commit: `57150079`
+- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form)
 - QA holder: kujangga · Mode: solo
 - Result: PENDING. Each row is PASS. The user signs the black box part at the end stop.
 
@@ -45,6 +45,14 @@ Announcements and accounts are test rows in the copy.
 | BB23 | - | 360, 390, and 430 px, and 360 px with 200 percent text. | No sideways scroll. Each control is 44 px or higher. Menu labels never overlap. | As expected. At 200 percent the menu labels are cut with an ellipsis, as designed. | PASS | `size-*.png` |
 | BB24 | - | axe-core (WCAG 2 A and AA). | No violation. | None. | PASS | `H15` |
 | BB25 | - | Compare the page with the mockup `1-beranda.png`. | Same order and look. | Same, except the company name (the API sends none), the light top bar of the shell, and the count badge. | PASS | `size-390-100.png` |
+| BB26 | AC161 | Open each page below a menu item, scroll, and go back. | Title, "Kembali", and bell on a transparent head. The new page starts at its top. | As expected. The browser back button restores the scroll place. | PASS | `K3` to `K6` |
+| BB27 | AC162 | Open `/me`. | Summary, "Data Saya", "Pengaturan", Keluar, and no form. | As expected. | PASS | `K1`, `K2` |
+| BB28 | AC163 | Open the pages with an account that has no employee, then `/account`. | `/account` opens with every card. | As expected. The picture of `/account` is equal pixel by pixel before and after the new controls. | PASS | `K11`, `K12`, `P9` |
+| BB29 | AC164 | Save a new phone with a taken username. | The phone is saved. The username field shows its error. | As expected. | PASS | `P1`, `P2` |
+| BB30 | AC164 | Save a free username, then clear the phone. | The username is saved and locks with its date. The phone still saves. | As expected, also after a reload. | PASS | `P3` to `P5` |
+| BB31 | - | Measure each employee page: control height, axe, 360 px with 200 percent text. | 44 px or higher, no violation, no sideways scroll. | As expected. | PASS | `P6` to `P8` |
+
+BB26 to BB31 ran on `7a7d9355` or on the commits of T7 and T8 just before it.
 
 AC156 (start date lookup of the roster) is in the number range of the plan, but this branch does not touch it.
 
@@ -63,6 +71,12 @@ Code paths are relative to `apps/web/src/`, and test paths to `apps/web/src/test
 | WB7 | BR64 | `features/home/components/home-today-card.tsx:96` | `a failed read of today shows its error and Muat Ulang; the rest stays` (`home/home-page.test.tsx`) | PASS | |
 | WB8 | BR64 | `components/employee-shell/install-card.tsx:17` | `the punch link stays the only primary action beside the install button (DS-B01)` (`home/home-page.test.tsx`) | PASS | RED before the fix of the review. |
 | WB9 | announcement BR29 | `features/me/announcement/components/required-card.tsx:15` | `lists 5 rows and the badge '5+' when the fetch returns 5 rows and a next_cursor (at least 6 pending)` (`me/announcement/required-card.test.tsx`) | PASS | |
+| WB10 | BR27 | `components/employee-shell/back-link.tsx` | `employee-shell/back-link.test.tsx` | PASS | RED before the change. |
+| WB11 | BR65 | `features/me/components/account-hub.tsx` | `me/profile.account-hub.test.tsx`, `me/profile.routes.test.tsx` | PASS | |
+| WB12 | BR65, employee BR59 | `features/me/components/employee-profile-form.tsx` | `me/employee-profile-form.test.tsx` (9 cases) | PASS | The tests were written with the form, so no RED run exists. |
+
+Suites on `7a7d9355`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2853 passed; UI 2308 passed; `build`, `check-parity --strict`,
+`check:bun`, and `verify-greps` exit 0.
 
 Suites on `57150079`:
 
@@ -88,6 +102,8 @@ The Go suite, the contract gate, and `check:audit` did not run: no file of them 
 |---|---|---|---|
 | `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` | `454b85de` | REVISE | None: all findings are fixed |
 | `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` | `57150079` | APPROVED | None |
+
+T7 to T10 have no code review by another model family. The user deferred it on 2026-12-25.
 
 ## Findings
 
