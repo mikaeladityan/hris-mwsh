@@ -1,4 +1,4 @@
-# L610 — A dispatched worker commits the plan mini before its first code commit
+# L613 — A dispatched worker commits the plan mini before its first code commit
 
 Date: 2026-12-24 · Area: process · Source: verify · Status: active
 Keywords: check:plan-gate, plan-mini, worker, commit

@@ -54,5 +54,5 @@ Format: `docs/ai-development-flow.md` §7.
 ## Record
 
 Verification: CI only (user decision 2026-12-23, temporary deviation). Local: `go vet` of both packages and `go test -run TestReadColumn` of `csvimport`, exit 0. CODE review: APPROVED at round 2 by `gpt-6.2-astra`; no open finding.
-check:plan-gate: exit 1, accepted deviation (user decision 2026-12-24), lesson L610. The plan mini was committed after the test commits; the user approved the plan before the code.
+check:plan-gate: exit 1, accepted deviation (user decision 2026-12-24), lesson L613. The plan mini was committed after the test commits; the user approved the plan before the code.
 Security evidence: no production source changes, so no `docs/reviews/*-security.md` file is needed.
