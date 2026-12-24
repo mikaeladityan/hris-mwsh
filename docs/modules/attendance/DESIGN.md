@@ -26,7 +26,7 @@ or from a prop such as `compact`. Do not change the default look of a shared com
 | In scope | Out of scope |
 |---|---|
 | `/me/home` (Beranda, schedule BR64), `/me/attendance` (Absensi), `/me` (Akun) and its pages (schedule BR65), `/me/schedule` (Jadwal), `/me/announcements` and its detail (Pengumuman), `/me/notifications`, `/me/privacy-notice` | The backoffice |
-| The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The bottom navigation and the banner slot of the shell: schedule `ui.md` |
+| The punch flow: Lokasi, Foto, Konfirmasi, Catatan | The bottom navigation and the content of the shell alert: schedule `ui.md` |
 | `/me/attendance/history` and the sheet Rincian Hari | The bell popover of the backoffice, which has its own list component |
 | Buttons and form fields of each employee page | |
 
@@ -129,6 +129,19 @@ One line for one period. It is a drawing of values that the API sends. It never 
 - An open period shows the dot, not a growing fill. A fill needs the present time, and the API does not send it.
 - The bar is `aria-hidden`. The times beside it are the accessible content.
 - A shift over midnight works, because the bar uses instants and not clock hours.
+
+### Alert of the shell
+
+An alert of the shell floats over the page. It never pushes the page down and never changes the dark panel.
+
+- Place: `absolute` at the top of the column, 12 px from the edges, `bg-card shadow-elevated`. The slot takes no tap beside the alert.
+- It has an action link and a close button of 44 px, because it lies on the page head. One alert at a time.
+- A message about one screen stays in that screen, for example the reason line of the action bar.
+
+### Empty card on Beranda
+
+A card of Beranda keeps its place when it has no row. It shows an icon, one short sentence, and its link. A failed read has its own
+sentence, so an employee never reads "nothing" for data that did not load.
 
 ### Cards and rows
 

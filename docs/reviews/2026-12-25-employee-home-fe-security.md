@@ -73,3 +73,11 @@ Reviewed range: `7b1a9948..5a06a77e` for `apps/web`. Same reviewer. Result: PASS
 
 The change is display only: no new route, server function, API call, or write. The chevron of a notification uses the same check as its link
 (`isSafePushLink`, FS04). The notice text stays a React text node (FS03). The acknowledgement sends the same version and hash as before (FS10).
+
+## Addendum: privacy alert and home card (T13, T14)
+
+Reviewed range: `c01eace1..74d18c13` for `apps/web`. Same reviewer. Result: PASS, no finding.
+
+No new route, server function, API call, or write. `Tutup` changes memory of the page only: it stores nothing in Web Storage (FS02) and sends no
+acknowledgement. The API still refuses a punch without the acknowledgement (attendance BR26), so the alert protects nothing by itself (FS01).
+A failed read of the announcements has its own fixed text and shows no error detail (FS06).

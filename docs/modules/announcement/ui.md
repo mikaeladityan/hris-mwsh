@@ -258,7 +258,7 @@ Bottom nav | Beranda @primary | Jadwal | Absensi | Pengumuman | Akun
 | Card rows | at most 5 rows: `title`, `due_date`, `overdue` (a badge "Lewat Tenggat"); the badge on the card title shows the number of rows that the fetch returned, and "5+" when `next_cursor` is not `null` ("5+" means at least 6; the badge never shows the total; the source is the number of returned rows and `next_cursor` of the one fetch, no extra count call) | `GET /api/app/me/announcements?filter=pending&take=5`; a row opens `/me/announcements/$id` | none: self-service | AC54 |
 | Lihat semua | – | → `/me/announcements` | none | AC54 |
 
-States: no card when the fetch returns no row (nothing to do); skeleton while it loads; on an error the card is hidden and does not block the landing page (the page of `schedule` must stay usable). After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
+States [changed 2026-12-25: the card was hidden without a row and on an error]: without a row the title is "Pengumuman" and the card shows "Tidak ada pengumuman yang perlu dikonfirmasi." (AC58). The text names the pending rows only, because the list can hold other announcements. Skeleton while it loads. On an error the card shows "Pengumuman gagal dimuat.", and the rest of the landing page stays usable. After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
 
 ## Dependency: the employee shell
 

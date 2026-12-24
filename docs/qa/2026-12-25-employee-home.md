@@ -3,7 +3,7 @@
 - Branch: `feature/employee-home` (on top of `feature/attendance-mobile-redesign`)
 - Plan: `docs/plans/2026-12-25-employee-home.md`
 - Module docs: `docs/modules/schedule/`, `docs/modules/announcement/`
-- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form), `ba4f4df6` (Jadwal, Pengumuman), `5a06a77e` (Pemberitahuan, Pemberitahuan Privasi)
+- Tested code commit: `57150079` (Beranda), `7a7d9355` (page head, Akun, profile form), `ba4f4df6` (Jadwal, Pengumuman), `5a06a77e` (Pemberitahuan, Pemberitahuan Privasi), `74d18c13` (privacy alert, home card)
 - QA holder: kujangga · Mode: solo
 - Result: PENDING. Each row is PASS. The user signs the black box part at the end stop.
 
@@ -58,6 +58,11 @@ Announcements and accounts are test rows in the copy.
 | BB36 | AC72 | Open `/me/notifications` with 28 rows, change the page, and tap a row. | One card, unread rows marked, a working pager, and the linked page. | As expected. | PASS | `R3`, `r-0.png` |
 | BB37 | privacy-notice P-AC21 | Acknowledge the notice, then load the page again. | The thank-you text, then the acknowledged state with its date. | As expected. A first run failed: the seeded version had no UUID. A valid version fixed the data. | PASS | `R4` |
 | BB38 | - | axe, 360 and 430 px, and 360 px with 200 percent text on both pages. | No violation, no cut text, 44 px or higher. | As expected after a fix of the pager. | PASS | `R1`, `R2` |
+| BB39 | AC166 | Open Beranda, Jadwal, and Absensi with a required notice. Tap `Tutup`. | The alert floats, and no element of the page moves. | Equal positions before and after. | PASS | `N1`, `f-0.png` |
+| BB40 | AC166 | After `Tutup`, tap the bell, then load the app again. | The bell works, the alert stays away, and it is back after the load. | As expected. | PASS | `N2`, `N3` |
+| BB41 | AC166 | Tap "Baca Sekarang". | The notice opens without the alert. | As expected. | PASS | `N5` |
+| BB42 | announcement AC58 | Open Beranda without and with pending rows. | The placeholder, then the rows with the badge 2. | As expected. | PASS | `N6`, `c-priv.png`, `c-split.png` |
+| BB43 | - | axe, 360 and 430 px, and 360 px with 200 percent text. | No violation, no cut text, 44 px or higher. | As expected. | PASS | `N1`, `N4`, `N6`, `N7` |
 
 BB26 to BB31 ran on `7a7d9355` or on the commits of T7 and T8 just before it.
 
@@ -83,6 +88,10 @@ Code paths are relative to `apps/web/src/`, and test paths to `apps/web/src/test
 | WB12 | BR65, employee BR59 | `features/me/components/employee-profile-form.tsx` | `me/employee-profile-form.test.tsx` (9 cases) | PASS | The tests were written with the form, so no RED run exists. |
 | WB13 | BR22, BR62 | `features/schedule/my-schedule.format.ts` (`daySummary`) | `schedule/my-schedule.format.test.ts`, `schedule/my-schedule.page.test.tsx` | PASS | RED before the change. |
 | WB14 | announcement BR20 | `features/me/announcement/components/own-announcement-list.tsx` | `AC57: the two groups` (`me/announcement/own-announcement-list.test.tsx`) | PASS | RED before the change. |
+
+Suites on `74d18c13`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2856 passed; UI 2317 passed; `build`, `check-parity --strict`,
+`check:bun`, and `verify-greps` exit 0. The first run of UI shard 1 had 2 failures under host load (`calendar/change-form`: timeout,
+`employee/employee-create`). The branch changes neither file. The rerun of the whole shard alone passed, 1035 of 1035.
 
 Suites on `5a06a77e`: `check` exit 0 (0 error, 0 warn; arch 22); logic 2856 passed; UI 2314 passed; `build`, `check-parity --strict`,
 `check:bun`, and `verify-greps` exit 0.
@@ -118,7 +127,7 @@ The Go suite, the contract gate, and `check:audit` did not run: no file of them 
 | `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` | `454b85de` | REVISE | None: all findings are fixed |
 | `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` | `57150079` | APPROVED | None |
 
-T7 to T12 have no code review by another model family. The user deferred it on 2026-12-25.
+T7 to T14 have no code review by another model family. The user deferred it on 2026-12-25.
 
 ## Findings
 

@@ -23,7 +23,7 @@ Modules: [schedule](../modules/schedule/README.md) (owner of the employee shell)
 | `attendance` imports from `features/me`, so a home page inside `features/me` makes a cycle (FA03) | `punch-route.server.ts`. The page goes to `features/home` |
 
 Decisions of the user, 2026-12-25: content as the mockup; landing on Beranda; the action opens `/me/attendance`; this session builds.
-Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC151 to AC165; announcement BR20, BR29, AC54, AC57.
+Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC61, AC151 to AC166; announcement BR20, BR29, AC54, AC57, AC58.
 
 ## Tasks
 
@@ -41,11 +41,14 @@ Coverage: BR26, BR27, BR29, BR63, BR64, BR65; AC50, AC60, AC151 to AC165; announ
 | T10 | fe | FE | One profile form, controls of the employee app | `apps/web/src/features/me/{employee-profile.schema.ts,components/employee-profile-form.tsx,components/account-pages.tsx}`, `apps/web/src/features/me/{address,change-password}/components/*`, `apps/web/src/components/employee-shell/employee-shell.tsx`, `apps/web/src/styles.css`, `docs/modules/attendance/DESIGN.md`, tests in `apps/web/src/test/me` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | FF02, FU01, FU02, FU05 | `test:ui src/test/me src/test/employee-shell`; the browser (AC164) | T8 |
 | T11 | fe | FE | Look of Jadwal and Pengumuman, all periods of a split day | `apps/web/src/features/schedule/{my-schedule.format.ts,components/my-schedule-page.tsx}`, `apps/web/src/features/me/announcement/components/{own-announcement-list,own-announcement-detail,acknowledge-button}.tsx`, tests in `apps/web/src/test/{schedule,me/announcement}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU02, FU04, FU05 | `test:ui` and `test:logic` of `src/test/schedule src/test/me` (fail first; AC165, announcement AC57); the browser | T10 |
 | T12 | fe | FE | Look of Pemberitahuan and Pemberitahuan Privasi | `apps/web/src/features/me/notification/components/notification-page.tsx`, `apps/web/src/features/privacy-notice/components/employee-notice-page.tsx`, `apps/web/src/features/me/announcement/components/acknowledge-button.tsx` | `frontend-design`, `frontend-ui` | FU02, FU04, FU05 | `test:ui` of `src/test/employee-shell src/test/privacy-notice`; the browser. Presentation only, so no new test | T11 |
+| T13 | fe | FE | Privacy alert floats over the page, with `Tutup` | `apps/web/src/components/employee-shell/employee-shell.tsx`, `apps/web/src/features/privacy-notice/components/employee-notice-banner.tsx`, tests in `apps/web/src/test/{employee-shell,privacy-notice}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU04, FU05, FS01 | `test:ui` of `src/test/employee-shell src/test/privacy-notice` (fail first; AC166); the browser | T12 |
+| T14 | fe | FE | Home card "Pengumuman" with a placeholder | `apps/web/src/features/me/announcement/components/required-card.tsx`, tests in `apps/web/src/test/{me/announcement,home}` | `frontend-design`, `frontend-ui`, `frontend-testing` | FU04 | `test:ui` of `src/test/me src/test/home` (fail first; announcement AC58); the browser | T13 |
 
 T7 to T9 come from the user message of 2026-12-25 after the draft PR: a transparent head as in the mockup, and Akun as in the mockup.
 T10 comes from the next user message of that day: the username in the profile form, one style for buttons and fields, and the rules in the design file.
 T11 is the choice "Rapikan Jadwal" of the user on that day: the cards of Jadwal and Pengumuman follow the mockups `6-jadwal` and `7-pengumuman`.
 T12 is the next choice, "Rapikan sisanya": the last two employee pages with the old look.
+T13 and T14 come from two user messages of that day: an alert must not change the shape of the page, and the announcement card always shows.
 
 The CODE review and `frontend-verify` follow T4. The browser check of T5 runs at 360, 390, and
 430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
@@ -64,7 +67,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 ## Execution Context
 
 - Plan approved: user, 2026-12-25. The user approved the plan before the doc review, and chose that review in the same answer
-- Plan delta T7 to T12: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
+- Plan delta T7 to T14: ordered by the user, 2026-12-25, with the approved mockup as the target. No separate Plan stop
 - Execution mode: 1 (full execution)
 - Transport: inline
 - Orchestrator: none
@@ -114,3 +117,4 @@ Format: `docs/ai-development-flow.md` §7.
 | verify, QA | T9 | claude:opus-5.6 | `7a7d9355` → this commit | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 22 arch, 2853 logic, and 2308 UI tests. Security PASS (addendum). BB26 to BB31 PASS |
 | build, QA | T11 | claude:opus-5.6 | `b1269aad` → `ba4f4df6` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 8 UI and 3 logic failures. GREEN: 2856 logic and 2314 UI tests. BB32 to BB35 PASS. The CODE review is still deferred |
 | build, QA | T12 | claude:opus-5.6 | `7b1a9948` → `5a06a77e` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | 2856 logic and 2314 UI tests. BB36 to BB38 PASS; the first run of BB37 failed on test data, no lesson. The CODE review is still deferred |
+| build, QA | T13, T14 | claude:opus-5.6 | `c01eace1` → `74d18c13` | `check`; `test:logic`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; browser | 0 | RED: 4 and 3 UI failures. GREEN: 2856 logic and 2317 UI tests. UI shard 1 failed once under host load and passed alone (L534), no new lesson. BB39 to BB43 PASS. The CODE review is still deferred |
