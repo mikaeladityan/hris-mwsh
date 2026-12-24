@@ -92,6 +92,7 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 	// A header error waits for the end of the file: a format error later in the file comes first (BR2). The reader
 	// goes on only to find that error and keeps no row, so the memory stays bounded.
 	var headerErr *FileError
+	headerWidth := 0
 
 	for {
 		rec, err := rd.Read()
@@ -120,7 +121,14 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 			}
 			rec[i] = strings.TrimSpace(rec[i])
 		}
-		if skippable(rec) || headerErr != nil {
+		if skippable(rec) {
+			continue
+		}
+		if headerErr != nil {
+			// The header is wrong, but a row of another width is a format error and comes first (BR2, BR5).
+			if len(rec) != headerWidth {
+				return nil, fileInvalid("wrong number of cells", line)
+			}
 			continue
 		}
 
@@ -135,7 +143,7 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 			headers, herr := matchHeader(rec, spec)
 			if herr != nil {
 				herr.Line = line
-				headerErr = herr
+				headerErr, headerWidth = herr, len(rec)
 				continue
 			}
 			tbl.Headers = headers
@@ -182,9 +190,7 @@ func skippable(rec []string) bool {
 func detectSeparator(data []byte) rune {
 	i := 0
 	for i < len(data) {
-		for i < len(data) && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r') {
-			i++
-		}
+		i = skipSpace(data, i, false)
 		if i >= len(data) {
 			break
 		}
@@ -238,11 +244,26 @@ func quotedComment(b []byte) bool {
 	if len(b) == 0 || b[0] != '"' {
 		return false
 	}
-	j := 1
-	for j < len(b) && (b[j] == ' ' || b[j] == '\t') {
-		j++
-	}
+	// Read trims the stored value with strings.TrimSpace, so every Unicode space counts, a newline included.
+	j := skipSpace(b, 1, true)
 	return j < len(b) && b[j] == '#'
+}
+
+// skipSpace returns the index of the first byte at or after i that is not Unicode white space (unicode.IsSpace, the
+// rule of encoding/csv for TrimLeadingSpace and of strings.TrimSpace). A newline stops the skip unless withNewline is
+// true: a newline ends a record, but inside a quoted cell it is a part of the value. b must be valid UTF-8.
+func skipSpace(b []byte, i int, withNewline bool) int {
+	for i < len(b) {
+		if b[i] == '\n' && !withNewline {
+			return i
+		}
+		r, size := utf8.DecodeRune(b[i:])
+		if !unicode.IsSpace(r) {
+			return i
+		}
+		i += size
+	}
+	return i
 }
 
 // exceedsColumns reports the line of the first record with more than MaxColumns fields. It follows the field rules of
@@ -264,9 +285,7 @@ func exceedsColumns(data []byte, sep byte) (line int, over bool) {
 		startLine, cols := ln, 1
 	record:
 		for i < len(data) {
-			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
-				i++
-			}
+			i = skipSpace(data, i, false) // encoding/csv skips every Unicode space before a field (TrimLeadingSpace)
 			if i < len(data) && data[i] == '"' {
 				i++
 				for i < len(data) {
