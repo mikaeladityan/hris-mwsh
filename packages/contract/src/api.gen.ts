@@ -4928,7 +4928,7 @@ export interface components {
         RequestAuthLinkRedeem: {
             /** @description The link token, 43 URL-safe characters (256 bits). The page reads it from the URL fragment. */
             token: string;
-            /** @description The new password. The API checks the password policy after the link check. */
+            /** @description The new password. The API checks the password policy, including the minimum length, after the link check, so a dead link answers 404 for a short password too (AA-BR6). */
             password: string;
         };
         /**
