@@ -3,6 +3,7 @@ package csvimport
 import (
 	"errors"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -122,8 +123,43 @@ func TestReadStopsEndlessSource(t *testing.T) {
 	lim := Limits{MaxBytes: 1024, MaxRows: 10}
 	_, err := Read(src, testSpec, lim)
 	mustFileError(t, err, 413, CodeFileTooLarge)
-	if src.n > lim.MaxBytes+64<<10 {
+	if src.n > lim.MaxBytes+1 {
 		t.Fatalf("read %d bytes from the source", src.n)
+	}
+}
+
+// AB4 (s2-F1): a line of separators must stop before the csv reader allocates one field per separator.
+func TestReadWideRecord(t *testing.T) {
+	const seps = 2 << 20
+	lim := Limits{MaxBytes: 4 << 20, MaxRows: 10}
+	for name, src := range map[string]string{
+		"header line":  "CODE" + strings.Repeat(",", seps) + "\n",
+		"data line":    "CODE,NAME\nA" + strings.Repeat(",", seps) + "\n",
+		"quoted cells": strings.Repeat(`"a",`, seps/4) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := Read(strings.NewReader(src), Spec{AllowUnknown: true}, lim)
+			runtime.ReadMemStats(&after)
+			fe := fileErrorOf(t, err, 413, CodeFileTooLarge)
+			if fe.Detail != "too many columns" {
+				t.Fatalf("detail = %q", fe.Detail)
+			}
+			// The data copy is about 2 MiB plus the growth of ReadAll. One field per separator needs over 100 MiB.
+			if grown := after.TotalAlloc - before.TotalAlloc; grown > 24<<20 {
+				t.Fatalf("allocated %d MiB for a %d MiB input", grown>>20, len(src)>>20)
+			}
+		})
+	}
+}
+
+// A comment line and a quoted separator never count as columns.
+func TestReadColumnCountIgnoresCommentsAndQuotes(t *testing.T) {
+	src := "CODE,NAME\n#" + strings.Repeat(",", MaxColumns*2) + "\n\"" + strings.Repeat(",", MaxColumns*2) + "\",B\n"
+	tbl, err := Read(strings.NewReader(src), testSpec, Limits{MaxBytes: 64 << 10, MaxRows: 10})
+	if err != nil || len(tbl.Rows) != 1 {
+		t.Fatalf("rows = %v, err = %v", tbl, err)
 	}
 }
 

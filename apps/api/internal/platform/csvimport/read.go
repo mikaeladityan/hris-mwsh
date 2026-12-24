@@ -76,6 +76,11 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
 
 	sep := detectSeparator(data)
+	// The csv reader allocates one field per separator before it returns a record. Count the separators first, so a
+	// line of separators stops here and not after the allocation (AB4).
+	if line, over := exceedsColumns(data, byte(sep)); over { //nolint:gosec // sep is a comma or a semicolon
+		return nil, tooLarge("too many columns", line)
+	}
 	rd := csv.NewReader(bytes.NewReader(data))
 	rd.Comma = sep
 	rd.Comment = '#'
@@ -213,6 +218,67 @@ func detectSeparator(data []byte) rune {
 		return ','
 	}
 	return ','
+}
+
+// exceedsColumns reports the line of the first record with more than MaxColumns fields. It follows the field rules of
+// encoding/csv with TrimLeadingSpace: a quote opens a quoted field only at the start of a field (after spaces), a
+// doubled quote is a literal quote, and a line that starts with `#` at a record start is a comment. It allocates nothing.
+func exceedsColumns(data []byte, sep byte) (line int, over bool) {
+	i, ln := 0, 1
+	for i < len(data) {
+		if data[i] == '#' {
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+			if i < len(data) {
+				i++
+				ln++
+			}
+			continue
+		}
+		startLine, cols := ln, 1
+	record:
+		for i < len(data) {
+			for i < len(data) && (data[i] == ' ' || data[i] == '\t') {
+				i++
+			}
+			if i < len(data) && data[i] == '"' {
+				i++
+				for i < len(data) {
+					if data[i] == '"' {
+						if i+1 < len(data) && data[i+1] == '"' {
+							i += 2
+							continue
+						}
+						i++
+						break
+					}
+					if data[i] == '\n' {
+						ln++
+					}
+					i++
+				}
+			}
+			for i < len(data) && data[i] != sep && data[i] != '\n' {
+				i++
+			}
+			switch {
+			case i >= len(data):
+				break record
+			case data[i] == sep:
+				cols++
+				if cols > MaxColumns {
+					return startLine, true
+				}
+				i++
+			default: // a newline ends the record
+				i++
+				ln++
+				break record
+			}
+		}
+	}
+	return 0, false
 }
 
 func signedSet(spec Spec) map[string]bool {
