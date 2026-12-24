@@ -126,7 +126,7 @@ The count line sits above the table whenever there is at least one issue (the lo
 ┌ Jalankan ──────────────────────────────────────────────────┐
 │ Impor sedang berjalan.                                      │
 │ [██████████░░░░░░░░░░]  54%        (aria-live="polite")     │
-│ Diproses 54 dari 100 baris.                                 │
+│ Memproses 100 baris.                                        │
 └────────────────────────────────────────────────────────────┘
 ┌ Hasil (completed) ─────────────────────────────────────────┐
 │ Impor selesai.                                              │
@@ -139,7 +139,7 @@ The count line sits above the table whenever there is at least one issue (the lo
 | State | Condition | Text | Control |
 |---|---|---|---|
 | queued | `state = queued` | "Impor menunggu giliran." and a 0% bar | none |
-| active | `state = active` | "Impor sedang berjalan." percent and "Diproses {x} dari {total} baris." | none |
+| active | `state = active` | "Impor sedang berjalan." percent and "Memproses {total} baris." The percent counts finished chunks, and chunks differ in size, so the screen shows no count of rows done (AC15, AC25) | none |
 | completed | `state = completed` | "Impor selesai." counters in a `dl`; `renderResult` for module extras | "Impor Berkas Baru", "Kembali" |
 | failed | `state = failed` | "Impor tidak dapat diselesaikan." plus the text of `failed_code` ("Data impor tidak valid. Unggah ulang berkas." for `INVALID_PAYLOAD`; "Terjadi gangguan pada sistem. Coba lagi. Jika tetap gagal, hubungi administrator." for `INTERNAL`). It also says that earlier baris may be saved | "Impor Berkas Baru", "Kembali" |
 | status error | the status query fails | `role="alert"`: "Status impor tidak dapat dimuat." | "Periksa Status" (`onRetryStatus`) |

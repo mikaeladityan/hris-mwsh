@@ -307,7 +307,7 @@ describe("step 3: Jalankan (C-AC82, C-AC86)", () => {
     mocks.search.import_id = ID;
     mocks.status.data = runStatus({ state: "active", progress: 40, total_rows: 10 });
     render(<EntryImportWizard />);
-    expect(screen.getByText("Diproses 4 dari 10 baris.")).toBeTruthy();
+    expect(screen.getByText("Memproses 10 baris.")).toBeTruthy();
   });
 
   it("an unknown import_id (404) returns to step 1", async () => {

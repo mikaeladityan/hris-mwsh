@@ -167,7 +167,7 @@ describe("steps 3 and 4 (C-AC64, C-AC67, C-AC90)", () => {
     mocks.search.import_id = ID;
     mocks.status.data = runStatus({ state: "active", progress: 50, total_rows: 10 });
     render(<SourceImportPage />);
-    expect(screen.getByText("Diproses 5 dari 10 baris.")).toBeTruthy();
+    expect(screen.getByText("Memproses 10 baris.")).toBeTruthy();
   });
 
   it("an unknown import_id (404) returns to step 1", async () => {
