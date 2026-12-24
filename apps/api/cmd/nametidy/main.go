@@ -24,6 +24,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -31,6 +32,10 @@ const defaultBatchSize = 500
 
 // readOnlySnapshot is the one transaction of a run (BR80): every read sees the same snapshot, and a write fails.
 var readOnlySnapshot = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+
+// observeTx is a test hook. It is nil in production. It gets the transaction that the run scans with, so a test can
+// check its mode and its isolation level (AC172).
+var observeTx func(tx pgx.Tx)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -70,7 +75,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, "nametidy:", err)
 		return 1
 	}
-	printCounts(stdout, counts)
+	if err := printCounts(stdout, counts); err != nil {
+		fmt.Fprintln(stderr, "nametidy:", err)
+		return 1
+	}
 	return 0
 }
 
@@ -121,6 +129,10 @@ func scanPool(ctx context.Context, pool *pgxpool.Pool, opts options, loc *time.L
 		return runCounts{}, fmt.Errorf("begin the read-only transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if observeTx != nil {
+		observeTx(tx)
+	}
+	q := store.New(tx)
 
 	// BR79, AC174: no value is one line and exit 1, before any scan.
 	businessDate := time.Now().In(loc)
@@ -132,13 +144,13 @@ func scanPool(ctx context.Context, pool *pgxpool.Pool, opts options, loc *time.L
 
 	var counts runCounts
 	for _, c := range columns {
-		cc, err := scanColumn(ctx, tx, c, rules, opts, report)
+		cc, err := scanColumn(ctx, q, c, rules, opts, report)
 		if err != nil {
 			return runCounts{}, err
 		}
 		counts.columns = append(counts.columns, cc)
 	}
-	if counts.groups, err = collisionGroups(ctx, tx, rules, opts, report); err != nil {
+	if counts.groups, err = collisionGroups(ctx, q, rules, opts, report); err != nil {
 		return runCounts{}, err
 	}
 	log.Info("name tidy report end", "batch_size", opts.batchSize, "collision_groups", counts.groups, "columns", len(counts.columns))

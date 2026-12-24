@@ -3,20 +3,25 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy/store"
 )
 
 // reportRoot is the only directory that a report file may live in (BR81).
 const reportRoot = "/tmp"
+
+// stagedName is the name of the report file inside its private directory.
+const stagedName = "report.tmp"
 
 // beforeOpen is a test hook. It is nil in production. It runs after every preparation and path validation step and
 // immediately before the report file is created, so a test can swap a validated directory for a symlink (BR81).
@@ -26,24 +31,62 @@ var beforeOpen func()
 // between two batches and check that the run keeps its snapshot (AC171).
 var afterBatch func()
 
-// column is one of the six name columns of BR70. The queries are fixed text: no part of a query comes from input.
-// The keyset read is `WHERE id > $1 ORDER BY id LIMIT $2`, so no query runs per row and no table is held in memory (D09).
+// beforePublish is a test hook. It is nil in production. It runs after the report is written and closed and before it
+// gets its final name, so a test can put another entry at that name (BR81).
+var beforePublish func()
+
+// row is one name value of a keyset read. It has the fields of every generated scan row, so a conversion works.
+type row struct {
+	ID    string
+	Value string
+}
+
+// reader is one generated keyset query: the rows after the key `after`, at most `size` of them (D04, D09).
+type reader func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error)
+
+func toRows[T ~struct {
+	ID    string
+	Value string
+}](rows []T, err error) ([]row, error) {
+	if err != nil {
+		return nil, err
+	}
+	out := make([]row, len(rows))
+	for i, r := range rows {
+		out[i] = row(r)
+	}
+	return out, nil
+}
+
+// column is one of the six name columns of BR70.
 type column struct {
-	name  string // table.column, as the report names it
-	query string
+	name string // table.column, as the report names it
+	read reader
 }
 
 var columns = []column{
-	{"employees.full_name", `SELECT id, full_name FROM employees WHERE id > $1 AND full_name IS NOT NULL ORDER BY id LIMIT $2`},
-	{"employees.preferred_name", `SELECT id, preferred_name FROM employees WHERE id > $1 AND preferred_name IS NOT NULL ORDER BY id LIMIT $2`},
-	{"employees.birth_place", `SELECT id, birth_place FROM employees WHERE id > $1 AND birth_place IS NOT NULL ORDER BY id LIMIT $2`},
-	{"users.first_name", `SELECT id, first_name FROM users WHERE id > $1 AND first_name IS NOT NULL ORDER BY id LIMIT $2`},
-	{"users.last_name", `SELECT id, last_name FROM users WHERE id > $1 AND last_name IS NOT NULL ORDER BY id LIMIT $2`},
-	{"positions.name", positionsQuery},
+	{"employees.full_name", func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+		return toRows(q.ScanEmployeeFullNames(ctx, store.ScanEmployeeFullNamesParams{After: after, BatchSize: size}))
+	}},
+	{"employees.preferred_name", func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+		return toRows(q.ScanEmployeePreferredNames(ctx, store.ScanEmployeePreferredNamesParams{After: after, BatchSize: size}))
+	}},
+	{"employees.birth_place", func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+		return toRows(q.ScanEmployeeBirthPlaces(ctx, store.ScanEmployeeBirthPlacesParams{After: after, BatchSize: size}))
+	}},
+	{"users.first_name", func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+		return toRows(q.ScanUserFirstNames(ctx, store.ScanUserFirstNamesParams{After: after, BatchSize: size}))
+	}},
+	{"users.last_name", func(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+		return toRows(q.ScanUserLastNames(ctx, store.ScanUserLastNamesParams{After: after, BatchSize: size}))
+	}},
+	{"positions.name", readPositions},
 }
 
-// positionsQuery is shared by the column scan and the collision passes.
-const positionsQuery = `SELECT id, name FROM positions WHERE id > $1 AND name IS NOT NULL ORDER BY id LIMIT $2`
+// readPositions is shared by the column scan and the collision passes.
+func readPositions(ctx context.Context, q *store.Queries, after string, size int64) ([]row, error) {
+	return toRows(q.ScanPositionNames(ctx, store.ScanPositionNamesParams{After: after, BatchSize: size}))
+}
 
 type columnCount struct {
 	name             string
@@ -55,17 +98,20 @@ type runCounts struct {
 	groups  int
 }
 
-// reportOut is the destination of the report lines: the terminal, or one new file under /tmp.
+// reportOut is the destination of the report lines: the terminal, or one new file under /tmp. A file report is written
+// to a private directory under /tmp first. It gets its final name only when the whole run succeeded (BR81).
 type reportOut struct {
 	w          *bufio.Writer
 	file       *os.File
-	root       *os.Root
-	rel        string
+	root       *os.Root // /tmp
+	stage      *os.Root // the private directory
+	stageDir   string   // its name under /tmp
+	rel        string   // the final name under /tmp
 	countsOnly bool
 }
 
-// openReport opens the file of --out through os.OpenRoot("/tmp") and Root.OpenFile with O_EXCL and mode 0600. The
-// operating system limits the resolution to /tmp while it creates the file, so there is no earlier check to outrun.
+// openReport stages the file of --out in a new private directory (mode 0700) under /tmp, through os.OpenRoot("/tmp").
+// The operating system limits every resolution to /tmp, so there is no earlier check to outrun.
 func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if opts.out == "" {
 		return &reportOut{w: bufio.NewWriter(stdout), countsOnly: opts.countsOnly}, nil
@@ -82,12 +128,39 @@ func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if beforeOpen != nil {
 		beforeOpen()
 	}
-	file, err := root.OpenFile(rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
+	// A fast refusal: the final name is taken, or its directory is missing. Publishing still refuses a taken name.
+	if _, err := root.Lstat(rel); err == nil {
 		_ = root.Close()
 		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
 	}
-	return &reportOut{w: bufio.NewWriter(file), file: file, root: root, rel: rel, countsOnly: opts.countsOnly}, nil
+	if dir := filepath.Dir(rel); dir != "." {
+		if info, err := root.Stat(dir); err != nil || !info.IsDir() {
+			_ = root.Close()
+			return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+		}
+	}
+
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		_ = root.Close()
+		return nil, errors.New("cannot create the --out file")
+	}
+	stageDir := ".nametidy-" + hex.EncodeToString(suffix)
+	if err := root.Mkdir(stageDir, 0o700); err != nil {
+		_ = root.Close()
+		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+	}
+	out := &reportOut{root: root, stageDir: stageDir, rel: rel, countsOnly: opts.countsOnly}
+	if out.stage, err = root.OpenRoot(stageDir); err != nil {
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	if out.file, err = out.stage.OpenFile(stagedName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	out.w = bufio.NewWriter(out.file)
+	return out, nil
 }
 
 // changeLine writes `column<TAB>id<TAB>%q before<TAB>%q after`. %q quotes control characters, so a name cannot forge a line.
@@ -108,62 +181,78 @@ func (r *reportOut) collisionLine(id, name string, group int) error {
 	return err
 }
 
+// close flushes the report. A file report gets its final name with a hard link, which refuses a name that exists, so
+// the command never replaces or removes an entry that it did not create. Any failure removes the staged file (BR81).
 func (r *reportOut) close() error {
 	err := r.w.Flush()
-	if r.file != nil {
-		err = errors.Join(err, r.file.Close(), r.root.Close())
+	if r.file == nil {
+		return err
 	}
-	return err
+	err = errors.Join(err, r.file.Close())
+	if err == nil {
+		if beforePublish != nil {
+			beforePublish()
+		}
+		if r.root.Link(r.stageDir+"/"+stagedName, r.rel) != nil {
+			err = errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+		}
+	}
+	return errors.Join(err, r.cleanup())
 }
 
-// discard drops a partial report: the file is closed and removed.
+// discard drops a partial report: only the staged file and its private directory are removed.
 func (r *reportOut) discard() {
 	if r.file == nil {
 		return
 	}
 	_ = r.file.Close()
-	_ = r.root.Remove(r.rel)
-	_ = r.root.Close()
+	_ = r.cleanup()
+}
+
+// cleanup removes the staged file and its private directory, and closes both roots.
+func (r *reportOut) cleanup() error {
+	var err error
+	if r.stage != nil {
+		err = ignoreMissing(r.stage.Remove(stagedName))
+		err = errors.Join(err, r.stage.Close())
+	}
+	err = errors.Join(err, ignoreMissing(r.root.Remove(r.stageDir)), r.root.Close())
+	return err
+}
+
+func ignoreMissing(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }
 
 // forEachBatch reads a table in keyset batches in key order and calls fn for each row.
-func forEachBatch(ctx context.Context, tx pgx.Tx, query string, size int, fn func(id, value string) error) error {
+func forEachBatch(ctx context.Context, q *store.Queries, read reader, size int, fn func(id, value string) error) error {
 	last := ""
 	for {
-		rows, err := tx.Query(ctx, query, last, size)
+		rows, err := read(ctx, q, last, int64(size))
 		if err != nil {
 			return fmt.Errorf("read a batch: %w", err)
 		}
-		n := 0
-		for rows.Next() {
-			var id, value string
-			if err := rows.Scan(&id, &value); err != nil {
-				rows.Close()
-				return fmt.Errorf("read a batch: %w", err)
-			}
-			n++
-			last = id
-			if err := fn(id, value); err != nil {
-				rows.Close()
+		for _, r := range rows {
+			last = r.ID
+			if err := fn(r.ID, r.Value); err != nil {
 				return err
 			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("read a batch: %w", err)
 		}
 		if afterBatch != nil {
 			afterBatch()
 		}
-		if n < size {
+		if len(rows) < size {
 			return nil
 		}
 	}
 }
 
-func scanColumn(ctx context.Context, tx pgx.Tx, c column, rules nametidy.Rules, opts options, report *reportOut) (columnCount, error) {
+func scanColumn(ctx context.Context, q *store.Queries, c column, rules nametidy.Rules, opts options, report *reportOut) (columnCount, error) {
 	count := columnCount{name: c.name}
-	err := forEachBatch(ctx, tx, c.query, opts.batchSize, func(id, value string) error {
+	err := forEachBatch(ctx, q, c.read, opts.batchSize, func(id, value string) error {
 		count.scanned++
 		after := nametidy.Tidy(value, rules)
 		if after == value {
@@ -176,13 +265,17 @@ func scanColumn(ctx context.Context, tx pgx.Tx, c column, rules nametidy.Rules, 
 }
 
 // printCounts prints the counts per column and the collision groups. It prints no name, no id, and no member (BR81).
-func printCounts(w io.Writer, counts runCounts) {
+// It returns the first write error, so a failed write ends the run with exit 1 (G06).
+func printCounts(w io.Writer, counts runCounts) error {
 	for _, c := range counts.columns {
-		fmt.Fprintf(w, "%s scanned %d, changed %d\n", c.name, c.scanned, c.changed)
+		if _, err := fmt.Fprintf(w, "%s scanned %d, changed %d\n", c.name, c.scanned, c.changed); err != nil {
+			return err
+		}
 	}
 	if counts.groups == 1 {
-		fmt.Fprintln(w, "1 collision group")
-		return
+		_, err := fmt.Fprintln(w, "1 collision group")
+		return err
 	}
-	fmt.Fprintf(w, "%d collision groups\n", counts.groups)
+	_, err := fmt.Fprintf(w, "%d collision groups\n", counts.groups)
+	return err
 }

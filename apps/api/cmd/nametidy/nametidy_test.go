@@ -5,13 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -31,10 +34,32 @@ type result struct {
 
 func runCmd(t *testing.T, args ...string) result {
 	t.Helper()
-	var out, errOut bytes.Buffer
+	var out bytes.Buffer
+	return runWith(t, &out, args...)
+}
+
+// runWith runs the command with a given stdout. The result holds what a bytes.Buffer stdout got.
+func runWith(t *testing.T, stdout io.Writer, args ...string) result {
+	t.Helper()
+	var errOut bytes.Buffer
 	env := map[string]string{"DATABASE_URL": dbtest.URL(t)}
-	code := run(context.Background(), args, func(k string) string { return env[k] }, &out, &errOut)
-	return result{code: code, out: out.String(), errOut: errOut.String()}
+	code := run(context.Background(), args, func(k string) string { return env[k] }, stdout, &errOut)
+	res := result{code: code, errOut: errOut.String()}
+	if buf, ok := stdout.(*bytes.Buffer); ok {
+		res.out = buf.String()
+	}
+	return res
+}
+
+// failNthWriter fails the n-th Write call (counted from 1) and accepts every other call.
+type failNthWriter struct{ n, calls int }
+
+func (w *failNthWriter) Write(p []byte) (int, error) {
+	w.calls++
+	if w.calls == w.n {
+		return 0, errors.New("disk full")
+	}
+	return len(p), nil
 }
 
 func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
@@ -67,7 +92,7 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	}
 	reset()
 	t.Cleanup(func() {
-		afterBatch, observeBucket, beforeOpen = nil, nil, nil
+		afterBatch, observeBucket, beforeOpen, beforePublish, observeTx = nil, nil, nil, nil, nil
 		reset()
 	})
 	return pool
@@ -190,11 +215,25 @@ func collisionMembers(out string) map[string][]string {
 	return byGroup
 }
 
-// AC171: two spellings, Turkish dotless i, and a pair apart by other positions, with batch size 1.
+// memberSets lists the members of each group as one sorted text per group, in sorted order. It ignores the group
+// numbers and the order of the lines.
+func memberSets(groups map[string][]string) []string {
+	var sets []string
+	for _, members := range groups {
+		sorted := slices.Clone(members)
+		slices.Sort(sorted)
+		sets = append(sets, strings.Join(sorted, ","))
+	}
+	slices.Sort(sets)
+	return sets
+}
+
+// AC171: two spellings, Turkish dotless i, and a pair apart by other positions, with batch size 1. The ids of the
+// first pair (a1, z1) have 100 other ids between them, so a pass that only remembers the batch before fails.
 func TestAC171_ReportsCollisionsOfTheMatchKey(t *testing.T) {
 	pool := fixture(t)
 	insertPosition(t, pool, "a1", "Staff  A")
-	insertPosition(t, pool, "a2", "staff a")
+	insertPosition(t, pool, "z1", "staff a")
 	insertPosition(t, pool, "b1", "ı")
 	insertPosition(t, pool, "b2", "I")
 	for i := range 100 {
@@ -204,22 +243,8 @@ func TestAC171_ReportsCollisionsOfTheMatchKey(t *testing.T) {
 	if got.code != 0 {
 		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
 	}
-	groups := collisionMembers(got.out)
-	if len(groups) != 2 {
-		t.Fatalf("groups = %v, want 2", groups)
-	}
-	var sets []string
-	for _, members := range groups {
-		if len(members) != 2 {
-			t.Errorf("a group has %d members, want 2", len(members))
-		}
-		sets = append(sets, strings.Join(members, ","))
-	}
-	joined := strings.Join(sets, ";")
-	for _, id := range []string{"a1", "a2", "b1", "b2"} {
-		if !strings.Contains(joined, id) {
-			t.Errorf("%s is in no group: %s", id, joined)
-		}
+	if sets, want := memberSets(collisionMembers(got.out)), []string{"a1,z1", "b1,b2"}; !slices.Equal(sets, want) {
+		t.Errorf("the groups are %v, want %v", sets, want)
 	}
 	if !strings.Contains(got.out, "2 collision groups\n") {
 		t.Errorf("no group total line:\n%s", got.out)
@@ -257,8 +282,15 @@ func TestAC171_OneLargeGroupCostsOneCount(t *testing.T) {
 	mustExec(t, pool, `INSERT INTO positions (id, name, slug, updated_at)
 		SELECT 'g' || n, CASE n % 3 WHEN 0 THEN 'Large  Group' WHEN 1 THEN 'large group' ELSE 'LARGE GROUP ' END, 'g' || n, now()
 		FROM generate_series(1, 5000) AS n`)
-	maxKeys := 0
-	observeBucket = func(_, keys int) { maxKeys = max(maxKeys, keys) }
+	// The bucket map is map[string]int: a key holds one number. A list of ids needs another map type, so this hook
+	// would not compile with it. The check below pins the entry count and the number that the one entry holds.
+	maxKeys, counted := 0, 0
+	observeBucket = func(_ int, counts map[string]int) {
+		maxKeys = max(maxKeys, len(counts))
+		for _, n := range counts {
+			counted = max(counted, n)
+		}
+	}
 
 	got := runCmd(t, "--batch-size", "1")
 	if got.code != 0 {
@@ -275,6 +307,9 @@ func TestAC171_OneLargeGroupCostsOneCount(t *testing.T) {
 	}
 	if maxKeys != 1 {
 		t.Errorf("a bucket map held %d keys, want 1 (one count for the key)", maxKeys)
+	}
+	if counted != 5000 {
+		t.Errorf("the one entry counted %d members, want 5000 (a number, not a list of ids)", counted)
 	}
 }
 
@@ -306,29 +341,45 @@ func TestAC171_ConcurrentRenameKeepsTheSnapshot(t *testing.T) {
 
 // AC172 (BR80, BR82): the session is read only, and the command has no flag that writes.
 func TestAC172_TheSessionIsReadOnlyAndNoWriteFlagExists(t *testing.T) {
-	pool := fixture(t)
+	fixture(t)
 	ctx := context.Background()
-	tx, err := pool.BeginTx(ctx, readOnlySnapshot)
-	if err != nil {
-		t.Fatal(err)
+	// The hook gets the transaction that run scans with, so a run that opens a read-write transaction fails here.
+	seen := false
+	observeTx = func(tx pgx.Tx) {
+		seen = true
+		for setting, want := range map[string]string{"transaction_read_only": "on", "transaction_isolation": "repeatable read"} {
+			var got string
+			if err := tx.QueryRow(ctx, `SELECT current_setting($1)`, setting).Scan(&got); err != nil {
+				t.Error(err)
+			} else if got != want {
+				t.Errorf("%s = %q, want %q", setting, got, want)
+			}
+		}
+		for _, sql := range []string{
+			`INSERT INTO positions (id, name, slug, updated_at) VALUES ('w1', 'w', 'w1', now())`,
+			`UPDATE positions SET name = 'x'`,
+			`UPDATE employees SET full_name = 'x'`,
+		} {
+			if _, err := tx.Exec(ctx, `SAVEPOINT s`); err != nil {
+				t.Error(err)
+				return
+			}
+			_, err := tx.Exec(ctx, sql)
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
+				t.Errorf("%s: error = %v, want SQLSTATE 25006", sql, err)
+			}
+			if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`); err != nil {
+				t.Error(err)
+				return
+			}
+		}
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	for _, sql := range []string{
-		`INSERT INTO positions (id, name, slug, updated_at) VALUES ('w1', 'w', 'w1', now())`,
-		`UPDATE positions SET name = 'x'`,
-		`UPDATE employees SET full_name = 'x'`,
-	} {
-		if _, err := tx.Exec(ctx, `SAVEPOINT s`); err != nil {
-			t.Fatal(err)
-		}
-		_, err := tx.Exec(ctx, sql)
-		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "25006" {
-			t.Errorf("%s: error = %v, want SQLSTATE 25006", sql, err)
-		}
-		if _, err := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`); err != nil {
-			t.Fatal(err)
-		}
+	if got := runCmd(t); got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	if !seen {
+		t.Fatal("the observeTx hook did not run")
 	}
 	for _, flag := range []string{"--write", "--apply", "--fix"} {
 		if got := runCmd(t, flag); got.code != 1 {
@@ -363,6 +414,23 @@ func TestAC173_CountsOnlyPrintsNoValueAndTheSumOnce(t *testing.T) {
 	if strings.Count(got.out, "collision group") != 1 || !strings.Contains(got.out, "2 collision groups\n") {
 		t.Errorf("want one line '2 collision groups':\n%s", got.out)
 	}
+	// The per-column counts are there too. The expected "changed" of the positions comes from the same Tidy call.
+	changed := 0
+	for _, i := range picked {
+		for _, name := range []string{fmt.Sprintf("SecretGroup%d X", i), fmt.Sprintf("secretgroup%d  x", i)} {
+			if nametidy.Tidy(name, rules) != name {
+				changed++
+			}
+		}
+	}
+	for column, want := range map[string]string{
+		"employees.full_name": "employees.full_name scanned 1, changed 1",
+		"positions.name":      fmt.Sprintf("positions.name scanned 4, changed %d", changed),
+	} {
+		if l := countLine(t, got.out, column); l != want {
+			t.Errorf("count line = %q, want %q", l, want)
+		}
+	}
 	for _, leak := range []string{"secretgroup", "SecretGroup", "sid", "RAHASIA", "eid1", "\t"} {
 		if strings.Contains(got.out, leak) || strings.Contains(got.errOut, leak) {
 			t.Errorf("counts-only output holds %q:\n%s\n%s", leak, got.out, got.errOut)
@@ -373,6 +441,89 @@ func TestAC173_CountsOnlyPrintsNoValueAndTheSumOnce(t *testing.T) {
 	mustExec(t, pool, `DELETE FROM positions WHERE id LIKE $1`, fmt.Sprintf("sid%d%%", picked[1]))
 	if got := runCmd(t, "--counts-only"); !strings.Contains(got.out, "1 collision group\n") {
 		t.Errorf("want '1 collision group':\n%s", got.out)
+	}
+}
+
+// BR80, G06: a failed write of one summary line gives exit 1 and a message on stderr, however late the failure comes and
+// even when the next write works. Each of the first, middle (a column line), and last line (the group total) fails once.
+func TestBR80_CountsOnlyWriteErrorGivesExit1(t *testing.T) {
+	fixture(t)
+	for _, n := range []int{1, 3, len(columns) + 1} {
+		w := &failNthWriter{n: n}
+		got := runWith(t, w, "--counts-only")
+		if got.code != 1 {
+			t.Errorf("write %d fails: exit %d, want 1", n, got.code)
+		}
+		if !strings.Contains(got.errOut, "disk full") {
+			t.Errorf("write %d fails: stderr %q has no write error", n, got.errOut)
+		}
+	}
+}
+
+func stagedDirs(t *testing.T) []string {
+	t.Helper()
+	found, err := filepath.Glob(filepath.Join(reportRoot, ".nametidy-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+// BR81: a name that appears after the scan is never replaced or removed. The run exits 1, the entry stays as it was,
+// and no staged file or private directory is left behind.
+func TestBR81_PublishRefusesANameThatAppearedDuringTheRun(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
+	dir := tmpDir(t, "/tmp", "nt-pub-")
+	out := filepath.Join(dir, "report.tsv")
+	called := false
+	beforePublish = func() {
+		called = true
+		if err := os.WriteFile(out, []byte("not ours"), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+	staged := len(stagedDirs(t))
+
+	got := runCmd(t, "--out", out)
+	if !called {
+		t.Fatal("the beforePublish hook did not run")
+	}
+	if got.code != 1 {
+		t.Errorf("exit %d, want 1", got.code)
+	}
+	if body, _ := os.ReadFile(out); string(body) != "not ours" {
+		t.Errorf("the entry was replaced: %q", body)
+	}
+	if e := entries(t, dir); len(e) != 1 {
+		t.Errorf("the directory holds %d entries, want only the entry that was there", len(e))
+	}
+	if n := len(stagedDirs(t)); n != staged {
+		t.Errorf("%d private directories under /tmp, want %d", n, staged)
+	}
+}
+
+// BR81: a failed run leaves no file at the final name and no private directory (the report is not partial).
+func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
+	pool := fixture(t)
+	for i := range 200 {
+		insertPosition(t, pool, fmt.Sprintf("c%03d", i), fmt.Sprintf("Distinct%03d", i))
+	}
+	old := bucketKeyCap
+	bucketKeyCap = 1
+	t.Cleanup(func() { bucketKeyCap = old })
+	dir := tmpDir(t, "/tmp", "nt-fail-")
+	staged := len(stagedDirs(t))
+
+	got := runCmd(t, "--out", filepath.Join(dir, "report.tsv"))
+	if got.code != 1 {
+		t.Fatalf("exit %d, want 1", got.code)
+	}
+	if e := entries(t, dir); len(e) != 0 {
+		t.Errorf("a partial report is left: %v", e)
+	}
+	if n := len(stagedDirs(t)); n != staged {
+		t.Errorf("%d private directories under /tmp, want %d", n, staged)
 	}
 }
 
