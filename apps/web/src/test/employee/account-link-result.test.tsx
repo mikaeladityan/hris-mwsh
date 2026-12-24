@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 // T25: the result page of a bulk run (AA-AC20, AA-AC22). It shows live links once, then clears them.
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, StrictMode, type ReactNode } from "react";
@@ -148,5 +148,43 @@ describe("result page", () => {
         setup("someone-else");
         expect(screen.getByText("Hasil tidak tersedia")).toBeTruthy();
         expect(screen.queryByText("Tautan dibuat")).toBeNull();
+    });
+
+    // AA-AC22: the identity of the session changes while the page stays mounted (sign-out and sign-in in another tab,
+    // an expired session that refreshes as another account, act-as).
+    const OTHER = {
+        id: "other",
+        email: "other@example.test",
+        status: "ACTIVE" as const,
+        role: "hr",
+        permissions: [],
+        profile: { first_name: "Other", last_name: null, photo: null },
+    };
+
+    it("drops the links when the session identity changes without an unmount", () => {
+        const { store } = setup();
+        expect(screen.getByRole("link", { name: "Kirim lewat WhatsApp" })).toBeTruthy();
+        act(() => store.set(currentUserAtom, OTHER));
+        expect(screen.queryByRole("link", { name: "Kirim lewat WhatsApp" })).toBeNull();
+        expect(screen.queryByText("Tautan dibuat")).toBeNull();
+        expect(screen.getByText("Hasil tidak tersedia")).toBeTruthy();
+        expect(store.get(accountLinkRunAtom)).toBeNull();
+        // The CSV button is gone with the links.
+        expect(screen.queryByRole("button", { name: "Unduh Daftar Tautan (CSV)" })).toBeNull();
+    });
+
+    it("drops the links at sign-out", () => {
+        const { store } = setup();
+        act(() => store.set(currentUserAtom, null));
+        expect(screen.queryByRole("link", { name: "Kirim lewat WhatsApp" })).toBeNull();
+        expect(store.get(accountLinkRunAtom)).toBeNull();
+    });
+
+    it("does not bring the links back when the first account signs in again", () => {
+        const { store } = setup();
+        act(() => store.set(currentUserAtom, OTHER));
+        act(() => store.set(currentUserAtom, { ...OTHER, id: "me" }));
+        expect(screen.queryByRole("link", { name: "Kirim lewat WhatsApp" })).toBeNull();
+        expect(screen.getByText("Hasil tidak tersedia")).toBeTruthy();
     });
 });

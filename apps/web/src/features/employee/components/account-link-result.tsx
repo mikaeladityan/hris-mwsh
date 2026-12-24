@@ -23,8 +23,15 @@ function resultText(item: AccountLinkBulkItem): string {
 /**
  * `/employee/account-links/result` (AA-AC20, AA-AC22). The result holds live links. It is taken into component state at the
  * first render, shown once, and cleared from the atom when the page unmounts. A result of another account is ignored.
+ * The holder has the identity of the session as its `key`: when the account changes (sign-out, sign-in, act-as) the old holder
+ * unmounts, its cleanup clears the result, and the new holder reads nothing that belongs to the account before.
  */
 export function AccountLinkResult() {
+    const user = useAtomValue(currentUserAtom);
+    return <AccountLinkResultHolder key={user?.id ?? "no-session"} />;
+}
+
+function AccountLinkResultHolder() {
     usePageTitle("Hasil Pembuatan Tautan");
     const user = useAtomValue(currentUserAtom);
     const run = useAtomValue(accountLinkRunAtom);

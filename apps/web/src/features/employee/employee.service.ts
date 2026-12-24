@@ -12,6 +12,7 @@ import type {
     ResponseEmployeeDTO,
     ResponseEmployeeFormConfigDTO,
     ResponseEmployeeListDTO,
+    ResponseEmployeeSelectionDTO,
     ResponseEmployeeSensitiveDTO,
     ResponseEmployeeStatusHistoryDTO,
     ResponseOkDTO,
@@ -94,7 +95,7 @@ export const previewAccountLinks = async (employeeIds: string[]): Promise<Respon
  */
 export const selection = async (
     query: NonNullable<ApiInput<"/api/app/employee/employees/selection", "get">["query"]>,
-): Promise<{ ids: string[]; total: number; capped: boolean }> =>
+): Promise<ResponseEmployeeSelectionDTO> =>
     unwrapBff(await employeeSelectionFn({ data: { query } }));
 
 export const changeStatus =async (id: string, body: RequestEmployeeStatusChangeDTO): Promise<ResponseEmployeeDTO> =>

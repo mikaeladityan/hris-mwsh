@@ -55,12 +55,41 @@ describe("useAccountLinkSelection", () => {
   it("selectMany replaces the selection and keeps the capped total for the note", () => {
     const { result } = setup();
     act(() => result.current.onRowSelectionChange(asState(["old"])));
-    act(() => result.current.selectMany(ids(1, 200), 340));
+    const ticket = result.current.startPick();
+    act(() => result.current.selectMany(ids(1, 200), 340, ticket));
     expect(result.current.count).toBe(200);
     expect(result.current.ids).not.toContain("old");
     expect(result.current.cappedTotal).toBe(340);
     act(() => result.current.onRowSelectionChange((old) => ({ ...old, "id-1": false })));
     expect(result.current.cappedTotal).toBeNull();
+  });
+
+  it("drops a late answer of the old view after a filter change, also when the user returns to that view (AA-AC19)", () => {
+    const { result, rerender } = setup("A");
+    const ticket = result.current.startPick();
+    rerender({ key: "B" });
+    act(() => result.current.onRowSelectionChange(asState(["b1"])));
+    act(() => result.current.selectMany(ids(1, 3), undefined, ticket));
+    expect(result.current.ids).toEqual(["b1"]);
+    rerender({ key: "A" });
+    act(() => result.current.selectMany(ids(1, 3), undefined, ticket));
+    expect(result.current.ids).toEqual([]);
+  });
+
+  it("drops a late answer after the user edited the selection in the same view", () => {
+    const { result } = setup("A");
+    const ticket = result.current.startPick();
+    act(() => result.current.onRowSelectionChange(asState(["a1"])));
+    act(() => result.current.selectMany(ids(1, 3), 9, ticket));
+    expect(result.current.ids).toEqual(["a1"]);
+    expect(result.current.cappedTotal).toBeNull();
+  });
+
+  it("applies the answer of the same view with no edit in between", () => {
+    const { result } = setup("A");
+    const ticket = result.current.startPick();
+    act(() => result.current.selectMany(ids(1, 3), undefined, ticket));
+    expect(result.current.ids).toEqual(ids(1, 3));
   });
 
   it("clear empties the selection", () => {

@@ -12,13 +12,16 @@ type Props = {
     pending: boolean;
     onConfirm: () => void;
     onCancel: () => void;
+    /** Asks the preview again for the same ids. */
+    onRetryPreview: () => void;
 };
 
 /**
  * Confirm "Buat tautan akun" for a selection (AA-AC19, AA-AC20). The count comes from the preview of the exact ids. It is
- * advisory: the run decides again. With 0 eligible employees the confirm button stays disabled.
+ * advisory: the run decides again. Without a count the confirm button stays disabled, and a failed preview offers
+ * "Hitung Ulang" for the same ids (AA-AC38). With 0 eligible employees the button stays disabled too.
  */
-export function AccountLinkBulkDialog({ open, selected, eligible, previewFailed, pending, onConfirm, onCancel }: Props) {
+export function AccountLinkBulkDialog({ open, selected, eligible, previewFailed, pending, onConfirm, onCancel, onRetryPreview }: Props) {
     const none = eligible === 0;
     return (
         <Dialog open={open} onOpenChange={(next) => !next && !pending && onCancel()}>
@@ -31,7 +34,7 @@ export function AccountLinkBulkDialog({ open, selected, eligible, previewFailed,
                 </DialogHeader>
                 {previewFailed ? (
                     <Alert variant="destructive">
-                        <AlertDescription>Jumlah karyawan yang dapat dibuatkan tautan belum bisa dihitung. Anda tetap dapat melanjutkan.</AlertDescription>
+                        <AlertDescription>Jumlah karyawan yang dapat dibuatkan tautan belum bisa dihitung. Hitung ulang sebelum melanjutkan.</AlertDescription>
                     </Alert>
                 ) : eligible === null ? (
                     <p className="text-sm text-muted-foreground" aria-live="polite">Menghitung…</p>
@@ -44,7 +47,12 @@ export function AccountLinkBulkDialog({ open, selected, eligible, previewFailed,
                     <Button variant="outline" size="sm" onClick={onCancel} disabled={pending}>
                         Batal
                     </Button>
-                    <Button size="sm" className="font-bold" onClick={onConfirm} disabled={pending || none || (eligible === null && !previewFailed)}>
+                    {previewFailed && (
+                        <Button variant="outline" size="sm" onClick={onRetryPreview} disabled={pending}>
+                            Hitung Ulang
+                        </Button>
+                    )}
+                    <Button size="sm" className="font-bold" onClick={onConfirm} disabled={pending || previewFailed || eligible === null || none}>
                         {pending ? "Memproses..." : "Buat Tautan"}
                     </Button>
                 </DialogFooter>

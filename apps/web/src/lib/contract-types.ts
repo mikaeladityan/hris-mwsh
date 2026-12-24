@@ -10,6 +10,10 @@ type Operation<P extends keyof paths, M extends keyof paths[P]> = NonNullable<pa
 export type OperationQuery<P extends keyof paths, M extends keyof paths[P]> =
   Operation<P, M> extends { parameters: { query?: infer Q } } ? NonNullable<Q> : never;
 
+/** The `data` of the 200 answer of one operation, for an answer that has no named schema. */
+export type OperationData<P extends keyof paths, M extends keyof paths[P]> =
+  Operation<P, M> extends { responses: { 200: { content: { "application/json": { data: infer D } } } } } ? D : never;
+
 // ── Auth ──
 export type RequestLoginDTO = Schema<"RequestLogin">;
 export type ResponseAuthMeDTO = Schema<"ResponseAuthMe">;
@@ -25,6 +29,7 @@ export type RequestAccountLinkEmployeeIdsDTO = Schema<"RequestAccountLinkEmploye
 export type ResponseAccountLinkBulkDTO = Schema<"ResponseAccountLinkBulk">;
 export type ResponseAccountLinkBulkItemDTO = Schema<"ResponseAccountLinkBulkItem">;
 export type ResponseAccountLinkPreviewDTO = Schema<"ResponseAccountLinkPreview">;
+export type ResponseEmployeeSelectionDTO = OperationData<"/api/app/employee/employees/selection", "get">;
 export type AccountLinkPurposeDTO = Schema<"AccountLinkPurpose">;
 export type AccountLinkStateDTO = Schema<"AccountLinkState">;
 export type AccountLinkSkipReasonDTO = Schema<"AccountLinkSkipReason">;

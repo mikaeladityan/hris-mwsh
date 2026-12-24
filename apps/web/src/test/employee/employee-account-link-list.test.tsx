@@ -2,7 +2,7 @@
 // T25: selection, the confirm dialog, and the bulk run on `/employee` (AA-AC19..AC21, AA-AC38). The real list, bar, and
 // dialog; fakes only for the data hooks, the router, and the page title.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -81,6 +81,9 @@ const RESULT = {
     items: [],
 };
 
+// Renders the list again after a test changed the mocked table state (a page change or a filter change).
+let rerenderList: () => void = () => undefined;
+
 function renderList(permissions: string[] = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage]) {
     const store = createStore();
     store.set(currentUserAtom, {
@@ -92,13 +95,15 @@ function renderList(permissions: string[] = [PERMISSIONS.employee.read, PERMISSI
         profile: { first_name: "Me", last_name: null, photo: null },
     });
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    const tree = () => (
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={store}>
                 <EmployeeList />
             </JotaiProvider>
-        </QueryClientProvider>,
+        </QueryClientProvider>
     );
+    const view = render(tree());
+    rerenderList = () => view.rerender(tree());
     return store;
 }
 
@@ -150,12 +155,52 @@ describe("selection controls (AA-AC19)", () => {
         expect(screen.queryByText("1 dipilih")).toBeNull();
     });
 
-    it("selects the matches of the filter and notes a capped total", async () => {
+    it("selects the matches of the active filters, sends those filters without the paging, and notes a capped total", async () => {
+        mocks.table.queryParams = { page: 2, take: 25, status: "ACTIVE", account_state: "LINK_LIVE" };
         mocks.pickAll.mockResolvedValue({ ids: Array.from({ length: 200 }, (_, i) => `id-${i}`), total: 340, capped: true });
         renderList();
         fireEvent.click(screen.getByRole("button", { name: "Pilih semua hasil filter" }));
         expect(await screen.findByText("200 dipilih")).toBeTruthy();
+        expect(mocks.pickAll).toHaveBeenCalledWith({ status: "ACTIVE", account_state: "LINK_LIVE" });
         expect(screen.getByText(/200 dari 340 karyawan dipilih\. Maksimal 200 karyawan per proses\./)).toBeTruthy();
+    });
+
+    it("drops the answer of 'Pilih semua hasil filter' when the filter changed while it ran (AA-AC19)", async () => {
+        let resolvePick: (value: unknown) => void = () => undefined;
+        mocks.pickAll.mockReturnValue(new Promise((resolve) => (resolvePick = resolve)));
+        mocks.table.queryParams = { page: 1, take: 25, status: "ACTIVE" };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Pilih semua hasil filter" }));
+        // Filter A turns into filter B while the request runs.
+        mocks.table.queryParams = { page: 1, take: 25, status: "SUSPENDED" };
+        rerenderList();
+        // The user picks a row of filter B before the answer of A arrives: the answer must not replace that pick.
+        tickFirstRow();
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+        await act(async () => resolvePick({ ids: ["a1", "a2"], total: 2, capped: false }));
+        expect(screen.queryByText("2 dipilih")).toBeNull();
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+    });
+
+    it("keeps the ids of two pages for one preview call (AA-AC38)", async () => {
+        mocks.previewState.data = { eligible: 5 };
+        mocks.query.items = [row("e1", "MDL1", "Budi Santoso"), row("e2", "MDL2", "Siti Aminah")];
+        renderList();
+        const ticks = screen.getAllByRole("checkbox", { name: "Select row" });
+        fireEvent.click(ticks[0]!);
+        fireEvent.click(ticks[1]!);
+        // Page 2 of the same list.
+        mocks.table.page = 2;
+        mocks.table.queryParams = { page: 2, take: 25 };
+        mocks.query.items = [row("e3", "MDL3", "Dewi"), row("e4", "MDL4", "Eko"), row("e5", "MDL5", "Fajar")];
+        rerenderList();
+        const ticksTwo = screen.getAllByRole("checkbox", { name: "Select row" });
+        expect(ticksTwo).toHaveLength(3);
+        for (const tick of ticksTwo) fireEvent.click(tick);
+        expect(screen.getByText("5 dipilih")).toBeTruthy();
+        await openConfirm();
+        expect(mocks.previewMutate).toHaveBeenCalledTimes(1);
+        expect(mocks.previewMutate).toHaveBeenCalledWith(["e1", "e2", "e3", "e4", "e5"]);
     });
 });
 
@@ -178,6 +223,30 @@ describe("confirm dialog (AA-AC20)", () => {
         expect(screen.getByText("Tidak ada karyawan yang dapat dibuatkan tautan.")).toBeTruthy();
         expect((screen.getByRole("button", { name: "Buat Tautan" }) as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it("keeps the confirm button off while the count is unknown, and starts no run (AA-AC38)", async () => {
+        mocks.previewState.data = undefined;
+        mocks.previewState.isError = true;
+        renderList();
+        tickFirstRow();
+        await openConfirm();
+        expect(screen.getByText(/belum bisa dihitung/)).toBeTruthy();
+        const confirm = screen.getByRole("button", { name: "Buat Tautan" }) as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+        fireEvent.click(confirm);
+        expect(mocks.bulk).not.toHaveBeenCalled();
+    });
+
+    it("'Hitung Ulang' asks the preview again for the same ids", async () => {
+        mocks.previewState.isError = true;
+        renderList();
+        tickFirstRow();
+        await openConfirm();
+        expect(mocks.previewMutate).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole("button", { name: "Hitung Ulang" }));
+        expect(mocks.previewMutate).toHaveBeenCalledTimes(2);
+        expect(mocks.previewMutate).toHaveBeenLastCalledWith(["e1"]);
+    });
 });
 
 describe("the run (AA-AC20, AA-AC21)", () => {
@@ -192,6 +261,24 @@ describe("the run (AA-AC20, AA-AC21)", () => {
         expect(mocks.bulk).toHaveBeenCalledWith(["e1"]);
         expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
         expect(screen.queryByText("1 dipilih")).toBeNull();
+    });
+
+    it("a failed navigation after a confirmed run is no unknown outcome: the result stays and a link opens its page (AA-AC21, AA-AC22)", async () => {
+        mocks.previewState.data = { eligible: 1 };
+        mocks.bulk.mockResolvedValue(RESULT);
+        mocks.navigate.mockRejectedValue(new Error("navigation failed"));
+        const store = renderList();
+        tickFirstRow();
+        await openConfirm();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Tautan" }));
+        expect(await screen.findByText("Tautan sudah dibuat. Halaman hasil belum terbuka.")).toBeTruthy();
+        expect(screen.queryByText(/Hasil belum diketahui/)).toBeNull();
+        expect(screen.getByRole("link", { name: "Buka Halaman Hasil" }).getAttribute("href")).toBe("/employee/account-links/result");
+        expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
+        expect(mocks.bulk).toHaveBeenCalledTimes(1);
+        cleanup();
+        // The user left the flow without the page: the result goes.
+        expect(store.get(accountLinkRunAtom)).toBeNull();
     });
 
     it("keeps the selection after a confirmed refusal and allows a retry", async () => {
@@ -224,9 +311,11 @@ describe("the run (AA-AC20, AA-AC21)", () => {
 });
 
 describe("account state column and filter (AA-AC28)", () => {
-    it("shows the badge text with no date", () => {
+    it("shows the badge text with no date in the cell of the column Status Akun", () => {
         renderList();
-        expect(screen.getAllByText("Belum diaktivasi").length).toBe(2);
+        const badges = screen.getAllByText("Belum diaktivasi");
+        expect(badges).toHaveLength(2);
+        for (const badge of badges) expect(badge.closest("td")?.textContent).toBe("Belum diaktivasi");
     });
 
     it("shows the empty text when only the account state filter is active", () => {

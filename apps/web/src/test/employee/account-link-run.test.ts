@@ -70,6 +70,8 @@ describe("isBulkRefused (ui.md → AA States, bulk)", () => {
 describe("selectionFingerprint (AA-AC38)", () => {
   it("ignores the page and the page size", () => {
     expect(selectionFingerprint({ page: 1, take: 25, status: "ACTIVE" })).toBe(selectionFingerprint({ page: 2, take: 25, status: "ACTIVE" }));
+    // The same page and filters with another page size give the same key.
+    expect(selectionFingerprint({ page: 1, take: 25, status: "ACTIVE" })).toBe(selectionFingerprint({ page: 1, take: 50, status: "ACTIVE" }));
   });
 
   it("changes with a filter, a search text, or the sort", () => {
