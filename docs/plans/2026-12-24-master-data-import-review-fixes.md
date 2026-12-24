@@ -53,7 +53,7 @@ Every task: test first, fix at the root cause, one `fix:` commit. A task that ne
 - **T4** (s5-F1, s5-F2, s8-F1; low s6-F5). Failing tests (pure): the file `A,A` then `A,` on an empty tree gives row 2 valid as a child of row 3, as the reverse order does. `Keuangan,` and `keuangan,` under an existing root give a `DUPLICATE_KEY` error on row 3. `Staf,mungkin` then `staf,ya` gives `DUPLICATE_KEY` on row 3 with `first_row` 2. Fix: `lookup` tries every candidate row and marks a cycle only when no other candidate resolves. The duplicate map records the first row of every key that resolves, also a `skipped` row and a row with another cell error. The test guard for a nil `Params` is the one-line low fix.
 - **T5** (s8-F2; low s8-F4, s5-F5). Failing test: a chunk of 500 new positions runs one insert statement and keeps file order for the ranks. Fix: new query `ImportInsertPositions` with `unnest` and an ordered source; one slug index per chunk, updated after each pick, replaces the clone per row. Division inserts stay one per row: a child needs the id of its parent.
 - **T6** (s6-F1, s7-F4). Failing test: the final activity line of a division import and of a position import holds `dibuat`, `diperbarui`, `dilewati`, `gagal`, `ditolak`. Fix: add `diperbarui %d` to the line, as settings and organization already do.
-- **T7** (s4-F1, s4-F2, s9-F1, s9-F2, s16-F2, s9-F3, s4-F4). Add tests: a multipart upload without a session answers 401 for every list; an account of another owner cannot execute the import id of the owner (404 and zero jobs); an expired run with a valid row and a run with no valid row answer in the check order of AC84. No production file changes.
+- **T7** (s4-F1, s4-F2, s9-F1, s9-F2, s16-F2, s9-F3, s4-F4). Add tests: a multipart upload without a session answers 401 for every list; an account of another owner cannot execute the import id of the owner (404 and zero jobs); the check order of AC84 is proved with three runs: an expired `previewed` run with a valid row answers 400 `IMPORT_PREVIEW_EXPIRED`; a not expired run with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`; one `previewed` run that is already expired and has 0 valid rows answers 400 `IMPORT_PREVIEW_EXPIRED`, because both conditions give HTTP 400 and the expiry check comes first. No production file changes.
 - **T8** (s22-F2). Failing test: each API issue code of the Data Master preview (`REQUIRED`, `INVALID_CODE`, `TOO_LONG`, `INVALID_TIME_ZONE`, `INVALID_SORT_ORDER`, `REFERENCE_NOT_FOUND`, `DUPLICATE_KEY`) has an Indonesian text. The time zone text equals the text of the manual location form. Wording follows `frontend-design` → UX writing.
 
 ## Open questions (user)
@@ -87,7 +87,7 @@ Status: CONFIRMED (c), REJECTED (r), NEEDS-USER (u), HANDED (platform or contrac
 | M3 | s2-F1, s6-F2, s8-F5 (low) | c | `import_contract_type_test.go:370` waits 500 ms. Settings has `waitForLockWaiter` (`helpers_test.go:364`) | follow-up F1 |
 | M4 | s3-F2, s7-F3 (low), s10-F4 (low) | c | `ImportID` has no `river:"unique"` tag in three `InsertOpts` (`settings/import_job.go:40`, `organization/import_job.go:46`, `rbac/import_job.go:248`); BR52 | T2 |
 | M5 | s3-F3 | c | Insert order of `unnest` is not sorted; two imports `A,B` and `B,A` can deadlock. River retries the chunk, so the run still ends | follow-up F2 |
-| M6 | s3-F4, s7-F1, s10-F3, s17-F3 | HANDED | `Finish` returns nothing and runs after `Complete` (`platform/importrun/job.go:82-87`) | platform; module callbacks adapt (Q-note) |
+| M6 | s3-F4, s7-F1, s10-F3, s17-F3 | HANDED | `Finish` returns nothing and runs after `Complete` (`platform/importrun/job.go:82-87`) | platform keeps `Finish` and adds a new field; the module callbacks do not change (Coordination = 1) |
 | M7 | s4-F1, s9-F1, s16-F2 | c | The 401 loop covers template, execute, and status; `upload` is called with a token only (`settings/routes_import_test.go:83-89`, `rbac/routes_import_test.go:107`, `organization/routes_import_test.go:104`) | T7 |
 | M8 | s4-F2, s9-F2 | c | Only `/status` is called with the `other` token | T7 |
 | M9 | s4-F3 | c | AC48 checks only an empty `employee_contracts` table | follow-up F1 |
@@ -129,7 +129,7 @@ Follow-up rows (not in this plan): F1 test-gap hardening of the web and Go impor
 | H3 s17-F1, M23 s17-F2, s18-F1, M6 `Finish` in one transaction (s3-F4, s7-F1, s10-F3, s17-F3), M26 s23-F2, M28 shared wizard text (after Q4), s19-F1 to s19-F3, s20-F2 to s21-F1 (shared hooks), s30-F2 low | import-platform |
 | M29 contract text (s33-F1, s32-F1, s33-F2, s30-F2, s31-F1, s31-F2) | contract owner (ARC), after Q5 |
 
-Coordination note: when import-platform changes `JobSpec.Finish`, the three module callbacks (`settings/import_job.go:95`, `organization/import_job.go:87`, `rbac/import_job.go:371`) must follow in the same merge. Ask the orchestrator which side adapts.
+Coordination note (user decision, Coordination = 1): import-platform keeps `JobSpec.Finish` and adds a new field. The three module callbacks (`settings/import_job.go`, `organization/import_job.go`, `rbac/import_job.go`) do not change in this branch. A module moves to the new field in a later change.
 
 ## Execution Context
 
@@ -150,13 +150,20 @@ Format: `docs/ai-development-flow.md` §7.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T1 | claude:claude-sonnet-5-5 | e61876ba → 77034e89 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobReadsScopeFresh` written first; CI only (needs Postgres) |
-| build | T2 | claude:claude-sonnet-5-5 | 32b9eb07 → d313773f | `go vet` of settings, organization, rbac | 0 | `TestImportArgsUniqueByImportIDOnly` in three packages; CI only (package TestMain needs Postgres) |
+| build | T2 | claude:claude-sonnet-5-5 | 32b9eb07 → d313773f | `go vet` of settings, organization, rbac | 0 | `TestImportArgsUniqueByImportIDOnly` in three packages; the integration test `TestImportJobTwoInsertsOfOneImportIDGiveOneLiveJob` (settings, round 1; two inserts, same `import_id`, different `actor_email`, exactly one live job); CI only (package TestMain needs Postgres) |
 | build | T4 | claude:claude-sonnet-5-5 | d313773f → 7a3d2a38 | `go vet ./internal/modules/rbac/` | 0 | four pure review tests in `import_review_unit_test.go`; CI only (package TestMain needs Postgres) |
 | build | T6 | claude:claude-sonnet-5-5 | 7a3d2a38 → ee6b9d11 | `go vet ./internal/modules/rbac/` | 0 | end line test of divisions and positions; CI only |
-| build | T5 | claude:claude-sonnet-5-5 | ee6b9d11 → 494faf9c | `go tool sqlc generate`; `go build ./...` | 0; 0 | `TestSlugIndexReturnsTheRunOfAPrefixAndKeepsNewSlugs`, `TestPositionImportChunkKeepsRankOrderAndSlugsForManyNewPositions`; CI only |
+| build | T5 | claude:claude-sonnet-5-5 | ee6b9d11 → 494faf9c | `go tool sqlc generate`; `go build ./...` | 0; 0 | `TestSlugIndexReturnsTheRunOfAPrefixAndKeepsNewSlugs`, `TestPositionImportChunkKeepsRankOrderAndSlugsForManyNewPositions` (round 1: one chunk of 500 new positions; a statement trigger counts the INSERT statements on `positions`, exactly 1 of 500 rows); CI only |
 | build | T3 | claude:claude-sonnet-5-5 | 494faf9c → 3c876287 | `go vet` of settings, organization | 0 | `TestImportKeyMadeAfterThePreviewIsSkippedInModeUpdate`, `TestImportInsertRechecksRequiredCells`, `TestContractTypeImportSkipsANameMadeAfterThePreviewInModeUpdate`; CI only |
 | build | T7 | claude:claude-sonnet-5-5 | 3c876287 → 7b542384 | `go vet` of three packages | 0 | new route cases in three `routes_import_test.go`; CI only |
 | build | T8 | claude:claude-sonnet-5-5 | 7b542384 → bdd0637e | `bun run --cwd apps/web test:logic src/test/settings/import-labels` | 1 → 0 | RED: 10 of 10 failed; GREEN: 7 files, 78 tests pass; `test:ui` 25 pass; `typecheck:heap` exit 0 |
+| fix r1 | mdi-r1-r1-s0-F1 | claude:claude-sonnet-5-5 | 6fdd7a5b → 25abf535 | `go vet ./internal/modules/rbac/` | 0 | `TestReviewDivisionsMatchesAParentByItsFullPath` (4 row orders; fails on the old walk for the deepest-first order: `A,B` / `B,B > A` / `B,`); `TestDivisionImportRefusesACycleInsideTheFile` stays valid because the name walk is the fallback; CI only |
+| fix r1 | mdi-r1-r1-s1-F1 | claude:claude-sonnet-5-5 | 25abf535 → 329f0c6a | `go vet ./internal/modules/rbac/` | 0 | `TestReviewPositionsRecordsTheFirstRowOfANameWithAFormulaInTheFlag` (row 2 FORMULA_CHARACTER, row 3 DUPLICATE_KEY first_row 2, 0 valid); fails on the old row-wide `formula` flag; CI only |
+| fix r1 | mdi-r1-r1-s1-F2 | claude:claude-sonnet-5-5 | 329f0c6a → 015995e4 | `go vet ./internal/modules/rbac/` | 0 | 500-row chunk test with an INSERT counter on `positions`; fails with 500 statements on a per-row writer; CI only |
+| fix r1 | mdi-r1-r1-s2-F1 | claude:claude-sonnet-5-5 | 015995e4 → 27ac8e59 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk` (`location-types` item not saved, row 2 NOT_PERMITTED); `TestImportJobWritesAListWithoutCompanyAccessForAnActiveActorWithNoCompany` keeps BR53; CI only |
+| fix r1 | mdi-r1-r1-s2-F2 | claude:claude-sonnet-5-5 | 27ac8e59 → 1dd745d6 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobTwoInsertsOfOneImportIDGiveOneLiveJob`; fails if `ByArgs` is off, as the second insert makes a second live job; CI only |
+| fix r1 | mdi-r1-r1-s3-F1 | claude:claude-sonnet-5-5 | 1dd745d6 → e54fce44 | none (docs only) | – | `docs/modules/settings/flow.md` step 4 follows decision Q1 |
+| fix r1 | mdi-r1-r1-s4-F1 to F5 | claude:claude-sonnet-5-5 | e54fce44 → next | none (docs only) | – | T2 and T5 ledger rows list the two tests; T7 states the expired run with 0 valid rows; coordination note and M6 follow the user decision; Record count is 143 |
 | self-review | BE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-be-security.md` | – | Status PASS, 2 observations |
 | self-review | FE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-fe-security.md` | – | Status PASS, no observation |
 
@@ -164,7 +171,7 @@ Format: `docs/ai-development-flow.md` §7.
 
 Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed by the user on 2026-12-24). Local runs are limited to `bun test`, `test:logic`, `test:ui`, `typecheck:heap`, `go vet` of one package, and `go build ./...`.
 
-Bug: the retroactive review of the Data Master import reports 133 findings; 62 items after dedupe.
+Bug: the retroactive review of the Data Master import reports 143 findings (6 high, 67 medium, 70 low); 32 high or medium items after dedupe.
 Root cause: see Design.
 Fix: T1 `77034e89`, T2 `d313773f`, T3 `3c876287`, T4 `7a3d2a38`, T5 `494faf9c`, T6 `ee6b9d11`, T7 `7b542384` (tests), T8 `bdd0637e`.
 Test: see the ledger. T8 failed 10 of 10 before the fix and passes after. The Go tests need Postgres and Redis: CI only.
