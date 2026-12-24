@@ -90,15 +90,16 @@ type PushSendWorker struct {
 	keyID string
 	zone  *time.Location
 	now   func() time.Time
-	// quietNow maps the database instant of the row read to the "now" of the quiet hours decision. Production
-	// keeps the instant as it is; a test maps it to its fake clock, because it cannot move the clock of the database.
-	quietNow func(rowInstant time.Time) time.Time
+	// quietNow gives the "now" of the quiet hours decision from the database instant of the row read and the time
+	// that passed since. Production adds the two; a test maps them to its fake clock, because it cannot move the
+	// clock of the database.
+	quietNow func(rowInstant time.Time, elapsed time.Duration) time.Time
 	log      *slog.Logger
 }
 
 func newPushSendWorker(pool *pgxpool.Pool, reader *settings.Reader, sender push.Sender, vapidPublicKey string, zone *time.Location, log *slog.Logger) *PushSendWorker {
 	id, _ := vapidKeyID(vapidPublicKey) // an unreadable key gives "": every row is then stale and nothing is sent
-	return &PushSendWorker{pool: pool, reader: reader, sender: sender, keyID: id, zone: zone, now: time.Now, quietNow: func(rowInstant time.Time) time.Time { return rowInstant }, log: log}
+	return &PushSendWorker{pool: pool, reader: reader, sender: sender, keyID: id, zone: zone, now: time.Now, quietNow: func(rowInstant time.Time, elapsed time.Duration) time.Time { return rowInstant.Add(elapsed) }, log: log}
 }
 
 // vapidKeyID is the id that a row stores for a VAPID public key: the lower-case hex SHA-256 of its bytes.
@@ -134,6 +135,7 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	if err != nil {
 		return fmt.Errorf("me: read push send row: %w", err)
 	}
+	readAt := w.now() // the zero of the elapsed time since the row read
 
 	ttl, found, err := w.ttlSeconds(ctx)
 	if err != nil {
@@ -142,7 +144,8 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	if !found {
 		return w.cancel(ctx, job, "notification.push_ttl_seconds has no value")
 	}
-	remaining := time.Duration((float64(ttl) - row.AgeSeconds) * float64(time.Second))
+	// The deadline sits on the same timeline as "now" (quietNow with no time elapsed): the database instant itself.
+	deadline, remaining := pushDeadline(w.quietNow(row.DbNow.Time, 0), ttl, row.AgeMicros)
 	if remaining <= 0 {
 		return w.cancel(ctx, job, "the job is past its deadline")
 	}
@@ -155,20 +158,24 @@ func (w *PushSendWorker) Work(ctx context.Context, job *river.Job[notify.SendArg
 	}
 
 	// Quiet hours come after the owner, deadline, and key checks, so a wake runs them again (BR52, AC83).
-	// The window end and the deadline both come from the one instant of the row read, on the clock of the database.
-	// A slow connection, a slow answer, and later reads cannot move one against the other (AC79).
-	rowInstant := time.Unix(0, int64(row.DbNowEpoch*float64(time.Second)))
-	decisionNow := w.quietNow(rowInstant)
-	wait, suppress, err := w.quietDecision(ctx, decisionNow, decisionNow.Add(remaining))
+	// The deadline is absolute and exact: the database instant of the row read minus the age plus the TTL (AC79).
+	// "Now" is that instant plus the time that passed since the read, measured by the monotonic clock of the worker.
+	// The decision reads "now" after the settings read (BR51), and the wait is cut again just before the snooze.
+	rowInstant := row.DbNow.Time
+	nowAt := func() time.Time { return w.quietNow(rowInstant, w.now().Sub(readAt)) }
+	wake, suppress, err := w.quietDecision(ctx, nowAt, deadline)
 	if err != nil {
 		return err
 	}
 	if suppress {
 		return w.cancel(ctx, job, "quiet hours end at or after the deadline; the push is dropped")
 	}
-	if wait > 0 {
-		w.log.InfoContext(ctx, "push deferred by quiet hours", "job_id", job.ID, "wait_seconds", int64(wait/time.Second))
-		return river.JobSnooze(wait)
+	if !wake.IsZero() {
+		if wait := wake.Sub(nowAt()); wait > 0 {
+			w.log.InfoContext(ctx, "push deferred by quiet hours", "job_id", job.ID, "wait_seconds", int64(wait/time.Second))
+			return river.JobSnooze(wait)
+		}
+		// The window ended while the job read its settings: send now.
 	}
 
 	mode, err := w.contentMode(ctx)
@@ -264,26 +271,42 @@ func (w *PushSendWorker) ttlSeconds(ctx context.Context) (int, bool, error) {
 	return ttl, true, nil
 }
 
-// quietDecision applies quiet hours to a push that is about to be sent (BR51 to BR54). It returns a positive wait
-// when the push falls inside the window and the window end is before the deadline, and suppress when the end is at
-// or after the deadline. Both zero means: send now. A key with no version, a disabled window, and a stored value
-// that the rules refuse each mean send now (fail open, BR54, AB14): a settings problem never drops a push.
-func (w *PushSendWorker) quietDecision(ctx context.Context, now, deadline time.Time) (wait time.Duration, suppress bool, err error) {
+// quietDecision applies quiet hours to a push that is about to be sent (BR51 to BR54). It returns the wake time (an
+// absolute instant on the clock of `nowAt`) when the push falls inside the window and the window end is before the
+// deadline, and suppress when the end is at or after the deadline. A zero wake and no suppress mean: send now. A key
+// with no version, a disabled window, and a stored value that the rules refuse each mean send now (fail open, BR54,
+// AB14): a settings problem never drops a push. `nowAt` is called after the settings read, so a window that starts
+// during the read still applies (BR51).
+func (w *PushSendWorker) quietDecision(ctx context.Context, nowAt func() time.Time, deadline time.Time) (wake time.Time, suppress bool, err error) {
 	resolved, err := w.reader.Resolve(ctx, w.pool, notify.KeyQuietHours, settings.Subject{}, w.today())
 	if errors.Is(err, settings.ErrNoValue) {
-		return 0, false, nil
+		return time.Time{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("me: read %s: %w", notify.KeyQuietHours, err)
+		return time.Time{}, false, fmt.Errorf("me: read %s: %w", notify.KeyQuietHours, err)
 	}
 	window, err := notify.ParseQuietHours(resolved.Value)
 	if err != nil {
 		// The error text names no stored value (S03).
 		w.log.WarnContext(ctx, "quiet hours value is not valid; the push is sent", "reason", err.Error())
-		return 0, false, nil
+		return time.Time{}, false, nil
 	}
-	wait, suppress = quietWait(window, now, deadline)
-	return wait, suppress, nil
+	now := nowAt()
+	wait, suppress := quietWait(window, now, deadline)
+	if suppress {
+		return time.Time{}, true, nil
+	}
+	if wait > 0 {
+		return now.Add(wait), false, nil
+	}
+	return time.Time{}, false, nil
+}
+
+// pushDeadline is the absolute deadline of a push (`created_at + ttl`) and the time that is left at the read. Both
+// come from exact values: the database instant and the age in whole microseconds (AC79).
+func pushDeadline(rowInstant time.Time, ttlSeconds int, ageMicros int64) (deadline time.Time, remaining time.Duration) {
+	remaining = time.Duration(ttlSeconds)*time.Second - time.Duration(ageMicros)*time.Microsecond
+	return rowInstant.Add(remaining), remaining
 }
 
 // quietWait is the pure part of quietDecision: the wait or the suppress for a run at `now` with an absolute

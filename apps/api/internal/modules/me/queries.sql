@@ -334,14 +334,14 @@ LIMIT sqlc.arg(max_rows)::bigint;
 
 -- name: GetPushSendRow :one
 -- BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
--- the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
+-- the owner. No row means the subscription moved to another account or is gone. age_micros is the age of the
 -- notification by the clock of the database, so the deadline does not depend on the clock of the worker.
--- db_now_epoch is the instant of that age. Quiet hours use it as "now", so the window end and the deadline
--- come from one instant and a slow connection or a slow answer cannot move one against the other (AC79).
+-- db_now is the instant of that age. Both values are exact: whole microseconds, no float. Quiet hours take the
+-- absolute deadline (db_now - age + TTL) from them, so a slow connection or a slow answer cannot move it (AC79).
 SELECT n.title, n.message, n.link,
        s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
-       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds,
-       EXTRACT(EPOCH FROM now())::float8 AS db_now_epoch
+       ROUND(EXTRACT(EPOCH FROM (localtimestamp - n.created_at)) * 1000000)::bigint AS age_micros,
+       now()::timestamptz AS db_now
 FROM notifications n
 JOIN push_subscriptions s ON s.account_id = n.account_id
 WHERE n.id = sqlc.arg(notification_id) AND s.id = sqlc.arg(subscription_id);

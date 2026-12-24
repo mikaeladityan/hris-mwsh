@@ -50,7 +50,7 @@ func setAge(t *testing.T, p *pushJobEnv, notificationID string, age time.Duratio
 // at sets the fake clock of the worker and the "now" that the quiet hours decision takes from the row instant.
 func (p *pushJobEnv) at(now time.Time) {
 	p.worker.now = func() time.Time { return now }
-	p.worker.quietNow = func(time.Time) time.Time { return now }
+	p.worker.quietNow = func(_ time.Time, elapsed time.Duration) time.Time { return now.Add(elapsed) }
 }
 
 // AC78, BR51, BR52: a push at 23:30 WIB sends no request and snoozes to 06:00 WIB. The run at the wake time
@@ -134,7 +134,7 @@ func TestTheDecisionUsesTheInstantOfTheRowReadAndNotTheClockOfTheWorker(t *testi
 			wrong := wedNight.Add(10 * time.Hour)
 			p.worker.now = func() time.Time { return wrong }
 			var seen time.Time
-			p.worker.quietNow = func(rowInstant time.Time) time.Time {
+			p.worker.quietNow = func(rowInstant time.Time, _ time.Duration) time.Time {
 				seen = rowInstant
 				return wedNight
 			}
@@ -151,6 +151,78 @@ func TestTheDecisionUsesTheInstantOfTheRowReadAndNotTheClockOfTheWorker(t *testi
 				t.Fatalf("%d requests, want none", p.sender.count())
 			}
 		})
+	}
+}
+
+// AC79: the deadline is exact. The row instant and the age are whole microseconds, so a read one microsecond after
+// the creation still gives `created_at + ttl` to the microsecond, and the window end equal to it suppresses.
+// A float epoch would move the deadline by about 24 ns past the window end and defer instead.
+func TestThePushDeadlineIsExactToTheMicrosecond(t *testing.T) { // AC79
+	window, err := notify.ParseQuietHours([]byte(jakartaWindow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	created := wedNight // 23:30:00 WIB
+	rowInstant := created.Add(time.Microsecond)
+
+	deadline, remaining := pushDeadline(rowInstant, 23400, 1)
+
+	if !deadline.Equal(thuWake) {
+		t.Fatalf("deadline = %v, want exactly %v", deadline, thuWake)
+	}
+	if remaining != 23400*time.Second-time.Microsecond {
+		t.Fatalf("remaining = %v", remaining)
+	}
+	if wait, suppress := quietWait(window, rowInstant, deadline); !suppress || wait != 0 {
+		t.Fatalf("wait = %v, suppress = %v; want a suppress (the end equals the deadline)", wait, suppress)
+	}
+}
+
+// BR51: the decision reads "now" after the settings read. The job read its row at 21:59:59 WIB, and two seconds
+// passed before the decision, so the window that starts at 22:00 applies and the push defers.
+func TestAWindowThatStartsDuringTheSettingsReadStillApplies(t *testing.T) { // BR51
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qn", 0)
+	base := time.Date(2026, 12, 23, 14, 59, 59, 0, time.UTC) // 21:59:59 WIB
+	p.worker.quietNow = func(_ time.Time, elapsed time.Duration) time.Time { return base.Add(elapsed) }
+	first := true
+	p.worker.now = func() time.Time { // the first call is the read of the row; every later call is two seconds on
+		if first {
+			first = false
+			return base
+		}
+		return base.Add(2 * time.Second)
+	}
+
+	err := p.run(nid, sid)
+
+	if _, snoozed := snoozeOf(err); !snoozed || p.sender.count() != 0 {
+		t.Fatalf("err = %v, requests = %d; want a snooze and no request", err, p.sender.count())
+	}
+}
+
+// BR52: the snooze is cut again just before it is returned. One second passes between the decision and the
+// snooze, so the wait is one second shorter than the wait of the decision, and the job wakes at the window end.
+func TestTheSnoozeIsCutAtTheWindowEndAbsolute(t *testing.T) { // BR52, AC79
+	p := newPushJobEnv(t, &fakeSender{}, "86400", "")
+	seedQuietHours(t, p, jakartaWindow)
+	nid, sid, _ := p.oneSubscription("qo", 0)
+	base := time.Date(2026, 12, 23, 22, 0, 0, 0, time.UTC) // 05:00:00 WIB; the window ends at 06:00 WIB
+	calls := 0
+	p.worker.quietNow = func(time.Time, time.Duration) time.Time {
+		calls++
+		return base.Add(time.Duration(calls) * time.Second) // one second per call: deadline anchor, decision, snooze
+	}
+
+	err := p.run(nid, sid)
+
+	wait, snoozed := snoozeOf(err)
+	if !snoozed || calls != 3 {
+		t.Fatalf("err = %v, quietNow calls = %d; want a snooze after 3 calls", err, calls)
+	}
+	if want := thuWake.Sub(base.Add(3 * time.Second)); wait != want {
+		t.Fatalf("wait = %v, want %v (the window end minus the time of the snooze)", wait, want)
 	}
 }
 
@@ -449,7 +521,8 @@ func TestTheLogCheckNamesALeakedAttribute(t *testing.T) { // AC92
 		{"secret in the message", func(l *slog.Logger) { l.Info("MARKER-SECRET") }, "msg"},
 		{"leak through With", func(l *slog.Logger) { l.With("endpoint", "MARKER-SECRET").Info("x", "job_id", 7) }, "endpoint"},
 		{"leak through a group", func(l *slog.Logger) { l.Info("x", slog.Group("push", slog.String("auth", "MARKER-SECRET"))) }, "push.auth"},
-		{"repeated name, second value leaks", func(l *slog.Logger) { l.Info("x", "reason", "fine", "reason", "MARKER-SECRET") }, "reason"},
+		// The first value leaks and the second is clean: a handler that keeps only the last value would miss it.
+		{"repeated name, first value leaks", func(l *slog.Logger) { l.Info("x", "reason", "MARKER-SECRET", "reason", "fine") }, "reason"},
 	} {
 		capture := newCaptureHandler()
 		c.log(slog.New(capture))
