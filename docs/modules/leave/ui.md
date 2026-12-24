@@ -190,7 +190,7 @@ Page | Nama | Kode | Mengurangi Saldo | Berbayar | Aturan Dokumen | Hitung Hari 
 | Table | `code`, `name`, `deducts`, `paid`, `document_rule`, `active` | load → `GET /api/app/leave/types?page&take&active` | `master-data:manage` | AC14 |
 | Type page fields | `code`, `name`, `deducts`, `paid`, `document_rule`, `count_basis`, `allows_half_day`, `excuses_attendance`, `eligible_gender`, `sort_order` | create → `POST /api/app/leave/types` (with `idempotency_key`), edit → `PATCH /api/app/leave/types/{id}` | `master-data:manage` (and all-company access) | AC14, AC15 |
 | Current numbers | `max_days_per_request`, `backdate_limit_work_days`, `attachment_from_day` (read only, effective today) | from the detail call `GET /api/app/leave/types/{id}` | `master-data:manage` | AC14, AC15 |
-| Row action `Nonaktifkan`, `Aktifkan` | – | `POST /api/app/leave/types/{id}/deactivate`, `/activate` | `master-data:manage` | AC14 |
+| Row action `Nonaktifkan`, `Aktifkan` | – | `POST /api/app/leave/types/{id}/deactivate`, `/activate` | `master-data:manage` and all-company access (`company:access:all`). A one-company manager does not see these row actions, and the API answers 403. The list stays readable for them | AC14 |
 
 `code` is read only after the first save: a request snapshot and an integration name the type by its code (L048). A type used by a request cannot be deleted. The UI has no delete action (D11).
 
