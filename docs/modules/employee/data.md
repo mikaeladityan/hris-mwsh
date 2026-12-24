@@ -286,3 +286,22 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 - Import (planned): a batch moves only by a conditional UPDATE (D12). The counters, the status, and the error rows are tied by CHECK constraints, so an SUBMITTED batch with an error row cannot exist (BR31). A staged row creates at most one employee: the partial unique index on `employee_id` (BR35). The staged rows never change after the upload; only the purge deletes them.
 - Password deadline (planned): a locked account is SUSPENDED, flagged, and has no running period (the CHECK above). Setting the status ACTIVE through the employee state change does not clear the mark (BR39): the service reads the mark, and the CHECK refuses a row that is ACTIVE with the mark.
 - Gender has the values MALE and FEMALE only: ASSUMPTION A7 in the README. [Guessing]
+
+---
+
+# Delta 2026-12-24: no secrets at create (planned)
+
+The new table `account_links` and the column `accounts.activated_at` belong to `auth`: see [`../auth/data.md`](../auth/data.md) → Account links. This module adds no table and no column.
+
+| Item | Change | Status |
+|---|---|---|
+| `accounts` row made by the form or the import | `must_change_password` true, `password_hash` is the shared unusable hash (argon2id of random bytes, `platform/auth.UnusableHash`), `activated_at` null. No login can match it | planned |
+| `accounts.default_password_since` | Starts at create for an ACTIVE account, as today. It now also counts the wait for activation (A8). A redeem clears it with the flag | planned |
+| `employee_import_credentials` | **No longer written.** Rows made before the release stay until the uploader downloads them or the cleanup deletes them. The table and the key `IMPORT_CREDENTIAL_KEY` go in a later chore, when the table is empty (A9 step 2) | planned (drain) |
+| `employee_import_batches.credentials_available` (derived) | True only while a credential row exists for the batch. A batch published after the release never has one | planned |
+
+Data rules:
+
+- One unusable hash may serve many rows. It is not a secret: it matches no password (AA-BR16).
+- A PRE_ONBOARDING employee keeps the account status PENDING. A redeem does not change it (AA-BR9).
+- The CHECK of the deadline columns is unchanged: a locked account is SUSPENDED, flagged, with no running period (BR39).

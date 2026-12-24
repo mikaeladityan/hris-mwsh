@@ -374,3 +374,38 @@ An employee in a final state (INACTIVE, CANCELLED) has a SUSPENDED or deleted ac
 | `employee` (planned) | `platform/jobs` (kind constants `KindEmployeeImportPublish`, `KindEmployeeImportCleanup`, `KindEmployeePasswordDeadline`), `cmd/worker/jobs.go` | J07 |
 
 The caller passes `store.DBTX`; the shared code never opens its own transaction (A08).
+
+---
+
+# Delta 2026-12-24: create and publish without a password (planned)
+
+The link flows (issue, redeem, bulk run, lock order) are in [`../auth/flow.md`](../auth/flow.md). This section lists only what changes in the employee flows.
+
+## EA Changes per flow
+
+| Flow | Today | After |
+|---|---|---|
+| Create by the form (`createRecords`) | Hashes `NEW_ACCOUNT_DEFAULT_PASSWORD` once per call | Takes the unusable hash from `platform/auth.UnusableHash` (moved from `employee/import_password.go`). The account has the flag and `activated_at` null. The answer holds no token |
+| Publish of an import batch | `prepareImportPasswords` makes a random password per row, hashes it, and writes an encrypted credential file in the same transaction | Calls `UnusableHash` once per publish and passes it to `createRecords`. No password per row, no worker secret, no credential file, no read of `IMPORT_CREDENTIAL_KEY` |
+| Credential download | One download per file, then the row is deleted | Unchanged, for files made before the release only (A9 step 1) |
+| Password deadline job (BR37) | Suspends a flagged ACTIVE account after the period | Unchanged. It now also catches an account that waits for activation (A8). The suspend clears the live link: `accountadmin.SetStatus` to SUSPENDED voids it with reason `ACCOUNT_ENDED` (auth flow.md) |
+| Reactivate (BR39) | Sets ACTIVE and starts a new period | Unchanged. HR may then issue a new link |
+
+## EA Retirement in two steps (A9)
+
+| Step | Where | What |
+|---|---|---|
+| 1 | This job | The import stops making password files. The download route, the table, the key, and the cleanup of old rows stay while rows can exist |
+| 2 | A later chore, after the table is empty in every deployment | Drop the route, the table (goose migration), `IMPORT_CREDENTIAL_KEY`, and `credentials_available` |
+
+The plan of this job records step 2 as a follow-up row in `docs/prd/README.md`.
+
+## EA Cross-module calls
+
+| Caller | Callee | Purpose |
+|---|---|---|
+| `employee` | `platform/accountlink` | Issue, void, bulk issue, and read the link state for employee accounts (`employee:manage`) |
+| `employee` | `platform/auth` (`UnusableHash`) | The hash for a new account |
+| `employee` | `platform/accountadmin` (`SetStatus`) | Unchanged; the status change voids a live link through `accountlink` |
+
+`employee` calls the platform package, never `auth` or `user` (A02, A08).
