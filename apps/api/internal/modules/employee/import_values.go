@@ -89,21 +89,18 @@ type ImportTidy struct {
 	EmployeeNumber                                string
 }
 
-// transitionalRules are the first value of the parameter `name_tidy.rules` (BR71). They keep the tree building after
-// the signature of `nametidy.Tidy` changed (T8). T12 deletes this variable and passes the rules that the loader read.
-var transitionalRules = nametidy.NewRules([]string{"bin", "binti", "van", "de", "al"}, 3)
-
-// TidyImportRow tidies the four text columns and maps the four lists of a raw row. It changes no cell.
-func TidyImportRow(row ImportRow) ImportTidy {
+// TidyImportRow tidies the four text columns with the rules that the upload read from Settings (BR47, BR77), and
+// maps the four lists of a raw row. It changes no cell.
+func TidyImportRow(row ImportRow, rules nametidy.Rules) ImportTidy {
 	gender, _ := MapImportValue(ValueGender, row.Value(contract.EmployeeImportColumnGender))
 	religion, _ := MapImportValue(ValueReligion, row.Value(contract.EmployeeImportColumnReligion))
 	marital, _ := MapImportValue(ValueMarital, row.Value(contract.EmployeeImportColumnMaritalStatus))
 	blood, _ := MapImportValue(ValueBlood, row.Value(contract.EmployeeImportColumnBloodType))
 	return ImportTidy{
-		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName), transitionalRules),
-		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName), transitionalRules),
-		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace), transitionalRules),
-		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition), transitionalRules),
+		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName), rules),
+		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName), rules),
+		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace), rules),
+		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition), rules),
 		Gender:         gender,
 		Religion:       religion,
 		MaritalStatus:  marital,

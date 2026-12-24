@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -22,6 +24,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
@@ -255,6 +258,108 @@ func (e *env) tracedService(counter *statementCounter) *employee.Service {
 	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
 	return svc
+}
+
+// AC165 (BR77): the preview and the stored row use the rules in force at the upload. With `von` in the fixed words,
+// `Hans Von Braun` is `Hans von Braun` in the staged column that the preview shows and in the employee row.
+func TestAC165_TheUploadTidiesWithTheLoadedRules(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	e.setSetting(nameTidyKey, `{"fixed_words":["von"],"short_capitals_max_letters":3}`)
+
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "Hans Von Braun", "position": "kepala VON gudang"}))
+
+	got := queryString(t, e.pool, `SELECT full_name_tidy || '|' || position_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if got != "Hans von Braun|Kepala von Gudang" {
+		t.Fatalf("staged tidy columns = %q, want Hans von Braun|Kepala von Gudang", got)
+	}
+	e.publishStaged(batch)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans von Braun'`); n != 1 {
+		t.Fatal("the stored employee does not hold the tidy name")
+	}
+}
+
+// BR77: the AC99 results hold for the first value that the catalog gives, through the whole upload.
+func TestAC99_TheUploadWithTheFirstValueTidiesTheNames(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "BUDI  SANTOSO", "preferred_name": "bin ANI", "birth_place": "jakarta barat"}))
+
+	got := queryString(t, e.pool, `SELECT full_name_tidy || '|' || preferred_name_tidy || '|' || birth_place_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if got != "Budi Santoso|bin Ani|Jakarta Barat" {
+		t.Fatalf("staged tidy columns = %q, want Budi Santoso|bin Ani|Jakarta Barat", got)
+	}
+}
+
+// settingsRevisionCounter counts the statements that read the Settings revision counter. Each `Resolve` runs one, so
+// the count shows how many times the code asked Settings for a value.
+type settingsRevisionCounter struct{ n atomic.Int64 }
+
+func (c *settingsRevisionCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "settings_revision") {
+		c.n.Add(1)
+	}
+	return ctx
+}
+
+func (c *settingsRevisionCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+// BR77: the upload reads the rules once per file, never once per row. No fake reader exists (the Policy holds the
+// concrete Settings reader), so the test counts the Settings reads of a small file and of a large file: they are equal.
+func TestAC165_TheUploadReadsTheRulesOncePerFile(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	counter := &settingsRevisionCounter{}
+	cfg := e.pool.Config().Copy()
+	cfg.ConnConfig.Tracer = counter
+	traced, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(traced.Close)
+	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
+		hrsettings.NewPolicy(settings.NewReader()))
+
+	run := func(n int) int64 {
+		rows := make([]csvRow, 0, n)
+		for i := 0; i < n; i++ {
+			rows = append(rows, e.goodRow(nil))
+		}
+		before := counter.n.Load()
+		if _, err := stageBytes(svc, ctx, fileOf(rows...), "", ""); err != nil {
+			t.Fatalf("stage %d rows: %v", n, err)
+		}
+		return counter.n.Load() - before
+	}
+	run(1)
+	small, large := run(2), run(60)
+	if small != large {
+		t.Fatalf("Settings reads = %d for 2 rows and %d for 60 rows, want equal (one read of the rules per file)", small, large)
+	}
+}
+
+// BR79, AC168: a missing rules value fails the upload with a plain error (the handler answers 500) and stages nothing.
+// The error text holds no name.
+func TestAC168_AMissingRulesValueFailsTheUploadAndStagesNothing(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	data := fileOf(e.goodRow(csvRow{"full_name": "RAHASIA   Nama"}))
+	e.removeNameTidyRules()
+	before := e.batchCount()
+
+	_, err := e.stage(ctx, data)
+
+	var app *httpx.AppError
+	if err == nil || errors.As(err, &app) {
+		t.Fatalf("err = %v, want a plain error that the handler answers with 500", err)
+	}
+	if strings.Contains(err.Error(), "RAHASIA") || strings.Contains(e.logs.String(), "RAHASIA") {
+		t.Fatal("the error or the log holds the name")
+	}
+	if e.batchCount() != before {
+		t.Fatal("a batch exists after the failed upload")
+	}
 }
 
 // AC48, AB17: a row of a company outside the list and a row of an unknown code get the same error.
