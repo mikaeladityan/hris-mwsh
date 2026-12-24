@@ -3,6 +3,7 @@ package rbac_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -157,6 +158,25 @@ func TestBR79_APositionWriteAnswers500WhenTheRulesAreMissingOrInvalid(t *testing
 			// A write that sends no name reads no rules (BR75).
 			wantStatus(t, e.do("PATCH", posBase+"/"+id, manager, map[string]any{"is_cross_division": true}), 200)
 		})
+	}
+}
+
+// BR74: the rules version is the one in force on the business date. At 17:30 UTC on 31 January it is already 1 February
+// in Jakarta, so the version that starts on 1 February (limit 4) applies. A process-zone date would pick the version of
+// 31 January (limit 3) and write "Budi Bpjs" (ntbe-r2-s4-F1).
+func TestBR74_ThePositionPathReadsTheRulesVersionOfTheBusinessDate(t *testing.T) {
+	now := func() time.Time { return time.Date(2027, time.January, 31, 17, 30, 0, 0, time.UTC) }
+	e := newEnvAt(t, now, "Asia/Jakarta")
+	manager := e.staffAll(rbac.SystemPositionManage)
+	mustExec(t, e.pool, `UPDATE settings_parameter_versions SET effective_to = '2027-02-01' WHERE parameter_key = $1`, nameTidyKey)
+	mustExec(t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, 'global', $2::jsonb, '2027-02-01', now())`, nameTidyKey, nameTidyLimit4)
+
+	rec := e.do("POST", posBase, manager, map[string]any{"name": "Budi BPJS"})
+
+	wantStatus(t, rec, 201)
+	if got := str(data(t, rec), "name"); got != "Budi BPJS" {
+		t.Fatalf("name = %q, want Budi BPJS (the version of 1 February, limit 4)", got)
 	}
 }
 

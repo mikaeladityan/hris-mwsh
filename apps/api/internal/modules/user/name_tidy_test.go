@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
 )
 
 // Tests of the name tidy-up on the User menu create and profile update (employee README BR74 to BR76, BR79).
@@ -14,18 +16,19 @@ const nameTidyKey = "name_tidy.rules"
 
 // withoutNameTidyRules deletes every version of the parameter and puts the same rows back, with every column, when the
 // test ends, so the loader has no value (BR79) and the history stays as it was. The versions are a shared singleton of
-// the package database (L279, L361). `scope_key` is a generated column, so the restore lists the columns that are not
-// generated (ntbe-r1-s9-F2).
+// the package database (L279, L361). `scope_key` is a generated column and PostgreSQL computes it, so the restore lists
+// every other column in a fixed text (ntbe-r1-s9-F2, ntbe-r2-s4-F3; no SQL is built by concatenation, D04).
 func (e *env) withoutNameTidyRules() {
 	e.t.Helper()
 	saved := queryOne[string](e, `SELECT COALESCE(jsonb_agg(to_jsonb(v)), '[]'::jsonb)::text FROM settings_parameter_versions v WHERE parameter_key = $1`, nameTidyKey)
-	columns := queryOne[string](e, `SELECT string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)
-		FROM information_schema.columns
-		WHERE table_schema = current_schema() AND table_name = 'settings_parameter_versions' AND is_generated = 'NEVER'`)
 	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, nameTidyKey)
 	e.t.Cleanup(func() {
-		e.exec(`INSERT INTO settings_parameter_versions (`+columns+`)
-			SELECT `+columns+` FROM jsonb_populate_recordset(NULL::settings_parameter_versions, $1::jsonb)`, saved)
+		e.exec(`INSERT INTO settings_parameter_versions
+				(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_kind,
+				 employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, created_at, updated_at)
+			SELECT id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_kind,
+				 employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, created_at, updated_at
+			FROM jsonb_populate_recordset(NULL::settings_parameter_versions, $1::jsonb)`, saved)
 	})
 }
 
@@ -57,8 +60,16 @@ func TestAC179_TheCreateReplyHoldsTheTidyNamesAndTheUsernameComesFromThem(t *tes
 	body["first_name"] = " SITI "
 	body["last_name"] = " nur'aini "
 
+	// The raw and the tidy names give the same username (BR58 folds the case), so the full name that the service passes
+	// to accountadmin.Create is the only proof that the tidy names form it (ntbe-r2-s4-F2).
+	var fullNames []string
+	t.Cleanup(user.ObserveCreateFullName(func(name string) { fullNames = append(fullNames, name) }))
+
 	created := data(t, e.do(http.MethodPost, base, e.adminToken(ids, "group"), body), 201)
 
+	if len(fullNames) != 1 || fullNames[0] != "Siti Nur'aini" {
+		t.Fatalf("full names passed to accountadmin.Create = %q, want exactly Siti Nur'aini", fullNames)
+	}
 	profile := created["profile"].(map[string]any)
 	if profile["first_name"] != "Siti" || profile["last_name"] != "Nur'aini" {
 		t.Fatalf("reply profile = %v, want Siti and Nur'aini", profile)
