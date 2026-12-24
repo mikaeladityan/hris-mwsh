@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { REQUIRED_CARD_TAKE } from "../announcement.queries";
@@ -6,7 +7,7 @@ import { dueDateLabel } from "../announcement.format";
 import { useRequiredAnnouncements } from "../use.announcement";
 
 /**
- * The home card "Pengumuman Wajib Dibaca" in the card slot of `/me/schedule` (announcement BR29, AC54). It reads one fetch:
+ * The home card "Pengumuman Wajib Dibaca" in the card slot of `/me/home` (announcement BR29, AC54). It reads one fetch:
  * `filter=pending`, `take=5`. The title badge comes from that fetch only: "5+" when `next_cursor` is not null (at
  * least six, never the total), otherwise the number of returned rows. No pending row or a failed fetch renders
  * nothing, so the landing page stays usable. The card shows no body text.
@@ -21,37 +22,45 @@ export function RequiredCard() {
     const badge = data.next_cursor !== null ? `${REQUIRED_CARD_TAKE}+` : String(rows.length);
 
     return (
-        <section aria-labelledby="required-card-title" className="flex flex-col gap-2 rounded-md border border-border bg-background px-3 py-3">
+        <section aria-labelledby="required-card-title" className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
-                <h2 id="required-card-title" className="text-sm font-semibold text-foreground">
-                    Pengumuman Wajib Dibaca
-                </h2>
-                <Badge variant="default" data-testid="required-card-badge">
-                    {badge}
-                </Badge>
+                <div className="flex min-w-0 items-center gap-2">
+                    <h2 id="required-card-title" className="text-base font-semibold text-foreground">
+                        Pengumuman Wajib Dibaca
+                    </h2>
+                    <Badge variant="default" data-testid="required-card-badge">
+                        {badge}
+                    </Badge>
+                </div>
+                <Link
+                    to="/me/announcements"
+                    className="flex min-h-11 shrink-0 items-center rounded-md text-sm font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    Lihat semua
+                </Link>
             </div>
-            <ul className="flex flex-col divide-y divide-border">
+            <ul className="flex flex-col divide-y divide-border rounded-md bg-card shadow-card">
                 {rows.map((row) => (
                     <li key={row.id}>
                         <Link
                             to="/me/announcements/$id"
                             params={{ id: row.id }}
-                            className="flex flex-col gap-1 py-2 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="flex min-h-14 items-center gap-3 rounded-md p-4 text-sm hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                            <span className="font-medium text-foreground">{row.title}</span>
-                            {(row.due_date !== null || row.overdue) && (
-                                <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                                    {row.due_date !== null && <span>Tenggat {dueDateLabel(row.due_date)}</span>}
-                                    {row.overdue && <Badge variant="destructive">Lewat Tenggat</Badge>}
-                                </span>
-                            )}
+                            <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                <span className="font-semibold break-words text-foreground">{row.title}</span>
+                                {(row.due_date !== null || row.overdue) && (
+                                    <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                        {row.due_date !== null && <span>Tenggat {dueDateLabel(row.due_date)}</span>}
+                                        {row.overdue && <Badge variant="destructive">Lewat Tenggat</Badge>}
+                                    </span>
+                                )}
+                            </span>
+                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         </Link>
                     </li>
                 ))}
             </ul>
-            <Link to="/me/announcements" className="self-end text-xs font-medium text-primary underline-offset-2 hover:underline">
-                Lihat semua
-            </Link>
         </section>
     );
 }

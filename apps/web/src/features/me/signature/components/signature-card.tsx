@@ -44,7 +44,8 @@ export function SignatureCard() {
     const pickFile = () => inputRef.current?.click();
 
     return (
-        <Card className="border-border rounded-md shadow-none">
+        // The anchor of the Beranda shortcut "Tanda Tangan" (schedule BR64).
+        <Card id="tanda-tangan" className="scroll-mt-4 border-border rounded-md shadow-none">
             <CardHeader className="flex flex-row items-center gap-3">
                 <div className="p-2.5 bg-primary/10 rounded-md">
                     <PenLine className="w-5 h-5 text-primary" />

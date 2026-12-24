@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isNoticePending } from "../notice-pending";
 import { useMePrivacyNotice } from "../use.privacy-notice";
 
 const NOTICE_PATH = "/me/privacy-notice";
@@ -15,7 +16,7 @@ export function EmployeeNoticeBanner() {
     const { data } = useMePrivacyNotice();
     const pathname = useRouterState({ select: (state) => state.location.pathname });
 
-    if (!data || !data.applicable || !data.required || data.compliant) return null;
+    if (!isNoticePending(data)) return null;
     if (pathname.replace(/\/$/, "") === NOTICE_PATH) return null;
 
     return (

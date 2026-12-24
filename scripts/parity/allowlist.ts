@@ -8,6 +8,7 @@ export const FE_ALLOWLIST: readonly string[] = [
   "(application)/settings", // pure UI page (renders rbac settings) — no data module
   "(application)/system-settings", // Settings module UI; `/settings` is Struktur Organisasi (L567)
   "features/dashboard", // HRIS welcome page; reads the user module KPIs, no spec tag
+  "features/home", // Beranda of the employee shell (schedule BR64); shows data of auth, attendance, and announcement
 ];
 
 // Spec schema name → database enum name, where `normalizeName` cannot pair them.
