@@ -92,7 +92,7 @@ func fixture(t *testing.T) *pgxpool.Pool {
 	}
 	reset()
 	t.Cleanup(func() {
-		afterBatch, observeBucket, beforeOpen, beforePublish, observeTx = nil, nil, nil, nil, nil
+		afterBatch, observeBucket, beforeOpen, afterOpen, observeTx = nil, nil, nil, nil, nil
 		reset()
 	})
 	return pool
@@ -460,41 +460,19 @@ func TestBR80_CountsOnlyWriteErrorGivesExit1(t *testing.T) {
 	}
 }
 
-// stagedIn lists the private staging directories in dir. The staging directory sits beside the final name, so a test
-// reads only the directory that it made itself, and no other process can change the result (ntbe-r2-s1-F1).
-func stagedIn(t *testing.T, dir string) []string {
-	t.Helper()
-	var found []string
-	for _, e := range entries(t, dir) {
-		if strings.HasPrefix(e.Name(), ".nametidy-") {
-			found = append(found, filepath.Join(dir, e.Name()))
-		}
-	}
-	return found
-}
-
-// BR81: a name that appears after the scan is never replaced or removed. The run exits 1, the entry stays as it was,
-// and no staged file or private directory is left behind.
-func TestBR81_PublishRefusesANameThatAppearedDuringTheRun(t *testing.T) {
+// BR81: the file is created at its final name with an exclusive create, so a name that exists is refused and the entry
+// stays as it was. The command creates no other entry in the directory.
+func TestBR81_AnExistingNameIsRefusedAndKeptAsItWas(t *testing.T) {
 	pool := fixture(t)
 	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
 	dir := tmpDir(t, "/tmp", "nt-pub-")
 	out := filepath.Join(dir, "report.tsv")
-	var stagedAtPublish []string
-	called := false
-	beforePublish = func() {
-		called = true
-		// The staging directory is beside the final name: one mount, so the hard link cannot fail with EXDEV.
-		stagedAtPublish = stagedIn(t, dir)
-		if err := os.WriteFile(out, []byte("not ours"), 0o644); err != nil {
-			t.Error(err)
-		}
+	if err := os.WriteFile(out, []byte("not ours"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	got := runCmd(t, "--out", out)
-	if !called {
-		t.Fatal("the beforePublish hook did not run")
-	}
+
 	if got.code != 1 {
 		t.Errorf("exit %d, want 1", got.code)
 	}
@@ -504,15 +482,52 @@ func TestBR81_PublishRefusesANameThatAppearedDuringTheRun(t *testing.T) {
 	if e := entries(t, dir); len(e) != 1 {
 		t.Errorf("the directory holds %d entries, want only the entry that was there", len(e))
 	}
-	if len(stagedAtPublish) != 1 {
-		t.Fatalf("staging directories beside the final name at publish = %v, want one", stagedAtPublish)
+}
+
+// BR81, ntbe-r3-s0-F1: the report is written through the root of /tmp that stays open. When the parent directory
+// moves inside /tmp right after the file is created, and a symlink to a directory outside /tmp takes its old name,
+// the report stays in the moved directory under /tmp and nothing appears outside. A publish by link or rename
+// through a remembered path would follow the moved directory or the symlink.
+func TestBR81_AParentThatMovesAfterTheOpenKeepsTheReportUnderTmp(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI RAHASIA")
+	outside := tmpDir(t, "/var/tmp", "nt-outside-")
+	dir := tmpDir(t, "/tmp", "nt-move-")
+	moved := dir + "-moved"
+	t.Cleanup(func() { _ = os.RemoveAll(moved) })
+	called := false
+	afterOpen = func() {
+		called = true
+		if err := os.Rename(dir, moved); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := os.Symlink(outside, dir); err != nil {
+			t.Error(err)
+		}
 	}
-	if _, err := os.Lstat(stagedAtPublish[0]); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the staging directory %s was not removed: %v", stagedAtPublish[0], err)
+
+	got := runCmd(t, "--out", filepath.Join(dir, "report.tsv"))
+
+	if !called {
+		t.Fatal("the afterOpen hook did not run")
+	}
+	if got.code != 0 {
+		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
+	}
+	body, err := os.ReadFile(filepath.Join(moved, "report.tsv"))
+	if err != nil {
+		t.Fatalf("the report is not in the moved directory under /tmp: %v", err)
+	}
+	if !strings.Contains(string(body), "\"BUDI RAHASIA\"\t\"Budi Rahasia\"") {
+		t.Errorf("the report has no change line:\n%s", body)
+	}
+	if e := entries(t, outside); len(e) != 0 {
+		t.Errorf("a file appeared outside /tmp: %v", e)
 	}
 }
 
-// BR81: a failed run leaves no file at the final name and no private directory (the report is not partial).
+// BR81: a failed run removes the file that it created at the final name (the report is not partial).
 func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
 	pool := fixture(t)
 	for i := range 200 {
@@ -522,29 +537,30 @@ func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
 	bucketKeyCap = 1
 	t.Cleanup(func() { bucketKeyCap = old })
 	dir := tmpDir(t, "/tmp", "nt-fail-")
-	var stagedAtScan []string
+	out := filepath.Join(dir, "report.tsv")
+	existedDuringScan := false
 	afterBatch = func() {
-		if stagedAtScan == nil {
-			stagedAtScan = stagedIn(t, dir)
+		if _, err := os.Stat(out); err == nil {
+			existedDuringScan = true
 		}
 	}
 
-	got := runCmd(t, "--out", filepath.Join(dir, "report.tsv"))
+	got := runCmd(t, "--out", out)
 	if got.code != 1 {
 		t.Fatalf("exit %d, want 1", got.code)
 	}
-	// The run must fail on the bucket limit that the test set, not on a failed open of the staged file.
+	// The run must fail on the bucket limit that the test set, not on a failed open of the file.
 	if !strings.Contains(got.errOut, "holds more than 1 keys") {
 		t.Fatalf("stderr = %q, want the bucket limit diagnostic", got.errOut)
 	}
-	if len(stagedAtScan) != 1 {
-		t.Fatalf("staging directories during the scan = %v, want one: the report was staged", stagedAtScan)
+	if !existedDuringScan {
+		t.Error("the file did not exist during the scan: the cleanup would prove nothing")
+	}
+	if _, err := os.Lstat(out); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the partial report was not removed: %v", err)
 	}
 	if e := entries(t, dir); len(e) != 0 {
-		t.Errorf("a partial report or a staging directory is left: %v", e)
-	}
-	if _, err := os.Lstat(stagedAtScan[0]); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the staging directory %s was not removed: %v", stagedAtScan[0], err)
+		t.Errorf("the directory holds entries: %v", e)
 	}
 }
 

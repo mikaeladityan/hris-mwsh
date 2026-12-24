@@ -3,8 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,9 +18,6 @@ import (
 // reportRoot is the only directory that a report file may live in (BR81).
 const reportRoot = "/tmp"
 
-// stagedName is the name of the report file inside its private directory.
-const stagedName = "report.tmp"
-
 // beforeOpen is a test hook. It is nil in production. It runs after every preparation and path validation step and
 // immediately before the report file is created, so a test can swap a validated directory for a symlink (BR81).
 var beforeOpen func()
@@ -31,9 +26,9 @@ var beforeOpen func()
 // between two batches and check that the run keeps its snapshot (AC171).
 var afterBatch func()
 
-// beforePublish is a test hook. It is nil in production. It runs after the report is written and closed and before it
-// gets its final name, so a test can put another entry at that name (BR81).
-var beforePublish func()
+// afterOpen is a test hook. It is nil in production. It runs right after the report file is created, so a test can
+// move its parent directory and check that the file stays inside /tmp (BR81, ntbe-r3-s0-F1).
+var afterOpen func()
 
 // row is one name value of a keyset read. It has the fields of every generated scan row, so a conversion works.
 type row struct {
@@ -98,21 +93,20 @@ type runCounts struct {
 	groups  int
 }
 
-// reportOut is the destination of the report lines: the terminal, or one new file under /tmp. A file report is written
-// to a private directory beside its final name first. It gets its final name only when the whole run succeeded (BR81).
+// reportOut is the destination of the report lines: the terminal, or one new file under /tmp. The file is created at
+// its final name through one os.Root of /tmp that stays open for the whole run, so no rename or link can follow a
+// directory that moves. A failed run removes the file through the same root (BR81).
 type reportOut struct {
 	w          *bufio.Writer
 	file       *os.File
-	root       *os.Root // the parent directory of the final name, inside /tmp
-	stage      *os.Root // the private directory
-	stageDir   string   // its name inside the parent directory
-	rel        string   // the final name inside the parent directory
+	root       *os.Root // /tmp, open until the report is closed or discarded
+	rel        string   // the final name under /tmp
 	countsOnly bool
 }
 
-// openReport stages the file of --out in a new private directory (mode 0700) in the parent directory of the final
-// name, through os.OpenRoot("/tmp"). The operating system limits every resolution to /tmp, so there is no earlier
-// check to outrun.
+// openReport creates the file of --out with O_CREATE|O_EXCL through os.OpenRoot("/tmp"). The operating system limits
+// every resolution to /tmp and the exclusive create refuses a name that exists, so there is no earlier check to
+// outrun and no entry of another process is replaced.
 func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if opts.out == "" {
 		return &reportOut{w: bufio.NewWriter(stdout), countsOnly: opts.countsOnly}, nil
@@ -129,41 +123,15 @@ func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if beforeOpen != nil {
 		beforeOpen()
 	}
-	// A fast refusal: the final name is taken, or its directory is missing. Publishing still refuses a taken name.
-	if _, err := root.Lstat(rel); err == nil {
+	file, err := root.OpenFile(rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
 		_ = root.Close()
 		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
 	}
-	// The private directory lives in the parent of the final name, so the staged file and its final name share one
-	// mount and the hard link cannot fail with EXDEV when the parent is a separate mount under /tmp (ntbe-r2-s2-F1).
-	// OpenRoot on the parent resolves inside /tmp, so a symlink that leaves /tmp is refused.
-	parent, err := root.OpenRoot(filepath.Dir(rel))
-	_ = root.Close()
-	if err != nil {
-		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+	if afterOpen != nil {
+		afterOpen()
 	}
-
-	suffix := make([]byte, 8)
-	if _, err := rand.Read(suffix); err != nil {
-		_ = parent.Close()
-		return nil, errors.New("cannot create the --out file")
-	}
-	stageDir := ".nametidy-" + hex.EncodeToString(suffix)
-	if err := parent.Mkdir(stageDir, 0o700); err != nil {
-		_ = parent.Close()
-		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
-	}
-	out := &reportOut{root: parent, stageDir: stageDir, rel: filepath.Base(rel), countsOnly: opts.countsOnly}
-	if out.stage, err = parent.OpenRoot(stageDir); err != nil {
-		_ = out.cleanup()
-		return nil, errors.New("cannot create the --out file")
-	}
-	if out.file, err = out.stage.OpenFile(stagedName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err != nil {
-		_ = out.cleanup()
-		return nil, errors.New("cannot create the --out file")
-	}
-	out.w = bufio.NewWriter(out.file)
-	return out, nil
+	return &reportOut{w: bufio.NewWriter(file), file: file, root: root, rel: rel, countsOnly: opts.countsOnly}, nil
 }
 
 // changeLine writes `column<TAB>id<TAB>%q before<TAB>%q after`. %q quotes control characters, so a name cannot forge a line.
@@ -184,43 +152,33 @@ func (r *reportOut) collisionLine(id, name string, group int) error {
 	return err
 }
 
-// close flushes the report. A file report gets its final name with a hard link, which refuses a name that exists, so
-// the command never replaces or removes an entry that it did not create. Any failure removes the staged file (BR81).
+// close flushes, syncs, and closes the report. A write, sync, or close error removes the file through the same root,
+// so a failed run leaves no report at the final name (BR81, ntbe-r3-s0-F1).
 func (r *reportOut) close() error {
 	err := r.w.Flush()
 	if r.file == nil {
 		return err
 	}
-	err = errors.Join(err, r.file.Close())
-	if err == nil {
-		if beforePublish != nil {
-			beforePublish()
-		}
-		if r.root.Link(r.stageDir+"/"+stagedName, r.rel) != nil {
-			err = errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
-		}
+	err = errors.Join(err, r.file.Sync(), r.file.Close())
+	if err != nil {
+		err = errors.Join(err, r.remove())
 	}
-	return errors.Join(err, r.cleanup())
+	return errors.Join(err, r.root.Close())
 }
 
-// discard drops a partial report: only the staged file and its private directory are removed.
+// discard drops a partial report: the file that this command created is removed through the open root.
 func (r *reportOut) discard() {
 	if r.file == nil {
 		return
 	}
 	_ = r.file.Close()
-	_ = r.cleanup()
+	_ = r.remove()
+	_ = r.root.Close()
 }
 
-// cleanup removes the staged file and its private directory, and closes both roots.
-func (r *reportOut) cleanup() error {
-	var err error
-	if r.stage != nil {
-		err = ignoreMissing(r.stage.Remove(stagedName))
-		err = errors.Join(err, r.stage.Close())
-	}
-	err = errors.Join(err, ignoreMissing(r.root.Remove(r.stageDir)), r.root.Close())
-	return err
+// remove deletes the file that openReport created, by its name under the open root.
+func (r *reportOut) remove() error {
+	return ignoreMissing(r.root.Remove(r.rel))
 }
 
 func ignoreMissing(err error) error {
