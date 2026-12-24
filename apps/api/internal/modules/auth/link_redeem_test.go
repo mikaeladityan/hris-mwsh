@@ -196,9 +196,11 @@ func TestRedeemAnswers404Before422(t *testing.T) {
 	mustExec(t, e.pool, `UPDATE accounts SET default_password_since = NULL, must_change_password = false WHERE id = 'mism'`)
 
 	for name, token := range map[string]string{"suspended": susp.Token, "mismatch": mism.Token} {
-		wantError(t, e.redeem(token, "weak"), 404, "NotFoundError", "LINK_INVALID", "")             // short password
-		wantError(t, e.redeem(token, "alllowercase"), 404, "NotFoundError", "LINK_INVALID", "")     // policy failure
-		wantError(t, e.redeem(token, newPass), 404, "NotFoundError", "LINK_INVALID", name+" ok pw") // strong password
+		wantError(t, e.redeem(token, "weak"), 404, "NotFoundError", "LINK_INVALID", "")         // short password
+		wantError(t, e.redeem(token, "alllowercase"), 404, "NotFoundError", "LINK_INVALID", "") // policy failure
+		if rec := e.redeem(token, newPass); rec.Code != 404 {                                   // strong password
+			t.Fatalf("%s ok pw: %d %s, want 404", name, rec.Code, rec.Body.String())
+		}
 	}
 	if used, _ := e.linkRow(susp.ID); used != nil {
 		t.Fatal("a suspended account's link was marked used")

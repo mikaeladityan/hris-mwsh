@@ -280,7 +280,7 @@ func TestAC17_RedeemRowsOfAMultiCompanyAccountShowInTheActivityListPerReader(t *
 	// The ids are GUIDs: the companies stay in the package database, and later route tests check their id against the spec.
 	const lkaID, lkbID = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000000b1"
 	for _, c := range []string{lkaID, lkbID} {
-		linkSQL(t, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
+		linkSQL(t, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, 'LK' || upper(right($1::text, 4)), $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
 	}
 	rank := 20
 	dbtest.SeedPosition(t, pool, "pos-reader", &rank, false)
