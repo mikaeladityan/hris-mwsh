@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -214,6 +215,49 @@ func TestIssueVoidsAnExpiredUnusedRowWithoutAnId(t *testing.T) {
 
 	got := mustIssue(t, pool, accountlink.New(), "waiting", "")
 
+	expired := rowByID(t, pool, "waiting", old.ID)
+	if expired.VoidedAt == nil || expired.VoidReason == nil || *expired.VoidReason != "REPLACED" || expired.UsedAt != nil {
+		t.Fatalf("expired row = %+v, want voided REPLACED and unused", expired)
+	}
+	if liveCount(t, pool, "waiting") != 1 || rowByID(t, pool, "waiting", got.ID).VoidedAt != nil {
+		t.Fatal("the new link is not the one live row")
+	}
+}
+
+// expireBeforeLiveRead is a transaction that lets a live link pass its expiry between the first void and the live read
+// of Issue: it moves expires_at into the past just before the GetLiveLink statement. That is the real race of a link that
+// expires while the issue runs, made deterministic.
+type expireBeforeLiveRead struct {
+	pgx.Tx
+	t *testing.T
+}
+
+func (x expireBeforeLiveRead) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if strings.Contains(sql, "SELECT id, purpose, expires_at") {
+		if _, err := x.Tx.Exec(ctx, `UPDATE account_links SET expires_at = clock_timestamp() - interval '1 second',
+			created_at = created_at - interval '2 hours' WHERE used_at IS NULL AND voided_at IS NULL`); err != nil {
+			x.t.Fatal(err)
+		}
+	}
+	return x.Tx.QueryRow(ctx, sql, args...)
+}
+
+// AA-AC36 (aabe-r1-r1-s24-F1): a link that expires between the first void and the live read of Issue is no live link
+// and must not block the insert. The issue voids it (REPLACED) and succeeds; it must not answer LINK_ALREADY_LIVE.
+func TestIssueVoidsALinkThatExpiresBetweenTheVoidAndTheLiveRead(t *testing.T) {
+	pool := seed(t)
+	old := mustIssue(t, pool, accountlink.New(), "waiting", "")
+
+	var got accountlink.Issued
+	err := lockedTx(t, pool, "waiting", func(tx pgx.Tx) (err error) {
+		got, err = accountlink.New().Issue(context.Background(), expireBeforeLiveRead{Tx: tx, t: t}, accountlink.IssueInput{
+			AccountID: "waiting", IssuedByAccountID: "hr", IssuedByName: "HR Admin", Lifetimes: lifetimes,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("issue = %v, want success: the expired row is no live link", err)
+	}
 	expired := rowByID(t, pool, "waiting", old.ID)
 	if expired.VoidedAt == nil || expired.VoidReason == nil || *expired.VoidReason != "REPLACED" || expired.UsedAt != nil {
 		t.Fatalf("expired row = %+v, want voided REPLACED and unused", expired)

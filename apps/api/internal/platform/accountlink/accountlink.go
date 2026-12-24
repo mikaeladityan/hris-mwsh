@@ -109,7 +109,8 @@ type Issued struct {
 }
 
 // Issue makes a link under the account lock that the caller holds. In order:
-//  1. it voids every unused, unvoided row past its expiry (REPLACED), also with no replace id: an expired row is no live link;
+//  1. it voids every unused, unvoided row past its expiry (REPLACED), also with no replace id: an expired row is no live link.
+//     When the live read then finds no row, it voids again, because a row can expire between the two statements;
 //  2. a live link plus no replace id gives 409 LINK_ALREADY_LIVE; a live link with another id, or a replace id with no
 //     live link, gives 409 LINK_CHANGED (the caller saw an old state); a live link with the same id is voided (REPLACED);
 //  3. it inserts the new row.
@@ -123,6 +124,12 @@ func (l *Links) Issue(ctx context.Context, d DBTX, in IssueInput) (Issued, error
 	live, err := q.GetLiveLink(ctx, store.GetLiveLinkParams{AccountID: in.AccountID, At: l.at})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
+		// A row can pass its expiry between the first void and this read. The Postgres clock moves on, and the old row
+		// is still in the one-live-link index. A second void, with a later clock, takes every row that this read did
+		// not count as live, so the insert cannot hit the index (D03, AA-AC36).
+		if _, err := q.VoidExpiredUnused(ctx, store.VoidExpiredUnusedParams{AccountID: in.AccountID, At: l.at}); err != nil {
+			return Issued{}, fmt.Errorf("accountlink: void expired again: %w", err)
+		}
 		if in.ReplaceLinkID != "" {
 			return Issued{}, changed()
 		}

@@ -56,9 +56,10 @@ func (s *linkService) count(ctx context.Context, actorID string) error {
 	return s.limiter.Issue(ctx, actorID)
 }
 
-// lockTarget takes the account session lock (step 4 of D14) and reads every fact again under it: the scope of the
-// actor, the employee owner, and the protection of the target (UA-BR5). A check before the lock is only an early
-// refusal. RBAC_GRANT is not taken: a Role writer takes the session lock first, so this read of the Role is stable.
+// lockTarget takes the account session lock (step 4 of D14), then RBAC_GRANT, and reads every fact again under both:
+// the scope of the actor, the employee owner, the protection of the target, and the keys of the actor (UA-BR5, UA-BR8).
+// A check before the lock is only an early refusal. RBAC_GRANT serializes this check with a change of the Role keys of
+// the actor or the target. It stays held until the transaction ends.
 // The order of the answers: own account 403, scope or unknown id 404 (one body), employee-owned 409, protected target
 // or a key the actor lacks 403.
 func (s *linkService) lockTarget(ctx context.Context, tx pgx.Tx, actor auth.User, id string) (store.GetAccountAccessRow, error) {
@@ -66,6 +67,9 @@ func (s *linkService) lockTarget(ctx context.Context, tx pgx.Tx, actor auth.User
 		return store.GetAccountAccessRow{}, errSelfManage()
 	}
 	if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
+		return store.GetAccountAccessRow{}, err
+	}
+	if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 		return store.GetAccountAccessRow{}, err
 	}
 	// The decision: the account row is locked and the scope is read after the wait for the locks (D03).
