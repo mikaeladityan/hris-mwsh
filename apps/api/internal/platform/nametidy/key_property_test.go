@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 )
@@ -69,9 +68,9 @@ func TestKeyTableEqualsTheGoKeyForEveryRune(t *testing.T) {
 			want = v
 			seen++
 		}
-		got, _ := utf8.DecodeRuneInString(nametidy.Key(string(r)))
-		if got != want {
-			t.Fatalf("rune U+%04X: Go key U+%04X, table U+%04X", r, got, want)
+		// Compare the whole key: a key of two runes such as "i\u0307" must not pass for "i" (ntbe-r1-s11-F1).
+		if got := nametidy.Key(string(r)); got != string(want) {
+			t.Fatalf("rune U+%04X: Go key %q, table %q", r, got, string(want))
 		}
 	}
 	if seen != len(table.Keys) {
