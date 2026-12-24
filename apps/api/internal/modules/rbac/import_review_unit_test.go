@@ -29,6 +29,23 @@ func reviewIssue(t *testing.T, rv importReview, row int, code string) csvimport.
 	return csvimport.Issue{}
 }
 
+// Review findings s5-F5, s8-F4: the slug index returns only the run of slugs with the prefix, and an added slug is
+// found by the next lookup, so a chunk needs no copy of every stored slug for each new row.
+func TestSlugIndexReturnsTheRunOfAPrefixAndKeepsNewSlugs(t *testing.T) {
+	ix := newSlugIndex([]string{"staf-2", "manajer", "staf", "supervisor", "stafa"})
+
+	if got := ix.taken("staf"); len(got) != 3 || got[0] != "staf" || got[1] != "staf-2" || got[2] != "stafa" {
+		t.Fatalf("taken(staf) = %v, want staf, staf-2, stafa", got)
+	}
+	ix.add("staf-3")
+	if got := nextAvailableSlug("staf", ix.taken("staf"), 40); got != "staf-4" {
+		t.Fatalf("next slug = %q, want staf-4", got)
+	}
+	if got := ix.taken("zzz"); len(got) != 0 {
+		t.Fatalf("taken(zzz) = %v, want none", got)
+	}
+}
+
 // RBAC AC16, BR9, BR12 (review finding s5-F1): the file `A,A` then `A,` on an empty tree defines a child of the root `A`
 // that row 3 creates. The verdict must not depend on the order of the rows.
 func TestReviewDivisionsCycleVerdictDoesNotDependOnRowOrder(t *testing.T) {

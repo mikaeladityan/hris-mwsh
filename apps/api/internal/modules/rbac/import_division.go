@@ -225,7 +225,7 @@ func sortByDepth(rv *importReview) {
 // chunk inserts rows, so the chunk has no read query per row (D09).
 type divisionIndex struct {
 	byKey map[divKey]store.ImportAllDivisionsRow
-	slugs []string
+	slugs *slugIndex
 }
 
 // resolvePath walks a parent path from the root. ok is false for a path that does not resolve or names a hidden
@@ -256,10 +256,12 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 		return fmt.Errorf("read divisions: %w", err)
 	}
 	ix := divisionIndex{byKey: make(map[divKey]store.ImportAllDivisionsRow, len(all))}
+	stored := make([]string, 0, len(all))
 	for _, d := range all {
 		ix.byKey[divKey{parentOf(d), strings.ToLower(d.Name)}] = d
-		ix.slugs = append(ix.slugs, d.Slug)
+		stored = append(stored, d.Slug)
 	}
+	ix.slugs = newSlugIndex(stored)
 
 	for _, r := range rows {
 		name := r.Cells["name"]
@@ -274,9 +276,7 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			continue
 		}
 		base := normalizeSlug(name)
-		prefix := slugLookupPrefix(base, divisionSlugMax)
-		taken := slices.DeleteFunc(slices.Clone(ix.slugs), func(s string) bool { return !strings.HasPrefix(s, prefix) })
-		slug := nextAvailableSlug(base, taken, divisionSlugMax)
+		slug := nextAvailableSlug(base, ix.slugs.taken(slugLookupPrefix(base, divisionSlugMax)), divisionSlugMax)
 		var parentID *string
 		if parent != "" {
 			parentID = &parent
@@ -286,7 +286,7 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			return fmt.Errorf("insert division: %w", err)
 		}
 		ix.byKey[key] = store.ImportAllDivisionsRow{ID: row.ID, Name: row.Name, Slug: row.Slug, ParentID: row.ParentID}
-		ix.slugs = append(ix.slugs, row.Slug)
+		ix.slugs.add(row.Slug)
 		res.Created++
 	}
 	return nil

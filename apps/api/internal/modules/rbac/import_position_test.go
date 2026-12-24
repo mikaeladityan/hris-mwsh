@@ -1,6 +1,7 @@
 package rbac_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,30 @@ func TestPositionImportSkipsAnExistingNameAndRanksTheNewOnesInFileOrder(t *testi
 	}
 	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM roles`); n != roles {
 		t.Fatalf("roles = %d, want %d: a new position has no Jabatan (BR12)", n, roles)
+	}
+}
+
+// D09, L145 (review finding s8-F2): a chunk writes its new positions with one statement. The ranks keep the file order,
+// and two names with the same slug get the next free slug inside the chunk.
+func TestPositionImportChunkKeepsRankOrderAndSlugsForManyNewPositions(t *testing.T) {
+	f := newImportFixture(t)
+	csv := posHeader + "Dup Name,\r\nDup-Name,\r\n"
+	for i := 0; i < 120; i++ {
+		csv += fmt.Sprintf("Posisi %03d,\r\n", i)
+	}
+
+	_, st := f.finish("positions", csv)
+
+	wantCounts(t, st, 122, 0, 0, 0)
+	first := queryInt(t, f.pool, `SELECT rank FROM positions WHERE name = 'Dup Name'`)
+	if got := queryInt(t, f.pool, `SELECT rank FROM positions WHERE name = 'Posisi 119'`); got != first+121 {
+		t.Fatalf("rank of the last row = %d, want %d", got, first+121)
+	}
+	if got := queryString(t, f.pool, `SELECT slug FROM positions WHERE name IN ('Dup Name', 'Dup-Name') ORDER BY rank`); got != "dup-name" {
+		t.Fatalf("first slug = %q, want dup-name", got)
+	}
+	if got := queryString(t, f.pool, `SELECT slug FROM positions WHERE name = 'Dup-Name'`); got != "dup-name-2" {
+		t.Fatalf("second slug = %q, want dup-name-2", got)
 	}
 }
 
