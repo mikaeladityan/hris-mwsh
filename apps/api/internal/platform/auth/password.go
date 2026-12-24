@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"unicode/utf8"
 
 	"github.com/alexedwards/argon2id"
@@ -27,8 +28,13 @@ func HashPassword(plain string) (string, error) {
 // hash may serve many accounts of one run: nobody holds its preimage. It costs one argon2id hash, so callers make it
 // outside every transaction and lock.
 func UnusableHash() (string, error) {
+	return unusableHashFrom(rand.Reader)
+}
+
+// unusableHashFrom takes the 32 bytes from source. Production passes crypto/rand; a test passes fixed bytes.
+func unusableHashFrom(source io.Reader) (string, error) {
 	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
+	if _, err := io.ReadFull(source, raw); err != nil {
 		return "", fmt.Errorf("auth: random bytes: %w", err)
 	}
 	return HashPassword(hex.EncodeToString(raw))

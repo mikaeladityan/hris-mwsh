@@ -67,7 +67,11 @@ func setStatusLocked(t *testing.T, pool *pgxpool.Pool, id string, status account
 func peekRefused(t *testing.T, pool *pgxpool.Pool, token string) bool {
 	t.Helper()
 	_, err := accountlink.New().Peek(context.Background(), pool, token)
-	return errors.Is(err, accountlink.ErrNotRedeemable)
+	if err != nil && !errors.Is(err, accountlink.ErrNotRedeemable) {
+		// s23-F1: a failed read is no refusal. A test that expects a refusal must not pass on a query error.
+		t.Fatalf("peek failed with %v, want nil or ErrNotRedeemable", err)
+	}
+	return err != nil
 }
 
 // AA-AB11, AA-AC16: a manager suspend and a resign both reach SetStatus(SUSPENDED); the live link is voided

@@ -45,8 +45,12 @@ func TestAA_BR16_LoadAPIStartsWithTheDefaultPasswordUnset(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := config.LoadAPI()
-	if err != nil || cfg.NewAccountDefaultPassword != "" {
-		t.Fatalf("cfg = %q, err = %v; want a start with no default password", cfg.NewAccountDefaultPassword, err)
+	if err != nil {
+		t.Fatalf("err = %v; want a start with no default password", err)
+	}
+	if cfg.NewAccountDefaultPassword != "" {
+		// s29-F1, S25: name the variable only. A set value must not reach the CI log.
+		t.Fatalf("%s holds a value after a start with the variable unset; want empty", defaultPasswordVar)
 	}
 	t.Setenv(defaultPasswordVar, "")
 	if _, err := config.LoadAPI(); err != nil {

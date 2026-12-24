@@ -1,6 +1,8 @@
 package auth_test
 
 import (
+	"bytes"
+	"encoding/hex"
 	"slices"
 	"strings"
 	"testing"
@@ -31,6 +33,38 @@ func TestUnusableHashIsAnArgon2idHashNobodyCanGuess(t *testing.T) {
 		if err != nil || ok {
 			t.Fatalf("VerifyPassword(%q) = %v, %v; want false and no error", guess, ok, err)
 		}
+	}
+}
+
+// s28-F1, AA-BR1: the hash is the argon2id hash of the lower-case hex of 32 bytes from the source. A fixed source makes
+// the preimage known, so the test proves the hash accepts exactly that text. The random test above cannot, because a
+// guess outside its five values passes it whatever the hash holds.
+func TestUnusableHashHashesTheHexOf32BytesOfTheSource(t *testing.T) {
+	raw := make([]byte, 32)
+	for i := range raw {
+		raw[i] = byte(i)
+	}
+	hash, err := auth.UnusableHashFrom(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(hash, "$argon2id$") {
+		t.Fatalf("hash = %q, want an argon2id PHC string", hash)
+	}
+	for text, want := range map[string]bool{
+		hex.EncodeToString(raw):                       true,
+		strings.ToUpper(hex.EncodeToString(raw)):      false,
+		string(raw):                                   false,
+		hex.EncodeToString(raw[:31]):                  false,
+		hex.EncodeToString(append(raw[:31:31], 0xff)): false,
+	} {
+		if ok, err := auth.VerifyPassword(hash, text); err != nil || ok != want {
+			t.Fatalf("VerifyPassword(%q) = %v, %v; want %v", text, ok, err, want)
+		}
+	}
+
+	if _, err := auth.UnusableHashFrom(bytes.NewReader(raw[:10])); err == nil {
+		t.Fatal("a source with 10 bytes gave a hash, want an error")
 	}
 }
 

@@ -56,6 +56,33 @@ func TestLinkDefaultsSitInsideTheLimits(t *testing.T) {
 	}
 }
 
+// s28-F2, AA-BR4: the clamp that ReadLinkSettings applies to a stored value. A value below the floor rises to it and a
+// value above the ceiling falls to it, for both lifetimes, so a bad row never lengthens a link past the ceiling. The
+// test reads the real limits, and a removed clamp fails the four out-of-range rows.
+func TestClampLinkSettingsHoldsBothLifetimesInsideTheirLimits(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		days, minutes         int
+		wantDays, wantMinutes int
+	}{
+		{"inside", authsettings.MinLinkActivateDays + 1, authsettings.MinLinkResetMinutes + 1, authsettings.MinLinkActivateDays + 1, authsettings.MinLinkResetMinutes + 1},
+		{"below the floor", authsettings.MinLinkActivateDays - 1, authsettings.MinLinkResetMinutes - 1, authsettings.MinLinkActivateDays, authsettings.MinLinkResetMinutes},
+		{"above the ceiling", authsettings.MaxLinkActivateDays + 1, authsettings.MaxLinkResetMinutes + 1, authsettings.MaxLinkActivateDays, authsettings.MaxLinkResetMinutes},
+		{"far above the ceiling", 1_000_000, 1_000_000, authsettings.MaxLinkActivateDays, authsettings.MaxLinkResetMinutes},
+		{"negative", -5, -5, authsettings.MinLinkActivateDays, authsettings.MinLinkResetMinutes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := authsettings.ClampLinkSettings(tc.days, tc.minutes, "62")
+			if got.ActivateDays != tc.wantDays || got.ResetMinutes != tc.wantMinutes || got.DefaultCountryCode != "62" {
+				t.Fatalf("clamp(%d, %d) = %+v, want %d days and %d minutes", tc.days, tc.minutes, got, tc.wantDays, tc.wantMinutes)
+			}
+			if got.Activate() != time.Duration(tc.wantDays)*24*time.Hour || got.Reset() != time.Duration(tc.wantMinutes)*time.Minute {
+				t.Fatalf("durations = %v and %v, want %d days and %d minutes", got.Activate(), got.Reset(), tc.wantDays, tc.wantMinutes)
+			}
+		})
+	}
+}
+
 // With no reader, the code defaults apply: 7 days, 60 minutes, country code 62 (AA-AC3).
 func TestReadLinkSettingsWithoutReaderGivesTheDefaults(t *testing.T) {
 	got, err := authsettings.ReadLinkSettings(context.Background(), nil, nil, time.Now())

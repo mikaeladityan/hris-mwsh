@@ -45,11 +45,16 @@ func ReadLinkSettings(ctx context.Context, reader *settings.Reader, db store.DBT
 	if err != nil {
 		return LinkSettings{}, err
 	}
+	return clampLinkSettings(days, minutes, code), nil
+}
+
+// clampLinkSettings holds both lifetimes inside their hard limits (AA-BR4).
+func clampLinkSettings(days, minutes int, code string) LinkSettings {
 	return LinkSettings{
 		ActivateDays:       min(max(days, MinLinkActivateDays), MaxLinkActivateDays),
 		ResetMinutes:       min(max(minutes, MinLinkResetMinutes), MaxLinkResetMinutes),
 		DefaultCountryCode: code,
-	}, nil
+	}
 }
 
 func readCountryCode(ctx context.Context, reader *settings.Reader, db store.DBTX, now time.Time) (string, error) {
