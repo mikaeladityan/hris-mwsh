@@ -85,6 +85,17 @@ describe("AC54: the rows and the title badge", () => {
         expect(screen.getByRole("link", { name: "Lihat semua" }).getAttribute("href")).toBe("/me/announcements");
     });
 
+    it("lets the header and the title group wrap, so a wide title never covers 'Lihat semua' at 360 px and 200% text", () => {
+        state.result = answer(rows(5), "cursor-6");
+        render(<RequiredCard />);
+        const title = screen.getByRole("heading", { name: "Pengumuman Wajib Dibaca" });
+        const titleGroup = title.parentElement!;
+        const header = titleGroup.parentElement!;
+        expect(titleGroup.classList.contains("flex-wrap")).toBe(true);
+        expect(header.classList.contains("flex-wrap")).toBe(true);
+        expect(within(header).getByRole("link", { name: "Lihat semua" }).classList.contains("shrink-0")).toBe(true);
+    });
+
     it("shows no body text, and no cursor in any link", () => {
         state.result = answer(rows(5), "secret-cursor");
         const { container } = render(<RequiredCard />);

@@ -23,8 +23,8 @@ export function RequiredCard() {
 
     return (
         <section aria-labelledby="required-card-title" className="flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-1.5">
-                <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <h2 id="required-card-title" className="text-base font-semibold tracking-tight text-foreground">
                         Pengumuman Wajib Dibaca
                     </h2>
