@@ -33,6 +33,6 @@ CODE review r1 changes with a security effect:
 - The result holder of a bulk run has the session identity as its `key`. A change of account unmounts it and clears the links (AA-AC22, s4-F1).
 - A third-party origin check covers the page, the root route, the app stylesheet, and the CSP. A browser request recording needs a user yes and is not done (s10-F2, partial).
 
-Re-review: cheap checks run after the fixes in this session: `test:ui` for `src/test/account-link`, `auth`, `employee`, `user`; `test:logic` for the same folders and `src/test/lib`; `typecheck:heap`; `check:conventions`; `check:arch`; `check:parity` without `--strict`. All passed. `bun run check:security` was not run. Verification is CI only (user decision 2026-12-23, temporary deviation); CI runs the scan on the committed refs.
+Re-review: CODE review r2 changed `issueOnce` (one-shot hand-off of the link, AA-BR13), the `resultWaiting` duty of the selection bar, the aria merge of the form input, and the static third-party check of the activation page test. Cheap checks run after the fixes in this session: `test:ui` for `src/test/account-link`, `auth`, `employee`, `user`; `test:logic` for the same folders and `src/test/lib`; `typecheck:heap`; `check:conventions`; `check:arch`; `check:parity` without `--strict`. All passed. `bun run check:security` was not run. Verification is CI only (user decision 2026-12-23, temporary deviation); CI runs the scan on the committed refs.
 
 Status: PASS
