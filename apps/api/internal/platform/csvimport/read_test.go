@@ -136,9 +136,9 @@ func TestReadQuotedCommentBeforeHeader(t *testing.T) {
 		"multi line":     "\"# note\nsecond line\"\ncode;name\nA;B\n",
 		"after a blank":  "\n\"# note, with comma\"\ncode;name\nA;B\n",
 		// r1 s0-F2: Read trims every Unicode space, so a no-break space before `#` is a comment too.
-		"no-break space":        "\" \u00a0# note, comma\"\ncode;name\nA;B\n",
-		"no-break space first":  "\u00a0\"# note, comma\"\ncode;name\nA;B\n",
-		"newline before the #":  "\"\n# note, comma\"\ncode;name\nA;B\n",
+		"no-break space":       "\" \u00a0# note, comma\"\ncode;name\nA;B\n",
+		"no-break space first": "\u00a0\"# note, comma\"\ncode;name\nA;B\n",
+		"newline before the #": "\"\n# note, comma\"\ncode;name\nA;B\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			tbl, err := Read(strings.NewReader(src), testSpec, testLimits)
