@@ -286,6 +286,152 @@ SA hand-off note: this module has screens, so `SA` still writes the `ui.md` requ
 | O7 | `schedule` delta: the day-exception table and the applier port (UX-Q7, UXBR8), and a read of approved time off for the roster board (display and a WARN, never a BLOCK, on a roster save for a time-off day: user decision (6)). | `ARC` |
 | O8 | Resolved (design batch 1): a recursive CTE to the leaf with a cycle guard (no business depth limit, a code safety cap only) and an index on `employee_assignments(manager_id)`. A query in a loop over rows (N+1) is not allowed (D02). The same reader serves `leave` and `overtime`. | `ARC` design |
 
+## DESIGN review r1 dispositions
+
+Reviewer: Codex, round 1 on commit `0c435176` (10 slices, 139 findings). Every finding is accepted unless a row says rejected with evidence. Paths are under `docs/modules/`. The fixes are in commits `88c6ff2c` (leave), `c1f07456` (overtime), `a47733e5` (permohonan), and the delta commit after it. Rejected or changed rows: `to-s8-F6` (user decision), `to-s9-F9` (kept with a new meaning).
+
+| Finding | Disposition |
+|---|---|
+| to-s0-F1 | fixed (leave/README.md, leave/data.md: carry as paired transfer entries) |
+| to-s0-F2 | fixed (attendance/delta-time-off.md: interval list) |
+| to-s0-F3 | fixed (attendance/delta-time-off.md: claim list per date, combining rule) |
+| to-s0-F4 | fixed (attendance/delta-time-off.md: `RejudgeScheduler` in the approval transaction) |
+| to-s0-F5 | fixed (leave/README.md) |
+| to-s0-F6 | fixed (leave/README.md) |
+| to-s0-F7 | fixed (leave/README.md) |
+| to-s0-F8 | fixed (leave/README.md) |
+| to-s0-F9 | fixed (leave/README.md) |
+| to-s0-F10 | fixed (leave/README.md, settings/delta-time-off.md: `leave.annual.period_months`) |
+| to-s0-F11 | fixed (leave/README.md) |
+| to-s0-F12 | fixed (leave/README.md) |
+| to-s0-F13 | fixed (leave/README.md) |
+| to-s0-F14 | fixed (leave/README.md) |
+| to-s0-F15 | fixed (leave/README.md) |
+| to-s1-F1 | fixed (leave/data.md) |
+| to-s1-F2 | fixed (leave/data.md) |
+| to-s1-F3 | fixed (leave/data.md) |
+| to-s1-F4 | fixed (leave/data.md) |
+| to-s1-F5 | fixed (leave/api.md) |
+| to-s1-F6 | fixed (leave/api.md) |
+| to-s1-F7 | fixed (leave/api.md) |
+| to-s1-F8 | fixed (leave/api.md) |
+| to-s1-F9 | fixed (leave/api.md: explicit S01 list) |
+| to-s1-F10 | fixed (leave/data.md) |
+| to-s1-F11 | fixed (leave/data.md) |
+| to-s1-F12 | fixed (leave/data.md) |
+| to-s1-F13 | fixed (leave/data.md) |
+| to-s2-F1 | fixed (leave/flow.md) |
+| to-s2-F2 | fixed (leave/flow.md) |
+| to-s2-F3 | fixed (leave/flow.md) |
+| to-s2-F4 | fixed (leave/ui.md) |
+| to-s2-F5 | fixed (leave/ui.md) |
+| to-s2-F6 | fixed (leave/flow.md) |
+| to-s2-F7 | fixed (leave/flow.md) |
+| to-s2-F8 | fixed (leave/flow.md) |
+| to-s2-F9 | fixed (leave/flow.md) |
+| to-s2-F10 | fixed (leave/flow.md) |
+| to-s2-F11 | fixed (leave/flow.md) |
+| to-s2-F12 | fixed (leave/flow.md) |
+| to-s2-F13 | fixed (leave/ui.md) |
+| to-s2-F14 | fixed (leave/ui.md) |
+| to-s2-F15 | fixed (leave/ui.md) |
+| to-s2-F16 | fixed (leave/ui.md) |
+| to-s3-F1 | fixed (overtime/README.md BR5: daily sum over all WORKDAY orders) |
+| to-s3-F2 | fixed (overtime/README.md BR1: `INSIDE_SCHEDULE`) |
+| to-s3-F3 | fixed (overtime/README.md BR8, attendance/delta-time-off.md: intervals) |
+| to-s3-F4 | fixed (overtime/README.md BR1, overtime/data.md rule 1a: derived `work_date`) |
+| to-s3-F5 | fixed (overtime/README.md BR5, overtime/data.md: `DayWeekMinutes` WORKDAY only) |
+| to-s3-F6 | fixed (overtime/README.md BR10, attendance/delta-time-off.md: window list) |
+| to-s3-F7 | fixed (overtime/api.md) |
+| to-s3-F8 | fixed (overtime/api.md: explicit S01 list) |
+| to-s3-F9 | fixed (overtime/api.md) |
+| to-s3-F10 | fixed (overtime/api.md) |
+| to-s3-F11 | fixed (overtime/README.md) |
+| to-s3-F12 | fixed (overtime/README.md) |
+| to-s3-F13 | fixed (overtime/README.md) |
+| to-s3-F14 | fixed (overtime/api.md) |
+| to-s3-F15 | fixed (overtime/api.md: 429) |
+| to-s3-F16 | fixed (overtime/README.md) |
+| to-s4-F1 | fixed (overtime/flow.md) |
+| to-s4-F2 | fixed (overtime/data.md) |
+| to-s4-F3 | fixed (overtime/data.md) |
+| to-s4-F4 | fixed (overtime/flow.md, attendance/delta-time-off.md) |
+| to-s4-F5 | fixed (overtime/flow.md) |
+| to-s4-F6 | fixed (overtime/flow.md) |
+| to-s4-F7 | fixed (overtime/flow.md) |
+| to-s4-F8 | fixed (overtime/flow.md) |
+| to-s4-F9 | fixed (overtime/data.md, attendance/delta-time-off.md) |
+| to-s4-F10 | fixed (overtime/data.md) |
+| to-s4-F11 | fixed (overtime/data.md) |
+| to-s4-F12 | fixed (overtime/flow.md) |
+| to-s4-F13 | fixed (overtime/data.md) |
+| to-s4-F14 | fixed (overtime/data.md) |
+| to-s4-F15 | fixed (overtime/flow.md) |
+| to-s4-F16 | fixed (overtime/flow.md) |
+| to-s5-F1 | fixed (overtime/ui.md) |
+| to-s5-F2 | fixed (overtime/ui.md) |
+| to-s5-F3 | fixed (overtime/ui.md) |
+| to-s5-F4 | fixed (overtime/ui.md) |
+| to-s5-F5 | fixed (overtime/ui.md) |
+| to-s5-F6 | fixed (overtime/ui.md) |
+| to-s5-F7 | fixed (overtime/ui.md) |
+| to-s5-F8 | fixed (overtime/ui.md) |
+| to-s5-F9 | fixed (overtime/ui.md) |
+| to-s6-F1 | fixed (README.md BR3, Actors; settings/delta-time-off.md: distinct HR step keys) |
+| to-s6-F2 | fixed (README.md BR4, BR9; flow.md Approver resolution: HR fallback) |
+| to-s6-F3 | fixed (README.md BR9, AC8; api.md: `RESUBMIT_INVALID`) |
+| to-s6-F4 | fixed (README.md BR18, AC18; flow.md; settings/delta-time-off.md) |
+| to-s6-F5 | fixed (README.md BR16, AC27; flow.md: balance effect table) |
+| to-s6-F6 | fixed (README.md BR20; flow.md Approver resolution step 6; AC20, AC31) |
+| to-s6-F7 | fixed (README.md Actors; api.md: explicit eight-route S01 list) |
+| to-s6-F8 | fixed (README.md AB5, AC20: read via `Tim Saya`, decision 403) |
+| to-s6-F9 | fixed (README.md BR4, AC4: no `NO_APPROVER`) |
+| to-s6-F10 | fixed (README.md AC6; api.md: `step_order`) |
+| to-s6-F11 | fixed (README.md BR11; api.md: HR `form-options` and preview by `employee_id`) |
+| to-s6-F12 | fixed (README.md BR22, AB15; api.md) |
+| to-s6-F13 | fixed (README.md BR13, AC30) |
+| to-s6-F14 | fixed (README.md: O2 and O8 marked resolved, BR23, user decisions) |
+| to-s6-F15 | fixed (api.md: 429 on decision, cancel, preview, and the overtime inbox decision) |
+| to-s7-F1 | fixed (README.md BR17; data.md `permohonan_cancellation_days`) |
+| to-s7-F2 | fixed (README.md BR17, AC28; flow.md: re-check and atomic release) |
+| to-s7-F3 | fixed (README.md BR9, AB16; data.md: parent rules) |
+| to-s7-F4 | fixed (flow.md Approver resolution step 4: resubmit with only an `ATASAN` step) |
+| to-s7-F5 | fixed (attendance/delta-time-off.md; flow.md: claim list) |
+| to-s7-F6 | fixed (README.md BR24; data.md `LockPendingRequest`; flow.md) |
+| to-s7-F7 | fixed (README.md BR25, AC29; data.md `permohonan_commands`) |
+| to-s7-F8 | fixed (flow.md Approver resolution step 5 and 6: holders when the step becomes current, stored approver) |
+| to-s7-F9 | fixed (README.md BR18; flow.md: close `WAITING` steps; data.md `CloseWaitingSteps`) |
+| to-s7-F10 | fixed (data.md `ActivateStep`, step `due_at`; flow.md jobs; settings/delta-time-off.md) |
+| to-s7-F11 | fixed (flow.md: balance effect per transition table) |
+| to-s7-F12 | fixed (README.md BR20, AC26; flow.md: walk to the leaf) |
+| to-s7-F13 | fixed (data.md Reference check: two module step tables, ADR 0038 addendum) |
+| to-s8-F1 | fixed (api.md `GET /form-options`, `POST /requests/preview`; ui.md HR create) |
+| to-s8-F2 | fixed (ui.md Decision: per-kind change details; api.md detail) |
+| to-s8-F3 | fixed (schedule/delta-time-off.md: unique key without `cancelled_at`) |
+| to-s8-F4 | fixed (README.md AB5, AC20; ui.md queue) |
+| to-s8-F5 | fixed (schedule/delta-time-off.md: `422 OVERLAP`) |
+| to-s8-F6 | rejected in part. The reviewer wanted BLOCK. User decision (6), 2026-12-24 (this file, Clarifications): the roster save on a time-off day is WARN. Written in schedule/delta-time-off.md §3 and README.md O7 |
+| to-s8-F7 | fixed (schedule/delta-time-off.md §1 CHECKs; data.md `permohonan_day_change`) |
+| to-s8-F8 | fixed (ui.md detail: `Ajukan Pembatalan` only for `TIME_OFF` and `DAY_CHANGE` with future active dates) |
+| to-s8-F9 | fixed (api.md, README.md BR22: one activity line per non-owner URL) |
+| to-s8-F10 | fixed (ui.md: cancel `Sheet` from the right) |
+| to-s8-F11 | fixed (ui.md and api.md: `team_count` and `waiting_count` from one `/inbox` call) |
+| to-s9-F1 | fixed (settings/delta-time-off.md §1 and §4: distinct HR step keys) |
+| to-s9-F2 | fixed (settings/delta-time-off.md §4: process table and fallback HR step) |
+| to-s9-F3 | fixed (settings/delta-time-off.md §3: post-sync seed step in `cmd/migrate`) |
+| to-s9-F4 | fixed (settings/delta-time-off.md §3: generic write routes refuse `managed_by_module`) |
+| to-s9-F5 | fixed (settings/delta-time-off.md §5: company access check on every decision; README.md BR20) |
+| to-s9-F6 | fixed (settings/delta-time-off.md §1: breaking change and release order) |
+| to-s9-F7 | fixed (settings/delta-time-off.md §4: `permohonan.attachment.from_day` is Sensitive) |
+| to-s9-F8 | fixed (settings/delta-time-off.md §4; README.md BR13: one key name) |
+| to-s9-F9 | changed, not deleted. The reviewer asked to delete `permohonan.expire_after_days`. Findings to-s6-F4 and to-s7-F9 need an expire rule for a back-dated request, and the parameter carries it. New meaning in README.md BR18 and settings/delta-time-off.md §4. This changes BR18, so the user must confirm it |
+| to-s9-F10 | fixed (settings/delta-time-off.md §4: `leave.annual.period_months`) |
+| to-s9-F11 | fixed (settings/delta-time-off.md §4: shared lock for the percent pair) |
+| to-s9-F12 | fixed (settings/delta-time-off.md §5; flow.md: no business depth cap, code safety cap only) |
+| to-s9-F13 | fixed (settings/delta-time-off.md §4: `overtime_order_escalate`) |
+| to-s9-F14 | fixed (settings/delta-time-off.md §1: version form route and `allows_atasan` in the response) |
+| to-s9-F15 | fixed (prd/README.md rows 109, 111, 114: Module cell `permohonan`) |
+
 ## Open questions
 
 None. The list modes were decided in design batch 1 (Q1). The first values of BR18 and BR23 need HR confirmation before go-live.
