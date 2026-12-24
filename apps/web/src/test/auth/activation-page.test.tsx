@@ -18,6 +18,7 @@ import { Route } from "@/app/(auth)/aktivasi";
 import { ActivationPage } from "@/features/auth/components/activation-page";
 import * as authService from "@/features/auth/auth.service";
 import { ApiClientError } from "@/lib/api-error";
+import { buildCsp } from "@/lib/csp";
 
 const TOKEN = "Zy9_-".repeat(8) + "abc";
 const PASSWORD = "Abcdef1!";
@@ -70,23 +71,35 @@ describe("token handling (AA-AC26)", () => {
     expect(redeem).not.toHaveBeenCalled();
   });
 
-  it("sets the headers Referrer-Policy and Cache-Control on the route response, and loads nothing", () => {
-    const headers = (Route.options.headers as () => Record<string, string>)();
-    expect(headers["Referrer-Policy"]).toBe("no-referrer");
-    expect(headers["Cache-Control"]).toBe("no-store");
+  it("loads nothing in the route, and sets no route header that the middleware would replace", () => {
     expect(Route.options.loader).toBeUndefined();
     expect(Route.options.beforeLoad).toBeUndefined();
+    expect(Route.options.headers).toBeUndefined();
   });
 
-  it("sets the document referrer policy by meta tag, because the request middleware replaces the route header (AA-BR9)", () => {
+  it("sets the document referrer policy by meta tag as a second layer (AA-BR9)", () => {
     const head = (Route.options.head as () => { meta: { name: string; content: string }[] })();
     expect(head.meta).toContainEqual({ name: "referrer", content: "no-referrer" });
   });
 
-  it("holds no third-party resource in the page source (AA-BR9)", () => {
-    const source = readFileSync("src/features/auth/components/activation-page.tsx", "utf8");
-    expect(source).not.toMatch(/https?:\/\//);
-    expect(source).not.toMatch(/<script|<img|<iframe/);
+  it("holds no third-party origin in the page, the root route, the app stylesheet, or the CSP (AA-BR9)", () => {
+    // The browser request recording is a browser check and needs a user yes: this static check covers the sources.
+    const files = [
+      "src/features/auth/components/activation-page.tsx",
+      "src/app/(auth)/aktivasi.tsx",
+      "src/app/__root.tsx",
+      "src/styles.css",
+    ];
+    for (const file of files) {
+      const source = readFileSync(file, "utf8");
+      expect(source, file).not.toMatch(/https?:\/\//);
+      expect(source, file).not.toMatch(/(?:src|href)\s*=\s*["']\/\//);
+      expect(source, file).not.toMatch(/url\(\s*["']?\/\//);
+      expect(source, file).not.toMatch(/<script|<img|<iframe/);
+    }
+    // A font or script origin in the CSP would be the only way to load one: the policy names none.
+    const csp = buildCsp({ nonce: "N", production: true, pathname: "/aktivasi" });
+    expect(csp).not.toMatch(/https?:\/\/|\*\./);
   });
 });
 

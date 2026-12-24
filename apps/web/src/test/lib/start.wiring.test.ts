@@ -16,10 +16,10 @@ describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
 
   it("registers the security header middleware first, so every answer carries the CSP (T21 finding 2, X6)", () => {
     expect(start).toMatch(/requestMiddleware:\s*\[securityHeaders,\s*csrf\]/);
-    expect(start).toContain("applySecurityHeaders(");
-    expect(start).toContain("stampSecurityHeaders(result.response");
-    expect(start).toContain("setResponseHeader");
-    expect(start).toContain("rememberCspNonce(");
+    expect(start).toContain("withSecurityHeaders(");
+    expect(start).toContain("setHeader: setResponseHeader");
+    expect(start).toContain("remember: rememberCspNonce");
+    expect(start).toContain("request: getRequest()");
   });
 
   it("gives the nonce to the router on the server; HeadContent writes the csp-nonce meta tag for the browser", () => {
