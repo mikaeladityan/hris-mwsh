@@ -1,0 +1,102 @@
+# QA report — employee home page Beranda
+
+- Branch: `feature/employee-home` (on top of `feature/attendance-mobile-redesign`)
+- Plan: `docs/plans/2026-12-25-employee-home.md`
+- Module docs: `docs/modules/schedule/`, `docs/modules/announcement/`
+- Tested code commit: `57150079`
+- QA holder: kujangga · Mode: solo
+- Result: PENDING. Each row is PASS. The user signs the black box part at the end stop.
+
+The branch changes no file in `apps/api` or `packages`. The findings Q1 to Q4 of
+`docs/qa/2026-12-25-attendance-mobile-redesign.md` stay open on `staging`. They are outside this change.
+
+**Environment.** Real Go API, BFF, Postgres, and Redis on a copy of the development database. Browser: Chrome for Testing, phone
+profile, 390 px. Harness, saved assertions (`results.tsv`), and screenshots: `.design-board/qa/employee-home/` (gitignored).
+
+**Limits.** No real phone ran. The iPhone case uses Chrome with an iPhone Safari agent. The install event is a fake event.
+Announcements and accounts are test rows in the copy.
+
+## Black box
+
+| ID | AC | Steps | Expected | Actual | Result | Evidence |
+|---|---|---|---|---|---|---|
+| BB1 | AC50 | Log in as an employee without an HR permission. | The landing is `/me/home`. | As expected. | PASS | `H1` |
+| BB2 | AC50 | Log in as an employee with HR permissions, then open the account menu. | The landing is `/`. "Buka Aplikasi Karyawan" opens `/me/home`. | As expected. | PASS | `H28`, `H29` |
+| BB3 | AC60 | Read the bottom menu, then open the page at 1280 px. | Five items in order. The phone column is centered. | As expected. | PASS | `H6`, `H8` |
+| BB4 | AC151 | Read `/manifest.json`. | `start_url` `/me/home`, `scope` `/`, `standalone`. | As expected. | PASS | `H31` |
+| BB5 | AC152 | Fire the install event, tap Pasang Aplikasi, and dismiss. | The prompt runs once. The card goes away. | As expected. | PASS | `H22` |
+| BB6 | AC153 | Open the page with an iPhone Safari agent. | The steps show and no install button. | As expected. | PASS | `H33` |
+| BB7 | AC154 | Open the page again after the dismissal, and open it with an unread privacy notice. | No install card. With the notice, only the banner shows. | As expected. | PASS | `H23`, `H20` |
+| BB8 | AC155 | Wait 3 seconds with no install event. | The manual hint shows and no install button. | As expected. | PASS | `H21` |
+| BB9 | AC157 | Open the page with a plan of 09:00 to 17:30. | Name, position, date, hours, WFO, and location. | As expected. | PASS | `H2` |
+| BB10 | AC157 | Open a day with three periods. | First start, last end, "3 periode", and the bar of the named period. | "00:05 - 11:00", "3 periode", "Periode 2" with 03:10 and 05:00. | PASS | `H9` |
+| BB11 | AC157 | Open a WFA day while the employee works. | The area name and Absen Pulang. | As expected. | PASS | `H16` |
+| BB12 | AC157 | Tap Absen Masuk. | `/me/attendance` opens. No camera or location request ran on Beranda. No punch is stored. | As expected. | PASS | `H10`, `H11` |
+| BB13 | AC158 | Open the page before the window, on a day off, and on a day with no schedule. | The reason shows and no action. A day without a period has no hours and no bar. | "Absen masuk dibuka pukul 06:00", "Hari ini libur. Tidak ada jadwal kerja.", "Belum ada jadwal untuk hari ini." | PASS | `H3`, `H18` |
+| BB14 | AC158 | Open the page with an unread privacy notice. | The reason shows and no action. | "Baca pemberitahuan privasi dulu." | PASS | `H19` |
+| BB15 | AC159 | Block the requests, open the page, then allow them and tap Muat Ulang. | The error is in the card only. The retry loads the card. | As expected. | PASS | `H25`, `H26` |
+| BB16 | AC159 | Open the page with no pending announcement. | No announcement card. | As expected. | PASS | `H4` |
+| BB17 | AC160 | Open the four shortcuts and read the current menu item. | Riwayat marks Absensi. The other three mark Akun. The signature card is in view. | As expected. | PASS | `H5`, `H7` |
+| BB18 | AC160 | Open `/me/home` with an account that has no employee. | `/account` opens. | As expected. | PASS | `H27` |
+| BB19 | announcement AC54 | Open the page with seven pending announcements. | Five rows and the badge "5+". | As expected. | PASS | `H17` |
+| BB20 | announcement AC54 | Acknowledge one of two announcements and go back. | One row stays. | 2 rows, then 1 row. | PASS | `H32` |
+| BB21 | - | Open `/me/schedule`. | No install card and no announcement card. | As expected. | PASS | `H24` |
+| BB22 | - | Open `/me/home` with no session. | The login page. | `/login?next=%2Fme%2Fhome` | PASS | `H30` |
+| BB23 | - | 360, 390, and 430 px, and 360 px with 200 percent text. | No sideways scroll. Each control is 44 px or higher. Menu labels never overlap. | As expected. At 200 percent the menu labels are cut with an ellipsis, as designed. | PASS | `size-*.png` |
+| BB24 | - | axe-core (WCAG 2 A and AA). | No violation. | None. | PASS | `H15` |
+| BB25 | - | Compare the page with the mockup `1-beranda.png`. | Same order and look. | Same, except the company name (the API sends none), the light top bar of the shell, and the count badge. | PASS | `size-390-100.png` |
+
+AC156 (start date lookup of the roster) is in the number range of the plan, but this branch does not touch it.
+
+## White box
+
+Code paths are relative to `apps/web/src/`, and test paths to `apps/web/src/test/`.
+
+| ID | BR or X | Code location (path:line) | Test that proves it | Result | Note |
+|---|---|---|---|---|---|
+| WB1 | BR26 | `features/auth/auth.landing.ts:17` | `AC50: an account with no backoffice destination and an employee_id lands on /me/home` (`auth/shell.landing.test.ts`) | PASS | |
+| WB2 | BR27 | `components/employee-shell/bottom-nav.logic.ts:5` | `matches whole segments only, and marks nothing outside the shell` (`employee-shell/bottom-nav.logic.test.ts`) | PASS | RED before the change: Akun was current on each page. |
+| WB3 | BR29 | `apps/web/public/manifest.json:26` | `starts at the employee shell and runs standalone` (`employee-shell/manifest.test.ts`) | PASS | |
+| WB4 | BR63 | `features/home/components/home-page.tsx:18` | `waits for the notice before the install card shows, and shows it when that read fails` (`home/home-page.test.tsx`) | PASS | RED before the fix of the review. |
+| WB5 | BR64 | `features/home/home.logic.ts:7` (`homePeriod`) | `is the period that the server names`; `falls back when the named period is not in the list` (`home/home.logic.test.ts`) | PASS | |
+| WB6 | BR64 | `features/home/home.logic.ts:18` (`punchLinkLabel`) | `is null with a reason, without a kind, and before the notice is acknowledged` (`home/home.logic.test.ts`) | PASS | |
+| WB7 | BR64 | `features/home/components/home-today-card.tsx:96` | `a failed read of today shows its error and Muat Ulang; the rest stays` (`home/home-page.test.tsx`) | PASS | |
+| WB8 | BR64 | `components/employee-shell/install-card.tsx:17` | `the punch link stays the only primary action beside the install button (DS-B01)` (`home/home-page.test.tsx`) | PASS | RED before the fix of the review. |
+| WB9 | announcement BR29 | `features/me/announcement/components/required-card.tsx:15` | `lists 5 rows and the badge '5+' when the fetch returns 5 rows and a next_cursor (at least 6 pending)` (`me/announcement/required-card.test.tsx`) | PASS | |
+
+Suites on `57150079`:
+
+| Suite | Result |
+|---|---|
+| Web `gate` (conventions, arch, typecheck, `test:logic`) | exit 0: 0 error, 0 warn; arch 22 passed; logic 2852 passed, 276 files |
+| Web `test:ui` | exit 0: 2281 passed, 193 files |
+| Web `build`, route tree | exit 0; the route tree has no change |
+| `check-parity --strict`, `check:bun`, `verify-greps` | 0 error, 0 warn; the pin matches; no hit |
+| `check:security` | PASS (76 changed files, with the attendance redesign) |
+
+The Go suite, the contract gate, and `check:audit` did not run: no file of them changed.
+
+## Security evidence
+
+| File | Status line | High or medium closed? |
+|---|---|---|
+| `docs/reviews/2026-12-25-employee-home-fe-security.md` | PASS | No finding |
+
+## Code review
+
+| Record | Target | Verdict | Open items |
+|---|---|---|---|
+| `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` | `454b85de` | REVISE | None: all findings are fixed |
+| `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` | `57150079` | APPROVED | None |
+
+## Findings
+
+| ID | Severity | Finding | Status |
+|---|---|---|---|
+| Q11 | Low | The hydration mismatch Q8 of the attendance report is on each employee page, also on Beranda: 7 or 8 of 8 page loads on the development server. The cause is the shared pattern of `startQuery` in a loader. React repairs the page. | open, on `staging` too |
+| Q12 | Low | At 360 px the heading "Pengumuman Wajib Dibaca" takes two lines beside the badge and "Lihat semua". No text is lost. | open, by design |
+
+## Sign-off
+
+- White box: claude:opus-5.6 for kujangga, 2026-12-25
+- Black box: PENDING (user)

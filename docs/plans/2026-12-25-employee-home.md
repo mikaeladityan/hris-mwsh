@@ -73,7 +73,7 @@ One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`.
 
 ## Record
 
-Lessons: none yet
+Lessons: L611, L612
 
 ## Ledger
 
@@ -91,3 +91,7 @@ Format: `docs/ai-development-flow.md` §7.
 | docs | T4 | claude:opus-5.6 | this commit | `bun run check:workflow` | 0 | BR64 is `implemented` |
 | review CODE r1 | – | agy:gemini-4-neon-high | `454b85de` | `agy --mode plan --sandbox`, four slices | 0 | REVISE: 1 high, 3 medium, 6 low (one finding came twice). All accepted. `docs/reviews/2026-12-25-employee-home-code-branch-r1.md` |
 | fix CODE r1 | T1, T2 | claude:opus-5.6 | `454b85de` → this commit | `test:logic src/test/home`; `test:ui` of home, signature, announcement, employee-shell; `typecheck` | 0 | RED: 2 failures. GREEN: 7 and 129 tests |
+| review CODE r2 | – | agy:gemini-4-neon-high | `57150079` | `agy --mode plan --sandbox` | 0 | APPROVED, no finding. `docs/reviews/2026-12-25-employee-home-code-branch-r2.md` |
+| verify | – | claude:opus-5.6 | `57150079` | `gate`; `test:ui`; `build`; `check-parity --strict`; `check:bun`; `verify-greps`; `check:security` | 0 | 22 arch, 2852 logic, and 2281 UI tests. Security PASS |
+| QA | T5 | claude:opus-5.6 | `57150079` → this commit | browser harness on the real API | 0 | 37 assertions PASS. `docs/qa/2026-12-25-employee-home.md` |
+| self-review QA | T6 | claude:opus-5.6 | this commit | report read against the Coverage line | 0 | Each AC has a case. AC156 is not in this change. The black box sign-off is with the user |

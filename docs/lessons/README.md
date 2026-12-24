@@ -648,3 +648,5 @@ Lesson ids on staging differ from main for these lessons:
 | L608 | 2026-12-24 | process | When a lock widens a field to string, list each web type derived from it; a typecheck shows no error. | contract-lock, enum, string, Record, exhaustive, derived-type, typecheck, L566 | active |
 | L609 | 2026-12-24 | process | Open or hash each worker screenshot before you cite it; a copied file can repeat another state. | screenshot, worker, browser, evidence, duplicate, md5, qa | active |
 | L610 | 2026-12-25 | frontend | Before its commit, take a 390 px screenshot of each changed phone screen with a 32 px root font. | text size, 200 percent, rem, overflow, phone, screenshot | active |
+| L611 | 2026-12-25 | frontend | After you change an exported constant, grep its name in the test folder and run every hit. | constant, export, scoped, affected, menu, test:logic | active |
+| L612 | 2026-12-25 | frontend | When a card moves to another page, count the primary buttons of that page in every card state. | DS-B01, primary, button, move, card, install | active |
