@@ -25,6 +25,7 @@ const (
 	codeEmployeeInactive = "EMPLOYEE_INACTIVE"
 	codeResignDateSet    = "RESIGN_DATE_SET"
 	noAccountMessage     = "Akun karyawan tidak ditemukan"
+	ownAccountMessage    = "Anda tidak dapat membuat tautan untuk akun Anda sendiri"
 )
 
 // linkTarget is the employee and the account of a link call, read after both locks.
@@ -73,7 +74,7 @@ func (s *Service) lockLinkTarget(ctx context.Context, tx pgx.Tx, q *store.Querie
 		return linkTarget{}, err
 	}
 	if account == user.ID {
-		return linkTarget{}, httpx.Forbidden("Anda tidak dapat membuat tautan untuk akun Anda sendiri", "")
+		return linkTarget{}, httpx.Forbidden(ownAccountMessage, "")
 	}
 	return linkTarget{employee: locked, account: account}, nil
 }
@@ -132,32 +133,9 @@ func (s *Service) IssueAccountLink(ctx context.Context, id, replaceLinkID string
 		if err := checkLinkEligible(ctx, q, target); err != nil {
 			return err
 		}
-		link, err := s.readLinkSettings(ctx, tx)
+		issued, link, err := s.issueLink(ctx, tx, q, user, target, replaceLinkID)
 		if err != nil {
 			return err
-		}
-		issued, err := s.links.Issue(ctx, tx, accountlink.IssueInput{
-			AccountID: target.account, ReplaceLinkID: replaceLinkID,
-			IssuedByAccountID: user.ID, IssuedByName: user.Email,
-			Lifetimes: accountlink.Lifetimes{Activate: link.Activate(), Reset: link.Reset()},
-		})
-		if errors.Is(err, accountlink.ErrAccountNotFound) {
-			return notFound(noAccountMessage)
-		}
-		if err != nil {
-			return err
-		}
-		description := fmt.Sprintf("Account link %s issued for employee %s (link %s, account %s, expires %s)",
-			issued.Purpose, target.employee.EmployeeNumber, issued.ID, target.account, issued.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z"))
-		if err := s.logLinkEvent(ctx, tx, q, target.account, activity.Create, description); err != nil {
-			return err
-		}
-		if issued.Purpose == accountlink.PurposeReset {
-			if err := s.pusher.InsertAndPush(ctx, tx, s.now(), []string{target.account},
-				"Tautan reset kata sandi dibuat",
-				"HR membuat tautan reset untuk akun Anda. Kata sandi lama tetap berlaku sampai tautan dipakai.", ""); err != nil {
-				return err
-			}
 		}
 		out = contract.ResponseAccountLinkIssued{
 			Token: issued.Token, Purpose: contract.AccountLinkPurpose(issued.Purpose),
@@ -169,6 +147,40 @@ func (s *Service) IssueAccountLink(ctx context.Context, id, replaceLinkID string
 		return contract.ResponseAccountLinkIssued{}, err
 	}
 	return out, nil
+}
+
+// issueLink makes the link under both locks of the target and writes its audit rows and, for a RESET link, the notice.
+// The single issue and every item of the bulk run share it (AA-BR3, AA-BR11).
+func (s *Service) issueLink(ctx context.Context, tx pgx.Tx, q *store.Queries, user auth.User, target linkTarget, replaceLinkID string,
+) (accountlink.Issued, authsettings.LinkSettings, error) {
+	link, err := s.readLinkSettings(ctx, tx)
+	if err != nil {
+		return accountlink.Issued{}, link, err
+	}
+	issued, err := s.links.Issue(ctx, tx, accountlink.IssueInput{
+		AccountID: target.account, ReplaceLinkID: replaceLinkID,
+		IssuedByAccountID: user.ID, IssuedByName: user.Email,
+		Lifetimes: accountlink.Lifetimes{Activate: link.Activate(), Reset: link.Reset()},
+	})
+	if errors.Is(err, accountlink.ErrAccountNotFound) {
+		return accountlink.Issued{}, link, notFound(noAccountMessage)
+	}
+	if err != nil {
+		return accountlink.Issued{}, link, err
+	}
+	description := fmt.Sprintf("Account link %s issued for employee %s (link %s, account %s, expires %s)",
+		issued.Purpose, target.employee.EmployeeNumber, issued.ID, target.account, issued.ExpiresAt.UTC().Format("2006-01-02T15:04:05Z"))
+	if err := s.logLinkEvent(ctx, tx, q, target.account, activity.Create, description); err != nil {
+		return accountlink.Issued{}, link, err
+	}
+	if issued.Purpose == accountlink.PurposeReset {
+		if err := s.pusher.InsertAndPush(ctx, tx, s.now(), []string{target.account},
+			"Tautan reset kata sandi dibuat",
+			"HR membuat tautan reset untuk akun Anda. Kata sandi lama tetap berlaku sampai tautan dipakai.", ""); err != nil {
+			return accountlink.Issued{}, link, err
+		}
+	}
+	return issued, link, nil
 }
 
 // VoidAccountLink cancels the live link that HR confirmed with `linkID` (AA-AC39). No live link gives 409 LINK_NOT_LIVE;

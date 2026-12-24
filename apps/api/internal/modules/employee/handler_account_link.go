@@ -31,6 +31,36 @@ func (h handler) issueAccountLink(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+// bulkAccountLinks is POST /account-links/bulk (AA-BR14). The reply holds the plain tokens once, so it is never cached
+// (AA-AB8). It answers 200 with one item per id, also for a mix of in-scope, out-of-scope, and unknown ids (S09).
+func (h handler) bulkAccountLinks(w http.ResponseWriter, r *http.Request) error {
+	var in contract.RequestAccountLinkEmployeeIds
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	}
+	out, err := h.svc.BulkAccountLinks(r.Context(), in.EmployeeIds)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+// previewAccountLinks is POST /account-links/preview. It writes nothing and holds no personal data (S09).
+func (h handler) previewAccountLinks(w http.ResponseWriter, r *http.Request) error {
+	var in contract.RequestAccountLinkEmployeeIds
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	}
+	out, err := h.svc.PreviewAccountLinks(r.Context(), in.EmployeeIds)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
 // voidAccountLink is DELETE /employees/{id}/account-link?link_id= (AA-AC39).
 func (h handler) voidAccountLink(w http.ResponseWriter, r *http.Request) error {
 	if err := h.svc.VoidAccountLink(r.Context(), r.PathValue("id"), r.URL.Query().Get("link_id")); err != nil {

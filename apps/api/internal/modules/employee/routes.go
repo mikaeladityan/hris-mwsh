@@ -58,6 +58,11 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/employees/{id}/account-link", h.issueAccountLink, noActAs(manage),
 		middleware.BodyLimit(editBodyLimit, "Account link body exceeds 64 KiB"))
 	route("DELETE "+basePath+"/employees/{id}/account-link", h.voidAccountLink, noActAs(manage))
+	// The bulk answer holds tokens (AA-AB8); the Go API has no request body logger, so no log exception list exists.
+	route("POST "+basePath+"/account-links/bulk", h.bulkAccountLinks, noActAs(manage),
+		middleware.BodyLimit(editBodyLimit, "Account link bulk body exceeds 64 KiB"))
+	route("POST "+basePath+"/account-links/preview", h.previewAccountLinks, noActAs(manage),
+		middleware.BodyLimit(editBodyLimit, "Account link preview body exceeds 64 KiB"))
 
 	registerImportRoutes(route, h)
 }

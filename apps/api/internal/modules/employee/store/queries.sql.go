@@ -314,19 +314,21 @@ func (q *Queries) FinishResignedEmployee(ctx context.Context, arg FinishResigned
 }
 
 const getAccountForLink = `-- name: GetAccountForLink :one
-SELECT id, status FROM accounts WHERE id = $1
+SELECT id, status, (activated_at IS NOT NULL)::boolean AS activated FROM accounts WHERE id = $1
 `
 
 type GetAccountForLinkRow struct {
-	ID     string
-	Status STATUS
+	ID        string
+	Status    STATUS
+	Activated bool
 }
 
-// Read after the account session lock (step 4): the status decides the 409 of AA-BR10.
+// Read after the account session lock (step 4): the status decides the 409 of AA-BR10. `activated` is the
+// ALREADY_ACTIVE fact of the bulk run (AA-BR14).
 func (q *Queries) GetAccountForLink(ctx context.Context, id string) (GetAccountForLinkRow, error) {
 	row := q.db.QueryRow(ctx, getAccountForLink, id)
 	var i GetAccountForLinkRow
-	err := row.Scan(&i.ID, &i.Status)
+	err := row.Scan(&i.ID, &i.Status, &i.Activated)
 	return i, err
 }
 
@@ -1878,6 +1880,118 @@ func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) 
 			&i.CreatesPosition,
 			&i.CreatesJabatan,
 			&i.PositionText,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLinkPreviewFacts = `-- name: ListLinkPreviewFacts :many
+SELECT e.id, e.company_id, e.status, e.resign_date, e.account_id,
+       COALESCE(a.status::text, '')::text AS account_status,
+       COALESCE(a.activated_at IS NOT NULL, false)::boolean AS activated,
+       COALESCE((SELECT l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > now()
+                 FROM account_links l WHERE l.account_id = e.account_id
+                 ORDER BY l.created_at DESC LIMIT 1), false)::boolean AS link_live
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+WHERE e.id = ANY($1::text[])
+`
+
+type ListLinkPreviewFactsRow struct {
+	ID            string
+	CompanyID     string
+	Status        EmployeeStatus
+	ResignDate    pgtype.Date
+	AccountID     pgtype.Text
+	AccountStatus string
+	Activated     bool
+	LinkLive      bool
+}
+
+// The facts of the preview (AA-AC38): one read for all ids, no lock, no write. `link_live` follows the rule of
+// accountlink GetLinkState: the latest link row is unused, unvoided, and not expired. An employee with no account has
+// an empty account_status.
+func (q *Queries) ListLinkPreviewFacts(ctx context.Context, ids []string) ([]ListLinkPreviewFactsRow, error) {
+	rows, err := q.db.Query(ctx, listLinkPreviewFacts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLinkPreviewFactsRow{}
+	for rows.Next() {
+		var i ListLinkPreviewFactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.Status,
+			&i.ResignDate,
+			&i.AccountID,
+			&i.AccountStatus,
+			&i.Activated,
+			&i.LinkLive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLinkRunNames = `-- name: ListLinkRunNames :many
+SELECT e.id, e.company_id, e.employee_number, e.full_name, e.phone, COALESCE(d.name, '')::text AS division_name
+FROM employees e
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = $1 AND x.period @> $2::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+LEFT JOIN divisions d ON d.id = pa.division_id
+WHERE e.id = ANY($3::text[])
+`
+
+type ListLinkRunNamesParams struct {
+	TypeCode string
+	Today    pgtype.Date
+	Ids      []string
+}
+
+type ListLinkRunNamesRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+	FullName       string
+	Phone          pgtype.Text
+	DivisionName   string
+}
+
+// The personal columns of the bulk items, in one read for all ids (D09). The division comes from the primary
+// assignment in force on today, as the list does (organization BR4). The caller uses a row only for an id that
+// the company scope of the actor allows (S09).
+func (q *Queries) ListLinkRunNames(ctx context.Context, arg ListLinkRunNamesParams) ([]ListLinkRunNamesRow, error) {
+	rows, err := q.db.Query(ctx, listLinkRunNames, arg.TypeCode, arg.Today, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLinkRunNamesRow{}
+	for rows.Next() {
+		var i ListLinkRunNamesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.Phone,
+			&i.DivisionName,
 		); err != nil {
 			return nil, err
 		}

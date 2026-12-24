@@ -199,8 +199,37 @@ SELECT id, employee_number, company_id, account_id, status, resign_date, phone
 FROM employees WHERE id = @id FOR UPDATE;
 
 -- name: GetAccountForLink :one
--- Read after the account session lock (step 4): the status decides the 409 of AA-BR10.
-SELECT id, status FROM accounts WHERE id = @id;
+-- Read after the account session lock (step 4): the status decides the 409 of AA-BR10. `activated` is the
+-- ALREADY_ACTIVE fact of the bulk run (AA-BR14).
+SELECT id, status, (activated_at IS NOT NULL)::boolean AS activated FROM accounts WHERE id = @id;
+
+-- name: ListLinkPreviewFacts :many
+-- The facts of the preview (AA-AC38): one read for all ids, no lock, no write. `link_live` follows the rule of
+-- accountlink GetLinkState: the latest link row is unused, unvoided, and not expired. An employee with no account has
+-- an empty account_status.
+SELECT e.id, e.company_id, e.status, e.resign_date, e.account_id,
+       COALESCE(a.status::text, '')::text AS account_status,
+       COALESCE(a.activated_at IS NOT NULL, false)::boolean AS activated,
+       COALESCE((SELECT l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > now()
+                 FROM account_links l WHERE l.account_id = e.account_id
+                 ORDER BY l.created_at DESC LIMIT 1), false)::boolean AS link_live
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+WHERE e.id = ANY(@ids::text[]);
+
+-- name: ListLinkRunNames :many
+-- The personal columns of the bulk items, in one read for all ids (D09). The division comes from the primary
+-- assignment in force on today, as the list does (organization BR4). The caller uses a row only for an id that
+-- the company scope of the actor allows (S09).
+SELECT e.id, e.company_id, e.employee_number, e.full_name, e.phone, COALESCE(d.name, '')::text AS division_name
+FROM employees e
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+LEFT JOIN divisions d ON d.id = pa.division_id
+WHERE e.id = ANY(@ids::text[]);
 
 -- name: ListAccountCompanyIDs :many
 -- The companies of the account access list: one audit row per company with the same link id (AA-BR11, AA-AC17).
