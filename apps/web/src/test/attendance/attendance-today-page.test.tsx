@@ -369,6 +369,21 @@ describe("the punch flow (ui.md → Punch steps)", () => {
 describe("the note step (AC11, AC68, AC69, AC70)", () => {
   const noteRequired = new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED" });
 
+  it("puts Kembali left of Kirim Absen in one row and Kembali returns to Konfirmasi (DESIGN.md → Punch flow)", async () => {
+    vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(noteRequired);
+    show(todayOf());
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen" }));
+    await screen.findByText("Tulis catatan sebelum absen dikirim.");
+    const back = screen.getByRole("button", { name: "Kembali" });
+    const send = screen.getByRole("button", { name: "Kirim Absen" });
+    expect(back.parentElement).toBe(send.parentElement);
+    expect(back.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Kembali" })).toHaveLength(1);
+    fireEvent.click(back);
+    await screen.findByText("Waktu absen dicatat dari jam server.");
+  });
+
   it("opens the fourth step after NOTE_REQUIRED, names no flag, and resends with the note (AC11, AC68)", async () => {
     vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(noteRequired).mockResolvedValueOnce(stored);
     show(todayOf());
