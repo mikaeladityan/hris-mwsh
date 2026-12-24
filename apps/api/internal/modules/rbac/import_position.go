@@ -54,7 +54,8 @@ func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) impo
 		fail := func(column, code string, params map[string]string) {
 			rv.issues.Add(csvimport.Issue{Row: src.Number, Column: column, Code: code, Severity: csvimport.SeverityError, Params: params})
 		}
-		formula := rv.issues.ErrorRows() != before
+		// Only a formula in the name cell stops the name from counting. A formula in another cell does not (BR50).
+		formula := csvimport.CheckFormula(name)
 		nameIssue := nameCode(name)
 		if nameIssue != "" && !formula {
 			fail("name", nameIssue, nil)

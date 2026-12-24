@@ -113,6 +113,29 @@ func TestReviewDivisionsCountsASkippedRowForTheDuplicateCheck(t *testing.T) {
 	}
 }
 
+// Settings BR50 (review finding mdi-r1-r1-s1-F1): a formula in the flag cell makes row 2 an error, but the name cell is
+// good, so row 2 is the first occurrence of `Staf` and the later `staf` is the duplicate.
+func TestReviewPositionsRecordsTheFirstRowOfANameWithAFormulaInTheFlag(t *testing.T) {
+	table := &csvimport.Table{
+		Headers: []string{"name", "is_cross_division"},
+		Rows: []csvimport.Row{
+			{Number: 2, Cells: []string{"Staf", "=1"}},
+			{Number: 3, Cells: []string{"staf", "ya"}},
+		},
+	}
+
+	rv := reviewPositions(table, nil)
+
+	reviewIssue(t, rv, 2, csvimport.CodeFormulaCharacter)
+	dup := reviewIssue(t, rv, 3, importCodeDuplicateKey)
+	if dup.Params["first_row"] != "2" {
+		t.Fatalf("first_row = %q, want 2", dup.Params["first_row"])
+	}
+	if len(rv.valid) != 0 {
+		t.Fatalf("valid = %d, want 0", len(rv.valid))
+	}
+}
+
 // Settings BR50 (review finding s8-F1): the first row of a name counts as its first occurrence even when another
 // cell of that row is wrong, so the later row of the same name is the duplicate.
 func TestReviewPositionsRecordsTheFirstRowOfANameWithABadFlag(t *testing.T) {
