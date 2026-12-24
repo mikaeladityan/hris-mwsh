@@ -448,7 +448,7 @@ Bottom navigation: five items share the width by the length of their label. At 3
 may be cut with an ellipsis, but labels never overlap and the page never scrolls sideways. The accessible name stays whole.
 
 States: the name comes from the session, so it needs no loading state. The card of today and the announcements each have a skeleton. A failed read of today shows "Absensi gagal dimuat." and `Muat Ulang` in its card only.
-The page has one primary action: the punch link. The API sends no company name, so the panel shows none.
+An account without an `employee_id` goes to `/account` (BR64, AC160). The page has one primary action: the punch link. The API sends no company name, so the panel shows none.
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 

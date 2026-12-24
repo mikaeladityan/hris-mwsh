@@ -31,16 +31,19 @@ Coverage: BR26, BR27, BR29, BR63, BR64; AC50, AC60, AC151 to AC160; announcement
 |---|---|---|---|---|---|---|---|---|
 | T1 | fe | FE | Page Beranda, route | `apps/web/src/features/home/home.logic.ts`, `apps/web/src/features/home/components/*`, `apps/web/src/app/(employee)/me/home.tsx`, `apps/web/src/routeTree.gen.ts`, `apps/web/src/features/me/announcement/components/required-card.tsx` (look only), `apps/web/src/features/me/signature/components/signature-card.tsx` (`id="tanda-tangan"`), `scripts/parity/allowlist.ts`, `apps/web/src/test/home/*` | `frontend-design`, `frontend-ui`, `frontend-route`, `frontend-testing` | FA01, FA03, FU02, FU04, FU05, FS11 | `bun run --cwd apps/web test:logic src/test/home` and `test:ui src/test/home src/test/me/announcement src/test/me/signature` (fail first; AC157 to AC159, links and redirect of AC160, AC154 on Beranda); `bun scripts/check-parity.ts --strict`; `bun run --cwd apps/web typecheck` | – |
 | T2 | fe | FE | Landing, navigation, manifest, move of the two cards | `apps/web/src/features/auth/auth.landing.ts`, `apps/web/src/components/employee-shell/{bottom-nav,install-card,card-slot}.tsx`, `apps/web/src/components/employee-shell/bottom-nav.logic.ts`, `apps/web/src/components/layout/account-menu.config.ts`, `apps/web/public/manifest.json`, `apps/web/src/features/schedule/components/my-schedule-page.tsx`, tests in `apps/web/src/test/{auth,employee-shell,layout,schedule,attendance,me}` | `frontend-design`, `frontend-ui`, `frontend-auth`, `frontend-route`, `frontend-testing` | FS01, FS04, FU03, FU05 | `bun run --cwd apps/web test:logic src/test/auth src/test/employee-shell src/test/layout src/test/schedule src/test/attendance`; `test:ui src/test/employee-shell src/test/layout src/test/schedule src/test/me` (fail first; AC50, AC60, AC151 to AC155, the current item of AC160); `bun run --cwd apps/web typecheck` | T1 |
-| T3 | docs | ARC | records | `docs/modules/schedule/{README,ui}.md` (status of BR64 and Beranda), `docs/prd/README.md` | `module-documentation` | – | `bun run check:workflow`; lands before the CODE review | T2 |
-| T4 | fe | FE | self-review | – | `frontend-code-review` | – | Ledger row `self-review FE` on the diff | T3 |
+| T3 | fe | FE | self-review | `docs/reviews/2026-12-25-employee-home-fe-security.md` | `frontend-security-review` | FS01 to FS12 | Affected tests; `bun run --cwd apps/web typecheck`; the evidence file; ledger row `self-review FE` | T2 |
+| T4 | docs | ARC | records | `docs/modules/schedule/{README,ui}.md` | `module-documentation` | – | The links resolve; BR64 and Beranda have the status `implemented`; committed before the CODE review | T3 |
+| T5 | qa | QA | black box, white box | `docs/qa/2026-12-25-employee-home.md` | `module-documentation` | – | One case for each AC and one row for each BR of the Coverage line | T4 |
+| T6 | qa | QA | self-review | – | none (QA checklist: `docs/qa/README.md`) | – | Ledger row `self-review QA` | T5 |
 
-The gates follow the tasks: security review, CODE review, `frontend-verify`, and the browser check. The browser check runs at 360, 390, and
+The CODE review and `frontend-verify` follow T4. The browser check of T5 runs at 360, 390, and
 430 px and with 200 percent text on the real API. It covers the bottom navigation and the scroll to the signature card.
 The QA report covers the scope line below. Solo mode has no hand-off rows.
 
 ## Ownership
 
-One track, one executor. T1 and T3 are the only writers of `scripts/parity/allowlist.ts` and `docs/prd/README.md`.
+One track, one executor. T1 is the only writer of `scripts/parity/allowlist.ts`. T5 is the only writer of the QA report.
+`docs/prd/README.md` has no row for a page of the shell, so it does not change.
 
 ## Risks
 
@@ -80,3 +83,4 @@ Format: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | review DESIGN+PLAN r1 | – | codex:gpt-6.1-sol | `d8f5d9ce` | `codex exec -s read-only` | 1 | No review: usage limit until 2026-12-27 |
 | review DESIGN+PLAN r1 | – | agy:gemini-4-neon-high | `d8f5d9ce` | `agy --mode plan --sandbox` | 0 | REVISE, 11 findings. `docs/reviews/2026-12-25-employee-home-design-r1.md` |
+| review DESIGN+PLAN r2 | – | agy:gemini-4-neon-high | `587552e1` | `agy --mode plan --sandbox` | 0 | REVISE at the cap: F12, F13 medium, F14, F15 low, all about plan rows and one doc line. All fixed; no third round. `docs/reviews/2026-12-25-employee-home-design-r2.md` |
