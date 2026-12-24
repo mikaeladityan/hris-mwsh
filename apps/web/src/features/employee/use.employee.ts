@@ -160,6 +160,7 @@ export function useEmployeeTableState() {
             status: search.status,
             division_id: search.division_id,
             location_id: search.location_id,
+            account_state: search.account_state,
             sortBy: search.sortBy,
             sortOrder: search.sortOrder,
         }),
@@ -177,6 +178,7 @@ export function useEmployeeTableState() {
         setStatus: (status?: QueryEmployeeDTO["status"]) => patch({ status, page: 1 }),
         setDivision: (division_id?: string) => patch({ division_id, page: 1 }),
         setLocation: (location_id?: string) => patch({ location_id, page: 1 }),
+        setAccountState: (account_state?: QueryEmployeeDTO["account_state"]) => patch({ account_state, page: 1 }),
         setSort: (sortBy?: QueryEmployeeDTO["sortBy"], sortOrder?: QueryEmployeeDTO["sortOrder"]) => patch({ sortBy, sortOrder, page: 1 }),
     };
 }

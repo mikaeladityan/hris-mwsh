@@ -64,6 +64,7 @@ const mocks = vi.hoisted(() => ({
         setStatus: vi.fn(),
         setDivision: vi.fn(),
         setLocation: vi.fn(),
+        setAccountState: vi.fn(),
         setSort: vi.fn(),
     },
     list: { items: [] as unknown[], total: 0, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
@@ -90,6 +91,10 @@ vi.mock("@/features/employee/use.employee", () => ({
     },
     useEmployeeDetail: () => ({ ...mocks.detail, refetch: vi.fn() }),
     useEmployeeStatusHistory: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+    // The list renders the bulk bar for a manager (T25). The bar has its own tests.
+    useActionAccountLinkBulk: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useActionAccountLinkPreview: () => ({ mutate: vi.fn(), reset: vi.fn(), data: undefined, isError: false }),
+    useActionAccountLinkSelection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: () => ({ data: { pages: [{ items: [{ id: ID.company, name: "PT Maju", code: "MJ" }] }] }, isLoading: false }),
