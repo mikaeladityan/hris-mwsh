@@ -37,10 +37,8 @@ func TestAC166_AContractTypeNameIsStoredAsTyped(t *testing.T) {
 
 	rec := e.do(http.MethodPost, contractTypesPath, e.manageToken(), map[string]any{"name": "  kontrak 1 ", "category": "FIXED_TERM"})
 
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201; body %s", rec.Code, rec.Body.String())
-	}
-	if got := queryString(t, e.pool, `SELECT name FROM contract_types`); got != "kontrak 1" {
+	created := data[contract.ResponseContractType](t, rec, http.StatusCreated)
+	if got := queryString(t, e.pool, `SELECT name FROM contract_types WHERE id = $1`, created.Id); got != "kontrak 1" {
 		t.Fatalf("stored name = %q, want kontrak 1", got)
 	}
 }
