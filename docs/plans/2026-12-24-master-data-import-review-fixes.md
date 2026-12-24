@@ -149,6 +149,16 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | e61876ba → 77034e89 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobReadsScopeFresh` written first; CI only (needs Postgres) |
+| build | T2 | claude:claude-sonnet-5-5 | 32b9eb07 → d313773f | `go vet` of settings, organization, rbac | 0 | `TestImportArgsUniqueByImportIDOnly` in three packages; CI only (package TestMain needs Postgres) |
+| build | T4 | claude:claude-sonnet-5-5 | d313773f → 7a3d2a38 | `go vet ./internal/modules/rbac/` | 0 | four pure review tests in `import_review_unit_test.go`; CI only (package TestMain needs Postgres) |
+| build | T6 | claude:claude-sonnet-5-5 | 7a3d2a38 → ee6b9d11 | `go vet ./internal/modules/rbac/` | 0 | end line test of divisions and positions; CI only |
+| build | T5 | claude:claude-sonnet-5-5 | ee6b9d11 → 494faf9c | `go tool sqlc generate`; `go build ./...` | 0; 0 | `TestSlugIndexReturnsTheRunOfAPrefixAndKeepsNewSlugs`, `TestPositionImportChunkKeepsRankOrderAndSlugsForManyNewPositions`; CI only |
+| build | T3 | claude:claude-sonnet-5-5 | 494faf9c → 3c876287 | `go vet` of settings, organization | 0 | `TestImportKeyMadeAfterThePreviewIsSkippedInModeUpdate`, `TestImportInsertRechecksRequiredCells`, `TestContractTypeImportSkipsANameMadeAfterThePreviewInModeUpdate`; CI only |
+| build | T7 | claude:claude-sonnet-5-5 | 3c876287 → 7b542384 | `go vet` of three packages | 0 | new route cases in three `routes_import_test.go`; CI only |
+| build | T8 | claude:claude-sonnet-5-5 | 7b542384 → bdd0637e | `bun run --cwd apps/web test:logic src/test/settings/import-labels` | 1 → 0 | RED: 10 of 10 failed; GREEN: 7 files, 78 tests pass; `test:ui` 25 pass; `typecheck:heap` exit 0 |
+| self-review | BE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-be-security.md` | – | Status PASS, 2 observations |
+| self-review | FE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-fe-security.md` | – | Status PASS, no observation |
 
 ## Record
 
@@ -156,13 +166,13 @@ Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirm
 
 Bug: the retroactive review of the Data Master import reports 133 findings; 62 items after dedupe.
 Root cause: see Design.
-Fix: PENDING
-Test: PENDING
-Security: PENDING
-Review: PENDING
-Related risks: follow-up rows F1 to F3.
-Lessons: PENDING
+Fix: T1 `77034e89`, T2 `d313773f`, T3 `3c876287`, T4 `7a3d2a38`, T5 `494faf9c`, T6 `ee6b9d11`, T7 `7b542384` (tests), T8 `bdd0637e`.
+Test: see the ledger. T8 failed 10 of 10 before the fix and passes after. The Go tests need Postgres and Redis: CI only.
+Security: BE and FE evidence files, both `Status: PASS`; no high or medium finding. `bun run check:security` not run here (CI only).
+Review: PENDING (the orchestrator runs the CODE review with cli codex gpt-6.2-astra).
+Related risks: follow-up rows F1 to F5. A dependency of Q3 is open: the three pages keep passing `CSV_IMPORT_DEFAULT_MAX_ROWS` until the import-platform track makes `CsvUploadPanel` `rules.maxRows` optional. Organization and rbac issue codes have no own Indonesian text either (only the settings import got it, T8).
+Lessons: none yet; the orchestrator decides after the CODE review.
 
 QA report: n/a — Bug tier in solo mode; the orchestrator runs the CODE review.
 
-Lessons: PENDING
+Lessons: none — no mistake or blocked command in this launch.
