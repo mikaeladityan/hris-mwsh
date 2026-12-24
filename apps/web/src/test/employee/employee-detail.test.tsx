@@ -109,7 +109,7 @@ class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
 }
 
 let store = createStore();
-function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat"; asOf?: string; actAs?: boolean } = {}) {
+function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat"; asOf?: string; actAs?: boolean; accountCreated?: boolean } = {}) {
     const onTabChange = vi.fn();
     store = createStore();
     // reason: the act-as session shape is not under test; only its presence counts (AA-BR10).
@@ -127,7 +127,7 @@ function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "pene
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={store}>
                 <Boundary>
-                    <EmployeeDetail id="emp-1" tab={options.tab} asOf={options.asOf} onTabChange={onTabChange} />
+                    <EmployeeDetail id="emp-1" tab={options.tab} asOf={options.asOf} accountCreated={options.accountCreated} onTabChange={onTabChange} />
                 </Boundary>
             </JotaiProvider>
         </QueryClientProvider>,
@@ -388,14 +388,21 @@ describe("group Akun: account link (AA-AC28, AA-AC36, EA-AC1)", () => {
         expect(screen.getAllByText("Status Akun")).toHaveLength(1);
     });
 
-    it("EA-AC1: an unactivated account shows the information Alert; an activated one does not", () => {
+    it("EA-AC1: after a create the page shows the information Alert for an unactivated account; an activated one does not", () => {
         withAccount({ activated_at: null, link_state: "NONE" });
-        renderPage();
+        renderPage({ accountCreated: true });
         expect(screen.getByText("Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan.")).toBeTruthy();
         cleanup();
         withAccount({ activated_at: "2026-01-05T03:00:00.000Z", link_state: "NONE" });
+        renderPage({ accountCreated: true });
+        expect(screen.queryByText(/Akun belum bisa dipakai masuk/)).toBeNull();
+    });
+
+    it("EA-AC1: opening the same detail from the list shows no Alert; the state line covers the later visit", () => {
+        withAccount({ activated_at: null, link_state: "NONE" });
         renderPage();
         expect(screen.queryByText(/Akun belum bisa dipakai masuk/)).toBeNull();
+        expect(within(accountGroup()).getByText("Belum diaktivasi")).toBeTruthy();
     });
 
     it("shows Buat Tautan for employee:manage and no Batalkan Tautan while no link is live", () => {

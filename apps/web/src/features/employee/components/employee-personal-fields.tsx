@@ -57,7 +57,7 @@ export function PersonalDataGroup({ employee }: { employee: ResponseEmployeeDTO 
  * Group "Akun" of the detail page: the email (a dash for a placeholder), the username (BR58), the state, and the due
  * date. "Isi Email" shows for a placeholder account, never for the own employee (employee/ui.md; BR56, AC119).
  */
-export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
+export function AccountGroup({ employee, justCreated = false }: { employee: ResponseEmployeeDTO; justCreated?: boolean }) {
     const me = useAtomValue(currentUserAtom);
     const [emailOpen, setEmailOpen] = useState(false);
     const [usernameOpen, setUsernameOpen] = useState(false);
@@ -67,8 +67,8 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
 
     return (
         <>
-            {/* After a create the account waits for its first password (EA-AC1). The page never shows a password. */}
-            {account?.activated_at === null && (
+            {/* Only on the page that follows a create (EA-AC1). Later visits read the state line "Belum diaktivasi". */}
+            {justCreated && account?.activated_at === null && (
                 <Alert>
                     <AlertDescription>Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan.</AlertDescription>
                 </Alert>

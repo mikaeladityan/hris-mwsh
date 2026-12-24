@@ -300,7 +300,10 @@ describe("Create `/employee/new` (employee/ui.md → Elements → Create)", () =
     it("Create: after Simpan the page opens the detail and the toast says only that the employee was made (E-AC11, EA-AC1)", async () => {
         renderWith(<EmployeeCreate />, MANAGE);
         await submitValid();
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: "emp-new" } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/employee/$id", params: { id: "emp-new" } })));
+        // The state updater marks only this navigation (EA-AC1); a navigation from the list carries none.
+        const { state } = mocks.navigate.mock.calls[0]![0] as { state: (previous: object) => object };
+        expect(state({})).toEqual({ accountCreated: true });
         expect(store.get(notificationAtom)).toMatchObject({ message: "Karyawan dibuat" });
         expect(JSON.stringify(mocks.create.mock.calls[0]![0])).not.toMatch(/password|kata_sandi/i);
     });
