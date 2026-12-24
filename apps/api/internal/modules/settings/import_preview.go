@@ -229,7 +229,7 @@ func checkImportRows(def importList, t *csvimport.Table, lk importLookups) impor
 		if rv.issues.ErrorRows() != before {
 			continue
 		}
-		isNew := !(key != "" && lk.existing[key])
+		isNew := key == "" || !lk.existing[key]
 		if isNew {
 			rv.actions.create++
 		} else {

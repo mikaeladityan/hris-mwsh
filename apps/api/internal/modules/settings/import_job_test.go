@@ -299,7 +299,7 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 	x := f.company("TX", "Company X", true)
 	y := f.company("TY", "Company Y", true)
 	f.item("location_type", "HQ", "Head office", true)
-	scoped := f.env.roleStaff(rbac.MasterDataManage)
+	scoped := f.roleStaff(rbac.MasterDataManage)
 	f.grantCompanies(scoped.ID, x, y)
 	ctx := f.asActor(scoped, rbac.MasterDataManage)
 	pv, err := f.previewAs(ctx, "locations", "company_code,code,name,location_type_code,time_zone\r\n"+
@@ -328,7 +328,7 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 // at the chunk. An active account with an empty company list writes the same list (BR53); only the inactive one fails.
 func TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk(t *testing.T) {
 	f := newImportFixture(t)
-	scoped := f.env.roleStaff(rbac.MasterDataManage) // no company access at all
+	scoped := f.roleStaff(rbac.MasterDataManage) // no company access at all
 	ctx := f.asActor(scoped, rbac.MasterDataManage)
 	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
 	if err != nil || pv.ValidRows != 1 {
@@ -354,7 +354,7 @@ func TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk(t *testing.T) {
 // BR53: the same list from an active account with an empty company list is written.
 func TestImportJobWritesAListWithoutCompanyAccessForAnActiveActorWithNoCompany(t *testing.T) {
 	f := newImportFixture(t)
-	scoped := f.env.roleStaff(rbac.MasterDataManage)
+	scoped := f.roleStaff(rbac.MasterDataManage)
 	ctx := f.asActor(scoped, rbac.MasterDataManage)
 	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
 	if err != nil || pv.ValidRows != 1 {
