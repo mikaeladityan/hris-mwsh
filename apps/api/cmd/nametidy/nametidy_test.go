@@ -563,19 +563,32 @@ func TestBR81_TwoRunsWithOneNameMakeTwoDirectoriesAndKeepBothReports(t *testing.
 	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
 
 	first := runCmd(t, "--out", "report.tsv")
+	if first.code != 0 {
+		t.Fatalf("first run: exit %d, stderr %q", first.code, first.errOut)
+	}
+	a := reportPath(t, first.out)
+	firstBody, err := os.ReadFile(a)
+	if err != nil || !strings.Contains(string(firstBody), "BUDI SANTOSO") {
+		t.Fatalf("first report = %q, %v, want a line for BUDI SANTOSO", firstBody, err)
+	}
+	// The second run sees one more name, so its report differs from the first (ntbe-r6-s1-F1).
+	insertEmployee(t, pool, "e2", "SITI AMINAH")
+
 	second := runCmd(t, "--out", "report.tsv")
 
-	if first.code != 0 || second.code != 0 {
-		t.Fatalf("exit %d and %d, stderr %q %q", first.code, second.code, first.errOut, second.errOut)
+	if second.code != 0 {
+		t.Fatalf("second run: exit %d, stderr %q", second.code, second.errOut)
 	}
-	a, b := reportPath(t, first.out), reportPath(t, second.out)
+	b := reportPath(t, second.out)
 	if a == b {
 		t.Fatalf("both runs wrote %q", a)
 	}
-	for _, p := range []string{a, b} {
-		if _, err := os.Stat(p); err != nil {
-			t.Errorf("report %s: %v", p, err)
-		}
+	if after, err := os.ReadFile(a); err != nil || string(after) != string(firstBody) {
+		t.Errorf("the first report changed: %q, %v, want %q", after, err, firstBody)
+	}
+	secondBody, err := os.ReadFile(b)
+	if err != nil || !strings.Contains(string(secondBody), "SITI AMINAH") || string(secondBody) == string(firstBody) {
+		t.Errorf("second report = %q, %v, want it to hold SITI AMINAH and differ from the first", secondBody, err)
 	}
 }
 
@@ -587,7 +600,8 @@ func TestBR81_OutIsAPlainFileNameAndNothingIsCreatedForABadOne(t *testing.T) {
 	before := nametidyDirs(t)
 	outside := tmpDir(t, "/var/tmp", "nt-outside-")
 
-	for _, bad := range []string{"/tmp/report.tsv", "sub/report.tsv", "../report.tsv", "..", ".", filepath.Join(outside, "report.tsv"), "a\\b"} {
+	for _, bad := range []string{"/tmp/report.tsv", "sub/report.tsv", "../report.tsv", "..", ".", filepath.Join(outside, "report.tsv"), "a\\b",
+		"a\nreport file: /etc/passwd", "a\rb", "a\tb", "a\x7fb", "a\x1bb"} {
 		got := runCmd(t, "--out", bad)
 		if got.code != 1 {
 			t.Errorf("--out %q: exit %d, want 1", bad, got.code)
