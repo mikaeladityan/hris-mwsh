@@ -29,13 +29,14 @@ Coverage: ui.md → Absensi, Punch steps, Riwayat Absensi saya; AC1, AC2, AC14, 
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-25 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: claude:opus-5.6 (this session, chosen by the user)
 - Code reviewer: none
 - Review cap: n/a
 - Finish: stop before push
+- GitHub tracking: no
 - Team mode: solo
 - Positions: solo (this developer holds every position)
 
