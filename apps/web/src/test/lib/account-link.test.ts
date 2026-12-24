@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildAccountLinkText,
   issueOnce,
   mapBffData,
+  oneShot,
   tokenFreeIssue,
   toBulkLinks,
   toIssuedLink,
@@ -40,14 +41,23 @@ describe("issueOnce and tokenFreeIssue (AA-BR13)", () => {
     await expect(issueOnce(async () => undefined, {})).rejects.toThrow("no link");
   });
 
-  it("keep is one-shot: a second call changes nothing", async () => {
+  it("oneShot gives the receiver the first value only, and drops the receiver at the first call", () => {
+    const receive = vi.fn();
+    const once = oneShot(receive);
+    once(ISSUED);
+    once({ ...ISSUED, link: "other" });
+    expect(receive).toHaveBeenCalledTimes(1);
+    expect(receive).toHaveBeenCalledWith(ISSUED);
+  });
+
+  it("keep of issueOnce stays quiet after the first call and after a failure", async () => {
     let again: (issued: AccountLinkIssued) => void = () => undefined;
     const mutateAsync = async (variables: AccountLinkIssueVariables<object>) => {
       variables.keep(ISSUED);
       again = variables.keep;
     };
     const first = await issueOnce(mutateAsync, {});
-    again({ ...ISSUED, link: "other" });
+    expect(() => again({ ...ISSUED, link: "other" })).not.toThrow();
     expect(first).toEqual(ISSUED);
   });
 

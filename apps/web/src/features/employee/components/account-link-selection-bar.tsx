@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useAtomValue, useSetAtom } from "jotai";
@@ -39,15 +39,11 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
     const [runIds, setRunIds] = useState<string[] | null>(null);
     const [unknownOutcome, setUnknownOutcome] = useState(false);
     const [resultReady, setResultReady] = useState(false);
-    const resultWaiting = useRef(false);
 
-    // The result waits only while this bar is on screen. The result page clears the atom itself after it opened.
-    useEffect(
-        () => () => {
-            if (resultWaiting.current) setRun(null);
-        },
-        [setRun],
-    );
+    // The result waits only while this bar is on screen. The bar always clears the atom when it unmounts. The result page
+    // has read the atom in its first render by then and keeps its own copy, so a page that opened loses nothing. A
+    // navigation that is still pending, or that failed, never leaves the links behind (AA-AC22).
+    useEffect(() => () => setRun(null), [setRun]);
 
     const { page: _page, take: _take, ...filters } = table.queryParams;
 
@@ -96,15 +92,11 @@ export function AccountLinkSelectionBar({ table, selection }: Props) {
         await openResult();
     };
 
-    // A navigation that starts hands the result to the page: the page takes it at its first render and clears it itself.
-    // A failed navigation, the first or a later one, gives the duty back to this bar, so leaving the list still clears
-    // the links (AA-AC22).
+    // A failed navigation, the first or a later one, shows the link to the result page. The unmount cleanup clears the atom.
     const openResult = async () => {
-        resultWaiting.current = false;
         try {
             await navigate({ to: "/employee/account-links/result" });
         } catch {
-            resultWaiting.current = true;
             setResultReady(true);
         }
     };

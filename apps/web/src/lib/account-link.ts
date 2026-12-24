@@ -39,6 +39,16 @@ export function tokenFreeIssue<Body>(call: (body: Body) => Promise<AccountLinkIs
   };
 }
 
+/** A callback that reaches `receive` once. It drops its reference to `receive` at the first call, so a later call does nothing. */
+export function oneShot<T>(receive: (value: T) => void): (value: T) => void {
+  let held: ((value: T) => void) | undefined = receive;
+  return (value) => {
+    const taken = held;
+    held = undefined;
+    taken?.(value);
+  };
+}
+
 /**
  * Runs an issue mutation and returns the link to the caller only (AA-BR13). `keep` is a one-shot hand-off: it gives the
  * link to the returned promise and drops its own references to that promise at once. The mutation cache holds `keep`,
@@ -59,7 +69,7 @@ export function issueOnce<Body>(
       fail = undefined;
       return taken;
     };
-    const keep = (issued: AccountLinkIssued): void => settle().deliver?.(issued);
+    const keep = oneShot<AccountLinkIssued>((issued) => settle().deliver?.(issued));
     mutateAsync({ body, keep }).then(
       () => settle().fail?.(new Error("The issue answer held no link.")),
       (error: unknown) => settle().fail?.(error),

@@ -300,18 +300,33 @@ describe("the run (AA-AC20, AA-AC21)", () => {
         expect(store.get(accountLinkRunAtom)).toBeNull();
     });
 
-    it("a second navigation that works hands the result to the page: the bar does not clear it", async () => {
+    it("a second navigation that is still pending when the user leaves the list clears the result (AA-AC22)", async () => {
         mocks.previewState.data = { eligible: 1 };
         mocks.bulk.mockResolvedValue(RESULT);
-        mocks.navigate.mockRejectedValueOnce(new Error("navigation failed")).mockResolvedValue(undefined);
+        // The second navigation never ends: the page has not taken the result, and the user goes to another route.
+        mocks.navigate.mockRejectedValueOnce(new Error("navigation failed")).mockReturnValue(new Promise(() => undefined));
         const store = renderList();
         tickFirstRow();
         await openConfirm();
         fireEvent.click(screen.getByRole("button", { name: "Buat Tautan" }));
         fireEvent.click(await screen.findByRole("button", { name: "Buka Halaman Hasil" }));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(2));
-        cleanup();
         expect(store.get(accountLinkRunAtom)).toEqual({ accountId: "me", result: RESULT });
+        cleanup();
+        expect(store.get(accountLinkRunAtom)).toBeNull();
+    });
+
+    it("a first navigation that is still pending when the user leaves the list clears the result (AA-AC22)", async () => {
+        mocks.previewState.data = { eligible: 1 };
+        mocks.bulk.mockResolvedValue(RESULT);
+        mocks.navigate.mockReturnValue(new Promise(() => undefined));
+        const store = renderList();
+        tickFirstRow();
+        await openConfirm();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Tautan" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(1));
+        cleanup();
+        expect(store.get(accountLinkRunAtom)).toBeNull();
     });
 
     it("keeps the selection after a confirmed refusal and allows a retry", async () => {

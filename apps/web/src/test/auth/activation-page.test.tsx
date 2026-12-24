@@ -49,7 +49,7 @@ function thirdPartyRefs(source: string): string[] {
   return targets.filter((target) => EXTERNAL.test(target));
 }
 
-const LOADING_DIRECTIVES = new Set(["default-src", "script-src", "style-src", "font-src", "connect-src", "worker-src", "frame-src", "child-src", "manifest-src", "media-src"]);
+const LOADING_DIRECTIVES = new Set(["default-src", "script-src", "script-src-elem", "script-src-attr", "style-src", "style-src-elem", "style-src-attr", "font-src", "connect-src", "worker-src", "frame-src", "child-src", "manifest-src", "media-src"]);
 const LOCAL_SOURCE = /^(?:'self'|'none'|'unsafe-inline'|'nonce-[^']+'|data:|blob:)$/;
 /** The directives that load something and allow a source beyond the own origin. `img-src` is out: the profile photo host is a deploy setting. */
 function looseCspDirectives(csp: string): string[] {
@@ -151,6 +151,10 @@ describe("token handling (AA-AC26)", () => {
     expect(looseCspDirectives("default-src 'self'; style-src 'self' https:")).toEqual(["style-src"]);
     expect(looseCspDirectives("default-src 'self'; font-src https://fonts.gstatic.com")).toEqual(["font-src"]);
     expect(looseCspDirectives("default-src *")).toEqual(["default-src"]);
+    // The `-elem` directives win over `style-src` and `script-src` for a stylesheet and a script element.
+    expect(looseCspDirectives("default-src 'self'; style-src-elem https:")).toEqual(["style-src-elem"]);
+    expect(looseCspDirectives("default-src 'self'; script-src-elem https://cdn.example")).toEqual(["script-src-elem"]);
+    expect(looseCspDirectives("default-src 'self'; style-src-attr *; script-src-attr *")).toEqual(["style-src-attr", "script-src-attr"]);
     expect(looseCspDirectives("default-src 'self'; script-src 'self' 'nonce-abc'; img-src 'self' https:")).toEqual([]);
   });
 });
