@@ -1,0 +1,236 @@
+# Leave
+
+Status: discovery (Ready stop pending). No design, no plan, no code.
+Owner modules (target): backend `apps/api/internal/modules/leave/`, contract `packages/contract/openapi/paths/leave.yaml`, form schemas `packages/shared/src/leave/`, frontend `apps/web/src/features/leave/`
+Base path (target): `/api/app/leave`. The self-service routes of an employee live under `/api/app/leave/me/` (same exception as attendance A13, rule S01).
+Plans: none yet.
+Branch: `feature/time-off` (from `staging`). Tier: Full. Design scope: `product` (with `permohonan` and `overtime`).
+
+Sibling files: [`permohonan`](../permohonan/README.md) (request flow), [`overtime`](../overtime/README.md).
+
+## Purpose
+
+Leave keeps the leave balance of each employee as an append-only ledger. It grants the annual leave on each work anniversary, expires old days, holds days for a pending request, and records usage, adjustments, and compensatory credit. It owns the list of leave types. It has no request flow: `permohonan` asks `leave` to hold, use, and release days through a port.
+
+## Problem and impact
+
+- **Problem.** No leave balance exists. A request module cannot refuse a request that exceeds the balance, and HR keeps the balance outside HRIS. UU 13/2003 Pasal 79 ayat 2 huruf c (as amended by UU 6/2023) gives at least 12 work days of annual leave after 12 months of continuous work. Nothing in HRIS tracks it.
+- **Who has it.** The employee (sees the balance and the history). HR (loads the opening balance, corrects, adjusts in bulk). `permohonan` (needs a safe hold). `overtime` (credits compensatory leave).
+- **Outcome.** Each employee has two balances: annual and compensatory. Each balance is the sum of immutable ledger entries. A balance never goes below zero.
+- **Success signal.** (1) Replaying the ledger gives the shown balance. (2) 20 parallel requests for the last day give one success. (3) HR loads the opening balances of all employees from one file with one reason. (4) No number is in code.
+- **Non-goals.**
+  - The request, approval, and cancel flow (`permohonan`).
+  - Cash for unused leave (uang cuti) and pay rules. Payroll rows decide that later.
+  - Long leave (istirahat panjang, PP 35/2021 Pasal 35 and the MK decision 168/PUU-XXI/2023 on UU 6/2023 Pasal 79 ayat 5). No module needs it now. [Likely]: the court removed the word "dapat", so certain companies must give it under their agreements. The company must confirm whether it applies (open question).
+  - Hourly leave (user answer Q7).
+  - A leave balance for an unpaid type. "Tanpa upah" deducts nothing.
+  - Reconciliation with the legacy leave data, other than the adjustment upload.
+- **Affected modules and data.** `permohonan` (port), `overtime` (compensatory credit port), `employee` (join date, status, employee type, gender), `settings` (parameters, the list), `schedule` and `calendar` (work-day counting through `platform/plannedwork`), `activity-log`, `jobs` (River), `import-platform` (adjustment upload), `notification`. New data: leave types (list items with attributes), ledger entries, grant markers, adjustment import runs.
+
+## Codebase findings
+
+### Exists (on `staging`)
+
+- No leave code. `attendance` records a punch but never leave: attendance A4 says "until `leave` exists, an approved leave does not change the daily status" (`docs/modules/attendance/README.md:512`).
+- The employee record has `join_date` and `resign_date`, a `status`, and a company: `docs/modules/employee/data.md:24`, `:39`, `:120`. Employee types are a reference list. A Settings parameter can use the scope "employee type".
+- `platform/plannedwork` answers the planned work of an employee on a date (status, hours, calendar effect). It is the right reader to count work days (`apps/api/internal/platform/plannedwork/reader.go`). Calendar effects OFF, WORK, HALF are in `docs/modules/calendar/README.md` BR12, BR28.
+- The CSV import platform gives the reader, limits, template, formula guard, run record, and River job: `apps/api/internal/platform/csvimport/`, `importrun/`. Employee import uses a Settings row cap (`employee.import.max_rows`, 2,000 at most: `docs/modules/settings/README.md:441`). XLSX is not supported and is a stated non-goal (`docs/modules/import-platform/README.md:15`).
+- Data Master reference lists live in `settings` with item code, name, active, order. A list with item attributes does not exist (open item O2 of `permohonan`).
+- Locks: per-employee advisory locks and a namespace registry exist (`plannedwork.LockEmployeesExclusive`, `docs/modules/attendance/README.md:398`). A hold needs the same kind of lock (D12–D14).
+
+### Legacy input
+
+- Legacy PRD §9.2, §9.3 (balance ledger for annual and compensatory leave), §18.4 (adjustment upload: employee number and days, one reason for all rows, preview, one adjustment per row, annual only). The PRD text is not in the repository; see the note in `permohonan` → Legacy input. [Likely] for section numbers.
+- Legacy analysis section V row 14: balance from a ledger; 12 days after 12 months of work. OD-009 (carry-over, expiry, half day and hour) and OD-010 (eligibility per employee type, document rules) were open in the legacy. The user answered them (Q4, Q5, Q7).
+- Legacy decision ATT-03, KH4: working on a holiday gives compensatory leave by default; money compensation needs a separate policy.
+
+### Practice (research, 2026-12-24)
+
+- Practice: annual leave is at least 12 work days after 12 months of continuous work; the employer may give more. UU 13/2003 Pasal 79 ayat 2 huruf c, as amended by UU 6/2023. Sources: <https://www.hukumonline.com/klinik/a/kapan-pekerja-bisa-menikmati-hak-cuti-tahunan--lt4f1e22e54ef9d/>, <https://katadata.co.id/berita/nasional/aturan-cuti-karyawan-swasta-2024-berdasarkan-uu-cipta-kerja-terbaru/65a890f2cf24b>. [Likely] (the official text of UU 6/2023 was not read).
+- Practice: a fixed-term worker (PKWT) has the same right when the 12-month condition holds. [Guessing]: the sources read do not say this; the law names "pekerja/buruh" without a contract split.
+- Practice: UU 6/2023 weekly rest is 1 day for a 6-day week and 2 days for a 5-day week (Pasal 79 ayat 2 huruf b). The MK decision 168/PUU-XXI/2023 touched this letter; the new wording was not verified. [Likely]
+- Practice: Talenta and other HRIS products keep leave as a balance with accrual or an anniversary grant, a request that holds days, and an adjustment by HR with a reason. Vendor pages are marketing; the pattern matches the user answers. [Guessing] for details.
+- Practice: an append-only ledger with lots (grant, use, expire) and first-expiring-first use is the standard way to expire leave without losing history. Pattern from the attendance corrections (append-only, `docs/modules/attendance/README.md:172`, T11). [Likely]
+
+### Not found / gaps
+
+- The text of UU 6/2023 Pasal 79 and PP 35/2021 could not be read from the primary PDF (scanned file). Article numbers come from `pasal.id` and secondary sources. See ASSUMPTION A7.
+- No dev-database query applies: no leave column exists. The accounts that hold the future keys: none.
+
+## Weak points of the request
+
+1. **[Likely]** The user answers "no carry-over" and "expiry 6 months after the period end" together. Read literally, 6 months of use after the period end is a carry-over. ASSUMPTION A5 gives the reading that the tests use.
+2. **[Certain]** The PRD row says the adjustment file may be XLSX. No XLSX reader exists. ASSUMPTION A3.
+3. **[Likely]** A bulk adjustment changes many balances with one reason and no second approver. That is a money-like control gap. The controls are: one ledger entry per row with actor and reason, a row cap, formula guard, a self-adjust refusal, a run summary in the activity log, and a count alert like attendance BR44.
+4. **[Likely]** The first grant. An employee with 3 years of work on the go-live day has no GRANT yet. The anniversary job would grant on the next anniversary only. The opening balance comes from the adjustment upload (that is why row 108 exists). The design must stop the job from granting the past anniversaries (open item O1).
+5. **[Likely]** Leave types decide pay and legal rights. A wrong seed value is a legal risk. The seed values come from the law as read in secondary sources. HR confirms them before production (A7).
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Employee | Read own balances and ledger | none (self-service under `/api/app/leave/me/`) | own rows | planned |
+| HR | Read any balance and ledger; adjust one balance with a reason; upload adjustments | `leave:balance:read`, `leave:balance:adjust` | company access list | planned |
+| Admin | Same as HR; adjusts the balance of HR | the keys of HR | company access list | planned |
+| Data Master manager | Manage the list of leave types | `master-data:manage` (existing key; no new key) | company access list | planned |
+| `permohonan` (port) | Hold, use, release, and reverse days for a request | none (internal port) | the request's employee | planned |
+| `overtime` (port) | Credit compensatory days | none (internal port) | the employee | planned |
+| System (River job) | Grant on anniversaries; expire lots | none | all | planned |
+
+HR cannot adjust the balance of their own account. Admin does it (as attendance BR22).
+
+## Scope
+
+In scope:
+- The two balances (annual, compensatory) and the append-only ledger.
+- The grant job, the expiry job, and the lot rule.
+- Leave types as a Data Master list with attributes and the seed.
+- The port for `permohonan` and the port for `overtime`.
+- Single adjustment by HR and the adjustment upload (annual leave only).
+- The employee view of balance and ledger; the HR view.
+
+Out of scope: see Non-goals.
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The ledger is append-only: no update and no delete of an entry (S13). Entry kinds: `GRANT`, `HOLD`, `USE`, `RELEASE`, `EXPIRE`, `ADJUST`, `COMP_CREDIT`, `CARRY`, `REVERSAL`. Each entry has the employee, the bucket (`ANNUAL` or `COMPENSATORY`), signed units, the actor or `system`, a reference (request id, run id, or anniversary), and a reason when the kind needs one. A balance is the sum of entries. | legacy §9.2; S13; attendance T11 | service + DB | planned |
+| BR2 | Units are integers of half-days: 1 unit is a half day, 2 units is one day. No float is stored or summed. The screen shows days with one decimal. | user Q7 | DB integer + service | planned |
+| BR3 | On each work anniversary (`join_date` plus n years, n at least 1) a daily job writes one `GRANT` of `leave.annual.days` days (first value 12) for an employee who is active and eligible (`leave.annual.eligible`, first value true for every employee type). One employee has at most one grant per anniversary period (unique key). The period is from the anniversary to the day before the next one. | user Q4; law Pasal 79 (2)(c) | River job + unique | planned |
+| BR4 | A grant lot expires on its `expires_on` = the next anniversary plus `leave.annual.expiry_months` months (first value 6). The lot is usable through the day before `expires_on`. On `expires_on` a job writes one `EXPIRE` for the units left in the lot, except the carry-over of BR5. | user Q4 | River job | planned |
+| BR5 | The carry-over limit `leave.annual.carry_over_max_days` (first value 0) is the number of days of the expiring lots that move into the next period lot instead of expiring. The moved days expire with the next lot. With the first value 0, every unused day expires at `expires_on`. | user Q4; ASSUMPTION A5 | River job | planned |
+| BR6 | Use takes units from the lot with the earliest `expires_on` first. A use that spans two lots writes one `USE` per lot. | ledger practice | service | planned |
+| BR7 | Available balance = balance minus the open holds. A hold above the available balance answers 422 `INSUFFICIENT_BALANCE`. Hold, use, release, and reversal for one request are idempotent: the pair (request id, kind, date) is unique. | user Q8; D03 | service + lock | planned |
+| BR8 | `permohonan` calls: `Hold` at submit; `Use` at approval (converts the hold, same transaction as the approval); `Release` at reject, cancel, or expiry; `Reverse` for the days of an approved cancellation. Leave never decides a request. | user Q1, Q8 | port | planned |
+| BR9 | Days are counted per request from the type's `count_basis`: `WORK_DAYS` counts the planned work days of the range from `plannedwork` (rest days, calendar OFF days, and an approved day off do not count; a HALF calendar day counts as a full requested day); `CALENDAR_DAYS` counts every date. A request whose count is 0 answers 422 `NO_WORK_DAY`. | law "hari kerja"; ASSUMPTION A8 | service | planned |
+| BR10 | A half day (1 unit) is allowed only when the type allows it and the request covers one date. | user Q7 | service | planned |
+| BR11 | A leave type is an item of the Data Master list "Jenis Cuti/Izin". Attributes: `deducts` (`NONE`, `ANNUAL`, `COMPENSATORY`), `paid`, `document_rule` (`NEVER`, `FROM_NTH_DAY`, `ALWAYS`), `max_days_per_request`, `allows_half_day`, `backdate_limit_work_days`, `count_basis`, `excuses_attendance`, `eligible_gender` (none or `FEMALE`). Seed: tahunan, sakit, haid, melahirkan, menikah, keluarga meninggal, izin khusus lain, tanpa upah, cuti pengganti, tugas luar. The numbers are Settings values. | user Q5; law Pasal 81, 82, 93 | list + Settings | planned |
+| BR12 | A request keeps a snapshot of the attributes of its type on the submit date. A later change of the type does not change a request in flight or decided. | S13; ASSUMPTION A6 | service | planned |
+| BR13 | A type with `eligible_gender` `FEMALE` refuses an employee whose gender is not `FEMALE` (422 `TYPE_NOT_ALLOWED`). | law Pasal 81, 82 | service | planned |
+| BR14 | Compensatory credit (`COMP_CREDIT`) comes only through the port of `overtime`. Each credit is a lot with `expires_on` = the credit date plus `leave.comp.expiry_days` days (first value 90). The type "cuti pengganti" deducts from this bucket. | legacy ATT-03; ASSUMPTION A2 | port + job | planned |
+| BR15 | HR adjusts one balance with a signed number of half-days and a reason of 10 to 1,000 characters (`ADJUST`). An adjustment that would make the balance negative answers 422. HR cannot adjust the own balance. | legacy §9.2; attendance BR22 | service | planned |
+| BR16 | The adjustment upload takes a CSV file (ASSUMPTION A3) with two columns: employee number and days (a number in steps of 0.5, positive or negative). The screen asks for one reason for all rows. The preview shows each row as valid or with an issue. The run writes one `ADJUST` on the annual bucket per valid row and skips the others. | legacy §18.4; user Q11 default | import platform | planned |
+| BR17 | Row issues of the upload: unknown number, employee outside the company access list, employee not active, duplicate number in the file, days not in steps of 0.5, days equal to 0, balance would go negative, the own number of the uploader. The limits come from the platform: 5 MiB, the Settings row cap `leave.adjust_import.max_rows` (first value 2,000 [Guessing]), formula guard, comma or semicolon. | import-platform BR; user Q11 default | service | planned |
+| BR18 | The upload run belongs to the account that made it: a run of another account is 404. A run writes one activity log summary (count, reason, run id) and each entry keeps the reason. A day count of more than 20 `ADJUST` entries by one actor raises the same kind of alert as attendance BR44 (a code invariant). | attendance BR44; S02 | service + job | planned |
+| BR19 | An employee reads the own balances and ledger. HR reads any in the company access list. An approver sees the balance snapshot of the requester in the request detail (read through the port, not a new key). | user Q12 default; S05 | service | planned |
+| BR20 | When an employee becomes inactive, the ledger stays and the balance is frozen. No hold is accepted. Payout is out of scope. | user non-goal (payroll later) | service | planned |
+| BR21 | The code holds no business value. Settings category "Cuti" holds `leave.annual.days`, `leave.annual.eligible`, `leave.annual.expiry_months`, `leave.annual.carry_over_max_days`, `leave.comp.expiry_days`, `leave.adjust_import.max_rows`, and the per-type numbers (shape: open item O2 of `permohonan`). Units of half-days and the maximum of 20 adjustments per actor per day are code invariants with a reason. | user "no hardcode" | catalog + archtest | planned |
+
+## Acceptance criteria
+
+Fixture: employee Reffy, `join_date` 2025-03-10, employee type "Tetap", eligible; HR Sinta; Admin Ardi.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR3 | Given the job runs on 2026-03-10, then Reffy gets one `GRANT` of 24 units. The lot has `expires_on` 2027-09-10 (next anniversary 2027-03-10 plus 6 months). Running the job again the same day writes nothing. | - | job test (fixed clock) |
+| AC2 | BR3 | Given the job runs on 2026-03-09 (11 months and 29 days), then no grant exists. | - | job test |
+| AC3 | BR3 | Given `leave.annual.eligible` is false for the employee type "Magang", then no grant exists for such an employee. | - | job test |
+| AC4 | BR4 | Given a lot of 24 units with 10 left and `expires_on` 2027-09-10, when the job runs on 2027-09-09, then nothing expires. On 2027-09-10 one `EXPIRE` of 10 units exists and the balance is 0. | - | job test |
+| AC5 | BR5 | Given carry-over 2 days (4 units), and a lot with 10 units left, when it expires, then 6 units expire and 4 units become one `CARRY` entry in the next lot. With carry-over 0, all 10 expire. | - | job test |
+| AC6 | BR6 | Given lot A 4 units (`expires_on` 2027-03-10) and lot B 24 units (`expires_on` 2028-03-10), when a request uses 5 days (10 units), then `USE` is 4 from A and 6 from B. | - | service test |
+| AC7 | BR7 | Given 24 units and a hold of 6, then the available balance is 18 and the balance is 24. A hold of 20 units gives 422 `INSUFFICIENT_BALANCE`. | - | service test |
+| AC8 | BR7 | Given 2 available units, when two holds of 2 units run in parallel, then one succeeds and one gets 422; the available balance is 0, never negative. | - | concurrency test |
+| AC9 | BR7, BR8 | Given the port gets `Use` twice for the same request, then one `USE` set exists and the second call returns the first result. | - | service test |
+| AC10 | BR8 | Given `Release` for a request with a hold of 6 units, then the available balance returns to the balance. A `Release` for a request that was already used gives 409. | - | service test |
+| AC11 | BR9 | Given Reffy works Monday to Friday and the calendar has OFF on Wednesday 2027-01-13, when she asks annual leave Monday 2027-01-11 to Friday 2027-01-15, then the count is 4 days (8 units). A range Saturday to Sunday gives 422 `NO_WORK_DAY`. | - | service test (fake reader) |
+| AC12 | BR9 | Given a type "melahirkan" with `CALENDAR_DAYS`, when the range is 2027-02-01 to 2027-02-10, then the count is 10 days and no annual balance moves (`deducts` NONE). | - | service test |
+| AC13 | BR10 | Given a type with `allows_half_day`, a half day on one date holds 1 unit. A half day over two dates gives 422. A type with `allows_half_day` false gives 422. | - | service test |
+| AC14 | BR11 | Given the seed list, then ten items exist. "Tugas luar" has `deducts` NONE, `paid` true, `excuses_attendance` false. "Sakit" has `deducts` NONE and `document_rule` `FROM_NTH_DAY`. "Tahunan" has `deducts` ANNUAL and backdating 0. | `/data-master/jenis-cuti` | migration + service test |
+| AC15 | BR12 | Given a pending request with a type snapshot (day limit 12), when HR changes the limit to 5, then the request still uses 12 and a new request uses 5. | - | service test |
+| AC16 | BR13 | Given type "haid" with `eligible_gender` FEMALE, when a male employee sends it, then 422 `TYPE_NOT_ALLOWED`. | - | service test |
+| AC17 | BR14 | Given a credit of 2 units on 2027-03-01 and `leave.comp.expiry_days` 90, then the lot expires on 2027-05-30 (March 1 plus 90 days). A request of type "cuti pengganti" for 1 day uses the compensatory bucket and leaves the annual bucket unchanged. | - | service test |
+| AC18 | BR15 | Given a balance of 4 units, when Sinta adjusts by -6 units with a 12-character reason, then 422 and no entry. Adjusting by -4 gives balance 0. A reason of 5 characters gives 422. | `/leave/saldo/$employeeId` | service test |
+| AC19 | BR15 | Given Sinta's own employee id, when she adjusts it, then 403. Given Ardi, then 201. | - | service test |
+| AC20 | BR16, BR17 | Given a CSV with 5 rows (3 valid, one unknown number, one duplicate number), when the preview runs, then 3 valid and 2 with issues. The run writes 3 `ADJUST` entries with the same reason. | `/leave/penyesuaian/unggah` | service test |
+| AC21 | BR17 | Given a row "10.3" days, then the issue `DAYS_STEP`. A row "0", then `DAYS_ZERO`. A cell that starts with `=`, then the formula guard rejects the file. A file of 5 MiB plus 1 byte gives 413. | `/leave/penyesuaian/unggah` | service test |
+| AC22 | BR17 | Given Sinta's own number in the file, then the issue `SELF_ADJUST` and the row is skipped. | - | service test |
+| AC23 | BR18 | Given a run of account A, when account B reads its status, then 404. | - | service test |
+| AC24 | BR19 | Given Reffy, then she reads her own balances. Another employee's id gives 404. An account with company Y only reads a company X balance: 404. | `/saya/cuti` | service test |
+| AC25 | BR20 | Given an inactive employee, when a hold is asked, then 422 `EMPLOYEE_INACTIVE`. The ledger stays readable by HR. | - | service test |
+| AC26 | BR1 | Given any ledger entry, when an update or delete runs through SQL as the app role, then it is refused (no `UPDATE` or `DELETE` grant, or a trigger). Replaying the ledger gives the shown balance. | - | DB test |
+
+401 and 403 rows follow the endpoint list at design time. A 429 case is a QA black-box case.
+
+QA scope: black box AC1 to AC26 plus endpoint rows; white box BR1 to BR21; every abuse case. A balance and a bulk write are involved: `QA report: n/a` is not allowed.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Tampered units | The client sends `units`, `balance`, or `bucket` in a request body | 422; the server counts days | S10 | validator test | planned |
+| AB2 | Overdraw race | 20 parallel holds for the last day | One success; balance never negative | BR7 | AC8 | planned |
+| AB3 | Double use | The port is called twice for one approval, or a retry replays it | One effect | BR7 | AC9 | planned |
+| AB4 | Cross-scope read | An actor outside the company access list reads a balance | 404 | BR19; S09 | AC24 | planned |
+| AB5 | Self-adjust | HR adjusts own balance, alone or in a file | 403 or `SELF_ADJUST` | BR15, BR17 | AC19, AC22 | planned |
+| AB6 | Bulk abuse | A file with formulas, 10 million rows, a huge number, a zip bomb in an XLSX renamed to CSV | Rejected at the reader; nothing is written | BR17 | AC21 | planned |
+| AB7 | Ledger edit | A caller or an SQL user edits or deletes an entry | Refused; a correction is a new entry | BR1 | AC26 | planned |
+| AB8 | Import replay | The same run is executed twice | One effect (run record unique) | BR16 | run test | planned |
+| AB9 | Grant duplicate | The job runs twice or in two workers | One grant per employee and period | BR3 | AC1 | planned |
+| AB10 | Reason spam | An adjustment with a one-character reason or a script in the reason | 422; the text is stored as text and escaped on output | BR15 | AC18 | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | No delete. A leave type is deactivated, not deleted. | Requests keep the snapshot; history stays. |
+| D12–D14 | One advisory lock per employee for hold, use, and adjust; the available-balance check and the insert run in one statement or one lock. | No overdraw race. |
+| S13 | The ledger is append-only; a correction is a new entry. | Audit. |
+| J01–J03 | Grant and expiry jobs are idempotent and run per employee in small batches. | Retry safety. |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user Q4 to Q8; this file |
+| C2 | Actors, permissions, scope | Clear | table above; key names are proposals |
+| C3 | Scope and non-goals | Clear | user Q1, Q7 |
+| C4 | Rules and examples | Clear | BR1 to BR21, AC1 to AC26 |
+| C5 | Data, lifecycle, delete strategy | Clear | BR1, D11; tables are a design item |
+| C6 | States and transitions | Clear | ledger kinds; lot life BR3 to BR5 |
+| C7 | UX flow and list mode | Partial | screens go to `ui.md`; list mode is ASSUMPTION A12 of `permohonan` |
+| C8 | Edge, failure, abuse | Clear | AB1 to AB10 |
+| C9 | Integrations and background work | Clear | grant and expiry jobs, upload run, two ports |
+| C10 | Non-functional, privacy, compliance | Clear | S02, S10, S13; leave data is personal data, no sensitive class |
+| C11 | Impact on modules and contract | Clear | open items below |
+| C12 | Terminology | Partial | new terms (Saldo cuti, Jenis Cuti/Izin, Cuti pengganti, Lot) go to `docs/product-context.md` in a plan task |
+| C13 | Completion signal | Clear | each AC is a test or a QA case |
+
+## Clarifications
+
+### Session 2026-12-24
+
+- Q4 (entitlement) → A: 12 days granted at once on each work anniversary. Days, period, expiry, and carry-over limit are Settings parameters. First values: 12 days, no carry-over, expiry 6 months after the period end. (user, option 1; recorded as a user decision)
+- Q5 (types) → A: a Data Master list "Jenis Cuti/Izin" with per-type attributes. See `permohonan` Clarifications. (user)
+- Q6 (documents and backdating) → A: see `permohonan` Clarifications. (user)
+- Q7 (unit) → A: full day and half day for types that allow it; no hours; the balance is integer half-days. (user)
+- Q8 (balance timing) → A: hold at submit, use at approval, release at reject or cancel; no negative balance; a cancel after approval only for days not yet passed through the same flow; past days only by an HR correction with a reason. (user)
+- Q10 (holiday work credit), Q11 (XLSX), Q12 (Atasan scope) of round 3: no answer was received when this file was written. The recommended option of each applies as ASSUMPTION A2, A3, A4.
+- ASSUMPTION A2: Compensatory credit is 2 units for a full holiday work day and 1 unit for a half day, written by `overtime` after HR validates. The lot expires after 90 days [Guessing]. → default applies.
+- ASSUMPTION A3: The adjustment upload is CSV only. The PRD text of row 108 changes from "XLSX or CSV" to CSV. XLSX would need a new library, an ADR, and zip-bomb limits. → default applies; the start bundle shows it.
+- ASSUMPTION A4: Atasan scope is direct reports (see `permohonan`).
+- ASSUMPTION A5: "No carry-over" and "expiry 6 months after the period end" mean this: a lot is usable until 6 months after its period end; at that date every unused day expires, except the first `carry_over_max_days` days (first value 0) that move into the next lot. → The user must confirm this reading at the Ready stop.
+- ASSUMPTION A6: A request stores a snapshot of its type attributes at submit (BR12). → default applies. [Guessing]
+- ASSUMPTION A7: The seed day counts follow UU 13/2003 as read in secondary sources: annual 12 work days; haid day 1 and 2 (Pasal 81 ayat 1); melahirkan 1.5 months before and 1.5 months after (Pasal 82 ayat 1), miscarriage 1.5 months (Pasal 82 ayat 2); menikah 3 days; anak menikah, khitan, baptis 2 days each; istri melahirkan or keguguran 2 days; keluarga inti meninggal 2 days; anggota serumah meninggal 1 day (Pasal 93 ayat 4). The primary text was not read. HR confirms the seed before production. [Likely]
+- ASSUMPTION A8: A calendar HALF day counts as a full requested day for leave. → default applies. [Guessing]
+- ASSUMPTION A13: The Settings key `leave.adjust_import.max_rows` follows `employee.import.max_rows` (first value 2,000). → default applies. [Guessing]
+
+## Ready
+
+Not ready. The Ready stop has not passed. See "Open questions".
+
+## Open items (deltas to other modules; not edited here)
+
+| ID | Item | Owner of the change |
+|---|---|---|
+| O1 | Grant job start: the job must not grant anniversaries before the go-live date. A cursor or a first-run date is a design item. | `ARC` design |
+| O2 | The list "Jenis Cuti/Izin" needs item attributes. The Data Master list engine has none today. | `ARC` design (`settings`) |
+| O3 | `platform/plannedwork` or a new reader must count work days of a range for an employee (batch). | `ARC` design |
+| O4 | `attendance` delta: read approved leave to excuse a day (A4 of attendance) and judge half days. | `ARC` |
+| O5 | PRD row 108 text: "XLSX or CSV" becomes "CSV" if A3 stays. | `ARC` records task |
+
+## Open questions
+
+- Does long leave (istirahat panjang) apply to this deployment under its work agreement? — owner: user (HR), blocks: nothing now; a future row.
+- Confirm the reading of "no carry-over" and "expiry 6 months" (A5) — owner: user, blocks: BR4, BR5, AC4, AC5.
+- Round 3 Q10 and Q11 — owner: user, blocks: BR14, BR16.
