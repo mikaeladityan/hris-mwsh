@@ -484,50 +484,147 @@ func TestBR81_AnExistingNameIsRefusedAndKeptAsItWas(t *testing.T) {
 	}
 }
 
-// BR81, ntbe-r3-s0-F1: the report is written through the root of /tmp that stays open. When the parent directory
-// moves inside /tmp right after the file is created, and a symlink to a directory outside /tmp takes its old name,
-// the report stays in the moved directory under /tmp and nothing appears outside. A publish by link or rename
-// through a remembered path would follow the moved directory or the symlink.
-func TestBR81_AParentThatMovesAfterTheOpenKeepsTheReportUnderTmp(t *testing.T) {
-	pool := fixture(t)
-	insertEmployee(t, pool, "e1", "BUDI RAHASIA")
-	outside := tmpDir(t, "/var/tmp", "nt-outside-")
-	dir := tmpDir(t, "/tmp", "nt-move-")
-	moved := dir + "-moved"
-	t.Cleanup(func() { _ = os.RemoveAll(moved) })
-	called := false
-	afterOpen = func() {
-		called = true
-		if err := os.Rename(dir, moved); err != nil {
-			t.Error(err)
-			return
+// noFileUnder fails when any entry that is not a directory exists under root: a report or a partial report.
+func noFileUnder(t *testing.T, root string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		if err := os.Symlink(outside, dir); err != nil {
-			t.Error(err)
+		if !d.IsDir() {
+			t.Errorf("a file is left under %s: %s", root, path)
 		}
-	}
-
-	got := runCmd(t, "--out", filepath.Join(dir, "report.tsv"))
-
-	if !called {
-		t.Fatal("the afterOpen hook did not run")
-	}
-	if got.code != 0 {
-		t.Fatalf("exit %d, stderr %q", got.code, got.errOut)
-	}
-	body, err := os.ReadFile(filepath.Join(moved, "report.tsv"))
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("the report is not in the moved directory under /tmp: %v", err)
-	}
-	if !strings.Contains(string(body), "\"BUDI RAHASIA\"\t\"Budi Rahasia\"") {
-		t.Errorf("the report has no change line:\n%s", body)
-	}
-	if e := entries(t, outside); len(e) != 0 {
-		t.Errorf("a file appeared outside /tmp: %v", e)
+		t.Fatal(err)
 	}
 }
 
-// BR81: a failed run removes the file that it created at the final name (the report is not partial).
+// BR81, ntbe-r4-s0-F1: the report is published by a link through the root of /tmp, and only when the private directory
+// is still where this run made it. When the parent directory leaves its path after the staged file exists, the run
+// fails closed (exit 1), no report exists at the final name or outside /tmp, and the staged file is removed through
+// the directory handle. The parent goes to a directory outside /tmp when the rename works on this filesystem, and
+// otherwise to a new name under /tmp; either way its old path no longer leads to it. In the second case a symlink to a
+// directory outside /tmp takes the old path, which the root of /tmp must refuse.
+func TestBR81_AParentThatLeavesItsPathAfterTheOpenFailsClosedAndLeavesNoReport(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		symlink bool
+	}{
+		{"the old path is gone", false},
+		{"a symlink to outside takes the old path", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := fixture(t)
+			insertEmployee(t, pool, "e1", "BUDI RAHASIA")
+			outside := tmpDir(t, "/var/tmp", "nt-outside-")
+			dir := tmpDir(t, "/tmp", "nt-move-")
+			awayOutside, awayInside := filepath.Join(outside, "moved"), dir+"-moved"
+			moved := awayInside
+			t.Cleanup(func() { _ = os.RemoveAll(awayInside) })
+			called := false
+			afterOpen = func() {
+				called = true
+				// Outside /tmp when the rename works on this filesystem; under /tmp otherwise, and always when a
+				// symlink takes the old path.
+				if tc.symlink || os.Rename(dir, awayOutside) != nil {
+					if err := os.Rename(dir, awayInside); err != nil {
+						t.Error(err)
+						return
+					}
+				} else {
+					moved = awayOutside
+				}
+				if tc.symlink {
+					if err := os.Symlink(outside, dir); err != nil {
+						t.Error(err)
+					}
+				}
+			}
+
+			got := runCmd(t, "--out", filepath.Join(dir, "report.tsv"))
+
+			if !called {
+				t.Fatal("the afterOpen hook did not run")
+			}
+			if got.code != 1 {
+				t.Fatalf("exit %d, want 1 (fail closed); stderr %q", got.code, got.errOut)
+			}
+			if !strings.Contains(got.errOut, "cannot create the --out file") {
+				t.Errorf("stderr = %q, want the refusal", got.errOut)
+			}
+			noFileUnder(t, moved)
+			for _, p := range []string{outside, dir} {
+				if info, err := os.Lstat(p); err == nil && info.IsDir() {
+					noFileUnder(t, p)
+				}
+			}
+		})
+	}
+}
+
+// BR81, ntbe-r4-s0-F2: a failed run removes only its own staged file. Another entry that appears at the final name
+// during the run is never removed or changed, and no staging directory stays behind.
+func TestBR81_AFailedRunNeverRemovesAnEntryAtTheFinalName(t *testing.T) {
+	pool := fixture(t)
+	for i := range 200 {
+		insertPosition(t, pool, fmt.Sprintf("c%03d", i), fmt.Sprintf("Distinct%03d", i))
+	}
+	old := bucketKeyCap
+	bucketKeyCap = 1
+	t.Cleanup(func() { bucketKeyCap = old })
+	dir := tmpDir(t, "/tmp", "nt-other-")
+	out := filepath.Join(dir, "report.tsv")
+	afterBatch = func() {
+		if _, err := os.Lstat(out); err != nil {
+			if err := os.WriteFile(out, []byte("not ours"), 0o644); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	got := runCmd(t, "--out", out)
+
+	if got.code != 1 || !strings.Contains(got.errOut, "holds more than 1 keys") {
+		t.Fatalf("exit %d, stderr %q, want exit 1 with the bucket diagnostic", got.code, got.errOut)
+	}
+	if body, err := os.ReadFile(out); err != nil || string(body) != "not ours" {
+		t.Errorf("the entry at the final name changed: %q, %v", body, err)
+	}
+	if e := entries(t, dir); len(e) != 1 {
+		t.Errorf("the directory holds %d entries, want only the entry of the other process", len(e))
+	}
+}
+
+// BR81: a name that appears at the final name during a run that succeeds is refused by the link and kept as it was;
+// the staged file and its directory are removed.
+func TestBR81_AFinalNameThatAppearsDuringTheRunIsRefusedAndKept(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
+	dir := tmpDir(t, "/tmp", "nt-late-")
+	out := filepath.Join(dir, "report.tsv")
+	afterOpen = func() {
+		if err := os.WriteFile(out, []byte("not ours"), 0o644); err != nil {
+			t.Error(err)
+		}
+	}
+
+	got := runCmd(t, "--out", out)
+
+	if got.code != 1 {
+		t.Errorf("exit %d, want 1", got.code)
+	}
+	if body, _ := os.ReadFile(out); string(body) != "not ours" {
+		t.Errorf("the entry was replaced: %q", body)
+	}
+	if e := entries(t, dir); len(e) != 1 {
+		t.Errorf("the directory holds %d entries, want only the entry that appeared", len(e))
+	}
+}
+
+// BR81: a failed run removes its staged file and private directory and never creates the final name (the report is
+// not partial).
 func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
 	pool := fixture(t)
 	for i := range 200 {
@@ -538,10 +635,12 @@ func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
 	t.Cleanup(func() { bucketKeyCap = old })
 	dir := tmpDir(t, "/tmp", "nt-fail-")
 	out := filepath.Join(dir, "report.tsv")
-	existedDuringScan := false
+	stagedDuringScan := false
 	afterBatch = func() {
-		if _, err := os.Stat(out); err == nil {
-			existedDuringScan = true
+		for _, e := range entries(t, dir) {
+			if strings.HasPrefix(e.Name(), ".nametidy-") {
+				stagedDuringScan = true
+			}
 		}
 	}
 
@@ -553,8 +652,8 @@ func TestBR81_FailedRunLeavesNoReportFile(t *testing.T) {
 	if !strings.Contains(got.errOut, "holds more than 1 keys") {
 		t.Fatalf("stderr = %q, want the bucket limit diagnostic", got.errOut)
 	}
-	if !existedDuringScan {
-		t.Error("the file did not exist during the scan: the cleanup would prove nothing")
+	if !stagedDuringScan {
+		t.Error("no staging directory existed during the scan: the cleanup would prove nothing")
 	}
 	if _, err := os.Lstat(out); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the partial report was not removed: %v", err)

@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -26,8 +28,8 @@ var beforeOpen func()
 // between two batches and check that the run keeps its snapshot (AC171).
 var afterBatch func()
 
-// afterOpen is a test hook. It is nil in production. It runs right after the report file is created, so a test can
-// move its parent directory and check that the file stays inside /tmp (BR81, ntbe-r3-s0-F1).
+// afterOpen is a test hook. It is nil in production. It runs right after the staged file is created, so a test can
+// move the parent directory and check that the run fails closed and leaves no report (BR81, ntbe-r4-s0-F1).
 var afterOpen func()
 
 // row is one name value of a keyset read. It has the fields of every generated scan row, so a conversion works.
@@ -93,20 +95,32 @@ type runCounts struct {
 	groups  int
 }
 
-// reportOut is the destination of the report lines: the terminal, or one new file under /tmp. The file is created at
-// its final name through one os.Root of /tmp that stays open for the whole run, so no rename or link can follow a
-// directory that moves. A failed run removes the file through the same root (BR81).
+// stagedName is the name of the report file inside its private directory.
+const stagedName = "report.tmp"
+
+// reportOut is the destination of the report lines: the terminal, or one new file under /tmp.
+//
+// A file report is written to a private directory (mode 0700, random name) in the parent directory of the final name,
+// so the staged file and its final name share one mount. The root of /tmp stays open for the whole run. The report
+// gets its final name only at the end, by one hard link whose two paths both resolve from that root, so the link
+// refuses a name that exists and can never leave /tmp. Before the link, the private directory and the staged file must
+// still be the same objects that this run created, at the same paths; any difference fails closed. A failed run
+// removes only the staged file, through the handle of the private directory and after an identity check, and never an
+// entry that another process put at the final name (BR81, ntbe-r4-s0-F1, ntbe-r4-s0-F2).
 type reportOut struct {
 	w          *bufio.Writer
 	file       *os.File
-	root       *os.Root // /tmp, open until the report is closed or discarded
-	rel        string   // the final name under /tmp
+	root       *os.Root    // /tmp, open until the report is closed or discarded
+	stage      *os.Root    // the private directory, open until then
+	stageRel   string      // the private directory under /tmp
+	rel        string      // the final name under /tmp
+	dirInfo    os.FileInfo // identity of the private directory
+	fileInfo   os.FileInfo // identity of the staged file
 	countsOnly bool
 }
 
-// openReport creates the file of --out with O_CREATE|O_EXCL through os.OpenRoot("/tmp"). The operating system limits
-// every resolution to /tmp and the exclusive create refuses a name that exists, so there is no earlier check to
-// outrun and no entry of another process is replaced.
+// openReport stages the file of --out. The operating system limits every resolution to /tmp, so there is no earlier
+// check to outrun.
 func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if opts.out == "" {
 		return &reportOut{w: bufio.NewWriter(stdout), countsOnly: opts.countsOnly}, nil
@@ -123,15 +137,49 @@ func openReport(opts options, stdout io.Writer) (*reportOut, error) {
 	if beforeOpen != nil {
 		beforeOpen()
 	}
-	file, err := root.OpenFile(rel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil {
+	refused := errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+	// A fast refusal: the final name is taken, or its directory is missing. The link at the end still refuses a taken name.
+	if _, err := root.Lstat(rel); err == nil {
 		_ = root.Close()
-		return nil, errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+		return nil, refused
 	}
+	if info, err := root.Stat(filepath.Dir(rel)); err != nil || !info.IsDir() {
+		_ = root.Close()
+		return nil, refused
+	}
+	suffix := make([]byte, 8)
+	if _, err := rand.Read(suffix); err != nil {
+		_ = root.Close()
+		return nil, errors.New("cannot create the --out file")
+	}
+	out := &reportOut{root: root, rel: rel, stageRel: filepath.Join(filepath.Dir(rel), ".nametidy-"+hex.EncodeToString(suffix)), countsOnly: opts.countsOnly}
+	if err := root.Mkdir(out.stageRel, 0o700); err != nil {
+		_ = root.Close()
+		return nil, refused
+	}
+	var err2 error
+	if out.stage, err2 = root.OpenRoot(out.stageRel); err2 != nil {
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	if out.dirInfo, err2 = out.stage.Stat("."); err2 != nil {
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	if out.file, err2 = out.stage.OpenFile(stagedName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600); err2 != nil {
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	if out.fileInfo, err2 = out.file.Stat(); err2 != nil {
+		_ = out.file.Close()
+		_ = out.cleanup()
+		return nil, errors.New("cannot create the --out file")
+	}
+	out.w = bufio.NewWriter(out.file)
 	if afterOpen != nil {
 		afterOpen()
 	}
-	return &reportOut{w: bufio.NewWriter(file), file: file, root: root, rel: rel, countsOnly: opts.countsOnly}, nil
+	return out, nil
 }
 
 // changeLine writes `column<TAB>id<TAB>%q before<TAB>%q after`. %q quotes control characters, so a name cannot forge a line.
@@ -152,33 +200,61 @@ func (r *reportOut) collisionLine(id, name string, group int) error {
 	return err
 }
 
-// close flushes, syncs, and closes the report. A write, sync, or close error removes the file through the same root,
-// so a failed run leaves no report at the final name (BR81, ntbe-r3-s0-F1).
+// close flushes, syncs, and closes the staged file, then publishes it. Any failure removes the staged file (BR81).
 func (r *reportOut) close() error {
 	err := r.w.Flush()
 	if r.file == nil {
 		return err
 	}
 	err = errors.Join(err, r.file.Sync(), r.file.Close())
-	if err != nil {
-		err = errors.Join(err, r.remove())
+	if err == nil {
+		err = r.publish()
 	}
-	return errors.Join(err, r.root.Close())
+	return errors.Join(err, r.cleanup())
 }
 
-// discard drops a partial report: the file that this command created is removed through the open root.
+// publish gives the staged file its final name. Both paths resolve from the root of /tmp, and the link refuses a name
+// that exists. It fails closed when the private directory or the staged file is not the object that this run created
+// at its path: the directory moved, or something took its place.
+func (r *reportOut) publish() error {
+	refused := errors.New("cannot create the --out file (it must be new, under " + reportRoot + ")")
+	if now, err := r.root.Lstat(r.stageRel); err != nil || !os.SameFile(now, r.dirInfo) {
+		return refused
+	}
+	staged := filepath.Join(r.stageRel, stagedName)
+	if now, err := r.root.Lstat(staged); err != nil || !os.SameFile(now, r.fileInfo) {
+		return refused
+	}
+	if err := r.root.Link(staged, r.rel); err != nil {
+		return refused
+	}
+	return nil
+}
+
+// discard drops a partial report: only the staged file of this run is removed.
 func (r *reportOut) discard() {
 	if r.file == nil {
 		return
 	}
 	_ = r.file.Close()
-	_ = r.remove()
-	_ = r.root.Close()
+	_ = r.cleanup()
 }
 
-// remove deletes the file that openReport created, by its name under the open root.
-func (r *reportOut) remove() error {
-	return ignoreMissing(r.root.Remove(r.rel))
+// cleanup removes the staged file through the handle of the private directory, and only when it is still the file
+// that this run created; it never removes by the final name. It then removes the private directory when its path
+// still leads to the directory that this run created and the directory is empty. It closes both roots.
+func (r *reportOut) cleanup() error {
+	var err error
+	if r.stage != nil {
+		if now, statErr := r.stage.Lstat(stagedName); statErr == nil && os.SameFile(now, r.fileInfo) {
+			err = r.stage.Remove(stagedName)
+		}
+		if now, statErr := r.root.Lstat(r.stageRel); statErr == nil && os.SameFile(now, r.dirInfo) {
+			err = errors.Join(err, ignoreMissing(r.root.Remove(r.stageRel)))
+		}
+		err = errors.Join(err, r.stage.Close())
+	}
+	return errors.Join(err, r.root.Close())
 }
 
 func ignoreMissing(err error) error {
