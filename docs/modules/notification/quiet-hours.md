@@ -1,6 +1,6 @@
 # Notification — Quiet hours for Web Push (discovery delta)
 
-Status: discovery, waiting for the Ready stop.
+Status: Ready 2026-12-24; design in progress.
 Job: feature, Standard. One track set (backend worker and catalog, one frontend page), modules `notification` and `settings`. No new table, no new endpoint is required by the rules; design confirms. Branch: `feature/notification-quiet-hours`.
 Input: [README](README.md) → Clarifications Q3. PRD row: "Quiet hours for Web Push".
 BR, AC, and AB numbers continue those of the [README](README.md) (BR49 and AC78 and AB13 onward).
@@ -145,8 +145,8 @@ Source of every answer: user, relayed by the orchestrator, 2026-12-24.
 
 ## Ready
 
-Not yet. Waiting for the user at the Ready stop.
+Ready: 2026-12-24, user (answer "1 = Ready" at the Ready stop, through the orchestrator). The Definition of Ready holds. Tier: Standard. Next: `SA` writes `ui.md` (screen "Jam Tenang Notifikasi"), then the SA hand-off to `ARC`.
 
 ## Open questions
 
-- None for the user beyond the Ready stop. ASSUMPTION A15 to A20 go to the start bundle.
+- None for the user. ASSUMPTION A15 to A20 go to the start bundle.
