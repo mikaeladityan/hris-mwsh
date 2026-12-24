@@ -254,7 +254,7 @@ func TestUAAC7_AnEmployeeRowDeletedBetweenTheSelectAndTheLockIsSkipped(t *testin
 	if got.err != nil || got.res.Disabled != 0 || got.res.Skipped != 1 {
 		t.Fatalf("run = %+v, %v, want the account skipped", got.res, got.err)
 	}
-	if status := h.accountStatus(account); status != "ACTIVE" {
+	if status := h.accountStatusOfAccount(account); status != "ACTIVE" {
 		t.Fatalf("account = %s, want ACTIVE", status)
 	}
 	if n := h.liveSessions(account); n != 1 {
@@ -298,7 +298,7 @@ func TestUAAC7_AHeldSessionLockMakesTheJobWaitAndThenRun(t *testing.T) {
 				t.Fatalf("the job finished while the session lock was held: %+v, %v", got.res, got.err)
 			case <-time.After(200 * time.Millisecond):
 			}
-			if status := h.accountStatus(account); status != "ACTIVE" {
+			if status := h.accountStatusOfAccount(account); status != "ACTIVE" {
 				t.Fatalf("account = %s while the lock is held, want ACTIVE", status)
 			}
 			release()
@@ -306,7 +306,7 @@ func TestUAAC7_AHeldSessionLockMakesTheJobWaitAndThenRun(t *testing.T) {
 			if got.err != nil || got.res.Disabled != 1 {
 				t.Fatalf("run = %+v, %v, want 1 disabled", got.res, got.err)
 			}
-			if status := h.accountStatus(account); status != "SUSPENDED" {
+			if status := h.accountStatusOfAccount(account); status != "SUSPENDED" {
 				t.Fatalf("account = %s, want SUSPENDED", status)
 			}
 			if n := h.liveSessions(account); n != 0 {

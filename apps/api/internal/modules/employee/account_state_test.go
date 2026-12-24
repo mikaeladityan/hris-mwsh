@@ -265,7 +265,8 @@ func TestAA_AC28_ThePageOfOneRowHoldsTheMatchingEmployeeThatIsSecondInTheOrder(t
 func TestAA_AC28_TheListRowHasNoAccountStateWhenTheEmployeeHasNoAccount(t *testing.T) {
 	h := newHTTPEnv(t)
 	noAccount := h.created(h.bodyOf("Stateless Person", h.companyMDL, h.locMDL, "2026-12-22"))
-	mustExec(t, h.pool, `UPDATE employees SET account_id = NULL WHERE id = $1`, noAccount.Id)
+	// Only a CANCELLED employee may have no account (employees_account_required_check, BR1).
+	mustExec(t, h.pool, `UPDATE employees SET status = 'CANCELLED', account_id = NULL WHERE id = $1`, noAccount.Id)
 
 	got := h.list(h.readerToken(), url.Values{"search": {"Stateless"}})
 	if got.Total != 1 || got.Items[0].AccountState != nil {

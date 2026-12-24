@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -30,21 +31,24 @@ func (h *httpEnv) placeholderEmployee() contract.ResponseEmployee {
 // actAsToken is an act-as access token of an account with the given permissions.
 func (h *httpEnv) actAsToken(perms ...string) string {
 	h.t.Helper()
-	div := queryString(h.t, h.pool, `INSERT INTO divisions (id, name, slug, updated_at) VALUES (gen_random_uuid()::text, 'Actas Div', 'actas-div', now()) RETURNING id`)
-	pos := queryString(h.t, h.pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at) VALUES (gen_random_uuid()::text, 'Actas Pos', 'actas-pos', 20, false, now()) RETURNING id`)
+	// One test may ask for several act-as tokens: the sequence keeps each slug, email, and refresh row unique.
+	h.seq++
+	n := strconv.Itoa(h.seq)
+	div := queryString(h.t, h.pool, `INSERT INTO divisions (id, name, slug, updated_at) VALUES (gen_random_uuid()::text, 'Actas Div '||$1::text, 'actas-div-'||$1::text, now()) RETURNING id`, n)
+	pos := queryString(h.t, h.pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at) VALUES (gen_random_uuid()::text, 'Actas Pos '||$1::text, 'actas-pos-'||$1::text, 20, false, now()) RETURNING id`, n)
 	role := queryString(h.t, h.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
-		VALUES (gen_random_uuid()::text, 'actas-role', $1, $2, $3::text[], now()) RETURNING id`, div, pos, perms)
+		VALUES (gen_random_uuid()::text, 'actas-role-'||$4::text, $1, $2, $3::text[], now()) RETURNING id`, div, pos, perms, n)
 	target := queryString(h.t, h.pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at)
-		VALUES (gen_random_uuid()::text, 'actas-target@test.local', 'x', 'ACTIVE'::"STATUS", $1, now()) RETURNING id`, role)
+		VALUES (gen_random_uuid()::text, 'actas-target-'||$2::text||'@test.local', 'x', 'ACTIVE'::"STATUS", $1, now()) RETURNING id`, role, n)
 	mustExec(h.t, h.pool, `INSERT INTO users (id, account_id, first_name, updated_at) VALUES (gen_random_uuid()::text, $1, 'Target', now())`, target)
 	mustExec(h.t, h.pool, `UPDATE positions SET is_system = true WHERE id = 'pos'`)
-	dbtest.SeedRefreshToken(h.t, h.pool, "rt-actas", "acc", "accfamily", time.Hour, false)
+	dbtest.SeedRefreshToken(h.t, h.pool, "rt-actas-"+n, "acc", "accfamily", time.Hour, false)
 	session, _, err := h.actAs.Start(context.Background(), "acc", target, time.Now())
 	if err != nil {
 		h.t.Fatal(err)
 	}
 	tok, err := h.tokens.EncryptAccess(auth.AccessClaims{
-		Sub: target, Role: "r", Perms: perms, Email: "actas-target@test.local", Fid: "accfamily",
+		Sub: target, Role: "r", Perms: perms, Email: "actas-target-" + n + "@test.local", Fid: "accfamily",
 		Act: &auth.ActClaim{Sub: "acc", Email: "acc@example.test", SID: session.SID},
 	}, auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute), ExpiresAt: time.Now().Add(time.Hour)})
 	if err != nil {

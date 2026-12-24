@@ -115,7 +115,8 @@ func (h *httpEnv) linkFixture() linkFixture {
 		live:       employee("Live", h.companyMDL, h.locMDL),
 		unknown:    missingID,
 	}
-	mustExec(h.t, h.pool, `UPDATE employees SET account_id = NULL WHERE id = $1`, f.noAccount)
+	// Only a CANCELLED employee may have no account (employees_account_required_check, BR1).
+	mustExec(h.t, h.pool, `UPDATE employees SET status = 'CANCELLED', account_id = NULL WHERE id = $1`, f.noAccount)
 	mustExec(h.t, h.pool, `UPDATE employees SET status = 'INACTIVE', resign_date = '2026-12-01' WHERE id = $1`, f.resigned)
 	mustExec(h.t, h.pool, `UPDATE employees SET status = 'INACTIVE' WHERE id = $1`, f.inactive)
 	mustExec(h.t, h.pool, `UPDATE accounts SET status = 'SUSPENDED', locked_for_default_password_at = now(), default_password_since = NULL
@@ -283,6 +284,7 @@ func TestAA_AC20_TheOwnAccountOfTheActorIsASkipOwnAccount(t *testing.T) {
 	own := h.created(h.body())
 	mustExec(t, h.pool, `UPDATE employees SET status = 'INACTIVE' WHERE id = $1`, own.Id)
 	other := h.created(h.bodyOf("Other", h.companyMDL, h.locMDL, "2026-01-05"))
+	h.activated(own.Id) // a new account holds the default password: the flag would answer 403 PASSWORD_CHANGE_REQUIRED
 	actor := h.tokenFor(h.accountOf(own.Id), platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
 
 	out, items := h.bulked(actor, own.Id, other.Id)
@@ -457,6 +459,7 @@ func TestAA_AC38_ThePreviewEqualsTheBulkRunAndHoldsNoPersonalData(t *testing.T) 
 
 	// The own account counts as a skip in the preview, as in the bulk run.
 	own := h.created(h.bodyOf("Self", h.companyMDL, h.locMDL, "2026-01-05"))
+	h.activated(own.Id) // a new account holds the default password: the flag would answer 403 PASSWORD_CHANGE_REQUIRED
 	actor := h.tokenFor(h.accountOf(own.Id), platformrbac.EmployeeManage, platformrbac.CompanyAccessAll)
 	out, own1 := h.previewed(actor, own.Id)
 	wantReason(t, "own account preview", own1[own.Id], contract.AccountLinkSkipReasonOWNACCOUNT)

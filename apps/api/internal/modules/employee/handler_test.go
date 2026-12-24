@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -91,7 +92,9 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 // a missing key is a real 403.
 func (h *httpEnv) token(perms ...string) string {
 	h.t.Helper()
-	dbtest.SeedRefreshToken(h.t, h.pool, "rt-http-"+strings.Join(perms, ","), "acc", "accfamily", time.Hour, false)
+	// The sequence keeps the row id unique when one test asks for the same permissions twice.
+	h.seq++
+	dbtest.SeedRefreshToken(h.t, h.pool, fmt.Sprintf("rt-http-%d", h.seq), "acc", "accfamily", time.Hour, false)
 	tok, err := h.tokens.EncryptAccess(
 		auth.AccessClaims{Sub: "acc", Role: "role", Perms: perms, IsSystem: false, Email: "acc@example.test", Fid: "accfamily"},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
