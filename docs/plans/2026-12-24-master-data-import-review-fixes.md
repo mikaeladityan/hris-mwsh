@@ -163,7 +163,7 @@ Format: `docs/ai-development-flow.md` §7.
 | fix r1 | mdi-r1-r1-s2-F1 | claude:claude-sonnet-5-5 | 015995e4 → 27ac8e59 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk` (`location-types` item not saved, row 2 NOT_PERMITTED); `TestImportJobWritesAListWithoutCompanyAccessForAnActiveActorWithNoCompany` keeps BR53; CI only |
 | fix r1 | mdi-r1-r1-s2-F2 | claude:claude-sonnet-5-5 | 27ac8e59 → 1dd745d6 | `go vet ./internal/modules/settings/` | 0 | `TestImportJobTwoInsertsOfOneImportIDGiveOneLiveJob`; fails if `ByArgs` is off, as the second insert makes a second live job; CI only |
 | fix r1 | mdi-r1-r1-s3-F1 | claude:claude-sonnet-5-5 | 1dd745d6 → e54fce44 | none (docs only) | – | `docs/modules/settings/flow.md` step 4 follows decision Q1 |
-| fix r1 | mdi-r1-r1-s4-F1 to F5 | claude:claude-sonnet-5-5 | e54fce44 → next | none (docs only) | – | T2 and T5 ledger rows list the two tests; T7 states the expired run with 0 valid rows; coordination note and M6 follow the user decision; Record count is 143 |
+| fix r1 | mdi-r1-r1-s4-F1 to F5 | claude:claude-sonnet-5-5 | e54fce44 → a12a2cf6 | none (docs only) | – | T2 and T5 ledger rows list the two tests; T7 states the expired run with 0 valid rows; coordination note and M6 follow the user decision; Record count is 143 |
 | self-review | BE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-be-security.md` | – | Status PASS, 2 observations |
 | self-review | FE | claude:claude-sonnet-5-5 | – | `docs/reviews/2026-12-24-master-data-import-review-fixes-fe-security.md` | – | Status PASS, no observation |
 
