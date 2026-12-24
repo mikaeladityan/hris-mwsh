@@ -262,5 +262,8 @@ describe("a lost answer (E-AC13, E-AC43, DS-M07)", () => {
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/employee/$id", params: { id: IDS.created } })));
         expect(mocks.create).toHaveBeenCalledTimes(2);
         expect(mocks.create.mock.calls[1]![0]).toEqual(mocks.create.mock.calls[0]![0]);
+        // The detail page shows the account Alert only when the navigation carries the flag (EA-AC1).
+        const { state } = mocks.navigate.mock.calls[0]![0] as { state: (previous: object) => object };
+        expect(state({})).toEqual({ accountCreated: true });
     });
 });

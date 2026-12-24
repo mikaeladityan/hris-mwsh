@@ -6,7 +6,10 @@ import { EmployeeGuidSchema } from "./common.schema.js";
 
 const EMPLOYEE_TAKE_MAX = 100;
 const EMPLOYEE_TAKE_DEFAULT = 25;
-/** The filter "Status Akun" (AA-BR18). The `satisfies` check fails type check when the contract enum changes. */
+/**
+ * The filter "Status Akun" (AA-BR18). The `satisfies` check fails type check when a value listed here is not in the
+ * contract enum (a rename or a removal). A member that the contract adds does not fail it: add the new value here by hand.
+ */
 export const EmployeeAccountStates = ["NOT_ACTIVATED", "LINK_LIVE", "LINK_EXPIRED", "ACTIVATED"] as const satisfies readonly ContractSchema<"EmployeeAccountState">[];
 export const EmployeeSortColumns = ["employee_number", "full_name", "join_date", "status"] as const;
 

@@ -496,6 +496,8 @@ describe("group Akun: account link (AA-AC28, AA-AC36, EA-AC1)", () => {
         renderPage({ permissions: MANAGE });
         fireEvent.click(within(accountGroup()).getByRole("button", { name: "Batalkan Tautan" }));
         const confirm = await screen.findByRole("dialog", { name: "Batalkan tautan?" });
+        // Opening the confirm sends nothing: only the click on the confirm voids.
+        expect(mocks.voidLink).not.toHaveBeenCalled();
         fireEvent.click(within(confirm).getByRole("button", { name: "Batalkan Tautan" }));
         await waitFor(() => expect(mocks.voidLink.mock.calls).toEqual([[{ link_id: "l-2" }]]));
         expect(store.get(notificationAtom)).toMatchObject({ message: "Tautan dibatalkan" });
