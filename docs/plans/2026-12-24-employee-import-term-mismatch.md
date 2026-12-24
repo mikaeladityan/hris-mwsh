@@ -7,7 +7,7 @@ Modules: [employee](../modules/employee/README.md)
 
 - Goal: Step 2 of the employee import shows "Mode Kerja: Pola kerja tidak ditemukan". The column and its message use two terms.
 - Expected result: The column label and every import text for `work_arrangement` use one term.
-- Non-goals: API message text, `packages/shared` schema messages, other features.
+- Non-goals: API message text, other features. History: the first draft also listed the `packages/shared` schema messages as a non-goal; the user moved them into the scope at the Plan stop (see Design).
 
 ## Design
 
@@ -16,7 +16,7 @@ Modules: [employee](../modules/employee/README.md)
 - Expected result, source: `docs/product-context.md:39,42` and `docs/DESIGN.md:811,817`. "Pola Kerja" is a named weekly work-hours pattern (`schedule`). "Mode Kerja" is the work arrangement of a person (`work_arrangement`).
 - Recommended term: **Mode Kerja**. The employee form, the upload panel, and the valid-values list already use it.
 - Root cause: the message text used the schedule term for a `work_arrangement` field. It is a copy error. Evidence: `import.labels.ts:138`.
-- Out of scope, found: `packages/shared/src/employee/employee-import.schema.ts:33` says "Pola kerja harus berupa teks". This is the same field. `packages/` is not in the ownership of this job. The orchestrator decides.
+- History (out of scope at first, then approved by the user at the Plan stop): `packages/shared/src/employee/employee-import.schema.ts:33` held two validation messages of the same field: "Pola kerja harus berupa teks" and "Pola kerja maksimal 100 karakter". Both are now in scope and say "Mode kerja"; the shared schema test pins both.
 - Fix: change the texts to "Mode kerja" (sentence case, DS-W02) in `import.labels.ts`, `use.import-form.ts`, `ui.md`, and the test mirror.
 - Failing test (T1): column label and message share one term; no import text says "pola kerja".
 
