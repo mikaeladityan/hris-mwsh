@@ -128,7 +128,7 @@ No path appears in two tracks. `routeTree.gen.ts` and `settings-access.ts` have 
 
 ## Execution Context
 
-- Execution mode: `PENDING` (the start bundle asks it)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-25)
 - Transport: `orca` (the orchestrator dispatches one worker per `be` task T8 to T13 and one for the `fe` tasks T16 to T19)
 - Orchestrator: the Orca coordinator session of the user
 - Doc author: `claude:claude-sonnet-5-5` (plan); DESIGN reviewed by cli codex gpt-6.2-astra high, r1 to r5
@@ -137,16 +137,16 @@ No path appears in two tracks. `routeTree.gen.ts` and `settings-access.ts` have 
 - Parallel executors: `be = claude:claude-sonnet-5-5; fe = claude:claude-sonnet-5-5` (user answer 2026-12-24)
 - Code reviewer: `cli codex gpt-6.2-astra high` per track and for the whole branch (run by the orchestrator)
 - Review cap: `5 per stage` (Full, flow §7)
-- Finish: `PENDING` (the user chooses at the start bundle)
-- GitHub tracking: `PENDING` (the orchestrator asks)
+- Finish: `push + draft PR by the orchestrator` (CI only; user, start bundle 2026-12-25). The worker never pushes
+- GitHub tracking: `no` (user, start bundle 2026-12-25)
 - Team mode: `solo`
 - Positions: `SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=Mikael Aditya N; QA=Mikael Aditya N`
 - QA report: `docs/qa/2026-12-25-name-tidy-up.md` (a screen and five write paths change; solo: the agent fills white box, the user signs black box)
 - Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed 2026-12-24)
 - Contract SHA: `PENDING` (the last commit of the contract track that is green on the three CI jobs of T6: the T4 commit, or its first green fix; the spec is unchanged, N1)
 - Fork SHA (track worktrees start here): `PENDING` (= the Contract SHA; `n/a` when the start bundle keeps one worktree). The tracks start only after the green result, from this SHA
-- Base commit: `6c0943cb` (`origin/staging` at the launch; the approval re-checks it, T7)
-- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING` (`feature-execute` §2 fills it; CI only, so no local database is required)
+- Base commit: `6c0943cb` (`origin/staging`; unchanged at the approval, `bun scripts/base-branch.ts --fetch --require` exit 0 on 2026-12-25, T7)
+- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `none` — no local database, no Redis, no server port (CI only, user decision 2026-12-23; user, start bundle 2026-12-25)
 
 ## Discovery
 
@@ -210,4 +210,6 @@ Review r3 of `160c86ee` (cli codex gpt-6.2-astra high, read-only, 3 slices) answ
 | review-PLAN | r1 | codex:gpt-6.2-astra high (cli, read-only; 2 slices) | `6fd8edc5` | `codex exec -s read-only` | 0 | REVISE, 8 high, 11 medium, 2 low; all accepted, none rejected; fixed in `b2279121` (table "PLAN review r1 dispositions"); module docs fix `864182bc` |
 | self-review ARC | plan revision after r1 | claude:claude-sonnet-5-5 | `b2279121` | `bun run check:plan-gate`; task-row cell count (27 rows, 9 cells each); `bun run check:skills` | 0 | Task graph re-read after the T8 split: each `be` commit builds alone (T8 transitional calls, T11 constructor with its three callers); one owner per file; `app.go` out of the plan; Coverage updated; the numbers of the review rows moved up by one |
 | review-PLAN | r2 | codex:gpt-6.2-astra high (cli, read-only; 3 slices) | `b2279121` | `codex exec -s read-only` | 0 | REVISE, 3 high, 5 medium, 1 low; all accepted, none rejected; fixed in `160c86ee` (table "PLAN review r2 dispositions") |
-| review-PLAN | r3 | codex:gpt-6.2-astra high (cli, read-only; 3 slices) | `160c86ee` | `codex exec -s read-only` | 0 | REVISE, 3 medium (2 are one defect); all accepted, none rejected; fixed in the plan commit that follows `160c86ee` (table "PLAN review r3 dispositions") |
+| review-PLAN | r3 | codex:gpt-6.2-astra high (cli, read-only; 3 slices) | `160c86ee` | `codex exec -s read-only` | 0 | REVISE, 3 medium (2 are one defect); all accepted, none rejected; fixed in `67e06d92` (table "PLAN review r3 dispositions") |
+| review-PLAN | r4 | codex:gpt-6.2-astra high (cli, read-only) | `67e06d92` | `codex exec -s read-only` | 0 | APPROVED. PLAN review closed (r1: REVISE, 8 high, 11 medium, 2 low; r2: REVISE, 3 high, 5 medium, 1 low; r3: REVISE, 3 medium) |
+| approval | start bundle | user (relayed by the orchestrator) | `67e06d92` | – | – | 2026-12-25: module docs and plan approved; Execution mode 1 (Full execution); Finish: push and draft PR by the orchestrator (CI only); GitHub tracking no; environment per track none (no local database, CI only, user decision 2026-12-23) |
