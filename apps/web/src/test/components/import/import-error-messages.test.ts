@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   IMPORT_FILE_ERROR_MESSAGES,
   IMPORT_UPLOAD_FAILED_MESSAGE,
+  IMPORT_UPLOAD_SIZE_MESSAGE,
   importFileErrorText,
   importUploadErrorMessage,
   type ImportFileErrorCode,
@@ -41,11 +42,32 @@ describe("importUploadErrorMessage (Data Master import screens)", () => {
   });
 
   // The body limit of the route (`Ukuran berkas impor melebihi batas`, code PAYLOAD_TOO_LARGE) and the BFF route
-  // (`FILE_TOO_LARGE`) answer 413 with their own code. Both mean a file over the size limit.
-  it.each(["PAYLOAD_TOO_LARGE", "FILE_TOO_LARGE"])("413 with the code %s shows the too-large text", (code) => {
-    expect(importUploadErrorMessage(new ApiClientError(413, "Berkas melebihi batas ukuran", { code }))).toBe(
+  // (`FILE_TOO_LARGE`) answer 413 with their own code, for the byte size only. The text names no column or cell limit (DS-W03).
+  it.each(["PAYLOAD_TOO_LARGE", "FILE_TOO_LARGE"])("413 with the code %s shows the size-only text", (code) => {
+    const text = importUploadErrorMessage(new ApiClientError(413, "Berkas melebihi batas ukuran", { code }));
+    expect(text).toBe(IMPORT_UPLOAD_SIZE_MESSAGE);
+    expect(text).not.toContain("kolom");
+    expect(text).not.toContain("byte");
+  });
+
+  it("413 without a code shows the size-only text", () => {
+    expect(importUploadErrorMessage(new ApiClientError(413, "Payload too large"))).toBe(IMPORT_UPLOAD_SIZE_MESSAGE);
+  });
+
+  it("413 with a file code keeps the specific text of the code", () => {
+    expect(importUploadErrorMessage(new ApiClientError(413, "x", { code: "IMPORT_ROW_LIMIT" }))).toBe(IMPORT_FILE_ERROR_MESSAGES.IMPORT_ROW_LIMIT);
+    expect(importUploadErrorMessage(new ApiClientError(413, "x", { code: "IMPORT_FILE_TOO_LARGE" }))).toBe(
       IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE,
     );
+  });
+
+  // The BFF answers these with an Indonesian message and its own code (`import-file-route.server.ts:82`, `import_columns.go:95`).
+  // They are not file codes, so they show the generic text.
+  it.each([
+    [400, "UNSUPPORTED_FILE_TYPE"],
+    [404, "NOT_FOUND"],
+  ])("%s with the code %s shows the generic upload text", (status, code) => {
+    expect(importUploadErrorMessage(new ApiClientError(status, "Berkas harus berformat CSV", { code }))).toBe(IMPORT_UPLOAD_FAILED_MESSAGE);
   });
 
   // These answers carry an English message (`httpx/errors.go:113`, `middleware/perm.go:19`, `middleware/guard.go:102`).

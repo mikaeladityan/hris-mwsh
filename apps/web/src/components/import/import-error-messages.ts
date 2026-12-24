@@ -30,6 +30,9 @@ export type ImportFileErrorCode = keyof typeof IMPORT_FILE_ERROR_MESSAGES;
 /** Shown for an upload error that has no text of its own. Some API answers carry an English message (DS-W09). */
 export const IMPORT_UPLOAD_FAILED_MESSAGE = "Berkas gagal diunggah. Coba unggah lagi.";
 
+/** Shown for a 413 without a file code: the route body limit and the BFF refuse by the byte size only (DS-W03). */
+export const IMPORT_UPLOAD_SIZE_MESSAGE = "Berkas melebihi batas ukuran. Kecilkan berkas, lalu unggah lagi.";
+
 /** The Indonesian text of a file code of the platform reader, or `undefined` when the error has another code. */
 export function importFileErrorText(error: ApiClientError): string | undefined {
   const code = apiErrorCode(error);
@@ -46,7 +49,7 @@ export function importUploadErrorMessage(error: ApiClientError): string {
   if (error.status === 429) return IMPORT_RATE_LIMIT_MESSAGE;
   const fileText = importFileErrorText(error);
   if (fileText) return fileText;
-  if (error.status === 413) return IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE;
+  if (error.status === 413) return IMPORT_UPLOAD_SIZE_MESSAGE;
   return IMPORT_UPLOAD_FAILED_MESSAGE;
 }
 
