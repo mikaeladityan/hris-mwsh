@@ -3394,6 +3394,7 @@ type OvertimeOrder struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 }
 
 type OvertimeOrderStep struct {
