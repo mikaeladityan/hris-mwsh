@@ -421,7 +421,9 @@ func TestLeaveTypeSnapshot_BR12(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = reader.Get(ctx, e.pool, id, e.now)
-	wantAppError(t, err, 404, "LEAVE_TYPE_NOT_FOUND")
+	if !errors.Is(err, timeoffports.ErrLeaveTypeNotFound) {
+		t.Fatalf("Get of a deactivated type: err = %v, want timeoffports.ErrLeaveTypeNotFound", err)
+	}
 	if n := e.count(`SELECT count(*) FROM leave_types WHERE item_id = $1`, id); n != 1 {
 		t.Fatalf("the attributes row is gone")
 	}
