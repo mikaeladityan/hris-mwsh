@@ -16,7 +16,12 @@ const workflowVersionsPath = "/api/app/settings/workflows/" + processKey + "/ver
 
 func (e *env) allowAtasan(allowed bool) {
 	e.t.Helper()
-	mustExec(e.t, e.pool, `UPDATE workflow_processes SET allows_atasan = $2 WHERE key = $1`, processKey, allowed)
+	e.allowAtasanFor(processKey, allowed)
+}
+
+func (e *env) allowAtasanFor(key string, allowed bool) {
+	e.t.Helper()
+	mustExec(e.t, e.pool, `UPDATE workflow_processes SET allows_atasan = $2 WHERE key = $1`, key, allowed)
 }
 
 func (e *env) stepBody(from string, steps ...map[string]any) map[string]any {
@@ -157,31 +162,48 @@ func wantRawStepKinds(t *testing.T, where string, steps []map[string]json.RawMes
 	}
 }
 
-// to-be-deltas-r1-s12-F1 (A3, T25): the active version has an ATASAN step. A new change copies the old steps into its
-// snapshot (old_value) with their kind. A copier that always writes PERMISSION fails here. The new steps (new_value) keep
-// their kind too, and both lists show approver_permission as null in the JSON.
+// to-be-deltas-r1-s12-F1 (A3, T25), tobd-r3-r3-s1-F1: the change is a new version of a process that allows ATASAN, and its
+// active version has an ATASAN step. The change copies those old steps into its snapshot (old_value) with their kind. A copier
+// that always writes PERMISSION fails here. The new steps (new_value) keep their kind too, and both lists show
+// approver_permission as null in the JSON.
+//
+// The approval chain of the change is the active version of settings.change_approval. That process accepts PERMISSION steps only
+// (docs/modules/settings/delta-time-off.md §1), so its two steps hold two different keys, and the test checks the key copied at
+// each step_order. The ATASAN steps sit only in the version of the changed process.
 func TestWorkflowChangeSnapshotKeepsStepKinds(t *testing.T) {
 	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
 	e.seedApproval()
-	e.allowAtasan(true)
-	// The active version: step 1 PERMISSION (the approver of the change), step 2 ATASAN.
-	version := queryString(t, e.pool, `INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
+	const changed = "fixture.atasan_process"
+	path := "/api/app/settings/workflows/" + changed + "/versions"
+	mustExec(t, e.pool, `INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
+		VALUES ($1, 'Fixture process with Atasan', ARRAY['settings:approve'], '{}', now())`, changed)
+	e.allowAtasanFor(changed, true)
+
+	// The approval chain: two PERMISSION steps with two different keys.
+	chain := queryString(t, e.pool, `INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
 		VALUES ($1, NULL, '2020-01-01', now()) RETURNING id`, processKey)
 	mustExec(t, e.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
-		VALUES ($1, 1, 'PERMISSION', $2, $3, 72), ($1, 2, 'ATASAN', NULL, $3, 72)`, version, rbac.SettingsApprove, rbac.CompanyAccessAll)
+		VALUES ($1, 1, 'PERMISSION', $2, $3, 72), ($1, 2, 'PERMISSION', $3, $3, 72)`, chain, rbac.SettingsApprove, rbac.CompanyAccessAll)
+	// The active version of the changed process: step 1 PERMISSION, step 2 ATASAN.
+	active := queryString(t, e.pool, `INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
+		VALUES ($1, NULL, '2020-01-01', now()) RETURNING id`, changed)
+	mustExec(t, e.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+		VALUES ($1, 1, 'PERMISSION', $2, $3, 72), ($1, 2, 'ATASAN', NULL, $3, 72)`, active, rbac.SettingsApprove, rbac.CompanyAccessAll)
 
-	rec := e.do(http.MethodPost, workflowVersionsPath, e.maker().Token, e.stepBody("2027-04-01", atasanStep(), permissionStep()))
+	rec := e.do(http.MethodPost, path, e.maker().Token, e.stepBody("2027-04-01", atasanStep(), permissionStep()))
 	wantStatus(t, rec, http.StatusAccepted)
 	var c contract.ResponseSettingsChange
 	strictData(t, rec, &c)
 
 	// The approval steps copied at submit (to-be-deltas-r2-s4-F1). The table has no kind column (migration 00003): it keeps the
-	// key of each step. Step 1 holds settings:approve, step 2 (the ATASAN step of the active version) is copied and waits.
-	if got := queryString(t, e.pool, `SELECT approver_permission FROM settings_change_steps WHERE change_id = $1 AND step_order = 1`, c.Id); got != rbac.SettingsApprove {
-		t.Fatalf("copied step 1 key = %q, want %q", got, rbac.SettingsApprove)
-	}
+	// key of each step. The two keys differ, so a copy that repeats one key fails on the second step_order.
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_change_steps WHERE change_id = $1`, c.Id); n != 2 {
-		t.Fatalf("copied steps = %d, want 2 (one for each step of the active version)", n)
+		t.Fatalf("copied steps = %d, want 2 (one for each step of the approval chain)", n)
+	}
+	for order, want := range map[int]string{1: rbac.SettingsApprove, 2: rbac.CompanyAccessAll} {
+		if got := queryString(t, e.pool, `SELECT approver_permission FROM settings_change_steps WHERE change_id = $1 AND step_order = $2`, c.Id, order); got != want {
+			t.Fatalf("copied step %d key = %q, want %q", order, got, want)
+		}
 	}
 	if got := queryString(t, e.pool, `SELECT status::text FROM settings_change_steps WHERE change_id = $1 AND step_order = 2`, c.Id); got != "waiting" {
 		t.Fatalf("copied step 2 status = %q, want waiting", got)
