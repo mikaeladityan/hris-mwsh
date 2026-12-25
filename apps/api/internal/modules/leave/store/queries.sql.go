@@ -161,6 +161,65 @@ func (q *Queries) CompleteAdjustmentRun(ctx context.Context, arg CompleteAdjustm
 	return result.RowsAffected(), nil
 }
 
+const countBalanceRows = `-- name: CountBalanceRows :one
+SELECT count(*)::bigint
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND ($1::bool OR e.company_id = ANY($2::text[]))
+  AND ($3::text IS NULL OR e.company_id = $3::text)
+  AND ($4::text IS NULL OR e.status::text = $4::text)
+  AND ($5::text IS NULL OR e.full_name ILIKE '%' || $5::text || '%'
+       OR e.employee_number ILIKE '%' || $5::text || '%')
+  AND ($6::text IS NULL OR EXISTS (
+        SELECT 1
+        FROM employee_assignments pa
+        JOIN reference_list_items t ON t.kind = pa.assignment_type_kind AND t.id = pa.assignment_type_id
+        WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND t.code = $7::text
+          AND pa.period @> $8::date AND pa.division_id = $6::text))
+`
+
+type CountBalanceRowsParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+	CompanyID  pgtype.Text
+	Status     pgtype.Text
+	Pattern    pgtype.Text
+	DivisionID pgtype.Text
+	TypeCode   string
+	Today      pgtype.Date
+}
+
+// The total of ListBalanceRows with the same filter and scope. The page uses it when the page has no row.
+func (q *Queries) CountBalanceRows(ctx context.Context, arg CountBalanceRowsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countBalanceRows,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Status,
+		arg.Pattern,
+		arg.DivisionID,
+		arg.TypeCode,
+		arg.Today,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countEmployeeLedger = `-- name: CountEmployeeLedger :one
+SELECT count(*)::bigint
+FROM leave_ledger_entries
+WHERE employee_id = $1
+`
+
+// The number of entries of one employee. The page uses it when the page has no row, so the total stays right.
+func (q *Queries) CountEmployeeLedger(ctx context.Context, employeeID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countEmployeeLedger, employeeID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dueAnniversaries = `-- name: DueAnniversaries :many
 WITH latest AS (
     SELECT DISTINCT ON (m.employee_id) m.employee_id, m.next_due_on
@@ -381,6 +440,36 @@ type GetEmployeeForBalanceRow struct {
 func (q *Queries) GetEmployeeForBalance(ctx context.Context, id string) (GetEmployeeForBalanceRow, error) {
 	row := q.db.QueryRow(ctx, getEmployeeForBalance, id)
 	var i GetEmployeeForBalanceRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.FullName,
+		&i.Status,
+		&i.CompanyID,
+	)
+	return i, err
+}
+
+const getEmployeeForBalanceShare = `-- name: GetEmployeeForBalanceShare :one
+SELECT id, employee_number, full_name, status::text AS status, company_id
+FROM employees
+WHERE id = $1
+FOR SHARE
+`
+
+type GetEmployeeForBalanceShareRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	Status         string
+	CompanyID      string
+}
+
+// The same row, with a share lock. A write that checks the company scope takes it, so the company cannot change before
+// the write commits (S05, s24-F2). It needs a read-write transaction.
+func (q *Queries) GetEmployeeForBalanceShare(ctx context.Context, id string) (GetEmployeeForBalanceShareRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeForBalanceShare, id)
+	var i GetEmployeeForBalanceShareRow
 	err := row.Scan(
 		&i.ID,
 		&i.EmployeeNumber,

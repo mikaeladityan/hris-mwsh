@@ -476,6 +476,14 @@ SELECT id, employee_number, full_name, status::text AS status, company_id
 FROM employees
 WHERE id = @id;
 
+-- The same row, with a share lock. A write that checks the company scope takes it, so the company cannot change before
+-- the write commits (S05, s24-F2). It needs a read-write transaction.
+-- name: GetEmployeeForBalanceShare :one
+SELECT id, employee_number, full_name, status::text AS status, company_id
+FROM employees
+WHERE id = @id
+FOR SHARE;
+
 -- The earliest lot of an employee with free units that has not lapsed on the date, and its free units (the lapse line).
 -- name: GetNextExpiry :one
 SELECT l.bucket, l.expires_on, (e.units_left - e.held_in_lot)::int AS free_units
@@ -509,6 +517,12 @@ LEFT JOIN employees ae ON ae.account_id = x.actor_account_id
 WHERE x.employee_id = @employee_id
 ORDER BY x.occurred_on DESC, x.id DESC
 LIMIT @page_size OFFSET @page_offset;
+
+-- The number of entries of one employee. The page uses it when the page has no row, so the total stays right.
+-- name: CountEmployeeLedger :one
+SELECT count(*)::bigint
+FROM leave_ledger_entries
+WHERE employee_id = @employee_id;
 
 -- The entries of one adjustment, by id, in a stable order. The adjustment response reads them after the write.
 -- name: ListLedgerEntriesByIDs :many
@@ -564,6 +578,23 @@ ORDER BY
     CASE WHEN @sort_by::text = 'annual_units' AND @sort_order::text = 'desc' THEN COALESCE(h.annual_units, 0) END DESC,
     e.id
 LIMIT @page_size OFFSET @page_offset;
+
+-- The total of ListBalanceRows with the same filter and scope. The page uses it when the page has no row.
+-- name: CountBalanceRows :one
+SELECT count(*)::bigint
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND (@scope_all::bool OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg('company_id')::text IS NULL OR e.company_id = sqlc.narg('company_id')::text)
+  AND (sqlc.narg('status')::text IS NULL OR e.status::text = sqlc.narg('status')::text)
+  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE '%' || sqlc.narg('pattern')::text || '%'
+       OR e.employee_number ILIKE '%' || sqlc.narg('pattern')::text || '%')
+  AND (sqlc.narg('division_id')::text IS NULL OR EXISTS (
+        SELECT 1
+        FROM employee_assignments pa
+        JOIN reference_list_items t ON t.kind = pa.assignment_type_kind AND t.id = pa.assignment_type_id
+        WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND t.code = @type_code::text
+          AND pa.period @> @today::date AND pa.division_id = sqlc.narg('division_id')::text));
 
 -- The picker of the balance filter: id, number, and name inside the scope. The caller escapes the search pattern.
 -- name: LookupBalanceEmployees :many
