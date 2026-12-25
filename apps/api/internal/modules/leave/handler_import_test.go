@@ -142,13 +142,23 @@ func TestAdjustImportRoutes(t *testing.T) {
 		}
 	})
 
-	t.Run("422 for a short reason and a bad import id, 415 for a JSON preview, 400 without a file", func(t *testing.T) {
+	// A missing part `file` breaks the request schema (required: [file, reason]), so the request validator answers 422
+	// VALIDATION_ERROR before the handler. 400 is for a file that arrived and is bad (IMPORT_FILE_INVALID, IMPORT_HEADER_INVALID).
+	t.Run("422 for a short reason, a bad import id, and no file part, 415 for a JSON preview, 400 for a bad header", func(t *testing.T) {
 		wantStatus(t, e.upload(e.importer(e.actor), csvOf(number), "pendek"), http.StatusUnprocessableEntity)
 		wantStatus(t, e.do(http.MethodPost, importsPath+"/execute", e.importer(e.actor), map[string]any{"import_id": "nope"}), http.StatusUnprocessableEntity)
 		wantStatus(t, e.do(http.MethodGet, importsPath+"/nope/status", e.importer(e.actor), nil), http.StatusUnprocessableEntity)
 		wantStatus(t, e.do(http.MethodPost, importsPath+"/preview", e.importer(e.actor), map[string]any{"reason": goodReason}), http.StatusUnsupportedMediaType)
-		wantStatus(t, e.upload(e.importer(e.actor), "", goodReason), http.StatusBadRequest)
-		wantStatus(t, e.upload(e.importer(e.actor), "A,B\r\n1,2\r\n", goodReason), http.StatusBadRequest)
+		noFile := e.upload(e.importer(e.actor), "", goodReason)
+		wantStatus(t, noFile, http.StatusUnprocessableEntity)
+		if !strings.Contains(noFile.Body.String(), "VALIDATION_ERROR") {
+			t.Fatalf("no-file body = %s, want VALIDATION_ERROR", noFile.Body.String())
+		}
+		bad := e.upload(e.importer(e.actor), "A,B\r\n1,2\r\n", goodReason)
+		wantStatus(t, bad, http.StatusBadRequest)
+		if !strings.Contains(bad.Body.String(), "IMPORT_HEADER_INVALID") {
+			t.Fatalf("bad-header body = %s, want IMPORT_HEADER_INVALID", bad.Body.String())
+		}
 	})
 
 	t.Run("a run goes from preview to queued, status, and history", func(t *testing.T) {
@@ -156,13 +166,14 @@ func TestAdjustImportRoutes(t *testing.T) {
 		linesBefore := e.activityLines()
 		importID := e.previewRun(token, number)
 		wantStatus(t, e.do(http.MethodGet, importsPath+"/"+importID+"/status", token, nil), http.StatusNotFound) // still previewed
-		if e.activityLines() != linesBefore {
-			t.Fatal("a preview wrote an activity line")
+		// The preview stores a run, so it writes one activity line in the storing transaction (S02, review s02-F1).
+		if e.activityLines() != linesBefore+1 {
+			t.Fatalf("activity lines after the preview = %d, want one more than %d", e.activityLines(), linesBefore)
 		}
 
 		e.executeRun(token, importID)
-		if e.activityLines() != linesBefore+1 {
-			t.Fatalf("activity lines = %d, want one more than %d", e.activityLines(), linesBefore)
+		if e.activityLines() != linesBefore+2 {
+			t.Fatalf("activity lines after the execute = %d, want two more than %d", e.activityLines(), linesBefore)
 		}
 		wantStatus(t, e.do(http.MethodPost, importsPath+"/execute", token, map[string]any{"import_id": importID}), http.StatusConflict)
 		wantStatus(t, e.do(http.MethodPost, importsPath+"/execute", token, map[string]any{"import_id": missing}), http.StatusNotFound)
