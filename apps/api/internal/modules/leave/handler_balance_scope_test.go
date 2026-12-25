@@ -152,22 +152,44 @@ func TestLeaveAdjustAlertLineWrittenOnce_AC27(t *testing.T) {
 	}
 }
 
-// txTracer records, for each statement, whether its connection was inside a transaction when the statement started.
-// A sequential test cannot tell a read inside the transaction from a read after the commit; the transaction state can.
+// txTracer records, for each statement, the transaction that its connection ran it in. A sequential test cannot tell a
+// read inside the transaction from a read after the commit. The tracer numbers each transaction from its BEGIN statement
+// to its COMMIT or ROLLBACK, so two statements of one transaction share a number and a read in a later transaction does
+// not (s0-F1). The tracer reads no id from the server: a traced connection cannot run a second statement inside a callback.
 type txTracer struct {
 	mu   sync.Mutex
 	runs []tracedStatement
+	next int
+	open map[uint32]int // backend PID → number of the open transaction
 }
 
 type tracedStatement struct {
-	sql  string
-	inTx bool
+	sql string
+	pid uint32
+	tx  int // 0 outside a transaction
 }
 
 func (tr *txTracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	tr.runs = append(tr.runs, tracedStatement{sql: data.SQL, inTx: conn.PgConn().TxStatus() == 'T'})
+	if tr.open == nil {
+		tr.open = map[uint32]int{}
+	}
+	pid := conn.PgConn().PID()
+	word := strings.ToLower(strings.TrimSpace(data.SQL))
+	if strings.HasPrefix(word, "begin") {
+		tr.next++
+		tr.open[pid] = tr.next
+	}
+	tx := tr.open[pid]
+	// The server state must agree with the number: a statement inside a number runs in a transaction.
+	if inServerTx := conn.PgConn().TxStatus() == 'T'; (tx != 0) != (inServerTx || strings.HasPrefix(word, "begin")) {
+		tx = -1
+	}
+	tr.runs = append(tr.runs, tracedStatement{sql: data.SQL, pid: pid, tx: tx})
+	if strings.HasPrefix(word, "commit") || strings.HasPrefix(word, "rollback") {
+		delete(tr.open, pid)
+	}
 	return ctx
 }
 
@@ -184,13 +206,63 @@ func (tr *txTracer) requireInTx(t *testing.T, fragment string) {
 			continue
 		}
 		found++
-		if !r.inTx {
+		if r.tx <= 0 {
 			t.Fatalf("a statement with %q ran outside a transaction", fragment)
 		}
 	}
 	if found == 0 {
 		t.Fatalf("no statement with %q ran", fragment)
 	}
+}
+
+// txOf is the number of the one transaction in which every statement with fragment ran. It fails when no statement holds
+// fragment, when one ran outside a transaction, or when the statements ran in more than one transaction.
+func (tr *txTracer) txOf(t *testing.T, fragment string) int {
+	t.Helper()
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tx := 0
+	for _, r := range tr.runs {
+		if !strings.Contains(r.sql, fragment) {
+			continue
+		}
+		if r.tx <= 0 {
+			t.Fatalf("a statement with %q ran outside a transaction", fragment)
+		}
+		if tx != 0 && r.tx != tx {
+			t.Fatalf("the statements with %q ran in transactions %d and %d", fragment, tx, r.tx)
+		}
+		tx = r.tx
+	}
+	if tx == 0 {
+		t.Fatalf("no statement with %q ran", fragment)
+	}
+	return tx
+}
+
+// requireSameTx fails unless the statements with first and the statements with second all ran in one transaction.
+func (tr *txTracer) requireSameTx(t *testing.T, first, second string) {
+	t.Helper()
+	if a, b := tr.txOf(t, first), tr.txOf(t, second); a != b {
+		t.Fatalf("%q ran in transaction %d and %q ran in transaction %d, want one transaction", first, a, second, b)
+	}
+}
+
+// requireBegin fails unless the transaction of the statements with fragment began with the text in beginText.
+func (tr *txTracer) requireBegin(t *testing.T, fragment, beginText string) {
+	t.Helper()
+	tx := tr.txOf(t, fragment)
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	for _, r := range tr.runs {
+		if r.tx == tx && strings.HasPrefix(strings.ToLower(strings.TrimSpace(r.sql)), "begin") {
+			if !strings.Contains(strings.ToLower(r.sql), beginText) {
+				t.Fatalf("transaction %d began with %q, want %q in it", tx, r.sql, beginText)
+			}
+			return
+		}
+	}
+	t.Fatalf("no BEGIN statement for transaction %d", tx)
 }
 
 // count is the number of statements that hold fragment.
@@ -239,7 +311,9 @@ func TestLeaveAdjustReadsTheBalanceInsideItsTransaction(t *testing.T) {
 	if _, _, err := b.Adjust(ctx, user, emp, AdjustRequest{IdempotencyKey: adjustKey1, Bucket: "ANNUAL", Days: 1, Reason: "Koreksi saldo awal tahun"}); err != nil {
 		t.Fatal(err)
 	}
+	// One transaction holds the write and the balance read. A read in a new transaction after the commit fails here (s0-F1).
 	tr.requireInTx(t, "FROM (VALUES ('ANNUAL'), ('COMPENSATORY')) AS b(bucket)")
+	tr.requireSameTx(t, "INSERT INTO leave_ledger_entries", "FROM (VALUES ('ANNUAL'), ('COMPENSATORY')) AS b(bucket)")
 }
 
 // s8-F1 (S05): the company access list of the HR list is read in the snapshot of the rows, not before it.
@@ -251,6 +325,9 @@ func TestLeaveBalanceListReadsTheScopeInsideItsSnapshot_S05(t *testing.T) {
 		t.Fatal(err)
 	}
 	tr.requireInTx(t, "FROM account_companies WHERE account_id")
+	// The scope read and the row read share one transaction, and it is a repeatable-read one (s0-F1).
+	tr.requireSameTx(t, "FROM account_companies WHERE account_id", "AS annual_units")
+	tr.requireBegin(t, "FROM account_companies WHERE account_id", "repeatable read")
 }
 
 // s24-F3 (D03): the response of an adjustment holds the balances right after that adjustment.
