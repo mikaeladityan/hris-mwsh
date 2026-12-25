@@ -38,7 +38,10 @@ type lotExpiryState struct {
 	Source     string
 	// PeriodEnd is set for a GRANT lot only.
 	PeriodEnd *time.Time
-	ExpiresOn time.Time
+	// PeriodStart is set for a GRANT lot, a CARRY lot, and an ADJUST lot made after the fix of s06-F1. For an ADJUST lot it
+	// is the start of the period that the lot was dated for, as it stood when the lot was made.
+	PeriodStart *time.Time
+	ExpiresOn   time.Time
 	// UnitsLeft is the sum of the entries of the lot.
 	UnitsLeft int32
 	// HeldInLot is the sum of the held units of the entries of the lot.
@@ -71,11 +74,15 @@ func planExpiry(s lotExpiryState, limitLeft int32) expiryPlan {
 func carryLimitLeft(limitUnits, stored int32) int32 { return max(0, limitUnits-stored) }
 
 // carryTargetStart is the start date of the period that a carry from the lot moves into. A GRANT lot knows the end of its
-// period, so the target starts the day after. A lot with no period (an adjustment or a carry lot) was dated from the next
-// anniversary plus the expiry months, so the target is expires_on minus the expiry months.
+// period, so the target starts the day after. An ADJUST lot stores the period start that it was dated for, so a later change
+// of the expiry months moves nothing (s06-F1). Only a lot with neither date (an adjustment lot made before the fix) was
+// dated from the next anniversary plus the expiry months, so the target is expires_on minus the expiry months.
 func carryTargetStart(s lotExpiryState, expiryMonths int) time.Time {
 	if s.PeriodEnd != nil {
 		return s.PeriodEnd.AddDate(0, 0, 1)
+	}
+	if s.PeriodStart != nil {
+		return *s.PeriodStart
 	}
 	return s.ExpiresOn.AddDate(0, -expiryMonths, 0)
 }

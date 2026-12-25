@@ -199,6 +199,10 @@ func readLotExpiryState(ctx context.Context, tx pgx.Tx, lotID string) (lotExpiry
 		ID: row.ID, EmployeeID: row.EmployeeID, Bucket: row.Bucket, Source: row.Source, ExpiresOn: row.ExpiresOn.Time,
 		UnitsLeft: row.UnitsLeft, HeldInLot: row.HeldInLot, Returned: row.ReturnedUnits, Expired: row.ExpiredUnits,
 	}
+	if row.PeriodStart.Valid {
+		start := row.PeriodStart.Time
+		s.PeriodStart = &start
+	}
 	if row.PeriodEnd.Valid {
 		end := row.PeriodEnd.Time
 		s.PeriodEnd = &end

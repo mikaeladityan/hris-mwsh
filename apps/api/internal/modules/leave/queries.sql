@@ -254,7 +254,7 @@ LIMIT @take::int;
 -- One lot with the sums of the expiry formula, read under the employee lock (data rule 5a). returned_units is R: the
 -- REVERSAL units with occurred_on on or after expires_on. expired_units is E: the EXPIRE units as a positive magnitude.
 -- name: GetLotExpiryState :one
-SELECT l.id, l.employee_id, l.bucket, l.source, l.period_end, l.expires_on,
+SELECT l.id, l.employee_id, l.bucket, l.source, l.period_start, l.period_end, l.expires_on,
        e.units_left::int AS units_left,
        e.held_in_lot::int AS held_in_lot,
        e.returned_units::int AS returned_units,

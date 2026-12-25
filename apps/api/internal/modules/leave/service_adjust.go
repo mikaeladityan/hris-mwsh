@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -113,13 +114,15 @@ func nextPeriodStart(anchor time.Time, periodMonths int, today time.Time) (time.
 // annualLotExpiry is the lapse date of the lot of a positive annual adjustment: the next anniversary plus the expiry
 // months (data rule 4). The anchor is the next due date of the latest grant mark, or the first period start of an
 // employee that the job has not marked yet.
-func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID string, joinDate, today time.Time) (time.Time, error) {
+// It returns the start of that next period too: the lot stores it, so the expiry job finds the carry target even after
+// leave.annual.expiry_months changes (s06-F1).
+func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID string, joinDate, today time.Time) (periodStart, expiresOn time.Time, err error) {
 	terms, err := l.settings.AnnualTerms(ctx, tx, employeeID, today)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("leave: read the annual terms: %w", err)
+		return time.Time{}, time.Time{}, fmt.Errorf("leave: read the annual terms: %w", err)
 	}
 	if terms.ExpiryMonths < 0 {
-		return time.Time{}, fmt.Errorf("leave: leave.annual.expiry_months is %d", terms.ExpiryMonths)
+		return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.expiry_months is %d", terms.ExpiryMonths)
 	}
 	anchor := joinDate.AddDate(0, terms.PeriodMonths, 0)
 	due, err := store.New(tx).GetLatestGrantNextDue(ctx, employeeID)
@@ -127,28 +130,33 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 	case err == nil:
 		anchor = due.Time
 	case !errors.Is(err, pgx.ErrNoRows):
-		return time.Time{}, fmt.Errorf("leave: get the latest grant mark: %w", err)
+		return time.Time{}, time.Time{}, fmt.Errorf("leave: get the latest grant mark: %w", err)
 	}
 	next, err := nextPeriodStart(anchor, terms.PeriodMonths, today)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, time.Time{}, err
 	}
-	return next.AddDate(0, terms.ExpiryMonths, 0), nil
+	return next, next.AddDate(0, terms.ExpiryMonths, 0), nil
 }
 
-// adjustLotExpiry is the lapse date of the lot of a positive adjustment, by bucket (BR14, data rule 4).
-func (l *Ledger) adjustLotExpiry(ctx context.Context, tx store.DBTX, employeeID, bucket string, joinDate, today time.Time) (time.Time, error) {
+// adjustLotExpiry is the lapse date of the lot of a positive adjustment, by bucket (BR14, data rule 4). The period start is
+// set for the annual bucket only.
+func (l *Ledger) adjustLotExpiry(ctx context.Context, tx store.DBTX, employeeID, bucket string, joinDate, today time.Time) (pgtype.Date, time.Time, error) {
 	if bucket == bucketAnnual {
-		return l.annualLotExpiry(ctx, tx, employeeID, joinDate, today)
+		start, expiresOn, err := l.annualLotExpiry(ctx, tx, employeeID, joinDate, today)
+		if err != nil {
+			return pgtype.Date{}, time.Time{}, err
+		}
+		return dateValue(start), expiresOn, nil
 	}
 	days, err := l.settings.CompExpiryDays(ctx, tx, employeeID, today)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("leave: read leave.comp.expiry_days: %w", err)
+		return pgtype.Date{}, time.Time{}, fmt.Errorf("leave: read leave.comp.expiry_days: %w", err)
 	}
 	if days <= 0 {
-		return time.Time{}, fmt.Errorf("leave: leave.comp.expiry_days is %d", days)
+		return pgtype.Date{}, time.Time{}, fmt.Errorf("leave: leave.comp.expiry_days is %d", days)
 	}
-	return today.AddDate(0, 0, days), nil
+	return pgtype.Date{}, today.AddDate(0, 0, days), nil
 }
 
 // Adjust changes the balance of one employee by a signed number of half days with a reason (BR15, AC18, AC34). It runs
@@ -208,6 +216,7 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 
 	var shares []lotShare
 	var expiresOn time.Time
+	var periodStart pgtype.Date
 	if in.Units < 0 {
 		// The same plan as a hold: first-expiring-first from the free units of the usable lots, so a held unit is never
 		// taken (BR4, AC34).
@@ -216,7 +225,7 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 			return AdjustResult{}, insufficientBalance()
 		}
 	} else {
-		expiresOn, err = l.adjustLotExpiry(ctx, tx, in.EmployeeID, in.Bucket, joinDate.Time, today)
+		periodStart, expiresOn, err = l.adjustLotExpiry(ctx, tx, in.EmployeeID, in.Bucket, joinDate.Time, today)
 	}
 	if err != nil {
 		return AdjustResult{}, err
@@ -239,7 +248,8 @@ func (l *Ledger) Adjust(ctx context.Context, tx timeoffports.DBTX, in AdjustInpu
 	var written []store.LeaveLedgerEntry
 	if in.Units > 0 {
 		lot, err := q.InsertLot(ctx, store.InsertLotParams{
-			EmployeeID: in.EmployeeID, Bucket: in.Bucket, Source: lotSourceAdjust, GrantedUnits: in.Units, ExpiresOn: dateValue(expiresOn),
+			EmployeeID: in.EmployeeID, Bucket: in.Bucket, Source: lotSourceAdjust, GrantedUnits: in.Units,
+			PeriodStart: periodStart, ExpiresOn: dateValue(expiresOn),
 		})
 		if err != nil {
 			return AdjustResult{}, fmt.Errorf("leave: insert adjust lot: %w", err)

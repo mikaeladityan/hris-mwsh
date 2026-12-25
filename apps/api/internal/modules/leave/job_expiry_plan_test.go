@@ -1,8 +1,11 @@
 package leave
 
 import (
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/riverqueue/river/rivertype"
 )
 
 // Pure tests of the expiry and carry formula (BR4, BR5, data rule 5a). They need no database.
@@ -60,10 +63,25 @@ func TestCarryTargetStart(t *testing.T) {
 	if got := carryTargetStart(grant, 6); !got.Equal(day("2027-03-10")) {
 		t.Fatalf("grant lot target = %s, want 2027-03-10", got.Format(time.DateOnly))
 	}
-	// A lot with no period (an adjustment lot) goes back by the expiry months.
-	adjust := lotExpiryState{Source: "ADJUST", ExpiresOn: day("2027-09-10")}
-	if got := carryTargetStart(adjust, 6); !got.Equal(day("2027-03-10")) {
-		t.Fatalf("adjust lot target = %s, want 2027-03-10", got.Format(time.DateOnly))
+	// s07-F2: a GRANT lot whose expires_on minus the expiry months differs from PeriodEnd + 1 day. The target comes from
+	// PeriodEnd, so an implementation that ignores PeriodEnd fails.
+	oddGrant := lotExpiryState{Source: "GRANT", PeriodEnd: &periodEnd, ExpiresOn: day("2027-09-10")}
+	if got := carryTargetStart(oddGrant, 3); !got.Equal(day("2027-03-10")) {
+		t.Fatalf("grant lot target with other expiry months = %s, want 2027-03-10", got.Format(time.DateOnly))
+	}
+	// s06-F1: an adjustment lot knows the period start that was in force when it was made. A later change of the expiry
+	// months (6 to 3) must not move the target (BR5, AC32).
+	periodStart := day("2027-03-10")
+	adjust := lotExpiryState{Source: "ADJUST", PeriodStart: &periodStart, ExpiresOn: day("2027-09-10")}
+	for _, months := range []int{6, 3, 0} {
+		if got := carryTargetStart(adjust, months); !got.Equal(day("2027-03-10")) {
+			t.Fatalf("adjust lot target with expiry months %d = %s, want 2027-03-10", months, got.Format(time.DateOnly))
+		}
+	}
+	// An old adjustment lot has no period start. It goes back by the expiry months.
+	legacy := lotExpiryState{Source: "ADJUST", ExpiresOn: day("2027-09-10")}
+	if got := carryTargetStart(legacy, 6); !got.Equal(day("2027-03-10")) {
+		t.Fatalf("legacy adjust lot target = %s, want 2027-03-10", got.Format(time.DateOnly))
 	}
 }
 
@@ -95,6 +113,15 @@ func TestExpiryArgsUniqueByDay(t *testing.T) {
 	opts := ExpiryArgs{RunDate: "2026-03-10"}.InsertOpts()
 	if opts.MaxAttempts != 3 || !opts.UniqueOpts.ByArgs || len(opts.UniqueOpts.ByState) == 0 {
 		t.Fatalf("opts = %+v", opts)
+	}
+	// s07-F1: every active state blocks a duplicate of the same run date, and a completed run does not.
+	for _, want := range []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRetryable, rivertype.JobStateRunning,
+		rivertype.JobStateScheduled,
+	} {
+		if !slices.Contains(opts.UniqueOpts.ByState, want) {
+			t.Fatalf("ByState %v lacks %q: a duplicate of the same run date could start (J03)", opts.UniqueOpts.ByState, want)
+		}
 	}
 	for _, s := range opts.UniqueOpts.ByState {
 		if s == "completed" {

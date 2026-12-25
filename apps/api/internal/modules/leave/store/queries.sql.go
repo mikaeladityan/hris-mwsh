@@ -662,7 +662,7 @@ func (q *Queries) GetLot(ctx context.Context, id string) (LeaveLot, error) {
 }
 
 const getLotExpiryState = `-- name: GetLotExpiryState :one
-SELECT l.id, l.employee_id, l.bucket, l.source, l.period_end, l.expires_on,
+SELECT l.id, l.employee_id, l.bucket, l.source, l.period_start, l.period_end, l.expires_on,
        e.units_left::int AS units_left,
        e.held_in_lot::int AS held_in_lot,
        e.returned_units::int AS returned_units,
@@ -684,6 +684,7 @@ type GetLotExpiryStateRow struct {
 	EmployeeID    string
 	Bucket        string
 	Source        string
+	PeriodStart   pgtype.Date
 	PeriodEnd     pgtype.Date
 	ExpiresOn     pgtype.Date
 	UnitsLeft     int32
@@ -702,6 +703,7 @@ func (q *Queries) GetLotExpiryState(ctx context.Context, id string) (GetLotExpir
 		&i.EmployeeID,
 		&i.Bucket,
 		&i.Source,
+		&i.PeriodStart,
 		&i.PeriodEnd,
 		&i.ExpiresOn,
 		&i.UnitsLeft,
