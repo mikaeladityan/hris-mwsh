@@ -31,6 +31,9 @@ func TestTransactionSurelyRolledBack(t *testing.T) {
 		{"the body failed", errors.New("body"), false, true},
 		{"commit refused by PostgreSQL", commitErr(&pgconn.PgError{Code: "P0001"}), true, true},
 		{"commit answered ROLLBACK", commitErr(pgx.ErrTxCommitRollback), true, true},
+		{"08007 transaction resolution unknown", commitErr(&pgconn.PgError{Code: "08007"}), true, false},
+		{"connection failure class 08", commitErr(&pgconn.PgError{Code: "08006"}), true, false},
+		{"admin shutdown 57P01", commitErr(&pgconn.PgError{Code: "57P01"}), true, false},
 		{"commit answer lost", commitErr(io.ErrUnexpectedEOF), true, false},
 		{"commit cancelled", commitErr(context.Canceled), true, false},
 	}

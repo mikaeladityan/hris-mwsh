@@ -96,8 +96,21 @@ func transactionSurelyRolledBack(err error, bodyDone bool) bool {
 	if !bodyDone {
 		return true
 	}
+	if errors.Is(err, pgx.ErrTxCommitRollback) {
+		return true
+	}
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) || errors.Is(err, pgx.ErrTxCommitRollback)
+	if !errors.As(err, &pgErr) {
+		return false
+	}
+	return !commitOutcomeUnknownCode(pgErr.Code)
+}
+
+// commitOutcomeUnknownCode reports an SQLSTATE that does not prove a rollback: 08007 (transaction_resolution_unknown)
+// and the other connection errors of class 08, a shutdown or cancel of class 57, a system error of class 58, and an
+// internal error of class XX. The server may have committed before it reported them (tobp2-r4-r4-s0-F1).
+func commitOutcomeUnknownCode(code string) bool {
+	return strings.HasPrefix(code, "08") || strings.HasPrefix(code, "57") || strings.HasPrefix(code, "58") || strings.HasPrefix(code, "XX")
 }
 
 // deleteUnreferencedObjects deletes the objects of a failed submit that no attachment row points to. A commit whose
