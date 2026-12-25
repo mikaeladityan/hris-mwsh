@@ -7,13 +7,14 @@ import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/features/leave/leave.service", () => ({ uploadAdjustmentPreview: vi.fn(), importStatus: vi.fn() }));
+vi.mock("@/features/leave/leave.service", () => ({ uploadAdjustmentPreview: vi.fn(), importStatus: vi.fn(), executeImport: vi.fn() }));
 
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api-error";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { LEAVE_KEY } from "@/features/leave/leave.queries";
 import * as leaveService from "@/features/leave/leave.service";
-import { useFormLeaveAdjustmentPreview, useLeaveImportStatus } from "@/features/leave/use.leave";
+import { useActionLeaveImportExecute, useFormLeaveAdjustmentPreview, useLeaveImportStatus } from "@/features/leave/use.leave";
 
 const IMPORT_ID = "22222222-2222-4222-8222-222222222222";
 
@@ -50,6 +51,52 @@ describe("useFormLeaveAdjustmentPreview", () => {
       await result.current.mutateAsync({ file, reason: "Saldo awal tahun 2027" });
     });
     expect(vi.mocked(leaveService.uploadAdjustmentPreview).mock.calls).toEqual([[file, "Saldo awal tahun 2027"]]);
+  });
+});
+
+describe("useActionLeaveImportExecute (tofe-r1-s11-F2)", () => {
+  const lost = () => new ApiClientError(504, "gateway");
+  const conflict = () => new ApiClientError(409, "x", { code: "NOT_PREVIEWED" });
+  const runOf = (state: string) => ({ import_id: IMPORT_ID, state, progress: 0, total_rows: 1, failed_code: null, result: null }) as never;
+
+  it("treats a lost answer as accepted when the status shows the run was taken", async () => {
+    const { wrapper } = setup();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(lost());
+    vi.mocked(leaveService.importStatus).mockResolvedValue(runOf("queued"));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).resolves.toEqual({ import_id: IMPORT_ID, state: "queued" });
+    });
+  });
+
+  it("treats a second execute (409) as accepted when the run is already active", async () => {
+    const { wrapper } = setup();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(conflict());
+    vi.mocked(leaveService.importStatus).mockResolvedValue(runOf("active"));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).resolves.toEqual({ import_id: IMPORT_ID, state: "active" });
+    });
+  });
+
+  it("keeps the error when the status shows no run, or the status read fails", async () => {
+    const { wrapper } = setup();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(lost());
+    vi.mocked(leaveService.importStatus).mockRejectedValue(new ApiClientError(404, "x", { code: "NOT_FOUND" }));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).rejects.toBeInstanceOf(ApiClientError);
+    });
+  });
+
+  it("does not read the status after a confirmed rejection that is not a conflict", async () => {
+    const { wrapper } = setup();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(new ApiClientError(400, "x", { code: "IMPORT_PREVIEW_EXPIRED" }));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).rejects.toBeInstanceOf(ApiClientError);
+    });
+    expect(leaveService.importStatus).not.toHaveBeenCalled();
   });
 });
 

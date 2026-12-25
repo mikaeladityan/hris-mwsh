@@ -214,6 +214,17 @@ describe("type writes", () => {
     expect(vi.mocked(leaveService.updateType).mock.calls[0][1]).toMatchObject({ name: "Baru", idempotency_key: expect.stringMatching(UUID) });
   });
 
+  it("marks the request form options stale after a type change (tofe-r1-s11-F1)", async () => {
+    const { qc, wrapper } = setup();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    vi.mocked(leaveService.deactivateType).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useActionLeaveTypeToggle(useLeaveTypeToggleSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ id: ID, active: false });
+    });
+    expect(spy).toHaveBeenCalledWith({ queryKey: ["permohonan"], type: "all", refetchType: "none" });
+  });
+
   it("deactivates and activates a type with a key body", async () => {
     const { wrapper } = setup();
     vi.mocked(leaveService.activateType).mockResolvedValue({ id: ID } as never);

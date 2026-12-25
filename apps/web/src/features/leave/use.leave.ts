@@ -5,7 +5,8 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
-import type { ApiClientError } from "@/lib/api-error";
+import { ApiClientError } from "@/lib/api-error";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import type {
     ImportEnqueuedDTO,
     LeaveAdjustmentImportPreviewDTO,
@@ -20,6 +21,7 @@ import type {
     ResponseLeaveAdjustmentDTO,
     ResponseLeaveTypeDTO,
 } from "@/lib/contract-types";
+import { PERMOHONAN_KEY } from "@/features/permohonan/permohonan.queries";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { LEAVE_KEY, leaveQueries } from "./leave.queries";
@@ -149,6 +151,12 @@ export function useFormLeaveAdjustment(slot: LeaveAdjustmentSlot) {
     });
 }
 
+/**
+ * A change of a leave type also makes the request forms stale: both forms read the type choices through the `permohonan`
+ * form options, and an open form must not offer a type that was just deactivated (FD05).
+ */
+const TYPE_DEPENDENTS = [LEAVE_KEY, PERMOHONAN_KEY] as const;
+
 /** The type create request without its key (FS10, FS12). */
 export type LeaveTypeCreateCommand = Omit<RequestLeaveTypeCreateDTO, "idempotency_key">;
 type LeaveTypeCreateTarget = { kind: "leave-type-create" };
@@ -164,7 +172,7 @@ export function useFormLeaveTypeCreate(slot: LeaveTypeCreateSlot) {
         execute: (command, idempotency_key) => leaveService.createType({ ...command, idempotency_key }),
         postReplayCodes: LEAVE_POST_REPLAY_CODES,
         releaseCodes: LEAVE_RELEASE_CODES,
-        dependents: [LEAVE_KEY],
+        dependents: TYPE_DEPENDENTS,
         successToast: () => ({ title: "Tambah Jenis Cuti", message: "Jenis cuti dibuat." }),
     });
 }
@@ -185,7 +193,7 @@ export function useFormLeaveTypeUpdate(slot: LeaveTypeUpdateSlot, id: string) {
         execute: (payload, idempotency_key) => leaveService.updateType(payload.id, { ...payload.body, idempotency_key }),
         postReplayCodes: LEAVE_POST_REPLAY_CODES,
         releaseCodes: LEAVE_RELEASE_CODES,
-        dependents: [LEAVE_KEY],
+        dependents: TYPE_DEPENDENTS,
         successToast: () => ({ title: "Ubah Jenis Cuti", message: "Jenis cuti diperbarui." }),
     });
 }
@@ -210,7 +218,7 @@ export function useActionLeaveTypeToggle(slot: LeaveTypeToggleSlot, id: string) 
             active ? leaveService.activateType(typeId, { idempotency_key }) : leaveService.deactivateType(typeId, { idempotency_key }),
         postReplayCodes: LEAVE_POST_REPLAY_CODES,
         releaseCodes: LEAVE_RELEASE_CODES,
-        dependents: [LEAVE_KEY],
+        dependents: TYPE_DEPENDENTS,
         successToast: (_response, command) =>
             command.active
                 ? { title: "Aktifkan Jenis Cuti", message: "Jenis cuti diaktifkan." }
@@ -225,12 +233,36 @@ export function useFormLeaveAdjustmentPreview() {
     });
 }
 
+const TAKEN_RUN_STATES: readonly ImportEnqueuedDTO["state"][] = ["queued", "active", "completed"];
+
+/** The state of a run the server took, or `null` when the error is a plain rejection or the status does not show a taken run. */
+async function takenRunState(importId: string, error: unknown): Promise<ImportEnqueuedDTO["state"] | null> {
+    const unsure = classifyMutationOutcome(error) === "uncertain" || (error instanceof ApiClientError && error.status === 409);
+    if (!unsure) return null;
+    try {
+        const { state } = await leaveService.importStatus(importId);
+        return TAKEN_RUN_STATES.includes(state) ? state : null;
+    } catch {
+        return null;
+    }
+}
+
 /** "Jalankan Penyesuaian": the body is the `import_id` only, so the request has no idempotency key. A second execute answers 409. */
 export function useActionLeaveImportExecute() {
     const setErr = useSetAtom(errorAtom);
     const qc = useQueryClient();
     return useMutation<ImportEnqueuedDTO, ApiClientError, string>({
-        mutationFn: (importId) => leaveService.executeImport(importId),
+        mutationFn: async (importId) => {
+            try {
+                return await leaveService.executeImport(importId);
+            } catch (error) {
+                // A lost answer or a second execute (409) can follow a run that the server already took. The run status
+                // tells it: then the wizard opens the progress page instead of an error (AC23).
+                const state = await takenRunState(importId, error);
+                if (state === null) throw error;
+                return { import_id: importId, state };
+            }
+        },
         onSuccess: () => void qc.invalidateQueries({ queryKey: LEAVE_KEY, type: "all" }),
         onError: (err) => setErr({ message: err.message || "Gagal menjalankan penyesuaian" }),
     });
