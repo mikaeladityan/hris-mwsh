@@ -307,7 +307,7 @@ describe("own preview and attachment URL (BR13, BR16)", () => {
     expect(popup.location.href).toBe("https://files.example.test/a");
     expect(result.current.data).toBeUndefined();
     expect(JSON.stringify(qc.getMutationCache().getAll().map((mutation) => mutation.state.data ?? null))).not.toContain("files.example.test");
-    // The window that holds the URL is not a variable of the mutation either: the cache keeps the attachment id only (tofe-r2-r2-s22-F1).
+    // The window that holds the URL is not a variable of the mutation either: the cache keeps the attachment id and a call number only (tofe-r2-r2-s22-F1, tofe-r4-s0-F1).
     const cached = qc.getMutationCache().getAll();
     expect(cached).toHaveLength(1);
     expect(cached[0]?.state.variables).toEqual({ attachmentId: "aid-1", call: expect.any(Number) });
