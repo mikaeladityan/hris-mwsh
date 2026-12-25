@@ -38,7 +38,7 @@ const AccountLinkRetentionDays = 30
 
 // Cleanup is the daily job of the auth tables. In this order it:
 //  1. marks the device sessions that expired with no refresh as ended (IDLE, ABSOLUTE), so the list never shows them
-//     (SP-BR21). It runs first, because it reads the refresh rows that step 3 may delete;
+//     (SP-BR21). It runs first, because it reads the refresh rows that step 4 may delete;
 //  2. deletes the device session rows that ended more than SessionRetentionDays before now, in batches of CleanupBatch
 //     (SP-BR21, D11);
 //  3. deletes the account link rows that ended more than AccountLinkRetentionDays before now, in batches of
