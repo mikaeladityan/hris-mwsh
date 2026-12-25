@@ -15,6 +15,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -176,7 +177,16 @@ func (s *service) tabCounts(ctx context.Context, out *inboxResult, own *permohon
 		if ownOpen {
 			sources = append([]queueSource{&waiting}, external...)
 		}
-		out.WaitingCount = sumCounts(ctx, sources)
+		sum, failed, err := sumCounts(ctx, sources)
+		if err != nil {
+			return err
+		}
+		if len(failed) > 0 {
+			// A failed count makes the page partial: no waiting_count, no next cursor, the client repeats it (T48, AC36).
+			out.Partial, out.NextCursor = true, ""
+			out.Failed = appendMissing(out.Failed, labels(failed)...)
+		}
+		out.WaitingCount = sum
 	}
 	if !own.holdsApprove {
 		return nil
@@ -196,17 +206,36 @@ func (s *service) tabCounts(ctx context.Context, out *inboxResult, own *permohon
 	return nil
 }
 
-// sumCounts adds the counts of the sources. One failure gives nil: never a sum of the sources that answered.
-func sumCounts(ctx context.Context, sources []queueSource) *int {
+// sumCounts adds the counts of the sources. A failed source that is not own gives a nil sum and its name: never a sum of
+// the sources that answered. A failed own source fails the request, as it does in mergeQueue.
+func sumCounts(ctx context.Context, sources []queueSource) (*int, []string, error) {
 	total := 0
+	var failed []string
 	for _, src := range sources {
 		n, err := src.Count(ctx)
 		if err != nil {
-			return nil
+			if src.Own() {
+				return nil, nil, fmt.Errorf("permohonan: queue source %s: %w", src.Name(), err)
+			}
+			failed = append(failed, src.Name())
+			continue
 		}
 		total += n
 	}
-	return &total
+	if len(failed) > 0 {
+		return nil, failed, nil
+	}
+	return &total, nil, nil
+}
+
+// appendMissing adds each name that the list does not hold yet.
+func appendMissing(list []string, names ...string) []string {
+	for _, n := range names {
+		if !slices.Contains(list, n) {
+			list = append(list, n)
+		}
+	}
+	return list
 }
 
 // teamFilter reads the filters of the tab "team". The values are the enums of the contract; the request validator

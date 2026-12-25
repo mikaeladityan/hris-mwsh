@@ -60,21 +60,42 @@ func (s *service) employeeInScope(ctx context.Context, d dbtx, user auth.User, e
 	return nil
 }
 
+// snapshotOptions is one read-only snapshot: the scope check and the data read of an HR route see the same rows (S05).
+var snapshotOptions = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+
+// inScopeSnapshot runs fn in one repeatable-read snapshot after the scope check of the employee. A move of the employee
+// to another company between the check and the read cannot leak the data of the new company (BR11, S05).
+func (s *service) inScopeSnapshot(ctx context.Context, user auth.User, employeeID string, fn func(d dbtx) error) error {
+	tx, err := s.Pool.BeginTx(ctx, snapshotOptions)
+	if err != nil {
+		return fmt.Errorf("permohonan: begin snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	if err := s.employeeInScope(ctx, tx, user, employeeID); err != nil {
+		return err
+	}
+	return fn(tx)
+}
+
 // HRFormOptions answers GET /form-options for an employee inside the scope of the caller. The types are those of HR.
 func (s *service) HRFormOptions(ctx context.Context, user auth.User, employeeID string, workDate time.Time) (contract.ResponsePermohonanFormOptions, error) {
-	if err := s.employeeInScope(ctx, s.Pool, user, employeeID); err != nil {
-		return contract.ResponsePermohonanFormOptions{}, err
-	}
-	return s.FormOptions(ctx, s.Pool, formOptionsInput{EmployeeID: employeeID, WorkDate: workDate, ForHR: true})
+	var out contract.ResponsePermohonanFormOptions
+	err := s.inScopeSnapshot(ctx, user, employeeID, func(d dbtx) (err error) {
+		out, err = s.FormOptions(ctx, d, formOptionsInput{EmployeeID: employeeID, WorkDate: workDate, ForHR: true})
+		return err
+	})
+	return out, err
 }
 
 // HRPreview answers POST /requests/preview. It inspects the form as the on-behalf submit does.
 func (s *service) HRPreview(ctx context.Context, user auth.User, f formInput) (contract.ResponsePermohonanPreview, error) {
-	if err := s.employeeInScope(ctx, s.Pool, user, f.EmployeeID); err != nil {
-		return contract.ResponsePermohonanPreview{}, err
-	}
 	f.OnBehalf, f.OnBehalfReason = true, previewOnBehalfReason
-	return s.Preview(ctx, s.Pool, f)
+	var out contract.ResponsePermohonanPreview
+	err := s.inScopeSnapshot(ctx, user, f.EmployeeID, func(d dbtx) (err error) {
+		out, err = s.Preview(ctx, d, f)
+		return err
+	})
+	return out, err
 }
 
 // CreateOnBehalf files a request for an employee inside the scope of the caller (BR11). The account of the employee
@@ -298,7 +319,7 @@ func (s *service) HRAttachmentURL(ctx context.Context, user auth.User, requestID
 		return contract.ResponsePermohonanAttachmentUrl{}, fmt.Errorf("permohonan: read requester account: %w", err)
 	}
 	if owner.AccountID.String != user.ID {
-		s.Activity.Log(ctx, activity.Update, fmt.Sprintf("Membuka lampiran pengajuan %s milik %s", header.Reference, owner.FullName))
+		s.Activity.Log(ctx, activity.Update, fmt.Sprintf("Membuka lampiran %s pengajuan %s milik %s", attachmentID, header.Reference, owner.FullName))
 	}
 	return out, nil
 }

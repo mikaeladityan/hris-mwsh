@@ -180,7 +180,8 @@ func newInboxQuery(in inboxInput) (queueRequest, error) {
 		return queueRequest{Take: take, Cursor: &pos}, nil
 	}
 	page := max(in.Page, 1)
-	if page*take > inboxWindow {
+	// Compare by division: page × take can overflow int (S22).
+	if page > inboxWindow/take {
 		return queueRequest{}, domainError(CodePageTooDeep, "Halaman terlalu dalam: gunakan kursor untuk melanjutkan")
 	}
 	return queueRequest{Page: page, Take: take}, nil

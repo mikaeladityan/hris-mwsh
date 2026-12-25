@@ -189,6 +189,7 @@ func (r registrySource) List(ctx context.Context, after *approvalinbox.Position,
 	}
 	out := make([]queueRow, len(items))
 	for i, it := range items {
+		// EmployeeName stays empty here: ListInbox fills it for the whole page with one read (fillNames).
 		out[i] = queueRow{Source: r.src.Kind(), Item: it}
 		if it.Title != "" {
 			title := it.Title
