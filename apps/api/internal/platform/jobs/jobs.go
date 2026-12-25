@@ -74,6 +74,8 @@ const (
 	KindScheduleAssignmentImport = "schedule_assignment_import"
 	// KindOvertimeOrderExpire sets EXPIRED on the PENDING and APPROVED overtime orders whose window started, every 15 minutes (overtime BR4).
 	KindOvertimeOrderExpire = "overtime_order_expire"
+	// KindOvertimeOrderEscalate tells the holders of the escalation key about the overtime approval steps that passed their due time, every 15 minutes (overtime flow section 4).
+	KindOvertimeOrderEscalate = "overtime_order_escalate"
 	// KindOvertimeRealization writes the realization proposal of the ACTIVE overtime orders whose window ended, every 15 minutes (overtime BR8).
 	KindOvertimeRealization = "overtime_realization"
 	// KindOvertimeHolidayPropose proposes the holiday work records and their compensatory units, every day at 03:00 (overtime BR11, BR12).

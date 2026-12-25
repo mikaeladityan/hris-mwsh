@@ -39,6 +39,9 @@ func RegisterJobs(workers *river.Workers, d deps.Deps, services JobServices) ([]
 	if err := river.AddWorkerSafely(workers, &ExpireWorker{svc: svc}); err != nil {
 		return nil, fmt.Errorf("overtime: register the expire worker: %w", err)
 	}
+	if err := river.AddWorkerSafely(workers, &EscalateWorker{svc: svc}); err != nil {
+		return nil, fmt.Errorf("overtime: register the escalate worker: %w", err)
+	}
 	if err := river.AddWorkerSafely(workers, &RealizationWorker{svc: svc}); err != nil {
 		return nil, fmt.Errorf("overtime: register the realization worker: %w", err)
 	}
@@ -48,6 +51,8 @@ func RegisterJobs(workers *river.Workers, d deps.Deps, services JobServices) ([]
 	return []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(jobEvery),
 			func() (river.JobArgs, *river.InsertOpts) { return ExpireArgs{}, nil }, &river.PeriodicJobOpts{ID: expireJobID}),
+		river.NewPeriodicJob(river.PeriodicInterval(jobEvery),
+			func() (river.JobArgs, *river.InsertOpts) { return EscalateArgs{}, nil }, &river.PeriodicJobOpts{ID: escalateJobID}),
 		river.NewPeriodicJob(river.PeriodicInterval(jobEvery),
 			func() (river.JobArgs, *river.InsertOpts) { return RealizationArgs{}, nil }, &river.PeriodicJobOpts{ID: realizationJobID}),
 		river.NewPeriodicJob(holidayProposeSchedule{zone: zone},

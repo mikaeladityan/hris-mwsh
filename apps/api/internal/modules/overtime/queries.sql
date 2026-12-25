@@ -271,6 +271,18 @@ UPDATE overtime_order_steps
 SET escalated_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::text AND status = 'PENDING' AND escalated_at IS NULL;
 
+-- name: MarkStepsEscalated :many
+-- The batch form of MarkStepEscalated (D09): marks every listed due step and returns the ids that moved. A step that
+-- another writer decided or marked first is not returned, so it gets no notice.
+UPDATE overtime_order_steps
+SET escalated_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = ANY (sqlc.arg(ids)::text[]) AND status = 'PENDING' AND escalated_at IS NULL
+RETURNING id;
+
+-- name: OrdersByIDs :many
+-- The orders of a batch of steps, read once (D09).
+SELECT * FROM overtime_orders WHERE id = ANY (sqlc.arg(ids)::text[]);
+
 -- name: ListWaitingForCaller :many
 -- The queue source (plan T56): PENDING orders whose current step the caller can decide, in the queue order (created_at
 -- descending, then id; the source name is the same for every row). The step is either the stored Atasan of the caller or

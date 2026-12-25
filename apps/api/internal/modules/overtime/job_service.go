@@ -25,6 +25,7 @@ const (
 // Periodic job ids are fixed, so a restart keeps one schedule (J09).
 const (
 	expireJobID      = "overtime-order-expire"
+	escalateJobID    = "overtime-order-escalate"
 	realizationJobID = "overtime-realization"
 )
 

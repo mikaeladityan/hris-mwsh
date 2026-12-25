@@ -2,8 +2,11 @@ package overtime
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"testing"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 )
 
@@ -78,8 +81,9 @@ func TestOrderExpireJobClosesTheQueueItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := e.decideAs(e.src, e.dimasCaller(), order.ID, true, 1, newKey())
-	if err == nil {
-		t.Fatal("decision after the expiry job was accepted")
+	var app *httpx.AppError
+	if !errors.As(err, &app) || app.Status != http.StatusConflict {
+		t.Fatalf("decision after the expiry job = %v, want a 409 AppError", err)
 	}
 	if status := e.order(order.ID).Status; status != "EXPIRED" {
 		t.Fatalf("status = %s, want EXPIRED", status)

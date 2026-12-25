@@ -2506,6 +2506,40 @@ func (q *Queries) MarkStepEscalated(ctx context.Context, arg MarkStepEscalatedPa
 	return result.RowsAffected(), nil
 }
 
+const markStepsEscalated = `-- name: MarkStepsEscalated :many
+UPDATE overtime_order_steps
+SET escalated_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE id = ANY ($2::text[]) AND status = 'PENDING' AND escalated_at IS NULL
+RETURNING id
+`
+
+type MarkStepsEscalatedParams struct {
+	Now pgtype.Timestamptz
+	Ids []string
+}
+
+// The batch form of MarkStepEscalated (D09): marks every listed due step and returns the ids that moved. A step that
+// another writer decided or marked first is not returned, so it gets no notice.
+func (q *Queries) MarkStepsEscalated(ctx context.Context, arg MarkStepsEscalatedParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, markStepsEscalated, arg.Now, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const orderHolidayCandidates = `-- name: OrderHolidayCandidates :many
 SELECT o.employee_id AS employee_id, o.work_date AS work_date, h.id AS holiday_work_id,
        SUM(o.window_minutes)::int AS reference_minutes, SUM(r.proposed_minutes)::int AS worked_minutes,
@@ -2553,6 +2587,59 @@ func (q *Queries) OrderHolidayCandidates(ctx context.Context, batchSize int32) (
 			&i.ReferenceMinutes,
 			&i.WorkedMinutes,
 			&i.OrderIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ordersByIDs = `-- name: OrdersByIDs :many
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders WHERE id = ANY ($1::text[])
+`
+
+// The orders of a batch of steps, read once (D09).
+func (q *Queries) OrdersByIDs(ctx context.Context, ids []string) ([]OvertimeOrder, error) {
+	rows, err := q.db.Query(ctx, ordersByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrder{}
+	for rows.Next() {
+		var i OvertimeOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeclineNote,
 		); err != nil {
 			return nil, err
 		}
