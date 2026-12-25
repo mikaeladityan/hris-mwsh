@@ -143,7 +143,7 @@ func isNil(s Source) bool {
 		return true
 	}
 	v := reflect.ValueOf(s)
-	return v.Kind() == reflect.Ptr && v.IsNil()
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // Source returns the source of a kind.
