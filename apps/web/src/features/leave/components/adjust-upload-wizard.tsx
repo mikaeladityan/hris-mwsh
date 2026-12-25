@@ -1,13 +1,16 @@
 import { useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type UseFormSetError } from "react-hook-form";
 import { useNavigate } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { csvFileProblem } from "@/components/import/import-messages";
 import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Form } from "@/components/ui/form/main";
 import { Stepper } from "@/components/ui/stepper";
 import { apiErrorCode, ApiClientError } from "@/lib/api-error";
+import { handleApiFormError } from "@/lib/utils/error";
 import type { LeaveAdjustmentImportPreviewDTO } from "@/lib/contract-types";
 import { importReasonDefaults, ImportReasonFormSchema, type ImportReasonFormValues } from "../adjust-form.values";
 import { LEAVE_IMPORT_ERROR_MESSAGES, leaveImportErrorText } from "../leave.import.messages";
@@ -38,6 +41,7 @@ export function AdjustUploadWizard() {
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [executeError, setExecuteError] = useState<string | null>(null);
     const [preview, setPreview] = useState<LeaveAdjustmentImportPreviewDTO | null>(null);
+    const [startedImportId, setStartedImportId] = useState<string | null>(null);
     const form = useForm<ImportReasonFormValues>({ resolver: zodResolver(ImportReasonFormSchema), defaultValues: importReasonDefaults() });
 
     const take = (files: FileList | null) => {
@@ -56,9 +60,15 @@ export function AdjustUploadWizard() {
         try {
             const reason = ImportReasonFormSchema.parse(values).reason;
             setPreview(await previewUpload.mutateAsync({ file, reason }));
+            // A new preview starts a new summary: the error of an earlier execute does not belong to it.
+            setExecuteError(null);
+            setStartedImportId(null);
             setStep("review");
         } catch (error) {
-            // A reason that the API refuses shows at the reason field; every other refusal shows at the file field.
+            // An issue on `reason` shows at the reason field; an issue without a field shows at the file field.
+            const setIssue: UseFormSetError<ImportReasonFormValues> = (name, issue) =>
+                name === "reason" ? form.setError("reason", issue) : setUploadError(issue.message ?? UPLOAD_FAILED_MESSAGE);
+            if (handleApiFormError(error, setIssue, { onUnmappedIssue: setUploadError })) return;
             if (error instanceof ApiClientError && error.status === 422) return form.setError("reason", { type: "server", message: error.message });
             setUploadError(leaveImportErrorText(error) ?? UPLOAD_FAILED_MESSAGE);
         }
@@ -69,7 +79,6 @@ export function AdjustUploadWizard() {
         setExecuteError(null);
         try {
             await execute.mutateAsync(preview.import_id);
-            await navigate({ to: "/cuti/penyesuaian/$importId", params: { importId: preview.import_id } });
         } catch (error) {
             // An expired preview returns to step 1 with its message.
             if (apiErrorCode(error) === "IMPORT_PREVIEW_EXPIRED") {
@@ -79,6 +88,18 @@ export function AdjustUploadWizard() {
                 return;
             }
             setExecuteError(leaveImportErrorText(error) ?? "Penyesuaian belum berjalan. Coba lagi");
+            return;
+        }
+        // The server took the run. A failed move to the status page must not say that the run did not start.
+        setStartedImportId(preview.import_id);
+        await openStatus(preview.import_id);
+    };
+
+    const openStatus = async (importId: string) => {
+        try {
+            await navigate({ to: "/cuti/penyesuaian/$importId", params: { importId } });
+        } catch {
+            // The `Buka Status` action below repeats the move only.
         }
     };
 
@@ -107,10 +128,18 @@ export function AdjustUploadWizard() {
                         <SummaryStep
                             preview={preview}
                             executeError={executeError}
-                            isExecuting={execute.isPending}
+                            isExecuting={execute.isPending || startedImportId !== null}
                             onBack={() => setStep("review")}
                             onExecute={() => void onExecute()}
                         />
+                    )}
+                    {startedImportId !== null && (
+                        <Alert>
+                            <AlertDescription>Penyesuaian sudah diterima server.</AlertDescription>
+                            <Button type="button" onClick={() => void openStatus(startedImportId)}>
+                                Buka Status
+                            </Button>
+                        </Alert>
                     )}
                 </CardContent>
             </Card>

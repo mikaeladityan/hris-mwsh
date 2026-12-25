@@ -117,6 +117,24 @@ describe("AdjustUploadWizard: step 1, Pilih Berkas", () => {
         expect(await screen.findByText("Berkas melebihi 5 MiB")).toBeTruthy();
     });
 
+    it("maps the details of a 422 to the reason field and the file field (tofe-r1-s3-F3)", async () => {
+        mocks.preview.mutateAsync.mockRejectedValueOnce(
+            new ApiClientError(422, "Validasi gagal", {
+                details: [
+                    { path: "reason", message: "Alasan memuat karakter terlarang" },
+                    { path: "file", message: "Berkas kosong" },
+                ],
+            }),
+        );
+        render(<AdjustUploadWizard />);
+        chooseFile(csv());
+        typeReason(REASON);
+        next();
+        expect(await screen.findByText("Alasan memuat karakter terlarang")).toBeTruthy();
+        expect(screen.getByText("Berkas kosong")).toBeTruthy();
+        expect(screen.queryByText("Validasi gagal")).toBeNull();
+    });
+
     it("shows a 422 reason error at the reason field", async () => {
         mocks.preview.mutateAsync.mockRejectedValueOnce(new ApiClientError(422, "Alasan minimal 10 karakter dari server"));
         render(<AdjustUploadWizard />);
@@ -173,6 +191,32 @@ describe("AdjustUploadWizard: step 3, Ringkasan", () => {
         fireEvent.click(screen.getByRole("button", { name: "Jalankan Penyesuaian" }));
         await waitFor(() => expect(mocks.execute.mutateAsync).toHaveBeenCalledWith(IMPORT_ID));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/cuti/penyesuaian/$importId", params: { importId: IMPORT_ID } }));
+    });
+
+    it("keeps the run result when the move to the status page fails and offers `Buka Status` (tofe-r1-s3-F1)", async () => {
+        mocks.execute.mutateAsync.mockResolvedValue({ import_id: IMPORT_ID, state: "queued" });
+        mocks.navigate.mockRejectedValueOnce(new Error("navigation failed"));
+        await toSummary();
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Penyesuaian" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Status" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledTimes(2));
+        expect(screen.queryByText("Penyesuaian belum berjalan. Coba lagi")).toBeNull();
+        expect(mocks.execute.mutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the execute error when a new preview replaces the summary (tofe-r1-s3-F2)", async () => {
+        mocks.execute.mutateAsync.mockRejectedValue(new ApiClientError(500, "boom"));
+        await toSummary();
+        fireEvent.click(screen.getByRole("button", { name: "Jalankan Penyesuaian" }));
+        expect(await screen.findByText("boom")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+        chooseFile(csv("lain.csv"));
+        next();
+        await screen.findByText("Tinjau Pratinjau");
+        next();
+        await screen.findByText("Ringkasan Penyesuaian");
+        expect(screen.queryByText("boom")).toBeNull();
     });
 
     it("disables the execute while it runs, so a second click sends nothing (AC27)", async () => {
