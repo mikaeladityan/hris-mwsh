@@ -153,7 +153,7 @@ Table @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Menunggu Saya rows | `reference`, `employee_name`, `kind`, `type_name`, `start_date`, `end_date`, `submitted_at`, `due_at` | open → `/permohonan/persetujuan/$id` | `permohonan:approve` (an `ATASAN` step) or `permohonan:hr-step:approve` (an HR step) | AC2, AC3 |
-| Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take` | `permohonan:approve` | AC20 |
+| Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take`. The filters are Status, Jenis, Karyawan, and Periode. The employee picker reads `GET /api/app/permohonan/lookups/employees`, which needs `permohonan:create:onbehalf`: a holder of `permohonan:approve` alone sees no `Karyawan` filter until the contract has a lookup for approvers (open point for ARC) | `permohonan:approve` | AC20 |
 | Tab counts | `waiting_count` (`null` whenever `partial = true`, for any failed source operation: the tab shows no number until `Coba lagi` succeeds), `team_count` | from the `GET /api/app/permohonan/inbox` response (one call; counts only the sources the caller may see) | any queue key | AC2, AC34 |
 | Overtime order rows | `reference`, `employee_name`, `kind` = `OVERTIME_ORDER`, window, `due_at` | open → `/permohonan/persetujuan/lembur/$id` (`GET /api/app/permohonan/inbox/overtime-orders/{id}`) | `overtime:order:approve` or `overtime:hr-step:approve` | overtime AC5 |
 
@@ -182,7 +182,7 @@ Floorplan: list report, paged. Filter dialog: Status, Jenis, Karyawan, Periode. 
 
 ### HR create `/permohonan/buat`
 
-Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. After the employee is chosen, the form loads the options of that employee with `GET /api/app/permohonan/form-options?employee_id` and previews with `POST /api/app/permohonan/requests/preview`, so types, limits, and the balance hint are those of the chosen employee, not of the HR account. Submit: `POST /api/app/permohonan/requests` (multipart). AC11.
+Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. After the employee is chosen, the form loads the options of that employee with `GET /api/app/permohonan/form-options?employee_id` and previews with `POST /api/app/permohonan/requests/preview`, so types, limits, and the balance hint are those of the chosen employee, not of the HR account. Submit: `POST /api/app/permohonan/requests` (multipart). The attachment field follows the preview like the own form (BR13): shown when `attachment_allowed` or `attachment_required`, and the create waits for the preview of the values on screen. The file goes through the server route `/api/permohonan/requests` of this app, never to the API. A lost answer keeps `Kirim Ulang` open even when the next preview finds a clash. An account with `permohonan:create:onbehalf` and without `permohonan:read` goes home after the success toast, because the detail page needs `permohonan:read`. AC11.
 
 ## Permission matrix
 
