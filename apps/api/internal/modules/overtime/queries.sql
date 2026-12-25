@@ -308,11 +308,15 @@ WHERE order_id = ANY (sqlc.arg(order_ids)::text[]) AND status IN ('WAITING', 'PE
 
 -- name: DueEscalation :many
 -- PENDING steps whose due time has passed and that were not escalated (job overtime_order_escalate). A batch with SKIP LOCKED.
+-- The order must be PENDING and not started yet: the approval queue hides a started order (ListWaitingForCaller), and the
+-- expiry job closes it, so the escalation never sends a notice for it (tobo-r1-s19-F1). Only the step row is locked.
 SELECT s.* FROM overtime_order_steps s
+JOIN overtime_orders o ON o.id = s.order_id
 WHERE s.status = 'PENDING' AND s.escalated_at IS NULL AND s.due_at <= sqlc.arg(now)::timestamptz
+  AND o.status = 'PENDING' AND o.window_start > sqlc.arg(now)::timestamptz
 ORDER BY s.due_at, s.id
 LIMIT sqlc.arg(batch_size)::int
-FOR UPDATE SKIP LOCKED;
+FOR UPDATE OF s SKIP LOCKED;
 
 -- name: MarkStepEscalated :execrows
 -- A repeat run adds no second notification: only a step with no mark passes.
@@ -484,7 +488,10 @@ SELECT * FROM overtime_holiday_work WHERE id = sqlc.arg(id)::text;
 
 -- name: HolidayWorkCompany :one
 -- The record has no company_id: the company of its employee cuts the access list and names the activity line (BR15).
-SELECT e.company_id FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id WHERE h.id = sqlc.arg(id)::text;
+-- Call it after LockHolidayWork. FOR SHARE on the employee row keeps the company from changing until the transaction
+-- ends, so the scope check and the activity line use the same company (tobo-r1-s21-F1).
+SELECT e.company_id FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id WHERE h.id = sqlc.arg(id)::text
+FOR SHARE OF e;
 
 -- name: InsertHolidayWork :one
 -- One record per employee and date (AB5, AC15). A record that exists makes this a no-op: pgx.ErrNoRows.
@@ -662,6 +669,7 @@ WHERE (CASE sqlc.arg(chip)::text
         WHEN 'to_accept' THEN status = 'APPROVED' AND window_start > sqlc.arg(now)::timestamptz
         WHEN 'active' THEN status = 'ACTIVE' AND window_end > sqlc.arg(now)::timestamptz
         WHEN 'done' THEN NOT (status = 'APPROVED' AND window_start > sqlc.arg(now)::timestamptz)
+                     AND NOT (status = 'PENDING' AND window_start > sqlc.arg(now)::timestamptz)
                      AND NOT (status = 'ACTIVE' AND window_end > sqlc.arg(now)::timestamptz)
         ELSE true
       END)

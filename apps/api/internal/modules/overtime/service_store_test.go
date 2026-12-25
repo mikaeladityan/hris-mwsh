@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -96,6 +97,11 @@ func TestOvertimeStoreDayWeekMinutes(t *testing.T) {
 	e.mustOrder(orderIn{date: "2027-03-09", start: "2027-03-09T18:00:00Z", end: "2027-03-09T19:00:00Z"})                            // next week
 	cancelled := e.mustOrder(orderIn{date: "2027-03-05", start: "2027-03-05T18:00:00Z", end: "2027-03-05T19:00:00Z"})               // cancelled below
 	e.mustOrder(orderIn{employee: e.empB, date: "2027-03-02"})                                                                      // another employee
+	// tobo-r1-s33-F2: APPROVED and ACTIVE orders count too, not only PENDING ones (BR5, BR6).
+	approved := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T21:00:00Z", end: "2027-03-02T21:30:00Z"}) // 30
+	active := e.mustOrder(orderIn{date: "2027-03-02", start: "2027-03-02T22:00:00Z", end: "2027-03-02T23:15:00Z"})   // 75
+	e.setStatus(approved.ID, "APPROVED")
+	e.setStatus(active.ID, "ACTIVE")
 	if n, err := e.q.CancelOrder(e.ctx, store.CancelOrderParams{ID: cancelled.ID, ExpectedVersion: 1, Now: ts("2027-03-01T00:00:00Z")}); err != nil || n != 1 {
 		t.Fatalf("cancel = %d, %v", n, err)
 	}
@@ -105,8 +111,8 @@ func TestOvertimeStoreDayWeekMinutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DayWeekMinutes: %v", err)
 	}
-	if got.DayMinutes != 120 || got.WeekMinutes != 180 {
-		t.Fatalf("day, week = %d, %d; want 120, 180", got.DayMinutes, got.WeekMinutes)
+	if got.DayMinutes != 225 || got.WeekMinutes != 285 {
+		t.Fatalf("day, week = %d, %d; want 225, 285 (PENDING 120, APPROVED 30, ACTIVE 75 on the day)", got.DayMinutes, got.WeekMinutes)
 	}
 
 	params.ExcludeOrderID = txt(tuesday.ID)
@@ -114,8 +120,8 @@ func TestOvertimeStoreDayWeekMinutes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DayWeekMinutes excluding: %v", err)
 	}
-	if got.DayMinutes != 0 || got.WeekMinutes != 60 {
-		t.Fatalf("day, week without the order = %d, %d; want 0, 60", got.DayMinutes, got.WeekMinutes)
+	if got.DayMinutes != 105 || got.WeekMinutes != 165 {
+		t.Fatalf("day, week without the order = %d, %d; want 105, 165", got.DayMinutes, got.WeekMinutes)
 	}
 }
 
@@ -140,6 +146,40 @@ func TestOvertimeStoreActiveOrderWindows(t *testing.T) {
 	}
 	if want := []string{early.ID, late.ID}; !slices.Equal(got, want) {
 		t.Fatalf("windows = %v, want %v (pending %s must not appear)", got, want, pending.ID)
+	}
+}
+
+// AC6 (ui.md): a PENDING order whose window has not started shows under "all" only. At the start it moves to "done"
+// (tobo-r1-s20-F1).
+func TestOvertimeStoreListOwnOrdersDoneChip_AC6(t *testing.T) {
+	e := newStoreEnv(t)
+	pending := e.mustOrder(orderIn{}) // window 2027-03-02 18:00 to 20:00 UTC
+	list := func(chip, now string) []string {
+		t.Helper()
+		rows, err := e.q.ListOwnOrders(e.ctx, store.ListOwnOrdersParams{EmployeeID: e.empA, Chip: chip, Now: ts(now), PageLimit: 50})
+		if err != nil {
+			t.Fatalf("ListOwnOrders %s: %v", chip, err)
+		}
+		out := make([]string, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+
+	before := "2027-03-02T17:59:59Z"
+	if got := list("all", before); !slices.Equal(got, []string{pending.ID}) {
+		t.Fatalf("all before the start = %v, want the order", got)
+	}
+	if got := list("done", before); len(got) != 0 {
+		t.Fatalf("done before the start = %v, want none: a PENDING order with a future start shows only under all", got)
+	}
+	start := "2027-03-02T18:00:00Z"
+	if got := list("all", start); !slices.Equal(got, []string{pending.ID}) {
+		t.Fatalf("all at the start = %v, want the order", got)
+	}
+	if got := list("done", start); !slices.Equal(got, []string{pending.ID}) {
+		t.Fatalf("done at the start = %v, want the order", got)
 	}
 }
 
@@ -206,6 +246,10 @@ func TestOvertimeStoreListOrdersUnion(t *testing.T) {
 
 	got, total = list(func(p *store.ListOrdersParams) { p.StepEmployeeID, p.ScopeAll = txt(e.lead), true })
 	check("step path by approver employee", got, total, o1.ID)
+
+	// tobo-r1-s33-F1: the step of lead sits in company A, so a list cut to company B hides it (BR15).
+	got, total = list(func(p *store.ListOrdersParams) { p.StepEmployeeID, p.CompanyIds = txt(e.lead), []string{e.companyB} })
+	check("step path by approver employee with the wrong company list", got, total)
 
 	got, total = list(func(p *store.ListOrdersParams) {
 		p.HasHrPath, p.CompanyIds = true, []string{e.companyA}
@@ -419,6 +463,11 @@ func TestOvertimeStoreSteps(t *testing.T) {
 	if n, err := e.q.ActivateStep(e.ctx, store.ActivateStepParams{OrderID: order.ID, StepOrder: 2, DueAt: ts("2027-03-02T00:00:00Z"), Now: now}); err != nil || n != 1 {
 		t.Fatalf("activate = %d, %v; want 1 row", n, err)
 	}
+	// tobo-r1-s34-F1: the activation stores the status and the due time that the escalation reads.
+	second, err := e.q.ListOrderSteps(e.ctx, order.ID)
+	if err != nil || len(second) < 2 || second[1].Status != "PENDING" || !second[1].DueAt.Valid || !second[1].DueAt.Time.Equal(ts("2027-03-02T00:00:00Z").Time) {
+		t.Fatalf("step 2 after activation = %+v, %v; want PENDING with due_at 2027-03-02T00:00:00Z", second, err)
+	}
 	if n, _ := e.q.ActivateStep(e.ctx, store.ActivateStepParams{OrderID: order.ID, StepOrder: 2, DueAt: ts("2027-03-02T00:00:00Z"), Now: now}); n != 0 {
 		t.Fatalf("a PENDING step was activated again (%d rows)", n)
 	}
@@ -457,8 +506,16 @@ func TestOvertimeStoreDueEscalation(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].ID != late.ID {
 		t.Fatalf("DueEscalation = %v, %v; want only step %s", rows, err, late.ID)
 	}
-	if early, _ := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-01-01T12:00:00Z"), BatchSize: 10}); len(early) != 0 {
-		t.Fatalf("a step before its due time was selected: %v", early)
+	if early, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-01-01T12:00:00Z"), BatchSize: 10}); err != nil || len(early) != 0 {
+		t.Fatalf("a step before its due time was selected: %v, %v", early, err)
+	}
+	// tobo-r1-s19-F1: at the window start the approval queue hides the order and the expiry job closes it, so the escalation
+	// must not select the step (the order window starts 2027-03-02T18:00:00Z).
+	if started, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T18:00:00Z"), BatchSize: 10}); err != nil || len(started) != 0 {
+		t.Fatalf("a step of an order that started was selected at the window start: %v, %v", started, err)
+	}
+	if justBefore, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: ts("2027-03-02T17:59:59Z"), BatchSize: 10}); err != nil || len(justBefore) != 1 {
+		t.Fatalf("DueEscalation one second before the window start = %v, %v; want the step", justBefore, err)
 	}
 	if n, err := e.q.MarkStepEscalated(e.ctx, store.MarkStepEscalatedParams{ID: late.ID, Now: now}); err != nil || n != 1 {
 		t.Fatalf("mark = %d, %v; want 1 row", n, err)
@@ -466,8 +523,8 @@ func TestOvertimeStoreDueEscalation(t *testing.T) {
 	if n, _ := e.q.MarkStepEscalated(e.ctx, store.MarkStepEscalatedParams{ID: late.ID, Now: now}); n != 0 {
 		t.Fatalf("a second mark changed %d rows, want 0", n)
 	}
-	if again, _ := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: now, BatchSize: 10}); len(again) != 0 {
-		t.Fatalf("a marked step was selected again: %v", again)
+	if again, err := e.q.DueEscalation(e.ctx, store.DueEscalationParams{Now: now, BatchSize: 10}); err != nil || len(again) != 0 {
+		t.Fatalf("a marked step was selected again: %v, %v", again, err)
 	}
 }
 
@@ -482,8 +539,8 @@ func TestOvertimeStoreRealization(t *testing.T) {
 	e.setStatus(order.ID, "ACTIVE")
 	due := store.DueRealizationParams{DelayMinutes: 120, BatchSize: 10, Now: ts("2027-03-02T21:59:00Z")}
 
-	if rows, _ := e.q.DueRealization(e.ctx, due); len(rows) != 0 {
-		t.Fatalf("before window end + delay: %d rows, want 0 (pending order %s is not ACTIVE)", len(rows), pending.ID)
+	if rows, err := e.q.DueRealization(e.ctx, due); err != nil || len(rows) != 0 {
+		t.Fatalf("before window end + delay: %d rows, err %v, want 0 (pending order %s is not ACTIVE)", len(rows), err, pending.ID)
 	}
 	due.Now = ts("2027-03-02T22:00:00Z")
 	rows, err := e.q.DueRealization(e.ctx, due)
@@ -501,8 +558,8 @@ func TestOvertimeStoreRealization(t *testing.T) {
 	if got, _ := e.q.GetRealizationOfOrder(e.ctx, order.ID); got.ProposedMinutes != 90 {
 		t.Fatalf("the snapshot changed: %d minutes", got.ProposedMinutes)
 	}
-	if rows, _ := e.q.DueRealization(e.ctx, due); len(rows) != 0 {
-		t.Fatalf("an order with a realization is due again: %d rows", len(rows))
+	if rows, err := e.q.DueRealization(e.ctx, due); err != nil || len(rows) != 0 {
+		t.Fatalf("an order with a realization is due again: %d rows, err %v", len(rows), err)
 	}
 	if locked, err := e.q.LockRealization(e.ctx, created.ID); err != nil || locked.ID != created.ID {
 		t.Fatalf("LockRealization = %v, %v", locked.ID, err)
@@ -594,12 +651,13 @@ func nonNil(s []string) []string {
 func TestOvertimeStoreCommands(t *testing.T) {
 	e := newStoreEnv(t)
 	order := e.mustOrder(orderIn{})
-	insert := func(op string, hash []byte) error {
+	insertAs := func(actor, op string, hash []byte) error {
 		return e.probe(func(q *store.Queries) error {
-			_, err := q.InsertCommand(e.ctx, store.InsertCommandParams{ActorAccountID: e.acc1, Operation: op, IdempotencyKey: "cmd-1", RequestHash: hash, TargetID: order.ID})
+			_, err := q.InsertCommand(e.ctx, store.InsertCommandParams{ActorAccountID: actor, Operation: op, IdempotencyKey: "cmd-1", RequestHash: hash, TargetID: order.ID})
 			return err
 		})
 	}
+	insert := func(op string, hash []byte) error { return insertAs(e.acc1, op, hash) }
 
 	if _, err := e.q.GetCommand(e.ctx, store.GetCommandParams{ActorAccountID: e.acc1, Operation: "CANCEL", IdempotencyKey: "cmd-1"}); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing command error = %v, want pgx.ErrNoRows", err)
@@ -607,8 +665,13 @@ func TestOvertimeStoreCommands(t *testing.T) {
 	if err := insert("CANCEL", []byte{1, 2, 3}); err != nil {
 		t.Fatalf("InsertCommand: %v", err)
 	}
-	if err := insert("CANCEL", []byte{9}); err == nil {
-		t.Fatal("the same actor, operation, and key was accepted twice")
+	// tobo-r1-s34-F2: the duplicate is a unique violation (23505), and another actor may reuse the key.
+	var pgErr *pgconn.PgError
+	if err := insert("CANCEL", []byte{9}); !errors.As(err, &pgErr) || pgErr.Code != "23505" {
+		t.Fatalf("the same actor, operation, and key: error = %v, want SQLSTATE 23505", err)
+	}
+	if err := insertAs(e.acc2, "CANCEL", []byte{7}); err != nil {
+		t.Fatalf("the same operation and key for another actor: %v", err)
 	}
 	if err := insert("DECLINE", []byte{4}); err != nil {
 		t.Fatalf("the same key on another operation: %v", err)

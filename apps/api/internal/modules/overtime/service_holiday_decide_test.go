@@ -149,12 +149,21 @@ func TestHolidayStaleProposal(t *testing.T) {
 		t.Fatalf("record = %+v, want 1 unit at revision 2", row)
 	}
 
-	_, err := e.decide(e.hrActor(), row.ID, HolidayApprove, "", 1, newKey())
+	// tobo-r1-s23-F1: both decisions, with a valid note, get the stale answer with the current proposal.
+	for _, d := range []struct{ decision, note string }{{HolidayApprove, ""}, {HolidayRefuse, "Usulan tidak sesuai absensi"}} {
+		_, err := e.decide(e.hrActor(), row.ID, d.decision, d.note, 1, newKey())
 
-	appError(t, err, http.StatusConflict, CodeStaleProposal)
-	var app *httpx.AppError
-	if !errors.As(err, &app) || app.Details == nil {
-		t.Fatalf("a stale answer carries the current units: %+v", app)
+		appError(t, err, http.StatusConflict, CodeStaleProposal)
+		var app *httpx.AppError
+		if !errors.As(err, &app) {
+			t.Fatalf("%s: error = %v, want an AppError", d.decision, err)
+		}
+		if got, ok := app.Details.(StaleProposal); !ok || got.ProposedUnits != 1 || got.ProposalRevision != 2 {
+			t.Fatalf("%s: details = %#v, want StaleProposal{ProposalRevision: 2, ProposedUnits: 1}", d.decision, app.Details)
+		}
+		if after, _ := e.record(holidayDate); after.Status != holidayProposed {
+			t.Fatalf("%s: status = %q, want PROPOSED", d.decision, after.Status)
+		}
 	}
 	if e.credit.count() != 0 {
 		t.Fatalf("credit calls = %d, want 0", e.credit.count())
@@ -261,7 +270,8 @@ func TestHolidayDecisionInputErrors(t *testing.T) {
 	appError(t, err, http.StatusUnprocessableEntity, "")
 }
 
-// D14, T07: the decision waits for the row lock of the record. After the holder commits, it runs on the locked row.
+// D14, T07: the decision waits for the row lock of the record and reads the revision under it. The holder raises the
+// revision before it commits, so a decision that read the revision before the lock would credit a stale proposal.
 func TestHolidayDecisionHeldLock(t *testing.T) {
 	e := newDecideEnv(t)
 	row := e.rosterRecord()
@@ -274,27 +284,82 @@ func TestHolidayDecisionHeldLock(t *testing.T) {
 	if _, err := store.New(holder).LockHolidayWork(ctx, row.ID); err != nil {
 		t.Fatalf("hold lock: %v", err)
 	}
+	if _, err := holder.Exec(ctx, `UPDATE overtime_holiday_work SET proposal_revision = proposal_revision + 1 WHERE id = $1`, row.ID); err != nil {
+		t.Fatalf("raise the revision: %v", err)
+	}
 
 	done := make(chan error, 1)
 	go func() {
 		_, err := e.decide(e.hrActor(), row.ID, HolidayApprove, "", int32(row.Revision), newKey())
 		done <- err
 	}()
+	waitForLockWait(t, e.pool, "%overtime_holiday_work WHERE id%FOR UPDATE%")
 	select {
 	case err := <-done:
 		t.Fatalf("decision finished while the lock was held: %v", err)
-	case <-time.After(300 * time.Millisecond):
+	default:
 	}
 	if err := holder.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case err := <-done:
-		if err != nil {
-			t.Fatalf("decision after release: %v", err)
-		}
+		appError(t, err, http.StatusConflict, CodeStaleProposal)
 	case <-time.After(10 * time.Second):
 		t.Fatal("decision did not finish after the lock was released")
+	}
+	if e.credit.count() != 0 {
+		t.Fatalf("credit calls = %d, want 0 for a stale revision", e.credit.count())
+	}
+	if after, _ := e.record(holidayDate); after.Status != holidayProposed {
+		t.Fatalf("status = %q, want PROPOSED", after.Status)
+	}
+}
+
+// S05, D03, BR15 (tobo-r1-s21-F1): the employee moves from company A to company B while the decision waits for the row
+// lock. The decision then reads company B, so HR of company A gets 404 and no decision, credit, command, or activity
+// line is written.
+func TestHolidayDecisionCompanyMovedWhileWaiting(t *testing.T) {
+	e := newDecideEnv(t)
+	row := e.rosterRecord()
+	ctx := context.Background()
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := store.New(holder).LockHolidayWork(ctx, row.ID); err != nil {
+		t.Fatalf("hold lock: %v", err)
+	}
+	if _, err := holder.Exec(ctx, `UPDATE employees SET company_id = $2 WHERE id = $1`, e.emp, e.company2); err != nil {
+		t.Fatalf("move the employee: %v", err)
+	}
+	actorOfA := Actor{AccountID: e.sintaAcc, Scope: rbac.Scope{IDs: []string{e.company}}}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.decide(actorOfA, row.ID, HolidayApprove, "", int32(row.Revision), newKey())
+		done <- err
+	}()
+	waitForLockWait(t, e.pool, "%overtime_holiday_work WHERE id%FOR UPDATE%")
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		appError(t, err, http.StatusNotFound, "")
+	case <-time.After(10 * time.Second):
+		t.Fatal("decision did not finish after the lock was released")
+	}
+	if e.credit.count() != 0 || e.commands(row.ID) != 0 {
+		t.Fatalf("credits = %d, commands = %d; want none", e.credit.count(), e.commands(row.ID))
+	}
+	if after, _ := e.record(holidayDate); after.Status != holidayProposed {
+		t.Fatalf("status = %q, want PROPOSED", after.Status)
+	}
+	var lines int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM logging_activities WHERE email = $1`, e.sintaAcc+"@example.test").Scan(&lines); err != nil || lines != 0 {
+		t.Fatalf("activity lines = %d, %v; want 0", lines, err)
 	}
 }
 
@@ -315,23 +380,27 @@ func TestHolidayParallelApproveRefuseOneWinner(t *testing.T) {
 	}
 	wg.Wait()
 
-	winners := 0
-	for _, err := range errs {
+	winner := -1
+	for i, err := range errs {
 		if err == nil {
-			winners++
+			if winner >= 0 {
+				t.Fatalf("two winners (%v)", errs)
+			}
+			winner = i
 			continue
 		}
 		appError(t, err, http.StatusConflict, CodeAlreadyDecided)
 	}
-	if winners != 1 {
-		t.Fatalf("winners = %d (%v), want 1", winners, errs)
+	if winner < 0 {
+		t.Fatalf("no winner (%v), want 1", errs)
+	}
+	// tobo-r1-s23-F3: the stored status and the credits follow the decision of the winner.
+	wantStatus, wantCredits := holidayRefused, 0
+	if decisions[winner].decision == HolidayApprove {
+		wantStatus, wantCredits = holidayApproved, 1
 	}
 	after, _ := e.record(holidayDate)
-	wantCredits := 0
-	if after.Status == holidayApproved {
-		wantCredits = 1
-	}
-	if e.credit.count() != wantCredits {
-		t.Fatalf("status %s with %d credits, want %d", after.Status, e.credit.count(), wantCredits)
+	if after.Status != wantStatus || e.credit.count() != wantCredits {
+		t.Fatalf("winner %s: status %s with %d credits, want %s with %d", decisions[winner].decision, after.Status, e.credit.count(), wantStatus, wantCredits)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
@@ -104,6 +106,27 @@ func (e *decideEnv) commands(id string) int {
 		e.t.Fatalf("count commands: %v", err)
 	}
 	return n
+}
+
+// waitForLockWait polls pg_stat_activity until one backend of this database waits on a lock while it runs a statement that
+// matches the LIKE pattern. It proves that a call blocks on the held lock before the test releases it, which a sleep does
+// not (tobo-r1-s23-F2, s36-F2).
+func waitForLockWait(t *testing.T, pool *pgxpool.Pool, pattern string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := pool.QueryRow(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE $1`,
+			pattern).Scan(&n); err != nil {
+			t.Fatalf("read pg_stat_activity: %v", err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("no backend waited on a lock with a statement like %q", pattern)
 }
 
 // errNoLeave is the failure of the fake port.

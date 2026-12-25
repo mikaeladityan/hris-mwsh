@@ -27,6 +27,15 @@ func TestHolidayDecisionNoteRule(t *testing.T) {
 		{name: "refuse with a note", decision: HolidayRefuse, note: "Bukan hari kerja sah", want: "Bukan hari kerja sah"},
 		{name: "refuse with a note over 500", decision: HolidayRefuse, note: long, invalid: true},
 		{name: "unknown decision", decision: "HOLD", note: "Catatan yang cukup panjang", invalid: true},
+		// tobo-r1-s22-F1: the bounds count characters, not bytes. "é" is two bytes.
+		{name: "refuse with 9 characters", decision: HolidayRefuse, note: "abcdefghi", invalid: true},
+		{name: "refuse with 10 characters", decision: HolidayRefuse, note: "abcdefghij", want: "abcdefghij"},
+		{name: "refuse with 10 multibyte characters", decision: HolidayRefuse, note: strings.Repeat("é", 10), want: strings.Repeat("é", 10)},
+		{name: "refuse with 9 multibyte characters", decision: HolidayRefuse, note: strings.Repeat("é", 9), invalid: true},
+		{name: "approve with 500 multibyte characters", decision: HolidayApprove, note: strings.Repeat("é", 500), want: strings.Repeat("é", 500)},
+		{name: "approve with 501 multibyte characters", decision: HolidayApprove, note: strings.Repeat("é", 501), invalid: true},
+		{name: "refuse with 500 multibyte characters", decision: HolidayRefuse, note: strings.Repeat("é", 500), want: strings.Repeat("é", 500)},
+		{name: "refuse with 501 multibyte characters", decision: HolidayRefuse, note: strings.Repeat("é", 501), invalid: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -40,7 +40,7 @@ type StaleProposal struct {
 }
 
 // DecideHolidayWork approves or refuses one PROPOSED record. The order of the checks is part of the contract (AC30): input,
-// access, the row lock, the replay by the key, then for a new command only: self decision, status, ready, revision. APPROVE
+// the row lock, access (the company is read under the lock), the replay by the key, then for a new command only: self decision, status, ready, revision. APPROVE
 // writes the credit through the CompCreditor port in the same transaction, so a port failure rolls the decision back (BR13).
 func (s *Service) DecideHolidayWork(ctx context.Context, actor Actor, in HolidayDecisionInput) (HolidayDecisionResult, error) {
 	if in.Key == "" {
@@ -53,13 +53,18 @@ func (s *Service) DecideHolidayWork(ctx context.Context, actor Actor, in Holiday
 	var out HolidayDecisionResult
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		company, err := s.holidayCompany(ctx, q, actor, in.RecordID)
-		if err != nil {
-			return err
-		}
+		// The row lock comes first, then the company is read under a share lock on the employee. A move of the employee
+		// that finished while this call waited for the lock is seen here (tobo-r1-s21-F1, S05, D03).
 		rec, err := q.LockHolidayWork(ctx, in.RecordID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.NotFound("Hari libur kerja tidak ditemukan", "")
+		}
 		if err != nil {
 			return fmt.Errorf("overtime: lock holiday work: %w", err)
+		}
+		company, err := s.holidayCompany(ctx, q, actor, rec.ID)
+		if err != nil {
+			return err
 		}
 
 		hash := holidayDecisionHash(rec.ID, in.Decision, note, in.ExpectedProposalRevision)

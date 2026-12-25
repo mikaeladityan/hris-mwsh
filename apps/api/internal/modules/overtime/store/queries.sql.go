@@ -375,10 +375,12 @@ func (q *Queries) DeclineOrder(ctx context.Context, arg DeclineOrderParams) (int
 
 const dueEscalation = `-- name: DueEscalation :many
 SELECT s.id, s.order_id, s.step_order, s.approver_kind, s.approver_employee_id, s.permission_key, s.status, s.decided_by_account_id, s.decided_at, s.note, s.due_at, s.activated_at, s.escalated_at, s.created_at, s.updated_at FROM overtime_order_steps s
+JOIN overtime_orders o ON o.id = s.order_id
 WHERE s.status = 'PENDING' AND s.escalated_at IS NULL AND s.due_at <= $1::timestamptz
+  AND o.status = 'PENDING' AND o.window_start > $1::timestamptz
 ORDER BY s.due_at, s.id
 LIMIT $2::int
-FOR UPDATE SKIP LOCKED
+FOR UPDATE OF s SKIP LOCKED
 `
 
 type DueEscalationParams struct {
@@ -387,6 +389,8 @@ type DueEscalationParams struct {
 }
 
 // PENDING steps whose due time has passed and that were not escalated (job overtime_order_escalate). A batch with SKIP LOCKED.
+// The order must be PENDING and not started yet: the approval queue hides a started order (ListWaitingForCaller), and the
+// expiry job closes it, so the escalation never sends a notice for it (tobo-r1-s19-F1). Only the step row is locked.
 func (q *Queries) DueEscalation(ctx context.Context, arg DueEscalationParams) ([]OvertimeOrderStep, error) {
 	rows, err := q.db.Query(ctx, dueEscalation, arg.Now, arg.BatchSize)
 	if err != nil {
@@ -1126,9 +1130,12 @@ func (q *Queries) HasOverlappingOrder(ctx context.Context, arg HasOverlappingOrd
 
 const holidayWorkCompany = `-- name: HolidayWorkCompany :one
 SELECT e.company_id FROM overtime_holiday_work h JOIN employees e ON e.id = h.employee_id WHERE h.id = $1::text
+FOR SHARE OF e
 `
 
 // The record has no company_id: the company of its employee cuts the access list and names the activity line (BR15).
+// Call it after LockHolidayWork. FOR SHARE on the employee row keeps the company from changing until the transaction
+// ends, so the scope check and the activity line use the same company (tobo-r1-s21-F1).
 func (q *Queries) HolidayWorkCompany(ctx context.Context, id string) (string, error) {
 	row := q.db.QueryRow(ctx, holidayWorkCompany, id)
 	var company_id string
@@ -2020,6 +2027,7 @@ WHERE (CASE $1::text
         WHEN 'to_accept' THEN status = 'APPROVED' AND window_start > $2::timestamptz
         WHEN 'active' THEN status = 'ACTIVE' AND window_end > $2::timestamptz
         WHEN 'done' THEN NOT (status = 'APPROVED' AND window_start > $2::timestamptz)
+                     AND NOT (status = 'PENDING' AND window_start > $2::timestamptz)
                      AND NOT (status = 'ACTIVE' AND window_end > $2::timestamptz)
         ELSE true
       END)
