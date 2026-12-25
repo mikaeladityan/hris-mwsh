@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // AC14: the leave type list `/data-master/jenis-cuti` (leave ui.md → Leave types). The real list, columns, and `DataTable`; fakes
 // only for the data hook, the row toggle, the router link, and the page title.
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -12,6 +12,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 
 const mocks = vi.hoisted(() => ({
     query: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
+    slot: {} as Record<string, unknown>,
+    toggle: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -20,17 +22,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         createElement("a", { href: params?.id ? to.replace("$id", params.id) : to }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/features/leave/use.leave", () => ({ useLeaveTypeList: () => mocks.query, useLeaveTypeToggleSlot: () => ({}) }));
-vi.mock("@/features/leave/components/leave-type-toggle", () => ({
-    LeaveTypeToggle: ({ type }: { type: LeaveTypeDTO }) => createElement("span", null, type.active ? "toggle-off" : "toggle-on"),
-    LeaveTypeResendNotice: () => createElement("span", null, "resend-notice"),
-    LeaveTypeToggleSlotContext: { Provider: ({ children }: { children: ReactNode }) => createElement("div", null, children) },
-}));
-vi.mock("@/components/ui/dropdown-menu", () => ({
-    DropdownMenu: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-    DropdownMenuTrigger: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-    DropdownMenuContent: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-    DropdownMenuItem: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+// Only the hooks are fake (FQ03): the real toggle, its confirm dialog, the resend notice, and the shadcn primitives render.
+vi.mock("@/features/leave/use.leave", () => ({
+    useLeaveTypeList: () => mocks.query,
+    useLeaveTypeToggleSlot: () => mocks.slot,
+    useActionLeaveTypeToggle: () => mocks.toggle,
 }));
 
 import { LeaveTypeList } from "@/features/leave/components/leave-type-list";
@@ -77,6 +73,9 @@ function renderList(permissions: string[] = MANAGER, search = { page: 1 } as Par
 beforeEach(() => {
     Object.assign(mocks.query, { data: { items: [row()], total: 1, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
     mocks.query.refetch.mockReset();
+    mocks.slot = {};
+    mocks.toggle.submit.mockReset().mockResolvedValue({ sent: true });
+    Object.assign(mocks.toggle, { uncertain: false, lockedByOther: false, isSaving: false });
 });
 afterEach(() => cleanup());
 
@@ -97,13 +96,33 @@ describe("LeaveTypeList", () => {
     it("shows `Tambah Jenis` and the row actions only with all-company access (AC14)", () => {
         renderList();
         expect(screen.getByRole("link", { name: /Tambah Jenis/ }).getAttribute("href")).toBe("/data-master/jenis-cuti/baru");
-        expect(screen.getByText("toggle-off")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Nonaktifkan" })).toBeTruthy();
         cleanup();
         renderList([PERMISSIONS.masterData.manage]);
         expect(screen.queryByRole("link", { name: /Tambah Jenis/ })).toBeNull();
-        expect(screen.queryByText("toggle-off")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Nonaktifkan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Aktifkan" })).toBeNull();
         // The list stays readable for a one-company manager.
         expect(screen.getByRole("link", { name: "cuti_tahunan" })).toBeTruthy();
+    });
+
+    it("`Nonaktifkan` asks first and sends the change only after the confirm (AC14, tofe-r1-s41-F1)", async () => {
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(mocks.toggle.submit).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Nonaktifkan" }));
+        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: false }));
+    });
+
+    it("`Aktifkan` of an inactive type sends the change at once, for all-company access only", async () => {
+        mocks.query.data = { items: [row({ active: false })], total: 1, page: 1, take: 25 };
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Aktifkan" }));
+        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: true }));
+        cleanup();
+        renderList([PERMISSIONS.masterData.manage]);
+        expect(screen.queryByRole("button", { name: "Aktifkan" })).toBeNull();
     });
 
     it("shows `Belum ada jenis cuti` when the list is empty", () => {
@@ -121,8 +140,10 @@ describe("LeaveTypeList", () => {
 
     it("shows the resend notice outside the table (tofe-r1-s8-F1)", () => {
         mocks.query.data = { items: [], total: 0, page: 1, take: 25 };
+        mocks.slot = { attempt: { phase: "uncertain", target: { id: TYPE_ID } } };
         renderList();
-        expect(screen.getByText("resend-notice")).toBeTruthy();
+        expect(screen.getByText(/Hasil perubahan status jenis cuti belum pasti/)).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 
     it("shows `Coba Lagi` on an error", () => {

@@ -131,7 +131,13 @@ describe("LeaveTypeForm: create", () => {
         type("Kode", "izin_lain");
         type("Nama", "Izin Lain");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        expect(await screen.findByText("Kode jenis cuti sudah dipakai")).toBeTruthy();
+        const message = await screen.findByText("Kode jenis cuti sudah dipakai");
+        // The message belongs to the `Kode` field (ui.md → Forms), never to `Nama` (tofe-r1-s40-F1).
+        expect((field("Kode").getAttribute("aria-describedby") ?? "").split(" ")).toContain(message.id);
+        expect(field("Kode").getAttribute("aria-invalid")).toBe("true");
+        expect((field("Nama").getAttribute("aria-describedby") ?? "").split(" ")).not.toContain(message.id);
+        expect(field("Nama").getAttribute("aria-invalid")).not.toBe("true");
+        expect(screen.getAllByText("Kode jenis cuti sudah dipakai")).toHaveLength(1);
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
