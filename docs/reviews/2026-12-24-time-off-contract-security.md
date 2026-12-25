@@ -199,3 +199,12 @@ Re-review: CODE review r2 of `7ee9747f..d3f477f2` gave 2 medium and 1 low findin
 3. **Serialized body check (`tolock-r2-r2-s3-F1`).** The comment is corrected and the test also checks the JSON text of the Permohonan create mapper. Result: pass.
 4. **Gates.** `bun run --cwd packages/shared gate` (389 tests), `bun run --cwd packages/contract gate` (69 tests), `bun scripts/check-parity.ts` (`0 error, 3 warn`), `bun run --cwd apps/web typecheck:heap` (exit 0), `bun run --cwd apps/web test:logic src/test/settings` (308 tests), and `go build ./...` (exit 0) ran before this entry.
 Status: PASS
+
+## T14 Re-review r5: the fixes of CI probe C1 (be)
+
+Re-review: CI probe C1 on `683c6e5e` failed in `sop-gate` (`go vet`) and in the `workflow` job (module parity). The fix adds no route, handler, permission key, or migration.
+
+1. **The three module folders are package docs only.** `apps/api/internal/modules/{permohonan,leave,overtime}/doc.go` hold a package comment and no code: no `Register`, no route, no handler (flow §6.2). This changes point 7 of the T14 Re-review above: the lock now holds these three `doc.go` paths and still no route and no handler. `go test ./internal/archtest/` and `go tool golangci-lint run` on the three packages accept them (0 issues). Result: pass.
+2. **A test file followed a generated name.** `ScheduleExceptionSource` (`HR`, `REQUEST`) made the generator prefix the constants of `AttendanceCorrectionSource`. `corrections_test.go` uses `contract.AttendanceCorrectionSourceHR`. `rg 'contract\.(HR|REQUEST)\b' apps/api` finds no other reader. The meaning of the test is unchanged. Result: pass.
+3. **Gates.** `go vet ./...` and `go build ./...` (exit 0), `bun scripts/check-parity.ts` (`0 error, 0 warn`), `bun test scripts` (276 tests), and `bun run --cwd packages/contract gate` (69 tests) ran before this entry.
+Status: PASS
