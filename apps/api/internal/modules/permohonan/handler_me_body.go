@@ -108,21 +108,49 @@ func refuseOtherCaseIn(raw []byte, t reflect.Type) error {
 				fields[name] = f.Type
 			}
 		}
-		var props map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &props); err != nil {
+		props, ok := objectMembers(raw)
+		if !ok {
 			return nil
 		}
-		for name, value := range props {
-			ft, ok := fields[name]
-			if !ok {
-				return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+name, name)
+		for _, p := range props {
+			ft, known := fields[p.name]
+			if !known {
+				return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+p.name, p.name)
 			}
-			if err := refuseOtherCaseIn(value, ft); err != nil {
+			if err := refuseOtherCaseIn(p.value, ft); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+type objectMember struct {
+	name  string
+	value json.RawMessage
+}
+
+// objectMembers lists the members of a JSON object in source order and keeps a repeated name at each occurrence. A map
+// would keep only the last one (tobp2-r3-r3-s0-F1). It reports false when the value is not an object.
+func objectMembers(raw []byte) ([]objectMember, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, false
+	}
+	var members []objectMember
+	for dec.More() {
+		key, err := dec.Token()
+		name, isString := key.(string)
+		if err != nil || !isString {
+			return nil, false
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, false
+		}
+		members = append(members, objectMember{name: name, value: value})
+	}
+	return members, true
 }
 
 // formFields are the fields that the form bodies share (preview and create, own and on behalf). It is the generated

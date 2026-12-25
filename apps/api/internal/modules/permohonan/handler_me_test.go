@@ -54,6 +54,15 @@ func TestDecodeStrictRefusesOtherCaseInNestedObject(t *testing.T) {
 	wantApp(t, decodeStrict(strings.NewReader(head+`"DAY_PART":"FULL"}]}`), &bad), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 }
 
+// AC29, tobp2-r3-r3-s0-F1: a property that appears twice is checked at every occurrence. The wrong case is only in the
+// first days array; the second one is clean.
+func TestDecodeStrictChecksEveryOccurrenceOfARepeatedProperty(t *testing.T) {
+	raw := `{"idempotency_key":"` + goodKey + `","days":[{"work_date":"2027-02-01","DAY_PART":"FULL"}],` +
+		`"days":[{"work_date":"2027-02-01","day_part":"FULL"}]}`
+	var body contract.RequestPermohonanCancellation
+	wantApp(t, decodeStrict(strings.NewReader(raw), &body), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+}
+
 func TestKeyMustBeGUID(t *testing.T) {
 	for _, key := range []string{"", "abc", goodKey + "x", strings.Repeat("a", 65)} {
 		wantApp(t, checkKey(key), http.StatusUnprocessableEntity, "VALIDATION_ERROR")

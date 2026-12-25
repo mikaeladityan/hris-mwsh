@@ -471,46 +471,61 @@ func TestRequestOpenerForeignPunchFails(t *testing.T) {
 	}
 }
 
-var errBrokenSavepoint = errors.New("test: the savepoint is broken")
+var (
+	errBrokenSavepoint = errors.New("test: the savepoint is broken")
+	errBrokenRollback  = errors.New("test: the savepoint rollback is broken")
+)
 
-// brokenSavepoint is a savepoint whose statements and rollback fail, as a lost connection does.
-type brokenSavepoint struct{ pgx.Tx }
-
-func (brokenSavepoint) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	return pgconn.CommandTag{}, errBrokenSavepoint
+// brokenSavepoint is a savepoint whose statements fail with stmtErr and whose rollback fails with errBrokenRollback, as
+// a lost connection does.
+type brokenSavepoint struct {
+	pgx.Tx
+	stmtErr error
 }
 
-func (brokenSavepoint) Query(context.Context, string, ...any) (pgx.Rows, error) {
-	return nil, errBrokenSavepoint
+func (b brokenSavepoint) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, b.stmtErr
 }
 
-func (brokenSavepoint) QueryRow(context.Context, string, ...any) pgx.Row { return brokenRow{} }
+func (b brokenSavepoint) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, b.stmtErr
+}
 
-func (brokenSavepoint) Rollback(context.Context) error { return errBrokenSavepoint }
+func (b brokenSavepoint) QueryRow(context.Context, string, ...any) pgx.Row {
+	return brokenRow{err: b.stmtErr}
+}
 
-type brokenRow struct{}
+func (brokenSavepoint) Rollback(context.Context) error { return errBrokenRollback }
 
-func (brokenRow) Scan(...any) error { return errBrokenSavepoint }
+type brokenRow struct{ err error }
 
-// brokenSavepointTx is a transaction that opens a brokenSavepoint.
-type brokenSavepointTx struct{ pgx.Tx }
+func (r brokenRow) Scan(...any) error { return r.err }
+
+// brokenSavepointTx is a transaction that opens a brokenSavepoint with the statement error stmtErr.
+type brokenSavepointTx struct {
+	pgx.Tx
+	stmtErr error
+}
 
 func (b brokenSavepointTx) Begin(ctx context.Context) (pgx.Tx, error) {
 	sp, err := b.Tx.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return brokenSavepoint{sp}, nil
+	return brokenSavepoint{Tx: sp, stmtErr: b.stmtErr}, nil
 }
 
 // D03 (tobp2-r2-r2-s2-F1): a failed rollback of the savepoint is an error of the opener. The opener never reports an
 // empty id with no error while the punch transaction cannot go on.
+// The statement error is the BR10 unique violation (tobp2-r3-r3-s0-F2), so a later change that returns success for a
+// duplicate before it checks the rollback error fails this test. The rollback error is a separate error.
 func TestRequestOpenerFailedSavepointRollbackIsAnError(t *testing.T) {
 	e, opener := openerEnv(t)
 	punchID := seedPunch(t, e, e.emp1, "2027-01-13")
+	duplicate := &pgconn.PgError{Code: pgUniqueViolation, ConstraintName: constraintAttendanceOpen}
 	err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
-		id, err := opener.OpenRequest(e.ctx, brokenSavepointTx{tx}, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
-		if err == nil || id != "" || !errors.Is(err, errBrokenSavepoint) || !strings.Contains(err.Error(), "roll back savepoint") {
+		id, err := opener.OpenRequest(e.ctx, brokenSavepointTx{Tx: tx, stmtErr: duplicate}, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
+		if err == nil || id != "" || !errors.Is(err, errBrokenRollback) || !strings.Contains(err.Error(), "roll back savepoint") {
 			t.Fatalf("OpenRequest = %q, %v, want the rollback error", id, err)
 		}
 		return errPunchRollback
