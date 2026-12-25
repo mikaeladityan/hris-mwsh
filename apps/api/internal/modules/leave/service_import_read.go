@@ -61,6 +61,14 @@ func (a *AdjustImporter) History(ctx context.Context, page, take int) (contract.
 	out := contract.ResponseLeaveAdjustmentRunList{
 		Items: make([]contract.LeaveAdjustmentRunRow, 0, len(rows)), Page: page, Take: take, Query: contract.QueryEcho{"page": page, "take": take},
 	}
+	if len(rows) == 0 {
+		// A page after the last one has no row to carry the total (s29-F1).
+		total, err := store.New(a.pool).CountAdjustmentRuns(ctx, user.ID)
+		if err != nil {
+			return contract.ResponseLeaveAdjustmentRunList{}, fmt.Errorf("leave: count the adjustment runs: %w", err)
+		}
+		out.Total = int(total)
+	}
 	for _, r := range rows {
 		out.Total = int(r.Total)
 		row := contract.LeaveAdjustmentRunRow{

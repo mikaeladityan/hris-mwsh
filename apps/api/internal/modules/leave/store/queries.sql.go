@@ -161,6 +161,21 @@ func (q *Queries) CompleteAdjustmentRun(ctx context.Context, arg CompleteAdjustm
 	return result.RowsAffected(), nil
 }
 
+const countAdjustmentRuns = `-- name: CountAdjustmentRuns :one
+SELECT count(*)::bigint
+FROM leave_adjustment_runs r
+JOIN accounts ac ON ac.id = r.actor_account_id
+WHERE r.actor_account_id = $1
+`
+
+// The number of upload runs of one account. The page uses it when the page has no row.
+func (q *Queries) CountAdjustmentRuns(ctx context.Context, actorAccountID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countAdjustmentRuns, actorAccountID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countBalanceRows = `-- name: CountBalanceRows :one
 SELECT count(*)::bigint
 FROM employees e
@@ -215,6 +230,21 @@ WHERE employee_id = $1
 // The number of entries of one employee. The page uses it when the page has no row, so the total stays right.
 func (q *Queries) CountEmployeeLedger(ctx context.Context, employeeID string) (int64, error) {
 	row := q.db.QueryRow(ctx, countEmployeeLedger, employeeID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countLeaveTypes = `-- name: CountLeaveTypes :one
+SELECT count(*)::bigint
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND ($1::bool IS NULL OR i.active = $1::bool)
+`
+
+// The total of ListLeaveTypes with the same filter. The page uses it when the page has no row.
+func (q *Queries) CountLeaveTypes(ctx context.Context, active pgtype.Bool) (int64, error) {
+	row := q.db.QueryRow(ctx, countLeaveTypes, active)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err

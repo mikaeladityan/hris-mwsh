@@ -86,6 +86,10 @@ func unitsFromDays(days string) (int32, error) {
 	if whole == "" {
 		whole = "0"
 	}
+	// One optional sign is read above. ParseInt would take a second sign, so the whole part must be digits only.
+	if strings.ContainsFunc(whole, func(r rune) bool { return r < '0' || r > '9' }) {
+		return 0, errDaysFormat
+	}
 	n, err := strconv.ParseInt(whole, 10, 32)
 	if err != nil || n < 0 || n >= maxDayUnits/unitsPerDay {
 		return 0, errDaysFormat

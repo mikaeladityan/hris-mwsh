@@ -371,6 +371,13 @@ WHERE i.kind = 'leave_type' AND (sqlc.narg('active')::bool IS NULL OR i.active =
 ORDER BY i.sort_order, i.name, i.id
 LIMIT @page_size OFFSET @page_offset;
 
+-- The total of ListLeaveTypes with the same filter. The page uses it when the page has no row.
+-- name: CountLeaveTypes :one
+SELECT count(*)::bigint
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND (sqlc.narg('active')::bool IS NULL OR i.active = sqlc.narg('active')::bool);
+
 -- A change of the attributes. A null argument keeps the stored value. The gender has its own flag, because a null gender
 -- is a value (every gender): set_gender true writes eligible_gender, null included.
 -- name: UpdateLeaveTypeAttributes :exec
@@ -621,3 +628,10 @@ LEFT JOIN employees ae ON ae.account_id = r.actor_account_id
 WHERE r.actor_account_id = @actor_account_id
 ORDER BY r.created_at DESC, r.id DESC
 LIMIT @page_size OFFSET @page_offset;
+
+-- The number of upload runs of one account. The page uses it when the page has no row.
+-- name: CountAdjustmentRuns :one
+SELECT count(*)::bigint
+FROM leave_adjustment_runs r
+JOIN accounts ac ON ac.id = r.actor_account_id
+WHERE r.actor_account_id = @actor_account_id;

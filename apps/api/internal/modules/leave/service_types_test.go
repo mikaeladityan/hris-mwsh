@@ -126,6 +126,10 @@ func TestLeaveTypeCRUD(t *testing.T) {
 	if err != nil || page.Total != 2 || len(page.Items) != 2 || page.Items[0].Code != "STUDY" || page.Items[1].Code != "WOMEN" {
 		t.Fatalf("list = %+v, %v", page, err)
 	}
+	// s35-F2: a page after the last one has no item and keeps the total.
+	if past, err := e.admin.List(ctx, ListTypesInput{Page: 2, Take: 2}); err != nil || len(past.Items) != 0 || past.Total != 2 {
+		t.Fatalf("list page 2 = %+v, %v; want no item and total 2", past, err)
+	}
 
 	// A patch changes the name, the order, and the attributes, and clears the gender. The code stays.
 	name, deducts := "Cuti belajar", "NONE"
@@ -253,16 +257,18 @@ func TestLeaveTypeSnapshot_BR12(t *testing.T) {
 	if _, err := e.admin.Update(ctx, id, UpdateTypeInput{IdempotencyKey: keyB, Deducts: &deducts, DocumentRule: &rule}); err != nil {
 		t.Fatal(err)
 	}
-	// The copy taken before the change is the same.
-	if before.Deducts != timeoffports.DeductsAnnual || before.AttachmentRequired || before.AttachmentAllowed {
+	// The day limit changes too, in the Settings map that the reader shares (s36-F1).
+	e.settings.numbers[id] = TypeNumbers{MaxDaysPerRequest: 5, BackdateMaxWorkDays: 1, AttachmentFromDay: 2}
+	// The copy taken before the change is the same, the limit of 12 days included.
+	if before.Deducts != timeoffports.DeductsAnnual || before.AttachmentRequired || before.AttachmentAllowed || before.MaxDaysPerRequest != 12 {
 		t.Fatalf("the snapshot changed: %+v", before)
 	}
 	after, err := reader.Get(ctx, e.pool, id, e.now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after.Deducts != timeoffports.DeductsCompensatory || !after.AttachmentRequired {
-		t.Fatalf("after = %+v", after)
+	if after.Deducts != timeoffports.DeductsCompensatory || !after.AttachmentRequired || after.MaxDaysPerRequest != 5 {
+		t.Fatalf("after = %+v, want the new deducts, the document rule, and the limit of 5 days", after)
 	}
 
 	// A deactivated type is closed to a new request and keeps its row for history (D11).

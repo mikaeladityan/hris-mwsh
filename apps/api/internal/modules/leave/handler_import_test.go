@@ -285,6 +285,14 @@ func TestAdjustImportHistoryAfterSevenDays_AC23(t *testing.T) {
 	if got := e.history(tokenB); got.Total != 0 {
 		t.Fatalf("history of B = %+v, want no run", got)
 	}
+	// s29-F1: a page after the last one has no item and keeps the total of the account.
+	rec := e.do(http.MethodGet, importsPath+"?page=2&take=1", tokenA, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var past contract.ResponseLeaveAdjustmentRunList
+	strictData(t, rec, &past)
+	if len(past.Items) != 0 || past.Total != 1 {
+		t.Fatalf("history page 2 = %+v, want no item and total 1", past)
+	}
 }
 
 func TestLeaveParityRoutes(t *testing.T) {

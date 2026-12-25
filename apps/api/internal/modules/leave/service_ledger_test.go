@@ -51,7 +51,7 @@ func TestLeaveUnitsInteger_BR2(t *testing.T) {
 			t.Errorf("unitsFromDays(%q) = %d, %v; want %d", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "abc", "10.3", "0.25", "1.55", "1e2", "1,5", "--1", "2147483647", "9999999999", "1.5.5"} {
+	for _, in := range []string{"", "abc", "10.3", "0.25", "1.55", "1e2", "1,5", "--1", "-+1.5", "++1", "+-1", "-", "+", ".", "2147483647", "9999999999", "1.5.5"} {
 		if _, err := unitsFromDays(in); !errors.Is(err, errDaysFormat) {
 			t.Errorf("unitsFromDays(%q) err = %v, want errDaysFormat", in, err)
 		}

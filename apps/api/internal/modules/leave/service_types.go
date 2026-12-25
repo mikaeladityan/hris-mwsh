@@ -163,8 +163,25 @@ func (a *TypeAdmin) List(ctx context.Context, in ListTypesInput) (TypePage, erro
 	if err != nil {
 		return TypePage{}, fmt.Errorf("leave: list leave types: %w", err)
 	}
-	today := a.businessDate()
 	page := TypePage{Items: make([]TypeView, 0, len(rows))}
+	if len(rows) == 0 {
+		// A page after the last one has no row to carry the total (s35-F2).
+		total, err := store.New(a.pool).CountLeaveTypes(ctx, boolValue(in.Active))
+		if err != nil {
+			return TypePage{}, fmt.Errorf("leave: count leave types: %w", err)
+		}
+		page.Total = int(total)
+		return page, nil
+	}
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	// One batch reads the numbers of every type of the page (D09, s35-F1).
+	limits, err := a.settings.TypeNumbersFor(ctx, a.pool, ids, a.businessDate())
+	if err != nil {
+		return TypePage{}, fmt.Errorf("leave: read the numbers of the types: %w", err)
+	}
 	for _, r := range rows {
 		page.Total = int(r.Total)
 		v := toTypeView(store.GetLeaveTypeFullRow{
@@ -172,10 +189,7 @@ func (a *TypeAdmin) List(ctx context.Context, in ListTypesInput) (TypePage, erro
 			DocumentRule: r.DocumentRule, CountBasis: r.CountBasis, AllowsHalfDay: r.AllowsHalfDay,
 			ExcusesAttendance: r.ExcusesAttendance, EligibleGender: r.EligibleGender,
 		})
-		// One Settings read per row of a page of at most 100 rows. The reader keeps the scope plumbing of Settings.
-		if v.Limits, err = a.settings.TypeNumbers(ctx, a.pool, r.ID, today); err != nil {
-			return TypePage{}, fmt.Errorf("leave: read the numbers of type %s: %w", r.ID, err)
-		}
+		v.Limits = limits[r.ID]
 		page.Items = append(page.Items, v)
 	}
 	return page, nil

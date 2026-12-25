@@ -311,8 +311,9 @@ func (e *importEnv) countAll(sql string) int {
 	return n
 }
 
-// AC21, BR17: a cell that starts with `=` is a row issue FORMULA_CHARACTER and the row is read no further. A sign on
-// the days cell is allowed: DAYS is a signed number column.
+// AC21, AB6, BR17: a cell that starts with `=` is the row issue FORMULA_CHARACTER, and the formula guard refuses the
+// whole file: the run keeps no payload, so execute has no row to write (s29-F2). A sign on the days cell is allowed:
+// DAYS is a signed number column.
 func TestAdjustImportPreviewFormula_AC21(t *testing.T) {
 	e := newImportEnv(t)
 	a, b, c := e.employee(), e.employee(), e.employee()
@@ -320,14 +321,29 @@ func TestAdjustImportPreviewFormula_AC21(t *testing.T) {
 	got := e.preview(
 		"=1+1,2",               // line 2: formula in the number
 		e.numberOf(a)+",=1+1",  // line 3: formula in the days
-		e.numberOf(b)+",-2",    // line 4: a sign is fine
+		e.numberOf(b)+",-2",    // line 4: a sign is fine, and the row is valid
 		"@"+e.numberOf(c)+",1", // line 5: formula character
 	)
-	wantImportCounts(t, got, 4, 1, 3)
+	wantImportCounts(t, got, 4, 0, 3)
 	for row, want := range map[int]string{2: "FORMULA_CHARACTER", 3: "FORMULA_CHARACTER", 5: "FORMULA_CHARACTER"} {
 		if code := issueCodeAt(t, got, row); code != want {
 			t.Errorf("row %d issue = %q, want %q", row, code, want)
 		}
+	}
+	// The valid row of line 4 is not stored: the file is refused as a whole.
+	if _, payload := e.storedPayload(got.ImportId, e.actor); len(payload.Items) != 0 {
+		t.Fatalf("a file with a formula stored %d rows for execute", len(payload.Items))
+	}
+}
+
+// s29-F2: one formula and one valid row. The valid row is not stored.
+func TestAdjustImportPreviewFormulaRefusesTheValidRow_AC21(t *testing.T) {
+	e := newImportEnv(t)
+	a, b := e.employee(), e.employee()
+	got := e.preview(e.numberOf(a)+",1", e.numberOf(b)+",=1+1")
+	wantImportCounts(t, got, 2, 0, 1)
+	if _, payload := e.storedPayload(got.ImportId, e.actor); len(payload.Items) != 0 {
+		t.Fatalf("a file with a formula stored %d rows for execute", len(payload.Items))
 	}
 }
 

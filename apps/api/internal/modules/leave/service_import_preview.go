@@ -90,6 +90,9 @@ func (a *AdjustImporter) Preview(ctx context.Context, table *csvimport.Table, re
 
 	issues := csvimport.NewIssues(0)
 	seen := map[string]bool{}
+	// formulaFound refuses the whole file for execute (AC21, AB6): the formula guard of the platform lists the cells,
+	// and the run keeps no row to write.
+	formulaFound := false
 	var candidates []adjustCandidate
 	for _, r := range table.Rows {
 		fail := func(column, code string) {
@@ -98,6 +101,7 @@ func (a *AdjustImporter) Preview(ctx context.Context, table *csvimport.Table, re
 		before := issues.Total()
 		csvimport.CheckRow(table, r, issues)
 		if issues.Total() > before {
+			formulaFound = true
 			continue // a formula character: the row is not read any further
 		}
 		number, days := codeKey(r.Cells[numberCol]), r.Cells[daysCol]
@@ -135,6 +139,9 @@ func (a *AdjustImporter) Preview(ctx context.Context, table *csvimport.Table, re
 		}
 	}
 
+	if formulaFound {
+		candidates = nil
+	}
 	accepted, err := a.checkBalances(ctx, q, candidates, issues)
 	if err != nil {
 		return none, err
