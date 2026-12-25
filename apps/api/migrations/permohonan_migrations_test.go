@@ -368,7 +368,7 @@ func TestMigrationsPermohonanEnums(t *testing.T) {
 	if strings.Contains(up, `CREATE TYPE "attendance_request_kind"`) {
 		t.Error("00046 must not create attendance_request_kind: 00039 owns it")
 	}
-	if strings.Contains(down, "attendance_request_kind") || strings.Contains(down, "btree_gist") {
+	if downStatements := withoutSQLComments(down); strings.Contains(downStatements, "attendance_request_kind") || strings.Contains(downStatements, "btree_gist") {
 		t.Error("the Down of 00046 must not drop attendance_request_kind or btree_gist")
 	}
 	for _, tbl := range permohonanTables {

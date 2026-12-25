@@ -33,6 +33,18 @@ func fileSections(t *testing.T, name string) (up, down string) {
 	return strings.TrimPrefix(before, "-- +goose Up"), after
 }
 
+// withoutSQLComments removes the "--" comments of a migration section. A "must not create" assertion reads the
+// statements only: a comment may name the object that the file does not create.
+func withoutSQLComments(section string) string {
+	lines := strings.Split(section, "\n")
+	for i, line := range lines {
+		if before, _, found := strings.Cut(line, "--"); found {
+			lines[i] = before
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // oldScopeRow is one settings_parameter_versions row in the shape before 00042.
 type oldScopeRow struct {
 	id     string

@@ -354,7 +354,7 @@ WHERE contype = 'f' AND conrelid::regclass::text LIKE 'leave\_%' AND confdeltype
 	if strings.Contains(up, "INSERT INTO") {
 		t.Error("00047 must not insert a row: the cursor seed belongs to T68")
 	}
-	if strings.Contains(up, "CREATE TYPE") {
+	if strings.Contains(withoutSQLComments(up), "CREATE TYPE") {
 		t.Error("00047 must not create an enum type")
 	}
 	for _, tbl := range leaveTables {
