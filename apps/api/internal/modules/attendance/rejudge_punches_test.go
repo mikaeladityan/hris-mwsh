@@ -111,7 +111,7 @@ func TestRejudgeInsertTxRollsBack(t *testing.T) {
 	scheduler := attendance.NewRejudgeScheduler(client)
 	pairs := []attendanceports.EmployeeDate{pairOn("emp-1", "2026-12-06")}
 	ctx := context.Background()
-	before := e.riverJobs(attendance.KindRejudge)
+	before := e.riverJobs(jobs.KindAttendanceRejudge)
 
 	boom := errors.New("approval failed after the schedule")
 	err = db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
@@ -123,14 +123,14 @@ func TestRejudgeInsertTxRollsBack(t *testing.T) {
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v, want the rollback cause", err)
 	}
-	if n := e.riverJobs(attendance.KindRejudge); n != before {
+	if n := e.riverJobs(jobs.KindAttendanceRejudge); n != before {
 		t.Fatalf("jobs after rollback = %d, want %d", n, before)
 	}
 
 	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return scheduler.Schedule(ctx, tx, pairs) }); err != nil {
 		t.Fatal(err)
 	}
-	if n := e.riverJobs(attendance.KindRejudge); n != before+1 {
+	if n := e.riverJobs(jobs.KindAttendanceRejudge); n != before+1 {
 		t.Fatalf("jobs after commit = %d, want %d", n, before+1)
 	}
 	if err := scheduler.Schedule(ctx, e.pool, pairs); err == nil {

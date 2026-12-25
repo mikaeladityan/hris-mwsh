@@ -12,16 +12,13 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // The rejudge job (delta-time-off.md §3, rule 2). An approval or a cancellation of time off calls RejudgeScheduler inside its
 // own transaction. The job judges the named days again, so a retro leave or a cancelled leave never depends on the re-read
 // window of the status job.
-
-// KindRejudge is the job kind. It is stored in river_job and never renamed (J07). The constant sits here, not in
-// platform/jobs, because plan track be-deltas does not own platform/ (see the T29 report).
-const KindRejudge = "attendance_rejudge"
 
 // ErrRejudgeArgs means that the payload of a rejudge job cannot be fixed by a retry (J06).
 var ErrRejudgeArgs = errors.New("attendance: invalid rejudge job arguments")
@@ -38,7 +35,7 @@ type RejudgeArgs struct {
 }
 
 // Kind is the job kind name.
-func (RejudgeArgs) Kind() string { return KindRejudge }
+func (RejudgeArgs) Kind() string { return jobs.KindAttendanceRejudge }
 
 // InsertOpts: five attempts. The job is not unique: two approvals are two jobs, and a repeated judgment changes nothing (J03).
 func (RejudgeArgs) InsertOpts() river.InsertOpts {
