@@ -125,15 +125,16 @@ func (e *holidayEnv) percents(full, half string) {
 	}
 }
 
-// withoutGlobalPercents removes the global versions of the two percents (the post-sync seed of T68 holds them) for this test
-// only, and puts the same rows back when the test ends. The test then controls every scope that answers the key
-// (towire-r1-s9-F1, T06). It sets no value of its own.
+// withoutGlobalPercents removes the global versions of the two percents for this test only: the rows of the post-sync seed
+// (T68) come back exactly when the test ends, with their created_at and updated_at. The global rows that this fixture wrote
+// with percents() go too and are not restored, so the test can insert its own global versions for the same keys and dates
+// without a range overlap. The test then controls every scope that answers the key (towire-r1-s9-F1, towire-r2-s1-F1, T06).
+// It sets no value of its own.
 func (e *holidayEnv) withoutGlobalPercents() {
 	e.t.Helper()
 	keys := []string{KeyHolidayFullDayMinPercent.String(), KeyHolidayHalfDayMinPercent.String()}
-	const where = `parameter_key = ANY($1) AND scope_level = 'global' AND id NOT LIKE $2`
-	rows, err := e.pool.Query(context.Background(), `SELECT id, parameter_key, value::text, effective_from::text, effective_to::text, cancelled_at
-		FROM settings_parameter_versions WHERE `+where, keys, e.prefix+"%")
+	rows, err := e.pool.Query(context.Background(), `SELECT id, parameter_key, value::text, effective_from::text, effective_to::text, cancelled_at, created_at, updated_at
+		FROM settings_parameter_versions WHERE parameter_key = ANY($1) AND scope_level = 'global' AND id NOT LIKE $2`, keys, e.prefix+"%")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -141,17 +142,22 @@ func (e *holidayEnv) withoutGlobalPercents() {
 		id, key, value, from string
 		to                   *string
 		cancelled            *time.Time
+		created, updated     time.Time
 	}
 	var kept []saved
 	for rows.Next() {
 		var s saved
-		if err := rows.Scan(&s.id, &s.key, &s.value, &s.from, &s.to, &s.cancelled); err != nil {
+		if err := rows.Scan(&s.id, &s.key, &s.value, &s.from, &s.to, &s.cancelled, &s.created, &s.updated); err != nil {
+			rows.Close()
 			e.t.Fatal(err)
 		}
 		kept = append(kept, s)
 	}
 	rows.Close()
-	e.exec(`DELETE FROM settings_parameter_versions WHERE `+where, keys, e.prefix+"%")
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("read the global percents: %v", err)
+	}
+	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1) AND scope_level = 'global'`, keys)
 	e.t.Cleanup(func() {
 		// The global versions of the test come out first: a seed row must not overlap them.
 		if _, err := e.pool.Exec(context.Background(), `DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1) AND scope_level = 'global' AND id LIKE $2`,
@@ -159,8 +165,8 @@ func (e *holidayEnv) withoutGlobalPercents() {
 			e.t.Errorf("remove the global percents of the test: %v", err)
 		}
 		for _, s := range kept {
-			_, err := e.pool.Exec(context.Background(), `INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, effective_to, cancelled_at, updated_at)
-				VALUES ($1, $2, 'global', $3::jsonb, $4::date, $5::date, $6, now())`, s.id, s.key, s.value, s.from, s.to, s.cancelled)
+			_, err := e.pool.Exec(context.Background(), `INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, effective_to, cancelled_at, created_at, updated_at)
+				VALUES ($1, $2, 'global', $3::jsonb, $4::date, $5::date, $6, $7, $8)`, s.id, s.key, s.value, s.from, s.to, s.cancelled, s.created, s.updated)
 			if err != nil {
 				e.t.Errorf("restore the global percent %s: %v", s.id, err)
 			}

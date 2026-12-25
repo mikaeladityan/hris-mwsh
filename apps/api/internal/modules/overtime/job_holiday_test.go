@@ -368,6 +368,26 @@ func TestHolidayBadPercentOfTheTargetDateWritesNothing(t *testing.T) {
 	}
 }
 
+// towire-r2-s1-F1: on a database with no post-sync seed, percents() writes global versions of its own. A test that takes
+// the global scope must still insert its own versions for the same keys and dates. The test removes the seed rows first,
+// so it holds on a seeded database and on a database with no seed.
+func TestHolidayPercentFixtureWithoutSeed(t *testing.T) {
+	e := newHolidayEnv(t)
+	e.withoutGlobalPercents() // the state of a database with no seed
+	e.exec(`DELETE FROM settings_parameter_versions WHERE id LIKE $1`, e.prefix+"hp%")
+	e.percents("100", "50") // writes the global versions of the fixture, as on a database with no seed
+	var n int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM settings_parameter_versions WHERE scope_level = 'global' AND id LIKE $1`,
+		e.prefix+"hp%").Scan(&n); err != nil || n != 2 {
+		t.Fatalf("fixture global versions = %d, %v; want 2", n, err)
+	}
+
+	e.withoutGlobalPercents()
+	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, $2, 'global', '120'::jsonb, '2020-01-01', now()), ($3, $4, 'global', '60'::jsonb, '2020-01-01', now())`,
+		e.prefix+"hpow1", KeyHolidayFullDayMinPercent.String(), e.prefix+"hpow2", KeyHolidayHalfDayMinPercent.String())
+}
+
 // A roster day with no planned window gives no reference, so it is not proposed (flow.md section 6 rule 1).
 func TestHolidayRosterDayWithoutWindowIsNotProposed(t *testing.T) {
 	e := newHolidayEnv(t)
