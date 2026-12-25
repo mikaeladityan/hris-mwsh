@@ -309,9 +309,9 @@ ResponseOvertimeOrder:
       type: boolean
       readOnly: true
       description: >-
-        Computed by the server for the caller (S10). True only when the caller is the creator of the order, the order is
-        `PENDING`, `APPROVED`, or `ACTIVE`, the window has not started, and the session is not an act-as session. The
-        page shows Batalkan only when it is true.
+        Computed by the server for the caller (S10). True only when the caller is the creator of the order, the caller
+        holds the effective `overtime:order:create` permission, the order is `PENDING`, `APPROVED`, or `ACTIVE`, the
+        window has not started, and the session is not an act-as session. The page shows Batalkan only when it is true.
     id:
       $ref: "./common.yaml#/Guid"
     reference:

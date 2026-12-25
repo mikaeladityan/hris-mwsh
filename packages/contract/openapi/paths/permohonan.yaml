@@ -20,8 +20,12 @@
     description: >-
       The types that the employee may use with their limits (`max_days_per_request`, `backdate_limit_work_days`,
       `allows_half_day`, `document_rule`), the attendance kinds, and whether `DAY_CHANGE` is allowed (a FIXED or
-      FLEXIBLE employee). It reads `leave` through a port. Consumer: `/me/permohonan/baru`.
+      FLEXIBLE employee). It reads `leave` through a port. The optional `work_date` sets the date of the `time_zone` in
+      the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE` form
+      sends the chosen work date. Consumer: `/me/permohonan/baru`.
     x-permission: "-"
+    parameters:
+      - { name: work_date, in: query, required: false, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
     responses:
       "200":
         description: The options.
@@ -707,10 +711,13 @@
     summary: Form options for one employee
     description: >-
       The types, limits, and attendance kinds of the employee in `employee_id`. The data is that of `GET /me/form-options`.
-      An employee outside the company access list gives 404. Consumer: `/permohonan/buat`.
+      An employee outside the company access list gives 404. The optional `work_date` sets the date of the `time_zone`
+      in the response: the zone of the work location on that date, or the zone of today without it. The `ATTENDANCE`
+      form sends the chosen work date. Consumer: `/permohonan/buat`.
     x-permission: "permohonan:create:onbehalf"
     parameters:
       - { name: employee_id, in: query, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: work_date, in: query, required: false, schema: { $ref: "../components/permohonan.yaml#/PermohonanDate" } }
     responses:
       "200":
         description: The options.
