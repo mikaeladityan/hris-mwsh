@@ -265,3 +265,66 @@ WHERE x.employee_id = @employee_id AND x.kind = 'CARRY' AND x.balance_units > 0
 -- name: InsertGrantMark :exec
 INSERT INTO leave_grant_marks (employee_id, period_start, period_no, period_months, next_due_on, granted_units, lot_id)
 VALUES (@employee_id, @period_start, @period_no, @period_months, @next_due_on, @granted_units, sqlc.narg('lot_id'));
+
+-- The attributes row of a new type (T37). The item row exists already: the caller writes it first in the same transaction.
+-- name: InsertLeaveType :exec
+INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance,
+                         eligible_gender, updated_at, updated_by)
+VALUES (@item_id, @deducts, @paid, @document_rule, @count_basis, @allows_half_day, @excuses_attendance,
+        sqlc.narg('eligible_gender'), now(), sqlc.narg('updated_by'));
+
+-- One type with every attribute, locked for a state change or an update. It locks the item row and the attributes row, so
+-- two writers of one type run one after the other (D14).
+-- name: GetLeaveTypeForUpdate :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = @id
+FOR UPDATE OF i, t;
+
+-- One type with every attribute, no lock.
+-- name: GetLeaveTypeFull :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = @id;
+
+-- A page of types for the type list, in list order. active is a filter when set.
+-- name: ListLeaveTypes :many
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender, count(*) OVER ()::bigint AS total
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND (sqlc.narg('active')::bool IS NULL OR i.active = sqlc.narg('active')::bool)
+ORDER BY i.sort_order, i.name, i.id
+LIMIT @page_size OFFSET @page_offset;
+
+-- A change of the attributes. A null argument keeps the stored value. The gender has its own flag, because a null gender
+-- is a value (every gender): set_gender true writes eligible_gender, null included.
+-- name: UpdateLeaveTypeAttributes :exec
+UPDATE leave_types SET
+    deducts = COALESCE(sqlc.narg('deducts'), deducts),
+    paid = COALESCE(sqlc.narg('paid'), paid),
+    document_rule = COALESCE(sqlc.narg('document_rule'), document_rule),
+    count_basis = COALESCE(sqlc.narg('count_basis'), count_basis),
+    allows_half_day = COALESCE(sqlc.narg('allows_half_day'), allows_half_day),
+    excuses_attendance = COALESCE(sqlc.narg('excuses_attendance'), excuses_attendance),
+    eligible_gender = CASE WHEN @set_gender::bool THEN sqlc.narg('eligible_gender') ELSE eligible_gender END,
+    updated_at = now(),
+    updated_by = sqlc.narg('updated_by')
+WHERE item_id = @item_id;
+
+-- The stored result of a command of one actor (S11).
+-- name: GetCommand :one
+SELECT request_hash, result_ref
+FROM leave_commands
+WHERE actor_account_id = @actor_account_id AND operation = @operation AND idempotency_key = @idempotency_key;
+
+-- Claims the key. No row returned means that another transaction stored the key first (D03).
+-- name: InsertCommand :one
+INSERT INTO leave_commands (actor_account_id, operation, idempotency_key, request_hash, result_ref)
+VALUES (@actor_account_id, @operation, @idempotency_key, @request_hash, @result_ref)
+ON CONFLICT (actor_account_id, operation, idempotency_key) DO NOTHING
+RETURNING id;

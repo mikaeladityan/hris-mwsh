@@ -199,6 +199,31 @@ func (q *Queries) EnsureHead(ctx context.Context, arg EnsureHeadParams) error {
 	return err
 }
 
+const getCommand = `-- name: GetCommand :one
+SELECT request_hash, result_ref
+FROM leave_commands
+WHERE actor_account_id = $1 AND operation = $2 AND idempotency_key = $3
+`
+
+type GetCommandParams struct {
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+}
+
+type GetCommandRow struct {
+	RequestHash []byte
+	ResultRef   string
+}
+
+// The stored result of a command of one actor (S11).
+func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (GetCommandRow, error) {
+	row := q.db.QueryRow(ctx, getCommand, arg.ActorAccountID, arg.Operation, arg.IdempotencyKey)
+	var i GetCommandRow
+	err := row.Scan(&i.RequestHash, &i.ResultRef)
+	return i, err
+}
+
 const getEmployeeGender = `-- name: GetEmployeeGender :one
 SELECT COALESCE(gender::text, '')::text AS gender
 FROM employees
@@ -366,6 +391,96 @@ func (q *Queries) GetLeaveType(ctx context.Context, id string) (GetLeaveTypeRow,
 	return i, err
 }
 
+const getLeaveTypeForUpdate = `-- name: GetLeaveTypeForUpdate :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = $1
+FOR UPDATE OF i, t
+`
+
+type GetLeaveTypeForUpdateRow struct {
+	ID                string
+	Code              string
+	Name              string
+	Active            bool
+	SortOrder         int32
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+// One type with every attribute, locked for a state change or an update. It locks the item row and the attributes row, so
+// two writers of one type run one after the other (D14).
+func (q *Queries) GetLeaveTypeForUpdate(ctx context.Context, id string) (GetLeaveTypeForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getLeaveTypeForUpdate, id)
+	var i GetLeaveTypeForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.Active,
+		&i.SortOrder,
+		&i.Deducts,
+		&i.Paid,
+		&i.DocumentRule,
+		&i.CountBasis,
+		&i.AllowsHalfDay,
+		&i.ExcusesAttendance,
+		&i.EligibleGender,
+	)
+	return i, err
+}
+
+const getLeaveTypeFull = `-- name: GetLeaveTypeFull :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = $1
+`
+
+type GetLeaveTypeFullRow struct {
+	ID                string
+	Code              string
+	Name              string
+	Active            bool
+	SortOrder         int32
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+// One type with every attribute, no lock.
+func (q *Queries) GetLeaveTypeFull(ctx context.Context, id string) (GetLeaveTypeFullRow, error) {
+	row := q.db.QueryRow(ctx, getLeaveTypeFull, id)
+	var i GetLeaveTypeFullRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.Active,
+		&i.SortOrder,
+		&i.Deducts,
+		&i.Paid,
+		&i.DocumentRule,
+		&i.CountBasis,
+		&i.AllowsHalfDay,
+		&i.ExcusesAttendance,
+		&i.EligibleGender,
+	)
+	return i, err
+}
+
 const getLot = `-- name: GetLot :one
 SELECT id, employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no, created_at
 FROM leave_lots
@@ -473,6 +588,35 @@ func (q *Queries) GetOperation(ctx context.Context, arg GetOperationParams) (Lea
 	return i, err
 }
 
+const insertCommand = `-- name: InsertCommand :one
+INSERT INTO leave_commands (actor_account_id, operation, idempotency_key, request_hash, result_ref)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (actor_account_id, operation, idempotency_key) DO NOTHING
+RETURNING id
+`
+
+type InsertCommandParams struct {
+	ActorAccountID string
+	Operation      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultRef      string
+}
+
+// Claims the key. No row returned means that another transaction stored the key first (D03).
+func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertCommand,
+		arg.ActorAccountID,
+		arg.Operation,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.ResultRef,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertEntry = `-- name: InsertEntry :one
 INSERT INTO leave_ledger_entries (employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units,
                                   reference_type, reference_id, reference_date, occurred_on, actor_account_id, reason, transfer_id)
@@ -564,6 +708,41 @@ func (q *Queries) InsertGrantMark(ctx context.Context, arg InsertGrantMarkParams
 		arg.NextDueOn,
 		arg.GrantedUnits,
 		arg.LotID,
+	)
+	return err
+}
+
+const insertLeaveType = `-- name: InsertLeaveType :exec
+INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance,
+                         eligible_gender, updated_at, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, now(), $9)
+`
+
+type InsertLeaveTypeParams struct {
+	ItemID            string
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+	UpdatedBy         pgtype.Text
+}
+
+// The attributes row of a new type (T37). The item row exists already: the caller writes it first in the same transaction.
+func (q *Queries) InsertLeaveType(ctx context.Context, arg InsertLeaveTypeParams) error {
+	_, err := q.db.Exec(ctx, insertLeaveType,
+		arg.ItemID,
+		arg.Deducts,
+		arg.Paid,
+		arg.DocumentRule,
+		arg.CountBasis,
+		arg.AllowsHalfDay,
+		arg.ExcusesAttendance,
+		arg.EligibleGender,
+		arg.UpdatedBy,
 	)
 	return err
 }
@@ -804,6 +983,73 @@ func (q *Queries) ListHeads(ctx context.Context, employeeID string) ([]LeaveBala
 	return items, nil
 }
 
+const listLeaveTypes = `-- name: ListLeaveTypes :many
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender, count(*) OVER ()::bigint AS total
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND ($1::bool IS NULL OR i.active = $1::bool)
+ORDER BY i.sort_order, i.name, i.id
+LIMIT $3 OFFSET $2
+`
+
+type ListLeaveTypesParams struct {
+	Active     pgtype.Bool
+	PageOffset int32
+	PageSize   int32
+}
+
+type ListLeaveTypesRow struct {
+	ID                string
+	Code              string
+	Name              string
+	Active            bool
+	SortOrder         int32
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+	Total             int64
+}
+
+// A page of types for the type list, in list order. active is a filter when set.
+func (q *Queries) ListLeaveTypes(ctx context.Context, arg ListLeaveTypesParams) ([]ListLeaveTypesRow, error) {
+	rows, err := q.db.Query(ctx, listLeaveTypes, arg.Active, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLeaveTypesRow{}
+	for rows.Next() {
+		var i ListLeaveTypesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Active,
+			&i.SortOrder,
+			&i.Deducts,
+			&i.Paid,
+			&i.DocumentRule,
+			&i.CountBasis,
+			&i.AllowsHalfDay,
+			&i.ExcusesAttendance,
+			&i.EligibleGender,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenLots = `-- name: ListOpenLots :many
 SELECT l.id, l.employee_id, l.bucket, l.source, l.granted_units, l.period_start, l.period_end, l.expires_on, l.period_no,
        e.units_left::int AS units_left,
@@ -1009,6 +1255,51 @@ func (q *Queries) SumCarryStored(ctx context.Context, arg SumCarryStoredParams) 
 	var carried_units int32
 	err := row.Scan(&carried_units)
 	return carried_units, err
+}
+
+const updateLeaveTypeAttributes = `-- name: UpdateLeaveTypeAttributes :exec
+UPDATE leave_types SET
+    deducts = COALESCE($1, deducts),
+    paid = COALESCE($2, paid),
+    document_rule = COALESCE($3, document_rule),
+    count_basis = COALESCE($4, count_basis),
+    allows_half_day = COALESCE($5, allows_half_day),
+    excuses_attendance = COALESCE($6, excuses_attendance),
+    eligible_gender = CASE WHEN $7::bool THEN $8 ELSE eligible_gender END,
+    updated_at = now(),
+    updated_by = $9
+WHERE item_id = $10
+`
+
+type UpdateLeaveTypeAttributesParams struct {
+	Deducts           pgtype.Text
+	Paid              pgtype.Bool
+	DocumentRule      pgtype.Text
+	CountBasis        pgtype.Text
+	AllowsHalfDay     pgtype.Bool
+	ExcusesAttendance pgtype.Bool
+	SetGender         bool
+	EligibleGender    pgtype.Text
+	UpdatedBy         pgtype.Text
+	ItemID            string
+}
+
+// A change of the attributes. A null argument keeps the stored value. The gender has its own flag, because a null gender
+// is a value (every gender): set_gender true writes eligible_gender, null included.
+func (q *Queries) UpdateLeaveTypeAttributes(ctx context.Context, arg UpdateLeaveTypeAttributesParams) error {
+	_, err := q.db.Exec(ctx, updateLeaveTypeAttributes,
+		arg.Deducts,
+		arg.Paid,
+		arg.DocumentRule,
+		arg.CountBasis,
+		arg.AllowsHalfDay,
+		arg.ExcusesAttendance,
+		arg.SetGender,
+		arg.EligibleGender,
+		arg.UpdatedBy,
+		arg.ItemID,
+	)
+	return err
 }
 
 const usableBalance = `-- name: UsableBalance :one
