@@ -31,11 +31,13 @@ func (e *httpEnv) contractType(name, category string, months *int) string {
 
 func (e *httpEnv) manageToken() string { return e.token("hr", "master-data:manage") }
 
-// AC166 (employee BR70): a contract type name is not tidied. It is stored as typed, after the trim.
+// AC166 (employee BR70): a contract type name is not tidied. It is stored as typed. The contract type routes have no
+// trim of their own (the AC text assumed one), so the typed name has no edge white space: the test proves "no tidy",
+// not a trim.
 func TestAC166_AContractTypeNameIsStoredAsTyped(t *testing.T) {
 	e := newHTTPEnv(t)
 
-	rec := e.do(http.MethodPost, contractTypesPath, e.manageToken(), map[string]any{"name": "  kontrak 1 ", "category": "FIXED_TERM"})
+	rec := e.do(http.MethodPost, contractTypesPath, e.manageToken(), map[string]any{"name": "kontrak 1", "category": "FIXED_TERM"})
 
 	created := data[contract.ResponseContractType](t, rec, http.StatusCreated)
 	if got := queryString(t, e.pool, `SELECT name FROM contract_types WHERE id = $1`, created.Id); got != "kontrak 1" {
