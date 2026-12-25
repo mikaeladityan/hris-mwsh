@@ -2473,6 +2473,47 @@ func (q *Queries) ListCompanies(ctx context.Context, arg ListCompaniesParams) ([
 	return items, nil
 }
 
+const listGlobalVersionRanges = `-- name: ListGlobalVersionRanges :many
+SELECT id, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND scope_key = 'global' AND cancelled_at IS NULL
+ORDER BY effective_from ASC, id ASC
+`
+
+type ListGlobalVersionRangesRow struct {
+	ID            string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// The pair check of the two overtime percent keys: every live global version with its range. A cancelled
+// version never applies. `effective_to` is the exclusive end; null is open-ended.
+func (q *Queries) ListGlobalVersionRanges(ctx context.Context, parameterKey string) ([]ListGlobalVersionRangesRow, error) {
+	rows, err := q.db.Query(ctx, listGlobalVersionRanges, parameterKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGlobalVersionRangesRow{}
+	for rows.Next() {
+		var i ListGlobalVersionRangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHistory = `-- name: ListHistory :many
 SELECT h.id, h.change_id, h.target_type, h.target_key, h.version_id, h.action, h.scope_level, h.scope_label,
        split_part(h.scope_key, ':', 2)::text AS scope_id,

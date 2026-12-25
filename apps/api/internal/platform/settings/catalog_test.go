@@ -67,6 +67,19 @@ func TestRegistryRefusesAnIncompleteParameter(t *testing.T) {
 	}
 }
 
+// Time off amendment: the level leave_type (enum settings_scope_level) is a valid level of a catalog entry.
+func TestRegistryAcceptsTheLeaveTypeScopeLevel(t *testing.T) {
+	p := validParameter("test.leave_level")
+	p.ScopeLevels = []settings.ScopeLevel{settings.LevelGlobal, settings.LevelLeaveType}
+
+	if err := settings.NewRegistry().AddParameter(p); err != nil {
+		t.Fatalf("AddParameter with leave_type: %v", err)
+	}
+	if settings.LevelLeaveType != "leave_type" {
+		t.Fatalf("LevelLeaveType = %q, want leave_type", settings.LevelLeaveType)
+	}
+}
+
 func TestRegistryListsParametersInKeyOrder(t *testing.T) {
 	reg := settings.NewRegistry()
 	for _, name := range []string{"test.c", "test.a", "test.b"} {

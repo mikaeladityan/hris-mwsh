@@ -546,6 +546,14 @@ WHERE parameter_key = @parameter_key AND scope_key = 'global' AND cancelled_at I
 ORDER BY effective_from DESC, id DESC
 LIMIT 1;
 
+-- name: ListGlobalVersionRanges :many
+-- The pair check of the two overtime percent keys: every live global version with its range. A cancelled
+-- version never applies. `effective_to` is the exclusive end; null is open-ended.
+SELECT id, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = @parameter_key AND scope_key = 'global' AND cancelled_at IS NULL
+ORDER BY effective_from ASC, id ASC;
+
 -- Scope targets (BR26) --------------------------------------------------------------------------------
 
 -- name: GetDivisionTarget :one

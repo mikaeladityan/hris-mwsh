@@ -447,6 +447,9 @@ func (s *Service) insertVersion(ctx context.Context, q *store.Queries, key strin
 	if !from.After(today) {
 		return "", errDateBegun(today)
 	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return "", err
+	}
 	if _, err := q.CloseOpenVersion(ctx, store.CloseOpenVersionParams{
 		ParameterKey: key, ScopeKey: text(target.key()), EffectiveFrom: dateArg(from),
 	}); err != nil && !isNoRows(err) {
@@ -459,6 +462,9 @@ func (s *Service) insertVersion(ctx context.Context, q *store.Queries, key strin
 	})
 	if err != nil {
 		return "", mapVersionWrite(fmt.Errorf("insert version: %w", err))
+	}
+	if err := checkPair(ctx, q, key, from); err != nil {
+		return "", err
 	}
 	row, err := s.loadVersion(ctx, q, allScope, key, id)
 	if err != nil {
@@ -489,6 +495,9 @@ func (s *Service) correctVersion(ctx context.Context, q *store.Queries, key, ver
 	}
 	if !from.After(today) {
 		return errDateBegun(today)
+	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return err
 	}
 	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
 		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
@@ -523,6 +532,9 @@ func (s *Service) correctVersion(ctx context.Context, q *store.Queries, key, ver
 			return mapVersionWrite(fmt.Errorf("update version: %w", err))
 		}
 	}
+	if err := checkPair(ctx, q, key, earlierDay(oldFrom, from)); err != nil {
+		return err
+	}
 	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
 	if err != nil {
 		return fmt.Errorf("load version: %w", err)
@@ -548,6 +560,9 @@ func (s *Service) cancelVersion(ctx context.Context, q *store.Queries, key, vers
 	if err := requireFutureVersion(current, today); err != nil {
 		return err
 	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return err
+	}
 	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
 		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
 	})
@@ -562,6 +577,9 @@ func (s *Service) cancelVersion(ctx context.Context, q *store.Queries, key, vers
 		if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: current.EffectiveTo}); err != nil {
 			return mapVersionWrite(fmt.Errorf("set version end: %w", err))
 		}
+	}
+	if err := checkPair(ctx, q, key, current.EffectiveFrom.Time); err != nil {
+		return err
 	}
 	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
 	if err != nil {
