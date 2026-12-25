@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
@@ -103,8 +104,8 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
 			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: permohonanPorts.OpenRequests, Opener: permohonanPorts.Opener,
-			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
-			OvertimeWindows: attendanceports.NoOvertimeWindows{},
+			// T67: the reader of overtime. T93 removes the old Overtime field.
+			OvertimeWindows: overtime.NewWindowReader(),
 		},
 		TimeOff: permohonanPorts.TimeOff,
 	})
@@ -125,9 +126,20 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
+	// overtime (T67): order expiry, escalation, realization proposal, and holiday work proposal. The roster source reads
+	// the planned work; the punches come from attendance.
+	overtimePeriodic, err := overtime.RegisterJobs(workers, d, overtime.JobServices{
+		Settings: settingsReader,
+		Punches:  attendance.NewEffectivePunchReader(),
+		Roster:   overtime.NewHolidayRoster(plannedwork.NewReader(plannedwork.WithSettings(settingsReader))),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
 	periodic = append(periodic, leavePeriodic...)
 	periodic = append(periodic, permohonanPeriodic...)
+	periodic = append(periodic, overtimePeriodic...)
 	periodic = append(periodic, attendancePeriodic...)
 	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)

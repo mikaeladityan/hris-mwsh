@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
@@ -36,6 +37,8 @@ type platformBindings struct {
 	RequestOpener     attendanceports.RequestOpener
 	OpenRequests      attendanceports.OpenRequestReader
 	AttendanceApplier attendanceports.AttendanceRequestApplier
+	// OvertimeWindows is the overtime implementation of the window port (T67). It replaces NoOvertimeWindows.
+	OvertimeWindows attendanceports.OvertimeWindowReader
 }
 
 // newPlatformBindings builds the bindings from the process dependencies. The schedule service is a second instance
@@ -48,5 +51,6 @@ func newPlatformBindings(p ProcessDeps) platformBindings {
 		DayChange:        scheduleSvc.DayChangeApplier(),
 		EffectivePunches: attendance.NewEffectivePunchReader(),
 		Rejudge:          attendance.NewRejudgeScheduler(p.Jobs),
+		OvertimeWindows:  overtime.NewWindowReader(),
 	}
 }

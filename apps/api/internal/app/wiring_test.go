@@ -47,8 +47,9 @@ func TestAppWiringPlatformBindings(t *testing.T) {
 	if bindings.Inbox == nil {
 		t.Fatal("the approvalinbox registry is not built")
 	}
-	if n := len(bindings.Inbox.Sources()); n != 0 {
-		t.Fatalf("the registry has %d sources before T66 and T67 register theirs, want 0", n)
+	// T67 registers the one source of overtime; permohonan lists its own rows (TestAppWiringOvertimeSourceRegistered).
+	if n := len(bindings.Inbox.Sources()); n != 1 {
+		t.Fatalf("the registry has %d sources, want 1", n)
 	}
 
 	if _, isDefault := bindings.DayChange.(timeoffports.UnwiredDayChangeApplier); isDefault || bindings.DayChange == nil {

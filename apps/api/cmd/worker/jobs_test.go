@@ -65,8 +65,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 21 {
-		t.Fatalf("periodic jobs = %d, want 21 (permohonan expire, permohonan escalate, leave annual grant, leave lot expiry,refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup, attendance status rebuild, attendance evidence retention, attendance attempts cleanup)", len(periodic))
+	if len(periodic) != 25 {
+		t.Fatalf("periodic jobs = %d, want 25 (overtime order expire, overtime order escalate, overtime realization, overtime holiday propose, permohonan expire, permohonan escalate, leave annual grant, leave lot expiry,refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup, attendance status rebuild, attendance evidence retention, attendance attempts cleanup)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {

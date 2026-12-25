@@ -26,6 +26,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
@@ -185,9 +186,9 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 		// The same placement source that the Settings reads use: the location and the Settings subject of an employee.
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
-			Overtime: attendanceports.NoOvertimeOrders{},
-			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
-			OvertimeWindows: attendanceports.NoOvertimeWindows{},
+			// T93 removes the old Overtime field.
+			Overtime:        attendanceports.NoOvertimeOrders{},
+			OvertimeWindows: bindings.OvertimeWindows,
 			OpenRequests:    permohonanPorts.OpenRequests,
 			Opener:          permohonanPorts.Opener,
 		},
@@ -197,6 +198,13 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	// The approval of an ATTENDANCE request applies its correction through the attendance applier (BR23).
 	bindings.AttendanceApplier = attendance.NewApplier(d, attendanceServices)
 	permohonanServices.Attendance = bindings.AttendanceApplier
+	// overtime (T67): the service, its queue source, and the routes. The source is registered before permohonan mounts,
+	// so the shared queue lists the orders from the first request. The TimeOffReader binding is shared (see wiring.go).
+	overtimeService := newOvertimeService(d, settingsReader, bindings.CompCreditor)
+	if err := bindings.Inbox.Register(overtime.NewInboxSource(overtimeService)); err != nil {
+		return nil, bindings, fmt.Errorf("register the overtime queue source: %w", err)
+	}
+	overtime.Register(router, d, overtimeService)
 	permohonan.Register(router, d, permohonanServices)
 
 	root := http.NewServeMux()
