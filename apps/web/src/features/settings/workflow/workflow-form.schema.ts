@@ -2,7 +2,7 @@
 // whose value is "all" or a company id, and the condition is "always" or a registered condition.
 import { z } from "zod";
 import {
-    RequestSettingsWorkflowStepSchema,
+    RequestSettingsWorkflowStepBaseSchema,
     RequestSettingsWorkflowVersionBaseSchema,
 } from "@hris/shared/settings/workflow.schema";
 import type { RequestSettingsWorkflowVersionDTO } from "@/lib/contract-types";
@@ -12,7 +12,9 @@ export const ALL_COMPANIES = "all";
 /** Select value of an empty condition (condition null on the wire). */
 export const ALWAYS = "always";
 
-const StepFormSchema = RequestSettingsWorkflowStepSchema.omit({ condition: true }).extend({
+// The form keeps its own string rules. The kind rule of the shared step schema is added by the step editor (T119).
+const StepFormSchema = RequestSettingsWorkflowStepBaseSchema.omit({ approver_kind: true, approver_permission: true, condition: true }).extend({
+    approver_permission: z.string().min(1, "Penyetuju wajib dipilih"),
     condition: z.string(),
 });
 
@@ -46,7 +48,7 @@ export function fromWorkflowVersionRequest(body: Omit<RequestSettingsWorkflowVer
         effective_from: body.effective_from,
         reason: body.reason,
         steps: body.steps.map((step) => ({
-            approver_permission: step.approver_permission,
+            approver_permission: step.approver_permission ?? "",
             condition: step.condition ?? ALWAYS,
             time_limit_hours: step.time_limit_hours,
             escalation_permission: step.escalation_permission,

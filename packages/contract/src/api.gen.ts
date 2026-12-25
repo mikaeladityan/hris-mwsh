@@ -6895,8 +6895,10 @@ export interface components {
             items: components["schemas"]["ResponseSettingsWorkflowVersion"][];
             query: components["schemas"]["QueryEcho"];
         };
+        /** @description `approver_kind` defaults to `PERMISSION`, so an old client body stays valid. A `PERMISSION` step needs a non-empty `approver_permission`. An `ATASAN` step needs `approver_permission` null. The service also refuses `ATASAN` in a process with `allows_atasan = false` (settings/delta-time-off.md §1). */
         RequestSettingsWorkflowStep: {
-            approver_permission: string;
+            approver_kind?: components["schemas"]["WorkflowApproverKind"];
+            approver_permission: string | null;
             condition: string | null;
             time_limit_hours: number;
             escalation_permission: string;
