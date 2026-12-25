@@ -42,6 +42,18 @@ func TestDecodeStrictRefusesUnknownField(t *testing.T) {
 	wantApp(t, decodeStrict(req.Body, &body), http.StatusBadRequest, "")
 }
 
+// AC29, tobp2-r2-r2-s1-F1: the case check goes into a nested object and an array element. The two payloads differ only
+// in the case of one property inside days[0].
+func TestDecodeStrictRefusesOtherCaseInNestedObject(t *testing.T) {
+	const head = `{"idempotency_key":"` + goodKey + `","days":[{"work_date":"2027-02-01",`
+	var ok contract.RequestPermohonanCancellation
+	if err := decodeStrict(strings.NewReader(head+`"day_part":"FULL"}]}`), &ok); err != nil || len(ok.Days) != 1 {
+		t.Fatalf("decode = %v, %+v", err, ok)
+	}
+	var bad contract.RequestPermohonanCancellation
+	wantApp(t, decodeStrict(strings.NewReader(head+`"DAY_PART":"FULL"}]}`), &bad), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
+}
+
 func TestKeyMustBeGUID(t *testing.T) {
 	for _, key := range []string{"", "abc", goodKey + "x", strings.Repeat("a", 65)} {
 		wantApp(t, checkKey(key), http.StatusUnprocessableEntity, "VALIDATION_ERROR")

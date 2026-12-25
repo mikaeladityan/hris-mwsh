@@ -77,23 +77,49 @@ func malformedOr(err error) error {
 // refuses an unknown field). The allowed names come from the json tags of the generated request type.
 func refuseOtherCaseNames(raw []byte, dst any) error {
 	t := reflect.TypeOf(dst)
-	if t == nil || t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct {
+	if t == nil || t.Kind() != reflect.Pointer {
 		return nil
 	}
-	allowed := map[string]bool{}
-	for f := range t.Elem().Fields() {
-		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-		if name != "" && name != "-" {
-			allowed[name] = true
+	return refuseOtherCaseIn(raw, t.Elem())
+}
+
+// refuseOtherCaseIn checks one JSON value against a type, and goes down into every nested object and every array
+// element (tobp2-r2-r2-s1-F1). A value that is not an object or an array for the type is left to encoding/json.
+func refuseOtherCaseIn(raw []byte, t reflect.Type) error {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Slice, reflect.Array:
+		var items []json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil
 		}
-	}
-	var props map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &props); err != nil {
-		return nil
-	}
-	for name := range props {
-		if !allowed[name] {
-			return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+name, name)
+		for _, item := range items {
+			if err := refuseOtherCaseIn(item, t.Elem()); err != nil {
+				return err
+			}
+		}
+	case reflect.Struct:
+		fields := map[string]reflect.Type{}
+		for f := range t.Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+			if name != "" && name != "-" {
+				fields[name] = f.Type
+			}
+		}
+		var props map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &props); err != nil {
+			return nil
+		}
+		for name, value := range props {
+			ft, ok := fields[name]
+			if !ok {
+				return errValidation("UNKNOWN_FIELD", "Isian tidak dikenal: "+name, name)
+			}
+			if err := refuseOtherCaseIn(value, ft); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
