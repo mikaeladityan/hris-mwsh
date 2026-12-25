@@ -137,8 +137,9 @@ func TestAC180_AnUpdateOfTheLastNameKeepsTheStoredFirstNameAsItIs(t *testing.T) 
 	rec := e.do(http.MethodPatch, base+"/"+ids["u-a"]+"/profile", e.adminToken(ids, "group"), map[string]any{"last_name": "aMINAH"})
 
 	reply := data(t, rec, 200)
-	if got := reply["profile"].(map[string]any)["first_name"]; got != "SITI" {
-		t.Fatalf("reply first_name = %v, want SITI (the field was not sent)", got)
+	profile := reply["profile"].(map[string]any)
+	if profile["first_name"] != "SITI" || profile["last_name"] != "Aminah" {
+		t.Fatalf("reply names = %v and %v, want SITI (not sent, kept) and Aminah (sent, tidied)", profile["first_name"], profile["last_name"])
 	}
 	if got := e.storedNames(ids["u-a"]); got != "SITI|Aminah" {
 		t.Fatalf("stored names = %q, want SITI|Aminah", got)
@@ -154,11 +155,58 @@ func TestAC180_AnUpdateOfTheFirstNameAloneKeepsTheStoredLastName(t *testing.T) {
 	rec := e.do(http.MethodPatch, base+"/"+ids["u-a"]+"/profile", e.adminToken(ids, "group"), map[string]any{"first_name": " SITI "})
 
 	reply := data(t, rec, 200)
-	if got := reply["profile"].(map[string]any)["last_name"]; got != "aMINAH  bINTI" {
-		t.Fatalf("reply last_name = %v, want aMINAH  bINTI (the field was not sent)", got)
+	profile := reply["profile"].(map[string]any)
+	if profile["first_name"] != "Siti" || profile["last_name"] != "aMINAH  bINTI" {
+		t.Fatalf("reply names = %v and %v, want Siti (sent, tidied) and aMINAH  bINTI (not sent, kept)", profile["first_name"], profile["last_name"])
 	}
 	if got := e.storedNames(ids["u-a"]); got != "Siti|aMINAH  bINTI" {
 		t.Fatalf("stored names = %q, want Siti|aMINAH  bINTI", got)
+	}
+}
+
+// AB42 (ntqa-r2-s0-F1, plan T10): the first_name limit is 100 and the check runs on the raw text. A raw name of 101
+// characters with inner spaces answers 422 on first_name although its tidy result "Ab Cd" is short; 100 characters
+// succeed and store the tidy value. Both User menu routes that take first_name are covered.
+func TestAB42_TheFirstNameLimitOf100RunsOnTheRawTextOnCreateAndProfileUpdate(t *testing.T) {
+	// 101 and 100 characters: the tidy result of both is "Ab Cd".
+	tooLong := "ab" + strings.Repeat(" ", 97) + "cd"
+	atLimit := "ab" + strings.Repeat(" ", 96) + "cd"
+	e := newEnv(t)
+	ids := e.seedScopeWorld("u-a")
+	token := e.adminToken(ids, "group")
+	path := base + "/" + ids["u-a"] + "/profile"
+	accounts := queryOne[int](e, `SELECT count(*)::int FROM accounts`)
+
+	refusedCreate := createBody("tidy-101@example.test", []string{scopeCompanyA})
+	refusedCreate["first_name"] = tooLong
+	rec := e.do(http.MethodPost, base, token, refusedCreate)
+	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "")
+	if !strings.Contains(rec.Body.String(), "first_name") {
+		t.Fatalf("422 does not name first_name: %s", rec.Body.String())
+	}
+	if got := queryOne[int](e, `SELECT count(*)::int FROM accounts`); got != accounts {
+		t.Fatalf("%d accounts after the refused create, want %d", got, accounts)
+	}
+
+	rec = e.do(http.MethodPatch, path, token, map[string]any{"first_name": tooLong})
+	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "")
+	if !strings.Contains(rec.Body.String(), "first_name") {
+		t.Fatalf("422 does not name first_name: %s", rec.Body.String())
+	}
+	if got := e.storedNames(ids["u-a"]); got != "u-a|Scope" {
+		t.Fatalf("stored names = %q after the refused PATCH, want them unchanged", got)
+	}
+
+	// Positive controls: 100 characters pass and the tidy value is stored.
+	okCreate := createBody("tidy-100@example.test", []string{scopeCompanyA})
+	okCreate["first_name"] = atLimit
+	created := data(t, e.do(http.MethodPost, base, token, okCreate), 201)
+	if got := e.storedNames(created["id"].(string)); !strings.HasPrefix(got, "Ab Cd|") {
+		t.Fatalf("stored names after the create = %q, want first name Ab Cd", got)
+	}
+	wantStatus(t, e.do(http.MethodPatch, path, token, map[string]any{"first_name": atLimit}), 200)
+	if got := e.storedNames(ids["u-a"]); got != "Ab Cd|Scope" {
+		t.Fatalf("stored names after the PATCH = %q, want Ab Cd|Scope", got)
 	}
 }
 
