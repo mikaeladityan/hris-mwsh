@@ -220,10 +220,16 @@ export function ConfirmStep({ position, maxAccuracyM, sending, onSend }: Confirm
 }
 
 // ── Step 4: Catatan (only after NOTE_REQUIRED) ────────────────────────────────
-type NoteStepProps = { zone: AttendanceZoneResultDTO | undefined; sending: boolean; onSend: (note: string) => void };
+type NoteStepProps = {
+  zone: AttendanceZoneResultDTO | undefined;
+  sending: boolean;
+  onSend: (note: string) => void;
+  /** Kembali sits left of the primary action in one row (attendance DESIGN.md → Punch flow). */
+  onBack?: () => void;
+};
 
 /** The note stays plain text: it is a textarea value and is never rendered as HTML (AC69). */
-export function NoteStep({ zone, sending, onSend }: NoteStepProps) {
+export function NoteStep({ zone, sending, onSend, onBack }: NoteStepProps) {
   const form = useForm<AttendancePunchNoteFormValues>({
     resolver: zodResolver(AttendancePunchNoteSchema),
     defaultValues: { note: "" },
@@ -240,6 +246,11 @@ export function NoteStep({ zone, sending, onSend }: NoteStepProps) {
         error={form.formState.errors.note}
       />
       <div className={ACTIONS}>
+        {onBack && (
+          <Button type="button" variant="ghost" className={SECONDARY} onClick={onBack} disabled={sending}>
+            Kembali
+          </Button>
+        )}
         <Button type="submit" className={PRIMARY} disabled={sending}>
           {sending ? "Mengirim..." : "Kirim Absen"}
         </Button>

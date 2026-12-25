@@ -2,7 +2,8 @@ import { Fingerprint, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ActionBarState } from "@/features/attendance/today.logic";
 
-type TodayActionBarProps = { state: ActionBarState; onAction: () => void };
+/** `opener` is the button that was pressed: the page gives the focus back to it when the punch flow closes. */
+type TodayActionBarProps = { state: ActionBarState; onAction: (opener: HTMLElement) => void };
 
 /**
  * The sticky bar above the bottom navigation (ui.md → Primary action, Button off states). One primary button: the state of
@@ -14,7 +15,7 @@ export function TodayActionBar({ state, onAction }: TodayActionBarProps) {
   return (
     <div data-testid="action-bar" className="sticky -bottom-4 -mx-4 mt-auto -mb-4 flex flex-col gap-2 border-t border-border bg-background p-4">
       {state.label !== null && (
-        <Button type="button" className="h-12 w-full rounded-md text-base" disabled={state.disabled} onClick={onAction}>
+        <Button type="button" className="h-12 w-full rounded-md text-base" disabled={state.disabled} onClick={(event) => onAction(event.currentTarget)}>
           <Icon className="size-5" aria-hidden="true" />
           {state.label}
         </Button>

@@ -88,7 +88,8 @@ export function TodayTimes({ today, slot, stored }: TodayTimesProps) {
           </Link>
         </Button>
       </div>
-      {(today.periods.length > 0 || rest) && (
+      {/* A lost break answer keeps the card, so Kirim Ulang stays reachable when the day data is empty (FS12). */}
+      {(today.periods.length > 0 || rest || canBreak) && (
         <div className="flex flex-col divide-y divide-border rounded-md bg-card shadow-card">
           {today.periods.map((period) => (
             <div key={period.occurrence_no} data-testid="time-row" className="flex flex-col gap-1 p-4">

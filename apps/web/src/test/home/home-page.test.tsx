@@ -88,9 +88,13 @@ describe("AC157: who, when, where, and one action", () => {
     expect(punchLink()?.getAttribute("href")).toBe("/me/attendance");
   });
 
-  it("names the Clock Out and starts no camera or location request", () => {
-    show(todayOf({ next_action: { kind: "CLOCK_OUT", occurrence_no: 1, reason: null } }));
-    expect(punchLink()?.textContent).toBe("Absen Pulang");
+  it.each([
+    ["CLOCK_IN", "Absen Masuk"],
+    ["CLOCK_OUT", "Absen Pulang"],
+  ] as const)("names %s as %s, links to Absensi, and starts no camera or location request", (kind, label) => {
+    show(todayOf({ next_action: { kind, occurrence_no: 1, reason: null } }));
+    expect(punchLink()?.textContent).toBe(label);
+    expect(punchLink()?.getAttribute("href")).toBe("/me/attendance");
     fireEvent.click(punchLink()!);
     expect(state.readPosition).not.toHaveBeenCalled();
     expect(state.openCamera).not.toHaveBeenCalled();

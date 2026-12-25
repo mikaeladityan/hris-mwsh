@@ -18,7 +18,7 @@ type PunchFlowProps = {
   /** The accuracy limit that the server returns in `GET /me/today`. */
   maxAccuracyM: number | undefined;
   onClose: () => void;
-  /** The panel has left the screen. The parent unmounts the flow here. */
+  /** The panel has left the screen. The parent unmounts the flow here and returns the focus (the sheet has no trigger). */
   onClosed: () => void;
   onDone: (punch: ResponseAttendancePunchDTO) => void;
 };
@@ -70,7 +70,11 @@ export function PunchFlow({ open, kind, slot, maxAccuracyM, onClose, onClosed, o
         aria-describedby={undefined}
         // A leaving panel takes no tap and no key: the punch is sent once.
         inert={!open}
-        onCloseAutoFocus={onClosed}
+        // The sheet has no trigger, so Radix has no element to give the focus back to. The parent returns it (onClosed).
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          onClosed();
+        }}
       >
         <SheetHeader>
           <SheetTitle className="text-xl">{TITLES[kind]}</SheetTitle>
@@ -117,10 +121,17 @@ export function PunchFlow({ open, kind, slot, maxAccuracyM, onClose, onClosed, o
           {flow.step === "confirm" && !uncertain && (
             <ConfirmStep position={flow.position} maxAccuracyM={maxAccuracyM} sending={flow.sending} onSend={() => void flow.send()} />
           )}
-          {flow.step === "note" && <NoteStep zone={flow.noteZone} sending={flow.sending} onSend={(note) => void flow.send(note)} />}
+          {flow.step === "note" && (
+            <NoteStep
+              zone={flow.noteZone}
+              sending={flow.sending}
+              onSend={(note) => void flow.send(note)}
+              onBack={uncertain ? undefined : flow.goBack}
+            />
+          )}
 
-          <div className={cn("flex justify-center gap-2", uncertain && "mt-auto")}>
-            {flow.step !== "location" && !uncertain && (
+          <div className={cn("flex justify-start gap-2", uncertain && "mt-auto")}>
+            {flow.step !== "location" && flow.step !== "note" && !uncertain && (
               <Button type="button" variant="ghost" className="h-11 rounded-md" onClick={flow.goBack} disabled={flow.sending}>
                 Kembali
               </Button>
