@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
@@ -119,13 +120,13 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 				cands = append(cands, t)
 			}
 		case plannedwork.StatusDayOff:
-			order, ok, err := s.Ports.Overtime.ApprovedOrder(ctx, tx, emp.id, day)
+			orders, err := s.overtimeWindows(ctx, tx, emp.id, day)
 			if err != nil {
-				return target{}, fmt.Errorf("attendance: overtime order: %w", err)
+				return target{}, err
 			}
-			if ok {
+			for i, order := range orders {
 				cands = append(cands, target{
-					workDate: day, occurrenceNo: 1, workMode: string(plannedwork.WorkModeWFO), timeZone: answer.TimeZone,
+					workDate: day, occurrenceNo: i + 1, workMode: string(plannedwork.WorkModeWFO), timeZone: answer.TimeZone,
 					window: plannedWindow{Start: order.StartsAt, End: order.EndsAt}, fromOrder: true,
 				})
 			}
@@ -177,6 +178,32 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 		return target{}, domainError(CodeDayOff, "Hari ini hari libur. Absen masuk tersedia hanya dengan surat perintah lembur yang disetujui")
 	}
 	return target{}, domainError(CodeOutsideWindow, "Absen masuk belum dibuka atau sudah ditutup. Ajukan koreksi bila Anda sudah bekerja")
+}
+
+// overtimeWindows gives the windows of a day off, ordered by start. It joins the list of the OvertimeWindowReader (a nil
+// reader answers none, so the day stays closed) with the single order of the old port, which T93 removes. A window that
+// both ports give counts once. Each window is one occurrence of the day, so two orders make two records (BR7 of overtime).
+func (s *service) overtimeWindows(ctx context.Context, tx pgx.Tx, employeeID string, day time.Time) ([]attendanceports.OvertimeOrder, error) {
+	var reader attendanceports.OvertimeWindowReader = attendanceports.NoOvertimeWindows{}
+	if s.Ports.OvertimeWindows != nil {
+		reader = s.Ports.OvertimeWindows
+	}
+	windows, err := reader.ActiveOrderWindows(ctx, tx, employeeID, day)
+	if err != nil {
+		return nil, fmt.Errorf("attendance: overtime windows: %w", err)
+	}
+	out := slices.Clone(windows)
+	order, ok, err := s.Ports.Overtime.ApprovedOrder(ctx, tx, employeeID, day)
+	if err != nil {
+		return nil, fmt.Errorf("attendance: overtime order: %w", err)
+	}
+	if ok && !slices.ContainsFunc(out, func(w attendanceports.OvertimeOrder) bool {
+		return w.StartsAt.Equal(order.StartsAt) && w.EndsAt.Equal(order.EndsAt)
+	}) {
+		out = append(out, order)
+	}
+	slices.SortStableFunc(out, func(a, b attendanceports.OvertimeOrder) int { return a.StartsAt.Compare(b.StartsAt) })
+	return out, nil
 }
 
 // noWorkError names why a day has no period to clock in to (BR1, BR12, AC2, AC46).

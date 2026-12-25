@@ -197,6 +197,7 @@ type env struct {
 	opener              *countingOpener
 	openReqs            *fakeOpenRequests
 	overtime            fakeOvertime
+	windows             *fakeWindows
 	timeOff             *fakeTimeOff
 	redis               *goredis.Client
 	deps                deps.Deps
@@ -218,7 +219,11 @@ func (e *env) setNow(t time.Time) {
 	e.now = t
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return buildEnv(t, true) }
+
+// buildEnv makes the test environment. wireWindows false leaves Ports.OvertimeWindows nil, as a service built before the
+// time off wiring (T64) has it.
+func buildEnv(t *testing.T, wireWindows bool) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	mustExec(t, pool, `TRUNCATE `+attendanceTables+` CASCADE`)
@@ -244,6 +249,7 @@ func newEnv(t *testing.T) *env {
 		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
 		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{}, openReqs: &fakeOpenRequests{ids: map[string]bool{}},
 		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
+		windows:  &fakeWindows{byDate: map[string][]attendanceports.OvertimeOrder{}},
 		timeOff:  &fakeTimeOff{claims: map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}},
 	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
@@ -281,6 +287,9 @@ func newEnv(t *testing.T) *env {
 		Placement: fakePlacement{company: e.company, location: e.location},
 		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: e.openReqs, Opener: e.opener},
 		TimeOff:   e.timeOff,
+	}
+	if wireWindows {
+		e.services.Ports.OvertimeWindows = e.windows
 	}
 	attendance.Register(mux, e.deps, e.services)
 	e.tokens = tk

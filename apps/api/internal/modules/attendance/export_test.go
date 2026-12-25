@@ -48,6 +48,11 @@ func (t *TestService) RebuildStatus(ctx context.Context) (RebuildResult, error) 
 	return t.s.rebuildStatus(ctx)
 }
 
+// Rejudge runs the rejudge job once and returns what it did.
+func (t *TestService) Rejudge(ctx context.Context, args RejudgeArgs) (RebuildResult, error) {
+	return t.s.rejudge(ctx, args)
+}
+
 // RetainEvidence runs the retention job once.
 func (t *TestService) RetainEvidence(ctx context.Context) (RetentionResult, error) {
 	return t.s.retainEvidence(ctx)

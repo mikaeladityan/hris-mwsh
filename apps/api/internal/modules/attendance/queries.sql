@@ -198,6 +198,26 @@ JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.w
 WHERE EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id)
    OR EXISTS (SELECT 1 FROM attendance_corrections c WHERE c.record_id = r.id);
 
+-- name: ListEffectiveIntervals :many
+-- Delta time off §2: the effective Clock In and Clock Out of every record that can sit under a pair. A record is one pair, and a
+-- Clock In can fall on the day after its work date, so each pair reads the work dates one day either side. The caller keeps
+-- the records whose Clock In falls on the pair date. One statement for the whole batch.
+SELECT DISTINCT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.effective_in_at, r.effective_out_at
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date BETWEEN d.work_date - 1 AND d.work_date + 1
+WHERE r.effective_in_at IS NOT NULL
+ORDER BY r.effective_in_at, r.occurrence_no, r.id;
+
+-- name: ListRecordIDsOfPairs :many
+-- The rejudge job: the records of a batch of employee and work date pairs. One statement for the whole batch.
+SELECT r.id
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+GROUP BY r.id, r.work_date, r.occurrence_no
+ORDER BY r.work_date, r.occurrence_no, r.id;
+
 -- name: InsertRecordIfAbsent :one
 -- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
 -- another request made it first.

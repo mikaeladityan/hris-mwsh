@@ -29,9 +29,13 @@ type PrivacyReader interface {
 // Ports are the interfaces to the modules that do not exist yet (platform/attendanceports). internal/app wires the
 // defaults of that package until Permohonan and overtime ship.
 type Ports struct {
-	Overtime     attendanceports.OvertimeOrderReader
-	OpenRequests attendanceports.OpenRequestReader
-	Opener       attendanceports.RequestOpener
+	Overtime attendanceports.OvertimeOrderReader
+	// OvertimeWindows lists every ACTIVE overtime window of a day off (BR7 and BR10 of overtime). It is nil-safe: nil means
+	// attendanceports.NoOvertimeWindows, so a day off stays closed. Plan T64 sets it to that default and T67 binds the real
+	// reader. T93 removes the old Overtime field.
+	OvertimeWindows attendanceports.OvertimeWindowReader
+	OpenRequests    attendanceports.OpenRequestReader
+	Opener          attendanceports.RequestOpener
 }
 
 // Services is what the module needs besides the process dependencies of deps.Deps.

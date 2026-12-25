@@ -1754,6 +1754,61 @@ func (q *Queries) ListCorrectionsOfRecord(ctx context.Context, recordID string) 
 	return items, nil
 }
 
+const listEffectiveIntervals = `-- name: ListEffectiveIntervals :many
+SELECT DISTINCT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.effective_in_at, r.effective_out_at
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date BETWEEN d.work_date - 1 AND d.work_date + 1
+WHERE r.effective_in_at IS NOT NULL
+ORDER BY r.effective_in_at, r.occurrence_no, r.id
+`
+
+type ListEffectiveIntervalsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ListEffectiveIntervalsRow struct {
+	ID             string
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int32
+	TimeZone       string
+	EffectiveInAt  pgtype.Timestamptz
+	EffectiveOutAt pgtype.Timestamptz
+}
+
+// Delta time off §2: the effective Clock In and Clock Out of every record that can sit under a pair. A record is one pair, and a
+// Clock In can fall on the day after its work date, so each pair reads the work dates one day either side. The caller keeps
+// the records whose Clock In falls on the pair date. One statement for the whole batch.
+func (q *Queries) ListEffectiveIntervals(ctx context.Context, arg ListEffectiveIntervalsParams) ([]ListEffectiveIntervalsRow, error) {
+	rows, err := q.db.Query(ctx, listEffectiveIntervals, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEffectiveIntervalsRow{}
+	for rows.Next() {
+		var i ListEffectiveIntervalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.TimeZone,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEvidenceDue = `-- name: ListEvidenceDue :many
 SELECT ev.punch_id, ev.selfie_key
 FROM attendance_punch_evidence ev
@@ -2282,6 +2337,41 @@ func (q *Queries) ListPunchesOfRecord(ctx context.Context, recordID string) ([]L
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecordIDsOfPairs = `-- name: ListRecordIDsOfPairs :many
+SELECT r.id
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+GROUP BY r.id, r.work_date, r.occurrence_no
+ORDER BY r.work_date, r.occurrence_no, r.id
+`
+
+type ListRecordIDsOfPairsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+// The rejudge job: the records of a batch of employee and work date pairs. One statement for the whole batch.
+func (q *Queries) ListRecordIDsOfPairs(ctx context.Context, arg ListRecordIDsOfPairsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRecordIDsOfPairs, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

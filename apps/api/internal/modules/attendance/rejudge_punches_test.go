@@ -1,0 +1,245 @@
+package attendance_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
+)
+
+// fakeWindows answers the ACTIVE overtime windows by local date, as the overtime reader will (T60).
+type fakeWindows struct {
+	byDate map[string][]attendanceports.OvertimeOrder
+}
+
+func (f *fakeWindows) ActiveOrderWindows(_ context.Context, _ attendanceports.DBTX, _ string, day time.Time) ([]attendanceports.OvertimeOrder, error) {
+	return f.byDate[day.Format(time.DateOnly)], nil
+}
+
+func pairOn(emp, date string) attendanceports.EmployeeDate {
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		panic(err)
+	}
+	return attendanceports.NewEmployeeDate(emp, d)
+}
+
+// sqlEffectiveRecord inserts a record with the effective times given as local wall times of the location.
+func (e *env) sqlEffectiveRecord(emp, date string, occurrence int, in, out string) string {
+	e.t.Helper()
+	return queryString(e.t, e.pool, `INSERT INTO attendance_records
+		(employee_id, work_date, occurrence_no, location_id, work_mode, time_zone, planned_start_at, planned_end_at, daily_status, effective_in_at, effective_out_at, updated_at)
+		SELECT $1, $3::date, $4, $2, 'WFO', l.time_zone, ($3::date + time '22:00') AT TIME ZONE l.time_zone, ($3::date + time '23:59') AT TIME ZONE l.time_zone,
+		       'IN_PROGRESS', NULLIF($5, '')::timestamp AT TIME ZONE l.time_zone, NULLIF($6, '')::timestamp AT TIME ZONE l.time_zone, now()
+		FROM locations l WHERE l.id = $2 RETURNING id`, emp, e.location, date, occurrence, in, out)
+}
+
+// AC10 of overtime: a pair 22:00 on D to 02:00 on D+1 is one interval under D, and D+1 has none.
+func TestEffectivePunchesCrossMidnight_AC10(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	e.sqlEffectiveRecord(emp, "2027-01-05", 1, "2027-01-05 22:00:00", "2027-01-06 02:00:00")
+	reader := attendance.NewEffectivePunchReader()
+
+	got, err := reader.EffectivePunches(context.Background(), e.pool, []attendanceports.EmployeeDate{pairOn(emp, "2027-01-05"), pairOn(emp, "2027-01-06")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := got[pairOn(emp, "2027-01-05")]
+	if len(first) != 1 || first[0].Open || first[0].In == nil || first[0].Out == nil {
+		t.Fatalf("D = %+v, want one closed interval", first)
+	}
+	if want := local(t, "2027-01-05 22:00:00"); !first[0].In.Equal(want) {
+		t.Fatalf("In = %s, want %s", first[0].In, want)
+	}
+	if want := local(t, "2027-01-06 02:00:00"); !first[0].Out.Equal(want) {
+		t.Fatalf("Out = %s, want %s", first[0].Out, want)
+	}
+	if next, ok := got[pairOn(emp, "2027-01-06")]; ok {
+		t.Fatalf("D+1 = %+v, want absent", next)
+	}
+}
+
+// A Clock In with no Clock Out is an open interval. Several pairs of one date come back in time order, and a corrected
+// time is the effective time (the record holds it).
+func TestEffectivePunchesOpenPair(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	e.sqlEffectiveRecord(emp, "2027-01-05", 2, "2027-01-05 14:00:00", "")
+	e.sqlEffectiveRecord(emp, "2027-01-05", 1, "2027-01-05 09:00:00", "2027-01-05 12:00:00")
+	idle, _ := e.employee(e.company)
+	reader := attendance.NewEffectivePunchReader()
+
+	got, err := reader.EffectivePunches(context.Background(), e.pool, []attendanceports.EmployeeDate{pairOn(emp, "2027-01-05"), pairOn(idle, "2027-01-05")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := got[pairOn(emp, "2027-01-05")]
+	if len(list) != 2 || list[0].Open || !list[1].Open || list[1].Out != nil || list[1].In == nil {
+		t.Fatalf("intervals = %+v, want a closed one then an open one", list)
+	}
+	if _, ok := got[pairOn(idle, "2027-01-05")]; ok {
+		t.Fatal("an employee with no punch must be absent from the map")
+	}
+	if empty, err := reader.EffectivePunches(context.Background(), e.pool, nil); err != nil || len(empty) != 0 {
+		t.Fatalf("an empty batch: %v, %v", empty, err)
+	}
+}
+
+func (e *env) riverJobs(kind string) int {
+	e.t.Helper()
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = $1`, kind)
+}
+
+// The job exists exactly when the caller's transaction commits (J02, delta §3 rule 2). A rolled-back transaction leaves no job.
+func TestRejudgeInsertTxRollsBack(t *testing.T) {
+	e := newEnv(t)
+	client, err := jobs.NewInsertOnlyClient(e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler := attendance.NewRejudgeScheduler(client)
+	pairs := []attendanceports.EmployeeDate{pairOn("emp-1", "2026-12-06")}
+	ctx := context.Background()
+	before := e.riverJobs(attendance.KindRejudge)
+
+	boom := errors.New("approval failed after the schedule")
+	err = db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := scheduler.Schedule(ctx, tx, pairs); err != nil {
+			return err
+		}
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the rollback cause", err)
+	}
+	if n := e.riverJobs(attendance.KindRejudge); n != before {
+		t.Fatalf("jobs after rollback = %d, want %d", n, before)
+	}
+
+	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return scheduler.Schedule(ctx, tx, pairs) }); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.riverJobs(attendance.KindRejudge); n != before+1 {
+		t.Fatalf("jobs after commit = %d, want %d", n, before+1)
+	}
+	if err := scheduler.Schedule(ctx, e.pool, pairs); err == nil {
+		t.Fatal("a pool is not a transaction: Schedule must refuse it")
+	}
+	if err := scheduler.Schedule(ctx, e.pool, nil); err != nil {
+		t.Fatalf("an empty batch is a no-op, got %v", err)
+	}
+}
+
+// AC: a leave approved for a date 30 days old is judged EXCUSED after the job runs, with no re-read window. Only the
+// pairs of the job change.
+func TestRejudgeRetroLeave_attendance(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	other, _ := e.employee(e.company)
+	old := e.sqlRecord(emp, e.location, "2026-12-06", 1) // 30 days before 2027-01-05, in at 09:05
+	untouched := e.sqlRecord(other, e.location, "2026-12-06", 1)
+	e.setNow(local(t, "2027-01-05 12:00:00"))
+	svc := e.svc()
+	ctx := context.Background()
+
+	if _, err := svc.RebuildStatus(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.giveTimeOff(emp, "2026-12-06", timeoffports.SlotFull, true)
+	e.giveTimeOff(other, "2026-12-06", timeoffports.SlotFull, true)
+
+	res, err := svc.Rejudge(ctx, attendance.RejudgeArgs{Pairs: []attendance.RejudgePair{{EmployeeID: emp, Date: "2026-12-06"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Rebuilt != 1 {
+		t.Fatalf("rebuilt = %d, want 1", res.Rebuilt)
+	}
+	if got := e.recordStatus(old); got != "EXCUSED" {
+		t.Fatalf("status = %s, want EXCUSED", got)
+	}
+	if got := e.recordStatus(untouched); got == "EXCUSED" {
+		t.Fatal("a pair outside the job must not change")
+	}
+	if e.timeOff.calls == 0 {
+		t.Fatal("the job must read the time off")
+	}
+
+	// Cancellation: the claim goes away and a second job judges the day as a normal work day again.
+	e.timeOff.mu.Lock()
+	delete(e.timeOff.claims, timeoffports.EmployeeDate{EmployeeID: emp, Date: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)})
+	e.timeOff.mu.Unlock()
+	if _, err := svc.Rejudge(ctx, attendance.RejudgeArgs{Pairs: []attendance.RejudgePair{{EmployeeID: emp, Date: "2026-12-06"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.recordStatus(old); got == "EXCUSED" {
+		t.Fatalf("after the cancellation the status is still %s", got)
+	}
+}
+
+// A payload that a retry cannot fix is a permanent failure (J06).
+func TestRejudgeArgsValidation(t *testing.T) {
+	e := newEnv(t)
+	svc := e.svc()
+	for name, args := range map[string]attendance.RejudgeArgs{
+		"no pairs":  {},
+		"bad date":  {Pairs: []attendance.RejudgePair{{EmployeeID: "e", Date: "05-01-2027"}}},
+		"no person": {Pairs: []attendance.RejudgePair{{EmployeeID: "", Date: "2027-01-05"}}},
+	} {
+		if _, err := svc.Rejudge(context.Background(), args); !errors.Is(err, attendance.ErrRejudgeArgs) {
+			t.Errorf("%s: err = %v, want ErrRejudgeArgs", name, err)
+		}
+	}
+}
+
+// AC24, BR10 of overtime: two ACTIVE windows on one day off (10:00 to 12:00 and 15:00 to 17:00). A Clock In at 11:00 and
+// at 15:00 is accepted. A Clock In at 13:30, inside no window, gives 422.
+func TestPunchTwoOrderWindows_AC24(t *testing.T) {
+	e := newEnv(t)
+	const saturday = "2027-01-09"
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	e.planned.answers[saturday] = plannedwork.Answer{WorkDate: day, Status: plannedwork.StatusDayOff, TimeZone: "Asia/Jakarta"}
+	e.windows.byDate[saturday] = []attendanceports.OvertimeOrder{
+		overtimeOrder(local(t, "2027-01-09 10:00:00"), local(t, "2027-01-09 12:00:00")),
+		overtimeOrder(local(t, "2027-01-09 15:00:00"), local(t, "2027-01-09 17:00:00")),
+	}
+	e.setSetting("attendance.clock_in.window_before_minutes", "30")
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+
+	e.setNow(local(t, "2027-01-09 13:30:00"))
+	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
+
+	e.setNow(local(t, "2027-01-09 11:00:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+	e.setNow(local(t, "2027-01-09 15:00:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_records WHERE employee_id = $1 AND work_date = $2::date`, w.emp, saturday); n != 2 {
+		t.Fatalf("records = %d, want one per window", n)
+	}
+}
+
+// A nil window reader keeps a day off closed (fail closed). The old single-order port stays honored until T93.
+func TestPunchNilWindowReaderFailsClosed(t *testing.T) {
+	e := buildEnv(t, false)
+	day := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
+	e.planned.answers[workDay] = plannedwork.Answer{WorkDate: day, Status: plannedwork.StatusDayOff, TimeZone: "Asia/Jakarta"}
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	e.setNow(local(t, "2027-01-05 18:30:00"))
+	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
+
+	e.overtime.orders[workDay] = overtimeOrder(local(t, "2027-01-05 18:00:00"), local(t, "2027-01-05 20:00:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+}

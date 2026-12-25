@@ -501,7 +501,7 @@ func (w *AttemptsCleanupWorker) Work(ctx context.Context, _ *river.Job[AttemptsC
 	return nil
 }
 
-// RegisterJobs adds the three workers of this module to workers and returns its periodic jobs (J01 to J03, J09). cmd/worker
+// RegisterJobs adds the four workers of this module to workers and returns its periodic jobs (J01 to J03, J09). cmd/worker
 // passes the result to jobs.NewWorkerClient. The retention job needs the object storage in d.
 func RegisterJobs(workers *river.Workers, d deps.Deps, services Services) ([]*river.PeriodicJob, error) {
 	if err := services.validate(); err != nil {
@@ -518,6 +518,7 @@ func RegisterJobs(workers *river.Workers, d deps.Deps, services Services) ([]*ri
 		{"status rebuild", func() error { return river.AddWorkerSafely(workers, &StatusRebuildWorker{svc: svc}) }},
 		{"evidence retention", func() error { return river.AddWorkerSafely(workers, &EvidenceRetentionWorker{svc: svc}) }},
 		{"attempts cleanup", func() error { return river.AddWorkerSafely(workers, &AttemptsCleanupWorker{svc: svc}) }},
+		{"rejudge", func() error { return river.AddWorkerSafely(workers, &RejudgeWorker{svc: svc}) }},
 	} {
 		if err := w.worker(); err != nil {
 			return nil, fmt.Errorf("attendance: register the %s worker: %w", w.name, err)
