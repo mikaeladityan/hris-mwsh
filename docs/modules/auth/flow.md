@@ -33,7 +33,7 @@ The other transitions exist today and do not change.
 
 ```mermaid
 sequenceDiagram
-    participant S as BullMQ scheduler
+    participant S as River periodic job
     participant W as worker process
     participant R as Redis
     participant D as Postgres
@@ -61,7 +61,7 @@ statements.
 
 | Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| Refresh token cleanup | `REFRESH_TOKEN_CLEANUP` (new, repeatable daily at 04:00, `tz: Asia/Jakarta`) | cron (README BR4) | fixed `jobId` `refresh-token-cleanup-cron` (J03, J09); Redis `SET NX` lock `refresh-token:cleanup:lock` with a per-run token and a TTL, released in `finally` (README BR5); the worker sets the BullMQ `lockDuration` to 600 s and `concurrency` 1 | 3 attempts, exponential backoff; a retry is safe because a delete of an already deleted row is a no-op | implemented |
+| Refresh token cleanup | River periodic job, kind `KindRefreshTokenCleanup` (`modules/auth/jobs.go`), daily at 04:00 Asia/Jakarta (ADR 0034). It also deletes ended `auth_sessions` rows after 30 days and marks idle- or absolute-expired sessions (SP-BR21) | cron (README BR4) | fixed periodic job ID (J09), one unique job at a time (README BR5) | River retries with backoff; a retry is safe because a delete of an already deleted row is a no-op | implemented |
 
 No cross-module call. The job reads and deletes only `refresh_tokens`. The producer, the
 processor, and the service stay in the auth module and the shared queue location (ADR 0003,
@@ -132,7 +132,7 @@ Discovery rules BR1 and BR2 are in the plan.
 
 ---
 
-# Session persistence (change 2026-12-23, proposed)
+# Session persistence (change 2026-12-23, implemented)
 
 Rules: README → `SP-BR1`–`SP-BR23` (Ready 2026-12-23). Numbers: idle 7 days, absolute 90 days, grace 60 s, step-up 5 min. This section
 replaces the Redis, Prisma, and BullMQ wording of the sections above where they disagree; the Go code is the truth.
@@ -338,7 +338,7 @@ The BFF session store is the only place that holds the raw refresh token (ADR 00
 | `appendfsync` | `everysec` | worst-case loss is the last second of writes; the grace rule of SP-BR6 absorbs a lost refresh write |
 | `maxmemory-policy` | `noeviction` | an eviction would delete a live session key and sign the person out |
 
-The release checklist runs `CONFIG GET` for the three values and records the answer in the QA report (SP-AC21). Managed Redis that forbids `CONFIG` needs the provider setting
+The release checklist ([`docs/testing/session-persistence-release.md`](../../testing/session-persistence-release.md)) runs `CONFIG GET` for the three values and records the answer in the QA report (SP-AC21). Managed Redis that forbids `CONFIG` needs the provider setting
 shown in its console instead. The web server writes one warning log line at startup when `CONFIG GET maxmemory-policy` answers an evicting policy (a warning, not a block).
 
 **Fail closed.** When Redis cannot be reached, the BFF:

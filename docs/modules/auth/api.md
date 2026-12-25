@@ -1,9 +1,9 @@
-# Auth — API (change 2026-12-23: session persistence, proposed)
+# Auth — API (change 2026-12-23: session persistence, implemented)
 
 After the contract lock, the source of truth is the OpenAPI files `packages/contract/openapi/paths/auth.yaml` and
 `packages/contract/openapi/paths/me.yaml`. This file lists the delta: endpoints, guards, and error codes. It does not copy schema
 fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The browser never calls these endpoints; the web server calls them
-with the BFF credential (ADR 0033). Status of every item: `proposed`.
+with the BFF credential (ADR 0033). Status of every item: `implemented` (PR #104, records 2026-12-24).
 
 The existing endpoints `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, and `GET /api/auth/me` are in the legacy docs
 (`apps/api/docs/auth/`). This file names only what changes.

@@ -10,7 +10,7 @@ them in full.
 
 | Module | Status | Purpose | Docs |
 |---|---|---|---|
-| `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`; new features: [`auth/`](auth/README.md) (refresh token retention, implemented) |
+| `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`; new features: [`auth/`](auth/README.md) (refresh token retention and session persistence, implemented; QA open) |
 | `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented; company access scope delta, implemented) |
 | `settings` | implemented | Business parameters with scoped, effective-dated versions; maker–checker; approval workflows; templates; master data (companies, locations, reference lists); company access (ADR 0035, ADR 0036) | [`settings/`](settings/README.md) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/`; new: [`user/`](user/README.md) (company access scope of `user`, `rbac`, `activity-log`, implemented) |

@@ -47,8 +47,8 @@ Entry point: every role. Under an act-as session the card is **hidden** (SP-BR22
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/me` (existing, `features/me/components/index.tsx`) | Adds the card "Perangkat Aktif" | none (own account, S05) | end one session, end all other sessions (none; step-up by password) | planned |
-| `/login` (existing, `app/(auth)/login.tsx`) | Adds five session-ended notices | public | – | planned |
+| `/me` (existing, `features/me/components/index.tsx`) | Adds the card "Perangkat Aktif" | none (own account, S05) | end one session, end all other sessions (none; step-up by password) | implemented |
+| `/login` (existing, `app/(auth)/login.tsx`) | Adds five session-ended notices | public | – | implemented |
 
 ## Elements
 
@@ -170,7 +170,7 @@ All cells are `allow` for the signed-in account on its own sessions; `deny` unde
 
 | Form | Fields (form schema in `packages/shared/src/me/`) | Server errors mapped | Status |
 |---|---|---|---|
-| step-up in both dialogs | `password` | 401 → field "Kata sandi salah."; 422 → field; 429 → dialog `Alert` | planned |
+| step-up in both dialogs | `password` | 401 → field "Kata sandi salah."; 422 → field; 429 → dialog `Alert` | implemented |
 
 The schema is `RequestMeReauthSchema` (`password`, required, max length as the sign-in schema). It follows `frontend-forms`: wrapper field, no `z.coerce`, the mutation hook named `useFormMeReauth`
 and the end actions `useActionMeSessionEnd`, `useActionMeSessionEndOthers`, each `<ResponseDTO, ApiClientError, RequestDTO>`.
