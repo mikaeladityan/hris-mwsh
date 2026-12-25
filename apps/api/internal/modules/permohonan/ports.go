@@ -206,7 +206,11 @@ func (o requestOpener) OpenRequest(ctx context.Context, tx attendanceports.DBTX,
 	}
 	id, err := o.open(ctx, sp, in, workDate, int16(punch.OccurrenceNo)) //nolint:gosec // occurrence_no is 1 to 3 (CHECK)
 	if err != nil {
-		_ = sp.Rollback(ctx)
+		// A failed rollback leaves the punch transaction broken: pass it on, also for the BR10 duplicate
+		// (tobp2-r2-r2-s2-F1).
+		if rbErr := sp.Rollback(ctx); rbErr != nil {
+			return "", fmt.Errorf("permohonan: roll back savepoint: %w (after: %w)", rbErr, err)
+		}
 		if isUniqueViolation(err, constraintAttendanceOpen) {
 			return "", nil
 		}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
@@ -142,12 +143,65 @@ func TestHRListDateFilterUsesCancellationClaimDate(t *testing.T) {
 	if n := count(on(25), on(25)); n != 0 {
 		t.Fatalf("count on the submit date = %d, want 0", n)
 	}
-	rows, err := e.q.ListRequestsHR(context.Background(), store.ListRequestsHRParams{
-		AllCompanies: true, Kind: kind, FromDate: on(20), ToDate: on(20), SortBy: "submitted_at", SortOrder: "desc", RowLimit: 25,
-	})
-	if err != nil || len(rows) != 1 || rows[0].ID != cancel.ID {
-		t.Fatalf("rows %v, %v, want the cancellation", rows, err)
+	list := func(from, to pgtype.Date) []store.ListRequestsHRRow {
+		rows, err := e.q.ListRequestsHR(context.Background(), store.ListRequestsHRParams{
+			AllCompanies: true, Kind: kind, FromDate: from, ToDate: to, SortBy: "submitted_at", SortOrder: "desc", RowLimit: 25,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
 	}
+	if rows := list(on(20), on(20)); len(rows) != 1 || rows[0].ID != cancel.ID {
+		t.Fatalf("rows %v, want the cancellation", rows)
+	}
+	// tobp2-r2-r2-s3-F1: the list drops the date filter too when it is wrong, so the submit date must find nothing.
+	if rows := list(on(25), on(25)); len(rows) != 0 {
+		t.Fatalf("list on the submit date has %d rows, want 0", len(rows))
+	}
+}
+
+// BR17 (tobp2-r2-r2-s4-F1): a cancellation of 10 and 12 December does not match the filter of 11 December. Nobody chose
+// that day. Both bounds test the same claim row. The count and the list agree.
+func TestHRListDateFilterSkipsTheGapBetweenCancelledDays_BR17(t *testing.T) {
+	e := newCreateEnv(t)
+	seedLeaveTypeAttributes(t, e, "lt-t85-annual", "T85ANNUAL", "Cuti Tahunan", true)
+	target := timeOffClaim(t, e, "lt-t85-annual", 10, store.PermohonanDayPartFULL, store.PermohonanStatusAPPROVED)
+	if _, err := e.claim(t, e.q, target, 12, store.PermohonanDayPartFULL); err != nil {
+		t.Fatalf("second claim: %v", err)
+	}
+	claims, err := e.q.ListDayClaims(context.Background(), target.ID)
+	if err != nil || len(claims) != 2 {
+		t.Fatalf("claims %v, %v", claims, err)
+	}
+	cancel := e.request(t, e.q, e.emp1, store.PermohonanKindCANCELLATION, target.ID)
+	for _, c := range claims {
+		if _, err := e.q.InsertCancellationDay(context.Background(), store.InsertCancellationDayParams{RequestID: cancel.ID, ClaimID: c.ID, TargetRequestID: target.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kind := store.NullPermohonanKind{PermohonanKind: store.PermohonanKindCANCELLATION, Valid: true}
+	check := func(from, to, want int) {
+		t.Helper()
+		f, u := date(2026, 12, from), date(2026, 12, to)
+		n, err := e.q.CountRequestsHR(context.Background(), store.CountRequestsHRParams{AllCompanies: true, Kind: kind, FromDate: f, ToDate: u})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := e.q.ListRequestsHR(context.Background(), store.ListRequestsHRParams{
+			AllCompanies: true, Kind: kind, FromDate: f, ToDate: u, SortBy: "submitted_at", SortOrder: "desc", RowLimit: 25,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if int(n) != want || len(rows) != want {
+			t.Fatalf("filter %d to %d: count %d, list %d rows, want %d", from, to, n, len(rows), want)
+		}
+	}
+	check(11, 11, 0)
+	check(10, 11, 1)
+	check(12, 13, 1)
+	check(9, 13, 1)
 }
 
 // A released claim (an approved cancellation) stops answering.
@@ -283,7 +337,7 @@ func TestRequestOpenerInPunchTx(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM permohonan_attendance`); n != 0 {
 		t.Fatalf("%d attendance details after a rollback, want 0", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM attendance_punches WHERE id = '`+rolledPunch+`'`); n != 0 {
+	if n := e.count(t, `SELECT count(*) FROM attendance_punches WHERE id = $1`, rolledPunch); n != 0 {
 		t.Fatalf("%d punches after a rollback, want 0", n)
 	}
 
@@ -297,7 +351,7 @@ func TestRequestOpenerInPunchTx(t *testing.T) {
 	}); err != nil || id == "" {
 		t.Fatalf("open and commit: %q, %v", id, err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM attendance_punches WHERE id = '`+punchID+`'`); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM attendance_punches WHERE id = $1`, punchID); n != 1 {
 		t.Fatalf("%d punches after a commit, want 1", n)
 	}
 	var kind, status, creator, employee, process, attendanceKind, punch string
@@ -417,6 +471,55 @@ func TestRequestOpenerForeignPunchFails(t *testing.T) {
 	}
 }
 
+var errBrokenSavepoint = errors.New("test: the savepoint is broken")
+
+// brokenSavepoint is a savepoint whose statements and rollback fail, as a lost connection does.
+type brokenSavepoint struct{ pgx.Tx }
+
+func (brokenSavepoint) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	return pgconn.CommandTag{}, errBrokenSavepoint
+}
+
+func (brokenSavepoint) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	return nil, errBrokenSavepoint
+}
+
+func (brokenSavepoint) QueryRow(context.Context, string, ...any) pgx.Row { return brokenRow{} }
+
+func (brokenSavepoint) Rollback(context.Context) error { return errBrokenSavepoint }
+
+type brokenRow struct{}
+
+func (brokenRow) Scan(...any) error { return errBrokenSavepoint }
+
+// brokenSavepointTx is a transaction that opens a brokenSavepoint.
+type brokenSavepointTx struct{ pgx.Tx }
+
+func (b brokenSavepointTx) Begin(ctx context.Context) (pgx.Tx, error) {
+	sp, err := b.Tx.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return brokenSavepoint{sp}, nil
+}
+
+// D03 (tobp2-r2-r2-s2-F1): a failed rollback of the savepoint is an error of the opener. The opener never reports an
+// empty id with no error while the punch transaction cannot go on.
+func TestRequestOpenerFailedSavepointRollbackIsAnError(t *testing.T) {
+	e, opener := openerEnv(t)
+	punchID := seedPunch(t, e, e.emp1, "2027-01-13")
+	err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		id, err := opener.OpenRequest(e.ctx, brokenSavepointTx{tx}, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
+		if err == nil || id != "" || !errors.Is(err, errBrokenSavepoint) || !strings.Contains(err.Error(), "roll back savepoint") {
+			t.Fatalf("OpenRequest = %q, %v, want the rollback error", id, err)
+		}
+		return errPunchRollback
+	})
+	if !errors.Is(err, errPunchRollback) {
+		t.Fatalf("transaction error %v", err)
+	}
+}
+
 // The opener opens only OUT_OF_ZONE_REVIEW.
 func TestRequestOpenerRefusesOtherKinds(t *testing.T) {
 	e, opener := openerEnv(t)
@@ -446,7 +549,7 @@ func TestRequestOpenerKeepsPunchOccurrence(t *testing.T) {
 	}); err != nil || id == "" {
 		t.Fatalf("open: %q, %v", id, err)
 	}
-	if n := e.count(t, `SELECT count(*) FROM permohonan_attendance WHERE request_id = '`+id+`' AND occurrence_no = 2 AND punch_id = '`+punchID+`'`); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM permohonan_attendance WHERE request_id = $1 AND occurrence_no = 2 AND punch_id = $2`, id, punchID); n != 1 {
 		t.Fatalf("%d details with occurrence 2 for the punch, want 1", n)
 	}
 }

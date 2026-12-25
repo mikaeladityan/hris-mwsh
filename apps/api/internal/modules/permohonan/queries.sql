@@ -618,8 +618,23 @@ FROM (
       AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
       AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
       AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
-      AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= sqlc.narg('from_date')::date)
-      AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= sqlc.narg('to_date')::date)
+      AND (
+          (sqlc.narg('from_date')::date IS NULL AND sqlc.narg('to_date')::date IS NULL)
+          OR CASE WHEN r.kind = 'CANCELLATION' THEN
+              -- BR17: a cancellation matches when one chosen day lies in the range. The two bounds test the same claim row.
+              EXISTS (
+                  SELECT 1
+                  FROM permohonan_cancellation_days cd
+                  JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                  WHERE cd.request_id = r.id
+                    AND (sqlc.narg('from_date')::date IS NULL OR c.work_date >= sqlc.narg('from_date')::date)
+                    AND (sqlc.narg('to_date')::date IS NULL OR c.work_date <= sqlc.narg('to_date')::date)
+              )
+          ELSE
+              (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+              AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+          END
+      )
 ) q
 ORDER BY
     CASE WHEN @sort_by::text = 'submitted_at' AND @sort_order::text = 'asc' THEN q.submitted_at END ASC,
@@ -636,18 +651,27 @@ FROM permohonan_requests r
 LEFT JOIN permohonan_time_off t ON t.request_id = r.id
 LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
 LEFT JOIN permohonan_attendance a ON a.request_id = r.id
-LEFT JOIN LATERAL (
-    SELECT min(c.work_date) AS first_date, max(c.work_date) AS last_date
-    FROM permohonan_cancellation_days cd
-    JOIN permohonan_day_claims c ON c.id = cd.claim_id
-    WHERE cd.request_id = r.id AND r.kind = 'CANCELLATION'
-) cx ON true
 WHERE (@all_companies::boolean OR r.company_id = ANY (@company_ids::text[]))
   AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
   AND (sqlc.narg('kind')::permohonan_kind IS NULL OR r.kind = sqlc.narg('kind')::permohonan_kind)
   AND (sqlc.narg('filter_employee_id')::text IS NULL OR r.employee_id = sqlc.narg('filter_employee_id')::text)
-  AND (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= sqlc.narg('from_date')::date)
-  AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= sqlc.narg('to_date')::date);
+  AND (
+      (sqlc.narg('from_date')::date IS NULL AND sqlc.narg('to_date')::date IS NULL)
+      OR CASE WHEN r.kind = 'CANCELLATION' THEN
+          -- BR17: the same rule as ListRequestsHR. The two bounds test the same claim row.
+          EXISTS (
+              SELECT 1
+              FROM permohonan_cancellation_days cd
+              JOIN permohonan_day_claims c ON c.id = cd.claim_id
+              WHERE cd.request_id = r.id
+                AND (sqlc.narg('from_date')::date IS NULL OR c.work_date >= sqlc.narg('from_date')::date)
+                AND (sqlc.narg('to_date')::date IS NULL OR c.work_date <= sqlc.narg('to_date')::date)
+          )
+      ELSE
+          (sqlc.narg('from_date')::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= sqlc.narg('from_date')::date)
+          AND (sqlc.narg('to_date')::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= sqlc.narg('to_date')::date)
+      END
+  );
 
 -- name: ListLookupEmployees :many
 -- The employee picker of the HR create form: the id, the number, and the name of ACTIVE employees inside the company

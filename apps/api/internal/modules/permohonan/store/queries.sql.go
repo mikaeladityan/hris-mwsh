@@ -256,18 +256,27 @@ FROM permohonan_requests r
 LEFT JOIN permohonan_time_off t ON t.request_id = r.id
 LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
 LEFT JOIN permohonan_attendance a ON a.request_id = r.id
-LEFT JOIN LATERAL (
-    SELECT min(c.work_date) AS first_date, max(c.work_date) AS last_date
-    FROM permohonan_cancellation_days cd
-    JOIN permohonan_day_claims c ON c.id = cd.claim_id
-    WHERE cd.request_id = r.id AND r.kind = 'CANCELLATION'
-) cx ON true
 WHERE ($1::boolean OR r.company_id = ANY ($2::text[]))
   AND ($3::permohonan_status IS NULL OR r.status = $3::permohonan_status)
   AND ($4::permohonan_kind IS NULL OR r.kind = $4::permohonan_kind)
   AND ($5::text IS NULL OR r.employee_id = $5::text)
-  AND ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= $6::date)
-  AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= $7::date)
+  AND (
+      ($6::date IS NULL AND $7::date IS NULL)
+      OR CASE WHEN r.kind = 'CANCELLATION' THEN
+          -- BR17: the same rule as ListRequestsHR. The two bounds test the same claim row.
+          EXISTS (
+              SELECT 1
+              FROM permohonan_cancellation_days cd
+              JOIN permohonan_day_claims c ON c.id = cd.claim_id
+              WHERE cd.request_id = r.id
+                AND ($6::date IS NULL OR c.work_date >= $6::date)
+                AND ($7::date IS NULL OR c.work_date <= $7::date)
+          )
+      ELSE
+          ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $6::date)
+          AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $7::date)
+      END
+  )
 `
 
 type CountRequestsHRParams struct {
@@ -2142,8 +2151,23 @@ FROM (
       AND ($3::permohonan_status IS NULL OR r.status = $3::permohonan_status)
       AND ($4::permohonan_kind IS NULL OR r.kind = $4::permohonan_kind)
       AND ($5::text IS NULL OR r.employee_id = $5::text)
-      AND ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, cx.last_date, r.submit_date) >= $6::date)
-      AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, cx.first_date, r.submit_date) <= $7::date)
+      AND (
+          ($6::date IS NULL AND $7::date IS NULL)
+          OR CASE WHEN r.kind = 'CANCELLATION' THEN
+              -- BR17: a cancellation matches when one chosen day lies in the range. The two bounds test the same claim row.
+              EXISTS (
+                  SELECT 1
+                  FROM permohonan_cancellation_days cd
+                  JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                  WHERE cd.request_id = r.id
+                    AND ($6::date IS NULL OR c.work_date >= $6::date)
+                    AND ($7::date IS NULL OR c.work_date <= $7::date)
+              )
+          ELSE
+              ($6::date IS NULL OR COALESCE(t.end_date, dc.work_date, a.work_date, r.submit_date) >= $6::date)
+              AND ($7::date IS NULL OR COALESCE(t.start_date, dc.work_date, a.work_date, r.submit_date) <= $7::date)
+          END
+      )
 ) q
 ORDER BY
     CASE WHEN $8::text = 'submitted_at' AND $9::text = 'asc' THEN q.submitted_at END ASC,
