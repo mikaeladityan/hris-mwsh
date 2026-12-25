@@ -5,6 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
@@ -78,6 +81,81 @@ func TestCutWindowFlexible(t *testing.T) {
 	}
 	if !latest.Equal(hm(10, 0)) || req != 480 {
 		t.Fatal("the cut changed the input window")
+	}
+}
+
+// to-be-deltas-r1-s0-F2: the half is by the total planned duration of the date, so a split shift 08:00 to 12:00 and 13:00 to
+// 17:00 gives the whole first period to a morning leave, and the second period stays whole.
+func TestCutShareSplitShift(t *testing.T) {
+	first := plannedWindow{Start: hm(8, 0), End: hm(12, 0)}
+	second := plannedWindow{Start: hm(13, 0), End: hm(17, 0)}
+	total := 8 * time.Hour
+
+	m1 := first.cutShare(dayEffect{CutMorning: true}, 0, total)
+	if !m1.Start.Equal(hm(12, 0)) || !m1.End.Equal(hm(12, 0)) {
+		t.Fatalf("morning leave, first period = %v to %v, want an empty window at 12:00", m1.Start, m1.End)
+	}
+	if m2 := second.cutShare(dayEffect{CutMorning: true}, 4*time.Hour, total); m2 != second {
+		t.Fatalf("morning leave, second period = %+v, want it whole", m2)
+	}
+	if a1 := first.cutShare(dayEffect{CutAfternoon: true}, 0, total); a1 != first {
+		t.Fatalf("afternoon leave, first period = %+v, want it whole", a1)
+	}
+	a2 := second.cutShare(dayEffect{CutAfternoon: true}, 4*time.Hour, total)
+	if !a2.Start.Equal(hm(13, 0)) || !a2.End.Equal(hm(13, 0)) {
+		t.Fatalf("afternoon leave, second period = %v to %v, want an empty window at 13:00", a2.Start, a2.End)
+	}
+}
+
+// An uneven split: 09:00 to 12:00 (3 h) and 13:00 to 18:00 (5 h). The half of 8 h is 4 h: the first period and one hour of the
+// second period belong to the morning.
+func TestCutShareUnevenPeriods(t *testing.T) {
+	second := plannedWindow{Start: hm(13, 0), End: hm(18, 0)}
+	got := second.cutShare(dayEffect{CutMorning: true}, 3*time.Hour, 8*time.Hour)
+	if !got.Start.Equal(hm(14, 0)) || !got.End.Equal(hm(18, 0)) {
+		t.Fatalf("second period = %v to %v, want 14:00 to 18:00", got.Start, got.End)
+	}
+}
+
+func orderTarget(day time.Time, startH, endH int) target {
+	return target{workDate: day, fromOrder: true, window: plannedWindow{Start: hm(startH, 0), End: hm(endH, 0)}}
+}
+
+func recordOfOrder(day time.Time, no int32, startH, endH int) store.ListRecordsOfDatesRow {
+	return store.ListRecordsOfDatesRow{
+		WorkDate: pgtype.Date{Time: day, Valid: true}, OccurrenceNo: no,
+		PlannedStartAt: pgtype.Timestamptz{Time: hm(startH, 0), Valid: true}, PlannedEndAt: pgtype.Timestamptz{Time: hm(endH, 0), Valid: true},
+	}
+}
+
+// to-be-deltas-r1-s1-F3 (BR10, BR14): the first order is cancelled after its Clock In. The second order must not take the
+// number of the record of the first order. A record that holds the window of an order keeps its number.
+func TestNumberOrderTargets(t *testing.T) {
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	records := []store.ListRecordsOfDatesRow{recordOfOrder(day, 1, 10, 12)}
+
+	cands := []target{orderTarget(day, 15, 17)} // the order of 10:00 to 12:00 is cancelled
+	numberOrderTargets(cands, records)
+	if cands[0].occurrenceNo != 2 {
+		t.Fatalf("second order number = %d, want 2 (1 belongs to the record of the cancelled order)", cands[0].occurrenceNo)
+	}
+
+	both := []target{orderTarget(day, 10, 12), orderTarget(day, 15, 17)}
+	numberOrderTargets(both, records)
+	if both[0].occurrenceNo != 1 || both[1].occurrenceNo != 2 {
+		t.Fatalf("numbers = %d, %d, want 1, 2", both[0].occurrenceNo, both[1].occurrenceNo)
+	}
+
+	later := []target{orderTarget(day, 15, 17)}
+	numberOrderTargets(later, []store.ListRecordsOfDatesRow{recordOfOrder(day, 2, 15, 17)})
+	if later[0].occurrenceNo != 2 {
+		t.Fatalf("an order with a record keeps its number: got %d, want 2", later[0].occurrenceNo)
+	}
+
+	fresh := []target{orderTarget(day, 10, 12), orderTarget(day, 15, 17)}
+	numberOrderTargets(fresh, nil)
+	if fresh[0].occurrenceNo != 1 || fresh[1].occurrenceNo != 2 {
+		t.Fatalf("with no record, numbers = %d, %d, want 1, 2", fresh[0].occurrenceNo, fresh[1].occurrenceNo)
 	}
 }
 

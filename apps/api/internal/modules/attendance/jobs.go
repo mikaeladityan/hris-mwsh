@@ -117,27 +117,25 @@ func (s *service) rebuildStatus(ctx context.Context) (RebuildResult, error) {
 	if err != nil {
 		return res, fmt.Errorf("attendance: list the records: %w", err)
 	}
-	// One batch read of the approved time off for all records of the run (delta-time-off.md §3, rule 1).
-	pairs := make([]timeoffports.EmployeeDate, len(records))
-	for i, r := range records {
-		pairs[i] = pairOf(r.EmployeeID, r.WorkDate.Time)
-	}
-	claims, err := s.timeOffFor(ctx, s.pool, pairs)
-	if err != nil {
-		return res, err
-	}
-	for _, r := range records {
-		id := r.ID
-		skipped, err := s.rebuildRecord(ctx, id, now, claims)
-		switch {
-		case err != nil:
-			res.Failed++
-			s.log.WarnContext(ctx, "attendance status job: a record failed", "record_id", id, "error", err.Error())
-		case skipped:
-			res.Skipped++
-		default:
-			res.Rebuilt++
+	// One transaction for each chunk of records: it locks the chunk, then reads the approved time off of the chunk in one batch
+	// (delta-time-off.md §3, rule 1). A failed chunk counts as failed, and the next run tries it again.
+	for start := 0; start < len(records); start += jobBatchSize {
+		if err := ctx.Err(); err != nil {
+			return res, err
 		}
+		chunk := records[start:min(start+jobBatchSize, len(records))]
+		ids := make([]string, len(chunk))
+		for i, r := range chunk {
+			ids[i] = r.ID
+		}
+		rebuilt, skipped, err := s.rebuildChunk(ctx, ids, now)
+		if err != nil {
+			res.Failed += len(chunk)
+			s.log.WarnContext(ctx, "attendance status job: a chunk of records failed", "records", len(chunk), "error", err.Error())
+			continue
+		}
+		res.Rebuilt += rebuilt
+		res.Skipped += skipped
 	}
 	return res, nil
 }
@@ -189,148 +187,211 @@ func (s *service) createDueRecords(ctx context.Context, employeeID string, from,
 	return created, nil
 }
 
-// rebuildRecord recomputes one record in its own transaction. skipped is true when another writer holds the row.
-// claims is the time off that the job read for the whole run.
-func (s *service) rebuildRecord(ctx context.Context, id string, now time.Time, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) (skipped bool, err error) {
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		skipped, err = s.rebuildRecordWith(ctx, tx, id, now, claims)
-		return err
-	})
-	return skipped, err
-}
-
-// rebuildRecordIn is the body of rebuildRecord inside the caller's transaction. A live write (a punch or a break) calls it
-// inside the punch transaction, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). A
-// failure rolls back the whole write. The transaction already holds the record row lock; Postgres never makes a
-// transaction wait for or skip its own row lock, so the SKIP LOCKED read finds the record.
-func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now time.Time) (skipped bool, err error) {
-	return s.rebuildRecordWith(ctx, tx, id, now, nil)
-}
-
-// rebuildRecordWith is rebuildRecordIn with the time off that the caller already read. A nil map means that the record reads
-// its own date inside the transaction (a live write). The job passes one map for the whole run.
-//
-// Time off (delta-time-off.md §3): an excused day gets EXCUSED and raises only PUNCH_ON_EXCUSED_DAY for a punch. An excused
-// half cuts the planned window, so the due times, the late minutes, and the early-leave minutes follow the other half.
-func (s *service) rebuildRecordWith(ctx context.Context, tx pgx.Tx, id string, now time.Time, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) (skipped bool, err error) {
-	err = func() error {
-		q := store.New(tx)
-		rec, err := q.LockRecordForRebuild(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			skipped = true
-			return nil
-		}
+// rebuildChunk recomputes a chunk of records in one transaction. It locks the records first, then reads the approved time off
+// of the locked pairs in one batch, so a concurrent job cannot write a result from time off that it read before the lock
+// (D03). skipped counts the records that another writer holds or that no longer exist. A failure rolls back the chunk.
+func (s *service) rebuildChunk(ctx context.Context, ids []string, now time.Time) (rebuilt, skipped int, err error) {
+	if len(ids) == 0 {
+		return 0, 0, nil
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		recs, err := store.New(tx).LockRecordsForRebuild(ctx, ids)
 		if err != nil {
-			return fmt.Errorf("attendance: lock the record: %w", err)
+			return fmt.Errorf("attendance: lock the records: %w", err)
 		}
-		cfg, err := s.loadSettings(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
+		pairs := make([]timeoffports.EmployeeDate, len(recs))
+		for i, r := range recs {
+			pairs[i] = pairOf(r.EmployeeID, r.WorkDate.Time)
+		}
+		claims, err := s.timeOffFor(ctx, tx, pairs)
 		if err != nil {
 			return err
 		}
-		window := plannedWindow{Start: rec.PlannedStartAt.Time, End: rec.PlannedEndAt.Time, LatestStart: tsPtr(rec.LatestStartAt)}
-		if rec.RequiredMinutes.Valid {
-			n := int(rec.RequiredMinutes.Int32)
-			window.RequiredMinutes = &n
-		}
-		pair := pairOf(rec.EmployeeID, rec.WorkDate.Time)
-		if claims == nil {
-			if claims, err = s.timeOffFor(ctx, tx, []timeoffports.EmployeeDate{pair}); err != nil {
-				return err
+		for _, rec := range recs {
+			if err := s.judgeRecord(ctx, tx, rec, now, claims); err != nil {
+				return fmt.Errorf("attendance: judge record %s: %w", rec.ID, err)
 			}
 		}
-		effect := combineClaims(claims[pair])
-		late, early := int(rec.LateMinutes), int(rec.EarlyLeaveMinutes)
-		window = window.cut(effect)
+		rebuilt, skipped = len(recs), len(ids)-len(recs)
+		return nil
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return rebuilt, skipped, nil
+}
 
-		in, out := tsPtr(rec.EffectiveInAt), tsPtr(rec.EffectiveOutAt)
-		closed := rec.CloseReason.Valid
-		if effect.cuts() { // the stored minutes count from the full window: count them again from the cut one
-			late, early = 0, 0
-			if in != nil {
-				late = lateMinutes(window.referenceStart(), *in, cfg.LateTolerance)
-			}
-			if in != nil && out != nil {
-				early = earlyLeaveMinutes(*out, window.referenceEnd(*in), cfg.EarlyTolerance)
-			}
-		}
+// rebuildRecordIn recomputes one record inside the caller's transaction. A live write (a punch or a break) calls it inside
+// the punch transaction, so the status and the anomalies of the day follow the change at once (BR19, QA Q4). A failure rolls
+// back the whole write. The transaction already holds the record row lock; Postgres never makes a transaction wait for or
+// skip its own row lock, so the SKIP LOCKED read finds the record. The record reads its own date after the lock.
+func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now time.Time) (skipped bool, err error) {
+	recs, err := store.New(tx).LockRecordsForRebuild(ctx, []string{id})
+	if err != nil {
+		return false, fmt.Errorf("attendance: lock the record: %w", err)
+	}
+	if len(recs) == 0 {
+		return true, nil
+	}
+	return false, s.judgeRecord(ctx, tx, recs[0], now, nil)
+}
 
-		status := "PLANNED"
-		wanted := map[string]time.Time{}
-		switch {
-		case effect.Excused:
-			status = string(store.AttendanceDailyStatusEXCUSED)
-			if in != nil {
-				wanted["PUNCH_ON_EXCUSED_DAY"] = *in
-			}
-		case in == nil:
-			if due := window.Start.Add(cfg.NotClockedInAfter); now.After(due) {
-				status, wanted["NOT_CLOCKED_IN"] = "NOT_CLOCKED_IN", due
-			}
-		case out != nil:
-			status = "COMPLETE"
-		default:
-			status = "IN_PROGRESS"
-			cutoff, err := clockOutCutoffFor(ctx, s.Planned, tx, rec.EmployeeID, window, cfg.cutoff())
-			if err != nil {
-				return err
-			}
-			if closed || !clockOutOpen(now, cutoff) {
-				status = "MISSING_CLOCK_OUT"
-				if !closed {
-					wanted["MISSING_CLOCK_OUT"] = cutoff
-				} else {
-					wanted["MISSING_CLOCK_OUT"] = now
-				}
-			}
-			if due := window.End.Add(openPastEndAfter); now.After(due) {
-				wanted["OPEN_PAST_END"] = due
+// dayShares gives the planned duration of the periods that come before the record on its date, and of all periods of the
+// date. A half day is half of that total, so a split shift is cut across its periods (delta-time-off.md §3). A date that the
+// planned work does not list again gives the own window of the record.
+func (s *service) dayShares(ctx context.Context, tx pgx.Tx, rec store.LockRecordsForRebuildRow, own time.Duration) (before, total time.Duration, err error) {
+	answer, err := s.Planned.ResolveWork(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
+	if err != nil {
+		return 0, 0, fmt.Errorf("attendance: planned work of %s: %w", rec.WorkDate.Time.Format(time.DateOnly), err)
+	}
+	if answer.Status != plannedwork.StatusPlanned {
+		return 0, own, nil
+	}
+	occ := answer.Occurrences
+	if len(occ) == 0 {
+		occ = []plannedwork.Answer{answer}
+	}
+	found := false
+	for _, o := range occ {
+		d := o.EndsAt.Sub(o.StartsAt)
+		if d <= 0 {
+			continue
+		}
+		total += d
+		switch no := int32(o.OccurrenceNo); { //nolint:gosec // 1 to 3 (BR62)
+		case no < rec.OccurrenceNo:
+			before += d
+		case no == rec.OccurrenceNo:
+			found = true
+		}
+	}
+	if !found || total <= 0 {
+		return 0, own, nil
+	}
+	return before, total, nil
+}
+
+// judgeRecord is the judgment of one record that the transaction has locked. claims is the time off that the caller read after
+// the lock. A nil map means that the record reads its own date inside the transaction (a live write).
+//
+// Time off (delta-time-off.md §3): an excused day gets EXCUSED and raises only PUNCH_ON_EXCUSED_DAY for a punch. An excused
+// half cuts the planned window, so the due times, the late minutes, and the early-leave minutes follow the other half.
+func (s *service) judgeRecord(ctx context.Context, tx pgx.Tx, rec store.LockRecordsForRebuildRow, now time.Time, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) error {
+	q := store.New(tx)
+	id := rec.ID
+	cfg, err := s.loadSettings(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
+	if err != nil {
+		return err
+	}
+	window := plannedWindow{Start: rec.PlannedStartAt.Time, End: rec.PlannedEndAt.Time, LatestStart: tsPtr(rec.LatestStartAt)}
+	if rec.RequiredMinutes.Valid {
+		n := int(rec.RequiredMinutes.Int32)
+		window.RequiredMinutes = &n
+	}
+	pair := pairOf(rec.EmployeeID, rec.WorkDate.Time)
+	if claims == nil {
+		if claims, err = s.timeOffFor(ctx, tx, []timeoffports.EmployeeDate{pair}); err != nil {
+			return err
+		}
+	}
+	effect := combineClaims(claims[pair])
+	if effect.cuts() {
+		before, total, err := s.dayShares(ctx, tx, rec, window.End.Sub(window.Start))
+		if err != nil {
+			return err
+		}
+		window = window.cutShare(effect, before, total)
+		if !window.Start.Before(window.End) { // the excused half covers the whole period of this record
+			effect = dayEffect{Excused: true}
+		}
+	}
+
+	// The minutes always count from the window that holds now, so a leave that is cancelled gives the full window back.
+	in, out := tsPtr(rec.EffectiveInAt), tsPtr(rec.EffectiveOutAt)
+	closed := rec.CloseReason.Valid
+	late, early := 0, 0
+	if in != nil && !effect.Excused {
+		late = lateMinutes(window.referenceStart(), *in, cfg.LateTolerance)
+	}
+	if in != nil && out != nil && !effect.Excused {
+		early = earlyLeaveMinutes(*out, window.referenceEnd(*in), cfg.EarlyTolerance)
+	}
+
+	status := "PLANNED"
+	wanted := map[string]time.Time{}
+	switch {
+	case effect.Excused:
+		status = string(store.AttendanceDailyStatusEXCUSED)
+		if in != nil {
+			wanted["PUNCH_ON_EXCUSED_DAY"] = *in
+		}
+	case in == nil:
+		if due := window.Start.Add(cfg.NotClockedInAfter); now.After(due) {
+			status, wanted["NOT_CLOCKED_IN"] = "NOT_CLOCKED_IN", due
+		}
+	case out != nil:
+		status = "COMPLETE"
+	default:
+		status = "IN_PROGRESS"
+		cutoff, err := clockOutCutoffFor(ctx, s.Planned, tx, rec.EmployeeID, window, cfg.cutoff())
+		if err != nil {
+			return err
+		}
+		if closed || !clockOutOpen(now, cutoff) {
+			status = "MISSING_CLOCK_OUT"
+			if !closed {
+				wanted["MISSING_CLOCK_OUT"] = cutoff
+			} else {
+				wanted["MISSING_CLOCK_OUT"] = now
 			}
 		}
-		if in != nil && late > 0 && !effect.Excused {
-			wanted["LATE"] = *in
+		if due := window.End.Add(openPastEndAfter); now.After(due) {
+			wanted["OPEN_PAST_END"] = due
 		}
-		if out != nil && early > 0 && !effect.Excused {
-			wanted["EARLY_LEAVE"] = *out
-		}
+	}
+	if in != nil && late > 0 && !effect.Excused {
+		wanted["LATE"] = *in
+	}
+	if out != nil && early > 0 && !effect.Excused {
+		wanted["EARLY_LEAVE"] = *out
+	}
+	if !effect.Excused { // an excused day raises no break anomaly (delta-time-off.md §3)
 		if int(rec.BreakMinutes) > allowanceOf(rec.PlannedBreakMinutes, cfg.BreakFallback) {
 			wanted["BREAK_OVER"] = now
 		}
 		if rec.HasOpenBreak && (out != nil || closed || status == "MISSING_CLOCK_OUT") {
 			wanted["BREAK_OPEN"] = now
 		}
-		if rec.OutOfZone && in != nil {
-			wanted["OUT_OF_ZONE"] = *in
-		}
+	}
+	if rec.OutOfZone && in != nil {
+		wanted["OUT_OF_ZONE"] = *in
+	}
 
-		if err := q.SetRecordStatus(ctx, store.SetRecordStatusParams{Status: store.AttendanceDailyStatus(status), ID: id}); err != nil {
-			return fmt.Errorf("attendance: set the status: %w", err)
-		}
-		if effect.cuts() {
-			if err := q.SetRecordLateEarly(ctx, store.SetRecordLateEarlyParams{LateMinutes: int32(late), EarlyLeaveMinutes: int32(early), ID: id}); err != nil { //nolint:gosec // minutes of a day
-				return fmt.Errorf("attendance: set the late and early-leave minutes: %w", err)
-			}
-		}
-		var unwanted []string
-		for _, kind := range []string{"NOT_CLOCKED_IN", "MISSING_CLOCK_OUT", "OPEN_PAST_END", "LATE", "EARLY_LEAVE", "BREAK_OVER", "BREAK_OPEN", "PUNCH_ON_EXCUSED_DAY"} {
-			if since, ok := wanted[kind]; ok {
-				if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKind(kind), Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
-					return fmt.Errorf("attendance: set the anomaly: %w", err)
-				}
-			} else {
-				unwanted = append(unwanted, kind)
-			}
-		}
-		if since, ok := wanted["OUT_OF_ZONE"]; ok { // closed only by a request, so it is never resolved here
-			if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKindOUTOFZONE, Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
+	if err := q.SetRecordStatus(ctx, store.SetRecordStatusParams{Status: store.AttendanceDailyStatus(status), ID: id}); err != nil {
+		return fmt.Errorf("attendance: set the status: %w", err)
+	}
+	if err := q.SetRecordLateEarly(ctx, store.SetRecordLateEarlyParams{LateMinutes: int32(late), EarlyLeaveMinutes: int32(early), ID: id}); err != nil { //nolint:gosec // minutes of a day
+		return fmt.Errorf("attendance: set the late and early-leave minutes: %w", err)
+	}
+	var unwanted []string
+	for _, kind := range []string{"NOT_CLOCKED_IN", "MISSING_CLOCK_OUT", "OPEN_PAST_END", "LATE", "EARLY_LEAVE", "BREAK_OVER", "BREAK_OPEN", "PUNCH_ON_EXCUSED_DAY"} {
+		if since, ok := wanted[kind]; ok {
+			if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKind(kind), Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
 				return fmt.Errorf("attendance: set the anomaly: %w", err)
 			}
+		} else {
+			unwanted = append(unwanted, kind)
 		}
-		if err := q.ResolveAnomalies(ctx, store.ResolveAnomaliesParams{RecordID: id, Kinds: unwanted}); err != nil {
-			return fmt.Errorf("attendance: resolve the anomalies: %w", err)
+	}
+	if since, ok := wanted["OUT_OF_ZONE"]; ok { // closed only by a request, so it is never resolved here
+		if err := q.InsertAnomalyIfAbsent(ctx, store.InsertAnomalyIfAbsentParams{RecordID: id, Kind: store.AttendanceAnomalyKindOUTOFZONE, Since: pgtype.Timestamptz{Time: since, Valid: true}}); err != nil {
+			return fmt.Errorf("attendance: set the anomaly: %w", err)
 		}
-		return nil
-	}()
-	return skipped, err
+	}
+	if err := q.ResolveAnomalies(ctx, store.ResolveAnomaliesParams{RecordID: id, Kinds: unwanted}); err != nil {
+		return fmt.Errorf("attendance: resolve the anomalies: %w", err)
+	}
+	return nil
 }
 
 // ── evidence retention ───────────────────────────────────────────────────────

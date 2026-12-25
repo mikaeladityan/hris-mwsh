@@ -49,23 +49,35 @@ func combineClaims(claims []timeoffports.TimeOffClaim) dayEffect {
 // with no planned hours is ignored. For a FLEXIBLE day the latest start moves with a cut start and the required minutes
 // halve. It returns a copy; the input stays as it is.
 func (w plannedWindow) cut(e dayEffect) plannedWindow {
-	half := w.End.Sub(w.Start) / 2
-	if !e.cuts() || half <= 0 {
+	return w.cutShare(e, 0, w.End.Sub(w.Start))
+}
+
+// cutShare is cut for one period of a date with several periods. before is the planned duration of the periods ahead of this
+// one, and total is the planned duration of the whole date. The morning half is the first total/2 of the planned hours and
+// the afternoon half is the rest. Each period loses only the part that falls in the excused half, so a whole first period is
+// excused and a second period stays whole (delta-time-off.md §3).
+func (w plannedWindow) cutShare(e dayEffect, before, total time.Duration) plannedWindow {
+	own := w.End.Sub(w.Start)
+	half := total / 2
+	if !e.cuts() || own <= 0 || half <= 0 {
 		return w
 	}
 	out := w
+	var front, back time.Duration
 	if e.CutMorning {
-		out.Start = w.Start.Add(half)
+		front = min(max(half-before, 0), own)
+		out.Start = w.Start.Add(front)
 		if w.LatestStart != nil {
-			latest := w.LatestStart.Add(half)
+			latest := w.LatestStart.Add(front)
 			out.LatestStart = &latest
 		}
 	}
 	if e.CutAfternoon {
-		out.End = w.End.Add(-half)
+		back = min(max(before+own-half, 0), own)
+		out.End = w.End.Add(-back)
 	}
 	if w.RequiredMinutes != nil {
-		n := *w.RequiredMinutes / 2
+		n := int(int64(*w.RequiredMinutes) * int64(own-front-back) / int64(own))
 		out.RequiredMinutes = &n
 	}
 	return out

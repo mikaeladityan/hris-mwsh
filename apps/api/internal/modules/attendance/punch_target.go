@@ -124,9 +124,9 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 			if err != nil {
 				return target{}, err
 			}
-			for i, order := range orders {
+			for _, order := range orders { // occurrenceNo is set after the records are read (numberOrderTargets)
 				cands = append(cands, target{
-					workDate: day, occurrenceNo: i + 1, workMode: string(plannedwork.WorkModeWFO), timeZone: answer.TimeZone,
+					workDate: day, workMode: string(plannedwork.WorkModeWFO), timeZone: answer.TimeZone,
 					window: plannedWindow{Start: order.StartsAt, End: order.EndsAt}, fromOrder: true,
 				})
 			}
@@ -143,6 +143,7 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 	if err != nil {
 		return target{}, fmt.Errorf("attendance: read the records: %w", err)
 	}
+	numberOrderTargets(cands, records)
 	type slot struct {
 		date time.Time
 		no   int
@@ -178,6 +179,49 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 		return target{}, domainError(CodeDayOff, "Hari ini hari libur. Absen masuk tersedia hanya dengan surat perintah lembur yang disetujui")
 	}
 	return target{}, domainError(CodeOutsideWindow, "Absen masuk belum dibuka atau sudah ditutup. Ajukan koreksi bila Anda sudah bekerja")
+}
+
+// numberOrderTargets gives each overtime order of a day off its occurrence number. A record that already holds the window of
+// the order keeps its number. A new order takes the smallest number that no record of the date uses. The position of the order
+// in the active list must not decide the number: a cancelled first order leaves its record, and the second order must not
+// meet that record (BR10, BR14, T29). The candidates are in time order, so the result is the same for every call.
+func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
+	used := map[string]map[int]bool{} // by local date text, so the zone of a time value never matters
+	for _, r := range records {
+		key := r.WorkDate.Time.Format(time.DateOnly)
+		if used[key] == nil {
+			used[key] = map[int]bool{}
+		}
+		used[key][int(r.OccurrenceNo)] = true
+	}
+	numbered := make([]bool, len(cands))
+	for i := range cands {
+		c := &cands[i]
+		if !c.fromOrder {
+			continue
+		}
+		for _, r := range records {
+			if r.WorkDate.Time.Format(time.DateOnly) == c.workDate.Format(time.DateOnly) && r.PlannedStartAt.Time.Equal(c.window.Start) && r.PlannedEndAt.Time.Equal(c.window.End) {
+				c.occurrenceNo, numbered[i] = int(r.OccurrenceNo), true
+				break
+			}
+		}
+	}
+	for i := range cands {
+		c := &cands[i]
+		if !c.fromOrder || numbered[i] {
+			continue
+		}
+		key := c.workDate.Format(time.DateOnly)
+		if used[key] == nil {
+			used[key] = map[int]bool{}
+		}
+		no := 1
+		for used[key][no] {
+			no++
+		}
+		used[key][no], c.occurrenceNo = true, no
+	}
 }
 
 // overtimeWindows gives the windows of a day off, ordered by start. It joins the list of the OvertimeWindowReader (a nil

@@ -2556,7 +2556,7 @@ func (q *Queries) ListRecordsAwaitingClockOut(ctx context.Context, employeeID st
 }
 
 const listRecordsOfDates = `-- name: ListRecordsOfDates :many
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = $1 AND r.work_date BETWEEN $2::date AND $3::date
@@ -2569,14 +2569,17 @@ type ListRecordsOfDatesParams struct {
 }
 
 type ListRecordsOfDatesRow struct {
-	ID           string
-	WorkDate     pgtype.Date
-	OccurrenceNo int32
-	CloseReason  pgtype.Text
-	ClockInAt    pgtype.Timestamptz
+	ID             string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int32
+	CloseReason    pgtype.Text
+	PlannedStartAt pgtype.Timestamptz
+	PlannedEndAt   pgtype.Timestamptz
+	ClockInAt      pgtype.Timestamptz
 }
 
-// The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
+// The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
+// planned window, which names the overtime order of a record on a day off.
 func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDatesParams) ([]ListRecordsOfDatesRow, error) {
 	rows, err := q.db.Query(ctx, listRecordsOfDates, arg.EmployeeID, arg.FromDate, arg.UntilDate)
 	if err != nil {
@@ -2591,6 +2594,8 @@ func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDates
 			&i.WorkDate,
 			&i.OccurrenceNo,
 			&i.CloseReason,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
 			&i.ClockInAt,
 		); err != nil {
 			return nil, err
@@ -2854,20 +2859,22 @@ func (q *Queries) LockRecordForCorrection(ctx context.Context, id string) (LockR
 	return i, err
 }
 
-const lockRecordForRebuild = `-- name: LockRecordForRebuild :one
-SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+const lockRecordsForRebuild = `-- name: LockRecordsForRebuild :many
+SELECT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
        r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
        r.late_minutes, r.early_leave_minutes, r.break_minutes,
        EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
        EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
-FROM attendance_records r WHERE r.id = $1
+FROM attendance_records r WHERE r.id = ANY($1::text[])
+ORDER BY r.id
 FOR UPDATE OF r SKIP LOCKED
 `
 
-type LockRecordForRebuildRow struct {
+type LockRecordsForRebuildRow struct {
 	ID                  string
 	EmployeeID          string
 	WorkDate            pgtype.Date
+	OccurrenceNo        int32
 	TimeZone            string
 	PlannedStartAt      pgtype.Timestamptz
 	PlannedEndAt        pgtype.Timestamptz
@@ -2885,31 +2892,47 @@ type LockRecordForRebuildRow struct {
 	OutOfZone           bool
 }
 
-// Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
-func (q *Queries) LockRecordForRebuild(ctx context.Context, id string) (LockRecordForRebuildRow, error) {
-	row := q.db.QueryRow(ctx, lockRecordForRebuild, id)
-	var i LockRecordForRebuildRow
-	err := row.Scan(
-		&i.ID,
-		&i.EmployeeID,
-		&i.WorkDate,
-		&i.TimeZone,
-		&i.PlannedStartAt,
-		&i.PlannedEndAt,
-		&i.LatestStartAt,
-		&i.RequiredMinutes,
-		&i.PlannedBreakMinutes,
-		&i.EffectiveInAt,
-		&i.EffectiveOutAt,
-		&i.CloseReason,
-		&i.DailyStatus,
-		&i.LateMinutes,
-		&i.EarlyLeaveMinutes,
-		&i.BreakMinutes,
-		&i.HasOpenBreak,
-		&i.OutOfZone,
-	)
-	return i, err
+// Flow.md → Locks step 7: the records of a batch that no punch or correction holds. A held record is not in the answer; the
+// caller counts the difference. The rows come in id order, so two jobs lock in the same order. The caller reads the time off
+// after this lock, in the same transaction (D03).
+func (q *Queries) LockRecordsForRebuild(ctx context.Context, ids []string) ([]LockRecordsForRebuildRow, error) {
+	rows, err := q.db.Query(ctx, lockRecordsForRebuild, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockRecordsForRebuildRow{}
+	for rows.Next() {
+		var i LockRecordsForRebuildRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.TimeZone,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+			&i.LatestStartAt,
+			&i.RequiredMinutes,
+			&i.PlannedBreakMinutes,
+			&i.EffectiveInAt,
+			&i.EffectiveOutAt,
+			&i.CloseReason,
+			&i.DailyStatus,
+			&i.LateMinutes,
+			&i.EarlyLeaveMinutes,
+			&i.BreakMinutes,
+			&i.HasOpenBreak,
+			&i.OutOfZone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lookupEmployees = `-- name: LookupEmployees :many

@@ -183,8 +183,9 @@ JOIN attendance_records r ON r.id = p.record_id
 WHERE p.id = $1;
 
 -- name: ListRecordsOfDates :many
--- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+-- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
+-- planned window, which names the overtime order of a record on a day off.
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(until_date)::date;
@@ -658,14 +659,17 @@ SELECT id, employee_id, work_date FROM attendance_records WHERE work_date >= sql
 UPDATE attendance_records SET late_minutes = sqlc.arg(late_minutes), early_leave_minutes = sqlc.arg(early_leave_minutes), updated_at = now()
 WHERE id = sqlc.arg(id) AND (late_minutes <> sqlc.arg(late_minutes) OR early_leave_minutes <> sqlc.arg(early_leave_minutes));
 
--- name: LockRecordForRebuild :one
--- Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
-SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+-- name: LockRecordsForRebuild :many
+-- Flow.md → Locks step 7: the records of a batch that no punch or correction holds. A held record is not in the answer; the
+-- caller counts the difference. The rows come in id order, so two jobs lock in the same order. The caller reads the time off
+-- after this lock, in the same transaction (D03).
+SELECT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
        r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
        r.late_minutes, r.early_leave_minutes, r.break_minutes,
        EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
        EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
-FROM attendance_records r WHERE r.id = $1
+FROM attendance_records r WHERE r.id = ANY(sqlc.arg(ids)::text[])
+ORDER BY r.id
 FOR UPDATE OF r SKIP LOCKED;
 
 -- name: SetRecordStatus :exec

@@ -2,12 +2,15 @@ package attendance_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
@@ -67,6 +70,27 @@ func TestEffectivePunchesCrossMidnight_AC10(t *testing.T) {
 	}
 	if next, ok := got[pairOn(emp, "2027-01-06")]; ok {
 		t.Fatalf("D+1 = %+v, want absent", next)
+	}
+}
+
+// to-be-deltas-r1-s2-F1: the work date is 5 January, but the Clock In is at 00:15 on 6 January (a night shift of the 5th). The
+// interval belongs to the date of the Clock In: it shows under 6 January only. A reader that groups by work date fails here.
+func TestEffectivePunchesGroupByClockInDate(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	e.sqlEffectiveRecord(emp, "2027-01-05", 1, "2027-01-06 00:15:00", "2027-01-06 06:00:00")
+	reader := attendance.NewEffectivePunchReader()
+
+	got, err := reader.EffectivePunches(context.Background(), e.pool, []attendanceports.EmployeeDate{pairOn(emp, "2027-01-05"), pairOn(emp, "2027-01-06")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, ok := got[pairOn(emp, "2027-01-05")]; ok {
+		t.Fatalf("5 January = %+v, want absent: the Clock In is on 6 January", list)
+	}
+	list := got[pairOn(emp, "2027-01-06")]
+	if len(list) != 1 || list[0].In == nil || !list[0].In.Equal(local(t, "2027-01-06 00:15:00")) {
+		t.Fatalf("6 January = %+v, want one interval that starts at 00:15", list)
 	}
 }
 
@@ -138,6 +162,120 @@ func TestRejudgeInsertTxRollsBack(t *testing.T) {
 	}
 	if err := scheduler.Schedule(ctx, e.pool, nil); err != nil {
 		t.Fatalf("an empty batch is a no-op, got %v", err)
+	}
+}
+
+// to-be-deltas-r1-s2-F2 (J02): the stored job carries the pairs that the caller scheduled, with the right dates.
+func TestRejudgeScheduleStoresThePairs(t *testing.T) {
+	e := newEnv(t)
+	client, err := jobs.NewInsertOnlyClient(e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scheduler := attendance.NewRejudgeScheduler(client)
+	ctx := context.Background()
+	mustExec(t, e.pool, `DELETE FROM river_job WHERE kind = $1`, jobs.KindAttendanceRejudge)
+	pairs := []attendanceports.EmployeeDate{pairOn("emp-1", "2026-12-06"), pairOn("emp-2", "2026-12-07")}
+
+	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return scheduler.Schedule(ctx, tx, pairs) }); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.riverJobs(jobs.KindAttendanceRejudge); n != 1 {
+		t.Fatalf("jobs = %d, want 1 for two pairs", n)
+	}
+	raw := queryString(t, e.pool, `SELECT args::text FROM river_job WHERE kind = $1`, jobs.KindAttendanceRejudge)
+	var got attendance.RejudgeArgs
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []attendance.RejudgePair{{EmployeeID: "emp-1", Date: "2026-12-06"}, {EmployeeID: "emp-2", Date: "2026-12-07"}}
+	if !slices.Equal(got.Pairs, want) {
+		t.Fatalf("stored pairs = %+v, want %+v", got.Pairs, want)
+	}
+}
+
+// to-be-deltas-r1-s1-F1 (T29): a record that a punch or a correction holds is not judged. The job fails, so River runs it
+// again, and the retry judges the record without the help of the status job. A retro leave can name a day outside the
+// re-read window of that job.
+func TestRejudgeHeldRecordFailsThenJudges(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	old := e.sqlRecord(emp, e.location, "2026-12-06", 1)
+	e.setNow(local(t, "2027-01-05 12:00:00"))
+	svc := e.svc()
+	ctx := context.Background()
+	if _, err := svc.RebuildStatus(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.giveTimeOff(emp, "2026-12-06", timeoffports.SlotFull, true)
+	args := attendance.RejudgeArgs{Pairs: []attendance.RejudgePair{{EmployeeID: emp, Date: "2026-12-06"}}}
+
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM attendance_records WHERE id = $1 FOR UPDATE`, old); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Rejudge(ctx, args)
+	if rbErr := holder.Rollback(ctx); rbErr != nil {
+		t.Fatal(rbErr)
+	}
+	if !errors.Is(err, attendance.ErrRejudgeLocked) || res.Skipped != 1 {
+		t.Fatalf("held record: err = %v, skipped = %d, want ErrRejudgeLocked and 1", err, res.Skipped)
+	}
+	if got := e.recordStatus(old); got == "EXCUSED" {
+		t.Fatal("a held record must not be judged")
+	}
+
+	if _, err := svc.Rejudge(ctx, args); err != nil { // the retry, with no status job in between
+		t.Fatal(err)
+	}
+	if got := e.recordStatus(old); got != "EXCUSED" {
+		t.Fatalf("after the retry: status = %s, want EXCUSED", got)
+	}
+}
+
+// to-be-deltas-r1-s1-F2, to-be-deltas-r1-s0-F1 (D03, T28): the job holds the record lock when it reads the time off, so a
+// concurrent job cannot write a result from claims that it read earlier. The reader looks at the lock from another connection.
+func TestRejudgeLocksTheRecordBeforeReadingTimeOff(t *testing.T) {
+	e := newEnv(t)
+	emp, _ := e.employee(e.company)
+	rec := e.sqlRecord(emp, e.location, "2026-12-06", 1)
+	e.setNow(local(t, "2027-01-05 12:00:00"))
+	e.giveTimeOff(emp, "2026-12-06", timeoffports.SlotFull, true)
+	svc := e.svc()
+	ctx := context.Background()
+
+	var lockErr error
+	probed := false
+	probeID := rec
+	e.timeOff.onRead = func(timeoffports.DBTX) {
+		probed = true
+		probe, err := e.pool.Begin(ctx)
+		if err != nil {
+			lockErr = err
+			return
+		}
+		defer func() { _ = probe.Rollback(ctx) }()
+		_, lockErr = probe.Exec(ctx, `SELECT 1 FROM attendance_records WHERE id = $1 FOR UPDATE NOWAIT`, probeID)
+	}
+	if _, err := svc.Rejudge(ctx, attendance.RejudgeArgs{Pairs: []attendance.RejudgePair{{EmployeeID: emp, Date: "2026-12-06"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var pgErr *pgconn.PgError
+	if !probed || !errors.As(lockErr, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("probed = %v, probe error = %v, want a lock_not_available error while the job reads the time off", probed, lockErr)
+	}
+
+	// The status job reads inside the same lock rule.
+	probed, lockErr = false, nil
+	probeID = e.sqlRecord(emp, e.location, workDay, 1) // inside the re-read window of the status job
+	if _, err := svc.RebuildStatus(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !probed || !errors.As(lockErr, &pgErr) || pgErr.Code != "55P03" {
+		t.Fatalf("status job: probed = %v, probe error = %v, want a lock_not_available error", probed, lockErr)
 	}
 }
 

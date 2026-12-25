@@ -23,6 +23,9 @@ import (
 // ErrRejudgeArgs means that the payload of a rejudge job cannot be fixed by a retry (J06).
 var ErrRejudgeArgs = errors.New("attendance: invalid rejudge job arguments")
 
+// ErrRejudgeLocked means that another writer held a record of the job. The job fails and River tries it again (T29).
+var ErrRejudgeLocked = errors.New("attendance: a record to judge again is held by another writer")
+
 // RejudgePair is one employee and one local work date, as an id and a YYYY-MM-DD text (J04: ids only).
 type RejudgePair struct {
 	EmployeeID string `json:"employee_id"`
@@ -63,7 +66,8 @@ func (a RejudgeArgs) parse() ([]timeoffports.EmployeeDate, error) {
 
 // rejudge judges the records of the pairs again with the time off that holds now. A pair with no record has nothing to judge:
 // the status job makes a record for a planned day by itself. A record that another writer holds is skipped by the rebuild and
-// counted, and the next status run judges it with the same time off.
+// counted; the job then ends with ErrRejudgeLocked, so River runs it again. The status job cannot stand in for it: a retro
+// leave can name a day outside its re-read window. A record is locked before its time off is read (D03).
 func (s *service) rejudge(ctx context.Context, args RejudgeArgs) (RebuildResult, error) {
 	var res RebuildResult
 	pairs, err := args.parse()
@@ -86,21 +90,18 @@ func (s *service) rejudge(ctx context.Context, args RejudgeArgs) (RebuildResult,
 		if err != nil {
 			return res, fmt.Errorf("attendance: list the records to judge again: %w", err)
 		}
-		claims, err := s.timeOffFor(ctx, s.pool, chunk) // one batch for the chunk
+		// One transaction for the chunk: lock the records, then read the time off of the chunk in one batch.
+		rebuilt, skipped, err := s.rebuildChunk(ctx, records, now)
 		if err != nil {
-			return res, err
+			return res, fmt.Errorf("attendance: judge the records again: %w", err)
 		}
-		for _, id := range records {
-			skipped, err := s.rebuildRecord(ctx, id, now, claims)
-			switch {
-			case err != nil:
-				return res, fmt.Errorf("attendance: judge record %s again: %w", id, err)
-			case skipped:
-				res.Skipped++
-			default:
-				res.Rebuilt++
-			}
-		}
+		res.Rebuilt += rebuilt
+		res.Skipped += skipped
+	}
+	if res.Skipped > 0 {
+		// A record that a punch or a correction holds is not judged. Return an error, so River runs the job again (T29). The
+		// pair may lie outside the re-read window of the status job.
+		return res, fmt.Errorf("%w: %d record(s)", ErrRejudgeLocked, res.Skipped)
 	}
 	return res, nil
 }
