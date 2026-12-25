@@ -20,25 +20,21 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
     useBlocker: () => ({ status: "idle" }),
 }));
-vi.mock("@/components/ui/calendar", () => ({
-    Calendar: ({ onSelect }: { onSelect?: (value: Date) => void }) => (
-        <>
-            <button type="button" onClick={() => onSelect?.(new Date(2027, 2, 8))}>
-                Pilih 8 Maret 2027
-            </button>
-            <button type="button" onClick={() => onSelect?.(new Date(2027, 2, 9))}>
-                Pilih 9 Maret 2027
-            </button>
-        </>
-    ),
-}));
 vi.mock("@/features/overtime/use.overtime", () => ({
     useFormOvertimeOrderCreate: () => mocks.create,
     useOvertimeOrderCreateSlot: () => ({}),
     useOvertimeEmployeeLookup: (params: unknown) => {
         mocks.lookupCalls.push(params);
         return params
-            ? { data: { items: [{ id: "11111111-1111-4111-8111-111111111111", employee_number: "EMP-0001", name: "Budi Santoso", time_zone: "Asia/Jakarta" }] }, isLoading: false }
+            ? {
+                  data: {
+                      items: [
+                          { id: "11111111-1111-4111-8111-111111111111", employee_number: "EMP-0001", name: "Budi Santoso", time_zone: "Asia/Jakarta" },
+                          { id: "44444444-4444-4444-8444-444444444444", employee_number: "EMP-0002", name: "Siti Aminah", time_zone: "Asia/Makassar" },
+                      ],
+                  },
+                  isLoading: false,
+              }
             : { data: undefined, isLoading: false };
     },
     useOvertimeOrderPreview: (body: unknown) => {
@@ -78,25 +74,32 @@ const renderPanel = (onClose = vi.fn()) => {
     return onClose;
 };
 
-/** Picks 8 March 2027 as the start date. */
-function pickStartDate() {
-    fireEvent.click(screen.getByLabelText("Tanggal Mulai"));
-    fireEvent.click(screen.getByRole("button", { name: "Pilih 8 Maret 2027" }));
+/** Picks a day of March 2027 through the real calendar of the field. The test clock keeps the calendar on March 2027. */
+function pickDate(label: string, day: number) {
+    fireEvent.click(screen.getByLabelText(label));
+    const cell = screen.getAllByRole("gridcell").find((node) => node.getAttribute("data-day") === `2027-03-${String(day).padStart(2, "0")}` && !node.hasAttribute("data-outside"));
+    const button = cell?.querySelector("button") ?? cell;
+    expect(button, `day ${day} of March 2027`).toBeTruthy();
+    fireEvent.click(button as HTMLElement);
 }
-async function pickEmployee() {
+/** Picks 8 March 2027 as the start date. */
+const pickStartDate = () => pickDate("Tanggal Mulai", 8);
+async function pickEmployee(label = "EMP-0001 · Budi Santoso") {
     fireEvent.click(screen.getByRole("combobox", { name: /Karyawan/ }));
-    fireEvent.click(await screen.findByText("EMP-0001 · Budi Santoso"));
+    fireEvent.click(await screen.findByText(label));
 }
 /** Fills the window 18.00 to 20.00 on 8 March 2027 for Budi, and a reason. */
-async function fillOrder() {
+async function fillOrder(over: { employee?: string; from?: string; to?: string } = {}) {
     pickStartDate();
-    await pickEmployee();
-    fireEvent.change(screen.getByLabelText(/Jam Mulai/), { target: { value: "18:00" } });
-    fireEvent.change(screen.getByLabelText(/Jam Selesai/), { target: { value: "20:00" } });
+    await pickEmployee(over.employee);
+    fireEvent.change(screen.getByLabelText(/Jam Mulai/), { target: { value: over.from ?? "18:00" } });
+    fireEvent.change(screen.getByLabelText(/Jam Selesai/), { target: { value: over.to ?? "20:00" } });
     fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: "Menyelesaikan laporan akhir bulan" } });
 }
 
 beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2027, 2, 1, 9, 0, 0));
     mocks.create.submit.mockResolvedValue({ sent: true, response: { id: "33333333-3333-4333-8333-333333333333" } });
     Object.assign(mocks.create, { uncertain: false, lockedByOther: false, isSaving: false });
     Object.assign(mocks.preview, { data: undefined, error: null, isError: false, isFetching: false });
@@ -106,6 +109,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
 });
 
 describe("OvertimeCreatePanelUtc", () => {
@@ -136,6 +140,27 @@ describe("OvertimeCreatePanelUtc", () => {
             reason: "Menyelesaikan laporan akhir bulan",
             compensation: "PAY",
         });
+    });
+
+    it("converts the clock times with the zone of the chosen employee: Jakarta and Makassar differ by one hour (T117, tofe-r1-s46-F3)", async () => {
+        mocks.preview.data = PREVIEW();
+        renderPanel();
+        await fillOrder();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Perintah" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit).toHaveBeenLastCalledWith(
+            expect.objectContaining({ employee_id: EMPLOYEE_ID, window_start: "2027-03-08T11:00:00.000Z", window_end: "2027-03-08T13:00:00.000Z" }),
+        );
+        cleanup();
+
+        renderPanel();
+        await fillOrder({ employee: "EMP-0002 · Siti Aminah" });
+        expect(mocks.previewCalls.at(-1)).toEqual({ employee_id: "44444444-4444-4444-8444-444444444444", window_start: "2027-03-08T10:00:00.000Z", window_end: "2027-03-08T12:00:00.000Z" });
+        fireEvent.click(screen.getByRole("button", { name: "Buat Perintah" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(2));
+        expect(mocks.create.submit).toHaveBeenLastCalledWith(
+            expect.objectContaining({ employee_id: "44444444-4444-4444-8444-444444444444", window_start: "2027-03-08T10:00:00.000Z", window_end: "2027-03-08T12:00:00.000Z" }),
+        );
     });
 
     it("closes the panel after the save", async () => {
@@ -170,17 +195,29 @@ describe("OvertimeOrderPreviewLine", () => {
         mocks.preview.data = PREVIEW();
         renderPanel();
         await fillOrder();
-        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.");
+        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Kerja. 8 Mar 2027 sampai 8 Mar 2027. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.");
         expect(screen.getByText("Hari kerja selalu memakai Uang Lembur.")).toBeTruthy();
         // The radio group sits in a disabled fieldset, so the browser treats the item as disabled.
         expect(screen.getByRole("radio", { name: "Cuti Pengganti" }).matches(":disabled")).toBe(true);
+    });
+
+    it("names both dates of an overnight order: 8 March 23.00 to 9 March 01.00 (T117, tofe-r1-s46-F2)", async () => {
+        mocks.preview.data = PREVIEW();
+        renderPanel();
+        await fillOrder({ from: "23:00", to: "01:00" });
+        pickDate("Tanggal Selesai", 9);
+        const line = screen.getByTestId("overtime-preview-line").textContent ?? "";
+        expect(line).toContain("8 Mar 2027 sampai 9 Mar 2027");
+        expect(line).toContain("Durasi 2 jam");
+        // 23.00 WIB on 8 March to 01.00 WIB on 9 March is 16.00 to 18.00 UTC of 8 March.
+        expect(mocks.previewCalls.at(-1)).toEqual({ employee_id: EMPLOYEE_ID, window_start: "2027-03-08T16:00:00.000Z", window_end: "2027-03-08T18:00:00.000Z" });
     });
 
     it("lets the user choose the compensation on a rest day, and sends the choice (BR11)", async () => {
         mocks.preview.data = PREVIEW({ day_type: "WEEKLY_REST", day_minutes_used: null, day_minutes_max: null, week_minutes_used: null, week_minutes_max: null });
         renderPanel();
         await fillOrder();
-        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Istirahat Mingguan. Durasi 2 jam.");
+        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Istirahat Mingguan. 8 Mar 2027 sampai 8 Mar 2027. Durasi 2 jam.");
         fireEvent.click(screen.getByRole("radio", { name: "Cuti Pengganti" }));
         fireEvent.click(screen.getByRole("button", { name: "Buat Perintah" }));
         await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));

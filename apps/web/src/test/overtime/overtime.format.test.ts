@@ -72,6 +72,13 @@ describe("previewLine", () => {
         expect(previewLine(preview())).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.");
     });
 
+    it("names the start and the end date of the form between the day type and the duration (tofe-r1-s46-F2)", () => {
+        expect(previewLine(preview(), { start_date: "2027-03-08", end_date: "2027-03-09" })).toBe(
+            "Hari Kerja. 8 Mar 2027 sampai 9 Mar 2027. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.",
+        );
+        expect(previewLine(preview(), { start_date: "2027-03-08", end_date: "" })).toBe(previewLine(preview()));
+    });
+
     it("keeps minute precision, so 239 of 240 minutes never reads as full (tofe-r1-s19-F1)", () => {
         const line = previewLine(preview({ day_minutes_used: 119, window_minutes: 120 }));
         expect(line).toContain("Hari ini 3 jam 59 menit dari 4 jam.");

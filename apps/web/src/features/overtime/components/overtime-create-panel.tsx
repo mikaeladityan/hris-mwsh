@@ -143,7 +143,7 @@ function PanelBody({ slot, onClose, requestClose }: { slot: OvertimeOrderCreateS
                     <TimeInputForm name="end_time" control={form.control} label="Jam Selesai" required error={form.formState.errors.end_time} />
                     {preview.data && (
                         <p role="status" data-testid="overtime-preview-line" className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
-                            {previewLine(preview.data)}
+                            {previewLine(preview.data, { start_date: values.start_date, end_date: values.end_date })}
                         </p>
                     )}
                     {previewFailed && (

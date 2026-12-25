@@ -66,12 +66,15 @@ export function orderConflictMessage(error: unknown): string | null {
 export const formatHolidayUnits = (units: number): string => `${formatQuantity(units / 2, 1)} hari`;
 
 /**
- * The live check line of the create panel: "Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam."
+ * The live check line of the create panel: "Hari Kerja. 8 Mar 2027 sampai 9 Mar 2027. Durasi 2 jam. Hari ini 3 jam dari 4 jam.
+ * Minggu ini 12 jam dari 18 jam." The start and end dates of the form come from the panel (ui.md → Create as a side panel).
  * The used minutes of the server exclude this window, so the line adds it. The total shows with minute precision: 239 of 240
  * minutes never reads as full. A rest day or a holiday has no cap (null fields).
  */
-export function previewLine(preview: ResponseOvertimePreviewDTO): string {
-    const parts = [`${DAY_TYPE_LABELS[preview.day_type]}.`, `Durasi ${formatDuration(preview.window_minutes)}.`];
+export function previewLine(preview: ResponseOvertimePreviewDTO, dates?: { start_date: string; end_date: string }): string {
+    const parts = [`${DAY_TYPE_LABELS[preview.day_type]}.`];
+    if (dates?.start_date && dates.end_date) parts.push(`${formatDateRange(dates.start_date, null)} sampai ${formatDateRange(dates.end_date, null)}.`);
+    parts.push(`Durasi ${formatDuration(preview.window_minutes)}.`);
     if (preview.day_minutes_used !== null && preview.day_minutes_max !== null) {
         parts.push(`Hari ini ${formatDuration(preview.day_minutes_used + preview.window_minutes)} dari ${formatDuration(preview.day_minutes_max)}.`);
     }
