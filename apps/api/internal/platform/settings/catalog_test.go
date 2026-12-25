@@ -143,6 +143,28 @@ func validTemplate(key string) settings.Template {
 	}
 }
 
+// towire-r1-s13-F1: a process that allows ATASAN needs no first step, so the message for too many steps names the upper
+// bound only, and the message for a missing first step is kept for a process without ATASAN.
+func TestRegistryMessagesNameTheRuleThatFailed(t *testing.T) {
+	tooMany := validProcess("test.approval")
+	tooMany.AllowsAtasan = true
+	tooMany.FirstSteps = make([]settings.FirstStep, 11)
+	for i := range tooMany.FirstSteps {
+		tooMany.FirstSteps[i] = validProcess("x.y").FirstSteps[0]
+	}
+	err := settings.NewRegistry().AddProcess(tooMany)
+	if err == nil || !strings.Contains(err.Error(), "at most 10 are allowed") || strings.Contains(err.Error(), "needs 1 to") {
+		t.Fatalf("eleven steps with ATASAN: error = %v, want the upper bound and no minimum", err)
+	}
+
+	noSteps := validProcess("test.approval")
+	noSteps.FirstSteps = nil
+	err = settings.NewRegistry().AddProcess(noSteps)
+	if err == nil || !strings.Contains(err.Error(), "needs 1 to 10 first steps") {
+		t.Fatalf("no steps without ATASAN: error = %v, want the minimum of one step", err)
+	}
+}
+
 // The first version is written by the catalog sync into tables with CHECKs (data.md): the registry
 // refuses what those CHECKs would refuse, so a bad entry fails at start-up and not in the migration.
 func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {

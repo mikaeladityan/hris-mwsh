@@ -247,8 +247,11 @@ func (r *Registry) AddProcess(p Process) error {
 	if _, ok := r.processes[p.Key]; ok {
 		return fmt.Errorf("settings: process %q is declared twice", p.Key)
 	}
-	if len(p.FirstSteps) > maxSteps || (len(p.FirstSteps) == 0 && !p.AllowsAtasan) {
-		return fmt.Errorf("settings: process %q needs 1 to %d first steps, got %d", p.Key, maxSteps, len(p.FirstSteps))
+	if len(p.FirstSteps) > maxSteps {
+		return fmt.Errorf("settings: process %q has %d first steps, at most %d are allowed", p.Key, len(p.FirstSteps), maxSteps)
+	}
+	if len(p.FirstSteps) == 0 && !p.AllowsAtasan {
+		return fmt.Errorf("settings: process %q needs 1 to %d first steps, got 0", p.Key, maxSteps)
 	}
 	for i, s := range p.FirstSteps {
 		if s.ApproverPermission == "" || s.EscalationPermission == "" || s.TimeLimitHours < 1 || s.TimeLimitHours > maxTimeLimitHour {
