@@ -1,6 +1,6 @@
 # Auth — login, token refresh, logout
 
-Status: implemented (login, refresh, logout, refresh token retention)
+Status: implemented (login, refresh, logout, refresh token retention, session persistence)
 (`2026-11-16-refresh-token-retention`, branch `feature/refresh-token-retention`)
 
 Commit `40f88c54` (2026-12-21) imported these module docs without the earlier plans, benchmarks, or QA reports. Dated sections keep the code paths and issue numbers of their date; the TypeScript paths ended with ADR 0031.
@@ -85,9 +85,9 @@ per issued refresh token. This folder starts with the refresh token retention ch
   [Auth0 refresh token rotation](https://auth0.com/docs/secure/tokens/refresh-tokens/refresh-token-rotation.md)).
   A replay after the token expires is refused by the expiry check, so the state is not needed
   after `expires_at` [Likely].
-- Recommendation: one repeatable BullMQ job in the auth module that deletes rows with
-  `expires_at` older than `REFRESH_TOKEN_RETENTION_DAYS`, in batches, under a Redis lock.
-  Copy the SSO session cleanup. ADR 0003 (Redis + BullMQ) covers it; no new ADR.
+- Recommendation (history; built as a River periodic job, ADR 0034): one repeatable job in the auth module that deletes rows with
+  `expires_at` older than `REFRESH_TOKEN_RETENTION_DAYS`, in batches. The first design used BullMQ
+  and a Redis lock (ADR 0003, superseded by ADR 0034).
 
 ## Actors and permissions
 
@@ -164,7 +164,7 @@ The change touches session data. Each row becomes one test (T11).
 | Rule | Decision | Reason |
 |---|---|---|
 | D11 | Hard delete after the retention period, in batches | The row has no use after `expires_at` + 30 days, and UU 27/2022 Article 9(h) asks for deletion after retention |
-| J01–J03 | Repeatable BullMQ job in the worker process, with a Redis `SET NX` lock released in `finally`; a retry deletes nothing twice | ADR 0003; the SSO session cleanup pattern |
+| J01–J03 | River periodic job in `cmd/worker` with a unique job (ADR 0034); a retry deletes nothing twice. Built from the first design (BullMQ, Redis `SET NX` lock; ADR 0003, superseded) | ADR 0034; `modules/auth/jobs.go` |
 | J06 | The processor parses the empty payload, then makes one service call | BSEC005 |
 | J07 | New queue name `REFRESH_TOKEN_CLEANUP` in `QUEUES` | Queue names live in one place |
 | J09 | Fixed `jobId` `refresh-token-cleanup-cron`, pattern `0 4 * * *`, `tz: Asia/Jakarta` | One schedule across worker restarts (BR4) |
@@ -243,6 +243,7 @@ SA hand-off (no screens, so it follows the Ready stop):
 # Change 2026-12-23: session persistence (long-lived and secure)
 
 Status: **Ready 2026-12-23** (user answers Q1, Q2, Q3, Q5; ARC decisions Q4 and O1; see `SP Clarifications`). Design written; `ui.md` written.
+**Built and merged into `staging` (PR #104, merge commit `4677f705`). Records done 2026-12-24 (T15); QA (T16–T19) is open.**
 Branch `feature/session-persistence`. Tier: **Full** (goose migration, contract change, auth and
 security change, API and web tracks; `AGENTS.md` → Fast path triggers). A security review runs in the
 building session (flow §7). Plan: [2026-12-23-session-persistence](../../plans/2026-12-23-session-persistence.md).
@@ -250,7 +251,8 @@ Design: [flow.md](flow.md) → Session persistence, [data.md](data.md) → Devic
 Row IDs of this change carry the prefix `SP-` so they do not clash with BR1–BR8 above.
 
 The sections above describe the refresh token retention change. Its code paths (Prisma, BullMQ)
-are the old TypeScript API. The Go API replaced them (ADR 0031). This change cites the Go code.
+are the old TypeScript API. The Go API replaced them (ADR 0031, ADR 0034). The cleanup job is now a River periodic job
+(`apps/api/internal/modules/auth/jobs.go`, kind `KindRefreshTokenCleanup`, daily 04:00 Asia/Jakarta). This change cites the Go code.
 
 ## SP Problem and impact
 
@@ -396,30 +398,30 @@ L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| SP-BR1 | A session ends when no refresh happens for `auth.session_idle_days` (default **7**). A person who uses the app at least once a week stays signed in. | NIST 800-63B-4 inactivity; user answer Q2 (7 days) | API | approved |
-| SP-BR2 | A session ends `auth.session_absolute_days` after the password sign-in that created it (default 90), whatever the activity. Only a new password sign-in starts a new session. | ASVS V7.3.2; NIST overall timeout; user answer Q1 (90 days) | API | approved |
-| SP-BR3 | Both values are Settings keys with hard limits in code: absolute 7–90 days (90 days is the user's maximum, Q1; a higher value needs a code change and an ADR), idle 1 day up to the **current** absolute value. A save that breaks either rule answers 422, also when it comes from the pending-change approval. A change applies at the next refresh of each session. Both keys are sensitive (maker–checker). | `docs/modules/settings/README.md` BR16; keep Settings small | Settings catalog + API | proposed |
-| SP-BR4 | Each refresh rotates the refresh token. The new token expires at the earlier of now + idle and the session absolute end. An access token never outlives the absolute end. | RFC 9700; BR4 above | API | proposed |
-| SP-BR5 | A rotated token presented after the grace time revokes the whole session (family), records `end_reason = REUSE`, writes an activity entry, and sends one notification to the account. The answer is 401. | RFC 9700 §4.14.2; today's reuse rule | API | proposed |
-| SP-BR6 | Grace, bound to the retry. The BFF makes a random `attemptId` (128 bits) for each refresh and keeps it in the session record in Redis **before** it calls the API. The API stores `sha256(attemptId)` on the replacement row. The previous token T1 gets grace only when all three hold: (a) `now - revoked_at <= 60 s` (inclusive; Postgres clock); (b) the replacement row is live and not rotated; (c) the request carries an `attemptId` whose hash equals the one stored on the replacement. Then the answer is 200 with a fresh access token and the same replacement refresh token. No new rotation, no revoke. Every other presentation of T1 is reuse: reuse ends the whole session and the request answers 401 with `SESSION_REUSE`, with no replacement token and no cookie. The grace is decided after the session read, so it serves only a live session that has not passed its absolute end. 60 s is a code invariant. A thief who holds only the old refresh token does not know `attemptId`, so he gets no grace. | Okta 0–60 s; Auth0 leeway; L2 | API | approved (ARC decision O1) |
-| SP-BR7 | One password sign-in creates one device session row. The row holds the family, start time, `last_seen_at`, absolute end, device label, IP, and user agent. | ASVS session list | API | proposed |
-| SP-BR8 | An account lists only its own live sessions. The list marks the current one. A session of another account answers 404 (no ID oracle). | S05; IDOR | API | proposed |
-| SP-BR9 | Ending another own session, or all other own sessions, needs a password entry in the last 5 minutes (step-up). Ending the current session is logout and needs none. | ASVS 7.5.2; AB11 | API | proposed |
-| SP-BR10 | A password change ends every other session of the account and keeps the device that changed it: the same call returns a new session for it. The first-login change (BR23 of `me`) does the same. In one transaction under the account lock the call ends **every** session row of the account, the current one included (`end_reason PASSWORD_CHANGED`), revokes every refresh row, stamps the account, and then inserts one new session row with a new family for the caller. The new session counts as a reauthentication: its absolute end starts now (NIST: reauthentication resets the timers). No old session of any device stays live. | ASVS credential change; L4; Q5 | API | approved |
+| SP-BR1 | A session ends when no refresh happens for `auth.session_idle_days` (default **7**). A person who uses the app at least once a week stays signed in. | NIST 800-63B-4 inactivity; user answer Q2 (7 days) | API | implemented |
+| SP-BR2 | A session ends `auth.session_absolute_days` after the password sign-in that created it (default 90), whatever the activity. Only a new password sign-in starts a new session. | ASVS V7.3.2; NIST overall timeout; user answer Q1 (90 days) | API | implemented |
+| SP-BR3 | Both values are Settings keys with hard limits in code: absolute 7–90 days (90 days is the user's maximum, Q1; a higher value needs a code change and an ADR), idle 1 day up to the **current** absolute value. A save that breaks either rule answers 422, also when it comes from the pending-change approval. A change applies at the next refresh of each session. Both keys are sensitive (maker–checker). | `docs/modules/settings/README.md` BR16; keep Settings small | Settings catalog + API | implemented |
+| SP-BR4 | Each refresh rotates the refresh token. The new token expires at the earlier of now + idle and the session absolute end. An access token never outlives the absolute end. | RFC 9700; BR4 above | API | implemented |
+| SP-BR5 | A rotated token presented after the grace time revokes the whole session (family), records `end_reason = REUSE`, writes an activity entry, and sends one notification to the account. The answer is 401. | RFC 9700 §4.14.2; today's reuse rule | API | implemented |
+| SP-BR6 | Grace, bound to the retry. The BFF makes a random `attemptId` (128 bits) for each refresh and keeps it in the session record in Redis **before** it calls the API. The API stores `sha256(attemptId)` on the replacement row. The previous token T1 gets grace only when all three hold: (a) `now - revoked_at <= 60 s` (inclusive; Postgres clock); (b) the replacement row is live and not rotated; (c) the request carries an `attemptId` whose hash equals the one stored on the replacement. Then the answer is 200 with a fresh access token and the same replacement refresh token. No new rotation, no revoke. Every other presentation of T1 is reuse: reuse ends the whole session and the request answers 401 with `SESSION_REUSE`, with no replacement token and no cookie. The grace is decided after the session read, so it serves only a live session that has not passed its absolute end. 60 s is a code invariant. A thief who holds only the old refresh token does not know `attemptId`, so he gets no grace. | Okta 0–60 s; Auth0 leeway; L2 | API | implemented (ARC decision O1) |
+| SP-BR7 | One password sign-in creates one device session row. The row holds the family, start time, `last_seen_at`, absolute end, device label, IP, and user agent. | ASVS session list | API | implemented |
+| SP-BR8 | An account lists only its own live sessions. The list marks the current one. A session of another account answers 404 (no ID oracle). | S05; IDOR | API | implemented |
+| SP-BR9 | Ending another own session, or all other own sessions, needs a password entry in the last 5 minutes (step-up). Ending the current session is logout and needs none. | ASVS 7.5.2; AB11 | API | implemented |
+| SP-BR10 | A password change ends every other session of the account and keeps the device that changed it: the same call returns a new session for it. The first-login change (BR23 of `me`) does the same. In one transaction under the account lock the call ends **every** session row of the account, the current one included (`end_reason PASSWORD_CHANGED`), revokes every refresh row, stamps the account, and then inserts one new session row with a new family for the caller. The new session counts as a reauthentication: its absolute end starts now (NIST: reauthentication resets the timers). No old session of any device stays live. | ASVS credential change; L4; Q5 | API | implemented |
 | SP-BR11 | Admin password reset, suspend, delete, and deactivate end every session of the account. | Today's rule; ADR 0010 | API | implemented, adds `end_reason` |
-| SP-BR12 | A role (Jabatan) change or role assignment keeps the sessions and ends only the access tokens of the account. The new permissions apply on the **next request**: the API answers 401 for the old token, the BFF refreshes once, retries the same call, and the new token carries the new role. | L5; user answer Q3 | API + BFF | approved |
-| SP-BR13 | A step-up route needs `reauth_at` of the session within 5 minutes, else 403 `REAUTH_REQUIRED`. The password entry route is rate limited. First step-up routes: end other sessions, start act-as. | ASVS 7.5.2 (end sessions), 7.5.3 (act-as); Q4 | API | proposed |
-| SP-BR14 | Attendance and all other self-service read and write routes never need step-up. | The user's goal | API | proposed |
-| SP-BR15 | The cookie keeps its flags (`__Host-`, `Secure`, `HttpOnly`, `Path=/`, no `Domain`, `SameSite=Lax`). Its `Max-Age` is the time to the absolute end at sign-in. The BFF rotates the session ID at sign-in, act-as start, and act-as end. | ADR 0033 §2; L1 | BFF | proposed |
-| SP-BR16 | A refresh answer 401 ends the BFF session. A network error, timeout, or 5xx from the API keeps the session and answers 503 (retry). The BFF never destroys a session on a transient error. All refreshes of one session, the timed one and the one after a 401, run under the same per-session Redis lock and re-read the session after the lock (SP-BR24). | L2; today's `isRejection` | BFF | implemented (`isRejection`), add test |
-| SP-BR24 | One refresh at a time per BFF session. A call that gets 401 refreshes only after it takes the per-session lock and re-reads the session. If the stored access token is no longer the one that got 401, another call refreshed already: the call skips the refresh and retries with the stored token. A waiter waits at most 10 s. If the first refresher ends the session (401), the waiters read no session and answer 401 with the reason. If it fails on a transient error, the lock is released and the next waiter tries with the same stored `attemptId` and refresh token. | dq1-F2; ADR 0033 §6 | BFF | approved |
-| SP-BR17 | When a session ends, the next screen is the sign-in page with a reason notice: expired, ended from another device, password changed, security stop. | User request | API reason code + BFF + FE | proposed |
-| SP-BR18 | **Deployment requirement (ARC decision O1).** The Redis that holds the BFF session runs with AOF `appendonly yes`, `appendfsync everysec`, and `maxmemory-policy noeviction`. A release checklist item verifies both with `CONFIG GET`. Worst-case loss: the last second of writes, which the grace rule of SP-BR6 absorbs. | L3; ARC decision O1 | Ops, documented in `docs/testing/` and ADR | approved |
-| SP-BR23 | **The BFF fails closed when Redis is unavailable.** A server function that cannot read the session answers 503 `SESSION_UNAVAILABLE`, makes no API call, keeps the cookie, and never falls back to a cookie-only or in-memory session. The sign-in route also answers 503 (it cannot store the session). | ARC decision O1; OWASP fail-secure | BFF | approved |
-| SP-BR19 | Rate limits: step-up entry 5 per 5 minutes per session; end-session routes 10 per minute per account; refresh and login stay as today. | ASVS; settings AB9 | API | proposed |
-| SP-BR20 | The activity log records: sign-in, logout, session ended by reason, reuse, remote end, step-up success and failure. It never records a token, a password, or a cookie value. | S02, S26 | API | proposed |
-| SP-BR21 | Ended session rows are deleted 30 days after they end, by the existing cleanup job. | D11; BR1 above | worker | proposed |
-| SP-BR22 | All session lists and end routes use the own token. Under act-as they answer 403 `ACT_AS_BLOCKED`. | act-as BR7 | API | proposed |
+| SP-BR12 | A role (Jabatan) change or role assignment keeps the sessions and ends only the access tokens of the account. The new permissions apply on the **next request**: the API answers 401 for the old token, the BFF refreshes once, retries the same call, and the new token carries the new role. | L5; user answer Q3 | API + BFF | implemented |
+| SP-BR13 | A step-up route needs `reauth_at` of the session within 5 minutes, else 403 `REAUTH_REQUIRED`. The password entry route is rate limited. First step-up routes: end other sessions, start act-as. | ASVS 7.5.2 (end sessions), 7.5.3 (act-as); Q4 | API | implemented |
+| SP-BR14 | Attendance and all other self-service read and write routes never need step-up. | The user's goal | API | implemented |
+| SP-BR15 | The cookie keeps its flags (`__Host-`, `Secure`, `HttpOnly`, `Path=/`, no `Domain`, `SameSite=Lax`). Its `Max-Age` is the time to the absolute end at sign-in. The BFF rotates the session ID at sign-in, act-as start, and act-as end. | ADR 0033 §2; L1 | BFF | implemented |
+| SP-BR16 | A refresh answer 401 ends the BFF session. A network error, timeout, or 5xx from the API keeps the session and answers 503 (retry). The BFF never destroys a session on a transient error. All refreshes of one session, the timed one and the one after a 401, run under the same per-session Redis lock and re-read the session after the lock (SP-BR24). | L2; today's `isRejection` | BFF | implemented |
+| SP-BR24 | One refresh at a time per BFF session. A call that gets 401 refreshes only after it takes the per-session lock and re-reads the session. If the stored access token is no longer the one that got 401, another call refreshed already: the call skips the refresh and retries with the stored token. A waiter waits at most 10 s. If the first refresher ends the session (401), the waiters read no session and answer 401 with the reason. If it fails on a transient error, the lock is released and the next waiter tries with the same stored `attemptId` and refresh token. | dq1-F2; ADR 0033 §6 | BFF | implemented |
+| SP-BR17 | When a session ends, the next screen is the sign-in page with a reason notice: expired, ended from another device, password changed, security stop. | User request | API reason code + BFF + FE | implemented |
+| SP-BR18 | **Deployment requirement (ARC decision O1).** The Redis that holds the BFF session runs with AOF `appendonly yes`, `appendfsync everysec`, and `maxmemory-policy noeviction`. A release checklist item verifies both with `CONFIG GET`. Worst-case loss: the last second of writes, which the grace rule of SP-BR6 absorbs. | L3; ARC decision O1 | Ops, documented in [`docs/testing/session-persistence-release.md`](../../testing/session-persistence-release.md) and [ADR 0040](../../architecture/0040-device-sessions.md) | implemented (docs and the startup warning; the production check is a release item) |
+| SP-BR23 | **The BFF fails closed when Redis is unavailable.** A server function that cannot read the session answers 503 `SESSION_UNAVAILABLE`, makes no API call, keeps the cookie, and never falls back to a cookie-only or in-memory session. The sign-in route also answers 503 (it cannot store the session). | ARC decision O1; OWASP fail-secure | BFF | implemented |
+| SP-BR19 | Rate limits: step-up entry 5 per 5 minutes per session; end-session routes 10 per minute per account; refresh and login stay as today. | ASVS; settings AB9 | API | implemented |
+| SP-BR20 | The activity log records: sign-in, logout, session ended by reason, reuse, remote end, step-up success and failure. It never records a token, a password, or a cookie value. | S02, S26 | API | implemented |
+| SP-BR21 | Ended session rows are deleted 30 days after they end, by the existing cleanup job. | D11; BR1 above | worker | implemented |
+| SP-BR22 | All session lists and end routes use the own token. Under act-as they answer 403 `ACT_AS_BLOCKED`. | act-as BR7 | API | implemented |
 
 ## SP Acceptance criteria
 

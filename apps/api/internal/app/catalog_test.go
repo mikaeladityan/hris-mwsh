@@ -421,7 +421,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
 		"employee.username.self_change_interval_days",
 		"master_data.import.max_rows",
-		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
+		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types", "notification.quiet_hours",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
@@ -453,13 +453,13 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
+	// Three push values (types, TTL, and the quiet hours value that is off), six hr-core values (plan N8), five calendar and privacy-notice values (T9,
 	// and the source day type map of calendar BR23), six announcement values, the three calendar import caps (T51),
 	// fifteen schedule values (plan N5, T57, and the two import caps of T44), the Data Master import row cap
 	// (settings BR43), six employee-import values, and the ten attendance values (BR30, T9).
 	// The country code of the account links adds one (AA-BR13). The two link lifetimes are sensitive and seed nothing.
-	if got.SeededParameterVersions != 55 {
-		t.Fatalf("seeded parameter versions = %d, want 55 (types, TTL, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, and the link country code)", got.SeededParameterVersions)
+	if got.SeededParameterVersions != 56 {
+		t.Fatalf("seeded parameter versions = %d, want 56 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, and the link country code)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),
@@ -520,6 +520,7 @@ func TestAMakerCannotProposeACompanyScopeValueOfAPushParameter(t *testing.T) { /
 		{"notification.push_types", `{"types":["GENERAL"]}`},
 		{"notification.push_ttl_seconds", `3600`},
 		{"notification.push_content_mode", `"full"`},
+		{"notification.quiet_hours", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`}, // AC87
 	} {
 		body := `{"scope_level":"company","scope_id":"11111111-1111-4111-8111-111111111111","value":` + c.value +
 			`,"effective_from":"2027-06-01","reason":"Uji cakupan perusahaan","idempotency_key":"22222222-2222-4222-8222-222222222222"}`

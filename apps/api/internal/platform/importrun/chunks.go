@@ -44,6 +44,20 @@ func FixedSpans(total, size int) []Span {
 // chunk transaction: an error rolls back the span and its progress.
 type ChunkWriter func(ctx context.Context, tx pgx.Tx, span Span) error
 
+// checkSpans requires spans that are not empty, start at 0, and touch: each From is the To before it. A gap would
+// skip rows while the progress still reaches 100 (BR13). It does not compare the last To with TotalRows: a module
+// that builds one span per group counts groups, not rows (BR24).
+func checkSpans(spans []Span) error {
+	next := 0
+	for i, sp := range spans {
+		if sp.From != next || sp.To <= sp.From {
+			return fmt.Errorf("%w: span %d is [%d,%d), want a non-empty span that starts at %d", ErrInvalidPayload, i, sp.From, sp.To, next)
+		}
+		next = sp.To
+	}
+	return nil
+}
+
 // RunChunks writes the spans from run.ChunksDone to the last one. Per span it opens one
 // transaction, calls write, and records the progress in the same transaction (BR13). A retried
 // job gets the run again with Store.Get, so it starts at the first span that is not written and
@@ -56,6 +70,9 @@ type ChunkWriter func(ctx context.Context, tx pgx.Tx, span Span) error
 func RunChunks(ctx context.Context, pool *pgxpool.Pool, s *Store, run Run, spans []Span, write ChunkWriter) error {
 	if len(spans) != run.ChunkTotal {
 		return fmt.Errorf("%w: %d spans for %d chunks", ErrInvalidPayload, len(spans), run.ChunkTotal)
+	}
+	if err := checkSpans(spans); err != nil {
+		return err
 	}
 	for i := run.ChunksDone; i < len(spans); i++ {
 		if err := ctx.Err(); err != nil {

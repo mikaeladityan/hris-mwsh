@@ -134,10 +134,12 @@ func (i Issuer) Issue(row AccountRow, jti, familyID string, t Times) (contract.A
 		return contract.AuthSession{}, err
 	}
 	return contract.AuthSession{
-		User:                  user,
-		AccessToken:           access,
-		RefreshToken:          refresh,
-		AccessTokenExpiresIn:  seconds(accessEnd.Sub(t.IssuedAt)),
+		User:         user,
+		AccessToken:  access,
+		RefreshToken: refresh,
+		// The time that is left on the clock of the service, which the BFF counts from the moment it gets the answer. `iat`
+		// comes from the Postgres clock and may differ from Now (retro s13-F1).
+		AccessTokenExpiresIn:  seconds(accessEnd.Sub(t.Now)),
 		RefreshTokenExpiresIn: seconds(t.RefreshExpiresAt.Sub(t.Now)),
 		SessionExpiresIn:      seconds(t.AbsoluteEnd.Sub(t.Now)),
 	}, nil

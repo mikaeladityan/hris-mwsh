@@ -82,7 +82,7 @@ Data rules:
 
 ---
 
-# Device sessions (change 2026-12-23, proposed)
+# Device sessions (change 2026-12-23, implemented)
 
 Source of truth after the migration: `apps/api/migrations/`. Flow: [flow.md](flow.md) → Session persistence. This
 change adds **one table** and **one nullable column** to `refresh_tokens`: `rotation_attempt_hash text` (64 hexadecimal characters, CHECK on the length when

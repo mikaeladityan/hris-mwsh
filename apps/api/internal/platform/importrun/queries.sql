@@ -69,10 +69,10 @@ SET result = sqlc.arg(result)::jsonb, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::uuid AND state = 'active';
 
 -- name: CompleteImportRun :execrows
--- active to completed. The payload goes away (BR15).
+-- active to completed, only when every chunk is written (BR12, BR13). The payload goes away (BR15).
 UPDATE import_runs
 SET state = 'completed', progress = 100, result = sqlc.arg(result)::jsonb, payload = NULL, updated_at = sqlc.arg(now)::timestamptz
-WHERE id = sqlc.arg(id)::uuid AND state = 'active';
+WHERE id = sqlc.arg(id)::uuid AND state = 'active' AND chunks_done = chunk_total;
 
 -- name: FailImportRun :execrows
 -- queued or active to failed, with a fixed code. The payload goes away (BR15). A run that is already final stays.
@@ -81,14 +81,18 @@ SET state = 'failed', failed_code = sqlc.arg(failed_code)::text, payload = NULL,
 WHERE id = sqlc.arg(id)::uuid AND state IN ('queued', 'active');
 
 -- name: DeleteExpiredImportPreviews :execrows
--- Cleanup (BR16): one batch of previews that passed expires_at.
+-- Cleanup (BR16): one batch of previews that passed expires_at. The outer WHERE repeats the state and the expiry:
+-- an Enqueue transaction that is still open can move a selected run to queued. The DELETE waits on its row lock,
+-- and after the commit only the outer condition is checked again, so it must not match a queued run (D03).
 DELETE FROM import_runs
 WHERE id IN (
     SELECT r.id FROM import_runs r
     WHERE r.state = 'previewed' AND r.expires_at < sqlc.arg(now)::timestamptz
     ORDER BY r.expires_at
     LIMIT sqlc.arg(batch)::int
-);
+)
+  AND state = 'previewed'
+  AND expires_at < sqlc.arg(now)::timestamptz;
 
 -- name: DeleteFinishedImportRuns :execrows
 -- Cleanup (BR16): one batch of finished runs that were last updated before the cutoff.

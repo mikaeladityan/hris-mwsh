@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
@@ -539,7 +540,11 @@ func TestOutOfZoneNeedsANoteAC11AC68(t *testing.T) {
 			e.punchCount(), e.storage.count(), len(e.challengeKeys()), e.attemptCount(""))
 	}
 	_, _, raw := errBody(rec)
-	for _, word := range []string{"OUT_OF_ZONE", "NEW_DEVICE", "duplikat", "DUPLICATE", "SHARED"} {
+	// Issue #134, AC68, AC70: the body names the zone result, as the only data, and no flag.
+	if zone, present := noteRequiredZone(rec); !present || zone != "OUT_OF_ZONE" {
+		t.Fatalf("the NOTE_REQUIRED details zone_result = %q (present %v), want OUT_OF_ZONE: %s", zone, present, raw)
+	}
+	for _, word := range []string{"flag", "NEW_DEVICE", "duplikat", "DUPLICATE", "SHARED", "STALE"} {
 		if strings.Contains(strings.ToLower(raw), strings.ToLower(word)) {
 			t.Fatalf("the NOTE_REQUIRED body names %q: %s", word, raw)
 		}
@@ -555,6 +560,76 @@ func TestOutOfZoneNeedsANoteAC11AC68(t *testing.T) {
 	}
 	if len(e.opener.calls) != 1 || e.opener.calls[0].Kind != "OUT_OF_ZONE_REVIEW" || e.opener.calls[0].PunchID != res.PunchID {
 		t.Fatalf("requests = %+v, want one OUT_OF_ZONE_REVIEW for the punch", e.opener.calls)
+	}
+}
+
+// Issue #134, AC70, ui.md "Status header": /me/today answers READY before a punch and the zone result of the last punch
+// after it. The card names the result only, never a flag.
+func TestTodayZoneStateFollowsTheLastPunch(t *testing.T) {
+	zoneState := func(e *env, token string) string {
+		t.Helper()
+		rec := e.do(http.MethodGet, apiBase+"/me/today", token, nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		var today contract.ResponseAttendanceToday
+		data(t, rec, &today)
+		if today.ZoneState == nil {
+			return ""
+		}
+		return string(*today.ZoneState)
+	}
+
+	inside := newEnv(t)
+	w := inside.office()
+	if got := zoneState(inside, w.token); got != "READY" {
+		t.Fatalf("zone state before a punch = %q, want READY", got)
+	}
+	inside.mustIn(withNote(inside.newPunch(w)))
+	if got := zoneState(inside, w.token); got != "IN_ZONE" {
+		t.Fatalf("zone state after an inside punch = %q, want IN_ZONE", got)
+	}
+
+	outside := newEnv(t)
+	ow := outside.office()
+	o := withNote(outside.newPunch(ow))
+	o.lat = insideLat + 0.009 // about 1 km
+	outside.mustIn(o)
+	if got := zoneState(outside, ow.token); got != "OUT_OF_ZONE" {
+		t.Fatalf("zone state after an outside punch = %q, want OUT_OF_ZONE", got)
+	}
+}
+
+// Issue #134 finding s0-F1, AC20: the zone line of a date follows the local date of the punch time. A night shift Clock Out
+// at 06:10 on 5 January has the work date 4 January, but it is the last punch of 5 January.
+func TestTodayZoneStateOfANightShiftAC20(t *testing.T) {
+	e := newEnv(t)
+	e.plan("2027-01-04", "WFO", [2]string{"2027-01-04 22:00:00", "2027-01-05 06:00:00"})
+	e.plan("2027-01-05", "WFO", [2]string{"2027-01-05 22:00:00", "2027-01-06 06:00:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	zoneState := func() string {
+		t.Helper()
+		rec := e.do(http.MethodGet, apiBase+"/me/today", w.token, nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		var today contract.ResponseAttendanceToday
+		data(t, rec, &today)
+		if today.ZoneState == nil {
+			return ""
+		}
+		return string(*today.ZoneState)
+	}
+
+	e.setNow(local(t, "2027-01-04 22:03:00"))
+	e.mustIn(withNote(e.newPunch(w))) // inside the zone
+	if got := zoneState(); got != "IN_ZONE" {
+		t.Fatalf("zone state of 4 January after the Clock In = %q, want IN_ZONE", got)
+	}
+
+	e.setNow(local(t, "2027-01-05 06:10:00"))
+	out := withNote(e.newPunch(w))
+	out.lat = insideLat + 0.009 // about 1 km
+	e.mustOut(out)
+	if got := zoneState(); got != "OUT_OF_ZONE" {
+		t.Fatalf("zone state of 5 January after the night shift Clock Out = %q, want OUT_OF_ZONE", got)
 	}
 }
 
@@ -596,7 +671,12 @@ func TestStaleLocationFlagAC48(t *testing.T) {
 	o.challenge = e.challenge(w.token)
 	e.setNow(local(t, "2027-01-05 09:00:20"))
 	o.position = local(t, "2027-01-05 08:59:50") // older than the challenge
-	wantStatus(t, e.clockIn(o), http.StatusUnprocessableEntity, "NOTE_REQUIRED")
+	rec := e.clockIn(o)
+	wantStatus(t, rec, http.StatusUnprocessableEntity, "NOTE_REQUIRED")
+	// AC70: a hidden flag gives no zone result, so the screen shows the generic note text.
+	if zone, present := noteRequiredZone(rec); present {
+		t.Fatalf("the NOTE_REQUIRED details of a STALE_LOCATION punch name a zone result %q: %s", zone, rec.Body.String())
+	}
 	o.note = "Lokasi lama terbaca"
 	res := e.mustIn(o)
 	if !strings.Contains(e.flagsOf(res.PunchID), "STALE_LOCATION") {
@@ -685,6 +765,22 @@ func TestNonMobileAgentAC51(t *testing.T) {
 	res := e.mustIn(o)
 	if !strings.Contains(e.flagsOf(res.PunchID), "NON_MOBILE_AGENT") {
 		t.Fatalf("flags = %q", e.flagsOf(res.PunchID))
+	}
+}
+
+// AC51, AC78, issue #131: the BFF is the HTTP client, so User-Agent is "node". The punch stores the browser agent of
+// X-Client-User-Agent and sets no NON_MOBILE_AGENT flag for a phone.
+func TestPunchStoresClientAgentAC51(t *testing.T) {
+	e := newEnv(t)
+	w := e.office()
+	o := withNote(e.newPunch(w))
+	o.agent = mobileAgent
+	res := e.mustIn(o)
+	if f := e.flagsOf(res.PunchID); strings.Contains(f, "NON_MOBILE_AGENT") {
+		t.Fatalf("flags = %q, want no NON_MOBILE_AGENT for a phone agent", f)
+	}
+	if got := queryString(t, e.pool, `SELECT user_agent FROM attendance_punches WHERE id = $1`, res.PunchID); got != mobileAgent {
+		t.Fatalf("stored user agent = %q, want %q", got, mobileAgent)
 	}
 }
 

@@ -66,12 +66,23 @@ func (q *Queries) DeleteEndedAccountLinks(ctx context.Context, arg DeleteEndedAc
 
 const deleteEndedAuthSessions = `-- name: DeleteEndedAuthSessions :execrows
 DELETE FROM auth_sessions
-WHERE ended_at IS NOT NULL AND ended_at < $1::timestamptz
+WHERE id IN (
+    SELECT t.id FROM auth_sessions t
+    WHERE t.ended_at IS NOT NULL AND t.ended_at < $1::timestamptz
+    LIMIT $2::int
+)
+AND ended_at IS NOT NULL AND ended_at < $1::timestamptz
 `
 
-// SP-BR21, D11: a session row is deleted when it ended before the cutoff. A live row never qualifies.
-func (q *Queries) DeleteEndedAuthSessions(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEndedAuthSessions, cutoff)
+type DeleteEndedAuthSessionsParams struct {
+	Cutoff    pgtype.Timestamptz
+	BatchSize int32
+}
+
+// SP-BR21, D11: one batch of the cleanup job. A session row is deleted when it ended before the cutoff. A live row never
+// qualifies. The delete repeats the guard, so a row that changed after the select stays.
+func (q *Queries) DeleteEndedAuthSessions(ctx context.Context, arg DeleteEndedAuthSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEndedAuthSessions, arg.Cutoff, arg.BatchSize)
 	if err != nil {
 		return 0, err
 	}
@@ -221,7 +232,7 @@ func (q *Queries) GetAccountForLinkRedeem(ctx context.Context, id string) (GetAc
 }
 
 const getAuthSessionByFamily = `-- name: GetAuthSessionByFamily :one
-SELECT id, account_id, started_at, absolute_expires_at, ended_at, end_reason, device_label
+SELECT id, account_id, started_at, last_seen_at, absolute_expires_at, ended_at, end_reason, device_label
 FROM auth_sessions
 WHERE family_id = $1
 `
@@ -230,6 +241,7 @@ type GetAuthSessionByFamilyRow struct {
 	ID                string
 	AccountID         string
 	StartedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
 	AbsoluteExpiresAt pgtype.Timestamptz
 	EndedAt           pgtype.Timestamptz
 	EndReason         pgtype.Text
@@ -244,6 +256,7 @@ func (q *Queries) GetAuthSessionByFamily(ctx context.Context, familyID string) (
 		&i.ID,
 		&i.AccountID,
 		&i.StartedAt,
+		&i.LastSeenAt,
 		&i.AbsoluteExpiresAt,
 		&i.EndedAt,
 		&i.EndReason,
@@ -299,7 +312,7 @@ func (q *Queries) GetRefreshTokenByID(ctx context.Context, id string) (GetRefres
 }
 
 const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
-SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash
+SELECT id, jti, account_id, family_id, expires_at, revoked_at, replaced_by_id, rotation_attempt_hash, created_at
 FROM refresh_tokens
 WHERE jti = $1
 `
@@ -313,9 +326,11 @@ type GetRefreshTokenByJTIRow struct {
 	RevokedAt           pgtype.Timestamp
 	ReplacedByID        pgtype.Text
 	RotationAttemptHash pgtype.Text
+	CreatedAt           pgtype.Timestamp
 }
 
-// `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6).
+// `rotation_attempt_hash` is sha256(attemptId) of the refresh that made this row (SP-BR6). `created_at` is the time of the
+// rotation that wrote the row, by any API build: it is a trusted last use when `auth_sessions.last_seen_at` is stale (SP-BR3).
 func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefreshTokenByJTIRow, error) {
 	row := q.db.QueryRow(ctx, getRefreshTokenByJTI, jti)
 	var i GetRefreshTokenByJTIRow
@@ -328,6 +343,7 @@ func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefr
 		&i.RevokedAt,
 		&i.ReplacedByID,
 		&i.RotationAttemptHash,
+		&i.CreatedAt,
 	)
 	return i, err
 }

@@ -69,9 +69,6 @@ const (
 	// jobActorEmail names a job in the activity log when no account is behind the line.
 	jobActorEmail = "system@system.local"
 
-	// userAgentMaxChars is the width of the user_agent columns (migration 00038). A longer header is cut, never refused.
-	userAgentMaxChars = 500
-
 	// historyCapRows is the most rows that one filtered history may match, or the answer is 422 (BR28).
 	historyCapRows = 2000
 	// exportMaxDays is the longest range of a data pull (BR29).

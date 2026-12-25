@@ -186,8 +186,28 @@ func (t scopeTarget) params() (company, location, division, position, employeeTy
 }
 
 // validateValue checks the value against the JSON Schema of the entry (BR3, AB6). The value comes from
-// a decoder with UseNumber, so a number keeps its exact text.
-func validateValue(key string, schema []byte, value any) error {
+// a decoder with UseNumber, so a number keeps its exact text. When the registry holds a Check hook for
+// the key, the hook runs after the schema passed; a refusal gives the same 422 on `value`.
+func (s *Service) validateValue(key string, schema []byte, value any) error {
+	if err := validateSchema(key, schema, value); err != nil {
+		return err
+	}
+	check := s.catalog.CheckFor(key)
+	if check == nil {
+		return nil
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return invalid("invalid_value", "Nilai tidak sesuai dengan aturan parameter ini", "value")
+	}
+	if err := check(raw); err != nil {
+		return invalid("invalid_value", "Nilai tidak sesuai dengan aturan parameter ini", "value")
+	}
+	return nil
+}
+
+// validateSchema runs the JSON Schema of the entry.
+func validateSchema(key string, schema []byte, value any) error {
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema))
 	if err != nil {
 		return fmt.Errorf("value schema of %q is not JSON: %w", key, err)
@@ -598,7 +618,7 @@ func (s *Service) CreateVersion(ctx context.Context, key string, in versionInput
 	if err != nil {
 		return versionOutcome{}, err
 	}
-	if err := validateValue(key, param.ValueSchema, in.Value); err != nil {
+	if err := s.validateValue(key, param.ValueSchema, in.Value); err != nil {
 		return versionOutcome{}, err
 	}
 	from, err := parseDate(in.From, "effective_from")
@@ -714,7 +734,7 @@ func (s *Service) CorrectVersion(ctx context.Context, key, versionID string, in 
 	if err != nil {
 		return versionOutcome{}, err
 	}
-	if err := validateValue(key, param.ValueSchema, in.Value); err != nil {
+	if err := s.validateValue(key, param.ValueSchema, in.Value); err != nil {
 		return versionOutcome{}, err
 	}
 	from, err := parseDate(in.From, "effective_from")

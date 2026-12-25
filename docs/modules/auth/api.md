@@ -1,9 +1,9 @@
-# Auth — API (change 2026-12-23: session persistence, proposed)
+# Auth — API (change 2026-12-23: session persistence, implemented)
 
 After the contract lock, the source of truth is the OpenAPI files `packages/contract/openapi/paths/auth.yaml` and
 `packages/contract/openapi/paths/me.yaml`. This file lists the delta: endpoints, guards, and error codes. It does not copy schema
 fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The browser never calls these endpoints; the web server calls them
-with the BFF credential (ADR 0033). Status of every item: `proposed`.
+with the BFF credential (ADR 0033). Status of every item: `implemented` (PR #104, records 2026-12-24).
 
 The existing endpoints `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, and `GET /api/auth/me` are in the legacy docs
 (`apps/api/docs/auth/`). This file names only what changes.
@@ -26,7 +26,7 @@ the routes touch only the rows of the token's account (S05). The browser sends n
 
 | Method | Path | Purpose | Guards | Success | Errors |
 |---|---|---|---|---|---|
-| GET | `/api/app/me/sessions` | List the live sessions of the account. Items: `id`, `device_label`, `ip`, `last_ip`, `started_at`, `last_seen_at`, `expires_at` (absolute end), `current`; plus one top-level `step_up_valid_until` (the end of the 5-minute step-up window, or null; the UI shows the password field only when it is null or past, [ui.md](ui.md)). The API shortens the last block of an IPv4 address (`103.10.x.x`) in `ip` and `last_ip`. Sorted by `last_seen_at` desc. No paging: an account has a handful of sessions (capped at 20 live, see below) | none beyond the chain | 200 | 401, 403 `ACT_AS_BLOCKED` |
+| GET | `/api/app/me/sessions` | List the live sessions of the account. Items: `id`, `device_label`, `ip`, `last_ip`, `started_at`, `last_seen_at`, `expires_at` (absolute end), `current`; plus one top-level `step_up_valid_until` (the end of the 5-minute step-up window, or null; the UI shows the password field only when it is null or past, [ui.md](ui.md)). The API shortens the last block of an IPv4 address (`103.10.x.x`) in `ip` and `last_ip`. Sorted by `last_seen_at` desc. No paging and no item cap in the spec: an account has a handful of sessions, and the list keeps every live session (see OI1 below) | none beyond the chain | 200 | 401, 403 `ACT_AS_BLOCKED` |
 | POST | `/api/app/me/reauth` | Step-up. Body `password`. Sets `reauth_at` of the token's session | rate limit `auth-reauth`, 5 per 300 s per session | 200 `{ valid_until }` | 401 (wrong password; the BFF keeps the session), 403 `ACT_AS_BLOCKED`, 422, 429 |
 | DELETE | `/api/app/me/sessions/{id}` | End one other session of the account | `RequireRecentAuth(5 min)`; rate limit `auth-session-end`, 10 per 60 s per account | 200 `OkResult` | 401, 403 `REAUTH_REQUIRED`, 403 `ACT_AS_BLOCKED`, 404 (not found, ended, other account, or the current session), 429 |
 | DELETE | `/api/app/me/sessions` | End every other live session of the account (the current one stays) | same as above | 200 `{ ended: <count> }` | same as above |

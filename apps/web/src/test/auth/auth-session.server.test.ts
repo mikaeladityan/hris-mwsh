@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import type { ApiClient } from "@/lib/api.server";
-import { createSessionStore, requireSession, SessionError, type SessionData } from "@/lib/session.server";
+import { createSessionStore, DESTROY_SESSION_SCRIPT, requireSession, SessionError, type SessionData } from "@/lib/session.server";
 import { loadShellSession, signIn, signOut, type AuthSessionDeps } from "@/features/auth/auth-session.server";
 import { createFakeRedis } from "../lib/session.fixtures";
 
@@ -36,6 +36,12 @@ function setup(handler: (call: Call) => unknown = () => ({})) {
   redis.del = async (key: string) => {
     ops.push(`redis.del:${key.includes("lock") ? "lock" : "session"}`);
     return realDel(key);
+  };
+  // The logout deletes the session by the destroy script (retro s3-F1): that is the `redis.del:session` op.
+  const realEval = redis.eval.bind(redis);
+  redis.eval = async (script: string, numKeys: number, ...args: string[]) => {
+    if (script === DESTROY_SESSION_SCRIPT) ops.push("redis.del:session");
+    return realEval(script, numKeys, ...args);
   };
   const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
   const api = {

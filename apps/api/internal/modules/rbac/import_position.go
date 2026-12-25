@@ -3,11 +3,8 @@ package rbac
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
@@ -57,15 +54,19 @@ func reviewPositions(t *csvimport.Table, all []store.ImportAllPositionsRow) impo
 		fail := func(column, code string, params map[string]string) {
 			rv.issues.Add(csvimport.Issue{Row: src.Number, Column: column, Code: code, Severity: csvimport.SeverityError, Params: params})
 		}
-		if code := nameCode(name); code != "" && rv.issues.ErrorRows() == before {
-			fail("name", code, nil)
+		// Only a formula in the name cell stops the name from counting. A formula in another cell does not (BR50).
+		formula := csvimport.CheckFormula(name)
+		nameIssue := nameCode(name)
+		if nameIssue != "" && !formula {
+			fail("name", nameIssue, nil)
 		}
 		value, ok := parseCrossDivision(flag)
 		if !ok {
 			fail("is_cross_division", importCodeInvalidFlag, nil)
 		}
 		key := strings.ToLower(name)
-		if rv.issues.ErrorRows() == before {
+		// The first row of a good name is its first occurrence, also when another cell of that row is wrong (BR50).
+		if nameIssue == "" && !formula {
 			if first, dup := seen[key]; dup {
 				fail("name", importCodeDuplicateKey, map[string]string{"first_row": strconv.Itoa(first)})
 			} else {
@@ -99,16 +100,20 @@ func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 		return fmt.Errorf("read positions: %w", err)
 	}
 	names := make(map[string]bool, len(all))
-	slugs := make([]string, 0, len(all))
+	stored := make([]string, 0, len(all))
 	for _, p := range all {
 		names[strings.ToLower(p.Name)] = true
-		slugs = append(slugs, p.Slug)
+		stored = append(stored, p.Slug)
 	}
+	slugs := newSlugIndex(stored)
 	maxRank, err := q.MaxNonSystemPositionRank(ctx)
 	if err != nil {
 		return fmt.Errorf("read position rank: %w", err)
 	}
 
+	// The new positions are collected in file order and written with one statement (D09, L145). The ranks follow the
+	// file order, and a name that repeats in the chunk is not made twice.
+	var ins store.ImportInsertPositionsParams
 	for _, r := range rows {
 		name := r.Cells["name"]
 		key := strings.ToLower(name)
@@ -117,18 +122,20 @@ func writePositionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			continue
 		}
 		base := normalizeSlug(name)
-		prefix := slugLookupPrefix(base, positionSlugMax)
-		taken := slices.DeleteFunc(slices.Clone(slugs), func(s string) bool { return !strings.HasPrefix(s, prefix) })
-		slug := nextAvailableSlug(base, taken, positionSlugMax)
+		slug := nextAvailableSlug(base, slugs.taken(slugLookupPrefix(base, positionSlugMax)), positionSlugMax)
 		maxRank++
-		if _, err := q.InsertPosition(ctx, store.InsertPositionParams{
-			Name: name, Slug: slug, Rank: pgtype.Int4{Int32: maxRank, Valid: true}, IsCrossDivision: r.Cells["is_cross_division"] == "true",
-		}); err != nil {
-			return fmt.Errorf("insert position: %w", err)
-		}
+		ins.Names, ins.Slugs = append(ins.Names, name), append(ins.Slugs, slug)
+		ins.Ranks, ins.Flags = append(ins.Ranks, maxRank), append(ins.Flags, r.Cells["is_cross_division"] == "true")
 		names[key] = true
-		slugs = append(slugs, slug)
-		res.Created++
+		slugs.add(slug)
 	}
+	if len(ins.Names) == 0 {
+		return nil
+	}
+	got, err := q.ImportInsertPositions(ctx, ins)
+	if err != nil {
+		return fmt.Errorf("insert positions: %w", err)
+	}
+	res.Created += len(got)
 	return nil
 }
