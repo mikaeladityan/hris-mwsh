@@ -109,6 +109,10 @@ func (e *holidayEnv) percents(full, half string) {
 		e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
 			VALUES ($1, 'overtime', $1, 'text', '{}'::jsonb, ARRAY['global','company','position']::settings_scope_level[], now())
 			ON CONFLICT (key) DO NOTHING`, kv.key.String())
+		// The post-sync seed of cmd/migrate (T68) holds an open global version of each percent in the test database. A live
+		// version of one scope never overlaps another (BR8), so this fixture starts without it. The clone resets per package.
+		e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2`,
+			kv.key.String(), e.prefix+"%")
 		e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
 			VALUES ($1, $2, 'global', $3::jsonb, '2020-01-01', now())`, e.prefix+"hp"+string(rune('a'+i)), kv.key.String(), kv.value)
 	}

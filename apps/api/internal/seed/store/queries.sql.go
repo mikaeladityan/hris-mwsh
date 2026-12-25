@@ -7,7 +7,25 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const ensureSeedLeaveTypeKind = `-- name: EnsureSeedLeaveTypeKind :exec
+
+INSERT INTO reference_list_kinds (kind, managed_by_module)
+VALUES ('leave_type', true)
+ON CONFLICT (kind) DO UPDATE SET managed_by_module = true
+WHERE reference_list_kinds.managed_by_module = false
+`
+
+// Post-sync seed of the time off module (plan T68). It runs in cmd/migrate after the catalog sync.
+// Every statement keeps an existing row as it is, so a second run changes nothing.
+// The list "leave_type" belongs to the leave module: the Data Master screens do not write its items.
+func (q *Queries) EnsureSeedLeaveTypeKind(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, ensureSeedLeaveTypeKind)
+	return err
+}
 
 const findSeedDivision = `-- name: FindSeedDivision :one
 
@@ -38,6 +56,17 @@ func (q *Queries) FindSeedDivision(ctx context.Context, arg FindSeedDivisionPara
 	var i FindSeedDivisionRow
 	err := row.Scan(&i.ID, &i.Slug)
 	return i, err
+}
+
+const findSeedLeaveTypeItem = `-- name: FindSeedLeaveTypeItem :one
+SELECT id FROM reference_list_items WHERE kind = 'leave_type' AND code = $1::text
+`
+
+func (q *Queries) FindSeedLeaveTypeItem(ctx context.Context, code string) (string, error) {
+	row := q.db.QueryRow(ctx, findSeedLeaveTypeItem, code)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const findSeedPosition = `-- name: FindSeedPosition :one
@@ -134,6 +163,132 @@ type InsertSeedEmailIdentifierParams struct {
 func (q *Queries) InsertSeedEmailIdentifier(ctx context.Context, arg InsertSeedEmailIdentifierParams) error {
 	_, err := q.db.Exec(ctx, insertSeedEmailIdentifier, arg.Identifier, arg.AccountID)
 	return err
+}
+
+const insertSeedGlobalVersion = `-- name: InsertSeedGlobalVersion :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+SELECT $1::text, 'global', $2::jsonb, $3::date, now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM settings_parameter_versions v
+    WHERE v.parameter_key = $1::text AND v.scope_key = 'global')
+`
+
+type InsertSeedGlobalVersionParams struct {
+	ParameterKey  string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+}
+
+// The first global value of a parameter. It writes nothing when any live or cancelled version holds the global scope:
+// the seed runs once, as the catalog sync does for a first value. A key that the catalog lacks fails on the foreign key.
+func (q *Queries) InsertSeedGlobalVersion(ctx context.Context, arg InsertSeedGlobalVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedGlobalVersion, arg.ParameterKey, arg.Value, arg.EffectiveFrom)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveCursor = `-- name: InsertSeedLeaveCursor :execrows
+INSERT INTO leave_cursors (name, grant_from)
+VALUES ('annual_grant', $1::date)
+ON CONFLICT (name) DO NOTHING
+`
+
+// The go-live date of the annual grant job. It never moves after the first insert.
+func (q *Queries) InsertSeedLeaveCursor(ctx context.Context, grantFrom pgtype.Date) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveCursor, grantFrom)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveTypeAttributes = `-- name: InsertSeedLeaveTypeAttributes :execrows
+INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance,
+                         eligible_gender, updated_at, updated_by)
+VALUES ($1::text, $2::text, $3::boolean, $4::text,
+        $5::text, $6::boolean, $7::boolean,
+        $8::text, now(), 'system')
+ON CONFLICT (item_id) DO NOTHING
+`
+
+type InsertSeedLeaveTypeAttributesParams struct {
+	ItemID            string
+	Deducts           string
+	Paid              bool
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+func (q *Queries) InsertSeedLeaveTypeAttributes(ctx context.Context, arg InsertSeedLeaveTypeAttributesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveTypeAttributes,
+		arg.ItemID,
+		arg.Deducts,
+		arg.Paid,
+		arg.DocumentRule,
+		arg.CountBasis,
+		arg.AllowsHalfDay,
+		arg.ExcusesAttendance,
+		arg.EligibleGender,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertSeedLeaveTypeItem = `-- name: InsertSeedLeaveTypeItem :one
+INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
+VALUES ('leave_type', $1::text, $2::text, $3::int, now(), 'system')
+ON CONFLICT (kind, code) DO NOTHING
+RETURNING id
+`
+
+type InsertSeedLeaveTypeItemParams struct {
+	Code      string
+	Name      string
+	SortOrder int32
+}
+
+// No row comes back when the code exists: an item that HR edited or closed keeps its state.
+func (q *Queries) InsertSeedLeaveTypeItem(ctx context.Context, arg InsertSeedLeaveTypeItemParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSeedLeaveTypeItem, arg.Code, arg.Name, arg.SortOrder)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertSeedLeaveTypeVersion = `-- name: InsertSeedLeaveTypeVersion :execrows
+INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, updated_at)
+SELECT $1::text, 'leave_type', $2::text, $3::jsonb, $4::date, now()
+WHERE NOT EXISTS (
+    SELECT 1 FROM settings_parameter_versions v
+    WHERE v.parameter_key = $1::text AND v.scope_key = 'leave_type:' || $2::text)
+`
+
+type InsertSeedLeaveTypeVersionParams struct {
+	ParameterKey  string
+	LeaveTypeID   string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+}
+
+// The first value of a parameter for one leave type, with the same rule as InsertSeedGlobalVersion.
+func (q *Queries) InsertSeedLeaveTypeVersion(ctx context.Context, arg InsertSeedLeaveTypeVersionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertSeedLeaveTypeVersion,
+		arg.ParameterKey,
+		arg.LeaveTypeID,
+		arg.Value,
+		arg.EffectiveFrom,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertSeedLevelPosition = `-- name: InsertSeedLevelPosition :exec

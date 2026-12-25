@@ -340,13 +340,14 @@ WHERE contype = 'f' AND conrelid::regclass::text LIKE 'leave\_%' AND confdeltype
 		t.Errorf("%d leave enum types exist, want 0", enums)
 	}
 
-	// The cursor row comes from the post-sync seed (T68), never from this migration.
+	// The cursor row comes from the post-sync seed (T68), never from this migration. The test database runs the full
+	// migrate command (test:setup), so it holds the seed row. The file check below proves that the migration inserts none.
 	var cursors int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM leave_cursors`).Scan(&cursors); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM leave_cursors WHERE name <> 'annual_grant'`).Scan(&cursors); err != nil {
 		t.Fatal(err)
 	}
 	if cursors != 0 {
-		t.Errorf("leave_cursors holds %d rows after the migration, want 0 (the seed of T68 inserts it)", cursors)
+		t.Errorf("leave_cursors holds %d rows other than annual_grant, want 0", cursors)
 	}
 
 	// The file: no seed row, no enum, and a Down that removes every object that Up created.

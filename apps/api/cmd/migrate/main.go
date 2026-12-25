@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/seed"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/migrations"
 )
 
@@ -68,9 +69,15 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Println("river: migrations are current")
-		if err := syncCatalog(ctx, pool, cfg); err != nil {
+		zone, err := syncCatalog(ctx, pool, cfg)
+		if err != nil {
 			return err
 		}
+		result, err := seed.PostSync(ctx, pool, time.Now().In(zone))
+		if err != nil {
+			return err
+		}
+		fmt.Println(result)
 	case "down":
 		result, err := provider.Down(ctx)
 		if err != nil {
@@ -86,22 +93,22 @@ func run(args []string) error {
 }
 
 // syncCatalog writes the module catalogs to the tables after goose (ADR 0036 §2). The seeded
-// versions start on the business date in the zone of BUSINESS_TIME_ZONE.
-func syncCatalog(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) error {
+// versions start on the business date in the zone of BUSINESS_TIME_ZONE. It returns that zone for the post-sync seed.
+func syncCatalog(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) (*time.Location, error) {
 	zone, err := time.LoadLocation(cfg.BusinessTimeZone)
 	if err != nil {
-		return fmt.Errorf("business time zone: %w", err)
+		return nil, fmt.Errorf("business time zone: %w", err)
 	}
 	reg, err := app.NewCatalog()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	result, err := app.SyncCatalog(ctx, pool, reg, time.Now().In(zone))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	fmt.Println(result)
-	return nil
+	return zone, nil
 }
 
 func printStatus(ctx context.Context, provider *goose.Provider) error {
