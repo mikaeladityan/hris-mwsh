@@ -32,7 +32,7 @@ export function OwnAnnouncementDetail({ id }: OwnAnnouncementDetailProps) {
 
     if (isLoading) {
         return (
-            <div data-testid="own-announcement-detail-skeleton" className="flex flex-col gap-3">
+            <div data-testid="own-announcement-detail-skeleton" className="attendance-surface flex flex-col gap-3 rounded-md bg-card p-4 shadow-card">
                 <Skeleton className="h-6 w-2/3" />
                 <Skeleton className="h-4 w-1/2" />
                 <Skeleton className="h-32 w-full" />
@@ -76,9 +76,9 @@ export function OwnAnnouncementDetail({ id }: OwnAnnouncementDetailProps) {
     };
 
     return (
-        <article className="flex min-h-full flex-col gap-4">
-            <header className="flex flex-col gap-2">
-                <h2 className="text-base font-semibold text-foreground">{data.title}</h2>
+        <article className="attendance-surface flex min-h-full flex-col gap-4">
+            <header className="flex flex-col gap-2 rounded-md bg-card p-4 shadow-card">
+                <h2 className="text-lg leading-snug font-semibold break-words">{data.title}</h2>
                 <p className="text-xs text-muted-foreground">
                     Versi {data.version_number} | Diterbitkan {publishedLabel(data.published_at)}
                     {data.due_date !== null && <> | Tenggat {dueDateLabel(data.due_date)}</>}
@@ -106,7 +106,9 @@ export function OwnAnnouncementDetail({ id }: OwnAnnouncementDetailProps) {
                 </Alert>
             )}
 
-            <MarkdownLite text={data.body} />
+            <div className="rounded-md bg-card p-4 shadow-card">
+                <MarkdownLite text={data.body} />
+            </div>
 
             {canAcknowledge && !stale && (
                 <AcknowledgeButton

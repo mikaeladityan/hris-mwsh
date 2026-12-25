@@ -34,6 +34,16 @@ function nextAllowedAt(error: ApiClientError): string | undefined {
     return typeof details.next_allowed_at === "string" ? details.next_allowed_at : undefined;
 }
 
+/** The message for the username field, or undefined when the answer is not about the field (the hook shows a toast then). */
+export function usernameErrorMessage(error: unknown): string | undefined {
+    if (!(error instanceof ApiClientError)) return undefined;
+    if (error.status === 422) return INVALID_MESSAGE;
+    if (error.status !== 409) return undefined;
+    if (apiErrorCode(error) !== "USERNAME_CHANGE_TOO_SOON") return TAKEN_MESSAGE;
+    const next = nextAllowedAt(error);
+    return next ? tooSoonMessage(next) : error.message;
+}
+
 /**
  * The own username on the profile page (employee/ui.md; BR58, BR59, AC129). While `username_next_change_at` is in the
  * future the field and the button are disabled and the helper says when the change is allowed again. The API stays
@@ -52,15 +62,9 @@ export function UsernameForm({ username, nextChangeAt }: Props) {
         try {
             await setUsername.mutateAsync(toRequestMeUsername(RequestMeUsernameSchema.parse(values)));
         } catch (error) {
-            if (error instanceof ApiClientError && error.status === 409) {
-                const next = nextAllowedAt(error);
-                const message = apiErrorCode(error) === "USERNAME_CHANGE_TOO_SOON" ? (next ? tooSoonMessage(next) : error.message) : TAKEN_MESSAGE;
-                form.setError("username", { type: "server", message });
-            } else if (error instanceof ApiClientError && error.status === 422) {
-                form.setError("username", { type: "server", message: INVALID_MESSAGE });
-            } else {
-                handleApiFormError(error, form.setError);
-            }
+            const message = usernameErrorMessage(error);
+            if (message) form.setError("username", { type: "server", message });
+            else handleApiFormError(error, form.setError);
         }
     });
 
