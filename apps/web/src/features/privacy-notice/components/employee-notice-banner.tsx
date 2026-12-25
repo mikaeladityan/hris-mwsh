@@ -19,22 +19,32 @@ export function EmployeeNoticeBanner() {
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     // Memory only: the alert must come back on the next load.
     const [closedVersion, setClosedVersion] = useState<string | null>(null);
-    const [closing, setClosing] = useState(false);
+    // The version that "Tutup" was pressed for. A version that arrives during the exit animation stays visible.
+    const [closingVersion, setClosingVersion] = useState<string | null>(null);
     const alertRef = useRef<HTMLDivElement>(null);
     const requiredVersion = data?.required_version_id ?? null;
+    const closing = closingVersion !== null && closingVersion === requiredVersion;
     // Without an exit animation (reduced motion) no end event comes, so the alert goes away at once.
+    // A cancelled animation (reduced motion switched on, or the alert hidden) ends with `animationcancel`, not `animationend`.
     useEffect(() => {
         const alert = alertRef.current;
-        if (!closing || !alert) return;
+        if (closingVersion === null || !alert) return;
         const finish = () => {
-            setClosing(false);
-            setClosedVersion(requiredVersion);
+            setClosingVersion(null);
+            setClosedVersion(closingVersion);
         };
         const animation = getComputedStyle(alert).animationName;
         if (!animation || animation === "none") return finish();
-        alert.addEventListener("animationend", finish);
-        return () => alert.removeEventListener("animationend", finish);
-    }, [closing, requiredVersion]);
+        const onEnd = (event: AnimationEvent) => {
+            if (event.target === alert) finish();
+        };
+        alert.addEventListener("animationend", onEnd);
+        alert.addEventListener("animationcancel", onEnd);
+        return () => {
+            alert.removeEventListener("animationend", onEnd);
+            alert.removeEventListener("animationcancel", onEnd);
+        };
+    }, [closingVersion]);
 
     if (!isNoticePending(data)) return null;
     if (pathname.replace(/\/$/, "") === NOTICE_PATH) return null;
@@ -62,7 +72,7 @@ export function EmployeeNoticeBanner() {
                 size="icon"
                 aria-label="Tutup"
                 className="absolute top-0.5 right-0.5 size-11 text-muted-foreground"
-                onClick={() => setClosing(true)}
+                onClick={() => setClosingVersion(requiredVersion)}
             >
                 <X aria-hidden="true" />
             </Button>
