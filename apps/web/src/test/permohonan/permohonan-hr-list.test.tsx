@@ -1,0 +1,161 @@
+/** @vitest-environment jsdom */
+// AC20, AC11 (permohonan ui.md → HR list): the real list, columns, and `DataTable`; fakes only for the data hooks, the lookups, the
+// router link, the row menu, and the page title. The server pages and counts: the screen shows them.
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { PermohonanRequestRowDTO } from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
+
+const mocks = vi.hoisted(() => ({
+    list: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
+    listCalls: [] as unknown[],
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) =>
+        createElement("a", { href: Object.entries(params ?? {}).reduce((path, [key, value]) => path.replace(`$${key}`, value), to) }, children),
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/permohonan/use.permohonan", () => ({
+    usePermohonanList: (query: unknown) => {
+        mocks.listCalls.push(query);
+        return mocks.list;
+    },
+    usePermohonanEmployeeLookup: () => ({ data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi Santoso" }] }, isLoading: false }),
+}));
+// The Radix menu needs a layout engine. The double renders every item at once.
+vi.mock("@/components/ui/dropdown-menu", () => ({
+    DropdownMenu: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+    DropdownMenuTrigger: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+    DropdownMenuContent: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+    DropdownMenuItem: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+}));
+
+import { PermohonanHrList } from "@/features/permohonan/components/permohonan-hr-list";
+import type { HrListSearch } from "@/features/permohonan/permohonan-hr.search";
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const row = (over: Partial<PermohonanRequestRowDTO> = {}): PermohonanRequestRowDTO => ({
+    id: ID,
+    reference: "PMH-0001",
+    kind: "TIME_OFF",
+    status: "PENDING",
+    employee_id: "22222222-2222-4222-8222-222222222222",
+    employee_name: "Budi Santoso",
+    type_name: "Cuti Tahunan",
+    start_date: "2027-01-11",
+    end_date: "2027-01-13",
+    units: 6,
+    submitted_at: "2027-01-05T02:00:00.000Z",
+    current_step: { step_order: 1, approver_kind: "ATASAN", approver_name: "Siti Aminah" },
+    ...over,
+});
+
+function renderList(search: HrListSearch = { page: 1 }, permissions: string[] = [PERMISSIONS.permohonan.read, PERMISSIONS.permohonan.createOnbehalf]) {
+    const onSearch = vi.fn();
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: "me",
+        email: "me@example.test",
+        status: "ACTIVE",
+        role: "hr",
+        permissions,
+        is_system: false,
+        profile: { first_name: "Me", last_name: null, photo: null },
+    });
+    render(
+        <JotaiProvider store={store}>
+            <PermohonanHrList search={search} onSearch={onSearch} />
+        </JotaiProvider>,
+    );
+    return { onSearch };
+}
+
+beforeEach(() => {
+    Object.assign(mocks.list, { data: { items: [row()], total: 60, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
+    mocks.list.refetch.mockReset();
+    mocks.listCalls.length = 0;
+});
+afterEach(() => cleanup());
+
+describe("HrRequestList", () => {
+    it("shows the number first, then the employee, kind, dates, days, status, and current step", () => {
+        renderList();
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers.slice(0, 8)).toEqual(["Nomor Permohonan", "Karyawan", "Jenis", "Tanggal", "Hari", "Status", "Langkah Saat Ini", "Aksi"]);
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect(cells.map((cell) => cell.textContent).slice(0, 7)).toEqual(["PMH-0001", "Budi Santoso", "Cuti Tahunan", "11-13 Jan 2027", "3 hari", "Menunggu", "Siti Aminah"]);
+    });
+
+    it("links the number and the row action to the HR detail", () => {
+        renderList();
+        expect(screen.getByRole("link", { name: "PMH-0001" }).getAttribute("href")).toBe(`/permohonan/${ID}`);
+        expect(screen.getByRole("link", { name: "Lihat Detail" }).getAttribute("href")).toBe(`/permohonan/${ID}`);
+    });
+
+    it("shows the kind name and dashes for a row without a type, days, or current step", () => {
+        mocks.list.data = {
+            items: [row({ kind: "ATTENDANCE", type_name: null, units: null, end_date: null, status: "APPROVED", current_step: null })],
+            total: 1,
+            page: 1,
+            take: 25,
+        };
+        renderList();
+        const cells = within(screen.getAllByRole("row")[1] as HTMLElement).getAllByRole("cell");
+        expect(cells.map((cell) => cell.textContent).slice(0, 7)).toEqual(["PMH-0001", "Budi Santoso", "Perbaikan Absensi", "11 Jan 2027", "-", "Disetujui", "-"]);
+    });
+
+    it("sends the URL search as the wire query with take 25", () => {
+        renderList({ page: 2, status: "PENDING", employee_id: ID, from: "2027-01-01", to: "2027-01-31" });
+        expect(mocks.listCalls[0]).toEqual({ page: 2, take: 25, status: "PENDING", employee_id: ID, from: "2027-01-01", to: "2027-01-31" });
+    });
+
+    it("shows the primary action `Buat untuk Karyawan` only with permohonan:create:onbehalf (AC11)", () => {
+        renderList();
+        expect(screen.getByRole("link", { name: /Buat untuk Karyawan/ }).getAttribute("href")).toBe("/permohonan/buat");
+        cleanup();
+        renderList({ page: 1 }, [PERMISSIONS.permohonan.read]);
+        expect(screen.queryByRole("link", { name: /Buat untuk Karyawan/ })).toBeNull();
+    });
+
+    it("shows the empty state, and `Reset Filter` only when a filter is set", () => {
+        mocks.list.data = { items: [], total: 0, page: 1, take: 25 };
+        renderList();
+        expect(screen.getByText("Belum ada permohonan")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Reset Filter" })).toBeNull();
+        cleanup();
+        const { onSearch } = renderList({ page: 3, status: "REJECTED" });
+        expect(screen.getByText("Tidak ada permohonan untuk filter ini")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Reset Filter" }));
+        expect(onSearch).toHaveBeenCalledWith({ page: 1 });
+    });
+
+    it("shows the count of active filters on the Filter button", () => {
+        renderList({ page: 1, status: "PENDING", kind: "TIME_OFF" });
+        expect(screen.getByRole("button", { name: /Filter \(2\)/ })).toBeTruthy();
+    });
+
+    it("shows `Coba Lagi` on a load error and refetches", () => {
+        Object.assign(mocks.list, { isError: true, data: undefined });
+        renderList();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes to the next page through the URL search", () => {
+        const { onSearch } = renderList({ page: 1, status: "PENDING" });
+        fireEvent.click(screen.getByRole("button", { name: /Halaman berikutnya|Berikutnya|next/i }));
+        expect(onSearch).toHaveBeenCalledWith({ page: 2, status: "PENDING" });
+    });
+});

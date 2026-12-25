@@ -27,6 +27,9 @@ import { Route as applicationEmployeeIndexRouteImport } from './app/(application
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
 import { Route as applicationMasterDataContractTypesRouteImport } from './app/(application)/master-data/contract-types'
+import { Route as applicationPermohonanIndexRouteImport } from './app/(application)/permohonan/index'
+import { Route as applicationPermohonanIdRouteImport } from './app/(application)/permohonan/$id'
+import { Route as applicationPermohonanBuatRouteImport } from './app/(application)/permohonan/buat'
 import { Route as applicationPrivacyNoticeIndexRouteImport } from './app/(application)/privacy-notice/index'
 import { Route as applicationPrivacyNoticeIdRouteImport } from './app/(application)/privacy-notice/$id'
 import { Route as applicationPrivacyNoticeNewRouteImport } from './app/(application)/privacy-notice/new'
@@ -228,6 +231,23 @@ const applicationMasterDataContractTypesRoute =
   applicationMasterDataContractTypesRouteImport.update({
     id: '/master-data/contract-types',
     path: '/master-data/contract-types',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPermohonanIndexRoute =
+  applicationPermohonanIndexRouteImport.update({
+    id: '/permohonan/',
+    path: '/permohonan/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPermohonanIdRoute = applicationPermohonanIdRouteImport.update({
+  id: '/permohonan/$id',
+  path: '/permohonan/$id',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
+const applicationPermohonanBuatRoute =
+  applicationPermohonanBuatRouteImport.update({
+    id: '/permohonan/buat',
+    path: '/permohonan/buat',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPrivacyNoticeIndexRoute =
@@ -853,6 +873,8 @@ export interface FileRoutesByFullPath {
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/permohonan/$id': typeof applicationPermohonanIdRoute
+  '/permohonan/buat': typeof applicationPermohonanBuatRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/me/address': typeof employeeMeAddressRoute
@@ -884,6 +906,7 @@ export interface FileRoutesByFullPath {
   '/announcement/': typeof applicationAnnouncementIndexRoute
   '/calendar/': typeof applicationCalendarIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
+  '/permohonan/': typeof applicationPermohonanIndexRoute
   '/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/system-settings/': typeof applicationSystemSettingsIndexRoute
@@ -974,6 +997,8 @@ export interface FileRoutesByTo {
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/permohonan/$id': typeof applicationPermohonanIdRoute
+  '/permohonan/buat': typeof applicationPermohonanBuatRoute
   '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/me/address': typeof employeeMeAddressRoute
@@ -1005,6 +1030,7 @@ export interface FileRoutesByTo {
   '/announcement': typeof applicationAnnouncementIndexRoute
   '/calendar': typeof applicationCalendarIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
+  '/permohonan': typeof applicationPermohonanIndexRoute
   '/privacy-notice': typeof applicationPrivacyNoticeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/system-settings': typeof applicationSystemSettingsIndexRoute
@@ -1099,6 +1125,8 @@ export interface FileRoutesById {
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/(application)/permohonan/$id': typeof applicationPermohonanIdRoute
+  '/(application)/permohonan/buat': typeof applicationPermohonanBuatRoute
   '/(application)/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
   '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/(employee)/me/address': typeof employeeMeAddressRoute
@@ -1130,6 +1158,7 @@ export interface FileRoutesById {
   '/(application)/announcement/': typeof applicationAnnouncementIndexRoute
   '/(application)/calendar/': typeof applicationCalendarIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
+  '/(application)/permohonan/': typeof applicationPermohonanIndexRoute
   '/(application)/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
@@ -1223,6 +1252,8 @@ export interface FileRouteTypes {
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/permohonan/$id'
+    | '/permohonan/buat'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
     | '/me/address'
@@ -1254,6 +1285,7 @@ export interface FileRouteTypes {
     | '/announcement/'
     | '/calendar/'
     | '/employee/'
+    | '/permohonan/'
     | '/privacy-notice/'
     | '/settings/'
     | '/system-settings/'
@@ -1344,6 +1376,8 @@ export interface FileRouteTypes {
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/permohonan/$id'
+    | '/permohonan/buat'
     | '/privacy-notice/$id'
     | '/privacy-notice/new'
     | '/me/address'
@@ -1375,6 +1409,7 @@ export interface FileRouteTypes {
     | '/announcement'
     | '/calendar'
     | '/employee'
+    | '/permohonan'
     | '/privacy-notice'
     | '/settings'
     | '/system-settings'
@@ -1468,6 +1503,8 @@ export interface FileRouteTypes {
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
+    | '/(application)/permohonan/$id'
+    | '/(application)/permohonan/buat'
     | '/(application)/privacy-notice/$id'
     | '/(application)/privacy-notice/new'
     | '/(employee)/me/address'
@@ -1499,6 +1536,7 @@ export interface FileRouteTypes {
     | '/(application)/announcement/'
     | '/(application)/calendar/'
     | '/(application)/employee/'
+    | '/(application)/permohonan/'
     | '/(application)/privacy-notice/'
     | '/(application)/settings/'
     | '/(application)/system-settings/'
@@ -1732,6 +1770,27 @@ declare module '@tanstack/react-router' {
       path: '/master-data/contract-types'
       fullPath: '/master-data/contract-types'
       preLoaderRoute: typeof applicationMasterDataContractTypesRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/permohonan/': {
+      id: '/(application)/permohonan/'
+      path: '/permohonan'
+      fullPath: '/permohonan/'
+      preLoaderRoute: typeof applicationPermohonanIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/permohonan/$id': {
+      id: '/(application)/permohonan/$id'
+      path: '/permohonan/$id'
+      fullPath: '/permohonan/$id'
+      preLoaderRoute: typeof applicationPermohonanIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/permohonan/buat': {
+      id: '/(application)/permohonan/buat'
+      path: '/permohonan/buat'
+      fullPath: '/permohonan/buat'
+      preLoaderRoute: typeof applicationPermohonanBuatRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/privacy-notice/': {
@@ -2525,6 +2584,8 @@ interface applicationRouteRouteChildren {
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
+  applicationPermohonanIdRoute: typeof applicationPermohonanIdRoute
+  applicationPermohonanBuatRoute: typeof applicationPermohonanBuatRoute
   applicationPrivacyNoticeIdRoute: typeof applicationPrivacyNoticeIdRoute
   applicationPrivacyNoticeNewRoute: typeof applicationPrivacyNoticeNewRoute
   applicationAccountIndexRoute: typeof applicationAccountIndexRoute
@@ -2532,6 +2593,7 @@ interface applicationRouteRouteChildren {
   applicationAnnouncementIndexRoute: typeof applicationAnnouncementIndexRoute
   applicationCalendarIndexRoute: typeof applicationCalendarIndexRoute
   applicationEmployeeIndexRoute: typeof applicationEmployeeIndexRoute
+  applicationPermohonanIndexRoute: typeof applicationPermohonanIndexRoute
   applicationPrivacyNoticeIndexRoute: typeof applicationPrivacyNoticeIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
@@ -2601,6 +2663,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
     applicationMasterDataContractTypesRoute,
+  applicationPermohonanIdRoute: applicationPermohonanIdRoute,
+  applicationPermohonanBuatRoute: applicationPermohonanBuatRoute,
   applicationPrivacyNoticeIdRoute: applicationPrivacyNoticeIdRoute,
   applicationPrivacyNoticeNewRoute: applicationPrivacyNoticeNewRoute,
   applicationAccountIndexRoute: applicationAccountIndexRoute,
@@ -2608,6 +2672,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationAnnouncementIndexRoute: applicationAnnouncementIndexRoute,
   applicationCalendarIndexRoute: applicationCalendarIndexRoute,
   applicationEmployeeIndexRoute: applicationEmployeeIndexRoute,
+  applicationPermohonanIndexRoute: applicationPermohonanIndexRoute,
   applicationPrivacyNoticeIndexRoute: applicationPrivacyNoticeIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,

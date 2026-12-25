@@ -9,6 +9,7 @@ import {
   Database,
   Download,
   FileClock,
+  FileText,
   Home,
   History,
   MapPin,
@@ -128,7 +129,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Laporan Koreksi", url: "/attendance/reports/corrections", icon: FileClock, perm: PERMISSIONS.attendance.auditRead },
     ],
   },
-  // The other items of this group (Permohonan, Lembur) come with the permohonan and overtime screens.
+  // The other items of this group (Lembur) come with the overtime screens.
   {
     label: "Cuti dan Lembur",
     keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan"],
@@ -139,6 +140,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: ClipboardCheck,
         perm: [PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.hrStepApprove, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.hrStepApprove],
       },
+      // Not active on the queue: `/permohonan/persetujuan` is its own item.
+      { title: "Daftar Permohonan", url: "/permohonan", exclude: ["/permohonan/persetujuan"], icon: FileText, perm: PERMISSIONS.permohonan.read },
       { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
       { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
     ],

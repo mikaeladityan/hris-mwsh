@@ -6,6 +6,7 @@ import type {
     QueryPermohonanListDTO,
     QueryPermohonanLookupEmployeesDTO,
     RequestPermohonanPreviewDTO,
+    RequestPermohonanPreviewOnBehalfDTO,
 } from "@/lib/contract-types";
 import * as permohonanService from "./permohonan.service";
 
@@ -85,6 +86,14 @@ export const permohonanQueries = {
             queryKey: [...PERMOHONAN_KEY, accountScope, "form-options", params] as const,
             queryFn: () => permohonanService.formOptions(params),
             staleTime: PERMOHONAN_LIST_STALE_TIME,
+        }),
+    // Same as the own preview: a POST that writes nothing, a 422 is a rule answer.
+    previewOnBehalf: (accountScope: string, body: RequestPermohonanPreviewOnBehalfDTO) =>
+        queryOptions({
+            queryKey: [...PERMOHONAN_KEY, accountScope, "preview-onbehalf", body] as const,
+            queryFn: () => permohonanService.previewOnBehalf(body),
+            staleTime: 0,
+            retry: false,
         }),
     employeeLookup: (accountScope: string, params: QueryPermohonanLookupEmployeesDTO) =>
         queryOptions({

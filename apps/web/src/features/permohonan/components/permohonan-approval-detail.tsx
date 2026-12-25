@@ -23,7 +23,7 @@ const FAILED_MESSAGE = "Keputusan belum terkirim. Coba lagi.";
 const STALE_MESSAGE = "Permohonan sudah berubah. Muat ulang halaman ini lalu putuskan lagi.";
 
 /** The facts that the approver decides on, beyond the key facts of the requester's page (ui.md → Decision). */
-function decisionFacts(request: ResponsePermohonanRequestDTO): Array<[string, string]> {
+export function decisionFacts(request: ResponsePermohonanRequestDTO): Array<[string, string]> {
     const facts: Array<[string, string]> = [["Karyawan", `${request.employee_name} (${request.employee_number})`], ...keyFacts(request)];
     const { attendance } = request;
     if (attendance) {

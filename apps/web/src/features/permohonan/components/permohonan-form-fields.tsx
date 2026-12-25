@@ -19,7 +19,7 @@ interface RadioProps {
 }
 
 /** One radio group with a visible heading (DS-F03). */
-function RadioField({ label, value, options, onChange, idPrefix, disabled }: RadioProps) {
+export function RadioField({ label, value, options, onChange, idPrefix, disabled }: RadioProps) {
     return (
         <fieldset className="flex flex-col gap-2" disabled={disabled}>
             <legend className="block text-[10px] font-extrabold uppercase text-muted-foreground">{label}</legend>

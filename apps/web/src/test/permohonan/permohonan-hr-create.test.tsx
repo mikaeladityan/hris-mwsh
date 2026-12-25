@@ -1,0 +1,230 @@
+/** @vitest-environment jsdom */
+// AC11, BR11 (permohonan ui.md → HR on behalf): the real form, schema, and submit flow; fakes only for the data and write hooks,
+// the router, and the page title. The options and the preview are those of the chosen employee, not of the HR account.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api-error";
+import type { ResponsePermohonanFormOptionsDTO, ResponsePermohonanPreviewDTO } from "@/lib/contract-types";
+
+const mocks = vi.hoisted(() => ({
+    create: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
+    navigate: vi.fn(),
+    options: { data: undefined as unknown, error: null as unknown, isLoading: false, isError: false, refetch: vi.fn() },
+    optionsCalls: [] as unknown[],
+    preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
+    previewCalls: [] as unknown[],
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    useNavigate: () => mocks.navigate,
+    useBlocker: () => ({ status: "idle" }),
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/permohonan/use.permohonan", () => ({
+    usePermohonanCreateOnBehalfSlot: () => ({}),
+    useFormPermohonanCreateOnBehalf: () => mocks.create,
+    usePermohonanEmployeeLookup: () => ({ data: { items: [{ id: "11111111-1111-4111-8111-111111111111", employee_number: "EMP-0001", name: "Budi Santoso" }] }, isLoading: false }),
+    usePermohonanFormOptions: (params: unknown) => {
+        mocks.optionsCalls.push(params);
+        return params ? mocks.options : { data: undefined, error: null, isLoading: false, isError: false, refetch: vi.fn() };
+    },
+    usePermohonanPreviewOnBehalf: (body: unknown) => {
+        mocks.previewCalls.push(body);
+        return mocks.preview;
+    },
+}));
+
+import { PermohonanHrCreate } from "@/features/permohonan/components/permohonan-hr-create";
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+Element.prototype.scrollIntoView ??= () => undefined;
+
+const EMPLOYEE_ID = "11111111-1111-4111-8111-111111111111";
+const TYPE_ID = "22222222-2222-4222-8222-222222222222";
+const OPTIONS = (over: Partial<ResponsePermohonanFormOptionsDTO> = {}): ResponsePermohonanFormOptionsDTO => ({
+    types: [
+        {
+            id: TYPE_ID,
+            code: "cuti_tahunan",
+            name: "Cuti Tahunan",
+            deducts: "ANNUAL",
+            paid: true,
+            document_rule: "NEVER",
+            allows_half_day: true,
+            backdate_limit_work_days: 3,
+            max_days_per_request: 14,
+            attachment_from_day: null,
+        },
+    ],
+    attendance_kinds: ["FORGOT_CLOCK_IN", "LATE_REASON", "OUT_OF_ZONE_REVIEW"],
+    day_change_allowed: true,
+    ...over,
+});
+const PREVIEW = (over: Partial<ResponsePermohonanPreviewDTO> = {}): ResponsePermohonanPreviewDTO => ({
+    units: 6,
+    available_units: 36,
+    hold_ok: true,
+    attachment_required: false,
+    attachment_allowed: false,
+    ...over,
+});
+
+const renderForm = () =>
+    render(
+        <JotaiProvider store={createStore()}>
+            <PermohonanHrCreate />
+        </JotaiProvider>,
+    );
+
+/** Opens the searchable employee select and picks the first employee. */
+async function pickEmployee() {
+    fireEvent.click(screen.getByRole("combobox", { name: /Karyawan/ }));
+    fireEvent.click(await screen.findByText("EMP-0001 · Budi Santoso"));
+}
+async function chooseEmployee() {
+    await pickEmployee();
+    await screen.findByText("Jenis Permohonan");
+}
+
+beforeEach(() => {
+    mocks.create.submit.mockResolvedValue({ sent: true, response: { id: "33333333-3333-4333-8333-333333333333" } });
+    Object.assign(mocks.create, { uncertain: false, lockedByOther: false, isSaving: false });
+    Object.assign(mocks.options, { data: OPTIONS(), error: null, isLoading: false, isError: false });
+    Object.assign(mocks.preview, { data: undefined, error: null, isError: false, isFetching: false });
+    mocks.optionsCalls.length = 0;
+    mocks.previewCalls.length = 0;
+});
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+describe("HrCreateOnBehalf", () => {
+    it("asks for the employee first: no kind fields and `Buat Permohonan` is off until the employee is chosen", () => {
+        renderForm();
+        expect(screen.getByText("Karyawan")).toBeTruthy();
+        expect(screen.queryByText("Jenis Permohonan")).toBeNull();
+        expect((screen.getByRole("button", { name: "Buat Permohonan" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(mocks.optionsCalls.every((call) => call === undefined)).toBe(true);
+    });
+
+    it("loads the form options of the chosen employee, not of the HR account", async () => {
+        renderForm();
+        await chooseEmployee();
+        expect(mocks.optionsCalls).toContainEqual({ employee_id: EMPLOYEE_ID });
+    });
+
+    it("shows the required `Alasan HR` field with a 1,000 character limit after the employee is chosen (BR11)", async () => {
+        renderForm();
+        await chooseEmployee();
+        const reason = screen.getByLabelText(/Alasan HR/) as HTMLTextAreaElement;
+        expect(reason.maxLength).toBe(1000);
+    });
+
+    it("offers only the attendance kinds that need no local time, and hides the day change kind when the employee has none (BR19)", async () => {
+        mocks.options.data = OPTIONS({ day_change_allowed: false });
+        renderForm();
+        await chooseEmployee();
+        expect(screen.getByRole("radio", { name: "Cuti dan Izin" })).toBeTruthy();
+        expect(screen.getByRole("radio", { name: "Perbaikan Absensi" })).toBeTruthy();
+        expect(screen.queryByRole("radio", { name: "Ubah Hari Kerja" })).toBeNull();
+        fireEvent.click(screen.getByRole("radio", { name: "Perbaikan Absensi" }));
+        fireEvent.click(await screen.findByRole("combobox", { name: /Jenis Perbaikan/ }));
+        expect(await screen.findByText("Alasan terlambat")).toBeTruthy();
+        expect(screen.queryByText("Lupa absen masuk")).toBeNull();
+        expect(screen.queryByLabelText(/Jam Masuk/)).toBeNull();
+    });
+
+    it("shows the balance hint from the server count and never counts days itself (BR16)", async () => {
+        mocks.preview.data = PREVIEW();
+        renderForm();
+        await chooseEmployee();
+        expect(screen.getByText("Sisa saldo 18 hari. Pengajuan ini memakai 3 hari.")).toBeTruthy();
+    });
+
+    it("shows the backdate message of the preview at the start date and blocks the submit", async () => {
+        Object.assign(mocks.preview, { isError: true, error: new ApiClientError(422, "melewati batas", { code: "BACKDATE_LIMIT" }) });
+        renderForm();
+        await chooseEmployee();
+        expect(screen.getByText("Tanggal mulai melewati batas. Hubungi HR untuk membuat permohonan ini.")).toBeTruthy();
+        expect((screen.getByRole("button", { name: "Buat Permohonan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("sends nothing and shows the field messages when the kind fields and the reason of HR are empty", async () => {
+        renderForm();
+        await chooseEmployee();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        expect(await screen.findByText("Alasan minimal 10 karakter")).toBeTruthy();
+        expect(screen.getAllByText("Wajib diisi").length).toBeGreaterThan(0);
+        expect(mocks.create.submit).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing for a reason of HR shorter than 10 characters", async () => {
+        renderForm();
+        await chooseEmployee();
+        fireEvent.change(screen.getByLabelText(/Alasan HR/), { target: { value: "pendek" } });
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        expect(await screen.findByText("Alasan minimal 10 karakter")).toBeTruthy();
+        expect(mocks.create.submit).not.toHaveBeenCalled();
+    });
+
+    /** A valid day change request for the chosen employee. */
+    async function fillDayChange() {
+        await chooseEmployee();
+        fireEvent.click(screen.getByRole("radio", { name: "Ubah Hari Kerja" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Tanggal" }));
+        fireEvent.click(screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((button) => button?.textContent === "15")!);
+        fireEvent.click(screen.getByRole("radio", { name: "Libur" }));
+        fireEvent.change(screen.getByLabelText(/Alasan HR/), { target: { value: "Karyawan sakit dan tidak sempat mengajukan." } });
+    }
+
+    it("sends the employee, the reason of HR, and the fields of the kind, then opens the new request (AC11)", async () => {
+        renderForm();
+        await fillDayChange();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        const command = mocks.create.submit.mock.calls[0][0] as Record<string, unknown>;
+        expect(command).toMatchObject({
+            employee_id: EMPLOYEE_ID,
+            on_behalf_reason: "Karyawan sakit dan tidak sempat mengajukan.",
+            kind: "DAY_CHANGE",
+            change_kind: "DAY_OFF",
+        });
+        expect(command.work_date).toMatch(/^\d{4}-\d{2}-15$/);
+        expect(command).not.toHaveProperty("files");
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/permohonan/$id", params: { id: "33333333-3333-4333-8333-333333333333" } }));
+    });
+
+    it("shows the 403 of the own account in the form and does not leave the page (BR11)", async () => {
+        mocks.create.submit.mockRejectedValue(new ApiClientError(403, "", { code: "FORBIDDEN" }));
+        renderForm();
+        await fillDayChange();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        expect(await screen.findByText("Anda tidak dapat membuat permohonan untuk akun sendiri.")).toBeTruthy();
+        expect(mocks.navigate).not.toHaveBeenCalled();
+    });
+
+    it("shows the uncertain state with `Kirim Ulang` after a lost answer (DS-M07)", async () => {
+        mocks.create.uncertain = true;
+        renderForm();
+        await chooseEmployee();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+    });
+
+    it("shows the message for an employee out of the company access list (404 of the form options)", async () => {
+        Object.assign(mocks.options, { data: undefined, isError: true, error: new ApiClientError(404, "not found") });
+        renderForm();
+        await pickEmployee();
+        await waitFor(() => expect(screen.getByText("Karyawan tidak ditemukan atau di luar akses Anda. Pilih karyawan lain.")).toBeTruthy());
+    });
+});

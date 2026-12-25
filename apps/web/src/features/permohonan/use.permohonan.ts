@@ -18,6 +18,7 @@ import type {
     RequestPermohonanCreateOnBehalfDTO,
     RequestPermohonanDecisionDTO,
     RequestPermohonanPreviewDTO,
+    RequestPermohonanPreviewOnBehalfDTO,
     ResponsePermohonanAttachmentUrlDTO,
     ResponsePermohonanInboxOvertimeOrderDTO,
     ResponsePermohonanRequestDTO,
@@ -126,6 +127,13 @@ export function usePermohonanFormOptions(params: QueryPermohonanFormOptionsDTO |
     const { accountScope, canCreateOnBehalf } = usePermohonanAccess();
     const options = permohonanQueries.formOptions(accountScope, params ?? { employee_id: "" });
     return useQuery({ ...options, queryFn: canCreateOnBehalf && params?.employee_id ? options.queryFn : skipToken });
+}
+
+/** The server count and checks for the chosen employee. Waits while the body is null (no employee or an invalid form). */
+export function usePermohonanPreviewOnBehalf(body: RequestPermohonanPreviewOnBehalfDTO | null) {
+    const { accountScope, canCreateOnBehalf } = usePermohonanAccess();
+    const options = permohonanQueries.previewOnBehalf(accountScope, body ?? { employee_id: "", kind: "TIME_OFF" });
+    return useQuery({ ...options, queryFn: canCreateOnBehalf && body ? options.queryFn : skipToken });
 }
 
 export function usePermohonanEmployeeLookup(params: QueryPermohonanLookupEmployeesDTO) {
