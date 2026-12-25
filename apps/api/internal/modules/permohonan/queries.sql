@@ -1,4 +1,204 @@
--- Placeholder (plan T79). T43 replaces it with the real permohonan queries.
+-- Permohonan store queries (docs/modules/permohonan/data.md → Queries; plan T43).
+-- This file replaces the placeholder of T79. The list, inbox, job, and port readers are added by the tasks that
+-- own those routes and jobs. Every statement here touches one table, or one status transition with its side
+-- column (D03, D13).
 
--- name: PlaceholderPing :one
-SELECT 1;
+-- name: InsertRequest :one
+-- The header of a request. The status is PENDING and "submitted_at" is now() by the column defaults.
+INSERT INTO permohonan_requests (
+    reference, employee_id, company_id, kind, current_step_order, workflow_version_id, submit_date, reason,
+    previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason,
+    idempotency_key, request_hash, updated_at
+) VALUES (
+    @reference, @employee_id, @company_id, @kind, @current_step_order, @workflow_version_id, @submit_date, @reason,
+    @previous_request_id, @cancels_request_id, @created_by_account_id, @created_on_behalf_by, @on_behalf_reason,
+    @idempotency_key, @request_hash, now()
+)
+-- A taken reference is not an error: no row comes back (pgx.ErrNoRows) and the service retries with a new one (D03).
+-- A taken create key still fails with a unique violation. A failed statement would abort the transaction, so the
+-- retry on the reference cannot use an error.
+ON CONFLICT (reference) DO NOTHING
+RETURNING *;
+
+-- name: GetRequest :one
+SELECT * FROM permohonan_requests WHERE id = @id;
+
+-- name: GetRequestByCreateKey :one
+-- The replay lookup of the create route (S11).
+SELECT * FROM permohonan_requests
+WHERE created_by_account_id = @created_by_account_id AND idempotency_key = @idempotency_key;
+
+-- name: LockPendingRequest :one
+-- BR24: the header lock that a decision, a cancel, and an expire take before any step or claim write.
+-- No row means the request is missing or is no longer PENDING; the caller answers 409.
+SELECT * FROM permohonan_requests
+WHERE id = @id AND status = 'PENDING'
+FOR UPDATE;
+
+-- name: LockApprovedTarget :one
+-- The approval of a CANCELLATION: the target header, after the cancellation header (LockPendingRequest).
+SELECT * FROM permohonan_requests
+WHERE id = @id AND status = 'APPROVED'
+FOR UPDATE;
+
+-- name: LockCancellationClaims :many
+-- The chosen claims of a CANCELLATION, after the target header. Ordered by id so two approvals lock in one order.
+SELECT c.*
+FROM permohonan_day_claims c
+WHERE c.id IN (SELECT d.claim_id FROM permohonan_cancellation_days d WHERE d.request_id = @request_id)
+ORDER BY c.id
+FOR UPDATE OF c;
+
+-- name: SetCurrentStepOrder :one
+-- AdvanceRequest for an intermediate step: the next step becomes the current one. Only a PENDING request moves.
+UPDATE permohonan_requests
+SET current_step_order = @current_step_order, updated_at = now()
+WHERE id = @id AND status = 'PENDING'
+RETURNING *;
+
+-- name: FinishRequest :one
+-- AdvanceRequest for a final status. One statement sets the status, its one timestamp, and clears the current step
+-- (the CHECK of 00046 holds). The same statement closes the attendance detail, so "open" never lags the status.
+-- A status other than APPROVED, REJECTED, CANCELLED, or EXPIRED matches no timestamp and fails the CHECK.
+WITH moved AS (
+    UPDATE permohonan_requests
+    SET status = @status::permohonan_status,
+        current_step_order = NULL,
+        decided_at = CASE WHEN @status::permohonan_status IN ('APPROVED', 'REJECTED') THEN now() END,
+        cancelled_at = CASE WHEN @status::permohonan_status = 'CANCELLED' THEN now() END,
+        expired_at = CASE WHEN @status::permohonan_status = 'EXPIRED' THEN now() END,
+        updated_at = now()
+    WHERE id = @id AND status = 'PENDING'
+    RETURNING *
+), closed AS (
+    UPDATE permohonan_attendance a
+    SET open = false
+    FROM moved
+    WHERE a.request_id = moved.id
+)
+SELECT * FROM moved;
+
+-- name: InsertTimeOff :one
+INSERT INTO permohonan_time_off (request_id, leave_type_id, type_snapshot, start_date, end_date, day_part, units)
+VALUES (@request_id, @leave_type_id, @type_snapshot, @start_date, @end_date, @day_part, @units)
+RETURNING *;
+
+-- name: GetTimeOff :one
+SELECT * FROM permohonan_time_off WHERE request_id = @request_id;
+
+-- name: InsertDayChange :one
+INSERT INTO permohonan_day_change (request_id, work_date, change_kind, custom_start, custom_end)
+VALUES (@request_id, @work_date, @change_kind, @custom_start, @custom_end)
+RETURNING *;
+
+-- name: GetDayChange :one
+SELECT * FROM permohonan_day_change WHERE request_id = @request_id;
+
+-- name: InsertAttendance :one
+-- "open" is true by its default. The employee equals the employee of the header (composite FK, D13).
+INSERT INTO permohonan_attendance (request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id)
+VALUES (@request_id, @employee_id, @work_date, @occurrence_no, @attendance_kind, @proposed_in, @proposed_out, @punch_id)
+RETURNING *;
+
+-- name: GetAttendance :one
+SELECT * FROM permohonan_attendance WHERE request_id = @request_id;
+
+-- name: SetAttendanceCorrection :one
+-- The approval writes the correction id once.
+UPDATE permohonan_attendance
+SET correction_id = @correction_id
+WHERE request_id = @request_id AND correction_id IS NULL
+RETURNING *;
+
+-- name: InsertStep :one
+-- A step of the pinned workflow version. An ATASAN step with no Atasan is inserted as SKIPPED (BR4).
+INSERT INTO permohonan_steps (
+    request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_at, updated_at
+) VALUES (
+    @request_id, @step_order, @approver_kind, @approver_permission, @resolved_approver_employee_id, @status,
+    CASE WHEN @status::permohonan_step_status = 'SKIPPED' THEN now() END, now()
+)
+RETURNING *;
+
+-- name: ListSteps :many
+SELECT * FROM permohonan_steps WHERE request_id = @request_id ORDER BY step_order;
+
+-- name: DecideCurrentStep :one
+-- BR6: one conditional UPDATE. It matches only the WAITING step that is also the current step of the header.
+-- 0 rows means a stale step (409). The caller checks the approver and the company access list.
+UPDATE permohonan_steps s
+SET status = @status::permohonan_step_status,
+    decided_by_account_id = @decided_by_account_id,
+    decided_at = now(),
+    decided_step_order = @step_order,
+    note = @note,
+    updated_at = now()
+WHERE s.request_id = @request_id
+  AND s.step_order = @step_order
+  AND s.status = 'WAITING'
+  AND s.step_order = (SELECT r.current_step_order FROM permohonan_requests r WHERE r.id = @request_id)
+RETURNING *;
+
+-- name: CloseWaitingSteps :many
+-- Cancel and expire: every WAITING step of the request gets the closing status (CANCELLED or EXPIRED).
+UPDATE permohonan_steps
+SET status = @status::permohonan_step_status, decided_at = now(), updated_at = now()
+WHERE request_id = @request_id AND status = 'WAITING'
+RETURNING *;
+
+-- name: ActivateStep :one
+-- Only the new current step gets "activated_at" and "due_at". The limit is computed by the caller.
+UPDATE permohonan_steps
+SET activated_at = now(), due_at = @due_at, updated_at = now()
+WHERE request_id = @request_id AND step_order = @step_order AND status = 'WAITING'
+RETURNING *;
+
+-- name: InsertDayClaim :one
+-- BR15: the exclusion constraint refuses an overlap of two live claims (SQLSTATE 23P01).
+INSERT INTO permohonan_day_claims (request_id, employee_id, work_date, slot)
+VALUES (@request_id, @employee_id, @work_date, @slot)
+RETURNING *;
+
+-- name: ListDayClaims :many
+SELECT * FROM permohonan_day_claims WHERE request_id = @request_id ORDER BY work_date, lower(slot);
+
+-- name: ReleaseDayClaims :many
+-- Cancel, reject, expire: every live claim of the request.
+UPDATE permohonan_day_claims
+SET released_at = now()
+WHERE request_id = @request_id AND released_at IS NULL
+RETURNING *;
+
+-- name: ReleaseDayClaimsByID :many
+-- Approval of a CANCELLATION: exactly the claims that the approver saw, in one statement.
+UPDATE permohonan_day_claims
+SET released_at = now()
+WHERE id = ANY(@ids::text[]) AND released_at IS NULL
+RETURNING *;
+
+-- name: InsertCancellationDay :one
+-- The composite FKs of 00046 check that the claim belongs to the target and the target to the header.
+INSERT INTO permohonan_cancellation_days (request_id, claim_id, target_request_id)
+VALUES (@request_id, @claim_id, @target_request_id)
+RETURNING *;
+
+-- name: ListCancellationDays :many
+SELECT * FROM permohonan_cancellation_days WHERE request_id = @request_id ORDER BY claim_id;
+
+-- name: InsertAttachment :one
+INSERT INTO permohonan_attachments (request_id, position, storage_key, name, mime, size_bytes)
+VALUES (@request_id, @position, @storage_key, @name, @mime, @size_bytes)
+RETURNING *;
+
+-- name: ListAttachments :many
+SELECT * FROM permohonan_attachments WHERE request_id = @request_id ORDER BY position;
+
+-- name: InsertCommand :one
+-- The last write of a command transaction: it stores the result (flow.md lock order).
+INSERT INTO permohonan_commands (account_id, scope, idempotency_key, request_id, request_hash, response_snapshot)
+VALUES (@account_id, @scope, @idempotency_key, @request_id, @request_hash, @response_snapshot)
+RETURNING *;
+
+-- name: GetCommand :one
+SELECT * FROM permohonan_commands
+WHERE account_id = @account_id AND scope = @scope AND idempotency_key = @idempotency_key;

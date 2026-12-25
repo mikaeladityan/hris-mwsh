@@ -7,17 +7,1176 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholderPing = `-- name: PlaceholderPing :one
-
-SELECT 1
+const activateStep = `-- name: ActivateStep :one
+UPDATE permohonan_steps
+SET activated_at = now(), due_at = $1, updated_at = now()
+WHERE request_id = $2 AND step_order = $3 AND status = 'WAITING'
+RETURNING id, request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_by_account_id, decided_at, decided_step_order, note, due_at, activated_at, escalated_at, created_at, updated_at
 `
 
-// Placeholder (plan T79). T43 replaces it with the real permohonan queries.
-func (q *Queries) PlaceholderPing(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholderPing)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ActivateStepParams struct {
+	DueAt     pgtype.Timestamptz
+	RequestID string
+	StepOrder int32
+}
+
+// Only the new current step gets "activated_at" and "due_at". The limit is computed by the caller.
+func (q *Queries) ActivateStep(ctx context.Context, arg ActivateStepParams) (PermohonanStep, error) {
+	row := q.db.QueryRow(ctx, activateStep, arg.DueAt, arg.RequestID, arg.StepOrder)
+	var i PermohonanStep
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.StepOrder,
+		&i.ApproverKind,
+		&i.ApproverPermission,
+		&i.ResolvedApproverEmployeeID,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecidedStepOrder,
+		&i.Note,
+		&i.DueAt,
+		&i.ActivatedAt,
+		&i.EscalatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const closeWaitingSteps = `-- name: CloseWaitingSteps :many
+UPDATE permohonan_steps
+SET status = $1::permohonan_step_status, decided_at = now(), updated_at = now()
+WHERE request_id = $2 AND status = 'WAITING'
+RETURNING id, request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_by_account_id, decided_at, decided_step_order, note, due_at, activated_at, escalated_at, created_at, updated_at
+`
+
+type CloseWaitingStepsParams struct {
+	Status    PermohonanStepStatus
+	RequestID string
+}
+
+// Cancel and expire: every WAITING step of the request gets the closing status (CANCELLED or EXPIRED).
+func (q *Queries) CloseWaitingSteps(ctx context.Context, arg CloseWaitingStepsParams) ([]PermohonanStep, error) {
+	rows, err := q.db.Query(ctx, closeWaitingSteps, arg.Status, arg.RequestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanStep{}
+	for rows.Next() {
+		var i PermohonanStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverPermission,
+			&i.ResolvedApproverEmployeeID,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.DecidedStepOrder,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const decideCurrentStep = `-- name: DecideCurrentStep :one
+UPDATE permohonan_steps s
+SET status = $1::permohonan_step_status,
+    decided_by_account_id = $2,
+    decided_at = now(),
+    decided_step_order = $3,
+    note = $4,
+    updated_at = now()
+WHERE s.request_id = $5
+  AND s.step_order = $3
+  AND s.status = 'WAITING'
+  AND s.step_order = (SELECT r.current_step_order FROM permohonan_requests r WHERE r.id = $5)
+RETURNING id, request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_by_account_id, decided_at, decided_step_order, note, due_at, activated_at, escalated_at, created_at, updated_at
+`
+
+type DecideCurrentStepParams struct {
+	Status             PermohonanStepStatus
+	DecidedByAccountID pgtype.Text
+	StepOrder          pgtype.Int4
+	Note               pgtype.Text
+	RequestID          string
+}
+
+// BR6: one conditional UPDATE. It matches only the WAITING step that is also the current step of the header.
+// 0 rows means a stale step (409). The caller checks the approver and the company access list.
+func (q *Queries) DecideCurrentStep(ctx context.Context, arg DecideCurrentStepParams) (PermohonanStep, error) {
+	row := q.db.QueryRow(ctx, decideCurrentStep,
+		arg.Status,
+		arg.DecidedByAccountID,
+		arg.StepOrder,
+		arg.Note,
+		arg.RequestID,
+	)
+	var i PermohonanStep
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.StepOrder,
+		&i.ApproverKind,
+		&i.ApproverPermission,
+		&i.ResolvedApproverEmployeeID,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecidedStepOrder,
+		&i.Note,
+		&i.DueAt,
+		&i.ActivatedAt,
+		&i.EscalatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const finishRequest = `-- name: FinishRequest :one
+WITH moved AS (
+    UPDATE permohonan_requests
+    SET status = $1::permohonan_status,
+        current_step_order = NULL,
+        decided_at = CASE WHEN $1::permohonan_status IN ('APPROVED', 'REJECTED') THEN now() END,
+        cancelled_at = CASE WHEN $1::permohonan_status = 'CANCELLED' THEN now() END,
+        expired_at = CASE WHEN $1::permohonan_status = 'EXPIRED' THEN now() END,
+        updated_at = now()
+    WHERE id = $2 AND status = 'PENDING'
+    RETURNING id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at
+), closed AS (
+    UPDATE permohonan_attendance a
+    SET open = false
+    FROM moved
+    WHERE a.request_id = moved.id
+)
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM moved
+`
+
+type FinishRequestParams struct {
+	Status PermohonanStatus
+	ID     string
+}
+
+type FinishRequestRow struct {
+	ID                 string
+	Reference          string
+	EmployeeID         string
+	CompanyID          string
+	Kind               PermohonanKind
+	Status             PermohonanStatus
+	CurrentStepOrder   pgtype.Int4
+	WorkflowVersionID  string
+	SubmittedAt        pgtype.Timestamptz
+	SubmitDate         pgtype.Date
+	Reason             pgtype.Text
+	PreviousRequestID  pgtype.Text
+	CancelsRequestID   pgtype.Text
+	CreatedByAccountID string
+	CreatedOnBehalfBy  pgtype.Text
+	OnBehalfReason     pgtype.Text
+	IdempotencyKey     string
+	RequestHash        string
+	DecidedAt          pgtype.Timestamptz
+	CancelledAt        pgtype.Timestamptz
+	ExpiredAt          pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+// AdvanceRequest for a final status. One statement sets the status, its one timestamp, and clears the current step
+// (the CHECK of 00046 holds). The same statement closes the attendance detail, so "open" never lags the status.
+// A status other than APPROVED, REJECTED, CANCELLED, or EXPIRED matches no timestamp and fails the CHECK.
+func (q *Queries) FinishRequest(ctx context.Context, arg FinishRequestParams) (FinishRequestRow, error) {
+	row := q.db.QueryRow(ctx, finishRequest, arg.Status, arg.ID)
+	var i FinishRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getAttendance = `-- name: GetAttendance :one
+SELECT request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id, correction_id, open FROM permohonan_attendance WHERE request_id = $1
+`
+
+func (q *Queries) GetAttendance(ctx context.Context, requestID string) (PermohonanAttendance, error) {
+	row := q.db.QueryRow(ctx, getAttendance, requestID)
+	var i PermohonanAttendance
+	err := row.Scan(
+		&i.RequestID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.OccurrenceNo,
+		&i.AttendanceKind,
+		&i.ProposedIn,
+		&i.ProposedOut,
+		&i.PunchID,
+		&i.CorrectionID,
+		&i.Open,
+	)
+	return i, err
+}
+
+const getCommand = `-- name: GetCommand :one
+SELECT id, account_id, scope, idempotency_key, request_id, request_hash, response_snapshot, created_at FROM permohonan_commands
+WHERE account_id = $1 AND scope = $2 AND idempotency_key = $3
+`
+
+type GetCommandParams struct {
+	AccountID      string
+	Scope          string
+	IdempotencyKey string
+}
+
+func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (PermohonanCommand, error) {
+	row := q.db.QueryRow(ctx, getCommand, arg.AccountID, arg.Scope, arg.IdempotencyKey)
+	var i PermohonanCommand
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Scope,
+		&i.IdempotencyKey,
+		&i.RequestID,
+		&i.RequestHash,
+		&i.ResponseSnapshot,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDayChange = `-- name: GetDayChange :one
+SELECT request_id, work_date, change_kind, custom_start, custom_end FROM permohonan_day_change WHERE request_id = $1
+`
+
+func (q *Queries) GetDayChange(ctx context.Context, requestID string) (PermohonanDayChange, error) {
+	row := q.db.QueryRow(ctx, getDayChange, requestID)
+	var i PermohonanDayChange
+	err := row.Scan(
+		&i.RequestID,
+		&i.WorkDate,
+		&i.ChangeKind,
+		&i.CustomStart,
+		&i.CustomEnd,
+	)
+	return i, err
+}
+
+const getRequest = `-- name: GetRequest :one
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests WHERE id = $1
+`
+
+func (q *Queries) GetRequest(ctx context.Context, id string) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, getRequest, id)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getRequestByCreateKey = `-- name: GetRequestByCreateKey :one
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests
+WHERE created_by_account_id = $1 AND idempotency_key = $2
+`
+
+type GetRequestByCreateKeyParams struct {
+	CreatedByAccountID string
+	IdempotencyKey     string
+}
+
+// The replay lookup of the create route (S11).
+func (q *Queries) GetRequestByCreateKey(ctx context.Context, arg GetRequestByCreateKeyParams) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, getRequestByCreateKey, arg.CreatedByAccountID, arg.IdempotencyKey)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getTimeOff = `-- name: GetTimeOff :one
+SELECT request_id, leave_type_kind, leave_type_id, type_snapshot, start_date, end_date, day_part, units FROM permohonan_time_off WHERE request_id = $1
+`
+
+func (q *Queries) GetTimeOff(ctx context.Context, requestID string) (PermohonanTimeOff, error) {
+	row := q.db.QueryRow(ctx, getTimeOff, requestID)
+	var i PermohonanTimeOff
+	err := row.Scan(
+		&i.RequestID,
+		&i.LeaveTypeKind,
+		&i.LeaveTypeID,
+		&i.TypeSnapshot,
+		&i.StartDate,
+		&i.EndDate,
+		&i.DayPart,
+		&i.Units,
+	)
+	return i, err
+}
+
+const insertAttachment = `-- name: InsertAttachment :one
+INSERT INTO permohonan_attachments (request_id, position, storage_key, name, mime, size_bytes)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, request_id, position, storage_key, name, mime, size_bytes, created_at
+`
+
+type InsertAttachmentParams struct {
+	RequestID  string
+	Position   int16
+	StorageKey string
+	Name       string
+	Mime       string
+	SizeBytes  int32
+}
+
+func (q *Queries) InsertAttachment(ctx context.Context, arg InsertAttachmentParams) (PermohonanAttachment, error) {
+	row := q.db.QueryRow(ctx, insertAttachment,
+		arg.RequestID,
+		arg.Position,
+		arg.StorageKey,
+		arg.Name,
+		arg.Mime,
+		arg.SizeBytes,
+	)
+	var i PermohonanAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Position,
+		&i.StorageKey,
+		&i.Name,
+		&i.Mime,
+		&i.SizeBytes,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertAttendance = `-- name: InsertAttendance :one
+INSERT INTO permohonan_attendance (request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id, correction_id, open
+`
+
+type InsertAttendanceParams struct {
+	RequestID      string
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int16
+	AttendanceKind AttendanceRequestKind
+	ProposedIn     pgtype.Timestamptz
+	ProposedOut    pgtype.Timestamptz
+	PunchID        pgtype.Text
+}
+
+// "open" is true by its default. The employee equals the employee of the header (composite FK, D13).
+func (q *Queries) InsertAttendance(ctx context.Context, arg InsertAttendanceParams) (PermohonanAttendance, error) {
+	row := q.db.QueryRow(ctx, insertAttendance,
+		arg.RequestID,
+		arg.EmployeeID,
+		arg.WorkDate,
+		arg.OccurrenceNo,
+		arg.AttendanceKind,
+		arg.ProposedIn,
+		arg.ProposedOut,
+		arg.PunchID,
+	)
+	var i PermohonanAttendance
+	err := row.Scan(
+		&i.RequestID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.OccurrenceNo,
+		&i.AttendanceKind,
+		&i.ProposedIn,
+		&i.ProposedOut,
+		&i.PunchID,
+		&i.CorrectionID,
+		&i.Open,
+	)
+	return i, err
+}
+
+const insertCancellationDay = `-- name: InsertCancellationDay :one
+INSERT INTO permohonan_cancellation_days (request_id, claim_id, target_request_id)
+VALUES ($1, $2, $3)
+RETURNING request_id, claim_id, target_request_id
+`
+
+type InsertCancellationDayParams struct {
+	RequestID       string
+	ClaimID         string
+	TargetRequestID string
+}
+
+// The composite FKs of 00046 check that the claim belongs to the target and the target to the header.
+func (q *Queries) InsertCancellationDay(ctx context.Context, arg InsertCancellationDayParams) (PermohonanCancellationDay, error) {
+	row := q.db.QueryRow(ctx, insertCancellationDay, arg.RequestID, arg.ClaimID, arg.TargetRequestID)
+	var i PermohonanCancellationDay
+	err := row.Scan(&i.RequestID, &i.ClaimID, &i.TargetRequestID)
+	return i, err
+}
+
+const insertCommand = `-- name: InsertCommand :one
+INSERT INTO permohonan_commands (account_id, scope, idempotency_key, request_id, request_hash, response_snapshot)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, account_id, scope, idempotency_key, request_id, request_hash, response_snapshot, created_at
+`
+
+type InsertCommandParams struct {
+	AccountID        string
+	Scope            string
+	IdempotencyKey   string
+	RequestID        string
+	RequestHash      string
+	ResponseSnapshot []byte
+}
+
+// The last write of a command transaction: it stores the result (flow.md lock order).
+func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) (PermohonanCommand, error) {
+	row := q.db.QueryRow(ctx, insertCommand,
+		arg.AccountID,
+		arg.Scope,
+		arg.IdempotencyKey,
+		arg.RequestID,
+		arg.RequestHash,
+		arg.ResponseSnapshot,
+	)
+	var i PermohonanCommand
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.Scope,
+		&i.IdempotencyKey,
+		&i.RequestID,
+		&i.RequestHash,
+		&i.ResponseSnapshot,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertDayChange = `-- name: InsertDayChange :one
+INSERT INTO permohonan_day_change (request_id, work_date, change_kind, custom_start, custom_end)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING request_id, work_date, change_kind, custom_start, custom_end
+`
+
+type InsertDayChangeParams struct {
+	RequestID   string
+	WorkDate    pgtype.Date
+	ChangeKind  string
+	CustomStart pgtype.Time
+	CustomEnd   pgtype.Time
+}
+
+func (q *Queries) InsertDayChange(ctx context.Context, arg InsertDayChangeParams) (PermohonanDayChange, error) {
+	row := q.db.QueryRow(ctx, insertDayChange,
+		arg.RequestID,
+		arg.WorkDate,
+		arg.ChangeKind,
+		arg.CustomStart,
+		arg.CustomEnd,
+	)
+	var i PermohonanDayChange
+	err := row.Scan(
+		&i.RequestID,
+		&i.WorkDate,
+		&i.ChangeKind,
+		&i.CustomStart,
+		&i.CustomEnd,
+	)
+	return i, err
+}
+
+const insertDayClaim = `-- name: InsertDayClaim :one
+INSERT INTO permohonan_day_claims (request_id, employee_id, work_date, slot)
+VALUES ($1, $2, $3, $4)
+RETURNING id, request_id, employee_id, work_date, slot, released_at, created_at
+`
+
+type InsertDayClaimParams struct {
+	RequestID  string
+	EmployeeID string
+	WorkDate   pgtype.Date
+	Slot       pgtype.Range[pgtype.Int4]
+}
+
+// BR15: the exclusion constraint refuses an overlap of two live claims (SQLSTATE 23P01).
+func (q *Queries) InsertDayClaim(ctx context.Context, arg InsertDayClaimParams) (PermohonanDayClaim, error) {
+	row := q.db.QueryRow(ctx, insertDayClaim,
+		arg.RequestID,
+		arg.EmployeeID,
+		arg.WorkDate,
+		arg.Slot,
+	)
+	var i PermohonanDayClaim
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.Slot,
+		&i.ReleasedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const insertRequest = `-- name: InsertRequest :one
+
+INSERT INTO permohonan_requests (
+    reference, employee_id, company_id, kind, current_step_order, workflow_version_id, submit_date, reason,
+    previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason,
+    idempotency_key, request_hash, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, now()
+)
+ON CONFLICT (reference) DO NOTHING
+RETURNING id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at
+`
+
+type InsertRequestParams struct {
+	Reference          string
+	EmployeeID         string
+	CompanyID          string
+	Kind               PermohonanKind
+	CurrentStepOrder   pgtype.Int4
+	WorkflowVersionID  string
+	SubmitDate         pgtype.Date
+	Reason             pgtype.Text
+	PreviousRequestID  pgtype.Text
+	CancelsRequestID   pgtype.Text
+	CreatedByAccountID string
+	CreatedOnBehalfBy  pgtype.Text
+	OnBehalfReason     pgtype.Text
+	IdempotencyKey     string
+	RequestHash        string
+}
+
+// Permohonan store queries (docs/modules/permohonan/data.md → Queries; plan T43).
+// This file replaces the placeholder of T79. The list, inbox, job, and port readers are added by the tasks that
+// own those routes and jobs. Every statement here touches one table, or one status transition with its side
+// column (D03, D13).
+// The header of a request. The status is PENDING and "submitted_at" is now() by the column defaults.
+// A taken reference is not an error: no row comes back (pgx.ErrNoRows) and the service retries with a new one (D03).
+// A taken create key still fails with a unique violation. A failed statement would abort the transaction, so the
+// retry on the reference cannot use an error.
+func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, insertRequest,
+		arg.Reference,
+		arg.EmployeeID,
+		arg.CompanyID,
+		arg.Kind,
+		arg.CurrentStepOrder,
+		arg.WorkflowVersionID,
+		arg.SubmitDate,
+		arg.Reason,
+		arg.PreviousRequestID,
+		arg.CancelsRequestID,
+		arg.CreatedByAccountID,
+		arg.CreatedOnBehalfBy,
+		arg.OnBehalfReason,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+	)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertStep = `-- name: InsertStep :one
+INSERT INTO permohonan_steps (
+    request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_at, updated_at
+) VALUES (
+    $1, $2, $3, $4, $5, $6,
+    CASE WHEN $6::permohonan_step_status = 'SKIPPED' THEN now() END, now()
+)
+RETURNING id, request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_by_account_id, decided_at, decided_step_order, note, due_at, activated_at, escalated_at, created_at, updated_at
+`
+
+type InsertStepParams struct {
+	RequestID                  string
+	StepOrder                  int32
+	ApproverKind               PermohonanApproverKind
+	ApproverPermission         pgtype.Text
+	ResolvedApproverEmployeeID pgtype.Text
+	Status                     PermohonanStepStatus
+}
+
+// A step of the pinned workflow version. An ATASAN step with no Atasan is inserted as SKIPPED (BR4).
+func (q *Queries) InsertStep(ctx context.Context, arg InsertStepParams) (PermohonanStep, error) {
+	row := q.db.QueryRow(ctx, insertStep,
+		arg.RequestID,
+		arg.StepOrder,
+		arg.ApproverKind,
+		arg.ApproverPermission,
+		arg.ResolvedApproverEmployeeID,
+		arg.Status,
+	)
+	var i PermohonanStep
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.StepOrder,
+		&i.ApproverKind,
+		&i.ApproverPermission,
+		&i.ResolvedApproverEmployeeID,
+		&i.Status,
+		&i.DecidedByAccountID,
+		&i.DecidedAt,
+		&i.DecidedStepOrder,
+		&i.Note,
+		&i.DueAt,
+		&i.ActivatedAt,
+		&i.EscalatedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const insertTimeOff = `-- name: InsertTimeOff :one
+INSERT INTO permohonan_time_off (request_id, leave_type_id, type_snapshot, start_date, end_date, day_part, units)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING request_id, leave_type_kind, leave_type_id, type_snapshot, start_date, end_date, day_part, units
+`
+
+type InsertTimeOffParams struct {
+	RequestID    string
+	LeaveTypeID  string
+	TypeSnapshot []byte
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	DayPart      PermohonanDayPart
+	Units        int32
+}
+
+func (q *Queries) InsertTimeOff(ctx context.Context, arg InsertTimeOffParams) (PermohonanTimeOff, error) {
+	row := q.db.QueryRow(ctx, insertTimeOff,
+		arg.RequestID,
+		arg.LeaveTypeID,
+		arg.TypeSnapshot,
+		arg.StartDate,
+		arg.EndDate,
+		arg.DayPart,
+		arg.Units,
+	)
+	var i PermohonanTimeOff
+	err := row.Scan(
+		&i.RequestID,
+		&i.LeaveTypeKind,
+		&i.LeaveTypeID,
+		&i.TypeSnapshot,
+		&i.StartDate,
+		&i.EndDate,
+		&i.DayPart,
+		&i.Units,
+	)
+	return i, err
+}
+
+const listAttachments = `-- name: ListAttachments :many
+SELECT id, request_id, position, storage_key, name, mime, size_bytes, created_at FROM permohonan_attachments WHERE request_id = $1 ORDER BY position
+`
+
+func (q *Queries) ListAttachments(ctx context.Context, requestID string) ([]PermohonanAttachment, error) {
+	rows, err := q.db.Query(ctx, listAttachments, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanAttachment{}
+	for rows.Next() {
+		var i PermohonanAttachment
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.Position,
+			&i.StorageKey,
+			&i.Name,
+			&i.Mime,
+			&i.SizeBytes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCancellationDays = `-- name: ListCancellationDays :many
+SELECT request_id, claim_id, target_request_id FROM permohonan_cancellation_days WHERE request_id = $1 ORDER BY claim_id
+`
+
+func (q *Queries) ListCancellationDays(ctx context.Context, requestID string) ([]PermohonanCancellationDay, error) {
+	rows, err := q.db.Query(ctx, listCancellationDays, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanCancellationDay{}
+	for rows.Next() {
+		var i PermohonanCancellationDay
+		if err := rows.Scan(&i.RequestID, &i.ClaimID, &i.TargetRequestID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDayClaims = `-- name: ListDayClaims :many
+SELECT id, request_id, employee_id, work_date, slot, released_at, created_at FROM permohonan_day_claims WHERE request_id = $1 ORDER BY work_date, lower(slot)
+`
+
+func (q *Queries) ListDayClaims(ctx context.Context, requestID string) ([]PermohonanDayClaim, error) {
+	rows, err := q.db.Query(ctx, listDayClaims, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanDayClaim{}
+	for rows.Next() {
+		var i PermohonanDayClaim
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Slot,
+			&i.ReleasedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSteps = `-- name: ListSteps :many
+SELECT id, request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_by_account_id, decided_at, decided_step_order, note, due_at, activated_at, escalated_at, created_at, updated_at FROM permohonan_steps WHERE request_id = $1 ORDER BY step_order
+`
+
+func (q *Queries) ListSteps(ctx context.Context, requestID string) ([]PermohonanStep, error) {
+	rows, err := q.db.Query(ctx, listSteps, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanStep{}
+	for rows.Next() {
+		var i PermohonanStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverPermission,
+			&i.ResolvedApproverEmployeeID,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.DecidedStepOrder,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockApprovedTarget = `-- name: LockApprovedTarget :one
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests
+WHERE id = $1 AND status = 'APPROVED'
+FOR UPDATE
+`
+
+// The approval of a CANCELLATION: the target header, after the cancellation header (LockPendingRequest).
+func (q *Queries) LockApprovedTarget(ctx context.Context, id string) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, lockApprovedTarget, id)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lockCancellationClaims = `-- name: LockCancellationClaims :many
+SELECT c.id, c.request_id, c.employee_id, c.work_date, c.slot, c.released_at, c.created_at
+FROM permohonan_day_claims c
+WHERE c.id IN (SELECT d.claim_id FROM permohonan_cancellation_days d WHERE d.request_id = $1)
+ORDER BY c.id
+FOR UPDATE OF c
+`
+
+// The chosen claims of a CANCELLATION, after the target header. Ordered by id so two approvals lock in one order.
+func (q *Queries) LockCancellationClaims(ctx context.Context, requestID string) ([]PermohonanDayClaim, error) {
+	rows, err := q.db.Query(ctx, lockCancellationClaims, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanDayClaim{}
+	for rows.Next() {
+		var i PermohonanDayClaim
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Slot,
+			&i.ReleasedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockPendingRequest = `-- name: LockPendingRequest :one
+SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests
+WHERE id = $1 AND status = 'PENDING'
+FOR UPDATE
+`
+
+// BR24: the header lock that a decision, a cancel, and an expire take before any step or claim write.
+// No row means the request is missing or is no longer PENDING; the caller answers 409.
+func (q *Queries) LockPendingRequest(ctx context.Context, id string) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, lockPendingRequest, id)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const releaseDayClaims = `-- name: ReleaseDayClaims :many
+UPDATE permohonan_day_claims
+SET released_at = now()
+WHERE request_id = $1 AND released_at IS NULL
+RETURNING id, request_id, employee_id, work_date, slot, released_at, created_at
+`
+
+// Cancel, reject, expire: every live claim of the request.
+func (q *Queries) ReleaseDayClaims(ctx context.Context, requestID string) ([]PermohonanDayClaim, error) {
+	rows, err := q.db.Query(ctx, releaseDayClaims, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanDayClaim{}
+	for rows.Next() {
+		var i PermohonanDayClaim
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Slot,
+			&i.ReleasedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseDayClaimsByID = `-- name: ReleaseDayClaimsByID :many
+UPDATE permohonan_day_claims
+SET released_at = now()
+WHERE id = ANY($1::text[]) AND released_at IS NULL
+RETURNING id, request_id, employee_id, work_date, slot, released_at, created_at
+`
+
+// Approval of a CANCELLATION: exactly the claims that the approver saw, in one statement.
+func (q *Queries) ReleaseDayClaimsByID(ctx context.Context, ids []string) ([]PermohonanDayClaim, error) {
+	rows, err := q.db.Query(ctx, releaseDayClaimsByID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PermohonanDayClaim{}
+	for rows.Next() {
+		var i PermohonanDayClaim
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.Slot,
+			&i.ReleasedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setAttendanceCorrection = `-- name: SetAttendanceCorrection :one
+UPDATE permohonan_attendance
+SET correction_id = $1
+WHERE request_id = $2 AND correction_id IS NULL
+RETURNING request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id, correction_id, open
+`
+
+type SetAttendanceCorrectionParams struct {
+	CorrectionID pgtype.Text
+	RequestID    string
+}
+
+// The approval writes the correction id once.
+func (q *Queries) SetAttendanceCorrection(ctx context.Context, arg SetAttendanceCorrectionParams) (PermohonanAttendance, error) {
+	row := q.db.QueryRow(ctx, setAttendanceCorrection, arg.CorrectionID, arg.RequestID)
+	var i PermohonanAttendance
+	err := row.Scan(
+		&i.RequestID,
+		&i.EmployeeID,
+		&i.WorkDate,
+		&i.OccurrenceNo,
+		&i.AttendanceKind,
+		&i.ProposedIn,
+		&i.ProposedOut,
+		&i.PunchID,
+		&i.CorrectionID,
+		&i.Open,
+	)
+	return i, err
+}
+
+const setCurrentStepOrder = `-- name: SetCurrentStepOrder :one
+UPDATE permohonan_requests
+SET current_step_order = $1, updated_at = now()
+WHERE id = $2 AND status = 'PENDING'
+RETURNING id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at
+`
+
+type SetCurrentStepOrderParams struct {
+	CurrentStepOrder pgtype.Int4
+	ID               string
+}
+
+// AdvanceRequest for an intermediate step: the next step becomes the current one. Only a PENDING request moves.
+func (q *Queries) SetCurrentStepOrder(ctx context.Context, arg SetCurrentStepOrderParams) (PermohonanRequest, error) {
+	row := q.db.QueryRow(ctx, setCurrentStepOrder, arg.CurrentStepOrder, arg.ID)
+	var i PermohonanRequest
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.EmployeeID,
+		&i.CompanyID,
+		&i.Kind,
+		&i.Status,
+		&i.CurrentStepOrder,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.SubmitDate,
+		&i.Reason,
+		&i.PreviousRequestID,
+		&i.CancelsRequestID,
+		&i.CreatedByAccountID,
+		&i.CreatedOnBehalfBy,
+		&i.OnBehalfReason,
+		&i.IdempotencyKey,
+		&i.RequestHash,
+		&i.DecidedAt,
+		&i.CancelledAt,
+		&i.ExpiredAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
