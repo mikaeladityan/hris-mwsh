@@ -2,6 +2,7 @@ package user_test
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -189,7 +190,11 @@ func TestACS05_AProfileUpdateOutsideTheScopeAnswersLikeAMissingIdAndChangesNoNam
 	missing := e.do(http.MethodPatch, base+"/"+gid(9999)+"/profile", token, body)
 
 	wantError(t, outside, 404, "NotFoundError", "NOT_FOUND", "")
-	if outside.Code != missing.Code || outside.Body.String() != missing.Body.String() {
+	// The request id differs for each request, so the two answers are compared without it.
+	outsideBody, missingBody := decodeMap(t, outside), decodeMap(t, missing)
+	delete(outsideBody, "requestId")
+	delete(missingBody, "requestId")
+	if outside.Code != missing.Code || !reflect.DeepEqual(outsideBody, missingBody) {
 		t.Fatalf("out of scope = %d %s, missing id = %d %s, want the same answer", outside.Code, outside.Body.String(), missing.Code, missing.Body.String())
 	}
 	if got := e.storedNames(ids["u-b"]); got != "u-b|Scope" {
