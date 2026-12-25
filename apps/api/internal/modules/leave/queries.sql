@@ -235,6 +235,19 @@ WHERE employee_id = @employee_id
 ORDER BY period_start DESC
 LIMIT 1;
 
+-- The units that EXPIRE entries of an employee took on a date, as a positive number. The job reads it after it writes an
+-- EXPIRE entry, to raise the one lapse notification of the employee (J02).
+-- name: SumExpiredOn :one
+SELECT COALESCE(-SUM(balance_units), 0)::int AS expired_units
+FROM leave_ledger_entries
+WHERE employee_id = @employee_id AND kind = 'EXPIRE' AND occurred_on = @occurred_on::date;
+
+-- The account of an employee, for the lapse notification. An employee with no account has no notification.
+-- name: GetAccountIDByEmployee :one
+SELECT account_id
+FROM employees
+WHERE id = @id;
+
 -- The lots that lapsed (expires_on is today or earlier) and still have units left, by keyset (expires_on, id) after the last
 -- lot of this run (J03). A fully held lot is listed too: the service skips it, and the run moves on without a second visit.
 -- name: DueExpiryLots :many

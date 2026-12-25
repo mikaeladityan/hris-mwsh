@@ -85,6 +85,34 @@ func TestCarryTargetStart(t *testing.T) {
 	}
 }
 
+// s06-F2 (J02): one notification per employee and run date, written when the expired total reaches one day (two units).
+func TestLapseNotificationDue(t *testing.T) {
+	cases := []struct {
+		name          string
+		before, added int32
+		want          bool
+	}{
+		{"one day at once", 0, 2, true},
+		{"two half days in two lots", 1, 1, true},
+		{"first half day alone", 0, 1, false},
+		{"already notified", 2, 1, false},
+		{"already notified with more", 3, 4, false},
+		{"crosses with a large lot", 1, 6, true},
+		{"nothing added", 0, 0, false},
+	}
+	for _, c := range cases {
+		if got := lapseNotificationDue(c.before, c.added); got != c.want {
+			t.Fatalf("%s: lapseNotificationDue(%d, %d) = %v, want %v", c.name, c.before, c.added, got, c.want)
+		}
+	}
+	if got := lapseDaysText(3); got != "1,5" {
+		t.Fatalf("lapseDaysText(3) = %q, want 1,5", got)
+	}
+	if got := lapseDaysText(4); got != "2" {
+		t.Fatalf("lapseDaysText(4) = %q, want 2", got)
+	}
+}
+
 func TestCarryLotExpiresOn(t *testing.T) {
 	terms := ExpiryTerms{PeriodMonths: 12, ExpiryMonths: 6}
 	if got := carryLotExpiresOn(day("2027-03-10"), terms); !got.Equal(day("2028-09-10")) {

@@ -304,6 +304,20 @@ func (q *Queries) FailAdjustmentRun(ctx context.Context, arg FailAdjustmentRunPa
 	return result.RowsAffected(), nil
 }
 
+const getAccountIDByEmployee = `-- name: GetAccountIDByEmployee :one
+SELECT account_id
+FROM employees
+WHERE id = $1
+`
+
+// The account of an employee, for the lapse notification. An employee with no account has no notification.
+func (q *Queries) GetAccountIDByEmployee(ctx context.Context, id string) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getAccountIDByEmployee, id)
+	var account_id pgtype.Text
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
 const getAdjustmentRunID = `-- name: GetAdjustmentRunID :one
 SELECT id
 FROM leave_adjustment_runs
@@ -2060,6 +2074,26 @@ func (q *Queries) SumCarryStored(ctx context.Context, arg SumCarryStoredParams) 
 	var carried_units int32
 	err := row.Scan(&carried_units)
 	return carried_units, err
+}
+
+const sumExpiredOn = `-- name: SumExpiredOn :one
+SELECT COALESCE(-SUM(balance_units), 0)::int AS expired_units
+FROM leave_ledger_entries
+WHERE employee_id = $1 AND kind = 'EXPIRE' AND occurred_on = $2::date
+`
+
+type SumExpiredOnParams struct {
+	EmployeeID string
+	OccurredOn pgtype.Date
+}
+
+// The units that EXPIRE entries of an employee took on a date, as a positive number. The job reads it after it writes an
+// EXPIRE entry, to raise the one lapse notification of the employee (J02).
+func (q *Queries) SumExpiredOn(ctx context.Context, arg SumExpiredOnParams) (int32, error) {
+	row := q.db.QueryRow(ctx, sumExpiredOn, arg.EmployeeID, arg.OccurredOn)
+	var expired_units int32
+	err := row.Scan(&expired_units)
+	return expired_units, err
 }
 
 const updateLeaveTypeAttributes = `-- name: UpdateLeaveTypeAttributes :exec

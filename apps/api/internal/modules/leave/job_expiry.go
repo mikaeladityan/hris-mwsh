@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 )
 
 const (
@@ -92,6 +95,9 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 		if err != nil {
 			return res, fmt.Errorf("leave: list the lapsed lots: %w", err)
 		}
+		if len(lots) == 0 {
+			break
+		}
 		for _, lot := range lots {
 			if err := ctx.Err(); err != nil {
 				return res, err
@@ -111,9 +117,8 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 				res.Carried += out.Carried
 			}
 		}
-		if len(lots) < expiryBatchSize {
-			break
-		}
+		// Read on until a page is empty: a carry in this run can make a lot that has lapsed already, and it sorts after
+		// the key of the page that made it (s06-F3).
 		last := lots[len(lots)-1]
 		afterOn, afterID = last.ExpiresOn.Time, last.ID
 	}
@@ -183,10 +188,51 @@ func (j *ExpiryJob) expireLot(ctx context.Context, lotID string, today time.Time
 				return err
 			}
 			out.Expired = plan.Expire
+			if err := j.notifyLapse(ctx, tx, state.EmployeeID, plan.Expire, today); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
 	return out, err
+}
+
+// lapseNotificationDue is true when an expiry of added units takes the expired total of the employee on the run date from
+// below one day (two units) to one day or more. The notification is written once, in the transaction that crosses the line.
+func lapseNotificationDue(before, added int32) bool {
+	return added > 0 && before < unitsPerDay && before+added >= unitsPerDay
+}
+
+// lapseDaysText shows units as days with a comma for a half day: 3 units are "1,5".
+func lapseDaysText(units int32) string {
+	days := strconv.FormatFloat(float64(units)/unitsPerDay, 'f', -1, 64)
+	return strings.Replace(days, ".", ",", 1)
+}
+
+// notifyLapse writes the one lapse notification of the employee for the run date (J02). The expired total of the date
+// includes the units that this transaction just wrote, so a second lot of the same employee does not write a second row,
+// and a repeat run writes no EXPIRE entry and so no notification. An employee with no account gets none.
+func (j *ExpiryJob) notifyLapse(ctx context.Context, tx pgx.Tx, employeeID string, added int32, today time.Time) error {
+	q := store.New(tx)
+	total, err := q.SumExpiredOn(ctx, store.SumExpiredOnParams{EmployeeID: employeeID, OccurredOn: dateValue(today)})
+	if err != nil {
+		return fmt.Errorf("leave: sum the expired units: %w", err)
+	}
+	if !lapseNotificationDue(total-added, added) {
+		return nil
+	}
+	account, err := q.GetAccountIDByEmployee(ctx, employeeID)
+	if err != nil {
+		return fmt.Errorf("leave: get the account of the employee: %w", err)
+	}
+	if !account.Valid {
+		return nil
+	}
+	message := fmt.Sprintf("%s hari saldo cuti tahunan Anda hangus pada %s.", lapseDaysText(total), today.Format(time.DateOnly))
+	if err := notify.Insert(ctx, tx, []string{account.String}, "Saldo cuti hangus", message, ""); err != nil {
+		return fmt.Errorf("leave: write the lapse notification: %w", err)
+	}
+	return nil
 }
 
 // readLotExpiryState reads the lot and the sums of the formula.

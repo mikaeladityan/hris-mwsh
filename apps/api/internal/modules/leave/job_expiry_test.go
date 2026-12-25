@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // These tests run on the real test Postgres (CI only, plan T36). The clock is fixed, so no test waits for a date.
@@ -92,6 +93,13 @@ func (e *expiryEnv) post(employee, lot, kind string, balance, held int32, occurr
 // adjustLot makes an ADJUST lot (no period) of units that lapses on a date.
 func (e *expiryEnv) adjustLot(employee string, units int32, expires string) string {
 	e.t.Helper()
+	return e.adjustLotFor(employee, units, "", expires)
+}
+
+// adjustLotFor makes an ADJUST lot that stores the period start it was dated for (s06-F1). An empty start makes the lot of
+// an old adjustment, with no period.
+func (e *expiryEnv) adjustLotFor(employee string, units int32, periodStart, expires string) string {
+	e.t.Helper()
 	ctx := context.Background()
 	var lotID string
 	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
@@ -107,9 +115,13 @@ func (e *expiryEnv) adjustLot(employee string, units int32, expires string) stri
 		if err != nil {
 			return err
 		}
-		lot, err := store.New(tx).InsertLot(ctx, store.InsertLotParams{
+		params := store.InsertLotParams{
 			EmployeeID: employee, Bucket: bucketAnnual, Source: "ADJUST", GrantedUnits: units, ExpiresOn: dateValue(day(expires)),
-		})
+		}
+		if periodStart != "" {
+			params.PeriodStart = dateValue(day(periodStart))
+		}
+		lot, err := store.New(tx).InsertLot(ctx, params)
 		if err != nil {
 			return err
 		}
@@ -229,6 +241,10 @@ func (e *expiryEnv) carryLots(employee string) []carryLotRow {
 		}
 		out = append(out, r)
 	}
+	// s08-F2: an iteration error must fail the test, not look like zero carry lots.
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("carry lots rows: %v", err)
+	}
 	return out
 }
 
@@ -298,12 +314,15 @@ func TestCarry_AC5(t *testing.T) {
 	if n := e.count(`SELECT count(DISTINCT transfer_id) FROM leave_ledger_entries WHERE employee_id = $1 AND kind = 'CARRY'`, emp); n != 1 {
 		t.Fatalf("transfers = %d, want 1", n)
 	}
-	// A second run the same day, and a run the next day, write nothing.
+	// A second run the same day, and a run the next day, write nothing. s08-F1: after each run the balance stays 4, the
+	// replay equals the head, and the count of entries stays the same.
 	before := e.entries(emp)
-	e.run("2027-07-01")
-	e.run("2027-07-02")
-	if e.entries(emp) != before {
-		t.Fatalf("a repeat run wrote rows: %d→%d", before, e.entries(emp))
+	for _, date := range []string{"2027-07-01", "2027-07-02"} {
+		e.run(date)
+		if e.entries(emp) != before || e.balance(emp) != 4 || e.left(carry[0].ID) != 4 {
+			t.Fatalf("run %s changed the ledger: entries %d→%d, balance %d, carry lot left %d", date, before, e.entries(emp), e.balance(emp), e.left(carry[0].ID))
+		}
+		e.replayMatchesHead(emp)
 	}
 
 	// With carry-over 0, every unused day expires.
@@ -439,6 +458,131 @@ func TestExpiryHeldLotProtected_AC30(t *testing.T) {
 	e.run("2027-09-13")
 	if e.sum(a, kindExpire) != -4 || e.left(a) != 0 || e.left(b) != 4 || e.balance(emp) != 4 {
 		t.Fatalf("after the release: A expire %d, A left %d, B left %d, balance %d", e.sum(a, kindExpire), e.left(a), e.left(b), e.balance(emp))
+	}
+	e.replayMatchesHead(emp)
+}
+
+// s09-F1 (AC30): lot A has 4 units and a hold of 4 for a request, and lot B has 4 units. After A lapses and two job runs,
+// the approval (USE) takes its 4 units from A, the hold of A goes to 0, and B stays whole.
+func TestExpiryHeldLotApprovalUsesLotA_AC30(t *testing.T) {
+	e := newExpiryEnv(t, 0)
+	emp := e.employee()
+	a, _ := e.grant(emp, 4, "2027-09-10")
+	b, _ := e.grant(emp, 4, "2028-09-10")
+	ledger := NewLedger(fixedSettings{terms: AnnualTerms{PeriodMonths: 12, ExpiryMonths: 6}}, func() time.Time { return day("2027-09-01") }, time.UTC)
+	ctx := context.Background()
+	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := ledger.Hold(ctx, tx, timeoffports.HoldInput{
+			RequestID: "ac30-request", EmployeeID: emp, Bucket: bucketAnnual, Units: 4, AsOf: day("2027-09-01"), ActorAccountID: e.actor,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("hold: %v", err)
+	}
+
+	e.run("2027-09-10")
+	e.run("2027-09-11")
+	if e.left(a) != 4 || e.left(b) != 4 {
+		t.Fatalf("after the runs: A left %d, B left %d, want 4 and 4", e.left(a), e.left(b))
+	}
+	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := ledger.Use(ctx, tx, timeoffports.UseInput{
+			RequestID: "ac30-request", Days: []time.Time{day("2027-09-14"), day("2027-09-15")}, ActorAccountID: e.actor,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("use: %v", err)
+	}
+	if e.sum(a, kindUse) != -4 || e.left(a) != 0 || e.left(b) != 4 || e.sum(b, kindUse) != 0 {
+		t.Fatalf("after the approval: A use %d, A left %d, B left %d, B use %d; want -4, 0, 4, 0", e.sum(a, kindUse), e.left(a), e.left(b), e.sum(b, kindUse))
+	}
+	if held := e.count(`SELECT COALESCE(SUM(held_units), 0)::int FROM leave_ledger_entries WHERE lot_id = $1`, a); held != 0 {
+		t.Fatalf("hold of A = %d, want 0", held)
+	}
+	e.replayMatchesHead(emp)
+}
+
+// s06-F1 (BR5, AC32): an ADJUST lot stores the period start it was dated for. The expiry months change from 6 to 3
+// before the lot lapses. The carry still goes to the period that starts on 2027-01-01, so the carry stored for that
+// period counts the earlier transfer and the limit is not passed.
+func TestCarryAdjustLotKeepsItsTarget(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	e.terms = func(_ string, on time.Time) ExpiryTerms {
+		terms := ExpiryTerms{CarryOverUnits: 4, PeriodMonths: 12, ExpiryMonths: 6}
+		if !on.Before(day("2027-07-01")) {
+			terms.ExpiryMonths = 3
+		}
+		return terms
+	}
+	emp := e.employee()
+	// Two lots with the same target period 2027-01-01. The first lapses on 2027-07-01 and carries its 4 units.
+	l1 := e.adjustLotFor(emp, 4, "2027-01-01", "2027-07-01")
+	l2 := e.adjustLotFor(emp, 4, "2027-01-01", "2027-07-02")
+	e.run("2027-07-01")
+	e.run("2027-07-02")
+	carry := e.carryLots(emp)
+	if len(carry) != 1 || carry[0].PeriodStart != "2027-01-01" || carry[0].Units != 4 {
+		t.Fatalf("carry lots = %+v, want one lot of 4 units for the period 2027-01-01", carry)
+	}
+	if e.sum(l1, kindCarry) != -4 || e.sum(l2, kindCarry) != 0 || e.sum(l2, kindExpire) != -4 {
+		t.Fatalf("L1 carry %d, L2 carry %d, L2 expire %d; want -4, 0, -4", e.sum(l1, kindCarry), e.sum(l2, kindCarry), e.sum(l2, kindExpire))
+	}
+	if e.balance(emp) != 4 {
+		t.Fatalf("balance = %d, want 4 (the limit)", e.balance(emp))
+	}
+	e.replayMatchesHead(emp)
+}
+
+// s06-F2 (J02): two lots of one half day each lapse on one date. The job writes one notification for the employee in the
+// same run, and a repeat run writes none.
+func TestExpiryWritesOneNotificationPerEmployee(t *testing.T) {
+	e := newExpiryEnv(t, 0)
+	emp := e.employee()
+	other := e.employee()
+	e.grant(emp, 1, "2027-09-10")
+	e.grant(emp, 1, "2027-09-10")
+	e.grant(other, 1, "2027-09-10")
+	account := func(employee string) string {
+		var id string
+		if err := e.pool.QueryRow(context.Background(), `SELECT account_id FROM employees WHERE id = $1`, employee).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	notes := func(employee string) int {
+		return e.count(`SELECT count(*) FROM notifications WHERE account_id = $1`, account(employee))
+	}
+
+	e.run("2027-09-10")
+	if notes(emp) != 1 || notes(other) != 0 {
+		t.Fatalf("notifications: employee %d, employee with half a day %d; want 1 and 0", notes(emp), notes(other))
+	}
+	e.run("2027-09-10")
+	e.run("2027-09-11")
+	if notes(emp) != 1 {
+		t.Fatalf("a repeat run wrote a notification: %d", notes(emp))
+	}
+}
+
+// s06-F3 (BR4, J03): a lot that lags two periods behind makes a carry lot that has lapsed already. One run settles the
+// new lot too, and a second run on the same day writes nothing.
+func TestExpiryRunSettlesLotsThatTheRunMakes(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	emp := e.employee()
+	lot, _ := e.grant(emp, 4, "2027-07-01")
+
+	e.run("2028-12-01")
+	if e.left(lot) != 0 {
+		t.Fatalf("source lot left %d, want 0", e.left(lot))
+	}
+	if n := e.count(`SELECT count(*) FROM leave_lots l WHERE l.employee_id = $1 AND l.expires_on <= $2::date
+		AND (SELECT COALESCE(SUM(balance_units), 0) FROM leave_ledger_entries x WHERE x.lot_id = l.id) > 0`, emp, "2028-12-01"); n != 0 {
+		t.Fatalf("%d lapsed lots still hold units after one run", n)
+	}
+	before := e.entries(emp)
+	e.run("2028-12-01")
+	if e.entries(emp) != before {
+		t.Fatalf("a repeat run wrote rows: %d→%d", before, e.entries(emp))
 	}
 	e.replayMatchesHead(emp)
 }
