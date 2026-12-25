@@ -102,6 +102,45 @@ LEFT JOIN LATERAL (
 ) a ON true
 WHERE e.id = sqlc.arg(id)::text;
 
+-- name: GetManagerOfOnDate :one
+-- T18: the manager of the effective assignment on the date. The rule is the one of GetEffectivePlacement: the highest
+-- priority wins, the latest start breaks a tie, a cancelled row never applies. The effective row decides even when
+-- its manager is empty. One statement; no row means that no assignment applies on the date.
+SELECT manager_id
+FROM employee_assignments
+WHERE employee_id = sqlc.arg(employee_id)::text
+  AND cancelled_at IS NULL
+  AND period @> sqlc.arg(business_date)::date
+ORDER BY priority DESC, lower(period) DESC
+LIMIT 1;
+
+-- name: SubordinateTree :many
+-- T18: every direct and indirect report of the manager on the date, to the leaf. The effective row of each employee
+-- on the date gives its manager (the rule of GetManagerOfOnDate). There is no depth cap of any kind (user decision
+-- Q12): the path check ends a cycle in old data, and each level adds an employee that is not on the path yet, so the
+-- recursion ends. The root is on its own path, so it never appears in its own tree. A module copies this CTE
+-- (sqlc has no shared fragment) and joins `tree` to its own tables.
+WITH RECURSIVE effective(employee_id, manager_id) AS (
+    SELECT DISTINCT ON (employee_id) employee_id, manager_id
+    FROM employee_assignments
+    WHERE cancelled_at IS NULL
+      AND period @> sqlc.arg(business_date)::date
+    ORDER BY employee_id, priority DESC, lower(period) DESC
+),
+tree(employee_id, depth, path) AS (
+    SELECT f.employee_id, 1, ARRAY[sqlc.arg(manager_id)::text, f.employee_id]
+    FROM effective f
+    WHERE f.manager_id = sqlc.arg(manager_id)::text
+    UNION ALL
+    SELECT f.employee_id, t.depth + 1, t.path || f.employee_id
+    FROM tree t
+    JOIN effective f ON f.manager_id = t.employee_id
+    WHERE NOT f.employee_id = ANY(t.path)
+)
+SELECT employee_id::text AS employee_id, depth::int AS depth
+FROM tree
+ORDER BY depth, employee_id;
+
 -- name: ResolveAudienceEmployeeIDs :many
 -- Announcement audience (announcement BR6, BR8, D09): the ACTIVE employees that match, in one statement. The mode
 -- 'employees' keeps the listed ids and ignores the filters; the mode 'filters' needs the company (empty list = every

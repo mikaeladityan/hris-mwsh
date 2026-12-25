@@ -245,6 +245,31 @@ func (q *Queries) GetManager(ctx context.Context, id string) (GetManagerRow, err
 	return i, err
 }
 
+const getManagerOfOnDate = `-- name: GetManagerOfOnDate :one
+SELECT manager_id
+FROM employee_assignments
+WHERE employee_id = $1::text
+  AND cancelled_at IS NULL
+  AND period @> $2::date
+ORDER BY priority DESC, lower(period) DESC
+LIMIT 1
+`
+
+type GetManagerOfOnDateParams struct {
+	EmployeeID   string
+	BusinessDate pgtype.Date
+}
+
+// T18: the manager of the effective assignment on the date. The rule is the one of GetEffectivePlacement: the highest
+// priority wins, the latest start breaks a tie, a cancelled row never applies. The effective row decides even when
+// its manager is empty. One statement; no row means that no assignment applies on the date.
+func (q *Queries) GetManagerOfOnDate(ctx context.Context, arg GetManagerOfOnDateParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getManagerOfOnDate, arg.EmployeeID, arg.BusinessDate)
+	var manager_id pgtype.Text
+	err := row.Scan(&manager_id)
+	return manager_id, err
+}
+
 const getPosition = `-- name: GetPosition :one
 SELECT id FROM positions WHERE id = $1::text
 `
@@ -509,4 +534,62 @@ func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const subordinateTree = `-- name: SubordinateTree :many
+WITH RECURSIVE effective(employee_id, manager_id) AS (
+    SELECT DISTINCT ON (employee_id) employee_id, manager_id
+    FROM employee_assignments
+    WHERE cancelled_at IS NULL
+      AND period @> $1::date
+    ORDER BY employee_id, priority DESC, lower(period) DESC
+),
+tree(employee_id, depth, path) AS (
+    SELECT f.employee_id, 1, ARRAY[$2::text, f.employee_id]
+    FROM effective f
+    WHERE f.manager_id = $2::text
+    UNION ALL
+    SELECT f.employee_id, t.depth + 1, t.path || f.employee_id
+    FROM tree t
+    JOIN effective f ON f.manager_id = t.employee_id
+    WHERE NOT f.employee_id = ANY(t.path)
+)
+SELECT employee_id::text AS employee_id, depth::int AS depth
+FROM tree
+ORDER BY depth, employee_id
+`
+
+type SubordinateTreeParams struct {
+	BusinessDate pgtype.Date
+	ManagerID    string
+}
+
+type SubordinateTreeRow struct {
+	EmployeeID string
+	Depth      int32
+}
+
+// T18: every direct and indirect report of the manager on the date, to the leaf. The effective row of each employee
+// on the date gives its manager (the rule of GetManagerOfOnDate). There is no depth cap of any kind (user decision
+// Q12): the path check ends a cycle in old data, and each level adds an employee that is not on the path yet, so the
+// recursion ends. The root is on its own path, so it never appears in its own tree. A module copies this CTE
+// (sqlc has no shared fragment) and joins `tree` to its own tables.
+func (q *Queries) SubordinateTree(ctx context.Context, arg SubordinateTreeParams) ([]SubordinateTreeRow, error) {
+	rows, err := q.db.Query(ctx, subordinateTree, arg.BusinessDate, arg.ManagerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubordinateTreeRow{}
+	for rows.Next() {
+		var i SubordinateTreeRow
+		if err := rows.Scan(&i.EmployeeID, &i.Depth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

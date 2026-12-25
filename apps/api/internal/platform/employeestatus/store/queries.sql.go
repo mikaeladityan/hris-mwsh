@@ -7,17 +7,65 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholderPing = `-- name: PlaceholderPing :one
+const activeOnDates = `-- name: ActiveOnDates :many
 
-SELECT 1
+SELECT d.ord::int AS ord,
+       COALESCE(
+           COALESCE(
+               (SELECT h.to_status::text
+                FROM employee_status_history h
+                WHERE h.employee_id = $1::text AND h.created_at < d.day_end
+                ORDER BY h.created_at DESC, h.id DESC
+                LIMIT 1),
+               (SELECT h.from_status::text
+                FROM employee_status_history h
+                WHERE h.employee_id = $1::text
+                ORDER BY h.created_at ASC, h.id ASC
+                LIMIT 1),
+               (SELECT e.status::text FROM employees e WHERE e.id = $1::text)
+           ) = 'ACTIVE',
+           false
+       )::boolean AS active
+FROM unnest($2::timestamptz[]) WITH ORDINALITY AS d(day_end, ord)
+ORDER BY d.ord
 `
 
-// Placeholder (plan T79). T18 replaces it with the real employeestatus queries.
-func (q *Queries) PlaceholderPing(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholderPing)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type ActiveOnDatesParams struct {
+	EmployeeID string
+	DayEnds    []pgtype.Timestamptz
+}
+
+type ActiveOnDatesRow struct {
+	Ord    int32
+	Active bool
+}
+
+// Employee status on a date (plan T18, N7). The table employee_status_history is append-only.
+// One batch read for all dates. day_ends holds the first instant AFTER each local date, so the status of a date is
+// the to_status of the last row before that instant. When no row exists before it, the status is the from_status of
+// the first later row (the employee was in that status before its first change, even when the current status is
+// different). An employee with no row at all has the current status. An unknown employee is not active.
+// ord is the 1-based position of the date in the input list.
+func (q *Queries) ActiveOnDates(ctx context.Context, arg ActiveOnDatesParams) ([]ActiveOnDatesRow, error) {
+	rows, err := q.db.Query(ctx, activeOnDates, arg.EmployeeID, arg.DayEnds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ActiveOnDatesRow{}
+	for rows.Next() {
+		var i ActiveOnDatesRow
+		if err := rows.Scan(&i.Ord, &i.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
