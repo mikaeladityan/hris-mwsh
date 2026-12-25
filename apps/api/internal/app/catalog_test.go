@@ -398,8 +398,8 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "attendance", "auth"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, attendance, or auth", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "attendance", "auth", "leave", "permohonan", "overtime"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, attendance, auth, leave, permohonan, or overtime", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
@@ -420,11 +420,18 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"employee.import.max_rows",
 		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
 		"employee.username.self_change_interval_days",
+		// The eight Cuti keys of settings/delta-time-off.md §4 (T23).
+		"leave.adjust_import.max_rows", "leave.annual.carry_over_max_days", "leave.annual.days", "leave.annual.eligible",
+		"leave.annual.expiry_months", "leave.annual.period_months", "leave.comp.expiry_days", "leave.type.max_days_per_request",
 		"master_data.import.max_rows",
 		"name_tidy.rules",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types", "notification.quiet_hours",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
+		// The six Lembur and three Permohonan keys (T23).
+		"overtime.eligible", "overtime.holiday_work.full_day_min_percent", "overtime.holiday_work.half_day_min_percent",
+		"overtime.max_minutes_per_day", "overtime.max_minutes_per_week", "overtime.realization.delay_minutes",
+		"permohonan.attachment.from_day", "permohonan.backdate.max_work_days", "permohonan.expire_after_days",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
 		// The schedule keys of platform/plannedwork (plan N5, T57).
 		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
@@ -460,8 +467,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	// (settings BR43), six employee-import values, and the ten attendance values (BR30, T9).
 	// The country code of the account links adds one (AA-BR13). The two link lifetimes are sensitive and seed nothing.
 	// The name tidy-up rules add one (BR71).
-	if got.SeededParameterVersions != 57 {
-		t.Fatalf("seeded parameter versions = %d, want 57 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, the link country code, and the name tidy-up rules)", got.SeededParameterVersions)
+	// The three time off keys that are not sensitive add three (T23): the adjustment import cap, the expire window,
+	// and the realization delay. The other fourteen time off keys are sensitive and seed nothing.
+	if got.SeededParameterVersions != 60 {
+		t.Fatalf("seeded parameter versions = %d, want 60 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, the link country code, the name tidy-up rules, and three time off keys)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),

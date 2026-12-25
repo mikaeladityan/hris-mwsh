@@ -27,6 +27,9 @@ type Subject struct {
 	DivisionID     string
 	PositionID     string
 	EmployeeTypeID string
+	// LeaveTypeID is the second subject of a time off read: the leave type item. It ranks below the
+	// employee and above the employee type (settings/delta-time-off.md §2).
+	LeaveTypeID string
 }
 
 // Resolved is the answer of one read: the value and the id of the version that gave it (BR7). A
@@ -193,6 +196,7 @@ func scopeKeys(s Subject, divisions map[string]division) []string {
 		}
 	}
 	add(LevelEmployee, s.EmployeeID)
+	add(LevelLeaveType, s.LeaveTypeID)
 	add(LevelEmployeeType, s.EmployeeTypeID)
 	add(LevelPosition, s.PositionID)
 	seen := map[string]bool{}

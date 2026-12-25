@@ -72,6 +72,45 @@ func (q *Queries) CancelAssignment(ctx context.Context, arg CancelAssignmentPara
 	return err
 }
 
+const cancelDayExceptions = `-- name: CancelDayExceptions :many
+UPDATE schedule_day_exceptions
+SET cancelled_at = now(), cancelled_by_account_id = $1::text
+WHERE id = ANY($2::text[]) AND cancelled_at IS NULL
+RETURNING id, employee_id, work_date
+`
+
+type CancelDayExceptionsParams struct {
+	ActorAccountID string
+	Ids            []string
+}
+
+type CancelDayExceptionsRow struct {
+	ID         string
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// Sets cancelled_at on the live rows. A row that is already cancelled does not match, so a replay changes nothing.
+func (q *Queries) CancelDayExceptions(ctx context.Context, arg CancelDayExceptionsParams) ([]CancelDayExceptionsRow, error) {
+	rows, err := q.db.Query(ctx, cancelDayExceptions, arg.ActorAccountID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CancelDayExceptionsRow{}
+	for rows.Next() {
+		var i CancelDayExceptionsRow
+		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cancelVersion = `-- name: CancelVersion :exec
 UPDATE schedule_pattern_versions
 SET cancelled_at = now(), cancel_reason = $1::text,
@@ -454,6 +493,28 @@ func (q *Queries) GetCycle(ctx context.Context, id string) (GetCycleRow, error) 
 		&i.TimeZone,
 	)
 	return i, err
+}
+
+const getDayExceptionByRequest = `-- name: GetDayExceptionByRequest :one
+
+SELECT id FROM schedule_day_exceptions
+WHERE request_id = $1::text AND work_date = $2::date
+`
+
+type GetDayExceptionByRequestParams struct {
+	RequestID string
+	WorkDate  pgtype.Date
+}
+
+// ── day exceptions (docs/modules/schedule/delta-time-off.md §1, §2; plan T26) ─────────────────────────────────────
+// The reader of the live exception is in platform/plannedwork (GetLiveDayException). These queries write.
+// The first exception of a request on a date, also a cancelled one. The unique key has no cancelled_at condition,
+// so a replay of Apply after Remove finds the cancelled row and never revives it.
+func (q *Queries) GetDayExceptionByRequest(ctx context.Context, arg GetDayExceptionByRequestParams) (string, error) {
+	row := q.db.QueryRow(ctx, getDayExceptionByRequest, arg.RequestID, arg.WorkDate)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getLocation = `-- name: GetLocation :one
@@ -1124,6 +1185,40 @@ func (q *Queries) InsertDay(ctx context.Context, arg InsertDayParams) error {
 		arg.BreakPaid,
 	)
 	return err
+}
+
+const insertDayException = `-- name: InsertDayException :one
+INSERT INTO schedule_day_exceptions (employee_id, work_date, kind, custom_start, custom_end, reason, source, request_id, created_by_account_id)
+VALUES ($1::text, $2::date, $3::text, $4::time, $5::time,
+        $6::text, 'REQUEST', $7::text, $8::text)
+RETURNING id
+`
+
+type InsertDayExceptionParams struct {
+	EmployeeID         string
+	WorkDate           pgtype.Date
+	Kind               string
+	CustomStart        pgtype.Time
+	CustomEnd          pgtype.Time
+	Reason             string
+	RequestID          string
+	CreatedByAccountID string
+}
+
+func (q *Queries) InsertDayException(ctx context.Context, arg InsertDayExceptionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertDayException,
+		arg.EmployeeID,
+		arg.WorkDate,
+		arg.Kind,
+		arg.CustomStart,
+		arg.CustomEnd,
+		arg.Reason,
+		arg.RequestID,
+		arg.CreatedByAccountID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertPattern = `-- name: InsertPattern :one
@@ -2377,6 +2472,43 @@ func (q *Queries) ListFindingRows(ctx context.Context, rosterID string) ([]ListF
 			&i.PlacementLocationID,
 			&i.PlacementZone,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveDayExceptionsOfRequest = `-- name: ListLiveDayExceptionsOfRequest :many
+SELECT id, employee_id, work_date FROM schedule_day_exceptions
+WHERE request_id = $1::text AND work_date = ANY($2::date[]) AND cancelled_at IS NULL
+`
+
+type ListLiveDayExceptionsOfRequestParams struct {
+	RequestID string
+	WorkDates []pgtype.Date
+}
+
+type ListLiveDayExceptionsOfRequestRow struct {
+	ID         string
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// The live rows of a request on the given dates. The request_id key serves the lookup.
+func (q *Queries) ListLiveDayExceptionsOfRequest(ctx context.Context, arg ListLiveDayExceptionsOfRequestParams) ([]ListLiveDayExceptionsOfRequestRow, error) {
+	rows, err := q.db.Query(ctx, listLiveDayExceptionsOfRequest, arg.RequestID, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveDayExceptionsOfRequestRow{}
+	for rows.Next() {
+		var i ListLiveDayExceptionsOfRequestRow
+		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.WorkDate); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

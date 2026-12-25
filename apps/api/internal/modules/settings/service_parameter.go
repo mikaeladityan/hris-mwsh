@@ -246,7 +246,8 @@ func (s *Service) ListHistory(ctx context.Context, in historyListQuery) (contrac
 func (s *Service) ListScopeTargets(ctx context.Context, in scopeTargetQuery) (contract.ResponseSettingsScopeTargetList, error) {
 	switch store.SettingsScopeLevel(in.Level) {
 	case store.SettingsScopeLevelCompany, store.SettingsScopeLevelLocation, store.SettingsScopeLevelDivision,
-		store.SettingsScopeLevelPosition, store.SettingsScopeLevelEmployeeType, store.SettingsScopeLevelEmployee:
+		store.SettingsScopeLevelPosition, store.SettingsScopeLevelEmployeeType,
+		store.SettingsScopeLevelLeaveType, store.SettingsScopeLevelEmployee:
 	default:
 		return contract.ResponseSettingsScopeTargetList{}, invalid("invalid_value", "Tingkat cakupan ini tidak memiliki target", "level")
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/referencelist"
 )
 
 const nameMax = 200
@@ -568,22 +569,19 @@ func (s *Service) CreateReferenceItem(ctx context.Context, kind string, in refer
 			out = toReferenceItem(row)
 			return nil
 		}
-		if err := requireKind(ctx, q, kind); err != nil {
+		if err := requireWritableKind(ctx, q, kind); err != nil {
 			return err
 		}
-		id, err := q.InsertReferenceItem(ctx, store.InsertReferenceItemParams{
-			Kind: kind, Code: in.Code, Name: name, SortOrder: order, UpdatedBy: text(actorEmail(user)),
-		})
-		if isUniqueViolation(err, referenceItemCodeKey) {
-			return conflict("Kode sudah digunakan di daftar ini")
-		}
+		item, err := referencelist.Create(ctx, tx, referencelist.NewItem{
+			Kind: kind, Code: in.Code, Name: name, SortOrder: int(order),
+		}, actorEmail(user))
 		if err != nil {
-			return fmt.Errorf("insert reference item: %w", err)
+			return referenceListError(err)
 		}
-		if err := req.finish(ctx, q, resultReferenceItem, id); err != nil {
+		if err := req.finish(ctx, q, resultReferenceItem, item.ID); err != nil {
 			return err
 		}
-		row, err := getReferenceItem(ctx, q, kind, id)
+		row, err := getReferenceItem(ctx, q, kind, item.ID)
 		if err != nil {
 			return err
 		}
@@ -613,28 +611,26 @@ func (s *Service) UpdateReferenceItem(ctx context.Context, kind, id string, in r
 		}
 		name = &cleaned
 	}
-	var sortOrder *int32
 	if in.SortOrder != nil {
-		v, err := sortOrderArg(*in.SortOrder)
-		if err != nil {
+		if _, err := sortOrderArg(*in.SortOrder); err != nil {
 			return contract.ResponseSettingsReferenceItem{}, err
 		}
-		sortOrder = &v
 	}
 
 	var out contract.ResponseSettingsReferenceItem
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		if err := requireKind(ctx, q, kind); err != nil {
+		if err := requireWritableKind(ctx, q, kind); err != nil {
 			return err
 		}
-		n, err := q.UpdateReferenceItem(ctx, store.UpdateReferenceItemParams{
-			Kind: kind, ID: id, Name: textArg(name), SortOrder: int4Arg(sortOrder), Active: boolArg(in.Active), UpdatedBy: text(actorEmail(user)),
-		})
-		if err != nil {
-			return fmt.Errorf("update reference item: %w", err)
+		actor := actorEmail(user)
+		// The change comes first: an empty change still answers 404 for a missing item.
+		if _, err := referencelist.Update(ctx, tx, kind, id, referencelist.Change{Name: name, SortOrder: in.SortOrder}, actor); err != nil {
+			return referenceListError(err)
 		}
-		if n == 0 {
-			return notFound("Item daftar referensi tidak ditemukan")
+		if in.Active != nil {
+			if err := setReferenceItemActive(ctx, tx, kind, id, *in.Active, actor); err != nil {
+				return referenceListError(err)
+			}
 		}
 		row, err := getReferenceItem(ctx, q, kind, id)
 		if err != nil {
@@ -646,10 +642,21 @@ func (s *Service) UpdateReferenceItem(ctx context.Context, kind, id string, in r
 	return out, err
 }
 
-// DeleteReferenceItem deletes an item that nothing uses. A used item answers 409 (BR31).
+// setReferenceItemActive activates or deactivates an item through the shared writer.
+func setReferenceItemActive(ctx context.Context, tx pgx.Tx, kind, id string, active bool, actor string) error {
+	var err error
+	if active {
+		_, err = referencelist.Activate(ctx, tx, kind, id, actor)
+	} else {
+		_, err = referencelist.Deactivate(ctx, tx, kind, id, actor)
+	}
+	return err
+}
+
+// DeleteReferenceItem deletes an item that nothing uses. A used item answers 409 (BR31). A managed kind answers 409.
 func (s *Service) DeleteReferenceItem(ctx context.Context, kind, id string) error {
 	return s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		if err := requireKind(ctx, q, kind); err != nil {
+		if err := requireWritableKind(ctx, q, kind); err != nil {
 			return err
 		}
 		row, err := getReferenceItem(ctx, q, kind, id)
