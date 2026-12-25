@@ -62,6 +62,20 @@ func (q *Queries) EnsureHead(ctx context.Context, arg EnsureHeadParams) error {
 	return err
 }
 
+const getEmployeeGender = `-- name: GetEmployeeGender :one
+SELECT COALESCE(gender::text, '')::text AS gender
+FROM employees
+WHERE id = $1
+`
+
+// The gender of the subject employee. An empty text means that the employee has no gender (BR gender rule).
+func (q *Queries) GetEmployeeGender(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getEmployeeGender, id)
+	var gender string
+	err := row.Scan(&gender)
+	return gender, err
+}
+
 const getHeadForUpdate = `-- name: GetHeadForUpdate :one
 SELECT employee_id, bucket, balance_units, held_units
 FROM leave_balance_heads
@@ -82,6 +96,73 @@ func (q *Queries) GetHeadForUpdate(ctx context.Context, arg GetHeadForUpdatePara
 		&i.Bucket,
 		&i.BalanceUnits,
 		&i.HeldUnits,
+	)
+	return i, err
+}
+
+const getLeaveType = `-- name: GetLeaveType :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = $1
+`
+
+type GetLeaveTypeRow struct {
+	ID                string
+	Code              string
+	Name              string
+	Active            bool
+	SortOrder         int32
+	Deducts           string
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+// One leave type with its item. The caller decides what an inactive item means.
+func (q *Queries) GetLeaveType(ctx context.Context, id string) (GetLeaveTypeRow, error) {
+	row := q.db.QueryRow(ctx, getLeaveType, id)
+	var i GetLeaveTypeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.Active,
+		&i.SortOrder,
+		&i.Deducts,
+		&i.DocumentRule,
+		&i.CountBasis,
+		&i.AllowsHalfDay,
+		&i.ExcusesAttendance,
+		&i.EligibleGender,
+	)
+	return i, err
+}
+
+const getLot = `-- name: GetLot :one
+SELECT id, employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no, created_at
+FROM leave_lots
+WHERE id = $1
+`
+
+// The expiry date of the lot of one entry, for the ordering of a USE (first-expiring-first, BR6).
+func (q *Queries) GetLot(ctx context.Context, id string) (LeaveLot, error) {
+	row := q.db.QueryRow(ctx, getLot, id)
+	var i LeaveLot
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeID,
+		&i.Bucket,
+		&i.Source,
+		&i.GrantedUnits,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.ExpiresOn,
+		&i.PeriodNo,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -269,6 +350,121 @@ func (q *Queries) InsertOperation(ctx context.Context, arg InsertOperationParams
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listActiveLeaveTypes = `-- name: ListActiveLeaveTypes :many
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.active
+ORDER BY i.sort_order, i.name, i.id
+`
+
+type ListActiveLeaveTypesRow struct {
+	ID                string
+	Code              string
+	Name              string
+	Active            bool
+	SortOrder         int32
+	Deducts           string
+	DocumentRule      string
+	CountBasis        string
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
+	EligibleGender    pgtype.Text
+}
+
+// The active types for the request form, in list order.
+func (q *Queries) ListActiveLeaveTypes(ctx context.Context) ([]ListActiveLeaveTypesRow, error) {
+	rows, err := q.db.Query(ctx, listActiveLeaveTypes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveLeaveTypesRow{}
+	for rows.Next() {
+		var i ListActiveLeaveTypesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Active,
+			&i.SortOrder,
+			&i.Deducts,
+			&i.DocumentRule,
+			&i.CountBasis,
+			&i.AllowsHalfDay,
+			&i.ExcusesAttendance,
+			&i.EligibleGender,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntriesByReference = `-- name: ListEntriesByReference :many
+SELECT id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+       reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+FROM leave_ledger_entries
+WHERE employee_id = $1 AND reference_type = $2 AND reference_id = $3 AND kind = $4
+ORDER BY created_at, id
+`
+
+type ListEntriesByReferenceParams struct {
+	EmployeeID    string
+	ReferenceType string
+	ReferenceID   string
+	Kind          string
+}
+
+// The entries of one kind that name one reference (for example the HOLD entries of a request, or the USE entries of the
+// approved source request). The caller sorts by lot where the order matters.
+func (q *Queries) ListEntriesByReference(ctx context.Context, arg ListEntriesByReferenceParams) ([]LeaveLedgerEntry, error) {
+	rows, err := q.db.Query(ctx, listEntriesByReference,
+		arg.EmployeeID,
+		arg.ReferenceType,
+		arg.ReferenceID,
+		arg.Kind,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LeaveLedgerEntry{}
+	for rows.Next() {
+		var i LeaveLedgerEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.LotID,
+			&i.OperationID,
+			&i.Bucket,
+			&i.Kind,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceID,
+			&i.ReferenceDate,
+			&i.OccurredOn,
+			&i.ActorAccountID,
+			&i.Reason,
+			&i.TransferID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listHeads = `-- name: ListHeads :many

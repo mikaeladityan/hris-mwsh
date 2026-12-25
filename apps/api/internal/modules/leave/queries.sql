@@ -99,6 +99,44 @@ FROM leave_ledger_entries
 WHERE operation_id = @operation_id AND employee_id = @employee_id
 ORDER BY created_at, id;
 
+-- The entries of one kind that name one reference (for example the HOLD entries of a request, or the USE entries of the
+-- approved source request). The caller sorts by lot where the order matters.
+-- name: ListEntriesByReference :many
+SELECT id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
+       reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
+FROM leave_ledger_entries
+WHERE employee_id = @employee_id AND reference_type = @reference_type AND reference_id = @reference_id AND kind = @kind
+ORDER BY created_at, id;
+
+-- The expiry date of the lot of one entry, for the ordering of a USE (first-expiring-first, BR6).
+-- name: GetLot :one
+SELECT id, employee_id, bucket, source, granted_units, period_start, period_end, expires_on, period_no, created_at
+FROM leave_lots
+WHERE id = @id;
+
+-- One leave type with its item. The caller decides what an inactive item means.
+-- name: GetLeaveType :one
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.id = @id;
+
+-- The active types for the request form, in list order.
+-- name: ListActiveLeaveTypes :many
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+       t.excuses_attendance, t.eligible_gender
+FROM reference_list_items i
+JOIN leave_types t ON t.item_id = i.id
+WHERE i.kind = 'leave_type' AND i.active
+ORDER BY i.sort_order, i.name, i.id;
+
+-- The gender of the subject employee. An empty text means that the employee has no gender (BR gender rule).
+-- name: GetEmployeeGender :one
+SELECT COALESCE(gender::text, '')::text AS gender
+FROM employees
+WHERE id = @id;
+
 -- The unique key of the operation is the second guard against a lost lock (D03): the service maps 23505.
 -- name: InsertOperation :one
 INSERT INTO leave_operations (operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id)
