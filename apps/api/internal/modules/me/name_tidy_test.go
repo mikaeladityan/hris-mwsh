@@ -99,7 +99,7 @@ func TestAC168_AMissingRulesValueAnswers500AndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAC159_AFirstNameThatTidiesToNothingAnswers422(t *testing.T) {
+func TestBR74_AFirstNameThatTidiesToNothingAnswers422(t *testing.T) {
 	e := newEnv(t)
 	e.account("a1")
 	mustExec(t, e.pool, `UPDATE users SET first_name = 'Lama' WHERE account_id = 'a1'`)

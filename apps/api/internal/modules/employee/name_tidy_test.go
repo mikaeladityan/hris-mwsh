@@ -24,7 +24,7 @@ func (e *env) removeNameTidyRules() {
 
 func strPtr(s string) *string { return &s }
 
-func TestAC153_AC159_AC160_TheCreateTidiesEachNameFieldBeforeItStores(t *testing.T) {
+func TestAC153_TheCreateTidiesEachNameFieldBeforeItStores(t *testing.T) {
 	e := newEnv(t)
 	in := e.body()
 	in.FullName = "  BUDI   santoso  "
@@ -45,7 +45,7 @@ func TestAC153_AC159_AC160_TheCreateTidiesEachNameFieldBeforeItStores(t *testing
 	}
 }
 
-func TestAC159_ACreateWithAnEmptyNameAfterTheTidyAnswers422(t *testing.T) {
+func TestAC161_ACreateWithAnEmptyNameAfterTheTidyAnswers422(t *testing.T) {
 	e := newEnv(t)
 	in := e.body()
 	in.FullName = " \u00a0 \u2003 "
@@ -55,6 +55,51 @@ func TestAC159_ACreateWithAnEmptyNameAfterTheTidyAnswers422(t *testing.T) {
 
 	wantCode(t, err, http.StatusUnprocessableEntity, "")
 	e.wantNothingSaved(before)
+}
+
+func TestAC161_APreferredNameThatTidiesToNothingIsStoredAsNullOnCreate(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.PreferredName = strPtr(" \u00a0 \u2003 ")
+
+	out := e.created(in)
+
+	if out.PreferredName != nil {
+		t.Fatalf("reply preferred name = %q, want null", *out.PreferredName)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE id = $1 AND preferred_name IS NULL`, out.Id); n != 1 {
+		t.Fatalf("%d rows with a null preferred name, want 1 (an empty string must not be stored)", n)
+	}
+}
+
+func TestAC161_APreferredNameThatTidiesToNothingIsStoredAsNullOnEdit(t *testing.T) {
+	h := newHTTPEnv(t)
+	created := h.created(h.body())
+	mustExec(t, h.pool, `UPDATE employees SET preferred_name = 'Bud' WHERE id = $1`, created.Id)
+
+	wantStatus(t, h.patch(h.managerToken(), created.Id, `{"preferred_name":" \u00a0 \u2003 "}`), http.StatusOK)
+
+	if n := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1 AND preferred_name IS NULL`, created.Id); n != 1 {
+		t.Fatalf("%d rows with a null preferred name, want 1 (an empty string must not be stored)", n)
+	}
+}
+
+func TestAC160_AOneWordFullNameGivesAFirstNameAndNoLastName(t *testing.T) {
+	e := newEnv(t)
+	in := e.body()
+	in.FullName = "KUJANG"
+
+	out := e.created(in)
+
+	if out.FullName != "Kujang" {
+		t.Fatalf("reply full name = %q, want Kujang", out.FullName)
+	}
+	if got := queryString(t, e.pool, `SELECT full_name FROM employees WHERE id = $1`, out.Id); got != "Kujang" {
+		t.Fatalf("stored full name = %q, want Kujang", got)
+	}
+	if got := queryString(t, e.pool, `SELECT first_name || '|' || COALESCE(last_name, '') FROM users WHERE account_id = $1`, out.Account.Id); got != "Kujang|" {
+		t.Fatalf("stored profile names = %q, want Kujang| (no last name)", got)
+	}
 }
 
 func TestAC177_TheCreateKeepsTheTidyNameOfASecondSave(t *testing.T) {

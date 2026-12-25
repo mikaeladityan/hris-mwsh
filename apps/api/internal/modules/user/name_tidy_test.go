@@ -87,7 +87,7 @@ func TestAC179_TheCreateReplyHoldsTheTidyNamesAndTheUsernameComesFromThem(t *tes
 	}
 }
 
-func TestAC159_ALastNameThatTidiesToNothingIsStoredAsNull(t *testing.T) {
+func TestBR74_ALastNameThatTidiesToNothingIsStoredAsNull(t *testing.T) {
 	e := newEnv(t)
 	ids := e.seedScopeWorld()
 	body := createBody("tidy-empty-last@example.test", []string{scopeCompanyA})
