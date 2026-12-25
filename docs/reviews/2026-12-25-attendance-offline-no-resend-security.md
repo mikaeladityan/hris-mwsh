@@ -7,7 +7,7 @@ Scope: apps/web/src/hooks/use-command-outcome.ts (tests only elsewhere: apps/web
 Skill: frontend-security-review
 Findings: none; no must-fix and no should-fix finding
 Remediation: none needed
-Re-review: first review of the track. The scan `bun run check:security -- --base <merge-base of origin/staging and HEAD> --head HEAD` runs after the commit of this file; its output is in the worker report.
+Re-review: first review of the track. Scan `bun run check:security -- --base 6c0943cbd631ff85fce05c37192f64bc7eddf3bc --head HEAD` printed: security-quality: PASS (7 changed files, 1 security scope(s)). The later commit changes one test name and one plan line only.
 Status: PASS
 
 Entry points reviewed: 1 shared hook, no route and no server function.

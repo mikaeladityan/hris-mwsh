@@ -1019,7 +1019,7 @@ describe("useCommandOutcome", () => {
       expect(result.current.attempt).toBeNull();
     });
 
-    it("an offline event during a resend ends it uncertain and the online event does not send it", async () => {
+    it("a resend tapped offline after a network failure stays uncertain when the connection returns", async () => {
       const client = makeClient();
       const identity = { current: "account-a" as Identity };
       const execute = vi.fn<Execute>().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));

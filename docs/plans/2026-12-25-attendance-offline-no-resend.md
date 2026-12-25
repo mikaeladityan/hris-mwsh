@@ -5,7 +5,7 @@ Modules: [attendance](../modules/attendance/README.md)
 
 ## Brief
 
-- Goal: An action that an employee taps offline waits in memory and leaves by itself when the network returns (GitHub issue #132, QA finding Q2 of PR #129).
+- Goal: An action that an employee taps offline must not wait in memory and leave by itself when the network returns. Only a tap on Kirim Ulang sends it again (GitHub issue #132, QA finding Q2 of PR #129).
 - Expected result (AC42, AC73, BR31): An offline attempt ends at once with "Absen belum terkirim" and Kirim Ulang. Nothing leaves by itself. Only a tap on Kirim Ulang sends it again with the same key.
 - Non-goals: A queue or a background resend. A change to the punch wizard text. A change to the contract, the API, or `use.attendance-punch-flow.ts` (PR #129 edits that area).
 
@@ -64,8 +64,8 @@ Root cause: `apps/web/src/hooks/use-command-outcome.ts:116` set `networkMode: 'o
 Fix: `networkMode: 'always'` plus `assertOnline()` after `onSend()` on the first send and the resend: an offline attempt throws `ApiOutcomeUnknownError('network')`, ends `uncertain` with its key, and only Kirim Ulang sends it again (60ecb77a).
 Test: `useCommandOutcome > offline attempt (BR31)` (3 tests, fire the `offline` and `online` browser events) — failed before, pass after.
 Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap checks ran without a database: `test:logic` (2828 pass), `test:ui` (2251 pass), `typecheck:heap`, `check:conventions` (0 error). Five old tests that encoded the pause were rewritten; three more tests of other callers were rewritten for the same reason.
-Security: none — checked (Fast check, flow §2.1): no input, auth, session, CSRF, redirect, or secret is touched; the diff only stops a send. Offline now sends nothing; no new send path exists; a resend keeps the same key (idempotency kept). No evidence file needed for a hook-only change [Guessing: `check:security` runs in CI and may ask for one].
-Review: pending (run by the orchestrator, cli codex).
+Security: none — checked (Fast check, flow §2.1): no input, auth, session, CSRF, redirect, or secret is touched; the diff only stops a send. Offline now sends nothing; no new send path exists; a resend keeps the same key (idempotency kept). Evidence file: `docs/reviews/2026-12-25-attendance-offline-no-resend-security.md`; `check:security` printed `security-quality: PASS (7 changed files, 1 security scope(s))`.
+Review: CODE r1 by cli codex gpt-6.2-astra: APPROVED with 2 low. s0-F1 (test name) and s1-F1 (Goal line) fixed in the same commit.
 Related risks: (1) About 25 callers share the hook; each now shows its uncertain state offline instead of an endless "Menyimpan...". Their texts say "unknown outcome" rather than "not sent" except the punch flow (`OFFLINE_TEXT`). (2) The punch flow reads `navigator.onLine` for that text; `onlineManager` is the source of the guard. In a browser both follow the same events. (3) PR #129 edits `apps/web/src/features/attendance/`; this change touches no file there.
 
 QA report: n/a — a Bug job; QA reports belong to PR #129.
