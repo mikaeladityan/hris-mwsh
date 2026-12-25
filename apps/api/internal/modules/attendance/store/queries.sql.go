@@ -2296,6 +2296,55 @@ func (q *Queries) ListPairsWithAttendance(ctx context.Context, arg ListPairsWith
 	return items, nil
 }
 
+const listPeriodsOfPairs = `-- name: ListPeriodsOfPairs :many
+SELECT r.employee_id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at
+FROM unnest($1::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest($2::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+ORDER BY r.employee_id, r.work_date, r.occurrence_no
+`
+
+type ListPeriodsOfPairsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ListPeriodsOfPairsRow struct {
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	OccurrenceNo   int32
+	PlannedStartAt pgtype.Timestamptz
+	PlannedEndAt   pgtype.Timestamptz
+}
+
+// The stored planned window (the snapshot of the first punch, BR5) of every record of a batch of employee and work date pairs.
+// The half day cut reads the length of each period from it. One statement for the whole batch.
+func (q *Queries) ListPeriodsOfPairs(ctx context.Context, arg ListPeriodsOfPairsParams) ([]ListPeriodsOfPairsRow, error) {
+	rows, err := q.db.Query(ctx, listPeriodsOfPairs, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPeriodsOfPairsRow{}
+	for rows.Next() {
+		var i ListPeriodsOfPairsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.OccurrenceNo,
+			&i.PlannedStartAt,
+			&i.PlannedEndAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPunchesOfRecord = `-- name: ListPunchesOfRecord :many
 SELECT p.id, p.kind::text AS kind, p.server_at, p.zone_result::text AS zone_result, COALESCE(p.accuracy_m, -1)::float8 AS accuracy_m, p.distance_m, p.flags, p.note,
        (EXISTS (SELECT 1 FROM attendance_punch_evidence ev WHERE ev.punch_id = p.id)) AS evidence_available

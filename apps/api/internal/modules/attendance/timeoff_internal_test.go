@@ -159,6 +159,38 @@ func TestNumberOrderTargets(t *testing.T) {
 	}
 }
 
+// to-be-deltas-r2-s1-F2 (data.md): the number never goes above 3. Three records of cancelled orders leave no free number, so
+// the replacement order keeps 0 and a Clock In refuses it.
+func TestNumberOrderTargetsStopsAtTheCap(t *testing.T) {
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	records := []store.ListRecordsOfDatesRow{recordOfOrder(day, 1, 6, 7), recordOfOrder(day, 2, 8, 9), recordOfOrder(day, 3, 10, 11)}
+	cands := []target{orderTarget(day, 15, 17)}
+	numberOrderTargets(cands, records)
+	if cands[0].occurrenceNo != 0 {
+		t.Fatalf("number = %d, want 0 (no free number of 1 to 3)", cands[0].occurrenceNo)
+	}
+	free := []store.ListRecordsOfDatesRow{recordOfOrder(day, 1, 6, 7), recordOfOrder(day, 3, 10, 11)}
+	cands = []target{orderTarget(day, 15, 17)}
+	numberOrderTargets(cands, free)
+	if cands[0].occurrenceNo != 2 {
+		t.Fatalf("number = %d, want the free number 2", cands[0].occurrenceNo)
+	}
+}
+
+// to-be-deltas-r2-s0-F1: the half is read from the periods that the shape holds. A stored period wins over the reader, so the
+// shape of a judged day does not move when the roster changes.
+func TestDayShapeShares(t *testing.T) {
+	shape := dayShape{1: 4 * time.Hour, 2: 4 * time.Hour}
+	before, total := shape.shares(2, time.Hour)
+	if before != 4*time.Hour || total != 8*time.Hour {
+		t.Fatalf("shares of period 2 = %v, %v, want 4h and 8h", before, total)
+	}
+	before, total = shape.shares(3, 2*time.Hour)
+	if before != 0 || total != 2*time.Hour {
+		t.Fatalf("a period that the shape lacks = %v, %v, want 0 and its own length", before, total)
+	}
+}
+
 // A nil reader keeps the behavior before time off: no claim for any pair.
 func TestNilTimeOffReaderAnswersNoClaims(t *testing.T) {
 	s := &service{}

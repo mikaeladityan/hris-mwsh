@@ -219,6 +219,15 @@ JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.w
 GROUP BY r.id, r.work_date, r.occurrence_no
 ORDER BY r.work_date, r.occurrence_no, r.id;
 
+-- name: ListPeriodsOfPairs :many
+-- The stored planned window (the snapshot of the first punch, BR5) of every record of a batch of employee and work date pairs.
+-- The half day cut reads the length of each period from it. One statement for the whole batch.
+SELECT r.employee_id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+ORDER BY r.employee_id, r.work_date, r.occurrence_no;
+
 -- name: InsertRecordIfAbsent :one
 -- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
 -- another request made it first.

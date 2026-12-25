@@ -164,6 +164,9 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 		if !clockInOpen(now, c.window.Start, c.window.End, cfg.WindowBefore) {
 			continue
 		}
+		if c.fromOrder && c.occurrenceNo == 0 { // the three numbers of the date hold records of cancelled orders
+			return target{}, domainError(CodeOutsideWindow, "Jumlah periode lembur pada tanggal ini sudah mencapai batas. Hubungi HR")
+		}
 		if at, taken := clockedIn[slot{c.workDate, c.occurrenceNo}]; taken {
 			if openTaken == nil {
 				openTaken, firstIn = c, at
@@ -184,7 +187,10 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 // numberOrderTargets gives each overtime order of a day off its occurrence number. A record that already holds the window of
 // the order keeps its number. A new order takes the smallest number that no record of the date uses. The position of the order
 // in the active list must not decide the number: a cancelled first order leaves its record, and the second order must not
-// meet that record (BR10, BR14, T29). The candidates are in time order, so the result is the same for every call.
+// meet that record (BR10, BR14, T29). The candidates are in time order, so the result is the same for every call. The number
+// never goes above maxOccurrencesPerDate (CHECK of occurrence_no). When the three numbers hold records of cancelled orders, the
+// order keeps number 0 and a Clock In answers 422 in place of a failed write. A link from a record to its order would free
+// the numbers; it needs a column and a port field (ARC).
 func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 	used := map[string]map[int]bool{} // by local date text, so the zone of a time value never matters
 	for _, r := range records {
@@ -219,6 +225,9 @@ func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 		no := 1
 		for used[key][no] {
 			no++
+		}
+		if no > maxOccurrencesPerDate { // the CHECK of occurrence_no allows 1 to 3 (data.md); 0 means no number is free
+			continue
 		}
 		used[key][no], c.occurrenceNo = true, no
 	}

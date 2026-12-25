@@ -128,7 +128,7 @@ func (s *service) rebuildStatus(ctx context.Context) (RebuildResult, error) {
 		for i, r := range chunk {
 			ids[i] = r.ID
 		}
-		rebuilt, skipped, err := s.rebuildChunk(ctx, ids, now)
+		rebuilt, skipped, failed, err := s.rebuildChunk(ctx, ids, now)
 		if err != nil {
 			res.Failed += len(chunk)
 			s.log.WarnContext(ctx, "attendance status job: a chunk of records failed", "records", len(chunk), "error", err.Error())
@@ -136,6 +136,7 @@ func (s *service) rebuildStatus(ctx context.Context) (RebuildResult, error) {
 		}
 		res.Rebuilt += rebuilt
 		res.Skipped += skipped
+		res.Failed += failed
 	}
 	return res, nil
 }
@@ -189,12 +190,15 @@ func (s *service) createDueRecords(ctx context.Context, employeeID string, from,
 
 // rebuildChunk recomputes a chunk of records in one transaction. It locks the records first, then reads the approved time off
 // of the locked pairs in one batch, so a concurrent job cannot write a result from time off that it read before the lock
-// (D03). skipped counts the records that another writer holds or that no longer exist. A failure rolls back the chunk.
-func (s *service) rebuildChunk(ctx context.Context, ids []string, now time.Time) (rebuilt, skipped int, err error) {
+// (D03). skipped counts the records that another writer holds or that no longer exist. Each record runs in its own savepoint:
+// a record that fails is rolled back alone and counted in failed, and the other records of the chunk keep their result
+// (BR19). A failure of the lock or of the batch reads rolls back the chunk.
+func (s *service) rebuildChunk(ctx context.Context, ids []string, now time.Time) (rebuilt, skipped, failed int, err error) {
 	if len(ids) == 0 {
-		return 0, 0, nil
+		return 0, 0, 0, nil
 	}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		rebuilt, skipped, failed = 0, 0, 0
 		recs, err := store.New(tx).LockRecordsForRebuild(ctx, ids)
 		if err != nil {
 			return fmt.Errorf("attendance: lock the records: %w", err)
@@ -207,18 +211,35 @@ func (s *service) rebuildChunk(ctx context.Context, ids []string, now time.Time)
 		if err != nil {
 			return err
 		}
-		for _, rec := range recs {
-			if err := s.judgeRecord(ctx, tx, rec, now, claims); err != nil {
-				return fmt.Errorf("attendance: judge record %s: %w", rec.ID, err)
-			}
+		shapes, err := s.dayShapes(ctx, tx, recs, claims) // once for each employee and date, before the loop
+		if err != nil {
+			return err
 		}
-		rebuilt, skipped = len(recs), len(ids)-len(recs)
+		for _, rec := range recs {
+			sp, err := tx.Begin(ctx) // a savepoint
+			if err != nil {
+				return fmt.Errorf("attendance: savepoint of record %s: %w", rec.ID, err)
+			}
+			if err := s.judgeRecord(ctx, sp, rec, now, claims, shapes); err != nil {
+				if rbErr := sp.Rollback(ctx); rbErr != nil {
+					return fmt.Errorf("attendance: roll back record %s: %w", rec.ID, rbErr)
+				}
+				failed++
+				s.log.WarnContext(ctx, "attendance judgment: a record failed", "record_id", rec.ID, "error", err.Error())
+				continue
+			}
+			if err := sp.Commit(ctx); err != nil {
+				return fmt.Errorf("attendance: release the savepoint of record %s: %w", rec.ID, err)
+			}
+			rebuilt++
+		}
+		skipped = len(ids) - len(recs)
 		return nil
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return rebuilt, skipped, nil
+	return rebuilt, skipped, failed, nil
 }
 
 // rebuildRecordIn recomputes one record inside the caller's transaction. A live write (a punch or a break) calls it inside
@@ -233,42 +254,78 @@ func (s *service) rebuildRecordIn(ctx context.Context, tx pgx.Tx, id string, now
 	if len(recs) == 0 {
 		return true, nil
 	}
-	return false, s.judgeRecord(ctx, tx, recs[0], now, nil)
+	return false, s.judgeRecord(ctx, tx, recs[0], now, nil, nil)
 }
 
-// dayShares gives the planned duration of the periods that come before the record on its date, and of all periods of the
-// date. A half day is half of that total, so a split shift is cut across its periods (delta-time-off.md §3). A date that the
-// planned work does not list again gives the own window of the record.
-func (s *service) dayShares(ctx context.Context, tx pgx.Tx, rec store.LockRecordsForRebuildRow, own time.Duration) (before, total time.Duration, err error) {
-	answer, err := s.Planned.ResolveWork(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
-	if err != nil {
-		return 0, 0, fmt.Errorf("attendance: planned work of %s: %w", rec.WorkDate.Time.Format(time.DateOnly), err)
-	}
-	if answer.Status != plannedwork.StatusPlanned {
-		return 0, own, nil
-	}
-	occ := answer.Occurrences
-	if len(occ) == 0 {
-		occ = []plannedwork.Answer{answer}
-	}
-	found := false
-	for _, o := range occ {
-		d := o.EndsAt.Sub(o.StartsAt)
-		if d <= 0 {
+// dayShape is the planned duration of each period of one date, by occurrence number.
+type dayShape map[int32]time.Duration
+
+// dayShapes builds the shape of each date whose claims cut a half. A period that has a record uses the stored window, which is
+// the snapshot of the first punch: a later roster change must not move the half (BR5, data.md). A period with no record yet
+// takes its length from the planned work, read once for each employee and date. The records of the date are read in one
+// statement for the whole batch. A date with no half cut is not in the map.
+func (s *service) dayShapes(ctx context.Context, tx pgx.Tx, recs []store.LockRecordsForRebuildRow, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) (map[timeoffports.EmployeeDate]dayShape, error) {
+	out := map[timeoffports.EmployeeDate]dayShape{}
+	var ids []string
+	var dates []pgtype.Date
+	var cutPairs []timeoffports.EmployeeDate
+	for _, r := range recs {
+		pair := pairOf(r.EmployeeID, r.WorkDate.Time)
+		if _, done := out[pair]; done || !combineClaims(claims[pair]).cuts() {
 			continue
 		}
-		total += d
-		switch no := int32(o.OccurrenceNo); { //nolint:gosec // 1 to 3 (BR62)
-		case no < rec.OccurrenceNo:
-			before += d
-		case no == rec.OccurrenceNo:
-			found = true
+		out[pair] = dayShape{}
+		cutPairs = append(cutPairs, pair)
+		ids = append(ids, pair.EmployeeID)
+		dates = append(dates, pgtype.Date{Time: pair.Date, Valid: true})
+	}
+	if len(cutPairs) == 0 {
+		return out, nil
+	}
+	for _, pair := range cutPairs { // the reader fills the periods that have no record yet
+		answer, err := s.Planned.ResolveWork(ctx, tx, pair.EmployeeID, pair.Date)
+		if err != nil {
+			return nil, fmt.Errorf("attendance: planned work of %s: %w", pair.Date.Format(time.DateOnly), err)
+		}
+		if answer.Status != plannedwork.StatusPlanned {
+			continue
+		}
+		occ := answer.Occurrences
+		if len(occ) == 0 {
+			occ = []plannedwork.Answer{answer}
+		}
+		for _, o := range occ {
+			if d := o.EndsAt.Sub(o.StartsAt); d > 0 {
+				out[pair][int32(o.OccurrenceNo)] = d //nolint:gosec // 1 to 3 (BR62)
+			}
 		}
 	}
-	if !found || total <= 0 {
-		return 0, own, nil
+	periods, err := store.New(tx).ListPeriodsOfPairs(ctx, store.ListPeriodsOfPairsParams{EmployeeIds: ids, WorkDates: dates})
+	if err != nil {
+		return nil, fmt.Errorf("attendance: list the periods of the dates: %w", err)
 	}
-	return before, total, nil
+	for _, p := range periods { // the snapshot wins over the reader
+		if d := p.PlannedEndAt.Time.Sub(p.PlannedStartAt.Time); d > 0 {
+			out[pairOf(p.EmployeeID, p.WorkDate.Time)][p.OccurrenceNo] = d
+		}
+	}
+	return out, nil
+}
+
+// shares gives the planned duration of the periods before the occurrence, and of all periods of the date. A half day is half of
+// that total, so a split shift is cut across its periods (delta-time-off.md §3). A shape without the occurrence gives the own
+// window of the record.
+func (d dayShape) shares(occurrence int32, own time.Duration) (before, total time.Duration) {
+	if _, ok := d[occurrence]; !ok {
+		return 0, own
+	}
+	for no, length := range d {
+		total += length
+		if no < occurrence {
+			before += length
+		}
+	}
+	return before, total
 }
 
 // judgeRecord is the judgment of one record that the transaction has locked. claims is the time off that the caller read after
@@ -276,7 +333,7 @@ func (s *service) dayShares(ctx context.Context, tx pgx.Tx, rec store.LockRecord
 //
 // Time off (delta-time-off.md §3): an excused day gets EXCUSED and raises only PUNCH_ON_EXCUSED_DAY for a punch. An excused
 // half cuts the planned window, so the due times, the late minutes, and the early-leave minutes follow the other half.
-func (s *service) judgeRecord(ctx context.Context, tx pgx.Tx, rec store.LockRecordsForRebuildRow, now time.Time, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) error {
+func (s *service) judgeRecord(ctx context.Context, tx pgx.Tx, rec store.LockRecordsForRebuildRow, now time.Time, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim, shapes map[timeoffports.EmployeeDate]dayShape) error {
 	q := store.New(tx)
 	id := rec.ID
 	cfg, err := s.loadSettings(ctx, tx, rec.EmployeeID, rec.WorkDate.Time)
@@ -296,10 +353,12 @@ func (s *service) judgeRecord(ctx context.Context, tx pgx.Tx, rec store.LockReco
 	}
 	effect := combineClaims(claims[pair])
 	if effect.cuts() {
-		before, total, err := s.dayShares(ctx, tx, rec, window.End.Sub(window.Start))
-		if err != nil {
-			return err
+		if shapes == nil { // a live write: the one record builds its own shape
+			if shapes, err = s.dayShapes(ctx, tx, []store.LockRecordsForRebuildRow{rec}, claims); err != nil {
+				return err
+			}
 		}
+		before, total := shapes[pair].shares(rec.OccurrenceNo, window.End.Sub(window.Start))
 		window = window.cutShare(effect, before, total)
 		if !window.Start.Before(window.End) { // the excused half covers the whole period of this record
 			effect = dayEffect{Excused: true}

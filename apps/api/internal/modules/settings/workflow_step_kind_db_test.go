@@ -175,6 +175,18 @@ func TestWorkflowChangeSnapshotKeepsStepKinds(t *testing.T) {
 	var c contract.ResponseSettingsChange
 	strictData(t, rec, &c)
 
+	// The approval steps copied at submit (to-be-deltas-r2-s4-F1). The table has no kind column (migration 00003): it keeps the
+	// key of each step. Step 1 holds settings:approve, step 2 (the ATASAN step of the active version) is copied and waits.
+	if got := queryString(t, e.pool, `SELECT approver_permission FROM settings_change_steps WHERE change_id = $1 AND step_order = 1`, c.Id); got != rbac.SettingsApprove {
+		t.Fatalf("copied step 1 key = %q, want %q", got, rbac.SettingsApprove)
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_change_steps WHERE change_id = $1`, c.Id); n != 2 {
+		t.Fatalf("copied steps = %d, want 2 (one for each step of the active version)", n)
+	}
+	if got := queryString(t, e.pool, `SELECT status::text FROM settings_change_steps WHERE change_id = $1 AND step_order = 2`, c.Id); got != "waiting" {
+		t.Fatalf("copied step 2 status = %q, want waiting", got)
+	}
+
 	detail := e.do(http.MethodGet, changePath(c.Id), e.staff(rbac.SettingsRead).Token, nil)
 	wantStatus(t, detail, http.StatusOK)
 	var raw struct {

@@ -91,12 +91,16 @@ func (s *service) rejudge(ctx context.Context, args RejudgeArgs) (RebuildResult,
 			return res, fmt.Errorf("attendance: list the records to judge again: %w", err)
 		}
 		// One transaction for the chunk: lock the records, then read the time off of the chunk in one batch.
-		rebuilt, skipped, err := s.rebuildChunk(ctx, records, now)
+		rebuilt, skipped, failed, err := s.rebuildChunk(ctx, records, now)
 		if err != nil {
 			return res, fmt.Errorf("attendance: judge the records again: %w", err)
 		}
 		res.Rebuilt += rebuilt
 		res.Skipped += skipped
+		res.Failed += failed
+	}
+	if res.Failed > 0 { // the good records keep their result; River runs the job again for the failed ones
+		return res, fmt.Errorf("attendance: %d record(s) failed to judge again", res.Failed)
 	}
 	if res.Skipped > 0 {
 		// A record that a punch or a correction holds is not judged. Return an error, so River runs the job again (T29). The

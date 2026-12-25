@@ -2,6 +2,7 @@ package attendance_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -324,6 +325,56 @@ func TestJudgmentHalfDaySplitShift(t *testing.T) {
 	since := queryString(t, e.pool, `SELECT to_char(since AT TIME ZONE 'Asia/Jakarta', 'HH24:MI') FROM attendance_anomalies WHERE record_id = $1 AND kind = 'NOT_CLOCKED_IN'`, second)
 	if since != "14:00" {
 		t.Fatalf("NOT_CLOCKED_IN since = %s, want 14:00 (13:00 plus the 60 minute grace)", since)
+	}
+}
+
+// to-be-deltas-r2-s0-F1: the half follows the stored windows of the records (the snapshot of the first punch). The roster of the
+// second period changes after both records exist. The first period stays excused and the second stays whole.
+func TestJudgmentHalfDayUsesTheSnapshot(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 12:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 17:00:00"})
+	w := e.worker()
+	e.setNow(local(t, "2027-01-05 14:01:00"))
+	svc := e.svc()
+	if _, err := svc.RebuildStatus(context.Background()); err != nil { // makes both records with the full windows
+		t.Fatal(err)
+	}
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 12:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 15:00:00"})
+	e.giveTimeOff(w.emp, workDay, timeoffports.SlotMorning, true)
+
+	if _, err := svc.RebuildStatus(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first, second := e.recordOfOccurrence(w.emp, 1), e.recordOfOccurrence(w.emp, 2)
+	if got := e.recordStatus(first); got != "EXCUSED" {
+		t.Fatalf("first period: status %s, want EXCUSED (4 of 8 stored hours)", got)
+	}
+	if got := e.recordStatus(second); got != "NOT_CLOCKED_IN" {
+		t.Fatalf("second period: status %s, want NOT_CLOCKED_IN (whole)", got)
+	}
+}
+
+// to-be-deltas-r2-s0-F3: a record that fails keeps the good records of its chunk. The open record fails because the planned
+// start reader fails; the complete record is judged and stored.
+func TestJudgmentOneFailureKeepsTheOtherRecords(t *testing.T) {
+	e := newEnv(t)
+	good, _ := e.employee(e.company)
+	bad, _ := e.employee(e.company)
+	done := e.sqlRecord(good, e.location, workDay, 1)
+	mustExec(t, e.pool, `UPDATE attendance_records SET effective_out_at = (work_date + time '17:00') AT TIME ZONE time_zone WHERE id = $1`, done)
+	e.sqlRecord(bad, e.location, workDay, 1) // a Clock In and no Clock Out: it reads the next planned start
+	e.planned.nextErr = errors.New("planned start reader down")
+	e.setNow(local(t, "2027-01-05 18:00:00"))
+
+	res, err := e.svc().RebuildStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Failed != 1 || res.Rebuilt != 1 {
+		t.Fatalf("failed %d, rebuilt %d, want 1 and 1", res.Failed, res.Rebuilt)
+	}
+	if got := e.recordStatus(done); got != "COMPLETE" {
+		t.Fatalf("good record: status %s, want COMPLETE (kept although another record failed)", got)
 	}
 }
 
