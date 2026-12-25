@@ -273,3 +273,14 @@ func errBody(rec *httptest.ResponseRecorder) (code, message string, raw string) 
 	_ = json.Unmarshal(rec.Body.Bytes(), &b)
 	return b.Code, b.Message, rec.Body.String()
 }
+
+// noteRequiredZone reads details.zone_result of an error answer. present is false when the key is missing.
+func noteRequiredZone(rec *httptest.ResponseRecorder) (zone string, present bool) {
+	var b struct {
+		Details map[string]any `json:"details"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &b)
+	v, ok := b.Details["zone_result"]
+	s, _ := v.(string)
+	return s, ok
+}

@@ -539,7 +539,11 @@ func TestOutOfZoneNeedsANoteAC11AC68(t *testing.T) {
 			e.punchCount(), e.storage.count(), len(e.challengeKeys()), e.attemptCount(""))
 	}
 	_, _, raw := errBody(rec)
-	for _, word := range []string{"OUT_OF_ZONE", "NEW_DEVICE", "duplikat", "DUPLICATE", "SHARED"} {
+	// Issue #134, AC68, AC70: the body names the zone result, as the only data, and no flag.
+	if zone, present := noteRequiredZone(rec); !present || zone != "OUT_OF_ZONE" {
+		t.Fatalf("the NOTE_REQUIRED details zone_result = %q (present %v), want OUT_OF_ZONE: %s", zone, present, raw)
+	}
+	for _, word := range []string{"flag", "NEW_DEVICE", "duplikat", "DUPLICATE", "SHARED", "STALE"} {
 		if strings.Contains(strings.ToLower(raw), strings.ToLower(word)) {
 			t.Fatalf("the NOTE_REQUIRED body names %q: %s", word, raw)
 		}
@@ -596,7 +600,12 @@ func TestStaleLocationFlagAC48(t *testing.T) {
 	o.challenge = e.challenge(w.token)
 	e.setNow(local(t, "2027-01-05 09:00:20"))
 	o.position = local(t, "2027-01-05 08:59:50") // older than the challenge
-	wantStatus(t, e.clockIn(o), http.StatusUnprocessableEntity, "NOTE_REQUIRED")
+	rec := e.clockIn(o)
+	wantStatus(t, rec, http.StatusUnprocessableEntity, "NOTE_REQUIRED")
+	// AC70: a hidden flag gives no zone result, so the screen shows the generic note text.
+	if zone, present := noteRequiredZone(rec); present {
+		t.Fatalf("the NOTE_REQUIRED details of a STALE_LOCATION punch name a zone result %q: %s", zone, rec.Body.String())
+	}
 	o.note = "Lokasi lama terbaca"
 	res := e.mustIn(o)
 	if !strings.Contains(e.flagsOf(res.PunchID), "STALE_LOCATION") {

@@ -35,7 +35,7 @@ Tier check: no migration, no contract change, no new endpoint, no auth or permis
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-25 (Plan stop), T1+T2+T3
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
