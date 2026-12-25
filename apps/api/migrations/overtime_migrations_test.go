@@ -56,6 +56,7 @@ var overtimeTables = []leaveTable{
 			"overtime_orders_accepted_pair_check",
 			"overtime_orders_accepted_after_decision_check",
 			"overtime_orders_status_timestamps_check",
+			"overtime_orders_decline_note_check",
 			"overtime_orders_no_overlap",
 		},
 		indexes: []string{
@@ -244,6 +245,7 @@ WHERE contype = 'f' AND conrelid::regclass::text LIKE 'overtime\_%' AND confdelt
 		"overtime_order_steps_status_check":                         {"WAITING", "PENDING", "APPROVED", "REJECTED", "SKIPPED"},
 		"overtime_orders_status_timestamps_check":                   {"decided_at", "accepted_at", "cancelled_at", "expired_at"},
 		"overtime_orders_accepted_pair_check":                       {"accepted_at IS NULL", "accepted_by_account_id IS NULL"},
+		"overtime_orders_decline_note_check":                        {"decline_note IS NULL", "DECLINED", "char_length(", "500"},
 		"overtime_holiday_work_decision_columns_check":              {"decided_at", "decided_by_account_id", "decision_note"},
 		"overtime_order_steps_due_after_activated_check":            {"due_at > activated_at"},
 		"overtime_verifications_reason_length_check":                {"char_length(", "reason", "10", "1000"},
@@ -630,6 +632,56 @@ func TestMigrationsOvertimeOrderRules(t *testing.T) {
 	otherAccount.key = dup.key
 	otherAccount.creatorAccount = f.acc2
 	leaveAccepted(ctx, t, tx, "same create key of another account", otInsertOrder, f.args(otherAccount)...)
+}
+
+// TestMigrationsOvertimeDeclineNote_A8: migration 00051 adds a nullable VARCHAR(500) "decline_note". The CHECK allows
+// a note only on a DECLINED order, with 1 to 500 characters. NULL passes on every status.
+func TestMigrationsOvertimeDeclineNote_A8(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx, tx := leaveTx(t, pool)
+	f := otFixture(ctx, t, tx)
+
+	var nullable, dataType string
+	var maxLen int
+	if err := tx.QueryRow(ctx, `
+SELECT is_nullable, data_type, character_maximum_length
+FROM information_schema.columns
+WHERE table_name = 'overtime_orders' AND column_name = 'decline_note'`).Scan(&nullable, &dataType, &maxLen); err != nil {
+		t.Fatalf("decline_note column: %v", err)
+	}
+	if nullable != "YES" || dataType != "character varying" || maxLen != 500 {
+		t.Errorf("decline_note is %s %s(%d), want nullable character varying(500)", nullable, dataType, maxLen)
+	}
+
+	const setNote = `UPDATE overtime_orders SET decline_note = $2 WHERE id = $1`
+	pending := f.insertOrder(ctx, t, tx, f.order("2027-04-01"))
+	approvedOrder := f.order("2027-04-02")
+	approvedOrder.status, approvedOrder.step, approvedOrder.decidedAt = "APPROVED", nil, stamp1
+	approved := f.insertOrder(ctx, t, tx, approvedOrder)
+	declinedOrder := f.order("2027-04-03")
+	declinedOrder.status, declinedOrder.step, declinedOrder.decidedAt = "DECLINED", nil, stamp1
+	declined := f.insertOrder(ctx, t, tx, declinedOrder)
+
+	// A row without a note keeps NULL on every status, and a DECLINED row accepts NULL (the note is optional).
+	for _, id := range []string{pending, approved, declined} {
+		var isNull bool
+		if err := tx.QueryRow(ctx, `SELECT decline_note IS NULL FROM overtime_orders WHERE id = $1`, id).Scan(&isNull); err != nil {
+			t.Fatal(err)
+		}
+		if !isNull {
+			t.Errorf("order %s has a decline_note after insert, want NULL", id)
+		}
+	}
+
+	const name = "overtime_orders_decline_note_check"
+	leaveRefused(ctx, t, tx, "note on a PENDING order", sqlstateCheck, name, setNote, pending, "Tidak bisa hadir")
+	leaveRefused(ctx, t, tx, "note on an APPROVED order", sqlstateCheck, name, setNote, approved, "Tidak bisa hadir")
+	leaveRefused(ctx, t, tx, "empty note on a DECLINED order", sqlstateCheck, name, setNote, declined, "")
+	// The column type refuses it first: SQLSTATE 22001 (string data, right truncation).
+	leaveRefused(ctx, t, tx, "note of 501 characters", "22001", "", setNote, declined, strings.Repeat("a", 501))
+	leaveAccepted(ctx, t, tx, "note of 1 character", setNote, declined, "a")
+	leaveAccepted(ctx, t, tx, "note of 500 characters", setNote, declined, strings.Repeat("a", 500))
+	leaveAccepted(ctx, t, tx, "note removed again", setNote, declined, nil)
 }
 
 // TestMigrationsOvertimeOverlap_AC9: two live orders of one employee never overlap (BR7). A final status frees the

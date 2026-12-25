@@ -2750,6 +2750,7 @@ type AttendanceRecord struct {
 	RowVersion          int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	OvertimeOrderID     pgtype.Text
 }
 
 type AuthSession struct {
@@ -3393,6 +3394,7 @@ type OvertimeOrder struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 }
 
 type OvertimeOrderStep struct {
