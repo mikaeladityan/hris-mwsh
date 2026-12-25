@@ -43,6 +43,8 @@ tags:
     description: Clock In and Clock Out with evidence, breaks, records, anomalies, corrections, geofences, and the data pull.
   - name: permohonan
     description: Time off, day change, and attendance requests, their approval queue, and the cancellation of an approved request.
+  - name: leave
+    description: Leave balances, the ledger, manual and uploaded adjustments, and the leave types.
 paths:
   /api/auth/login:
     post:
@@ -15460,6 +15462,922 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/me/balances:
+    get:
+      operationId: leaveMeBalances
+      tags:
+        - leave
+      summary: Own balances
+      description: 'The balances of the employee of the token, one entry for each bucket (`balance_units`, `held_units`, `available_units`), and the next lapse. The employee comes from the token only. Consumer: `/me/permohonan/saldo`.'
+      x-permission: '-'
+      responses:
+        '200':
+          description: The balances.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveMyBalances'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/me/ledger:
+    get:
+      operationId: leaveMeLedger
+      tags:
+        - leave
+      summary: Own ledger
+      description: 'The own ledger, newest first, by keyset. `limit` is 1 to 100 (default 30). Send the `next_cursor` of the previous response as `cursor`. A bad `cursor` gives 422. Consumer: `/me/permohonan/saldo` (infinite scroll).'
+      x-permission: '-'
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            $ref: '#/components/schemas/LeaveCursor'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        '200':
+          description: One page of the own ledger.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveMyLedger'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/balances:
+    get:
+      operationId: leaveBalanceList
+      tags:
+        - leave
+      summary: HR list of balances
+      description: 'The balances of the employees inside the company access list of the reader, paged. `search` is 2 to 100 characters of the name or the number. Consumer: `/cuti/saldo`.'
+      x-permission: leave:balance:read
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: search
+          in: query
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: division_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: status
+          in: query
+          description: The employee status. `ACTIVE` and `INACTIVE` are the values of the filter; no value means all.
+          schema:
+            $ref: '#/components/schemas/EmployeeStatus'
+        - name: sortBy
+          in: query
+          schema:
+            $ref: '#/components/schemas/LeaveBalanceSort'
+            default: employee_number
+        - name: sortOrder
+          in: query
+          schema:
+            $ref: '#/components/schemas/LeaveSortOrder'
+            default: asc
+      responses:
+        '200':
+          description: One page of balances.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveBalanceList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/balances/{employee_id}:
+    get:
+      operationId: leaveBalanceGet
+      tags:
+        - leave
+      summary: Balances and open lots of one employee
+      description: 'The balances and the open lots of one employee. An employee outside the company access list and a missing employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.'
+      x-permission: leave:balance:read
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The balances and the lots.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveBalanceDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/balances/{employee_id}/ledger:
+    get:
+      operationId: leaveBalanceLedger
+      tags:
+        - leave
+      summary: Ledger of one employee
+      description: 'The ledger of one employee, newest first, paged (`page`, `take` up to 100, default 25). An employee outside the company access list and a missing employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.'
+      x-permission: leave:balance:read
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: One page of the ledger.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveLedgerList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/balances/{employee_id}/adjustments:
+    post:
+      operationId: leaveBalanceAdjust
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Adjust a balance
+      description: 'One adjustment with `bucket`, `days` (steps of 0.5, not 0), and `reason` (10 to 1,000 characters). The server converts the days to half-day units. The own balance of the caller gives 403 `SELF_ADJUST`. An act-as token gives 403 `ACT_AS_BLOCKED`. A negative adjustment above the free units gives 422 `INSUFFICIENT_BALANCE`; an inactive employee gives 422 `EMPLOYEE_INACTIVE`. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the company access list and a missing employee give the same 404 body. Consumer: the adjust side panel.'
+      x-permission: leave:balance:adjust
+      parameters:
+        - name: employee_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveAdjustment'
+      responses:
+        '200':
+          description: The replay of the same key; the first stored result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveAdjustment'
+        '201':
+          description: The stored adjustment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveAdjustment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/lookups/employees:
+    get:
+      operationId: leaveLookupEmployees
+      tags:
+        - leave
+      summary: Employee picker inside the scope
+      description: '`id`, `employee_number`, and `name` only, inside the company access list of the reader. It is not a global lookup. Consumer: the filter of `/cuti/saldo`.'
+      x-permission: leave:balance:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: The employees.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveEmployeeLookup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/adjustment-imports/template:
+    get:
+      operationId: leaveAdjustmentImportTemplate
+      tags:
+        - leave
+      summary: Download the CSV template of the adjustment import
+      description: '`text/csv`, UTF-8 BOM, CRLF. Two columns: the employee number and the days. No activity log line. Consumer: step 1 of the wizard.'
+      x-permission: leave:balance:adjust
+      responses:
+        '200':
+          description: The template file.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/adjustment-imports/preview:
+    post:
+      operationId: leaveAdjustmentImportPreview
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Upload an adjustment CSV and preview it
+      description: 'Multipart body with the part `file` and the text part `reason` (10 to 1,000 characters). The preview runs in the request. It stores a `previewed` run with the valid rows. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an issue does not stop the preview. The route is rate limited (S15). Consumer: step 1 of the wizard.'
+      x-permission: leave:balance:adjust
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveAdjustmentImportPreview'
+      responses:
+        '201':
+          description: The preview with the counts, the issues, and the reason.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/LeaveAdjustmentImportPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/adjustment-imports/execute:
+    post:
+      operationId: leaveAdjustmentImportExecute
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Run a previewed adjustment import
+      description: 'One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), the summary row is written, and the activity line is written. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. Execute before preview and a second execute answer 409 `NOT_PREVIEWED`. An unknown run and a run of another account answer 404. The route is rate limited (S15). Consumer: the button `Jalankan Penyesuaian` on step 3.'
+      x-permission: leave:balance:adjust
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveAdjustmentImportExecute'
+      responses:
+        '202':
+          description: The queued run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportEnqueued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/adjustment-imports/{import_id}/status:
+    get:
+      operationId: leaveAdjustmentImportStatus
+      tags:
+        - leave
+      summary: Get the status of an adjustment import
+      description: 'The platform `ImportRunStatus`. A run of another account gives 404, also for an Admin (BR18). A `previewed` run gives 404. The status is kept 7 days. Consumer: `/cuti/penyesuaian/$importId`.'
+      x-permission: leave:balance:adjust
+      parameters:
+        - name: import_id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ImportRunStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/adjustment-imports:
+    get:
+      operationId: leaveAdjustmentImportList
+      tags:
+        - leave
+      summary: Upload history
+      description: 'The summary rows of `leave_adjustment_runs`, paged (`page`, `take` up to 100, default 25). Only the rows of the own account, for every role. The history keeps the state after the run record is removed. Consumer: `/cuti/penyesuaian`.'
+      x-permission: leave:balance:adjust
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: One page of the history.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveAdjustmentRunList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/types:
+    get:
+      operationId: leaveTypeList
+      tags:
+        - leave
+      summary: List the leave types
+      description: 'The leave types, paged (`page`, `take`) with the filter `active`. A manager of one company only reads. Consumer: `/data-master/jenis-cuti`.'
+      x-permission: master-data:manage
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: active
+          in: query
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: One page of the types.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveTypeList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: leaveTypeCreate
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Create a leave type
+      description: 'Creates the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`. A token without the all-company access gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The replay of the same key and body returns the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the type page.'
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveTypeCreate'
+      responses:
+        '200':
+          description: The replay of the same key; the first stored result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '201':
+          description: The stored type.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/types/{id}:
+    get:
+      operationId: leaveTypeGet
+      tags:
+        - leave
+      summary: Get a leave type
+      description: 'One type with its attributes and the numbers in force today (`current_limits`, read through `settings.Reader`). Consumer: the type page.'
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The type.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: leaveTypeUpdate
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Change a leave type
+      description: 'Changes the name, the order, or an attribute. `code` cannot change: a body with `code` gives 422. A request in flight keeps its snapshot (BR12). Same authority and key rule as create: a token without the all-company access gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the type page.'
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveTypeUpdate'
+      responses:
+        '200':
+          description: The changed type. Also the replay of the same key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/types/{id}/deactivate:
+    post:
+      operationId: leaveTypeDeactivate
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Deactivate a leave type
+      description: 'A new request cannot use the type after this. A pending request keeps its snapshot, so there is no block (BR12). The effect is global, so the authority is the same as create. Deactivate on an inactive type gives 409 `CONFLICT`. Consumer: the row action.'
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveTypeToggle'
+      responses:
+        '200':
+          description: The inactive type. Also the replay of the same key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/leave/types/{id}/activate:
+    post:
+      operationId: leaveTypeActivate
+      x-guards:
+        - forbid-act-as
+      tags:
+        - leave
+      summary: Activate a leave type
+      description: 'Makes an inactive type usable again. The effect is global, so the authority is the same as create. Activate on an active type gives 409 `CONFLICT`. Consumer: the row action.'
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLeaveTypeToggle'
+      responses:
+        '200':
+          description: The active type. Also the replay of the same key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseLeaveType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
 components:
   schemas:
     ImportIssueSeverity:
@@ -15780,6 +16698,18 @@ components:
               type: integer
               minimum: 0
               description: The number of previous live assignments that the job closed (BR43).
+    LeaveAdjustmentIssueCode:
+      type: string
+      enum:
+        - REQUIRED_MISSING
+        - EMPLOYEE_NOT_FOUND
+        - EMPLOYEE_INACTIVE
+        - DUPLICATE_EMPLOYEE
+        - DAYS_INVALID
+        - DAYS_NOT_HALF_STEP
+        - DAYS_ZERO
+        - SELF_ADJUST
+        - WOULD_GO_NEGATIVE
     RequestLogin:
       type: object
       description: Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
@@ -27587,6 +28517,672 @@ components:
                 type: string
               name:
                 type: string
+    LeaveBucket:
+      type: string
+      enum:
+        - ANNUAL
+        - COMPENSATORY
+    LeaveBucketBalance:
+      type: object
+      description: 'The balance of one bucket. `balance_units` is the balance head. `held_units` is the part that a pending request holds. `available_units` is the part that a new request may use today: balance minus held, without a lot that has lapsed (data rule 3a).'
+      required:
+        - bucket
+        - balance_units
+        - held_units
+        - available_units
+      properties:
+        bucket:
+          $ref: '#/components/schemas/LeaveBucket'
+        balance_units:
+          type: integer
+          minimum: 0
+        held_units:
+          type: integer
+          minimum: 0
+        available_units:
+          type: integer
+          minimum: 0
+    LeaveDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    LeaveNextExpiry:
+      type: object
+      description: The earliest lot that still has free units, for the line "N hari hangus pada ...".
+      required:
+        - bucket
+        - expires_on
+        - units
+      properties:
+        bucket:
+          $ref: '#/components/schemas/LeaveBucket'
+        expires_on:
+          $ref: '#/components/schemas/LeaveDate'
+        units:
+          type: integer
+          minimum: 1
+          description: The free units of that lot that lapse on `expires_on`.
+    ResponseLeaveMyBalances:
+      type: object
+      description: The own balances. `balances` always holds one entry for each bucket, in the order `ANNUAL`, `COMPENSATORY`, also when a bucket has no row. `next_expiry` is null when no lot lapses.
+      required:
+        - balances
+        - next_expiry
+      properties:
+        balances:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/LeaveBucketBalance'
+        next_expiry:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveNextExpiry'
+            - type: 'null'
+    LeaveCursor:
+      type: string
+      description: An opaque position in the own ledger order (`occurred_on`, `id` of the last row). Send the `next_cursor` of the previous response, unchanged.
+      minLength: 1
+      maxLength: 512
+    LeaveEntryKind:
+      type: string
+      enum:
+        - GRANT
+        - HOLD
+        - USE
+        - RELEASE
+        - EXPIRE
+        - ADJUST
+        - COMP_CREDIT
+        - CARRY
+        - REVERSAL
+    LeaveReferenceType:
+      type: string
+      enum:
+        - REQUEST
+        - OVERTIME
+        - ADJUST_KEY
+        - SYSTEM
+    LeaveLedgerEntry:
+      type: object
+      description: One ledger entry. `balance_units` and `held_units` are the signed change of the balance and of the held units (a `HOLD` changes only `held_units`). `reference_label` is the display text of the source, such as the number of a request. `reference_date` is the day that the entry is for. `reason` is set for an `ADJUST` and null otherwise.
+      required:
+        - id
+        - occurred_on
+        - kind
+        - bucket
+        - balance_units
+        - held_units
+        - reference_type
+        - reference_label
+        - reference_date
+        - reason
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        occurred_on:
+          $ref: '#/components/schemas/LeaveDate'
+        kind:
+          $ref: '#/components/schemas/LeaveEntryKind'
+        bucket:
+          $ref: '#/components/schemas/LeaveBucket'
+        balance_units:
+          type: integer
+        held_units:
+          type: integer
+        reference_type:
+          $ref: '#/components/schemas/LeaveReferenceType'
+        reference_label:
+          type:
+            - string
+            - 'null'
+        reference_date:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveDate'
+            - type: 'null'
+        reason:
+          type:
+            - string
+            - 'null'
+    ResponseLeaveMyLedger:
+      type: object
+      description: One keyset page of the own ledger, newest first. `next_cursor` is null on the last page.
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaveLedgerEntry'
+        next_cursor:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveCursor'
+            - type: 'null'
+    LeaveBalanceSort:
+      type: string
+      description: Sort keys of the HR balance list. The tie-break is the employee id (D05).
+      enum:
+        - employee_number
+        - employee_name
+        - annual_units
+    LeaveSortOrder:
+      type: string
+      enum:
+        - asc
+        - desc
+    LeaveBalanceRow:
+      type: object
+      description: A row of the HR list. `annual_units` and `comp_units` are the balance heads (not net of held units). `held_units` is the sum of both buckets. `next_expiry_on` is null when no lot lapses.
+      required:
+        - employee_id
+        - employee_number
+        - employee_name
+        - status
+        - annual_units
+        - comp_units
+        - held_units
+        - next_expiry_on
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        employee_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        annual_units:
+          type: integer
+          minimum: 0
+        comp_units:
+          type: integer
+          minimum: 0
+        held_units:
+          type: integer
+          minimum: 0
+        next_expiry_on:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveDate'
+            - type: 'null'
+    ResponseLeaveBalanceList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LeaveBalanceRow'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    LeaveLotSource:
+      type: string
+      enum:
+        - GRANT
+        - CARRY
+        - COMP_CREDIT
+        - ADJUST
+        - OPENING
+    LeaveLot:
+      type: object
+      description: One group of days with one lapse date. `period_start`, `period_end`, and `period_no` are set for a `GRANT` lot and null for every other source. `units_left` includes the held units; `held_units` is the held part.
+      required:
+        - id
+        - bucket
+        - source
+        - period_start
+        - period_end
+        - period_no
+        - granted_units
+        - units_left
+        - held_units
+        - expires_on
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        bucket:
+          $ref: '#/components/schemas/LeaveBucket'
+        source:
+          $ref: '#/components/schemas/LeaveLotSource'
+        period_start:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveDate'
+            - type: 'null'
+        period_end:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveDate'
+            - type: 'null'
+        period_no:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        granted_units:
+          type: integer
+          minimum: 1
+        units_left:
+          type: integer
+          minimum: 1
+          description: Only a lot with units left is listed.
+        held_units:
+          type: integer
+          minimum: 0
+        expires_on:
+          $ref: '#/components/schemas/LeaveDate'
+    ResponseLeaveBalanceDetail:
+      type: object
+      description: The balances and the open lots of one employee, first-expiring-first.
+      required:
+        - employee_id
+        - employee_number
+        - employee_name
+        - status
+        - balances
+        - lots
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        employee_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        balances:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/LeaveBucketBalance'
+        lots:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaveLot'
+    LeaveLedgerEntryHr:
+      description: A ledger entry for HR. It adds the name of the account that acted. `actor_name` is null for a system entry.
+      allOf:
+        - $ref: '#/components/schemas/LeaveLedgerEntry'
+        - type: object
+          required:
+            - actor_name
+          properties:
+            actor_name:
+              type:
+                - string
+                - 'null'
+    ResponseLeaveLedgerList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LeaveLedgerEntryHr'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    LeaveAdjustmentReason:
+      type: string
+      description: The reason of an adjustment or of an upload, 10 to 1,000 characters. `""` gives 422 (BR16).
+      minLength: 10
+      maxLength: 1000
+    RequestLeaveAdjustment:
+      type: object
+      description: One manual adjustment. `days` is a number in steps of 0.5, positive or negative, never 0 (0 gives 422). The server converts it to half-day units. The same key with another body gives 409 `IDEMPOTENCY_CONFLICT`.
+      required:
+        - idempotency_key
+        - bucket
+        - days
+        - reason
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        bucket:
+          $ref: '#/components/schemas/LeaveBucket'
+        days:
+          type: number
+          multipleOf: 0.5
+          minimum: -1000
+          maximum: 1000
+        reason:
+          $ref: '#/components/schemas/LeaveAdjustmentReason'
+    ResponseLeaveAdjustment:
+      type: object
+      description: 'The result of one adjustment: the balances after it and the entries of the operation. A negative adjustment over several lots has one entry for each lot. A replay returns the entries of the first run.'
+      required:
+        - employee_id
+        - balances
+        - entries
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        balances:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/LeaveBucketBalance'
+        entries:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/LeaveLedgerEntryHr'
+    ResponseLeaveEmployeeLookup:
+      type: object
+      description: '`id`, `employee_number`, and `name` only, inside the company access list of the reader.'
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - employee_number
+              - name
+            properties:
+              id:
+                $ref: '#/components/schemas/Guid'
+              employee_number:
+                type: string
+              name:
+                type: string
+    RequestLeaveAdjustmentImportPreview:
+      type: object
+      description: A multipart body. The file is CSV (employee number and days) and the `reason` is for every row (BR16).
+      required:
+        - file
+        - reason
+      properties:
+        file:
+          type: string
+          format: binary
+        reason:
+          $ref: '#/components/schemas/LeaveAdjustmentReason'
+    LeaveAdjustmentImportPreview:
+      description: The platform `ImportPreview` plus the `reason` of the run. A row with an issue is skipped by the run, so the skipped count of the summary is `error_rows`.
+      allOf:
+        - $ref: '#/components/schemas/ImportPreview'
+        - type: object
+          required:
+            - reason
+          properties:
+            reason:
+              $ref: '#/components/schemas/LeaveAdjustmentReason'
+    RequestLeaveAdjustmentImportExecute:
+      type: object
+      required:
+        - import_id
+      additionalProperties: false
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+    LeaveInstant:
+      type: string
+      format: date-time
+    LeaveAdjustmentRunState:
+      type: string
+      description: The state of a row of `leave_adjustment_runs`. It is not the lower-case `ImportRunState` of the platform.
+      enum:
+        - QUEUED
+        - ACTIVE
+        - COMPLETED
+        - FAILED
+    LeaveAdjustmentRunRow:
+      type: object
+      description: One summary row of `leave_adjustment_runs`. The history shows only the runs of the caller, for every role (BR18). `error_code` is set only with `FAILED`.
+      required:
+        - import_id
+        - created_at
+        - actor_name
+        - reason
+        - applied_rows
+        - skipped_rows
+        - state
+        - error_code
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        created_at:
+          $ref: '#/components/schemas/LeaveInstant'
+        actor_name:
+          type: string
+        reason:
+          type: string
+        applied_rows:
+          type: integer
+          minimum: 0
+        skipped_rows:
+          type: integer
+          minimum: 0
+        state:
+          $ref: '#/components/schemas/LeaveAdjustmentRunState'
+        error_code:
+          type:
+            - string
+            - 'null'
+    ResponseLeaveAdjustmentRunList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LeaveAdjustmentRunRow'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    LeaveTypeCode:
+      type: string
+      description: The code of the list item, 1 to 20 characters. It cannot change after create.
+      minLength: 1
+      maxLength: 20
+    LeaveTypeName:
+      type: string
+      minLength: 1
+      maxLength: 200
+    LeaveTypeSortOrder:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    LeaveDeducts:
+      type: string
+      description: Which balance a leave type deducts. The values equal `PermohonanTypeDeducts`.
+      enum:
+        - NONE
+        - ANNUAL
+        - COMPENSATORY
+    LeaveDocumentRule:
+      type: string
+      description: When a leave type needs an attachment. The values equal `PermohonanDocumentRule`.
+      enum:
+        - NEVER
+        - FROM_NTH_DAY
+        - ALWAYS
+    LeaveCountBasis:
+      type: string
+      enum:
+        - WORK_DAYS
+        - CALENDAR_DAYS
+    LeaveEligibleGender:
+      type: string
+      description: The only value of `leave_types.eligible_gender`. A type for every gender has no value (`null`).
+      enum:
+        - FEMALE
+    LeaveType:
+      type: object
+      description: One leave type, which is the item of the list `leave_type` and its attributes. `eligible_gender` is null for every gender.
+      required:
+        - id
+        - code
+        - name
+        - sort_order
+        - active
+        - deducts
+        - paid
+        - document_rule
+        - count_basis
+        - allows_half_day
+        - excuses_attendance
+        - eligible_gender
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          $ref: '#/components/schemas/LeaveTypeCode'
+        name:
+          $ref: '#/components/schemas/LeaveTypeName'
+        sort_order:
+          $ref: '#/components/schemas/LeaveTypeSortOrder'
+        active:
+          type: boolean
+        deducts:
+          $ref: '#/components/schemas/LeaveDeducts'
+        paid:
+          type: boolean
+        document_rule:
+          $ref: '#/components/schemas/LeaveDocumentRule'
+        count_basis:
+          $ref: '#/components/schemas/LeaveCountBasis'
+        allows_half_day:
+          type: boolean
+        excuses_attendance:
+          type: boolean
+        eligible_gender:
+          oneOf:
+            - $ref: '#/components/schemas/LeaveEligibleGender'
+            - type: 'null'
+    ResponseLeaveTypeList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/LeaveType'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestLeaveTypeCreate:
+      type: object
+      description: 'Create a type: the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`. It needs the all-company access (data rule 9). `eligible_gender` is a missing key for every gender.'
+      required:
+        - idempotency_key
+        - code
+        - name
+        - deducts
+        - paid
+        - document_rule
+        - count_basis
+        - allows_half_day
+        - excuses_attendance
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        code:
+          $ref: '#/components/schemas/LeaveTypeCode'
+        name:
+          $ref: '#/components/schemas/LeaveTypeName'
+        sort_order:
+          $ref: '#/components/schemas/LeaveTypeSortOrder'
+        deducts:
+          $ref: '#/components/schemas/LeaveDeducts'
+        paid:
+          type: boolean
+        document_rule:
+          $ref: '#/components/schemas/LeaveDocumentRule'
+        count_basis:
+          $ref: '#/components/schemas/LeaveCountBasis'
+        allows_half_day:
+          type: boolean
+        excuses_attendance:
+          type: boolean
+        eligible_gender:
+          $ref: '#/components/schemas/LeaveEligibleGender'
+    LeaveTypeLimits:
+      type: object
+      description: The numbers in force today, read through `settings.Reader`. They are read only here; Settings owns them.
+      required:
+        - max_days_per_request
+        - backdate_limit_work_days
+        - attachment_from_day
+      properties:
+        max_days_per_request:
+          type: integer
+          minimum: 1
+          maximum: 366
+        backdate_limit_work_days:
+          type: integer
+          minimum: 0
+        attachment_from_day:
+          type: integer
+          minimum: 1
+    ResponseLeaveType:
+      description: One type with the numbers in force today.
+      allOf:
+        - $ref: '#/components/schemas/LeaveType'
+        - type: object
+          required:
+            - current_limits
+          properties:
+            current_limits:
+              $ref: '#/components/schemas/LeaveTypeLimits'
+    RequestLeaveTypeUpdate:
+      type: object
+      description: Change the name, the order, or an attribute. At least one field besides the key. `code` is not a property, so a body with `code` gives 422 (BR12). A request in flight keeps its snapshot.
+      required:
+        - idempotency_key
+      minProperties: 2
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        name:
+          $ref: '#/components/schemas/LeaveTypeName'
+        sort_order:
+          $ref: '#/components/schemas/LeaveTypeSortOrder'
+        deducts:
+          $ref: '#/components/schemas/LeaveDeducts'
+        paid:
+          type: boolean
+        document_rule:
+          $ref: '#/components/schemas/LeaveDocumentRule'
+        count_basis:
+          $ref: '#/components/schemas/LeaveCountBasis'
+        allows_half_day:
+          type: boolean
+        excuses_attendance:
+          type: boolean
+        eligible_gender:
+          description: A value sets the gender rule. `null` clears it, so the type is for every gender.
+          oneOf:
+            - $ref: '#/components/schemas/LeaveEligibleGender'
+            - type: 'null'
+    RequestLeaveTypeToggle:
+      type: object
+      description: Activate or deactivate a type. The replay of the same key returns the stored result with 200.
+      required:
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
     EntryImportRequest:
       type: object
       description: One change request that the job made.

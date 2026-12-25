@@ -1,0 +1,679 @@
+# Paths of the Leave module (docs/modules/leave/api.md). Company access scope: ADR 0035.
+# Two routes under `/me/` carry `x-permission: "-"`: each handler reads the employee from the token and never from the
+# request. The rule S01 names them one by one (plan task T14, N12). Every other route needs its key. The six `/types`
+# routes need the existing key `master-data:manage`; `leave:balance:read` and `leave:balance:adjust` are new keys.
+# Every body refuses an unknown field with 422. A mutation takes an `idempotency_key` (S11); a missing key gives 422.
+# The adjustment, the upload, and the type writes carry `x-guards: [forbid-act-as]` (an act-as token gets 403
+# `ACT_AS_BLOCKED`). The six type writes also need the all-company access (data rule 9): another token gets 403.
+# An out-of-scope employee and a missing employee give the same 404 body.
+# Error codes (module codes inside `ErrorBody.code`): INSUFFICIENT_BALANCE, EMPLOYEE_INACTIVE, SELF_ADJUST,
+# IDEMPOTENCY_CONFLICT, NOT_PREVIEWED, TYPE_CODE_TAKEN, CONFLICT, ACT_AS_BLOCKED, RATE_LIMITED, FILE_TOO_LARGE,
+# IMPORT_FILE_INVALID, IMPORT_HEADER_INVALID, IMPORT_FILE_TOO_LARGE, IMPORT_ROW_LIMIT, IMPORT_NO_VALID_ROWS,
+# IMPORT_PREVIEW_EXPIRED, VALIDATION_ERROR. `NO_WORK_DAY`, `TYPE_NOT_ALLOWED`, and `LEDGER_CONFLICT` belong to the
+# ports of `leave` (no HTTP route here).
+# The web server calls these paths with the BFF credential. The browser never calls them (ADR 0033).
+
+/api/app/leave/me/balances:
+  get:
+    operationId: leaveMeBalances
+    tags: [leave]
+    summary: Own balances
+    description: >-
+      The balances of the employee of the token, one entry for each bucket (`balance_units`, `held_units`,
+      `available_units`), and the next lapse. The employee comes from the token only. Consumer: `/me/permohonan/saldo`.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The balances.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveMyBalances" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/me/ledger:
+  get:
+    operationId: leaveMeLedger
+    tags: [leave]
+    summary: Own ledger
+    description: >-
+      The own ledger, newest first, by keyset. `limit` is 1 to 100 (default 30). Send the `next_cursor` of the previous
+      response as `cursor`. A bad `cursor` gives 422. Consumer: `/me/permohonan/saldo` (infinite scroll).
+    x-permission: "-"
+    parameters:
+      - { name: cursor, in: query, schema: { $ref: "../components/leave.yaml#/LeaveCursor" } }
+      - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+    responses:
+      "200":
+        description: One page of the own ledger.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveMyLedger" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/balances:
+  get:
+    operationId: leaveBalanceList
+    tags: [leave]
+    summary: HR list of balances
+    description: >-
+      The balances of the employees inside the company access list of the reader, paged. `search` is 2 to 100
+      characters of the name or the number. Consumer: `/cuti/saldo`.
+    x-permission: "leave:balance:read"
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: search, in: query, schema: { type: string, minLength: 2, maxLength: 100 } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - name: status
+        in: query
+        description: The employee status. `ACTIVE` and `INACTIVE` are the values of the filter; no value means all.
+        schema: { $ref: "../components/employee.yaml#/EmployeeStatus" }
+      - { name: sortBy, in: query, schema: { $ref: "../components/leave.yaml#/LeaveBalanceSort", default: employee_number } }
+      - { name: sortOrder, in: query, schema: { $ref: "../components/leave.yaml#/LeaveSortOrder", default: asc } }
+    responses:
+      "200":
+        description: One page of balances.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveBalanceList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/balances/{employee_id}:
+  get:
+    operationId: leaveBalanceGet
+    tags: [leave]
+    summary: Balances and open lots of one employee
+    description: >-
+      The balances and the open lots of one employee. An employee outside the company access list and a missing
+      employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.
+    x-permission: "leave:balance:read"
+    parameters:
+      - { name: employee_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The balances and the lots.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveBalanceDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/balances/{employee_id}/ledger:
+  get:
+    operationId: leaveBalanceLedger
+    tags: [leave]
+    summary: Ledger of one employee
+    description: >-
+      The ledger of one employee, newest first, paged (`page`, `take` up to 100, default 25). An employee outside the
+      company access list and a missing employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.
+    x-permission: "leave:balance:read"
+    parameters:
+      - { name: employee_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: One page of the ledger.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveLedgerList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/balances/{employee_id}/adjustments:
+  post:
+    operationId: leaveBalanceAdjust
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Adjust a balance
+    description: >-
+      One adjustment with `bucket`, `days` (steps of 0.5, not 0), and `reason` (10 to 1,000 characters). The server
+      converts the days to half-day units. The own balance of the caller gives 403 `SELF_ADJUST`. An act-as token gives
+      403 `ACT_AS_BLOCKED`. A negative adjustment above the free units gives 422 `INSUFFICIENT_BALANCE`; an inactive
+      employee gives 422 `EMPLOYEE_INACTIVE`. The same key and body replay the first result with 200; the same key with
+      another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the company access list and a missing employee
+      give the same 404 body. Consumer: the adjust side panel.
+    x-permission: "leave:balance:adjust"
+    parameters:
+      - { name: employee_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveAdjustment" }
+    responses:
+      "201":
+        description: The stored adjustment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveAdjustment" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveAdjustment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/lookups/employees:
+  get:
+    operationId: leaveLookupEmployees
+    tags: [leave]
+    summary: Employee picker inside the scope
+    description: >-
+      `id`, `employee_number`, and `name` only, inside the company access list of the reader. It is not a global lookup.
+      Consumer: the filter of `/cuti/saldo`.
+    x-permission: "leave:balance:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    responses:
+      "200":
+        description: The employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveEmployeeLookup" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+# ----- Adjustment import (docs/modules/leave/api.md; the import platform contract) -----
+# A run of another account gives 404, also for an Admin (BR18). The row issue is the platform `ImportRowIssue`.
+
+/api/app/leave/adjustment-imports/template:
+  get:
+    operationId: leaveAdjustmentImportTemplate
+    tags: [leave]
+    summary: Download the CSV template of the adjustment import
+    description: >-
+      `text/csv`, UTF-8 BOM, CRLF. Two columns: the employee number and the days. No activity log line.
+      Consumer: step 1 of the wizard.
+    x-permission: "leave:balance:adjust"
+    responses:
+      "200":
+        description: The template file.
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/adjustment-imports/preview:
+  post:
+    operationId: leaveAdjustmentImportPreview
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Upload an adjustment CSV and preview it
+    description: >-
+      Multipart body with the part `file` and the text part `reason` (10 to 1,000 characters). The preview runs in the
+      request. It stores a `previewed` run with the valid rows. A bad file answers 400 `IMPORT_FILE_INVALID` or
+      `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an issue does not
+      stop the preview. The route is rate limited (S15). Consumer: step 1 of the wizard.
+    x-permission: "leave:balance:adjust"
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveAdjustmentImportPreview" }
+    responses:
+      "201":
+        description: The preview with the counts, the issues, and the reason.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/LeaveAdjustmentImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/adjustment-imports/execute:
+  post:
+    operationId: leaveAdjustmentImportExecute
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Run a previewed adjustment import
+    description: >-
+      One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by
+      `import_id`), the summary row is written, and the activity line is written. A preview older than 30 minutes
+      answers 400 `IMPORT_PREVIEW_EXPIRED`. A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. Execute
+      before preview and a second execute answer 409 `NOT_PREVIEWED`. An unknown run and a run of another account
+      answer 404. The route is rate limited (S15). Consumer: the button `Jalankan Penyesuaian` on step 3.
+    x-permission: "leave:balance:adjust"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveAdjustmentImportExecute" }
+    responses:
+      "202":
+        description: The queued run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/adjustment-imports/{import_id}/status:
+  get:
+    operationId: leaveAdjustmentImportStatus
+    tags: [leave]
+    summary: Get the status of an adjustment import
+    description: >-
+      The platform `ImportRunStatus`. A run of another account gives 404, also for an Admin (BR18). A `previewed` run
+      gives 404. The status is kept 7 days. Consumer: `/cuti/penyesuaian/$importId`.
+    x-permission: "leave:balance:adjust"
+    parameters:
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The status.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportRunStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/adjustment-imports:
+  get:
+    operationId: leaveAdjustmentImportList
+    tags: [leave]
+    summary: Upload history
+    description: >-
+      The summary rows of `leave_adjustment_runs`, paged (`page`, `take` up to 100, default 25). Only the rows of the
+      own account, for every role. The history keeps the state after the run record is removed. Consumer:
+      `/cuti/penyesuaian`.
+    x-permission: "leave:balance:adjust"
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: One page of the history.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveAdjustmentRunList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+# ----- Leave types (Data Master list `leave_type`) -----
+# Reading needs `master-data:manage`. Every write also needs the all-company access (403 for another token).
+
+/api/app/leave/types:
+  get:
+    operationId: leaveTypeList
+    tags: [leave]
+    summary: List the leave types
+    description: >-
+      The leave types, paged (`page`, `take`) with the filter `active`. A manager of one company only reads.
+      Consumer: `/data-master/jenis-cuti`.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+      - { name: active, in: query, schema: { type: boolean } }
+    responses:
+      "200":
+        description: One page of the types.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveTypeList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: leaveTypeCreate
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Create a leave type
+    description: >-
+      Creates the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`. A token
+      without the all-company access gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The replay of the same
+      key and body returns the first result with 200; the same key with another body gives 409
+      `IDEMPOTENCY_CONFLICT`. Consumer: the type page.
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveTypeCreate" }
+    responses:
+      "201":
+        description: The stored type.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "200":
+        description: The replay of the same key; the first stored result.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/types/{id}:
+  get:
+    operationId: leaveTypeGet
+    tags: [leave]
+    summary: Get a leave type
+    description: >-
+      One type with its attributes and the numbers in force today (`current_limits`, read through `settings.Reader`).
+      Consumer: the type page.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The type.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: leaveTypeUpdate
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Change a leave type
+    description: >-
+      Changes the name, the order, or an attribute. `code` cannot change: a body with `code` gives 422. A request in
+      flight keeps its snapshot (BR12). Same authority and key rule as create: a token without the all-company access
+      gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The same key with another body gives 409
+      `IDEMPOTENCY_CONFLICT`. Consumer: the type page.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveTypeUpdate" }
+    responses:
+      "200":
+        description: The changed type. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/types/{id}/deactivate:
+  post:
+    operationId: leaveTypeDeactivate
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Deactivate a leave type
+    description: >-
+      A new request cannot use the type after this. A pending request keeps its snapshot, so there is no block
+      (BR12). The effect is global, so the authority is the same as create. Deactivate on an inactive type gives 409
+      `CONFLICT`. Consumer: the row action.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveTypeToggle" }
+    responses:
+      "200":
+        description: The inactive type. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/leave/types/{id}/activate:
+  post:
+    operationId: leaveTypeActivate
+    x-guards: [forbid-act-as]
+    tags: [leave]
+    summary: Activate a leave type
+    description: >-
+      Makes an inactive type usable again. The effect is global, so the authority is the same as create. Activate on
+      an active type gives 409 `CONFLICT`. Consumer: the row action.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/leave.yaml#/RequestLeaveTypeToggle" }
+    responses:
+      "200":
+        description: The active type. Also the replay of the same key.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/leave.yaml#/ResponseLeaveType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

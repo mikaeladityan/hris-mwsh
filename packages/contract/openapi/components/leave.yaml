@@ -1,0 +1,622 @@
+# Schemas of the Leave module (docs/modules/leave/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# A paged list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The own ledger is the one keyset list: `items` and `next_cursor`.
+# Half days: one full day is 2 units. Every response field named `*_units` is an integer count of half days and no
+# response holds `days`. Only the adjustment body holds `days` (a number in steps of 0.5); the server converts it (AC18).
+# No request body names `units`, `balance`, `kind`, or (for a request-driven operation) `bucket` (AB1). Every request
+# body refuses an unknown field. A mutation takes an `idempotency_key` (S11).
+# An optional field that is empty is a missing key. A response field that can have no value is present with `null`,
+# not missing, unless the schema lists it as optional.
+
+# ----- Enums that also exist in the database -----
+LeaveBucket:
+  type: string
+  enum: [ANNUAL, COMPENSATORY]
+
+LeaveLotSource:
+  type: string
+  enum: [GRANT, CARRY, COMP_CREDIT, ADJUST, OPENING]
+
+LeaveEntryKind:
+  type: string
+  enum: [GRANT, HOLD, USE, RELEASE, EXPIRE, ADJUST, COMP_CREDIT, CARRY, REVERSAL]
+
+LeaveReferenceType:
+  type: string
+  enum: [REQUEST, OVERTIME, ADJUST_KEY, SYSTEM]
+
+LeaveDeducts:
+  type: string
+  description: Which balance a leave type deducts. The values equal `PermohonanTypeDeducts`.
+  enum: [NONE, ANNUAL, COMPENSATORY]
+
+LeaveDocumentRule:
+  type: string
+  description: When a leave type needs an attachment. The values equal `PermohonanDocumentRule`.
+  enum: [NEVER, FROM_NTH_DAY, ALWAYS]
+
+LeaveCountBasis:
+  type: string
+  enum: [WORK_DAYS, CALENDAR_DAYS]
+
+LeaveAdjustmentRunState:
+  type: string
+  description: The state of a row of `leave_adjustment_runs`. It is not the lower-case `ImportRunState` of the platform.
+  enum: [QUEUED, ACTIVE, COMPLETED, FAILED]
+
+LeaveEligibleGender:
+  type: string
+  description: The only value of `leave_types.eligible_gender`. A type for every gender has no value (`null`).
+  enum: [FEMALE]
+
+# ----- Enums that are not database enums -----
+LeaveBalanceSort:
+  type: string
+  description: Sort keys of the HR balance list. The tie-break is the employee id (D05).
+  enum: [employee_number, employee_name, annual_units]
+
+LeaveSortOrder:
+  type: string
+  enum: [asc, desc]
+
+# The row issue `code` of the adjustment import. `FORMULA_CHARACTER` is a platform code and is not listed here.
+LeaveAdjustmentIssueCode:
+  type: string
+  enum:
+    - REQUIRED_MISSING
+    - EMPLOYEE_NOT_FOUND
+    - EMPLOYEE_INACTIVE
+    - DUPLICATE_EMPLOYEE
+    - DAYS_INVALID
+    - DAYS_NOT_HALF_STEP
+    - DAYS_ZERO
+    - SELF_ADJUST
+    - WOULD_GO_NEGATIVE
+
+# ----- Small shared shapes -----
+LeaveDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+LeaveInstant:
+  type: string
+  format: date-time
+
+LeaveIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+LeaveCursor:
+  type: string
+  description: >-
+    An opaque position in the own ledger order (`occurred_on`, `id` of the last row). Send the `next_cursor` of the
+    previous response, unchanged.
+  minLength: 1
+  maxLength: 512
+
+LeaveAdjustmentReason:
+  type: string
+  description: The reason of an adjustment or of an upload, 10 to 1,000 characters. `""` gives 422 (BR16).
+  minLength: 10
+  maxLength: 1000
+
+# ----- Balances -----
+LeaveBucketBalance:
+  type: object
+  description: >-
+    The balance of one bucket. `balance_units` is the balance head. `held_units` is the part that a pending request
+    holds. `available_units` is the part that a new request may use today: balance minus held, without a lot that
+    has lapsed (data rule 3a).
+  required: [bucket, balance_units, held_units, available_units]
+  properties:
+    bucket:
+      $ref: "#/LeaveBucket"
+    balance_units:
+      type: integer
+      minimum: 0
+    held_units:
+      type: integer
+      minimum: 0
+    available_units:
+      type: integer
+      minimum: 0
+
+LeaveNextExpiry:
+  type: object
+  description: The earliest lot that still has free units, for the line "N hari hangus pada ...".
+  required: [bucket, expires_on, units]
+  properties:
+    bucket:
+      $ref: "#/LeaveBucket"
+    expires_on:
+      $ref: "#/LeaveDate"
+    units:
+      type: integer
+      minimum: 1
+      description: The free units of that lot that lapse on `expires_on`.
+
+ResponseLeaveMyBalances:
+  type: object
+  description: >-
+    The own balances. `balances` always holds one entry for each bucket, in the order `ANNUAL`, `COMPENSATORY`, also
+    when a bucket has no row. `next_expiry` is null when no lot lapses.
+  required: [balances, next_expiry]
+  properties:
+    balances:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: "#/LeaveBucketBalance"
+    next_expiry:
+      oneOf:
+        - $ref: "#/LeaveNextExpiry"
+        - type: "null"
+
+# ----- Ledger -----
+LeaveLedgerEntry:
+  type: object
+  description: >-
+    One ledger entry. `balance_units` and `held_units` are the signed change of the balance and of the held units
+    (a `HOLD` changes only `held_units`). `reference_label` is the display text of the source, such as the number of
+    a request. `reference_date` is the day that the entry is for. `reason` is set for an `ADJUST` and null otherwise.
+  required: [id, occurred_on, kind, bucket, balance_units, held_units, reference_type, reference_label, reference_date, reason]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    occurred_on:
+      $ref: "#/LeaveDate"
+    kind:
+      $ref: "#/LeaveEntryKind"
+    bucket:
+      $ref: "#/LeaveBucket"
+    balance_units:
+      type: integer
+    held_units:
+      type: integer
+    reference_type:
+      $ref: "#/LeaveReferenceType"
+    reference_label:
+      type: [string, "null"]
+    reference_date:
+      oneOf:
+        - $ref: "#/LeaveDate"
+        - type: "null"
+    reason:
+      type: [string, "null"]
+
+LeaveLedgerEntryHr:
+  description: A ledger entry for HR. It adds the name of the account that acted. `actor_name` is null for a system entry.
+  allOf:
+    - $ref: "#/LeaveLedgerEntry"
+    - type: object
+      required: [actor_name]
+      properties:
+        actor_name:
+          type: [string, "null"]
+
+ResponseLeaveMyLedger:
+  type: object
+  description: One keyset page of the own ledger, newest first. `next_cursor` is null on the last page.
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/LeaveLedgerEntry"
+    next_cursor:
+      oneOf:
+        - $ref: "#/LeaveCursor"
+        - type: "null"
+
+ResponseLeaveLedgerList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/LeaveLedgerEntryHr"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- HR balance list and detail -----
+LeaveBalanceRow:
+  type: object
+  description: >-
+    A row of the HR list. `annual_units` and `comp_units` are the balance heads (not net of held units).
+    `held_units` is the sum of both buckets. `next_expiry_on` is null when no lot lapses.
+  required: [employee_id, employee_number, employee_name, status, annual_units, comp_units, held_units, next_expiry_on]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    status:
+      $ref: "./employee.yaml#/EmployeeStatus"
+    annual_units:
+      type: integer
+      minimum: 0
+    comp_units:
+      type: integer
+      minimum: 0
+    held_units:
+      type: integer
+      minimum: 0
+    next_expiry_on:
+      oneOf:
+        - $ref: "#/LeaveDate"
+        - type: "null"
+
+ResponseLeaveBalanceList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/LeaveBalanceRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+LeaveLot:
+  type: object
+  description: >-
+    One group of days with one lapse date. `period_start`, `period_end`, and `period_no` are set for a `GRANT` lot
+    and null for every other source. `units_left` includes the held units; `held_units` is the held part.
+  required: [id, bucket, source, period_start, period_end, period_no, granted_units, units_left, held_units, expires_on]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    bucket:
+      $ref: "#/LeaveBucket"
+    source:
+      $ref: "#/LeaveLotSource"
+    period_start:
+      oneOf:
+        - $ref: "#/LeaveDate"
+        - type: "null"
+    period_end:
+      oneOf:
+        - $ref: "#/LeaveDate"
+        - type: "null"
+    period_no:
+      type: [integer, "null"]
+      minimum: 1
+    granted_units:
+      type: integer
+      minimum: 1
+    units_left:
+      type: integer
+      minimum: 1
+      description: Only a lot with units left is listed.
+    held_units:
+      type: integer
+      minimum: 0
+    expires_on:
+      $ref: "#/LeaveDate"
+
+ResponseLeaveBalanceDetail:
+  type: object
+  description: The balances and the open lots of one employee, first-expiring-first.
+  required: [employee_id, employee_number, employee_name, status, balances, lots]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    employee_name:
+      type: string
+    status:
+      $ref: "./employee.yaml#/EmployeeStatus"
+    balances:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: "#/LeaveBucketBalance"
+    lots:
+      type: array
+      items:
+        $ref: "#/LeaveLot"
+
+ResponseLeaveEmployeeLookup:
+  type: object
+  description: "`id`, `employee_number`, and `name` only, inside the company access list of the reader."
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        required: [id, employee_number, name]
+        properties:
+          id:
+            $ref: "./common.yaml#/Guid"
+          employee_number:
+            type: string
+          name:
+            type: string
+
+# ----- Adjustment -----
+RequestLeaveAdjustment:
+  type: object
+  description: >-
+    One manual adjustment. `days` is a number in steps of 0.5, positive or negative, never 0 (0 gives 422). The
+    server converts it to half-day units. The same key with another body gives 409 `IDEMPOTENCY_CONFLICT`.
+  required: [idempotency_key, bucket, days, reason]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/LeaveIdempotencyKey"
+    bucket:
+      $ref: "#/LeaveBucket"
+    days:
+      type: number
+      multipleOf: 0.5
+      minimum: -1000
+      maximum: 1000
+    reason:
+      $ref: "#/LeaveAdjustmentReason"
+
+ResponseLeaveAdjustment:
+  type: object
+  description: >-
+    The result of one adjustment: the balances after it and the entries of the operation. A negative adjustment over
+    several lots has one entry for each lot. A replay returns the entries of the first run.
+  required: [employee_id, balances, entries]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    balances:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items:
+        $ref: "#/LeaveBucketBalance"
+    entries:
+      type: array
+      minItems: 1
+      items:
+        $ref: "#/LeaveLedgerEntryHr"
+
+# ----- Adjustment import -----
+RequestLeaveAdjustmentImportPreview:
+  type: object
+  description: A multipart body. The file is CSV (employee number and days) and the `reason` is for every row (BR16).
+  required: [file, reason]
+  properties:
+    file:
+      type: string
+      format: binary
+    reason:
+      $ref: "#/LeaveAdjustmentReason"
+
+RequestLeaveAdjustmentImportExecute:
+  type: object
+  required: [import_id]
+  additionalProperties: false
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+
+LeaveAdjustmentImportPreview:
+  description: >-
+    The platform `ImportPreview` plus the `reason` of the run. A row with an issue is skipped by the run, so the
+    skipped count of the summary is `error_rows`.
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/LeaveAdjustmentReason"
+
+LeaveAdjustmentRunRow:
+  type: object
+  description: >-
+    One summary row of `leave_adjustment_runs`. The history shows only the runs of the caller, for every role (BR18).
+    `error_code` is set only with `FAILED`.
+  required: [import_id, created_at, actor_name, reason, applied_rows, skipped_rows, state, error_code]
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+    created_at:
+      $ref: "#/LeaveInstant"
+    actor_name:
+      type: string
+    reason:
+      type: string
+    applied_rows:
+      type: integer
+      minimum: 0
+    skipped_rows:
+      type: integer
+      minimum: 0
+    state:
+      $ref: "#/LeaveAdjustmentRunState"
+    error_code:
+      type: [string, "null"]
+
+ResponseLeaveAdjustmentRunList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/LeaveAdjustmentRunRow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Leave types -----
+LeaveTypeCode:
+  type: string
+  description: The code of the list item, 1 to 20 characters. It cannot change after create.
+  minLength: 1
+  maxLength: 20
+
+LeaveTypeName:
+  type: string
+  minLength: 1
+  maxLength: 200
+
+LeaveTypeSortOrder:
+  type: integer
+  minimum: 0
+  maximum: 9999
+
+LeaveType:
+  type: object
+  description: >-
+    One leave type, which is the item of the list `leave_type` and its attributes. `eligible_gender` is null for every
+    gender.
+  required: [id, code, name, sort_order, active, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance, eligible_gender]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      $ref: "#/LeaveTypeCode"
+    name:
+      $ref: "#/LeaveTypeName"
+    sort_order:
+      $ref: "#/LeaveTypeSortOrder"
+    active:
+      type: boolean
+    deducts:
+      $ref: "#/LeaveDeducts"
+    paid:
+      type: boolean
+    document_rule:
+      $ref: "#/LeaveDocumentRule"
+    count_basis:
+      $ref: "#/LeaveCountBasis"
+    allows_half_day:
+      type: boolean
+    excuses_attendance:
+      type: boolean
+    eligible_gender:
+      oneOf:
+        - $ref: "#/LeaveEligibleGender"
+        - type: "null"
+
+LeaveTypeLimits:
+  type: object
+  description: The numbers in force today, read through `settings.Reader`. They are read only here; Settings owns them.
+  required: [max_days_per_request, backdate_limit_work_days, attachment_from_day]
+  properties:
+    max_days_per_request:
+      type: integer
+      minimum: 1
+      maximum: 366
+    backdate_limit_work_days:
+      type: integer
+      minimum: 0
+    attachment_from_day:
+      type: integer
+      minimum: 1
+
+ResponseLeaveType:
+  description: One type with the numbers in force today.
+  allOf:
+    - $ref: "#/LeaveType"
+    - type: object
+      required: [current_limits]
+      properties:
+        current_limits:
+          $ref: "#/LeaveTypeLimits"
+
+ResponseLeaveTypeList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/LeaveType"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestLeaveTypeCreate:
+  type: object
+  description: >-
+    Create a type: the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`.
+    It needs the all-company access (data rule 9). `eligible_gender` is a missing key for every gender.
+  required: [idempotency_key, code, name, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/LeaveIdempotencyKey"
+    code:
+      $ref: "#/LeaveTypeCode"
+    name:
+      $ref: "#/LeaveTypeName"
+    sort_order:
+      $ref: "#/LeaveTypeSortOrder"
+    deducts:
+      $ref: "#/LeaveDeducts"
+    paid:
+      type: boolean
+    document_rule:
+      $ref: "#/LeaveDocumentRule"
+    count_basis:
+      $ref: "#/LeaveCountBasis"
+    allows_half_day:
+      type: boolean
+    excuses_attendance:
+      type: boolean
+    eligible_gender:
+      $ref: "#/LeaveEligibleGender"
+
+RequestLeaveTypeUpdate:
+  type: object
+  description: >-
+    Change the name, the order, or an attribute. At least one field besides the key. `code` is not a property, so a
+    body with `code` gives 422 (BR12). A request in flight keeps its snapshot.
+  required: [idempotency_key]
+  minProperties: 2
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/LeaveIdempotencyKey"
+    name:
+      $ref: "#/LeaveTypeName"
+    sort_order:
+      $ref: "#/LeaveTypeSortOrder"
+    deducts:
+      $ref: "#/LeaveDeducts"
+    paid:
+      type: boolean
+    document_rule:
+      $ref: "#/LeaveDocumentRule"
+    count_basis:
+      $ref: "#/LeaveCountBasis"
+    allows_half_day:
+      type: boolean
+    excuses_attendance:
+      type: boolean
+    eligible_gender:
+      description: A value sets the gender rule. `null` clears it, so the type is for every gender.
+      oneOf:
+        - $ref: "#/LeaveEligibleGender"
+        - type: "null"
+
+RequestLeaveTypeToggle:
+  type: object
+  description: Activate or deactivate a type. The replay of the same key returns the stored result with 200.
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/LeaveIdempotencyKey"

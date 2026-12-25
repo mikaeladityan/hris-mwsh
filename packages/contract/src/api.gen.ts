@@ -5115,6 +5115,334 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/leave/me/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own balances
+         * @description The balances of the employee of the token, one entry for each bucket (`balance_units`, `held_units`, `available_units`), and the next lapse. The employee comes from the token only. Consumer: `/me/permohonan/saldo`.
+         */
+        get: operations["leaveMeBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/me/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own ledger
+         * @description The own ledger, newest first, by keyset. `limit` is 1 to 100 (default 30). Send the `next_cursor` of the previous response as `cursor`. A bad `cursor` gives 422. Consumer: `/me/permohonan/saldo` (infinite scroll).
+         */
+        get: operations["leaveMeLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/balances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * HR list of balances
+         * @description The balances of the employees inside the company access list of the reader, paged. `search` is 2 to 100 characters of the name or the number. Consumer: `/cuti/saldo`.
+         */
+        get: operations["leaveBalanceList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/balances/{employee_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Balances and open lots of one employee
+         * @description The balances and the open lots of one employee. An employee outside the company access list and a missing employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.
+         */
+        get: operations["leaveBalanceGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/balances/{employee_id}/ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ledger of one employee
+         * @description The ledger of one employee, newest first, paged (`page`, `take` up to 100, default 25). An employee outside the company access list and a missing employee give the same 404 body. Consumer: `/cuti/saldo/$employeeId`.
+         */
+        get: operations["leaveBalanceLedger"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/balances/{employee_id}/adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adjust a balance
+         * @description One adjustment with `bucket`, `days` (steps of 0.5, not 0), and `reason` (10 to 1,000 characters). The server converts the days to half-day units. The own balance of the caller gives 403 `SELF_ADJUST`. An act-as token gives 403 `ACT_AS_BLOCKED`. A negative adjustment above the free units gives 422 `INSUFFICIENT_BALANCE`; an inactive employee gives 422 `EMPLOYEE_INACTIVE`. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the company access list and a missing employee give the same 404 body. Consumer: the adjust side panel.
+         */
+        post: operations["leaveBalanceAdjust"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee picker inside the scope
+         * @description `id`, `employee_number`, and `name` only, inside the company access list of the reader. It is not a global lookup. Consumer: the filter of `/cuti/saldo`.
+         */
+        get: operations["leaveLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/adjustment-imports/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template of the adjustment import
+         * @description `text/csv`, UTF-8 BOM, CRLF. Two columns: the employee number and the days. No activity log line. Consumer: step 1 of the wizard.
+         */
+        get: operations["leaveAdjustmentImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/adjustment-imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload an adjustment CSV and preview it
+         * @description Multipart body with the part `file` and the text part `reason` (10 to 1,000 characters). The preview runs in the request. It stores a `previewed` run with the valid rows. A bad file answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT`. A row with an issue does not stop the preview. The route is rate limited (S15). Consumer: step 1 of the wizard.
+         */
+        post: operations["leaveAdjustmentImportPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/adjustment-imports/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a previewed adjustment import
+         * @description One transaction: the run changes from `previewed` to `queued`, the River job is inserted (unique by `import_id`), the summary row is written, and the activity line is written. A preview older than 30 minutes answers 400 `IMPORT_PREVIEW_EXPIRED`. A preview with 0 valid rows answers 400 `IMPORT_NO_VALID_ROWS`. Execute before preview and a second execute answer 409 `NOT_PREVIEWED`. An unknown run and a run of another account answer 404. The route is rate limited (S15). Consumer: the button `Jalankan Penyesuaian` on step 3.
+         */
+        post: operations["leaveAdjustmentImportExecute"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/adjustment-imports/{import_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of an adjustment import
+         * @description The platform `ImportRunStatus`. A run of another account gives 404, also for an Admin (BR18). A `previewed` run gives 404. The status is kept 7 days. Consumer: `/cuti/penyesuaian/$importId`.
+         */
+        get: operations["leaveAdjustmentImportStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/adjustment-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Upload history
+         * @description The summary rows of `leave_adjustment_runs`, paged (`page`, `take` up to 100, default 25). Only the rows of the own account, for every role. The history keeps the state after the run record is removed. Consumer: `/cuti/penyesuaian`.
+         */
+        get: operations["leaveAdjustmentImportList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the leave types
+         * @description The leave types, paged (`page`, `take`) with the filter `active`. A manager of one company only reads. Consumer: `/data-master/jenis-cuti`.
+         */
+        get: operations["leaveTypeList"];
+        put?: never;
+        /**
+         * Create a leave type
+         * @description Creates the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`. A token without the all-company access gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The replay of the same key and body returns the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the type page.
+         */
+        post: operations["leaveTypeCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a leave type
+         * @description One type with its attributes and the numbers in force today (`current_limits`, read through `settings.Reader`). Consumer: the type page.
+         */
+        get: operations["leaveTypeGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a leave type
+         * @description Changes the name, the order, or an attribute. `code` cannot change: a body with `code` gives 422. A request in flight keeps its snapshot (BR12). Same authority and key rule as create: a token without the all-company access gives 403 and an act-as token gives 403 `ACT_AS_BLOCKED`. The same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the type page.
+         */
+        patch: operations["leaveTypeUpdate"];
+        trace?: never;
+    };
+    "/api/app/leave/types/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a leave type
+         * @description A new request cannot use the type after this. A pending request keeps its snapshot, so there is no block (BR12). The effect is global, so the authority is the same as create. Deactivate on an inactive type gives 409 `CONFLICT`. Consumer: the row action.
+         */
+        post: operations["leaveTypeDeactivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/leave/types/{id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate a leave type
+         * @description Makes an inactive type usable again. The effect is global, so the authority is the same as create. Activate on an active type gives 409 `CONFLICT`. Consumer: the row action.
+         */
+        post: operations["leaveTypeActivate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5209,6 +5537,8 @@ export interface components {
             /** @description The number of previous live assignments that the job closed (BR43). */
             closed: number;
         };
+        /** @enum {string} */
+        LeaveAdjustmentIssueCode: "REQUIRED_MISSING" | "EMPLOYEE_NOT_FOUND" | "EMPLOYEE_INACTIVE" | "DUPLICATE_EMPLOYEE" | "DAYS_INVALID" | "DAYS_NOT_HALF_STEP" | "DAYS_ZERO" | "SELF_ADJUST" | "WOULD_GO_NEGATIVE";
         /** @description Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
         RequestLogin: {
             /** @description The login email, the employee number, or the username. The API lower-cases it. */
@@ -9368,6 +9698,251 @@ export interface components {
                 employee_number: string;
                 name: string;
             }[];
+        };
+        /** @enum {string} */
+        LeaveBucket: "ANNUAL" | "COMPENSATORY";
+        /** @description The balance of one bucket. `balance_units` is the balance head. `held_units` is the part that a pending request holds. `available_units` is the part that a new request may use today: balance minus held, without a lot that has lapsed (data rule 3a). */
+        LeaveBucketBalance: {
+            bucket: components["schemas"]["LeaveBucket"];
+            balance_units: number;
+            held_units: number;
+            available_units: number;
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        LeaveDate: string;
+        /** @description The earliest lot that still has free units, for the line "N hari hangus pada ...". */
+        LeaveNextExpiry: {
+            bucket: components["schemas"]["LeaveBucket"];
+            expires_on: components["schemas"]["LeaveDate"];
+            /** @description The free units of that lot that lapse on `expires_on`. */
+            units: number;
+        };
+        /** @description The own balances. `balances` always holds one entry for each bucket, in the order `ANNUAL`, `COMPENSATORY`, also when a bucket has no row. `next_expiry` is null when no lot lapses. */
+        ResponseLeaveMyBalances: {
+            balances: components["schemas"]["LeaveBucketBalance"][];
+            next_expiry: components["schemas"]["LeaveNextExpiry"] | null;
+        };
+        /** @description An opaque position in the own ledger order (`occurred_on`, `id` of the last row). Send the `next_cursor` of the previous response, unchanged. */
+        LeaveCursor: string;
+        /** @enum {string} */
+        LeaveEntryKind: "GRANT" | "HOLD" | "USE" | "RELEASE" | "EXPIRE" | "ADJUST" | "COMP_CREDIT" | "CARRY" | "REVERSAL";
+        /** @enum {string} */
+        LeaveReferenceType: "REQUEST" | "OVERTIME" | "ADJUST_KEY" | "SYSTEM";
+        /** @description One ledger entry. `balance_units` and `held_units` are the signed change of the balance and of the held units (a `HOLD` changes only `held_units`). `reference_label` is the display text of the source, such as the number of a request. `reference_date` is the day that the entry is for. `reason` is set for an `ADJUST` and null otherwise. */
+        LeaveLedgerEntry: {
+            id: components["schemas"]["Guid"];
+            occurred_on: components["schemas"]["LeaveDate"];
+            kind: components["schemas"]["LeaveEntryKind"];
+            bucket: components["schemas"]["LeaveBucket"];
+            balance_units: number;
+            held_units: number;
+            reference_type: components["schemas"]["LeaveReferenceType"];
+            reference_label: string | null;
+            reference_date: components["schemas"]["LeaveDate"] | null;
+            reason: string | null;
+        };
+        /** @description One keyset page of the own ledger, newest first. `next_cursor` is null on the last page. */
+        ResponseLeaveMyLedger: {
+            items: components["schemas"]["LeaveLedgerEntry"][];
+            next_cursor: components["schemas"]["LeaveCursor"] | null;
+        };
+        /**
+         * @description Sort keys of the HR balance list. The tie-break is the employee id (D05).
+         * @enum {string}
+         */
+        LeaveBalanceSort: "employee_number" | "employee_name" | "annual_units";
+        /** @enum {string} */
+        LeaveSortOrder: "asc" | "desc";
+        /** @description A row of the HR list. `annual_units` and `comp_units` are the balance heads (not net of held units). `held_units` is the sum of both buckets. `next_expiry_on` is null when no lot lapses. */
+        LeaveBalanceRow: {
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            status: components["schemas"]["EmployeeStatus"];
+            annual_units: number;
+            comp_units: number;
+            held_units: number;
+            next_expiry_on: components["schemas"]["LeaveDate"] | null;
+        };
+        ResponseLeaveBalanceList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["LeaveBalanceRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @enum {string} */
+        LeaveLotSource: "GRANT" | "CARRY" | "COMP_CREDIT" | "ADJUST" | "OPENING";
+        /** @description One group of days with one lapse date. `period_start`, `period_end`, and `period_no` are set for a `GRANT` lot and null for every other source. `units_left` includes the held units; `held_units` is the held part. */
+        LeaveLot: {
+            id: components["schemas"]["Guid"];
+            bucket: components["schemas"]["LeaveBucket"];
+            source: components["schemas"]["LeaveLotSource"];
+            period_start: components["schemas"]["LeaveDate"] | null;
+            period_end: components["schemas"]["LeaveDate"] | null;
+            period_no: number | null;
+            granted_units: number;
+            /** @description Only a lot with units left is listed. */
+            units_left: number;
+            held_units: number;
+            expires_on: components["schemas"]["LeaveDate"];
+        };
+        /** @description The balances and the open lots of one employee, first-expiring-first. */
+        ResponseLeaveBalanceDetail: {
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            status: components["schemas"]["EmployeeStatus"];
+            balances: components["schemas"]["LeaveBucketBalance"][];
+            lots: components["schemas"]["LeaveLot"][];
+        };
+        /** @description A ledger entry for HR. It adds the name of the account that acted. `actor_name` is null for a system entry. */
+        LeaveLedgerEntryHr: components["schemas"]["LeaveLedgerEntry"] & {
+            actor_name: string | null;
+        };
+        ResponseLeaveLedgerList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["LeaveLedgerEntryHr"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The reason of an adjustment or of an upload, 10 to 1,000 characters. `""` gives 422 (BR16). */
+        LeaveAdjustmentReason: string;
+        /** @description One manual adjustment. `days` is a number in steps of 0.5, positive or negative, never 0 (0 gives 422). The server converts it to half-day units. The same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. */
+        RequestLeaveAdjustment: {
+            idempotency_key: components["schemas"]["Guid"];
+            bucket: components["schemas"]["LeaveBucket"];
+            days: number;
+            reason: components["schemas"]["LeaveAdjustmentReason"];
+        };
+        /** @description The result of one adjustment: the balances after it and the entries of the operation. A negative adjustment over several lots has one entry for each lot. A replay returns the entries of the first run. */
+        ResponseLeaveAdjustment: {
+            employee_id: components["schemas"]["Guid"];
+            balances: components["schemas"]["LeaveBucketBalance"][];
+            entries: components["schemas"]["LeaveLedgerEntryHr"][];
+        };
+        /** @description `id`, `employee_number`, and `name` only, inside the company access list of the reader. */
+        ResponseLeaveEmployeeLookup: {
+            items: {
+                id: components["schemas"]["Guid"];
+                employee_number: string;
+                name: string;
+            }[];
+        };
+        /** @description A multipart body. The file is CSV (employee number and days) and the `reason` is for every row (BR16). */
+        RequestLeaveAdjustmentImportPreview: {
+            /** Format: binary */
+            file: string;
+            reason: components["schemas"]["LeaveAdjustmentReason"];
+        };
+        /** @description The platform `ImportPreview` plus the `reason` of the run. A row with an issue is skipped by the run, so the skipped count of the summary is `error_rows`. */
+        LeaveAdjustmentImportPreview: components["schemas"]["ImportPreview"] & {
+            reason: components["schemas"]["LeaveAdjustmentReason"];
+        };
+        RequestLeaveAdjustmentImportExecute: {
+            import_id: components["schemas"]["Guid"];
+        };
+        /** Format: date-time */
+        LeaveInstant: string;
+        /**
+         * @description The state of a row of `leave_adjustment_runs`. It is not the lower-case `ImportRunState` of the platform.
+         * @enum {string}
+         */
+        LeaveAdjustmentRunState: "QUEUED" | "ACTIVE" | "COMPLETED" | "FAILED";
+        /** @description One summary row of `leave_adjustment_runs`. The history shows only the runs of the caller, for every role (BR18). `error_code` is set only with `FAILED`. */
+        LeaveAdjustmentRunRow: {
+            import_id: components["schemas"]["Guid"];
+            created_at: components["schemas"]["LeaveInstant"];
+            actor_name: string;
+            reason: string;
+            applied_rows: number;
+            skipped_rows: number;
+            state: components["schemas"]["LeaveAdjustmentRunState"];
+            error_code: string | null;
+        };
+        ResponseLeaveAdjustmentRunList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["LeaveAdjustmentRunRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The code of the list item, 1 to 20 characters. It cannot change after create. */
+        LeaveTypeCode: string;
+        LeaveTypeName: string;
+        LeaveTypeSortOrder: number;
+        /**
+         * @description Which balance a leave type deducts. The values equal `PermohonanTypeDeducts`.
+         * @enum {string}
+         */
+        LeaveDeducts: "NONE" | "ANNUAL" | "COMPENSATORY";
+        /**
+         * @description When a leave type needs an attachment. The values equal `PermohonanDocumentRule`.
+         * @enum {string}
+         */
+        LeaveDocumentRule: "NEVER" | "FROM_NTH_DAY" | "ALWAYS";
+        /** @enum {string} */
+        LeaveCountBasis: "WORK_DAYS" | "CALENDAR_DAYS";
+        /**
+         * @description The only value of `leave_types.eligible_gender`. A type for every gender has no value (`null`).
+         * @enum {string}
+         */
+        LeaveEligibleGender: "FEMALE";
+        /** @description One leave type, which is the item of the list `leave_type` and its attributes. `eligible_gender` is null for every gender. */
+        LeaveType: {
+            id: components["schemas"]["Guid"];
+            code: components["schemas"]["LeaveTypeCode"];
+            name: components["schemas"]["LeaveTypeName"];
+            sort_order: components["schemas"]["LeaveTypeSortOrder"];
+            active: boolean;
+            deducts: components["schemas"]["LeaveDeducts"];
+            paid: boolean;
+            document_rule: components["schemas"]["LeaveDocumentRule"];
+            count_basis: components["schemas"]["LeaveCountBasis"];
+            allows_half_day: boolean;
+            excuses_attendance: boolean;
+            eligible_gender: components["schemas"]["LeaveEligibleGender"] | null;
+        };
+        ResponseLeaveTypeList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["LeaveType"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description Create a type: the item and its attributes in one transaction. A duplicate `code` gives 409 `TYPE_CODE_TAKEN`. It needs the all-company access (data rule 9). `eligible_gender` is a missing key for every gender. */
+        RequestLeaveTypeCreate: {
+            idempotency_key: components["schemas"]["Guid"];
+            code: components["schemas"]["LeaveTypeCode"];
+            name: components["schemas"]["LeaveTypeName"];
+            sort_order?: components["schemas"]["LeaveTypeSortOrder"];
+            deducts: components["schemas"]["LeaveDeducts"];
+            paid: boolean;
+            document_rule: components["schemas"]["LeaveDocumentRule"];
+            count_basis: components["schemas"]["LeaveCountBasis"];
+            allows_half_day: boolean;
+            excuses_attendance: boolean;
+            eligible_gender?: components["schemas"]["LeaveEligibleGender"];
+        };
+        /** @description The numbers in force today, read through `settings.Reader`. They are read only here; Settings owns them. */
+        LeaveTypeLimits: {
+            max_days_per_request: number;
+            backdate_limit_work_days: number;
+            attachment_from_day: number;
+        };
+        /** @description One type with the numbers in force today. */
+        ResponseLeaveType: components["schemas"]["LeaveType"] & {
+            current_limits: components["schemas"]["LeaveTypeLimits"];
+        };
+        /** @description Change the name, the order, or an attribute. At least one field besides the key. `code` is not a property, so a body with `code` gives 422 (BR12). A request in flight keeps its snapshot. */
+        RequestLeaveTypeUpdate: {
+            idempotency_key: components["schemas"]["Guid"];
+            name?: components["schemas"]["LeaveTypeName"];
+            sort_order?: components["schemas"]["LeaveTypeSortOrder"];
+            deducts?: components["schemas"]["LeaveDeducts"];
+            paid?: boolean;
+            document_rule?: components["schemas"]["LeaveDocumentRule"];
+            count_basis?: components["schemas"]["LeaveCountBasis"];
+            allows_half_day?: boolean;
+            excuses_attendance?: boolean;
+            /** @description A value sets the gender rule. `null` clears it, so the type is for every gender. */
+            eligible_gender?: components["schemas"]["LeaveEligibleGender"] | null;
+        };
+        /** @description Activate or deactivate a type. The replay of the same key returns the stored result with 200. */
+        RequestLeaveTypeToggle: {
+            idempotency_key: components["schemas"]["Guid"];
         };
         /** @description One change request that the job made. */
         EntryImportRequest: {
@@ -20290,6 +20865,643 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveMeBalances: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The balances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveMyBalances"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveMeLedger: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["LeaveCursor"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the own ledger. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveMyLedger"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveBalanceList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+                search?: string;
+                company_id?: components["schemas"]["Guid"];
+                division_id?: components["schemas"]["Guid"];
+                /** @description The employee status. `ACTIVE` and `INACTIVE` are the values of the filter; no value means all. */
+                status?: components["schemas"]["EmployeeStatus"];
+                sortBy?: components["schemas"]["LeaveBalanceSort"];
+                sortOrder?: components["schemas"]["LeaveSortOrder"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of balances. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveBalanceList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveBalanceGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The balances and the lots. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveBalanceDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveBalanceLedger: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                employee_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the ledger. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveLedgerList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveBalanceAdjust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                employee_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveAdjustment"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveAdjustment"];
+                    };
+                };
+            };
+            /** @description The stored adjustment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveAdjustment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveLookupEmployees: {
+        parameters: {
+            query?: {
+                search?: string;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveEmployeeLookup"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveAdjustmentImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveAdjustmentImportPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestLeaveAdjustmentImportPreview"];
+            };
+        };
+        responses: {
+            /** @description The preview with the counts, the issues, and the reason. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["LeaveAdjustmentImportPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveAdjustmentImportExecute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveAdjustmentImportExecute"];
+            };
+        };
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportEnqueued"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveAdjustmentImportStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ImportRunStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveAdjustmentImportList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveAdjustmentRunList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+                active?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveTypeList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            /** @description The stored type. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The changed type. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeDeactivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveTypeToggle"];
+            };
+        };
+        responses: {
+            /** @description The inactive type. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    leaveTypeActivate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLeaveTypeToggle"];
+            };
+        };
+        responses: {
+            /** @description The active type. Also the replay of the same key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

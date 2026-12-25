@@ -56,6 +56,8 @@ tags:
     description: Clock In and Clock Out with evidence, breaks, records, anomalies, corrections, geofences, and the data pull.
   - name: permohonan
     description: Time off, day change, and attendance requests, their approval queue, and the cancellation of an approved request.
+  - name: leave
+    description: Leave balances, the ledger, manual and uploaded adjustments, and the leave types.
 security:
   - bearerAuth: []
 paths:
@@ -559,6 +561,38 @@ paths:
     $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1form-options"
   "/api/app/permohonan/lookups/employees":
     $ref: "./paths/permohonan.yaml#/~1api~1app~1permohonan~1lookups~1employees"
+  "/api/app/leave/me/balances":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1me~1balances"
+  "/api/app/leave/me/ledger":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1me~1ledger"
+  "/api/app/leave/balances":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances"
+  "/api/app/leave/balances/{employee_id}":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}"
+  "/api/app/leave/balances/{employee_id}/ledger":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}~1ledger"
+  "/api/app/leave/balances/{employee_id}/adjustments":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1balances~1{employee_id}~1adjustments"
+  "/api/app/leave/lookups/employees":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1lookups~1employees"
+  "/api/app/leave/adjustment-imports/template":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1template"
+  "/api/app/leave/adjustment-imports/preview":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1preview"
+  "/api/app/leave/adjustment-imports/execute":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1execute"
+  "/api/app/leave/adjustment-imports/{import_id}/status":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports~1{import_id}~1status"
+  "/api/app/leave/adjustment-imports":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1adjustment-imports"
+  "/api/app/leave/types":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types"
+  "/api/app/leave/types/{id}":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}"
+  "/api/app/leave/types/{id}/deactivate":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1deactivate"
+  "/api/app/leave/types/{id}/activate":
+    $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1activate"
 components:
   schemas:
     ImportIssueSeverity:
@@ -597,6 +631,9 @@ components:
       $ref: "./components/schedule.yaml#/ScheduleAssignmentImportIssueCode"
     ScheduleAssignmentImportResult:
       $ref: "./components/schedule.yaml#/ScheduleAssignmentImportResult"
+    # Leave schema that no response names directly: the issue codes of the adjustment import.
+    LeaveAdjustmentIssueCode:
+      $ref: "./components/leave.yaml#/LeaveAdjustmentIssueCode"
   securitySchemes:
     bearerAuth:
       type: http
