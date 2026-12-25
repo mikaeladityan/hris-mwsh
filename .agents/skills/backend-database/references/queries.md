@@ -178,10 +178,12 @@ other holders in a code comment.
 | `7_309_003` | `modules/schedule` | Roster chain of one location and period start | location id, period start |
 | `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 | `7_311_001` | `platform/plannedwork` | Employee lock: shared by attendance, exclusive by a schedule write that changes the plan of the employee (lock step 4, after the chain locks, before the port call) | employee id |
+| `7_312_002` | `modules/settings` | Settings threshold pair: a write of `overtime.holiday_work.full_day_min_percent` or `half_day_min_percent` takes it after the scope lock, so `half <= full` holds at every boundary date | constant text |
 | `7_312_003` | `modules/permohonan` | Employee request lock: a submit takes it before its checks, so two submits of one employee run in turn (overlap BR15, hold BR16, sick chain BR13; the approval re-uses it for BR13). Taken before the employee lock of `leave` (`7_312_001`) that the ledger port takes | employee id |
 | `7_312_005` | `modules/permohonan` | Command-key lock: a decision takes it first, before any read of the request, so two identical first attempts run in turn and the second replays the stored command (S11, AC29). Taken before the header lock | account id, scope, and idempotency key |
 
-`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`. The next free namespace is `7_312_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
+
+`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`; `7_312_001` is reserved for `modules/leave`; `modules/settings` takes `7_312_002` (threshold pair); `7_312_003` is reserved for `modules/permohonan` and `7_312_004` for `modules/overtime`. The next free namespace is `7_312_005`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 

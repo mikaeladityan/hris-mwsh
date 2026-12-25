@@ -52,10 +52,12 @@ const (
 	LevelDivision     ScopeLevel = "division"
 	LevelPosition     ScopeLevel = "position"
 	LevelEmployeeType ScopeLevel = "employee_type"
-	LevelEmployee     ScopeLevel = "employee"
+	// LevelLeaveType is the level "Jenis Cuti/Izin" (time off). It sits after employee_type and before employee.
+	LevelLeaveType ScopeLevel = "leave_type"
+	LevelEmployee  ScopeLevel = "employee"
 )
 
-var scopeLevels = []ScopeLevel{LevelGlobal, LevelCompany, LevelLocation, LevelDivision, LevelPosition, LevelEmployeeType, LevelEmployee}
+var scopeLevels = []ScopeLevel{LevelGlobal, LevelCompany, LevelLocation, LevelDivision, LevelPosition, LevelEmployeeType, LevelLeaveType, LevelEmployee}
 
 // ValueType is the type of a parameter value (enum settings_value_type).
 type ValueType string
