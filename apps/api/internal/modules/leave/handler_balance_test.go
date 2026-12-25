@@ -319,6 +319,68 @@ func TestLeaveMeRoutesOwnRows_AC24(t *testing.T) {
 	}
 }
 
+// s01-F1 (S05, BR19, AC24): an HR account whose access list holds company Y alone reads employees of Y and gets 404 for an
+// employee of company X. An implementation that opens every company for any non-empty list fails here.
+func TestLeaveBalanceOneCompanyScope_AC24(t *testing.T) {
+	e := newRouteEnv(t)
+	inX, inY := e.employee(), e.employee() // storeEnv seeds both in company X
+	var companyY string
+	if err := e.pool.QueryRow(context.Background(),
+		`INSERT INTO companies (code, legal_name, updated_at) VALUES ('LVY', 'LVY', now()) RETURNING id`).Scan(&companyY); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, e.pool, `UPDATE employees SET company_id = $2 WHERE id = $1`, inY, companyY)
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, e.actor, companyY)
+	e.grant(inX, 24, "2027-01-01")
+	e.grant(inY, 24, "2027-01-01")
+	hrY := e.scoped() // both leave keys and no company:access:all: the list of the account decides
+
+	rec := e.do(http.MethodGet, "/api/app/leave/balances", hrY, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var list contract.ResponseLeaveBalanceList
+	strictData(t, rec, &list)
+	if list.Total != 1 || len(list.Items) != 1 || list.Items[0].EmployeeId != inY {
+		t.Fatalf("list = %+v, want only the employee of company Y", list)
+	}
+	rec = e.do(http.MethodGet, "/api/app/leave/lookups/employees?search=pegawai", hrY, nil)
+	wantStatus(t, rec, http.StatusOK)
+	var lookup contract.ResponseLeaveEmployeeLookup
+	strictData(t, rec, &lookup)
+	if len(lookup.Items) != 1 || lookup.Items[0].Id != inY {
+		t.Fatalf("lookup = %+v, want only the employee of company Y", lookup)
+	}
+	for _, suffix := range []string{"", "/ledger"} {
+		wantStatus(t, e.do(http.MethodGet, "/api/app/leave/balances/"+inY+suffix, hrY, nil), http.StatusOK)
+		wantStatus(t, e.do(http.MethodGet, "/api/app/leave/balances/"+inX+suffix, hrY, nil), http.StatusNotFound)
+	}
+}
+
+// s19-F1 (BR4): lot A is fully held and lot B has free units. The HR list and the own balance both show the date of B.
+func TestLeaveNextExpirySkipsAFullyHeldLot(t *testing.T) {
+	e := newRouteEnv(t)
+	emp := e.employee()
+	e.grant(emp, 4, "2027-01-01") // A
+	e.grant(emp, 4, "2028-01-01") // B
+	if _, err := e.hold(emp, "s19-request", 4, "2026-06-01"); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := e.do(http.MethodGet, "/api/app/leave/balances", e.hr(), nil)
+	wantStatus(t, rec, http.StatusOK)
+	var list contract.ResponseLeaveBalanceList
+	strictData(t, rec, &list)
+	if len(list.Items) != 1 || list.Items[0].NextExpiryOn == nil || list.Items[0].NextExpiryOn.Format(time.DateOnly) != "2028-01-01" {
+		t.Fatalf("list = %+v, want the next expiry 2028-01-01", list.Items)
+	}
+	rec = e.do(http.MethodGet, "/api/app/leave/me/balances", e.token(e.accountOf(emp)), nil)
+	wantStatus(t, rec, http.StatusOK)
+	var mine contract.ResponseLeaveMyBalances
+	strictData(t, rec, &mine)
+	if mine.NextExpiry == nil || mine.NextExpiry.ExpiresOn.Format(time.DateOnly) != "2028-01-01" {
+		t.Fatalf("own balance next expiry = %+v, want 2028-01-01", mine.NextExpiry)
+	}
+}
+
 func TestLeaveLedgerCursor(t *testing.T) {
 	e := newRouteEnv(t)
 	emp := e.employee()
@@ -337,11 +399,16 @@ func TestLeaveLedgerCursor(t *testing.T) {
 		for _, it := range out.Items {
 			seen = append(seen, it.Id)
 		}
+		// s01-F2: five entries and limit 2 give the pages 2, 2, 1. The first two pages carry a cursor, the last does not.
+		wantSize := []int{2, 2, 1}[page]
+		if len(out.Items) != wantSize {
+			t.Fatalf("page %d holds %d items, want %d", page, len(out.Items), wantSize)
+		}
+		if (out.NextCursor == nil) != (page == 2) {
+			t.Fatalf("page %d: next cursor present = %v, want %v", page, out.NextCursor != nil, page != 2)
+		}
 		if out.NextCursor == nil {
 			break
-		}
-		if len(out.Items) != 2 {
-			t.Fatalf("page %d holds %d items, want 2", page, len(out.Items))
 		}
 		path = "/api/app/leave/me/ledger?limit=2&cursor=" + *out.NextCursor
 	}

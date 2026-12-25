@@ -3,6 +3,7 @@ package leave
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 )
 
@@ -83,6 +85,7 @@ type AdjustImporter struct {
 	settings ImportSettings
 	now      func() time.Time
 	loc      *time.Location
+	activity *activity.Writer
 }
 
 // NewAdjustImporter returns the importer. A nil clock reads the system time and a nil location is UTC.
@@ -93,7 +96,7 @@ func NewAdjustImporter(pool *pgxpool.Pool, settings ImportSettings, now func() t
 	if loc == nil {
 		loc = time.UTC
 	}
-	return &AdjustImporter{pool: pool, settings: settings, now: now, loc: loc}
+	return &AdjustImporter{pool: pool, settings: settings, now: now, loc: loc, activity: activity.New(pool, slog.Default())}
 }
 
 func (a *AdjustImporter) businessDate() time.Time {

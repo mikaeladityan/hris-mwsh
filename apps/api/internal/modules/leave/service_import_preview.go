@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -205,12 +206,20 @@ func (a *AdjustImporter) storePreview(ctx context.Context, accountID string, tab
 			return none, err
 		}
 	}
-	if _, err := importrun.NewStore(a.pool).WithClock(a.now).Create(ctx, a.pool, importrun.CreateParams{
-		ID:        runID,
-		Scope:     importrun.Scope{Module: importModule, ImportType: adjustImportType, OwnerAccountID: accountID},
-		TotalRows: len(accepted), ChunkTotal: len(importrun.FixedSpans(len(accepted), payload.ChunkRows)),
-		Preview: previewJSON, Payload: payloadJSON,
-	}); err != nil {
+	// S02: the run and its activity line commit together. The execute writes the summary line of the run (BR18).
+	err = db.InTx(ctx, a.pool, func(tx pgx.Tx) error {
+		if _, err := importrun.NewStore(a.pool).WithClock(a.now).Create(ctx, tx, importrun.CreateParams{
+			ID:        runID,
+			Scope:     importrun.Scope{Module: importModule, ImportType: adjustImportType, OwnerAccountID: accountID},
+			TotalRows: len(accepted), ChunkTotal: len(importrun.FixedSpans(len(accepted), payload.ChunkRows)),
+			Preview: previewJSON, Payload: payloadJSON,
+		}); err != nil {
+			return err
+		}
+		return a.activity.LogTx(ctx, tx, activity.Create,
+			fmt.Sprintf("Pratinjau penyesuaian saldo cuti dari berkas %s: %d baris valid, %d baris bermasalah, alasan: %s", runID, len(accepted), issues.ErrorRows(), reason))
+	})
+	if err != nil {
 		return none, err
 	}
 	return body, nil

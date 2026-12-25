@@ -39,8 +39,8 @@ func (h handler) importTemplate(w http.ResponseWriter, _ *http.Request) error {
 }
 
 // importPreview reads the upload with the limits of Settings, then gives the table and the reason to the importer. A bad
-// file is 400 or 413 with the platform code. A row with an issue does not stop the preview. A preview is no ledger write,
-// so it writes no activity line; the execute writes it.
+// file is 400 or 413 with the platform code. A row with an issue does not stop the preview. A preview stores a run, so the
+// importer writes one activity line in the transaction that stores it (S02); the execute writes the summary line (BR18).
 func (h handler) importPreview(w http.ResponseWriter, r *http.Request) error {
 	limits, err := h.importer.Limits(r.Context())
 	if err != nil {

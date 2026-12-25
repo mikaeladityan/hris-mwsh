@@ -41,7 +41,37 @@ func newImportEnv(t *testing.T) *importEnv {
 }
 
 func (e *importEnv) as(account string, perms ...string) {
-	e.ctx = auth.WithUser(context.Background(), auth.User{ID: account, Perms: perms})
+	e.ctx = auth.WithUser(context.Background(), auth.User{ID: account, Email: account + "@example.test", Perms: perms})
+}
+
+// s02-F1 (S02): a preview that stores a run writes one activity line in the same transaction. A preview that fails to
+// store writes none.
+func TestAdjustImportPreviewWritesActivity(t *testing.T) {
+	e := newImportEnv(t)
+	emp := e.employee()
+	count := func() int {
+		return e.countAll(`SELECT count(*) FROM logging_activities WHERE description LIKE 'Pratinjau penyesuaian saldo cuti%'`)
+	}
+	before := count()
+	id := e.preview(e.numberOf(emp) + ",2").ImportId
+	if n := count(); n != before+1 {
+		t.Fatalf("%d preview activity lines, want %d", n, before+1)
+	}
+	if n := e.countAll(`SELECT count(*) FROM import_runs WHERE id = '` + id + `'`); n != 1 {
+		t.Fatalf("%d stored runs, want 1", n)
+	}
+
+	// A rollback of the storing transaction removes the line: the user has no email in the context, so the entry fails.
+	e.ctx = auth.WithUser(context.Background(), auth.User{ID: e.actor, Perms: []string{rbac.CompanyAccessAll}})
+	if _, err := e.importer.Preview(e.ctx, e.table(e.numberOf(emp)+",2"), goodReason); err == nil {
+		t.Fatal("a preview with no request email must fail with its entry")
+	}
+	if n := count(); n != before+1 {
+		t.Fatalf("%d preview activity lines after the failed preview, want %d", n, before+1)
+	}
+	if n := e.countAll(`SELECT count(*) FROM import_runs WHERE state = 'previewed'`); n != 1 {
+		t.Fatalf("%d previewed runs after the failed preview, want 1 (the run rolled back with the entry)", n)
+	}
 }
 
 func (e *importEnv) numberOf(employee string) string {

@@ -52,12 +52,9 @@ func genderValue(p *contract.LeaveEligibleGender) string {
 	return string(*p)
 }
 
-// writeTypeResult answers 201 for a new type and 200 for a replayed key or a change, as the spec says (S11).
-func writeTypeResult(w http.ResponseWriter, created bool, res TypeResult) {
-	status := http.StatusOK
-	if created && !res.Replayed {
-		status = http.StatusCreated
-	}
+// writeTypeResult answers with the type and the status the caller chose. createType chooses 201 for a new type and 200 for
+// a replayed key; the other writes choose 200 (S11, G09).
+func writeTypeResult(w http.ResponseWriter, status int, res TypeResult) {
 	httpx.WriteSuccess(w, status, toResponseLeaveType(res.Type))
 }
 
@@ -109,7 +106,11 @@ func (h handler) createType(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeTypeResult(w, true, res)
+	status := http.StatusCreated
+	if res.Replayed {
+		status = http.StatusOK
+	}
+	writeTypeResult(w, status, res)
 	return nil
 }
 
@@ -147,7 +148,7 @@ func (h handler) updateType(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeTypeResult(w, false, res)
+	writeTypeResult(w, http.StatusOK, res)
 	return nil
 }
 
@@ -168,6 +169,6 @@ func (h handler) toggleType(w http.ResponseWriter, r *http.Request, change func(
 	if err != nil {
 		return err
 	}
-	writeTypeResult(w, false, res)
+	writeTypeResult(w, http.StatusOK, res)
 	return nil
 }
