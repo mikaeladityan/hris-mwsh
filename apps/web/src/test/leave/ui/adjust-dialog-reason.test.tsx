@@ -92,6 +92,21 @@ describe("AdjustDialogReason: the reason of 10 to 1,000 characters (BR15)", () =
         expect(mocks.write.submit).not.toHaveBeenCalled();
     });
 
+    it("sends a reason of exactly 1,000 characters and refuses 1,001 before the send (tofe-r1-s36-F3)", async () => {
+        renderPanel();
+        type("Jumlah Hari", "1");
+        type("Alasan", "x".repeat(1001));
+        submit();
+        expect(await screen.findByText("Alasan maksimal 1.000 karakter")).toBeTruthy();
+        expect(mocks.write.submit).not.toHaveBeenCalled();
+
+        const exact = "y".repeat(1000);
+        type("Alasan", exact);
+        submit();
+        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.write.submit.mock.calls[0]![0].body.reason).toBe(exact);
+    });
+
     it("refuses days of 0 and a step that is not 0,5", async () => {
         renderPanel();
         type("Alasan", REASON);
@@ -131,13 +146,17 @@ describe("AdjustDialogReason: the refusals of the API (AC19)", () => {
         expect(onClose).not.toHaveBeenCalled();
     });
 
-    it("shows 422 `balance below 0` at the days field", async () => {
-        mocks.write.submit.mockRejectedValue(new ApiClientError(422, "Saldo tidak boleh kurang dari 0.", { code: "WOULD_GO_NEGATIVE" }));
+    it("shows 422 `INSUFFICIENT_BALANCE` of the single adjustment at the days field, not in the banner (T34, tofe-r1-s36-F1)", async () => {
+        mocks.write.submit.mockRejectedValue(new ApiClientError(422, "Saldo tidak boleh kurang dari 0.", { code: "INSUFFICIENT_BALANCE" }));
         renderPanel();
         type("Jumlah Hari", "-50");
         type("Alasan", REASON);
         submit();
-        expect(await screen.findByText("Saldo tidak boleh kurang dari 0.")).toBeTruthy();
+        const message = await screen.findByText("Saldo tidak boleh kurang dari 0.");
+        const described = (field("Jumlah Hari").getAttribute("aria-describedby") ?? "").split(" ");
+        expect(described).toContain(message.id);
+        expect(field("Jumlah Hari").getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getAllByText("Saldo tidak boleh kurang dari 0.")).toHaveLength(1);
         expect(onClose).not.toHaveBeenCalled();
     });
 });

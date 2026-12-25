@@ -22,6 +22,7 @@ vi.mock("@/features/leave/leave.functions", () => ({
 import * as fns from "@/features/leave/leave.functions";
 import * as leaveService from "@/features/leave/leave.service";
 import { ApiClientError } from "@/lib/api-error";
+import type { RequestLeaveTypeCreateDTO } from "@/lib/contract-types";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const KEY = "22222222-2222-4222-8222-222222222222";
@@ -87,11 +88,23 @@ describe("leave.service forwards each call to its server function (FQ01, FQ07)",
         vi.mocked(fns.leaveTypeUpdateFn).mockResolvedValue(ok({ id: ID }) as never);
         await leaveService.listTypes({ page: 1, take: 25, active: true });
         await leaveService.typeDetail(ID);
-        await leaveService.createType({ idempotency_key: KEY } as never);
+        const created: RequestLeaveTypeCreateDTO = {
+            idempotency_key: KEY,
+            code: "CT",
+            name: "Cuti Tahunan",
+            sort_order: 10,
+            deducts: "ANNUAL",
+            paid: true,
+            document_rule: "NEVER",
+            count_basis: "WORK_DAYS",
+            allows_half_day: true,
+            excuses_attendance: true,
+        };
+        await leaveService.createType(created);
         await leaveService.updateType(ID, { idempotency_key: KEY, name: "Cuti Tahunan" } as never);
         expect(vi.mocked(fns.leaveTypeListFn).mock.calls).toEqual([[{ data: { query: { page: 1, take: 25, active: true } } }]]);
         expect(vi.mocked(fns.leaveTypeDetailFn).mock.calls).toEqual([[{ data: { params: { id: ID } } }]]);
-        expect(vi.mocked(fns.leaveTypeCreateFn).mock.calls).toEqual([[{ data: { body: { idempotency_key: KEY } } }]]);
+        expect(vi.mocked(fns.leaveTypeCreateFn).mock.calls).toEqual([[{ data: { body: created } }]]);
         expect(vi.mocked(fns.leaveTypeUpdateFn).mock.calls).toEqual([
             [{ data: { params: { id: ID }, body: { idempotency_key: KEY, name: "Cuti Tahunan" } } }],
         ]);
