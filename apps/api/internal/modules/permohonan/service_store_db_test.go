@@ -52,8 +52,9 @@ func newFixture(t *testing.T) *fixture {
 	clean := func() {
 		dbtest.ResetAccessData(t, pool)
 		dbtest.TruncateCascade(t, pool, `TRUNCATE employees, companies CASCADE`)
-		// The activity lines of an earlier test must not count in the next one (BR22 counts the lines of a read).
-		execSQL(t, pool, `DELETE FROM logging_activities`)
+		// The activity lines of an earlier test must not count in the next one (BR22 counts the lines of a read). Only the
+		// lines of the accounts of this fixture go: their emails are acc-<name>@example.test (tobp2-r2-r2-s13-F2).
+		execSQL(t, pool, `DELETE FROM logging_activities WHERE email LIKE 'acc-%@example.test'`)
 		execSQL(t, pool, `DELETE FROM workflow_versions WHERE process_key = $1`, testProcess)
 		execSQL(t, pool, `DELETE FROM workflow_processes WHERE key = $1`, testProcess)
 		execSQL(t, pool, `DELETE FROM reference_list_items WHERE kind = 'leave_type' AND id = ANY($1)`, fixtureLeaveTypes)
