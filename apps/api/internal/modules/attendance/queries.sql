@@ -184,8 +184,8 @@ WHERE p.id = $1;
 
 -- name: ListRecordsOfDates :many
 -- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
--- planned window, which names the overtime order of a record on a day off.
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at,
+-- planned window, and the id of the overtime order that a day-off record belongs to (amendment A7).
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at, r.overtime_order_id,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(until_date)::date;
@@ -232,11 +232,12 @@ ORDER BY r.employee_id, r.work_date, r.occurrence_no;
 -- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
 -- another request made it first.
 INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
-    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id,
+    overtime_order_id, updated_at)
 VALUES (sqlc.arg(employee_id), sqlc.arg(work_date)::date, sqlc.arg(occurrence_no), sqlc.arg(location_id), sqlc.arg(work_mode)::attendance_work_mode,
     sqlc.narg(wfa_area_id), sqlc.arg(time_zone), sqlc.arg(planned_start_at), sqlc.arg(planned_end_at), sqlc.narg(latest_start_at),
     sqlc.narg(required_minutes), sqlc.narg(planned_break_minutes), sqlc.narg(assignment_id), sqlc.narg(pattern_version_id),
-    sqlc.narg(roster_entry_id), now())
+    sqlc.narg(roster_entry_id), sqlc.narg(overtime_order_id), now())
 ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
 RETURNING id;
 

@@ -52,6 +52,7 @@ type target struct {
 	window           plannedWindow
 	locationID       string
 	fromOrder        bool
+	orderID          string // the overtime order of a day-off window; the record stores it at the first punch (amendment A7)
 
 	// For a Clock Out: the record and its Clock In.
 	recordID    string
@@ -127,7 +128,7 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 			for _, order := range orders { // occurrenceNo is set after the records are read (numberOrderTargets)
 				cands = append(cands, target{
 					workDate: day, workMode: string(plannedwork.WorkModeWFO), timeZone: answer.TimeZone,
-					window: plannedWindow{Start: order.StartsAt, End: order.EndsAt}, fromOrder: true,
+					window: plannedWindow{Start: order.StartsAt, End: order.EndsAt}, fromOrder: true, orderID: order.OrderID,
 				})
 			}
 		}
@@ -184,13 +185,14 @@ func (s *service) pickClockInTarget(ctx context.Context, tx pgx.Tx, emp employee
 	return target{}, domainError(CodeOutsideWindow, "Absen masuk belum dibuka atau sudah ditutup. Ajukan koreksi bila Anda sudah bekerja")
 }
 
-// numberOrderTargets gives each overtime order of a day off its occurrence number. A record that already holds the window of
-// the order keeps its number. A new order takes the smallest number that no record of the date uses. The position of the order
-// in the active list must not decide the number: a cancelled first order leaves its record, and the second order must not
-// meet that record (BR10, BR14, T29). The candidates are in time order, so the result is the same for every call. The number
-// never goes above maxOccurrencesPerDate (CHECK of occurrence_no). When the three numbers hold records of cancelled orders, the
-// order keeps number 0 and a Clock In answers 422 in place of a failed write. A link from a record to its order would free
-// the numbers; it needs a column and a port field (ARC).
+// numberOrderTargets gives each overtime order of a day off its occurrence number. A record that is linked to the order by
+// its id keeps its number (amendment A7). An identical replacement order has another id, so it never meets the record of a
+// cancelled order. An order with no id (the old port) and an order whose date holds an unlinked record from before the
+// migration match that record by date, start, and end. A new order takes the smallest number that no record of the date uses.
+// The position of the order in the active list must not decide the number (BR10, BR14, T29). The candidates are in time
+// order, so the result is the same for every call. The number never goes above maxOccurrencesPerDate (CHECK of
+// occurrence_no). When the three numbers hold records of cancelled orders, the order keeps number 0 and a Clock In answers
+// 422 in place of a failed write.
 func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 	used := map[string]map[int]bool{} // by local date text, so the zone of a time value never matters
 	for _, r := range records {
@@ -207,7 +209,12 @@ func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 			continue
 		}
 		for _, r := range records {
-			if r.WorkDate.Time.Format(time.DateOnly) == c.workDate.Format(time.DateOnly) && r.PlannedStartAt.Time.Equal(c.window.Start) && r.PlannedEndAt.Time.Equal(c.window.End) {
+			if r.WorkDate.Time.Format(time.DateOnly) != c.workDate.Format(time.DateOnly) {
+				continue
+			}
+			byID := c.orderID != "" && r.OvertimeOrderID.Valid && r.OvertimeOrderID.String == c.orderID
+			byWindow := !r.OvertimeOrderID.Valid && r.PlannedStartAt.Time.Equal(c.window.Start) && r.PlannedEndAt.Time.Equal(c.window.End)
+			if byID || byWindow {
 				c.occurrenceNo, numbered[i] = int(r.OccurrenceNo), true
 				break
 			}

@@ -159,6 +159,45 @@ func TestNumberOrderTargets(t *testing.T) {
 	}
 }
 
+func linkedTarget(day time.Time, startH, endH int, orderID string) target {
+	t := orderTarget(day, startH, endH)
+	t.orderID = orderID
+	return t
+}
+
+func linkedRecord(day time.Time, no int32, startH, endH int, orderID string) store.ListRecordsOfDatesRow {
+	r := recordOfOrder(day, no, startH, endH)
+	r.OvertimeOrderID = pgtype.Text{String: orderID, Valid: orderID != ""}
+	return r
+}
+
+// Amendment A7 (tobd-r2-s1-F1): order 1 had an early punch and was cancelled. Order 2 has the same window. The record of
+// order 1 must not serve order 2: the match is by order id, so order 2 takes a new number.
+func TestNumberOrderTargetsMatchesByOrderID_A7(t *testing.T) {
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	records := []store.ListRecordsOfDatesRow{linkedRecord(day, 1, 10, 12, "order-1")}
+
+	replacement := []target{linkedTarget(day, 10, 12, "order-2")}
+	numberOrderTargets(replacement, records)
+	if replacement[0].occurrenceNo != 2 {
+		t.Fatalf("replacement number = %d, want 2 (1 belongs to the record of the cancelled order)", replacement[0].occurrenceNo)
+	}
+
+	same := []target{linkedTarget(day, 10, 12, "order-1")}
+	numberOrderTargets(same, records)
+	if same[0].occurrenceNo != 1 {
+		t.Fatalf("the order of the record = %d, want its own number 1", same[0].occurrenceNo)
+	}
+
+	// A record from before the migration has no link: an order with the same window keeps using it.
+	legacy := []store.ListRecordsOfDatesRow{recordOfOrder(day, 1, 10, 12)}
+	old := []target{linkedTarget(day, 10, 12, "order-3")}
+	numberOrderTargets(old, legacy)
+	if old[0].occurrenceNo != 1 {
+		t.Fatalf("a record with no link and the same window = %d, want 1", old[0].occurrenceNo)
+	}
+}
+
 // to-be-deltas-r2-s1-F2 (data.md): the number never goes above 3. Three records of cancelled orders leave no free number, so
 // the replacement order keeps 0 and a Clock In refuses it.
 func TestNumberOrderTargetsStopsAtTheCap(t *testing.T) {

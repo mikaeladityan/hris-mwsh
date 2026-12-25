@@ -368,6 +368,42 @@ func TestPunchTwoOrderWindows_AC24(t *testing.T) {
 	}
 }
 
+// Amendment A7 (tobd-r2-s1-F1): an early punch under order 1, the cancel of order 1, and an identical order 2. The next
+// punch opens a new occurrence linked to order 2. It never reuses the record of order 1.
+func TestPunchReplacementOrderNewOccurrence_A7(t *testing.T) {
+	e := newEnv(t)
+	const saturday = "2027-01-09"
+	day := time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+	e.planned.answers[saturday] = plannedwork.Answer{WorkDate: day, Status: plannedwork.StatusDayOff, TimeZone: "Asia/Jakarta"}
+	start, end := local(t, "2027-01-09 10:00:00"), local(t, "2027-01-09 12:00:00")
+	order := func(id string) attendanceports.OvertimeOrder {
+		o := overtimeOrder(start, end)
+		o.OrderID = id
+		return o
+	}
+	e.windows.byDate[saturday] = []attendanceports.OvertimeOrder{order("order-1")}
+	e.setSetting("attendance.clock_in.window_before_minutes", "30")
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+
+	e.setNow(local(t, "2027-01-09 09:45:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+	first := queryString(t, e.pool, `SELECT id FROM attendance_records WHERE employee_id = $1 AND work_date = $2::date AND overtime_order_id = 'order-1'`, w.emp, saturday)
+
+	// Order 1 is cancelled. The employee clocked in early, so the record stays. Order 2 has the same window.
+	e.windows.byDate[saturday] = []attendanceports.OvertimeOrder{order("order-2")}
+	e.setNow(local(t, "2027-01-09 10:30:00"))
+	e.mustIn(withNote(e.newPunch(w)))
+
+	second := queryString(t, e.pool, `SELECT id FROM attendance_records WHERE employee_id = $1 AND work_date = $2::date AND overtime_order_id = 'order-2'`, w.emp, saturday)
+	if second == first {
+		t.Fatal("the punch under order 2 reused the record of order 1")
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_records WHERE employee_id = $1 AND work_date = $2::date`, w.emp, saturday); n != 2 {
+		t.Fatalf("records = %d, want 2 (one per order)", n)
+	}
+}
+
 // A nil window reader keeps a day off closed (fail closed). The old single-order port stays honored until T93.
 func TestPunchNilWindowReaderFailsClosed(t *testing.T) {
 	e := buildEnv(t, false)

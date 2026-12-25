@@ -1253,11 +1253,12 @@ func (q *Queries) InsertPunchEvidence(ctx context.Context, arg InsertPunchEviden
 
 const insertRecordIfAbsent = `-- name: InsertRecordIfAbsent :one
 INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
-    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id,
+    overtime_order_id, updated_at)
 VALUES ($1, $2::date, $3, $4, $5::attendance_work_mode,
     $6, $7, $8, $9, $10,
     $11, $12, $13, $14,
-    $15, now())
+    $15, $16, now())
 ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
 RETURNING id
 `
@@ -1278,6 +1279,7 @@ type InsertRecordIfAbsentParams struct {
 	AssignmentID        pgtype.Text
 	PatternVersionID    pgtype.Text
 	RosterEntryID       pgtype.Text
+	OvertimeOrderID     pgtype.Text
 }
 
 // Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
@@ -1299,6 +1301,7 @@ func (q *Queries) InsertRecordIfAbsent(ctx context.Context, arg InsertRecordIfAb
 		arg.AssignmentID,
 		arg.PatternVersionID,
 		arg.RosterEntryID,
+		arg.OvertimeOrderID,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -2605,7 +2608,7 @@ func (q *Queries) ListRecordsAwaitingClockOut(ctx context.Context, employeeID st
 }
 
 const listRecordsOfDates = `-- name: ListRecordsOfDates :many
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at,
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at, r.overtime_order_id,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = $1 AND r.work_date BETWEEN $2::date AND $3::date
@@ -2618,17 +2621,18 @@ type ListRecordsOfDatesParams struct {
 }
 
 type ListRecordsOfDatesRow struct {
-	ID             string
-	WorkDate       pgtype.Date
-	OccurrenceNo   int32
-	CloseReason    pgtype.Text
-	PlannedStartAt pgtype.Timestamptz
-	PlannedEndAt   pgtype.Timestamptz
-	ClockInAt      pgtype.Timestamptz
+	ID              string
+	WorkDate        pgtype.Date
+	OccurrenceNo    int32
+	CloseReason     pgtype.Text
+	PlannedStartAt  pgtype.Timestamptz
+	PlannedEndAt    pgtype.Timestamptz
+	OvertimeOrderID pgtype.Text
+	ClockInAt       pgtype.Timestamptz
 }
 
 // The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
-// planned window, which names the overtime order of a record on a day off.
+// planned window, and the id of the overtime order that a day-off record belongs to (amendment A7).
 func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDatesParams) ([]ListRecordsOfDatesRow, error) {
 	rows, err := q.db.Query(ctx, listRecordsOfDates, arg.EmployeeID, arg.FromDate, arg.UntilDate)
 	if err != nil {
@@ -2645,6 +2649,7 @@ func (q *Queries) ListRecordsOfDates(ctx context.Context, arg ListRecordsOfDates
 			&i.CloseReason,
 			&i.PlannedStartAt,
 			&i.PlannedEndAt,
+			&i.OvertimeOrderID,
 			&i.ClockInAt,
 		); err != nil {
 			return nil, err
