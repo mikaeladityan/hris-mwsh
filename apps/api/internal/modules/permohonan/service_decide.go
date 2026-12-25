@@ -11,7 +11,8 @@ package permohonan
 //     the claims and the hold on a rejection;
 //  6. the notices and the activity line, and InsertCommand as the last write (S02, S11).
 //
-// The sick chain re-check (BR13, plan T86) runs between step 4 and step 5 and is added by that task.
+// The attachment re-check of an approval (BR13, plan T86, service_chain.go) runs between step 4 and step 5. It takes the
+// employee lock (7_312_003) after the header lock.
 
 import (
 	"context"
@@ -168,6 +169,13 @@ func (s *service) decideTx(ctx context.Context, tx pgx.Tx, in decideInput, hash 
 	}
 	if err := s.authorizeStep(ctx, q, in.User, header, current, requester.AccountID.String); err != nil {
 		return decidedRequest{}, err
+	}
+
+	// BR13: an approval re-checks the attachment rule under the employee lock (plan T86). A rejection needs no file.
+	if in.Decision == approval.DecisionApprove {
+		if err := s.recheckAttachment(ctx, tx, q, header); err != nil {
+			return decidedRequest{}, err
+		}
 	}
 
 	plan, err := planDecision(steps, in.StepOrder, in.Decision)
