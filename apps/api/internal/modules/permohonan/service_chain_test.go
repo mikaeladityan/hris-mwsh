@@ -130,7 +130,7 @@ func TestSickChainReadsMoreRangesUntilTheNumber_BR13(t *testing.T) {
 // day in between is not a work day, so the chain is 3. A read that stops after a fixed span of days (744) would miss it.
 func TestSickChainReachesTheOutermostApprovedDay_BR13(t *testing.T) {
 	requested := []time.Time{day(2027, time.March, 22), day(2027, time.March, 29)} // two Mondays
-	approvedDay := requested[0].AddDate(0, 0, -749)                                 // a Monday, 107 weeks earlier
+	approvedDay := requested[0].AddDate(0, 0, -749)                                // a Monday, 107 weeks earlier
 	off := map[time.Time]bool{}
 	for d := approvedDay.AddDate(0, 0, 7); d.Before(requested[0]); d = d.AddDate(0, 0, 7) {
 		off[d] = true // a Monday that is a day off, so the schedule has no work day between the two

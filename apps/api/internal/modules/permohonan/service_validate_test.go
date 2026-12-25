@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -234,6 +235,19 @@ func hasIssue(app *httpx.AppError, code string) bool {
 	return false
 }
 
+// wantExactError checks the status and the code of the error itself, both written by the test. It reads neither the
+// domainStatus table of the production code nor the Details of the error.
+func wantExactError(t *testing.T, err error, status int, code string) {
+	t.Helper()
+	var app *httpx.AppError
+	if !errors.As(err, &app) {
+		t.Fatalf("error %v, want an AppError %d %s", err, status, code)
+	}
+	if app.Status != status || app.Code != code {
+		t.Fatalf("error %d %s, want %d %s", app.Status, app.Code, status, code)
+	}
+}
+
 func wantStatus(t *testing.T, err error, status int) {
 	t.Helper()
 	var app *httpx.AppError
@@ -406,13 +420,15 @@ func TestCreateAttachmentRequired_AC13(t *testing.T) {
 	if got, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), day(2027, 1, 14))); err != nil || got.AttachmentRequired {
 		t.Fatalf("2 days with no file: required=%v err=%v", got.AttachmentRequired, err)
 	}
+	// AC13: the contract says 422 ATTACHMENT_REQUIRED. The status and the code are written here, not read from
+	// domainStatus, so a change of that table fails the test (tobp2-r2-r2-s15-F1).
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), day(2027, 1, 15)))
-	wantCode(t, err, CodeAttachmentRequired)
+	wantExactError(t, err, http.StatusUnprocessableEntity, "ATTACHMENT_REQUIRED")
 
 	// Two approved days and one requested day: the chain is 3 (Mon 01-11 and Tue 01-12 approved, Wed 01-13 requested).
 	e.reads.approved = []time.Time{day(2027, 1, 11), day(2027, 1, 12)}
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}))
-	wantCode(t, err, CodeAttachmentRequired)
+	wantExactError(t, err, http.StatusUnprocessableEntity, "ATTACHMENT_REQUIRED")
 
 	// One approved day and one requested day make the chain 2: no file yet.
 	e.reads.approved = []time.Time{day(2027, 1, 12)}
@@ -423,7 +439,7 @@ func TestCreateAttachmentRequired_AC13(t *testing.T) {
 	// The chain bridges a weekend: Thu 01-07 and Fri 01-08 approved, Mon 01-11 requested. Friday plus Monday alone are 2.
 	e.reads.approved = []time.Time{day(2027, 1, 7), day(2027, 1, 8)}
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 11), time.Time{}))
-	wantCode(t, err, CodeAttachmentRequired)
+	wantExactError(t, err, http.StatusUnprocessableEntity, "ATTACHMENT_REQUIRED")
 	e.reads.approved = []time.Time{day(2027, 1, 8)}
 	if got, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 11), time.Time{})); err != nil || got.AttachmentRequired {
 		t.Fatalf("Friday plus Monday: required=%v err=%v", got.AttachmentRequired, err)
@@ -432,12 +448,17 @@ func TestCreateAttachmentRequired_AC13(t *testing.T) {
 	// The later side counts too (BR13 both directions): Wed 01-13 requested, Thu 01-14 and Fri 01-15 approved.
 	e.reads.approved = []time.Time{day(2027, 1, 14), day(2027, 1, 15)}
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}))
-	wantCode(t, err, CodeAttachmentRequired)
-	e.reads.approved = nil
+	wantExactError(t, err, http.StatusUnprocessableEntity, "ATTACHMENT_REQUIRED")
+
+	// The same request that was refused with ATTACHMENT_REQUIRED passes with a valid PDF. The two approved days stay, so
+	// the chain is still 3 and a service that refuses every chain of 3 fails here (tobp2-r2-r2-s15-F2).
+	e.reads.approved = []time.Time{day(2027, 1, 11), day(2027, 1, 12)}
+	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}))
+	wantExactError(t, err, http.StatusUnprocessableEntity, "ATTACHMENT_REQUIRED")
 
 	pdf := attachmentInput{Name: "surat.pdf", ContentType: "application/pdf", Data: append([]byte("%PDF-1.4\n"), make([]byte, 64)...)}
-	if _, err := e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}, pdf)); err != nil {
-		t.Fatalf("with a pdf: %v", err)
+	if got, err := e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}, pdf)); err != nil || !got.AttachmentRequired {
+		t.Fatalf("with a pdf: required=%v err=%v, want a pass with the file required", got.AttachmentRequired, err)
 	}
 	big := attachmentInput{Name: "besar.pdf", ContentType: "application/pdf", Data: append([]byte("%PDF-1.4\n"), make([]byte, maxAttachmentBytes)...)}
 	_, err = e.svc.validate(context.Background(), nil, sick(day(2027, 1, 13), time.Time{}, big))
