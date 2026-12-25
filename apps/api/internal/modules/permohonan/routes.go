@@ -80,10 +80,15 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 	if d.Storage == nil {
 		panic(errors.New("permohonan: the object storage is missing"))
 	}
-	mount(mux, d, &service{
+	mount(mux, d, newService(d, services))
+}
+
+// newService builds the service of the routes. NewPorts builds the same one for the zone review opener.
+func newService(d deps.Deps, services Services) *service {
+	return &service{
 		Types: services.Types, Ledger: services.Ledger, Work: services.Work, Placement: services.Placement, Settings: services.Settings,
 		Now: d.Now, Pool: d.Pool, Storage: d.Storage, Activity: activity.New(d.Pool, d.Logger),
-	})
+	}
 }
 
 // mount registers the routes over a built service. Register checks the wiring first; a test passes a service with fakes.

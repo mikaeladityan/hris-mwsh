@@ -577,6 +577,26 @@ func (q *Queries) GetLocationTimeZone(ctx context.Context, id string) (string, e
 	return time_zone, err
 }
 
+const getPunchWorkDate = `-- name: GetPunchWorkDate :one
+SELECT r.work_date
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE p.id = $1 AND p.employee_id = $2
+`
+
+type GetPunchWorkDateParams struct {
+	PunchID    string
+	EmployeeID string
+}
+
+// RequestOpener: the work date of a punch of the employee. Another employee's punch gives no row.
+func (q *Queries) GetPunchWorkDate(ctx context.Context, arg GetPunchWorkDateParams) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getPunchWorkDate, arg.PunchID, arg.EmployeeID)
+	var work_date pgtype.Date
+	err := row.Scan(&work_date)
+	return work_date, err
+}
+
 const getRequest = `-- name: GetRequest :one
 SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests WHERE id = $1
 `
@@ -1739,6 +1759,33 @@ func (q *Queries) ListLookupEmployees(ctx context.Context, arg ListLookupEmploye
 	return items, nil
 }
 
+const listOpenAttendancePunchIDs = `-- name: ListOpenAttendancePunchIDs :many
+SELECT punch_id::text AS punch_id
+FROM permohonan_attendance
+WHERE punch_id = ANY ($1::text[]) AND open
+`
+
+// OpenRequestReader: the punches that an open ATTENDANCE request names (BR25).
+func (q *Queries) ListOpenAttendancePunchIDs(ctx context.Context, punchIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOpenAttendancePunchIDs, punchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var punch_id string
+		if err := rows.Scan(&punch_id); err != nil {
+			return nil, err
+		}
+		items = append(items, punch_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnRequests = `-- name: ListOwnRequests :many
 SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
        COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
@@ -2329,6 +2376,71 @@ func (q *Queries) ReadEmployeeFacts(ctx context.Context, id string) (ReadEmploye
 		&i.Gender,
 	)
 	return i, err
+}
+
+const readTimeOffForDates = `-- name: ReadTimeOffForDates :many
+
+SELECT c.employee_id, c.work_date, ri.code AS type_code, ri.name AS type_name,
+       lower(c.slot)::int4 AS slot_from, upper(c.slot)::int4 AS slot_to, lt.excuses_attendance
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+JOIN reference_list_items ri ON ri.kind = t.leave_type_kind AND ri.id = t.leave_type_id
+JOIN leave_types lt ON lt.item_id = t.leave_type_id
+WHERE c.employee_id = ANY ($1::text[])
+  AND c.work_date = ANY ($2::date[])
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND c.released_at IS NULL
+ORDER BY c.employee_id, c.work_date, lower(c.slot)
+`
+
+type ReadTimeOffForDatesParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type ReadTimeOffForDatesRow struct {
+	EmployeeID        string
+	WorkDate          pgtype.Date
+	TypeCode          string
+	TypeName          string
+	SlotFrom          int32
+	SlotTo            int32
+	ExcusesAttendance bool
+}
+
+// The port readers and the zone review opener (plan T85). Reads, except the one insert that the opener reuses.
+// TimeOffReader: the live claims of APPROVED TIME_OFF requests for a batch of employees and dates, in one statement.
+// The two arrays give a superset (every listed employee on every listed date); the service keeps the exact pairs.
+// A PENDING request never matches (BR14, AC14). Two half-day claims on one date give two rows. The slot comes back as
+// its two bounds: [0,2) FULL, [0,1) MORNING, [1,2) AFTERNOON.
+func (q *Queries) ReadTimeOffForDates(ctx context.Context, arg ReadTimeOffForDatesParams) ([]ReadTimeOffForDatesRow, error) {
+	rows, err := q.db.Query(ctx, readTimeOffForDates, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReadTimeOffForDatesRow{}
+	for rows.Next() {
+		var i ReadTimeOffForDatesRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.TypeCode,
+			&i.TypeName,
+			&i.SlotFrom,
+			&i.SlotTo,
+			&i.ExcusesAttendance,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const releaseDayClaims = `-- name: ReleaseDayClaims :many

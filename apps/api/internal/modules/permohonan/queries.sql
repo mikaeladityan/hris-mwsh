@@ -591,3 +591,37 @@ WHERE e.status = 'ACTIVE'
        OR e.employee_number ILIKE '%' || sqlc.narg('search')::text || '%')
 ORDER BY e.full_name, e.id
 LIMIT @row_limit;
+
+-- The port readers and the zone review opener (plan T85). Reads, except the one insert that the opener reuses.
+
+-- name: ReadTimeOffForDates :many
+-- TimeOffReader: the live claims of APPROVED TIME_OFF requests for a batch of employees and dates, in one statement.
+-- The two arrays give a superset (every listed employee on every listed date); the service keeps the exact pairs.
+-- A PENDING request never matches (BR14, AC14). Two half-day claims on one date give two rows. The slot comes back as
+-- its two bounds: [0,2) FULL, [0,1) MORNING, [1,2) AFTERNOON.
+SELECT c.employee_id, c.work_date, ri.code AS type_code, ri.name AS type_name,
+       lower(c.slot)::int4 AS slot_from, upper(c.slot)::int4 AS slot_to, lt.excuses_attendance
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+JOIN reference_list_items ri ON ri.kind = t.leave_type_kind AND ri.id = t.leave_type_id
+JOIN leave_types lt ON lt.item_id = t.leave_type_id
+WHERE c.employee_id = ANY (@employee_ids::text[])
+  AND c.work_date = ANY (@work_dates::date[])
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND c.released_at IS NULL
+ORDER BY c.employee_id, c.work_date, lower(c.slot);
+
+-- name: ListOpenAttendancePunchIDs :many
+-- OpenRequestReader: the punches that an open ATTENDANCE request names (BR25).
+SELECT punch_id::text AS punch_id
+FROM permohonan_attendance
+WHERE punch_id = ANY (@punch_ids::text[]) AND open;
+
+-- name: GetPunchWorkDate :one
+-- RequestOpener: the work date of a punch of the employee. Another employee's punch gives no row.
+SELECT r.work_date
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE p.id = @punch_id AND p.employee_id = @employee_id;

@@ -1,0 +1,335 @@
+package permohonan
+
+// DB tests of the three ports of permohonan (plan T85, CI probe C5). The tables, the locks, the workflow, the activity
+// log, and the notifications are real. The validation reads and the Atasan reader are the fakes of newCreateEnv, except
+// that the open-request read runs on the database, so BR10 is tested on real rows.
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
+)
+
+// seedLeaveTypeAttributes inserts a leave type with its attributes row (the reader joins both). The cleanup empties the
+// requests first, then deletes the item (the attributes row follows it), and runs before the cleanup of newFixture.
+func seedLeaveTypeAttributes(t *testing.T, e *createEnv, id, code, name string, excuses bool) {
+	t.Helper()
+	execSQL(t, e.pool, `INSERT INTO reference_list_kinds (kind) VALUES ('leave_type') ON CONFLICT DO NOTHING`)
+	execSQL(t, e.pool, `INSERT INTO reference_list_items (id, kind, code, name, updated_at) VALUES ($1, 'leave_type', $2, $3, now())`, id, code, name)
+	execSQL(t, e.pool, `INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance, updated_at)
+		VALUES ($1, 'NONE', true, 'NEVER', 'WORK_DAYS', true, $2, now())`, id, excuses)
+	t.Cleanup(func() {
+		dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees, companies CASCADE`)
+		execSQL(t, e.pool, `DELETE FROM reference_list_items WHERE id = $1`, id)
+	})
+}
+
+// timeOffClaim files a TIME_OFF request of the employee for one day of December 2026 and moves it to the status.
+func timeOffClaim(t *testing.T, e *createEnv, typeID string, dayOfMonth int, part store.PermohonanDayPart, status store.PermohonanStatus) store.PermohonanRequest {
+	t.Helper()
+	req := e.request(t, e.q, e.emp1, store.PermohonanKindTIMEOFF, "")
+	if _, err := e.q.InsertTimeOff(context.Background(), store.InsertTimeOffParams{
+		RequestID: req.ID, LeaveTypeID: typeID, TypeSnapshot: []byte(`{}`),
+		StartDate: date(2026, 12, dayOfMonth), EndDate: date(2026, 12, dayOfMonth), DayPart: part, Units: 1,
+	}); err != nil {
+		t.Fatalf("insert time off: %v", err)
+	}
+	if _, err := e.claim(t, e.q, req, dayOfMonth, part); err != nil {
+		t.Fatalf("insert claim: %v", err)
+	}
+	if status != store.PermohonanStatusPENDING {
+		if _, err := e.q.FinishRequest(context.Background(), store.FinishRequestParams{Status: status, ID: req.ID}); err != nil {
+			t.Fatalf("finish request: %v", err)
+		}
+	}
+	return req
+}
+
+func pair(employee string, dayOfMonth int) timeoffports.EmployeeDate {
+	return timeoffports.EmployeeDate{EmployeeID: employee, Date: day(2026, time.December, dayOfMonth)}
+}
+
+// AC14: a PENDING request does not excuse a day. Only the APPROVED request answers.
+func TestTimeOffReaderApprovedOnly_AC14(t *testing.T) {
+	e := newCreateEnv(t)
+	seedLeaveTypeAttributes(t, e, "lt-t85-annual", "T85ANNUAL", "Cuti Tahunan", true)
+	timeOffClaim(t, e, "lt-t85-annual", 14, store.PermohonanDayPartFULL, store.PermohonanStatusPENDING)
+	timeOffClaim(t, e, "lt-t85-annual", 15, store.PermohonanDayPartFULL, store.PermohonanStatusAPPROVED)
+	timeOffClaim(t, e, "lt-t85-annual", 16, store.PermohonanDayPartFULL, store.PermohonanStatusREJECTED)
+
+	got, err := timeOffReader{}.TimeOffForDates(context.Background(), e.pool, []timeoffports.EmployeeDate{
+		pair(e.emp1, 14), pair(e.emp1, 15), pair(e.emp1, 16), pair(e.emp2, 15),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("answers %v, want only the approved day of the employee", got)
+	}
+	claims := got[pair(e.emp1, 15)]
+	if len(claims) != 1 || claims[0].Slot != timeoffports.SlotFull || claims[0].TypeCode != "T85ANNUAL" ||
+		claims[0].TypeName != "Cuti Tahunan" || !claims[0].ExcusesAttendance {
+		t.Fatalf("claims %+v, want one FULL claim of the type with its name and excuses flag", claims)
+	}
+}
+
+// A released claim (an approved cancellation) stops answering.
+func TestTimeOffReaderReleasedClaimIsGone(t *testing.T) {
+	e := newCreateEnv(t)
+	seedLeaveTypeAttributes(t, e, "lt-t85-annual", "T85ANNUAL", "Cuti Tahunan", true)
+	req := timeOffClaim(t, e, "lt-t85-annual", 17, store.PermohonanDayPartFULL, store.PermohonanStatusAPPROVED)
+	if _, err := e.q.ReleaseDayClaims(context.Background(), req.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := timeOffReader{}.TimeOffForDates(context.Background(), e.pool, []timeoffports.EmployeeDate{pair(e.emp1, 17)})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v, %v, want an empty map", got, err)
+	}
+}
+
+// Two half-day claims on one date, of two types, give two list entries (flow.md; attendance delta §3).
+func TestTimeOffReaderTwoHalfDayClaims(t *testing.T) {
+	e := newCreateEnv(t)
+	seedLeaveTypeAttributes(t, e, "lt-t85-annual", "T85ANNUAL", "Cuti Tahunan", true)
+	seedLeaveTypeAttributes(t, e, "lt-t85-trip", "T85TRIP", "Tugas Luar", false)
+	timeOffClaim(t, e, "lt-t85-annual", 18, store.PermohonanDayPartMORNING, store.PermohonanStatusAPPROVED)
+	timeOffClaim(t, e, "lt-t85-trip", 18, store.PermohonanDayPartAFTERNOON, store.PermohonanStatusAPPROVED)
+
+	got, err := timeOffReader{}.TimeOffForDates(context.Background(), e.pool, []timeoffports.EmployeeDate{pair(e.emp1, 18)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := got[pair(e.emp1, 18)]
+	if len(claims) != 2 {
+		t.Fatalf("claims %+v, want two entries for one pair", claims)
+	}
+	if claims[0].Slot != timeoffports.SlotMorning || claims[0].TypeCode != "T85ANNUAL" || !claims[0].ExcusesAttendance {
+		t.Errorf("morning claim %+v", claims[0])
+	}
+	if claims[1].Slot != timeoffports.SlotAfternoon || claims[1].TypeCode != "T85TRIP" || claims[1].ExcusesAttendance {
+		t.Errorf("afternoon claim %+v", claims[1])
+	}
+}
+
+// seedPunch inserts the minimum record and punch of the employee for a work date and returns the punch id.
+func seedPunch(t *testing.T, e *createEnv, employeeID string, workDate string) string {
+	t.Helper()
+	// A second punch of one test reuses the location of the first.
+	var known int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM locations WHERE id = 'loc-t85'`).Scan(&known); err != nil {
+		t.Fatal(err)
+	}
+	if known == 0 {
+		execSQL(t, e.pool, `INSERT INTO reference_list_kinds (kind) VALUES ('location_type') ON CONFLICT DO NOTHING`)
+		execSQL(t, e.pool, `INSERT INTO reference_list_items (id, kind, code, name, updated_at) VALUES ('lt-t85-loc', 'location_type', 'T85LOC', 'Kantor', now())`)
+		execSQL(t, e.pool, `INSERT INTO locations (id, company_id, code, name, location_type_id, time_zone, updated_at)
+			VALUES ('loc-t85', 'co1', 'T85', 'Kantor', 'lt-t85-loc', 'Asia/Jakarta', now())`)
+		t.Cleanup(func() {
+			dbtest.TruncateCascade(t, e.pool, `TRUNCATE employees, companies CASCADE`)
+			execSQL(t, e.pool, `DELETE FROM reference_list_items WHERE id = 'lt-t85-loc'`)
+		})
+	}
+	var recordID, punchID string
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO attendance_records
+		(employee_id, work_date, occurrence_no, location_id, work_mode, time_zone, planned_start_at, planned_end_at, updated_at)
+		VALUES ($1, $2::date, 1, 'loc-t85', 'WFO', 'Asia/Jakarta', ($2::date + time '01:00')::timestamptz, ($2::date + time '09:00')::timestamptz, now())
+		RETURNING id`, employeeID, workDate).Scan(&recordID); err != nil {
+		t.Fatalf("seed record: %v", err)
+	}
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO attendance_punches
+		(record_id, employee_id, kind, server_at, idempotency_key, request_hash, flags)
+		VALUES ($1, $2, 'CLOCK_IN', now(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '{OUT_OF_ZONE}')
+		RETURNING id`, recordID, employeeID).Scan(&punchID); err != nil {
+		t.Fatalf("seed punch: %v", err)
+	}
+	return punchID
+}
+
+// openerEnv is a create env whose open-request read runs on the database, so BR10 sees the rows of the test.
+func openerEnv(t *testing.T) (*createEnv, requestOpener) {
+	t.Helper()
+	e := newCreateEnv(t)
+	inner := e.svc.readsFor
+	e.svc.readsFor = func(d dbtx) validationReads {
+		return dbOpenReads{validationReads: inner(d), d: d}
+	}
+	return e, requestOpener{svc: e.svc}
+}
+
+type dbOpenReads struct {
+	validationReads
+	d dbtx
+}
+
+func (r dbOpenReads) OpenAttendance(ctx context.Context, employeeID string, workDate time.Time, kind attendanceports.RequestKind) (bool, error) {
+	return newSQLReads(r.d, nil, nil).OpenAttendance(ctx, employeeID, workDate, kind)
+}
+
+var errPunchRollback = errors.New("test: the punch rolls back")
+
+// The OUT_OF_ZONE_REVIEW request exists after the punch commits and not after a punch rollback. The creator is the
+// account of the employee, and the process is permohonan.attendance (attendance delta §1).
+func TestRequestOpenerInPunchTx(t *testing.T) {
+	e, opener := openerEnv(t)
+	punchID := seedPunch(t, e, e.emp1, "2027-01-13")
+	in := attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview}
+
+	// A rollback of the punch transaction leaves no request.
+	err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		id, err := opener.OpenRequest(e.ctx, tx, in)
+		if err != nil || id == "" {
+			t.Fatalf("open in the transaction: %q, %v", id, err)
+		}
+		return errPunchRollback
+	})
+	if !errors.Is(err, errPunchRollback) {
+		t.Fatalf("transaction error %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
+		t.Fatalf("%d requests after a rollback, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_attendance`); n != 0 {
+		t.Fatalf("%d attendance details after a rollback, want 0", n)
+	}
+
+	// A commit keeps it.
+	var id string
+	if err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		var err error
+		id, err = opener.OpenRequest(e.ctx, tx, in)
+		return err
+	}); err != nil || id == "" {
+		t.Fatalf("open and commit: %q, %v", id, err)
+	}
+	var kind, status, creator, employee, process, attendanceKind, punch string
+	var workDate time.Time
+	var onBehalf *string
+	if err := e.pool.QueryRow(context.Background(), `SELECT r.kind::text, r.status::text, r.created_by_account_id, r.employee_id, r.created_on_behalf_by,
+			v.process_key, a.attendance_kind::text, a.punch_id, a.work_date
+		FROM permohonan_requests r
+		JOIN workflow_versions v ON v.id = r.workflow_version_id
+		JOIN permohonan_attendance a ON a.request_id = r.id
+		WHERE r.id = $1`, id).Scan(&kind, &status, &creator, &employee, &onBehalf, &process, &attendanceKind, &punch, &workDate); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "ATTENDANCE" || status != "PENDING" || creator != "acc-emp1" || employee != e.emp1 || onBehalf != nil ||
+		process != "permohonan.attendance" || attendanceKind != "OUT_OF_ZONE_REVIEW" || punch != punchID ||
+		!workDate.Equal(day(2027, time.January, 13)) {
+		t.Fatalf("request = %s %s creator=%s employee=%s onBehalf=%v process=%s kind=%s punch=%s date=%s",
+			kind, status, creator, employee, onBehalf, process, attendanceKind, punch, workDate)
+	}
+	steps := e.steps(t, id)
+	if len(steps) != 1 || steps[0].Status != store.PermohonanStepStatusWAITING || steps[0].ResolvedApproverEmployeeID.String != "mgr" {
+		t.Fatalf("steps %+v, want one waiting step of the Atasan", steps)
+	}
+	if got := e.noticeAccounts(t); len(got) != 1 || got[0] != "acc-mgr" {
+		t.Fatalf("notices go to %v, want the Atasan only", got)
+	}
+}
+
+// BR10: a second out-of-zone punch of the same date while one request is open opens nothing and does not fail.
+func TestRequestOpenerSecondOpenRequestOpensNone(t *testing.T) {
+	e, opener := openerEnv(t)
+	first := seedPunch(t, e, e.emp1, "2027-01-13")
+	var firstID string
+	if err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		var err error
+		firstID, err = opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: first, Kind: attendanceports.RequestOutOfZoneReview})
+		return err
+	}); err != nil || firstID == "" {
+		t.Fatalf("first open: %q, %v", firstID, err)
+	}
+	// The second punch sits in a second record of the same date.
+	var secondPunch string
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO attendance_records
+		(employee_id, work_date, occurrence_no, location_id, work_mode, time_zone, planned_start_at, planned_end_at, updated_at)
+		VALUES ($1, '2027-01-13', 2, 'loc-t85', 'WFO', 'Asia/Jakarta', '2027-01-13 10:00+00', '2027-01-13 12:00+00', now()) RETURNING id`, e.emp1).Scan(&secondPunch); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.pool.QueryRow(context.Background(), `INSERT INTO attendance_punches (record_id, employee_id, kind, server_at, idempotency_key, request_hash, flags)
+		VALUES ($1, $2, 'CLOCK_IN', now(), gen_random_uuid(), decode(repeat('cd', 32), 'hex'), '{OUT_OF_ZONE}') RETURNING id`, secondPunch, e.emp1).Scan(&secondPunch); err != nil {
+		t.Fatal(err)
+	}
+	var secondID string
+	if err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		var err error
+		secondID, err = opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: secondPunch, Kind: attendanceports.RequestOutOfZoneReview})
+		return err
+	}); err != nil || secondID != "" {
+		t.Fatalf("second open: %q, %v, want an empty id and no error", secondID, err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 1 {
+		t.Fatalf("%d requests, want 1", n)
+	}
+}
+
+// A punch of another employee is not found: the opener never writes a request for a punch that is not the employee's.
+func TestRequestOpenerForeignPunchFails(t *testing.T) {
+	e, opener := openerEnv(t)
+	punchID := seedPunch(t, e, e.emp2, "2027-01-13")
+	err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
+		return err
+	})
+	if err == nil {
+		t.Fatal("want an error for a punch of another employee")
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
+		t.Fatalf("%d requests, want 0", n)
+	}
+}
+
+// The opener opens only OUT_OF_ZONE_REVIEW.
+func TestRequestOpenerRefusesOtherKinds(t *testing.T) {
+	e, opener := openerEnv(t)
+	err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: "p", Kind: attendanceports.RequestLateReason})
+		return err
+	})
+	if err == nil {
+		t.Fatal("want an error for a kind other than OUT_OF_ZONE_REVIEW")
+	}
+}
+
+// The reader answers the punches that an open request names, and only those. A closed request frees its punch (BR25).
+func TestOpenRequestReaderPunchIDs(t *testing.T) {
+	e, opener := openerEnv(t)
+	punchID := seedPunch(t, e, e.emp1, "2027-01-13")
+	var requestID string
+	if err := db.InTx(e.ctx, e.pool, func(tx pgx.Tx) error {
+		var err error
+		requestID, err = opener.OpenRequest(e.ctx, tx, attendanceports.OpenRequestInput{EmployeeID: e.emp1, PunchID: punchID, Kind: attendanceports.RequestOutOfZoneReview})
+		return err
+	}); err != nil || requestID == "" {
+		t.Fatalf("open: %q, %v", requestID, err)
+	}
+
+	reader := openRequestReader{}
+	got, err := reader.OpenRequestPunchIDs(context.Background(), e.pool, []string{punchID, "no-such-punch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || !got[punchID] {
+		t.Fatalf("open punches %v, want only %s", got, punchID)
+	}
+
+	if _, err := e.q.FinishRequest(context.Background(), store.FinishRequestParams{Status: store.PermohonanStatusREJECTED, ID: requestID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = reader.OpenRequestPunchIDs(context.Background(), e.pool, []string{punchID})
+	if err != nil || len(got) != 0 {
+		t.Fatalf("after the decision: %v, %v, want none", got, err)
+	}
+	if got, err := reader.OpenRequestPunchIDs(context.Background(), e.pool, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty input: %v, %v", got, err)
+	}
+}
