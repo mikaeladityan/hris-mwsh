@@ -177,3 +177,15 @@ Status: PASS
 - O4: `permohonan:create:onbehalf` and `leave:balance:adjust` change data of another employee. The own-record bans and the company access list are service rules (BR11, BR18); the contract cannot express them. Disposition: accepted, owner of the service tests (T39, T50, T61).
 - O5: the web `SCOPE_DEFINITIONS` descriptions are written once now. The FE screen tasks (T109 to T119) may refine the wording but must not move a key to a wider scope. Disposition: accepted.
 Status: PASS
+
+## T14 Re-review r1: the fixes of the CODE review of the lock (be and fe)
+
+Re-review: the CODE review r1 of `df4d283e..300aa2eb` (codex, 20 slices) gave 24 medium and 8 low findings. The fixes changed the spec, the form schemas, and tests; no handler, route, migration, or permission key. The delta only tightens validation.
+
+1. **No new route or key.** The 12 keys, the 14 `x-permission: "-"` pairs, and the paths are unchanged. `packages/contract/src/time-off-permissions.test.ts` now also catches a `-` on a module root path such as `GET /api/app/leave` (`tolock-r1-r1-s16-F1`). Result: pass.
+2. **Stricter bodies, no looser one.** `RequestLeaveAdjustment.days` refuses 0. `RequestLeaveAdjustmentImportPreview` refuses an unknown part. The four Permohonan form bodies require and refuse fields per `kind` and refuse `CANCELLATION`. `RequestOvertimeHolidayDecision` requires a `note` of 10 to 500 characters for `REFUSE`. The one relaxed rule is the `APPROVE` note (1 to 500 characters, as `api.md` says); it still has the 500 bound. The probe `apps/api/internal/contract/time_off_schema_test.go` runs the 2020-12 request validator of the API on each rule. Result: pass.
+3. **Closed value sets.** The inbox overtime detail uses the owner enums (`day_type`, `status`, `compensation`, `OvertimeStep`). `SchedulePlannedWork.source` is `HR`, `REQUEST`, or null. A free string no longer passes. `ResponsePermohonanRequest` ties each `kind` to its one detail object. Result: pass.
+4. **Form schemas.** Text lengths count code points like OpenAPI. An instant needs seconds. The overtime mapper sends UTC. A correction (`expected_revision` above 0) needs a reason. These checks stay UX help; the API repeats them. Result: pass.
+5. **Go code.** Only test files changed in Go (`internal/contract`, `internal/modules/settings`). `go build ./...` exited 0. The two touched packages ran: `go test -race ./internal/contract/ -run TestTimeOff` and the settings H06 test passed.
+6. **Gates.** `bun run --cwd packages/contract gate` (69 tests), `bun run --cwd packages/shared gate` (388 tests), `bun scripts/check-parity.ts` (`0 error, 3 warn`, the same three warnings), `bun run --cwd apps/web typecheck:heap` (exit 0), and `bun run check:security -- --base fa0847e5 --head HEAD` (`security-quality: PASS (121 changed files, 2 security scope(s))`) ran before this entry.
+Status: PASS
