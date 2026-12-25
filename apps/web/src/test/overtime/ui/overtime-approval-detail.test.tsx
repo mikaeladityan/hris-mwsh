@@ -3,7 +3,7 @@
 // functions, the router, and the page title. The detail reads and decides through the inbox routes of the queue, never through
 // `/requests/{id}/decisions` (top2-s2-F6).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -230,6 +230,35 @@ describe("OvertimeApprovalDetail", () => {
         await screen.findByText("LBR-0001");
         expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+    });
+
+    it("names the approver that the active step waits for (tofe-r1-s45-F3)", async () => {
+        const { wrapper } = setup();
+        const waiting = ORDER({
+            can_decide: false,
+            steps: [
+                { step_order: 1, approver_kind: "ATASAN", approver_name: "Atasan A", status: "APPROVED", decided_at: "2027-03-05T03:00:00.000Z", note: null, due_at: null },
+                { step_order: 2, approver_kind: "PERMISSION", approver_name: "Sari Wulandari", status: "PENDING", decided_at: null, note: null, due_at: "2027-03-07T03:00:00.000Z" },
+            ],
+        });
+        vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockResolvedValue(ok(waiting) as never);
+        render(<OvertimeApprovalDetail id={ID} />, { wrapper });
+        await screen.findByText("LBR-0001");
+        const steps = screen.getByRole("heading", { name: "Persetujuan" }).closest("section") as HTMLElement;
+        expect(within(steps).getByText("Sari Wulandari")).toBeTruthy();
+        expect(within(steps).getByText("Atasan A")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+    });
+
+    it("OvertimeHrStepOnly_FQ04: a holder of `overtime:hr-step:approve` alone opens the detail and decides an active HR step", async () => {
+        const { wrapper } = setup(["overtime:hr-step:approve"]);
+        render(<OvertimeApprovalDetail id={ID} />, { wrapper });
+        expect(await screen.findByText("LBR-0001")).toBeTruthy();
+        expect(vi.mocked(fns.permohonanInboxOvertimeOrderGetFn)).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await screen.findByText("Setujui perintah lembur?");
+        fireEvent.click(screen.getAllByRole("button", { name: "Setujui" }).at(-1)!);
+        await waitFor(() => expect(vi.mocked(fns.permohonanInboxOvertimeOrderDecideFn)).toHaveBeenCalledTimes(1));
     });
 
     it("shows the not found page for a 404 (an order out of scope and an unknown id answer the same)", async () => {
