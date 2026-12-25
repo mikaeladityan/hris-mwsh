@@ -125,6 +125,16 @@ describe("LeaveBalanceDetail", () => {
         expect(ledger.getByText("Koreksi saldo akhir tahun")).toBeTruthy();
     });
 
+    it("renders a reason with markup as plain text, never as elements (L-AB10)", () => {
+        const markup = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+        Object.assign(mocks.ledger, { data: { items: [entry({ reason: markup })], total: 1, page: 1, take: 25 } });
+        renderDetail();
+        const ledger = screen.getByRole("region", { name: "Riwayat" });
+        expect(within(ledger).getByText(markup)).toBeTruthy();
+        expect(ledger.querySelector("img")).toBeNull();
+        expect(ledger.querySelector("script")).toBeNull();
+    });
+
     it("opens the adjust panel with `Sesuaikan Saldo` (AC18)", () => {
         renderDetail();
         expect(screen.queryByTestId("adjust-panel")).toBeNull();

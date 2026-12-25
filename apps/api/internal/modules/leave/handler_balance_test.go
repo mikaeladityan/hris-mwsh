@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -447,6 +448,44 @@ func TestLeaveLedgerCursor(t *testing.T) {
 	// A cursor that is not ours gives 422, never a wider read.
 	wantStatus(t, e.do(http.MethodGet, "/api/app/leave/me/ledger?cursor=not-a-cursor", token, nil), http.StatusUnprocessableEntity)
 	wantStatus(t, e.do(http.MethodGet, "/api/app/leave/me/ledger?limit=101", token, nil), http.StatusUnprocessableEntity)
+}
+
+// L-AB10 (QA r1 s1-F4): a reason with markup is stored and returned as plain data. The API does not strip or encode it
+// for HTML: the decoded JSON string equals the text that HR typed. The web renders it as a text node
+// (`leave-balance-detail.test.tsx`, "renders a reason with markup as plain text").
+func TestLeaveAdjustReasonMarkupIsPlainData_AB10(t *testing.T) {
+	e := newRouteEnv(t)
+	emp := e.employee()
+	e.grant(emp, 24, "2027-01-01")
+	markup := `<img src=x onerror="alert(1)"><script>alert(2)</script> & "kutip"`
+
+	rec := e.do(http.MethodPost, fmt.Sprintf("/api/app/leave/balances/%s/adjustments", emp), e.hr(), adjustBody(adjustKey1, "ANNUAL", 1, markup))
+	wantStatus(t, rec, http.StatusCreated)
+	var out contract.ResponseLeaveAdjustment
+	strictData(t, rec, &out)
+	if len(out.Entries) != 1 || out.Entries[0].Reason == nil || *out.Entries[0].Reason != markup {
+		t.Fatalf("adjustment reason = %+v, want the typed text unchanged", out.Entries)
+	}
+
+	rec = e.do(http.MethodGet, fmt.Sprintf("/api/app/leave/balances/%s/ledger", emp), e.hr(), nil)
+	wantStatus(t, rec, http.StatusOK)
+	var ledger contract.ResponseLeaveLedgerList
+	strictData(t, rec, &ledger)
+	found := false
+	for _, item := range ledger.Items {
+		if item.Kind == "ADJUST" {
+			found = true
+			if item.Reason == nil || *item.Reason != markup {
+				t.Fatalf("ledger reason = %v, want the typed text unchanged", item.Reason)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("no ADJUST item in %+v", ledger.Items)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("content type = %q, want application/json: a markup reason is never served as HTML", ct)
+	}
 }
 
 func TestLeaveAdjustActivityLog(t *testing.T) {
