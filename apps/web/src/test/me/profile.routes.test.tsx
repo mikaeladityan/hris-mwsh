@@ -11,6 +11,9 @@ import { Route as AccountChangePassword } from "@/app/(application)/account/chan
 import { Route as MeIndex } from "@/app/(employee)/me/index";
 import { Route as MeAddress } from "@/app/(employee)/me/address";
 import { Route as MeChangePassword } from "@/app/(employee)/me/change-password";
+import { Route as MeDevices } from "@/app/(employee)/me/devices";
+import { Route as MeProfile } from "@/app/(employee)/me/profile";
+import { Route as MeSignature } from "@/app/(employee)/me/signature";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { currentUserAtom } from "@/features/auth/auth.store";
 
@@ -77,6 +80,18 @@ describe("AC58: the profile pages redirect an account of the other kind (BR30)",
         // An account with no key passes the guard of its own kind, so the guard has no `requirePermission`.
         expect(redirectTarget(MeChangePassword, makeUser({ employee_id: EMPLOYEE_ID, permissions: [] }))).toBeNull();
         expect(redirectTarget(AccountChangePassword, makeUser({ permissions: [] }))).toBeNull();
+    });
+});
+
+describe("AC163: the pages of Akun have no twin, so /account holds them all (BR65)", () => {
+    it.each([
+        ["/me/profile", MeProfile],
+        ["/me/signature", MeSignature],
+        ["/me/devices", MeDevices],
+    ])("%s sends an account without an employee_id to /account and keeps the others", (_path, route) => {
+        expect(redirectTarget(route, makeUser())).toBe("/account");
+        expect(redirectTarget(route, makeUser({ employee_id: EMPLOYEE_ID }))).toBeNull();
+        expect(redirectTarget(route, null)).toBeNull();
     });
 });
 

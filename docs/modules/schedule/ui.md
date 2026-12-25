@@ -1,6 +1,6 @@
 # Schedule — UI
 
-Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Research and options of the UX delta: [discovery-ux.md](discovery-ux.md).
+Design rules: `docs/DESIGN.md`; for each employee page (`/me/*`) also the [employee app design](../attendance/DESIGN.md) (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Research and options of the UX delta: [discovery-ux.md](discovery-ux.md).
 Feature code: `apps/web/src/features/schedule/`. Routes: `apps/web/src/app/(application)/schedule/` (backoffice shell) and `apps/web/src/app/(employee)/` (employee shell, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-schedule.md`, written by the plan. Every item below is `planned`. Items marked **UX delta** change or add to the first design (2026-12-23); the frontend tasks T25–T32 are built, so each such item that touches a built screen is a rework task in the plan.
 
@@ -98,9 +98,11 @@ Employee shell, mobile-only (BR26 to BR31):
 ```mermaid
 flowchart LR
   LG["/login"] -->|"has backoffice destination"| BO["/ backoffice"]
-  LG -->|"employee_id only"| ME["/me/schedule Jadwal Saya"]
+  LG -->|"employee_id only"| ME["/me/home Beranda"]
   LG -->|"must change password and employee_id"| CP["/me/change-password"]
   LG -->|"must change password and no employee_id"| CB["/account/change-password"]
+  ME -->|"bottom nav Jadwal"| JS["/me/schedule Jadwal Saya"]
+  ME -->|"bottom nav Absensi, Absen Masuk, Absen Pulang"| AB["/me/attendance"]
   ME -->|"bottom nav Pengumuman"| AN["/me/announcements"]
   ME -->|"top bar bell"| NT["/me/notifications"]
   ME -->|"bottom nav Akun"| AC["/me Akun"]
@@ -130,6 +132,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/rosters/$id` | Jadwal Mingguan of a saved revision (same component) | object page | `schedule:read` | planned |
 | `/schedule/cycles` | Siklus (list) | list report | `schedule:read` | **UX delta** |
 | `/schedule/cycles/new`, `/schedule/cycles/$id` | Siklus (create, edit) | object page | `schedule:read` (write: `schedule:roster:manage`) | **UX delta** |
+| `/me/home` (employee shell) | Beranda | overview page | none (own rows) | implemented |
 | `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
 | `/me` (employee shell) | Akun (hub) | overview page | none | planned |
 | `/me/notifications` (employee shell) | Pemberitahuan (own notifications, BR35) | overview page (list) | none (own rows) | planned |
@@ -387,25 +390,25 @@ States: empty list "Belum ada siklus." with the action `Tambah Siklus`; with a f
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/schedule` also has a card slot above the day cards, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A page head shows the title and a bell with the unread count (BR35, NEW). The head is transparent and scrolls with the page [changed 2026-12-25: was a white bar with a border]. A page below a menu item has a back link in the head. On Beranda the head lies on the dark panel and shows the bell only (AC161). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has five items: `Beranda` (`/me/home`), `Jadwal` (`/me/schedule`), `Absensi` (`/me/attendance`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). The banner slot floats over the top of the page and moves nothing (AC166) [changed 2026-12-25: was under the head]. The landing page `/me/home` also has a card slot, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Kartu Pasang Aplikasi (employee shell, BR63)
 
-Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) in the banner slot under the top bar. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when no other banner is in the slot (the privacy notice banner wins).
+Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) on Beranda, below the shortcuts [changed 2026-12-25: was above the panel]. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when the banner slot of the shell is empty (the privacy notice banner wins).
 
 ```wireframe
-Jadwal Saya @primary
+Beranda @primary
 Pasang aplikasi di layar utama agar jadwal terbuka lebih cepat, tanpa membuka peramban. | Pasang Aplikasi @muted | Tutup @muted
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
-Jadwal @primary | Pengumuman @muted | Akun @muted
+Ratna Wulandari | Staf Gudang
+Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
 ```
 
 iOS Safari shows the steps instead of a button:
 
 ```wireframe
-Jadwal Saya @primary
+Beranda @primary
 Pasang aplikasi di layar utama: 1. Ketuk Bagikan (ikon kotak dengan panah ke atas). 2. Pilih Tambah ke Layar Utama (ikon tanda plus dalam kotak). 3. Ketuk Tambah. | Tutup @muted
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
+Ratna Wulandari | Staf Gudang
 ```
 
 | Element | Data shown or sent | Action | Condition | AC |
@@ -417,31 +420,62 @@ Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
 | Fallback | text "Buka menu peramban, lalu pilih Pasang aplikasi atau Tambahkan ke layar utama." | none | a Chromium browser (Chrome or Edge, on Android or on a computer) where `beforeinstallprompt` did not fire within the first 3 seconds of the page; the card is dismissible as above | AC155 |
 | Item "Pasang Aplikasi" on `/me` (Akun) | a row with the same action (the button on Android, the steps in a `Sheet` on iOS) | same as the card | the same conditions, except that it ignores "closed until" so an employee who closed the card can still find the action | AC154 |
 
-Where it shows: the landing page `/me/schedule` (the banner slot) and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+Where it shows: the landing page `/me/home` (below the shortcuts) [changed 2026-12-25: was `/me/schedule`] and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+
+### Beranda `/me/home` (employee shell, BR64)
+
+Task: an employee opens the app several times a day to see the hours of today, to punch, and to read what is required.
+Floorplan: overview page. One column, no filter, no paging. The look follows [attendance DESIGN.md](../attendance/DESIGN.md).
+
+```wireframe
+Beranda @primary | Lonceng @muted
+Ratna Wulandari | Staf Gudang
+Senin 28 Des 2026 | 09:00 - 17:30 | WFO | Kantor Contoh (Monas) | Absen Masuk @primary
+Riwayat Absensi | Alamat | Tanda Tangan | Privasi
+Pengumuman Wajib Dibaca | Aturan jam masuk gudang | Tenggat 30 Des 2026 | Lihat semua
+Beranda @primary | Jadwal @muted | Absensi @muted | Pengumuman @muted | Akun @muted
+```
+
+| Element | Data shown or sent | Action | Condition | AC |
+|---|---|---|---|---|
+| Panel (dark) | `profile.first_name`, `profile.last_name`, `position.name` of `/auth/me` | none | the position hides when it is absent | AC157 |
+| Card "Jadwal Hari Ini" | `GET /api/app/attendance/me/today`: date, first start to last end, number of periods, work mode, location, shift bar of the period of BR64. On a WFA day the location is the area name | `Absen Masuk` or `Absen Pulang` opens `/me/attendance` | the link shows only when `next_action` has a kind and no reason, and the notice is acknowledged. Otherwise the reason line shows. The hours and the bar hide without a period | AC157, AC158 |
+| Shortcuts | four links: icon and text | Riwayat Absensi, Alamat, Tanda Tangan (`/me/signature`), Privasi | – | AC160 |
+| Pengumuman Wajib Dibaca | the component of `announcement` (BR29) | a row opens the announcement; `Lihat semua` | a placeholder without a pending row [changed 2026-12-25] | AC159 |
+| Install card | BR63 | BR63 | hidden while the privacy notice banner shows (applicable, required, not compliant) | AC152 to AC155 |
+
+Bottom navigation: five items share the width by the length of their label. At 360 px every label shows whole. At 200% text a label
+may be cut with an ellipsis, but labels never overlap and the page never scrolls sideways. The accessible name stays whole.
+
+States: the name comes from the session, so it needs no loading state. The card of today and the announcements each have a skeleton. A failed read of today shows "Absensi gagal dimuat." and `Muat Ulang` in its card only.
+An account without an `employee_id` goes to `/account` (BR64, AC160). The page has one primary action: the punch link. The API sends no company name, so the panel shows none.
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 
-Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. A card slot sits above the day cards (NEW, review request d5): another module fills it. The `announcement` module puts at most 5 rows there (announcement BR29). This module only renders the slot and its place. An empty slot takes no space.
+Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; a date strip and 14 day cards from today. The look follows the [employee app design](../attendance/DESIGN.md) → Day cards [changed 2026-12-25]. The card slot and the install card moved to Beranda (BR64) [changed 2026-12-25].
 
 ```wireframe
 Jadwal Saya @primary
-Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
-Selasa 9 Mar | Libur Nasional @muted
-Kamis 11 Mar | 09.00 - 17.30 | WFA | Dekat Office 1 dan Manukan
+Sen 8 | Sel 9 | Rab 10 | Kam 11 | Jum 12 | Sab 13 | Min 14
+Hari ini, Senin 8 Mar | 10:00 - 19:00 WIB | Istirahat 60 menit @primary
+Selasa 9 Mar | Libur | Libur Nasional @muted
+Kamis 11 Mar | WFA | 09:00 - 17:30 WIB | Istirahat 60 menit, Dekat Office 1 dan Manukan
 Rabu 10 Mar | Belum ada jadwal @muted
-Jadwal @primary | Pengumuman @muted | Akun @muted
+Beranda @muted | Jadwal @primary | Absensi @muted | Pengumuman @muted | Akun @muted
 ```
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Day card | date, weekday, status (Terjadwal, Libur, Belum ada jadwal), local start and end with the zone label (WIB, WITA, WIT), break minutes, day type badge from the calendar; **UX delta**: the Tempat Kerja badge ("WFO" or "WFA") when the answer has `work_mode`, and the Area WFA name under a WFA badge | `GET /api/app/me/schedule` | none (own rows) | AC39, AC128 |
+| Day card | date, weekday, status (Terjadwal, Libur, Belum ada jadwal), local start and end with the zone label (WIB, WITA, WIT), break minutes, day type badge from the calendar; **UX delta**: the Tempat Kerja badge ("WFO" or "WFA") when the answer has `work_mode`, and the Area WFA name under a WFA badge | `GET /api/app/me/schedule` | none (own rows) | AC39, AC128, AC165 |
+| Date strip | [new 2026-12-25] the first seven days: weekday, date, and a dot on a planned day | moves to the card; no request | none | AC165 |
+| Periods of a split day | [new 2026-12-25] `occurrences`: hours, break, and area of each period. Before, the card showed the first period only | – | none | AC165 |
 | Empty state | "Akun ini belum terhubung dengan data karyawan." | – | – | AC40 |
 
 The card never shows a roster that is Konsep or Diajukan (BR22). The status label for NO_SCHEDULE_MATCH is "Belum ada jadwal" for every reason. The employee only reads the Tempat Kerja; there is no control to change it (AB18).
 
 ### Pemberitahuan `/me/notifications` (employee shell)
 
-Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`). Empty state: "Belum ada pemberitahuan."
+Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`). The look follows the [employee app design](../attendance/DESIGN.md) [changed 2026-12-25]. Empty state: "Belum ada pemberitahuan."
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -449,17 +483,31 @@ Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`)
 | Notification list | title, text with the changed dates, time, unread mark | `GET /api/app/me/notifications` (existing) | none (own rows) | AC72 |
 | Item | – | `POST /api/app/me/notifications/{slug}/read`, then link `/me/schedule` | none (own rows) | AC72 |
 
-### Akun `/me` (employee shell)
+### Akun `/me` (employee shell, BR65)
 
-Floorplan: overview page. Items: `Profil Saya`, `Alamat`, `Ubah Password`, `Pemberitahuan Privasi` (link to `/me/privacy-notice`, owned by `privacy-notice`), `Buka Backoffice` (only when the account has a backoffice destination, BR28), `Keluar`.
+Floorplan: overview page, a menu without a form. The look follows [attendance DESIGN.md](../attendance/DESIGN.md) [changed 2026-12-25: the page held every profile card].
+
+```wireframe
+Akun @primary | Lonceng @muted
+RW | Ratna Wulandari | Staf Gudang | ratna@example.com @muted
+Data Saya: Profil Saya | Alamat | Tanda Tangan
+Pengaturan: Ubah Password | Perangkat Aktif | Pemberitahuan Privasi | Pasang Aplikasi | Buka Backoffice
+Keluar @danger
+```
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Account summary | profile name and email from `/auth/me` | – | none | AC52 |
-| `Profil Saya`, `Alamat`, `Ubah Password` | the existing profile components, moved to `/me`, `/me/address`, `/me/change-password` (photo and signature stay in `Profil Saya`) | existing `me` endpoints (no change) | none (own account) | AC58 |
-| `Pemberitahuan Privasi` | – | link `/me/privacy-notice` | none | AC61 |
+| Account summary | photo or initials, name, email of `GET /api/app/me`; position of `/auth/me`. The API sends no company name | – | none | AC162 |
+| `Profil Saya` | – | link `/me/profile`: photo, then one form: name, phone, WhatsApp, username, and `Simpan` → `PATCH /api/app/me`, then `PUT /api/app/me/username` when the username changed | none (own account) | AC162, AC163, AC164 |
+| `Alamat`, `Ubah Password` | – | links `/me/address`, `/me/change-password` | none (own account) | AC58 |
+| `Tanda Tangan` | – | link `/me/signature` | none (own account) | AC163 |
+| `Perangkat Aktif` | – | link `/me/devices` | hidden during an act-as session | AC162, AC163 |
+| `Pemberitahuan Privasi` | – | link `/me/privacy-notice`, owned by `privacy-notice` | none | AC61 |
+| `Pasang Aplikasi` | – | BR63 | BR63 | AC154 |
 | `Buka Backoffice` | – | link `/` | none (UX only) | AC52 |
 | `Keluar` | – | logout (existing auth action) | none | AC52 |
+
+The pages below Akun use the components of `/account` in one column, except the form of Profil Saya (`EmployeeProfileForm`). A page under the shell has no second title below the head.
 
 The labels "Ubah Password" and "Profil Saya" follow the existing profile components; the copywriting refactor of existing screens (PRD idea row) renames them ("Kata Sandi") and is not part of this module.
 
@@ -471,7 +519,7 @@ The same components open at `/account`, `/account/address`, `/account/change-pas
 
 | Element | Data shown | Action | Permission | AC |
 |---|---|---|---|---|
-| `Buka Aplikasi Karyawan` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
+| `Buka Aplikasi Karyawan` | – | link `/me/home` [changed 2026-12-25] | shown when `employee_id` is set | AC52 |
 | `Jadwal Saya` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
 
 ## Permission matrix

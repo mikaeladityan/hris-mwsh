@@ -6,7 +6,7 @@ import type { AnchorHTMLAttributes } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountHubPage } from "@/features/me/components/account-hub";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { actAsCanStartAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { actAsCanStartAtom, beginActAsAtom, currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 
 const logout = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
@@ -20,8 +20,9 @@ vi.mock("@tanstack/react-router", async importOriginal => ({
     ),
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useActionAuth: () => ({ logout }) }));
-// The profile components have their own tests; the hub test is about the account links.
-vi.mock("@/features/me/components", () => ({ MeProfilePage: () => <div>Profil</div> }));
+const me = vi.hoisted(() => ({ data: undefined as unknown }));
+vi.mock("@/features/me/use.me", () => ({ useMe: () => ({ data: me.data }) }));
+vi.mock("@/components/employee-shell/use-pwa-install", () => ({ usePwaInstall: () => ({ mode: "prompt", install: vi.fn(), close: vi.fn() }) }));
 
 const user = (over: Partial<AuthUser> = {}): AuthUser => ({
     id: "u1",
@@ -34,18 +35,26 @@ const user = (over: Partial<AuthUser> = {}): AuthUser => ({
     ...over,
 });
 
-function renderHub(account: AuthUser, canStartActAs = false) {
+function renderHub(account: AuthUser, canStartActAs = false, isActAs = false) {
     const store = createStore();
     store.set(currentUserAtom, account);
     store.set(actAsCanStartAtom, canStartActAs);
-    render(
+    if (isActAs)
+        store.set(beginActAsAtom, {
+            user: account,
+            session: { target: { id: account.id, email: "t@example.test", name: "T" }, started_at: "2026-12-23T09:00:00.000Z", expires_at: "2026-12-23T10:00:00.000Z" },
+        });
+    return render(
         <Provider store={store}>
             <AccountHubPage />
         </Provider>,
     );
 }
 
-beforeEach(() => logout.mutate.mockReset());
+beforeEach(() => {
+    logout.mutate.mockReset();
+    me.data = undefined;
+});
 afterEach(cleanup);
 
 describe("AC52: Akun page of the employee shell", () => {
@@ -82,8 +91,41 @@ describe("AC52: Akun page of the employee shell", () => {
         expect(logout.mutate).toHaveBeenCalledOnce();
     });
 
-    it("renders the profile components on the same page (one component set, BR30)", () => {
+});
+
+describe("AC162: Akun is a menu", () => {
+    it("shows the name, the position, the email, and the initials without a photo", () => {
+        renderHub(user({ profile: { first_name: "Ratna", last_name: "Wulandari", photo: null }, position: { name: "Staf Gudang", slug: "staf" } }));
+        expect(screen.getByRole("heading", { name: "Ratna Wulandari" })).toBeTruthy();
+        expect(screen.getByText("Staf Gudang")).toBeTruthy();
+        expect(screen.getByText("u1@example.com")).toBeTruthy();
+        expect(screen.getByText("RW")).toBeTruthy();
+    });
+
+    it("takes the name from the profile read, so an edit shows at once", () => {
+        me.data = { account: { email: "u1@example.com" }, profile: { first_name: "Ratih", last_name: null, photo: null } };
         renderHub(user());
-        expect(screen.getByText("Profil")).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Ratih" })).toBeTruthy();
+    });
+
+    it("lists the rows of the two groups in order, and holds no form", () => {
+        const { container } = renderHub(user());
+        const rows = (name: string) => [...screen.getByRole("region", { name }).querySelectorAll("a, button")].map((row) => row.textContent);
+        expect(rows("Data Saya")).toEqual(["Profil Saya", "Alamat", "Tanda Tangan"]);
+        expect(rows("Pengaturan")).toEqual(["Ubah Password", "Perangkat Aktif", "Pemberitahuan Privasi", "Pasang Aplikasi"]);
+        expect(container.querySelector("form, input")).toBeNull();
+    });
+
+    it("links to the new pages", () => {
+        renderHub(user());
+        expect(screen.getByRole("link", { name: "Profil Saya" }).getAttribute("href")).toBe("/me/profile");
+        expect(screen.getByRole("link", { name: "Tanda Tangan" }).getAttribute("href")).toBe("/me/signature");
+        expect(screen.getByRole("link", { name: "Perangkat Aktif" }).getAttribute("href")).toBe("/me/devices");
+    });
+
+    it("hides Perangkat Aktif during an act-as session: the API refuses that read", () => {
+        renderHub(user(), false, true);
+        expect(screen.queryByRole("link", { name: "Perangkat Aktif" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Ubah Password" })).toBeTruthy();
     });
 });

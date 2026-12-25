@@ -42,7 +42,7 @@ describe("shared navigation visibility", () => {
             ["Profil Saya", "/me"],
             ["Daftar Alamat", "/me/address"],
             ["Jadwal Saya", "/me/schedule"],
-            ["Buka Aplikasi Karyawan", "/me/schedule"],
+            ["Buka Aplikasi Karyawan", "/me/home"],
         ]);
     });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T36, AC37 and AC50: the own announcement list of the employee shell.
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OwnAnnouncementList } from "@/features/me/announcement/components/own-announcement-list";
 import type { ResponseOwnAnnouncementItemDTO } from "@/lib/contract-types";
@@ -120,6 +120,33 @@ describe("AC37: the rows", () => {
         render(<OwnAnnouncementList />);
         fireEvent.click(screen.getByRole("button", { name: "Muat lagi" }));
         expect(state.refetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("AC57: the two groups", () => {
+    const pending = (id: string) => row({ id });
+    const read = (id: string) => row({ id, pending: false, ack_required: false });
+    const inGroup = (name: string) => within(screen.getByRole("region", { name })).getAllByTestId("own-announcement-row").length;
+
+    it("splits the pending rows from the rest and counts the pending ones", () => {
+        state.feed = loaded([[pending("a"), pending("b"), read("c")]], { hasNextPage: true });
+        render(<OwnAnnouncementList />);
+        expect([inGroup("Perlu Konfirmasi"), inGroup("Lainnya")]).toEqual([2, 1]);
+        expect(screen.getByTestId("own-announcement-pending-count").textContent).toBe("2");
+    });
+
+    it("adds a plus while more pending rows can follow", () => {
+        state.feed = loaded([[pending("a"), pending("b")]], { hasNextPage: true });
+        render(<OwnAnnouncementList />);
+        expect(screen.getByTestId("own-announcement-pending-count").textContent).toBe("2+");
+        expect(screen.queryByRole("region", { name: "Lainnya" })).toBeNull();
+    });
+
+    it("shows no empty group", () => {
+        state.feed = loaded([[read("c")]]);
+        render(<OwnAnnouncementList />);
+        expect(screen.queryByRole("region", { name: "Perlu Konfirmasi" })).toBeNull();
+        expect(inGroup("Lainnya")).toBe(1);
     });
 });
 

@@ -6,9 +6,12 @@ import { UserRound } from "lucide-react";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
 import { EMPLOYEE_NAV_ITEMS, type EmployeeNavItem } from "@/components/employee-shell/bottom-nav";
 
-// The shell test needs no router: `Link` becomes a plain anchor that keeps the typed `to`.
+// The shell test needs no router: `Link` becomes a plain anchor that keeps the typed `to`. `bottom-nav.test.tsx` uses a real router.
 vi.mock("@tanstack/react-router", async importOriginal => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    useRouterState: () => "/me",
+    useRouter: () => ({}),
+    useCanGoBack: () => false,
     Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
         <a href={to} className={className}>
             {children}
@@ -49,6 +52,32 @@ describe("employee shell layout (ADR 0039, BR27)", () => {
     });
 });
 
+describe("AC161: the page head (BR27)", () => {
+    it("has no background and no border, and scrolls with the page", () => {
+        render(
+            <EmployeeShell navItems={ITEMS}>
+                <p>Isi halaman</p>
+            </EmployeeShell>,
+        );
+        const head = screen.getByRole("banner");
+        expect(head.className).not.toMatch(/(^|\s)(bg-|border)/);
+        expect(screen.getByTestId("employee-scroll").contains(head)).toBe(true);
+        expect(screen.getByTestId("employee-scroll").contains(screen.getByRole("main"))).toBe(true);
+    });
+
+    it("on the dark panel it keeps the title for a screen reader only, and the bell", () => {
+        render(
+            <EmployeeShell navItems={ITEMS} overlayHead bell={<button type="button">Notifikasi</button>}>
+                <p>x</p>
+            </EmployeeShell>,
+        );
+        const head = screen.getByRole("banner");
+        expect(within(head).getByRole("heading", { level: 1 }).className).toContain("sr-only");
+        expect(within(head).getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+        expect(head.className).toContain("absolute");
+    });
+});
+
 describe("AC60: a wide viewport shows the same single column", () => {
     it("limits the column to a maximum width and centers it", () => {
         render(
@@ -80,6 +109,19 @@ describe("AC61: the banner slot", () => {
         expect(slot.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it.each([false, true])("AC166: the banner floats over the page, outside the scroll area (overlayHead %s)", (overlayHead) => {
+        render(
+            <EmployeeShell navItems={ITEMS} overlayHead={overlayHead} banner={<div role="alert">Konfirmasi</div>}>
+                <p>Isi halaman</p>
+            </EmployeeShell>,
+        );
+        const slot = screen.getByTestId("employee-banner-slot");
+        expect(slot.className).toContain("absolute");
+        expect(slot.className).toContain("pointer-events-none");
+        expect(screen.getByTestId("employee-scroll").contains(slot)).toBe(false);
+        expect(screen.getByTestId("employee-column").contains(slot)).toBe(true);
+    });
+
     it("renders no slot and no banner text when nothing reports", () => {
         render(
             <EmployeeShell navItems={ITEMS}>
@@ -107,8 +149,9 @@ describe("bottom navigation lists only routes that exist (N11)", () => {
         expect(targets).not.toContain("/me/privacy-notice");
     });
 
-    it("lists Jadwal, Absensi, Pengumuman, and Akun, now that the pages exist (T36, attendance T22, announcement T38)", () => {
+    it("lists Beranda first, then Jadwal, Absensi, Pengumuman, and Akun (BR27, AC60)", () => {
         expect(EMPLOYEE_NAV_ITEMS.map(item => [item.label, String(item.to)])).toEqual([
+            ["Beranda", "/me/home"],
             ["Jadwal", "/me/schedule"],
             ["Absensi", "/me/attendance"],
             ["Pengumuman", "/me/announcements"],

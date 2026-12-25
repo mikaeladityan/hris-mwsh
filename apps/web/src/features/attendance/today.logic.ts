@@ -7,6 +7,7 @@ import type {
   AttendancePeriodStateDTO,
   AttendanceZoneResultDTO,
   AttendanceZoneStateDTO,
+  ResponseAttendancePunchDTO,
   ResponseAttendanceTodayDTO,
 } from "@/lib/contract-types";
 
@@ -91,13 +92,17 @@ export function periodLine(period: AttendancePeriodDTO, timeZone: string | null 
   };
 }
 
+export type ScheduleSummary = { range: string; periods: number };
+
 /** One period: its plan. A split day: the first start to the last end and the number of periods. `null` without a period. */
-export function scheduleSummary(today: ResponseAttendanceTodayDTO, timeZone: string | null | undefined): string | null {
+export function scheduleSummary(today: ResponseAttendanceTodayDTO, timeZone: string | null | undefined): ScheduleSummary | null {
   const first = today.periods[0];
   const last = today.periods[today.periods.length - 1];
   if (!first || !last) return null;
-  const range = `${formatClock(first.planned_start_at, timeZone)} - ${formatClock(last.planned_end_at, timeZone)}`;
-  return today.periods.length > 1 ? `Jadwal ${range} | ${today.periods.length} periode` : `Jadwal ${range}`;
+  return {
+    range: `${formatClock(first.planned_start_at, timeZone)} - ${formatClock(last.planned_end_at, timeZone)}`,
+    periods: today.periods.length,
+  };
 }
 
 const ZONE_STATE_TEXT: Record<AttendanceZoneStateDTO, string> = {
@@ -108,11 +113,14 @@ const ZONE_STATE_TEXT: Record<AttendanceZoneStateDTO, string> = {
   OUT_OF_ZONE: "Di luar titik absen",
 };
 
-export function headerLines(today: ResponseAttendanceTodayDTO): { mode: string | null; place: string | null; zone: string | null } {
+export type HeaderLines = { mode: string | null; place: string | null; zone: string | null; /** The zone state allows a punch here. */ zoneOk: boolean };
+
+export function headerLines(today: ResponseAttendanceTodayDTO): HeaderLines {
   return {
     mode: today.work_mode ?? null,
     place: today.work_mode === "WFA" ? (today.wfa_area_name ?? today.location_name ?? null) : (today.location_name ?? null),
     zone: today.zone_state ? ZONE_STATE_TEXT[today.zone_state] : null,
+    zoneOk: today.zone_state === "READY" || today.zone_state === "IN_ZONE",
   };
 }
 
@@ -201,4 +209,10 @@ export function punchRefusalText(code: string | undefined): string {
   if (code === "LOW_ACCURACY") return "Akurasi lokasi kurang baik. Coba lagi di tempat terbuka.";
   if (code === "CHALLENGE_INVALID") return "Sesi absen berakhir. Ulangi dari langkah lokasi.";
   return "Absen ditolak. Hubungi HR.";
+}
+
+/** The period shows the time of the punch just stored. The answer of a punch comes before the new read of today. */
+export function showsStoredPunch(period: AttendancePeriodDTO, stored: ResponseAttendancePunchDTO | null): boolean {
+  if (stored?.occurrence_no !== period.occurrence_no) return false;
+  return (stored.kind === "CLOCK_IN" ? period.effective_in_at : period.effective_out_at) != null;
 }

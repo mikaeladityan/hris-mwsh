@@ -1,6 +1,6 @@
-import { useMemo, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import { useRouter } from "@tanstack/react-router";
-import { AlertTriangle, Megaphone } from "lucide-react";
+import { AlertTriangle, ChevronRight, CircleCheck, Clock, Megaphone } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,12 @@ import { cn } from "@/lib/utils";
 import { dueDateLabel, ownAnnouncementPath, publishedLabel } from "../announcement.format";
 import { useOwnAnnouncementFeed } from "../use.announcement";
 
-function AnnouncementRow({ row, onOpen }: { row: ResponseOwnAnnouncementItemDTO; onOpen: (id: string) => void }) {
-    const acknowledged = row.acknowledged_at !== null;
+interface AnnouncementRowProps {
+    row: ResponseOwnAnnouncementItemDTO;
+    onOpen: (id: string) => void;
+}
+
+function AnnouncementRow({ row, onOpen }: AnnouncementRowProps) {
     return (
         <li>
             <Button
@@ -21,31 +25,84 @@ function AnnouncementRow({ row, onOpen }: { row: ResponseOwnAnnouncementItemDTO;
                 data-testid="own-announcement-row"
                 data-pending={row.pending}
                 onClick={() => onOpen(row.id)}
-                className="h-auto w-full flex-col items-stretch gap-1.5 whitespace-normal rounded-md border border-border bg-background px-3 py-3 text-left"
+                className="h-auto min-h-14 w-full justify-start gap-3 rounded-none p-4 text-left text-sm font-normal whitespace-normal focus-visible:ring-inset"
             >
-                <span className="flex items-start justify-between gap-2">
-                    <span className={cn("text-sm", row.pending ? "font-semibold text-foreground" : "font-medium text-foreground")}>
-                        {row.title}
+                {/* Large text moves the title below the icon, so the title keeps the full width. */}
+                <span className="flex min-w-0 flex-1 flex-wrap gap-3">
+                    {row.pending && (
+                        <span className="flex size-10 shrink-0 items-center justify-center self-start rounded-md bg-muted text-primary">
+                            <Megaphone className="size-5" aria-hidden="true" />
+                        </span>
+                    )}
+                    <span className="flex min-w-0 flex-[1_1_10rem] flex-col gap-1">
+                        <span className={cn("break-words", row.pending ? "font-semibold" : "font-medium")}>{row.title}</span>
+                        <span className="text-muted-foreground">Diterbitkan {publishedLabel(row.published_at)}</span>
+                        {row.due_date !== null && (
+                            <span
+                                className={cn(
+                                    "flex flex-wrap items-center gap-x-1.5 gap-y-1",
+                                    row.overdue ? "text-destructive" : row.pending ? "text-warning" : "text-muted-foreground",
+                                    row.pending && "font-medium",
+                                )}
+                            >
+                                <Clock aria-hidden="true" />
+                                <span>Tenggat {dueDateLabel(row.due_date)}</span>
+                                {row.overdue && <Badge variant="destructive" className="max-w-full whitespace-normal">Lewat Tenggat</Badge>}
+                            </span>
+                        )}
+                        {row.acknowledged_at !== null && (
+                            <span className="flex items-center gap-1.5 font-medium text-success">
+                                <CircleCheck aria-hidden="true" />
+                                <span>Sudah Dikonfirmasi</span>
+                            </span>
+                        )}
+                        {row.status === "EXPIRED" && (
+                            <Badge variant="outline" className="self-start">
+                                Berakhir
+                            </Badge>
+                        )}
                     </span>
-                    {row.pending && <Badge variant="default">Perlu Konfirmasi</Badge>}
-                    {acknowledged && <Badge variant="secondary">Sudah Dikonfirmasi</Badge>}
                 </span>
-                <span className="text-xs font-normal text-muted-foreground">Diterbitkan {publishedLabel(row.published_at)}</span>
-                {(row.due_date !== null || row.status === "EXPIRED") && (
-                    <span className="flex flex-wrap items-center gap-2 text-xs font-normal text-muted-foreground">
-                        {row.due_date !== null && <span>Tenggat {dueDateLabel(row.due_date)}</span>}
-                        {row.overdue && <Badge variant="destructive">Lewat Tenggat</Badge>}
-                        {row.status === "EXPIRED" && <Badge variant="outline">Berakhir</Badge>}
-                    </span>
-                )}
+                <ChevronRight className="text-muted-foreground" aria-hidden="true" />
             </Button>
         </li>
     );
 }
 
+interface AnnouncementGroupProps {
+    title: string;
+    rows: ResponseOwnAnnouncementItemDTO[];
+    count?: string;
+    onOpen: (id: string) => void;
+}
+
+function AnnouncementGroup({ title, rows, count, onOpen }: AnnouncementGroupProps) {
+    const titleId = useId();
+    if (rows.length === 0) return null;
+    return (
+        <section aria-labelledby={titleId} className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+                <h2 id={titleId} className="text-base font-semibold tracking-tight">
+                    {title}
+                </h2>
+                {count !== undefined && (
+                    <Badge variant="default" className="tabular-nums" data-testid="own-announcement-pending-count">
+                        {count}
+                    </Badge>
+                )}
+            </div>
+            <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-md bg-card shadow-card">
+                {rows.map((row) => (
+                    <AnnouncementRow key={row.id} row={row} onOpen={onOpen} />
+                ))}
+            </ul>
+        </section>
+    );
+}
+
 /**
- * `/me/announcements` of the employee shell (announcement ui.md → My announcements, AC37, AC50): a card per row, pending
- * first, infinite scroll with an opaque cursor. The opaque cursor stays in the query state, not in the URL.
+ * `/me/announcements` of the employee shell (announcement ui.md → My announcements, AC37, AC50, AC57): the pending rows,
+ * then the rest, infinite scroll with an opaque cursor. The opaque cursor stays in the query state, not in the URL.
  */
 export function OwnAnnouncementList() {
     usePageTitle("Pengumuman Saya");
@@ -67,7 +124,7 @@ export function OwnAnnouncementList() {
 
     if (isLoading) {
         return (
-            <div data-testid="own-announcement-skeleton" className="flex flex-col gap-3">
+            <div data-testid="own-announcement-skeleton" className="attendance-surface flex flex-col gap-3">
                 {[0, 1, 2].map((index) => (
                     <Skeleton key={index} className="h-20 w-full" />
                 ))}
@@ -96,13 +153,15 @@ export function OwnAnnouncementList() {
         );
     }
 
+    // The API sends the pending rows first (BR20). While only pending rows are loaded, more of them can follow.
+    const pending = rows.filter((row) => row.pending);
+    const others = rows.filter((row) => !row.pending);
+    const pendingCount = `${pending.length}${hasNextPage && others.length === 0 ? "+" : ""}`;
+
     return (
-        <div className="flex flex-col gap-3">
-            <ul className="flex flex-col gap-3">
-                {rows.map((row) => (
-                    <AnnouncementRow key={row.id} row={row} onOpen={open} />
-                ))}
-            </ul>
+        <div className="attendance-surface flex flex-col gap-5">
+            <AnnouncementGroup title="Perlu Konfirmasi" rows={pending} count={pendingCount} onOpen={open} />
+            <AnnouncementGroup title="Lainnya" rows={others} onOpen={open} />
             <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
             <p aria-live="polite" className="text-center text-xs text-muted-foreground">
                 {rows.length} pengumuman dimuat
