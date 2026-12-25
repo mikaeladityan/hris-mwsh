@@ -46,7 +46,8 @@ type holdLedger struct {
 	err       error
 	mu        sync.Mutex
 	holds     []timeoffports.HoldInput
-	probe     lockProbe
+	releases  []string
+	probe    lockProbe
 	lockFree  atomic.Int64 // Hold calls that found the employee lock free
 	probed    atomic.Int64 // Hold calls that probed
 }
@@ -84,8 +85,18 @@ func (l *holdLedger) Balances(context.Context, timeoffports.DBTX, string, time.T
 }
 
 // Release accepts a release: a reject or a cancel through a route test frees a hold. releaseLedger records the calls.
-func (l *holdLedger) Release(context.Context, timeoffports.DBTX, string) ([]timeoffports.LedgerEntry, error) {
+func (l *holdLedger) Release(_ context.Context, _ timeoffports.DBTX, requestID string) ([]timeoffports.LedgerEntry, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.releases = append(l.releases, requestID)
 	return nil, nil
+}
+
+// releaseCount is the number of Release calls. A refused write must not free a hold.
+func (l *holdLedger) releaseCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.releases)
 }
 
 func (l *holdLedger) holdCount() int {

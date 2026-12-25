@@ -468,13 +468,16 @@ func TestAttachmentAudit_BR22(t *testing.T) {
 	}
 
 	reader := e.holder(t, "reader", rbac.PermohonanRead, allCompanies)
-	wantHTTP(t, e.do(http.MethodGet, path, reader, nil), http.StatusOK, "")
-	secondPath := basePath + "/requests/" + created.Id + "/attachments/" + created.Attachments[1].Id
-	wantHTTP(t, e.do(http.MethodGet, secondPath, reader, nil), http.StatusOK, "")
-	for _, a := range created.Attachments {
+	// After each read exactly one new line appears, and it names the attachment just opened (tobp2-r2-r2-s5-F1).
+	for i, a := range created.Attachments {
+		before := e.activityRows(t)
+		wantHTTP(t, e.do(http.MethodGet, basePath+"/requests/"+created.Id+"/attachments/"+a.Id, reader, nil), http.StatusOK, "")
+		if got := e.activityRows(t); got != before+1 {
+			t.Fatalf("read %d wrote %d new lines, want 1", i+1, got-before)
+		}
 		if n := e.count(t, `SELECT count(*) FROM logging_activities WHERE description LIKE $1`,
 			"Membuka lampiran "+a.Id+" pengajuan "+created.Reference+"%"); n != 1 {
-			t.Fatalf("%d lines name the attachment %s of %s, want 1", n, a.Id, created.Reference)
+			t.Fatalf("%d lines name the attachment %s of %s after its read, want 1", n, a.Id, created.Reference)
 		}
 	}
 }

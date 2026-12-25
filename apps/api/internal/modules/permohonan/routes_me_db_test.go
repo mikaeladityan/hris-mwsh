@@ -429,6 +429,9 @@ func TestPermohonanMeActAsBlocked(t *testing.T) {
 	liveClaims := `SELECT count(*) FROM permohonan_day_claims WHERE released_at IS NULL`
 	beforeStatuses, beforeClaims := statuses(), e.count(t, liveClaims)
 	beforeRequests, beforeCommands := e.count(t, `SELECT count(*) FROM permohonan_requests`), e.count(t, `SELECT count(*) FROM permohonan_commands`)
+	// The ledger fixture records every hold and release (tobp2-r2-r2-s6-F1): a release before the 403 would free the
+	// balance while the claims and statuses stay the same.
+	beforeReleases, beforeHolds, beforeAvailable := e.ledger.releaseCount(), e.ledger.holdCount(), e.ledger.available.Load()
 
 	for _, r := range []struct {
 		path string
@@ -458,6 +461,12 @@ func TestPermohonanMeActAsBlocked(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM permohonan_commands`); n != beforeCommands {
 		t.Fatalf("%d stored commands after the blocked writes, want %d", n, beforeCommands)
+	}
+	if got := e.ledger.releaseCount(); got != beforeReleases {
+		t.Fatalf("%d releases after the blocked writes, want %d", got, beforeReleases)
+	}
+	if got, avail := e.ledger.holdCount(), e.ledger.available.Load(); got != beforeHolds || avail != beforeAvailable {
+		t.Fatalf("%d holds and %d units available after the blocked writes, want %d and %d", got, avail, beforeHolds, beforeAvailable)
 	}
 }
 
@@ -520,7 +529,8 @@ func TestCreateTamperedPayloadWritesNothing_AB7(t *testing.T) {
 	}
 	written := func() int {
 		return e.count(t, `SELECT (SELECT count(*) FROM permohonan_requests) + (SELECT count(*) FROM permohonan_day_claims) +
-			(SELECT count(*) FROM permohonan_steps) + (SELECT count(*) FROM logging_activities) + (SELECT count(*) FROM notifications)`)
+			(SELECT count(*) FROM permohonan_steps) + (SELECT count(*) FROM permohonan_commands) +
+			(SELECT count(*) FROM logging_activities) + (SELECT count(*) FROM notifications)`)
 	}
 	rowsBefore, holdsBefore := written(), e.ledger.holdCount()
 	for name, extra := range map[string]map[string]any{
