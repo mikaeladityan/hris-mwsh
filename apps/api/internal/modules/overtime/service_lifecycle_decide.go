@@ -247,14 +247,19 @@ func (s *Service) openNextStep(ctx context.Context, tx dbstore.DBTX, q *store.Qu
 	if err != nil {
 		return err
 	}
-	return notify.Insert(ctx, tx, recipients, titleApprovalWaiting, fmt.Sprintf(messageApprovalWaiting, order.Reference), "/permohonan/persetujuan")
+	return notify.Insert(ctx, tx, recipients, titleApprovalWaiting, fmt.Sprintf(messageApprovalWaiting, order.Reference), queueLink)
 }
 
 // approversOf lists the accounts that decide a step: the account of the stored Atasan, or the active holders of the step key
 // inside the company of the order. The creator never receives it (BR17, S14).
 func (s *Service) approversOf(ctx context.Context, tx dbstore.DBTX, q *store.Queries, order store.OvertimeOrder, step store.OvertimeOrderStep) ([]string, error) {
+	return stepApprovers(ctx, tx, q, order, step)
+}
+
+// stepApprovers is approversOf without a Service, so the notifier of a new order uses the same recipients (BR17).
+func stepApprovers(ctx context.Context, tx dbstore.DBTX, q *store.Queries, order store.OvertimeOrder, step store.OvertimeOrderStep) ([]string, error) {
 	if step.ApproverEmployeeID.Valid {
-		accounts, err := s.accountsOf(ctx, q, step.ApproverEmployeeID.String)
+		accounts, err := employeeAccounts(ctx, q, step.ApproverEmployeeID.String)
 		if err != nil {
 			return nil, err
 		}
@@ -272,6 +277,10 @@ func (s *Service) approversOf(ctx context.Context, tx dbstore.DBTX, q *store.Que
 
 // accountsOf returns the account of an employee, or nothing when the employee has none.
 func (s *Service) accountsOf(ctx context.Context, q *store.Queries, employeeID string) ([]string, error) {
+	return employeeAccounts(ctx, q, employeeID)
+}
+
+func employeeAccounts(ctx context.Context, q *store.Queries, employeeID string) ([]string, error) {
 	rows, err := q.EmployeeAccounts(ctx, []string{employeeID})
 	if err != nil {
 		return nil, fmt.Errorf("overtime: read accounts: %w", err)
