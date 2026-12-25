@@ -78,7 +78,7 @@ type fakeReads struct {
 	employee employeeFacts
 	zone     *time.Location
 	// zoneOn, when set, gives the zone of the placement in force on the date and replaces zone.
-	zoneOn func(on time.Time) *time.Location
+	zoneOn   func(on time.Time) *time.Location
 	deadline int
 	// expireDays is permohonan.expire_after_days (plan T49).
 	expireDays int
