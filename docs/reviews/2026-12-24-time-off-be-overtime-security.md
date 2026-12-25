@@ -5,9 +5,9 @@ Reviewer: claude:claude-sonnet-5-5 (the worker that built the T61 and A7 part; s
 
 Scope: apps/api (internal/modules/overtime, internal/platform/attendanceports, internal/parity, the generated store/ files)
 Skill: backend-security-review
-Findings: no high and no medium finding. 2 low findings, both accepted with an owner: L1 (the optional `note` of `POST /me/orders/{id}/decline` is accepted by the contract and not stored; owner ARC, decision pending), L2 (the order detail checks access through the list query with a fixed page of 100 rows; the rows are bounded by one employee and one date, so no cap is missing). Details are below.
-Remediation: none needed for the status of this track. L1 needs an ARC decision: a migration that adds a note column to `overtime_commands`, or a contract change that removes `note` from `RequestOvertimeDecline`. The builder may not change either (contract SHA `37dbd4e9` is frozen, `apps/api/migrations/` is outside this track). L2 needs no change.
-Re-review: T61 and A7 were reviewed in this session against the code at head `b776eea6`. T54 to T59 and T88 were read again at their authorization, idempotency, transaction, and activity points (not a full line read). After the evidence commit, `bun run check:security -- --base 7c20a275 --head HEAD` printed `security-quality: PASS (244 changed files, 2 security scope(s))`. Go tests and the full gates run in CI probe C6 (CI only, user decision 2026-12-23, temporary deviation).
+Findings: no high and no medium finding. 2 low findings: L1 (the optional `note` of `POST /me/orders/{id}/decline` was accepted and not stored) is fixed by amendment A8; L2 (the order detail checks access through the list query with a fixed page of 100 rows; the rows are bounded by one employee and one date, so no cap is missing) is accepted. Details are below.
+Remediation: L1 is fixed. Migration 00051 adds `overtime_orders.decline_note`, and the decline service writes it in the transaction that sets `DECLINED` (T56, T61). L2 needs no change.
+Re-review: T61 and A7 were reviewed against the code at head `b776eea6`. T54 to T59 and T88 were read again at their authorization, idempotency, transaction, and activity points (not a full line read). The A8 change (the `DeclineOrder` query, `DeclineInput`, the handler) was read again at the same points: the write stays in the transaction of `runTransition`, the own-order check runs before it, and the note reaches SQL only as a bound parameter. `bun run check:security -- --base 7c20a275 --head HEAD` was not run in this session (CI only, user decision 2026-12-23, temporary deviation): CI runs it on the final commit. Go tests and the full gates run in CI probe C6.
 Status: PASS
 
 ## Entry points reviewed: 15 routes
@@ -46,13 +46,14 @@ Every route chains `Authenticate`, `RequireActive`, the permission slot, the rou
 
 ## Findings
 
-### L1 (low): the decline note is accepted and dropped
+### L1 (low): the decline note is accepted and dropped. Status: fixed (amendment A8)
 
-`RequestOvertimeDecline.note` (1 to 500 characters) is part of the frozen contract and `api.md` lists it as optional input of the decline dialog. `overtime_commands` has no note column (`apps/api/migrations/00048_overtime.sql`). `data.md` gap note 2 states that the `DECLINE` command row records only the time and the account. The handler validates the note and does not pass it on.
+`RequestOvertimeDecline.note` (1 to 500 characters) is part of the frozen contract. Before A8, `overtime_commands` had no note column and the handler validated the note and did not pass it on. The reason of the employee was lost.
 
 - **Risk:** an employee writes a reason, the API answers 200, and the reason is lost. No data leaks, no authorization gap. The severity is low.
-- **Why not fixed here:** the options are a migration (ARC, outside this track) or a contract change (ARC, frozen at `37dbd4e9`). Storing the note in `result_ref` or in the activity text would mix two meanings of one column and would put user text in a log (L139).
-- **Owner and disposition:** ARC. Accepted for this track. The handler and service comments state the behavior.
+- **Fix:** ARC decided to store the note (amendment A8). Migration `00051_overtime_order_decline_note.sql` adds the nullable `overtime_orders.decline_note` with a CHECK (NULL, or `DECLINED` with 1 to 500 characters). The `DeclineOrder` query writes it with the status in one UPDATE, inside the transaction of `runTransition`. The handler passes `note` through `DeclineInput`. A replay of the command key writes nothing and keeps the first note. The note is not in the activity text (L139) and not in the response (the contract is unchanged).
+- **Tests (CI):** `TestOrderDeclineStoresNote_A8` (a note is stored, no note stores NULL, a replay keeps the first note) and `TestOvertimeMeDeclineStoresNote_A8` (the same through the route, and an empty note gives 422 with no change).
+- **Owner and disposition:** ARC. Closed.
 
 ### L2 (low): the detail check reads the list with `PageLimit = 100`
 
