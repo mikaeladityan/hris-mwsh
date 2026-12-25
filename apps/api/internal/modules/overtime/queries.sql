@@ -113,6 +113,21 @@ WHERE o.employee_id = sqlc.arg(employee_id)::text
   AND o.work_date BETWEEN sqlc.arg(week_from)::date AND sqlc.arg(week_to)::date
   AND (sqlc.narg(exclude_order_id)::text IS NULL OR o.id <> sqlc.narg(exclude_order_id)::text);
 
+-- name: HasOverlappingOrder :one
+-- The preview check of BR7: a live order of the employee whose window overlaps [window_start, window_end). The create call
+-- does not need it: the exclusion constraint overtime_orders_no_overlap is the guard under the employee lock (D03).
+-- The range is half open, like the constraint, so a window that starts where another ends does not overlap (AC9).
+SELECT EXISTS (
+    SELECT 1 FROM overtime_orders o
+    WHERE o.employee_id = sqlc.arg(employee_id)::text
+      AND o.status IN ('PENDING', 'APPROVED', 'ACTIVE')
+      AND tstzrange(o.window_start, o.window_end) && tstzrange(sqlc.arg(window_start)::timestamptz, sqlc.arg(window_end)::timestamptz)
+)::boolean AS overlaps;
+
+-- name: LocationTimeZone :one
+-- The IANA zone of a work location (data rule 1a). The work date of an order is the local date in this zone.
+SELECT time_zone FROM locations WHERE id = sqlc.arg(id)::text;
+
 -- name: ActiveOrderWindows :many
 -- The OvertimeOrderReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
 SELECT id, window_start, window_end

@@ -735,6 +735,31 @@ func (q *Queries) GetVerificationByKey(ctx context.Context, arg GetVerificationB
 	return i, err
 }
 
+const hasOverlappingOrder = `-- name: HasOverlappingOrder :one
+SELECT EXISTS (
+    SELECT 1 FROM overtime_orders o
+    WHERE o.employee_id = $1::text
+      AND o.status IN ('PENDING', 'APPROVED', 'ACTIVE')
+      AND tstzrange(o.window_start, o.window_end) && tstzrange($2::timestamptz, $3::timestamptz)
+)::boolean AS overlaps
+`
+
+type HasOverlappingOrderParams struct {
+	EmployeeID  string
+	WindowStart pgtype.Timestamptz
+	WindowEnd   pgtype.Timestamptz
+}
+
+// The preview check of BR7: a live order of the employee whose window overlaps [window_start, window_end). The create call
+// does not need it: the exclusion constraint overtime_orders_no_overlap is the guard under the employee lock (D03).
+// The range is half open, like the constraint, so a window that starts where another ends does not overlap (AC9).
+func (q *Queries) HasOverlappingOrder(ctx context.Context, arg HasOverlappingOrderParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOverlappingOrder, arg.EmployeeID, arg.WindowStart, arg.WindowEnd)
+	var overlaps bool
+	err := row.Scan(&overlaps)
+	return overlaps, err
+}
+
 const holidayWorkReady = `-- name: HolidayWorkReady :many
 SELECT h.id AS holiday_work_id,
        (h.source = 'ROSTER' OR NOT EXISTS (
@@ -1638,6 +1663,18 @@ func (q *Queries) ListVerifications(ctx context.Context, realizationID string) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const locationTimeZone = `-- name: LocationTimeZone :one
+SELECT time_zone FROM locations WHERE id = $1::text
+`
+
+// The IANA zone of a work location (data rule 1a). The work date of an order is the local date in this zone.
+func (q *Queries) LocationTimeZone(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, locationTimeZone, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
 }
 
 const lockEmployeeOrders = `-- name: LockEmployeeOrders :exec
