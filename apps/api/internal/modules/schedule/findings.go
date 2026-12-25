@@ -126,6 +126,12 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 		return nil, err
 	}
 	out = append(out, modeFindings...)
+	// EMPLOYEE_ON_TIME_OFF is WARN with no Settings switch (user decision 6): a reason is the only way past it.
+	timeOff, err := s.timeOffFindings(ctx, d, order, byEmployee)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, timeOff...)
 	if rules.enabled[contract.EMPTYSHIFT] {
 		cells, err := q.ListEmptyShiftCells(ctx, store.ListEmptyShiftCellsParams{
 			PeriodStart: head.PeriodStart, PeriodEnd: head.PeriodEnd, CompanyID: head.CompanyID, LocationID: head.LocationID, RosterID: head.ID,

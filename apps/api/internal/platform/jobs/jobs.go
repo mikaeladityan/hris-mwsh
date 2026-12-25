@@ -58,6 +58,8 @@ const (
 	KindAttendanceEvidenceRetention = "attendance_evidence_retention"
 	// KindAttendanceAttemptsCleanup deletes the refused-punch rows older than 90 days (attendance BR41).
 	KindAttendanceAttemptsCleanup = "attendance_attempts_cleanup"
+	// KindAttendanceRejudge judges again the days that an approved or cancelled time off changed (attendance delta-time-off §3).
+	KindAttendanceRejudge = "attendance_rejudge"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
 	// KindSettingsMasterDataImport writes the valid rows of a Data Master import of the settings module (settings BR42, BR51).

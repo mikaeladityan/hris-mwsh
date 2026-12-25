@@ -1,7 +1,7 @@
 // Package settings is the Settings feature module. This file holds its catalog entries: the workflow
-// process and the notification templates that the module needs itself (ADR 0036 §2). It declares no
-// business parameter. A business parameter belongs to the feature module that reads it, and each
-// invariant of issue #11 stays in code and has no entry here (BR36).
+// process and the notification templates that the module needs itself (ADR 0036 §2). The 17 time off
+// parameters of the categories Cuti, Permohonan, and Lembur are in catalog_time_off.go (plan T23,
+// settings/delta-time-off.md §4). Each invariant of issue #11 stays in code and has no entry here (BR36).
 package settings
 
 import (
@@ -26,7 +26,7 @@ const (
 // changes it through a pending change.
 const firstApprovalTimeLimitHours = 72
 
-// RegisterCatalog adds the process and the templates of this module to the registry.
+// RegisterCatalog adds the process, the templates, and the time off parameters of this module to the registry.
 // The seeded workflow has one step: the holders of `settings:approve` decide, and the holders of
 // `company:access:all` take over after the time limit (N4). Without this seed no change could be approved.
 func RegisterCatalog(reg *platformsettings.Registry) error {
@@ -75,5 +75,5 @@ func RegisterCatalog(reg *platformsettings.Registry) error {
 			return err
 		}
 	}
-	return nil
+	return registerTimeOffParameters(reg)
 }

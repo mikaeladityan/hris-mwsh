@@ -43,7 +43,13 @@ func (s *Service) GetBoard(ctx context.Context, locationID string, periodStart t
 		if err != nil {
 			return contract.ResponseScheduleBoard{}, err
 		}
-		return boardOf(roster), nil
+		board := boardOf(roster)
+		claims, err := s.boardTimeOff(ctx, s.pool, board.Employees, board.PeriodStart.Time, board.PeriodEnd.Time)
+		if err != nil {
+			return contract.ResponseScheduleBoard{}, err
+		}
+		board.TimeOff = &claims
+		return board, nil
 	}
 	if !isNoRows(err) {
 		return contract.ResponseScheduleBoard{}, fmt.Errorf("read chain: %w", err)
@@ -140,5 +146,10 @@ func (s *Service) blankBoard(ctx context.Context, q *store.Queries, loc store.Ge
 	for _, a := range areas {
 		out.WfaAreas = append(out.WfaAreas, contract.ScheduleNamedRef{Id: a.ID, Name: a.Name})
 	}
+	claims, err := s.boardTimeOff(ctx, s.pool, out.Employees, start, end)
+	if err != nil {
+		return out, err
+	}
+	out.TimeOff = &claims
 	return out, nil
 }

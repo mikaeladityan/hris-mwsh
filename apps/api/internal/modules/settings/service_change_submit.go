@@ -61,11 +61,11 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 		if err != nil {
 			return fmt.Errorf("marshal impact: %w", err)
 		}
-		company, location, division, position, employeeType, employee := nc.scope.params()
+		company, location, division, position, employeeType, employee, leaveType := nc.scope.params()
 		id, err := q.InsertChange(ctx, store.InsertChangeParams{
 			TargetType: nc.targetType, TargetKey: nc.targetKey, TargetVersionID: optionalText(nc.targetVersionID),
 			Action: nc.action, ScopeLevel: nc.scope.level, CompanyID: company, LocationID: location, DivisionID: division,
-			PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
+			PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, LeaveTypeID: leaveType, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
 			CurrentStep: plan[first].row.StepOrder, Payload: payloadJSON, Impact: impactJSON, Reason: nc.reason, MakerID: user.ID,
 		})
 		if db.ErrorCode(err) == pgUniqueViolation && pgConstraint(err) == onePendingPerScope {

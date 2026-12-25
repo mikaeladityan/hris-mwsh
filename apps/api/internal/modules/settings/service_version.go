@@ -151,6 +151,13 @@ func (s *Service) resolveTarget(ctx context.Context, q *store.Queries, scope com
 		if err == nil && !item.Active {
 			return scopeTarget{}, invalid("invalid_value", "Tipe karyawan tidak aktif", "scope_id")
 		}
+	case store.SettingsScopeLevelLeaveType:
+		// A leave type is an item of the list `leave_type`. It is not bound to one company (delta §2).
+		var item store.ReferenceListItem
+		item, err = q.GetReferenceItem(ctx, store.GetReferenceItemParams{Kind: "leave_type", ID: id})
+		if err == nil && !item.Active {
+			return scopeTarget{}, invalid("invalid_value", "Jenis cuti tidak aktif", "scope_id")
+		}
 	case store.SettingsScopeLevelEmployee:
 		// An employee is bound to its company: one outside the access list of the actor is not found (BR26).
 		_, err = q.GetEmployeeTarget(ctx, store.GetEmployeeTargetParams{ID: id, ScopeAll: scope.all, CompanyIds: scope.ids})
@@ -166,9 +173,11 @@ func (s *Service) resolveTarget(ctx context.Context, q *store.Queries, scope com
 	return scopeTarget{level: level, id: id}, nil
 }
 
-func (t scopeTarget) params() (company, location, division, position, employeeType, employee pgtype.Text) {
+func (t scopeTarget) params() (company, location, division, position, employeeType, employee, leaveType pgtype.Text) {
 	id := text(t.id)
 	switch t.level {
+	case store.SettingsScopeLevelLeaveType:
+		leaveType = id
 	case store.SettingsScopeLevelCompany:
 		company = id
 	case store.SettingsScopeLevelLocation:
@@ -182,7 +191,7 @@ func (t scopeTarget) params() (company, location, division, position, employeeTy
 	case store.SettingsScopeLevelEmployee:
 		employee = id
 	}
-	return company, location, division, position, employeeType, employee
+	return company, location, division, position, employeeType, employee, leaveType
 }
 
 // validateValue checks the value against the JSON Schema of the entry (BR3, AB6). The value comes from
@@ -447,18 +456,25 @@ func (s *Service) insertVersion(ctx context.Context, q *store.Queries, key strin
 	if !from.After(today) {
 		return "", errDateBegun(today)
 	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return "", err
+	}
 	if _, err := q.CloseOpenVersion(ctx, store.CloseOpenVersionParams{
 		ParameterKey: key, ScopeKey: text(target.key()), EffectiveFrom: dateArg(from),
 	}); err != nil && !isNoRows(err) {
 		return "", mapVersionWrite(fmt.Errorf("close open version: %w", err))
 	}
-	company, location, division, position, employeeType, employee := target.params()
+	company, location, division, position, employeeType, employee, leaveType := target.params()
 	id, err := q.InsertParameterVersion(ctx, store.InsertParameterVersionParams{
 		ParameterKey: key, ScopeLevel: target.level, CompanyID: company, LocationID: location, DivisionID: division,
-		PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, Value: value, EffectiveFrom: dateArg(from),
+		PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, LeaveTypeID: leaveType,
+		Value: value, EffectiveFrom: dateArg(from),
 	})
 	if err != nil {
 		return "", mapVersionWrite(fmt.Errorf("insert version: %w", err))
+	}
+	if err := checkPair(ctx, q, key, from); err != nil {
+		return "", err
 	}
 	row, err := s.loadVersion(ctx, q, allScope, key, id)
 	if err != nil {
@@ -489,6 +505,9 @@ func (s *Service) correctVersion(ctx context.Context, q *store.Queries, key, ver
 	}
 	if !from.After(today) {
 		return errDateBegun(today)
+	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return err
 	}
 	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
 		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
@@ -523,6 +542,9 @@ func (s *Service) correctVersion(ctx context.Context, q *store.Queries, key, ver
 			return mapVersionWrite(fmt.Errorf("update version: %w", err))
 		}
 	}
+	if err := checkPair(ctx, q, key, earlierDay(oldFrom, from)); err != nil {
+		return err
+	}
 	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
 	if err != nil {
 		return fmt.Errorf("load version: %w", err)
@@ -548,6 +570,9 @@ func (s *Service) cancelVersion(ctx context.Context, q *store.Queries, key, vers
 	if err := requireFutureVersion(current, today); err != nil {
 		return err
 	}
+	if err := lockPair(ctx, q, key); err != nil {
+		return err
+	}
 	previous, err := q.FindPreviousVersion(ctx, store.FindPreviousVersionParams{
 		ParameterKey: key, ScopeKey: current.ScopeKey, ID: versionID, Boundary: current.EffectiveFrom,
 	})
@@ -562,6 +587,9 @@ func (s *Service) cancelVersion(ctx context.Context, q *store.Queries, key, vers
 		if err := q.SetVersionEnd(ctx, store.SetVersionEndParams{ID: previous.ID, EffectiveTo: current.EffectiveTo}); err != nil {
 			return mapVersionWrite(fmt.Errorf("set version end: %w", err))
 		}
+	}
+	if err := checkPair(ctx, q, key, current.EffectiveFrom.Time); err != nil {
+		return err
 	}
 	row, err := s.loadVersion(ctx, q, allScope, key, versionID)
 	if err != nil {

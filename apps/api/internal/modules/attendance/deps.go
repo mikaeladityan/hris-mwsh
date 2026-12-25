@@ -10,6 +10,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // PlannedReader is what the module needs from platform/plannedwork. *plannedwork.Reader satisfies it, and a test
@@ -28,9 +29,13 @@ type PrivacyReader interface {
 // Ports are the interfaces to the modules that do not exist yet (platform/attendanceports). internal/app wires the
 // defaults of that package until Permohonan and overtime ship.
 type Ports struct {
-	Overtime     attendanceports.OvertimeOrderReader
-	OpenRequests attendanceports.OpenRequestReader
-	Opener       attendanceports.RequestOpener
+	Overtime attendanceports.OvertimeOrderReader
+	// OvertimeWindows lists every ACTIVE overtime window of a day off (BR7 and BR10 of overtime). It is nil-safe: nil means
+	// attendanceports.NoOvertimeWindows, so a day off stays closed. Plan T64 sets it to that default and T67 binds the real
+	// reader. T93 removes the old Overtime field.
+	OvertimeWindows attendanceports.OvertimeWindowReader
+	OpenRequests    attendanceports.OpenRequestReader
+	Opener          attendanceports.RequestOpener
 }
 
 // Services is what the module needs besides the process dependencies of deps.Deps.
@@ -41,6 +46,9 @@ type Services struct {
 	// Placement gives the location and the Settings subject of an employee on a date. platform/placement implements it.
 	Placement settings.PlacementSource
 	Ports     Ports
+	// TimeOff gives the approved time off of a date to the daily judgment (delta-time-off.md §3). It is nil-safe: nil
+	// means no claim, the behavior before time off. internal/app and cmd/worker bind the real reader in plan task T66.
+	TimeOff timeoffports.TimeOffReader
 }
 
 // validate names the first dependency that is missing. Register panics on this error at start: a punch service with a
