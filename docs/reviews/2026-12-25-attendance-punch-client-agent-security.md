@@ -7,7 +7,7 @@ Scope: apps/api/internal/modules/attendance
 Skill: backend-security-review
 Findings: none (no must-fix, no should-fix)
 Remediation: none needed
-Re-review: the evidence is the first review of the fix. The scan `bun run check:security -- --base <merge-base> --head HEAD` is run after this commit; its PASS output is below the Status line when it differs from the first run.
+Re-review: first review of the fix; no fix followed. The scan `bun run check:security -- --base 6c0943cbd631ff85fce05c37192f64bc7eddf3bc --head HEAD` printed: security-quality: PASS (6 changed files, 1 security scope(s)).
 Status: PASS
 
 Routes reviewed: 2 changed in behavior (`POST /api/app/attendance/me/clock-in`, `POST /api/app/attendance/me/clock-out`). Both keep the chain of `routes.go:57-58` (`self`, `rate`, `punchLimit`). The route table is unchanged.
