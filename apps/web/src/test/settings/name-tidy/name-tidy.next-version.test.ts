@@ -14,6 +14,7 @@ afterEach(() => vi.resetAllMocks());
 const version = (id: string, effective_from: string) => ({ id, parameter_key: KEY, effective_from, status: "scheduled" });
 const answer = (items: unknown[], page: number, take: number, total: number) => ({ items, total, page, take, query: {} }) as never;
 const queries = () => list().mock.calls.map(([, query]) => query);
+const scheduled = (page: number, take: number) => ({ scope_level: "global", status: "scheduled", page, take });
 
 describe("loadNextVersion (AC169, ui.md → Summary \"Versi berikutnya\")", () => {
     it("shows the earliest date of two scheduled versions", async () => {
@@ -62,6 +63,10 @@ describe("loadNextVersion (AC169, ui.md → Summary \"Versi berikutnya\")", () =
 
         await expect(loadNextVersion()).resolves.toEqual({ kind: "date", effective_from: "2026-12-30" });
         expect(list()).toHaveBeenCalledTimes(3);
+        // ntfe-r1 s4-F1: both re-reads ask for page 2, not page 1.
+        expect(list()).toHaveBeenNthCalledWith(1, KEY, scheduled(1, 1));
+        expect(list()).toHaveBeenNthCalledWith(2, KEY, scheduled(2, 100));
+        expect(list()).toHaveBeenNthCalledWith(3, KEY, scheduled(2, 100));
     });
 
     it("moves to page 2 when a version is added between the reads (100 → 101)", async () => {
@@ -71,7 +76,9 @@ describe("loadNextVersion (AC169, ui.md → Summary \"Versi berikutnya\")", () =
             .mockResolvedValueOnce(answer([version("new", "2026-12-29")], 2, 100, 101));
 
         await expect(loadNextVersion()).resolves.toEqual({ kind: "date", effective_from: "2026-12-29" });
-        expect(queries()[2]).toEqual({ scope_level: "global", status: "scheduled", page: 2, take: 100 });
+        expect(list()).toHaveBeenNthCalledWith(1, KEY, scheduled(1, 1));
+        expect(list()).toHaveBeenNthCalledWith(2, KEY, scheduled(1, 100));
+        expect(list()).toHaveBeenNthCalledWith(3, KEY, scheduled(2, 100));
     });
 
     it("answers unknown after a second mismatch", async () => {
@@ -82,6 +89,8 @@ describe("loadNextVersion (AC169, ui.md → Summary \"Versi berikutnya\")", () =
 
         await expect(loadNextVersion()).resolves.toEqual({ kind: "unknown" });
         expect(list()).toHaveBeenCalledTimes(3);
+        expect(list()).toHaveBeenNthCalledWith(2, KEY, scheduled(2, 100));
+        expect(list()).toHaveBeenNthCalledWith(3, KEY, scheduled(2, 100));
     });
 
     it("answers none when the only version was cancelled between the reads (second total 0)", async () => {
@@ -90,5 +99,7 @@ describe("loadNextVersion (AC169, ui.md → Summary \"Versi berikutnya\")", () =
             .mockResolvedValueOnce(answer([], 1, 100, 0));
 
         await expect(loadNextVersion()).resolves.toEqual({ kind: "none" });
+        expect(list()).toHaveBeenCalledTimes(2);
+        expect(list()).toHaveBeenNthCalledWith(2, KEY, scheduled(1, 100));
     });
 });

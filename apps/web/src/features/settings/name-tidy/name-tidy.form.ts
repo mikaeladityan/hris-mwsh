@@ -1,5 +1,6 @@
 import {
     NAME_TIDY_MAX_SHORT_CAPITALS,
+    NAME_TIDY_MAX_WORDS,
     NameTidyFormBaseSchema,
     fixedWordsToText,
     nameTidyValueOf,
@@ -25,14 +26,27 @@ const SUMMARY_WORDS = 10;
 const MESSAGE_NUMBER = `Isi angka 0 sampai ${NAME_TIDY_MAX_SHORT_CAPITALS}.`;
 const NUMBER_TEXT = /^\d{1,2}$/;
 
-/** Reads a stored value with the shape of the parameter schema. A value that breaks it gives `null`. */
+/** A stored word meets the item schema when the shared line check finds one word and no error in it. */
+const isStoredWord = (word: string): boolean => {
+    const check = parseFixedWordLines(word);
+    return check.errors.length === 0 && check.words.length === 1 && check.words[0] === word;
+};
+
+/**
+ * Reads a stored value with the parameter schema (`data.md` → Name tidy-up): exactly the two properties, at most 200
+ * words of 1 to 30 letters without a separator, no exact duplicate, and a whole number from 0 to 10. A value that
+ * breaks a rule gives `null`. Two words with the same match key are valid: the loader keeps the first (BR72).
+ */
 export function parseNameTidyValue(value: unknown): NameTidyValue | null {
     if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
     const names = Object.keys(value);
     if (names.length !== 2 || !names.includes("fixed_words") || !names.includes("short_capitals_max_letters")) return null;
     const { fixed_words, short_capitals_max_letters } = value as Record<string, unknown>;
     if (!Array.isArray(fixed_words) || !fixed_words.every((word): word is string => typeof word === "string")) return null;
+    if (fixed_words.length > NAME_TIDY_MAX_WORDS || new Set(fixed_words).size !== fixed_words.length) return null;
+    if (!fixed_words.every(isStoredWord)) return null;
     if (typeof short_capitals_max_letters !== "number" || !Number.isInteger(short_capitals_max_letters)) return null;
+    if (short_capitals_max_letters < 0 || short_capitals_max_letters > NAME_TIDY_MAX_SHORT_CAPITALS) return null;
     return { fixed_words, short_capitals_max_letters };
 }
 
@@ -118,9 +132,15 @@ export function splitNameTidyIssues(error: unknown, lines: readonly number[] = [
         const { path, message } = issue as { path?: unknown; message?: unknown };
         if (typeof message !== "string") continue;
         const [first, second, third] = segmentsOf(path);
-        const property = first === "value" ? second : first;
+        let property = first === "value" ? second : first;
+        let index = first === "value" ? third : second;
+        if (first === "value" && property === undefined) {
+            // The Check hook gives the location `value` and names the property in the message, for example `fixed_words[0]`.
+            const named = /(fixed_words|short_capitals_max_letters)(?:\[(\d+)\])?/.exec(message);
+            property = named?.[1];
+            index = named?.[2] === undefined ? undefined : Number(named[2]);
+        }
         if (typeof property === "string" && FORM_FIELDS.includes(property)) {
-            const index = first === "value" ? third : second;
             const text = typeof index === "number" ? `Baris ${lines[index] ?? index + 1}: ${message}` : message;
             result.fields.push({ name: property as NameTidyFormField, message: text });
         } else {

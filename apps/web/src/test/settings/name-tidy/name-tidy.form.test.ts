@@ -91,6 +91,13 @@ describe("name tidy form: lines and words (AC176)", () => {
 });
 
 describe("parseNameTidyValue and the summary text (AC169)", () => {
+    it("accepts the bounds: 200 words, 30 letters, limit 0 and 10, and SE with se (the loader keeps the first)", () => {
+        const words = Array.from({ length: 200 }, (_, i) => `w${i}`);
+
+        expect(parseNameTidyValue({ fixed_words: words, short_capitals_max_letters: 10 })).not.toBeNull();
+        expect(parseNameTidyValue({ fixed_words: ["a".repeat(30), "SE", "se"], short_capitals_max_letters: 0 })).not.toBeNull();
+    });
+
     it("reads a valid value", () => {
         expect(parseNameTidyValue({ fixed_words: ["bin"], short_capitals_max_letters: 3 })).toEqual({
             fixed_words: ["bin"],
@@ -106,6 +113,16 @@ describe("parseNameTidyValue and the summary text (AC169)", () => {
         { fixed_words: [1], short_capitals_max_letters: 3 },
         { fixed_words: [], short_capitals_max_letters: "3" },
         { fixed_words: [], short_capitals_max_letters: 3, extra: 1 },
+        // ntfe-r1 s1-F1: the stored value must meet the bounds of the parameter schema.
+        { fixed_words: [], short_capitals_max_letters: 11 },
+        { fixed_words: [], short_capitals_max_letters: -1 },
+        { fixed_words: ["dua kata"], short_capitals_max_letters: 3 },
+        { fixed_words: ["dua\u00A0kata"], short_capitals_max_letters: 3 },
+        { fixed_words: ["a\u200Bb"], short_capitals_max_letters: 3 },
+        { fixed_words: [""], short_capitals_max_letters: 3 },
+        { fixed_words: ["a".repeat(31)], short_capitals_max_letters: 3 },
+        { fixed_words: ["bin", "bin"], short_capitals_max_letters: 3 },
+        { fixed_words: Array.from({ length: 201 }, (_, i) => `w${i}`), short_capitals_max_letters: 3 },
     ])("gives null for a value that breaks the shape: %j", (value) => {
         expect(parseNameTidyValue(value)).toBeNull();
     });
@@ -155,6 +172,21 @@ describe("splitNameTidyIssues (422 on the value maps to fields)", () => {
         );
 
         expect(result?.fields.map((field) => field.name)).toEqual(["short_capitals_max_letters", "effective_from", "reason"]);
+    });
+
+    // ntfe-r1 s1-F2: the Check hook gives the location `value` and names the property in the message.
+    it("maps a message that names fixed_words[0] on `value` to the field and the typed line", () => {
+        const result = splitNameTidyIssues(error([{ path: ["value"], message: "fixed_words[0]: tidak boleh berisi spasi" }]), [2, 3]);
+
+        expect(result).toEqual({ fields: [{ name: "fixed_words", message: "Baris 2: fixed_words[0]: tidak boleh berisi spasi" }], form: [] });
+    });
+
+    it("maps a message that names a property without an index, also with the path as a string", () => {
+        const byMessage = splitNameTidyIssues(error([{ path: "value", message: "short_capitals_max_letters harus 0 sampai 10" }]));
+        const byString = splitNameTidyIssues(error([{ path: "value.fixed_words[1]", message: "terlalu panjang" }]), [1, 4]);
+
+        expect(byMessage).toEqual({ fields: [{ name: "short_capitals_max_letters", message: "short_capitals_max_letters harus 0 sampai 10" }], form: [] });
+        expect(byString?.fields).toEqual([{ name: "fixed_words", message: "Baris 4: terlalu panjang" }]);
     });
 
     it("puts an issue on `value` without a field in the form message", () => {

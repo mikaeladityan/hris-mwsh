@@ -43,6 +43,7 @@ function setup() {
 afterEach(() => vi.resetAllMocks());
 
 const page = (items: unknown[], total: number, take = 1) => ({ items, total, page: 1, take, query: {} }) as never;
+const scheduled = (id: string, effective_from: string) => ({ id, parameter_key: NAME_TIDY_KEY, effective_from, status: "scheduled" });
 const effective = (value: unknown) => ({ id: "v1", parameter_key: NAME_TIDY_KEY, value, effective_from: "2026-01-01", status: "effective" });
 
 describe("useNameTidySummary (AC169, AC175)", () => {
@@ -57,20 +58,23 @@ describe("useNameTidySummary (AC169, AC175)", () => {
     it("reads the effective version of the global scope and the next version", async () => {
         vi.mocked(parameterService.listVersions)
             .mockResolvedValueOnce(page([effective({ fixed_words: ["bin"], short_capitals_max_letters: 3 })], 1))
-            .mockResolvedValueOnce(page([], 0));
+            .mockResolvedValueOnce(page([scheduled("s1", "2026-12-30")], 1))
+            .mockResolvedValueOnce(page([scheduled("s1", "2026-12-30")], 1, 100));
         const { wrapper } = setup();
 
         const { result } = renderHook(() => useNameTidySummary(true), { wrapper });
 
         await waitFor(() => expect(result.current.data).toBeDefined());
+        // ntfe-r1 s5-F1: a scheduled version reaches `next` with its date.
         expect(result.current.data).toEqual({
             current: { fixed_words: ["bin"], short_capitals_max_letters: 3 },
             currentInvalid: false,
-            next: { kind: "none" },
+            next: { kind: "date", effective_from: "2026-12-30" },
         });
-        expect(vi.mocked(parameterService.listVersions).mock.calls[0]).toEqual([
-            NAME_TIDY_KEY,
-            { scope_level: "global", status: "effective", page: 1, take: 1 },
+        expect(vi.mocked(parameterService.listVersions).mock.calls).toEqual([
+            [NAME_TIDY_KEY, { scope_level: "global", status: "effective", page: 1, take: 1 }],
+            [NAME_TIDY_KEY, { scope_level: "global", status: "scheduled", page: 1, take: 1 }],
+            [NAME_TIDY_KEY, { scope_level: "global", status: "scheduled", page: 1, take: 100 }],
         ]);
     });
 
