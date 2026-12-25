@@ -1,5 +1,6 @@
-// Package attendanceports holds the four interfaces between the attendance module and the modules that do not exist
-// yet: Permohonan (requests) and overtime (docs/modules/attendance/flow.md → Cross-module calls). They live in
+// Package attendanceports holds the interfaces between the attendance module and the modules that do not exist
+// yet: Permohonan (requests) and overtime (docs/modules/attendance/flow.md → Cross-module calls). The time off
+// delta adds EffectivePunchReader, OvertimeWindowReader, and RejudgeScheduler. They live in
 // platform so that no module imports another (A02, A03, A08). Each has a default that internal/app wires until the
 // real module ships. The privacy gate has no port here: attendance reads platform/privacynotice directly (D8).
 //
@@ -127,7 +128,67 @@ func (NoOvertimeOrders) ApprovedOrder(context.Context, DBTX, string, time.Time) 
 	return OvertimeOrder{}, false, nil
 }
 
+// EmployeeDate is an employee and a local date.
+type EmployeeDate struct {
+	EmployeeID string
+	Date       time.Time
+}
+
+// WorkedInterval is one effective Clock In and Clock Out pair. In and Out are UTC instants. An open Clock In has a
+// nil Out and Open = true. The port returns intervals only: the caller owns the minute math.
+type WorkedInterval struct {
+	In, Out *time.Time
+	Open    bool
+}
+
+// EffectivePunchReader answers the worked intervals of a batch of employee and date pairs. attendance implements it;
+// overtime reads it. An interval sits under the local date of its Clock In. A pair with no punch is absent from the map.
+type EffectivePunchReader interface {
+	EffectivePunches(ctx context.Context, d DBTX, pairs []EmployeeDate) (map[EmployeeDate][]WorkedInterval, error)
+}
+
+// NoEffectivePunches is the default reader. It answers an empty map: no punch, no overtime.
+type NoEffectivePunches struct{}
+
+// EffectivePunches answers none.
+func (NoEffectivePunches) EffectivePunches(context.Context, DBTX, []EmployeeDate) (map[EmployeeDate][]WorkedInterval, error) {
+	return map[EmployeeDate][]WorkedInterval{}, nil
+}
+
+// OvertimeWindowReader lists the windows of all ACTIVE overtime orders of an employee on a local date. Several orders
+// can share one date. It replaces the single-window OvertimeOrderReader, which T93 removes.
+type OvertimeWindowReader interface {
+	// ActiveOrderWindows returns the windows ordered by start. An empty list means that no order is active.
+	ActiveOrderWindows(ctx context.Context, d DBTX, employeeID string, day time.Time) ([]OvertimeOrder, error)
+}
+
+// NoOvertimeWindows is the default reader. It fails closed: no window exists, so a day off stays closed.
+type NoOvertimeWindows struct{}
+
+// ActiveOrderWindows answers none.
+func (NoOvertimeWindows) ActiveOrderWindows(context.Context, DBTX, string, time.Time) ([]OvertimeOrder, error) {
+	return nil, nil
+}
+
+// RejudgeScheduler schedules a new judgment of the days of a batch of pairs. attendance implements it. The caller
+// runs it inside its approval or cancel transaction, so the job exists exactly when that transaction commits.
+type RejudgeScheduler interface {
+	Schedule(ctx context.Context, tx DBTX, pairs []EmployeeDate) error
+}
+
+// UnwiredRejudgeScheduler is the default scheduler. It fails with ErrNotWired, so an approval without a real
+// scheduler rolls back and never leaves a judged day stale.
+type UnwiredRejudgeScheduler struct{}
+
+// Schedule fails with ErrNotWired.
+func (UnwiredRejudgeScheduler) Schedule(context.Context, DBTX, []EmployeeDate) error {
+	return ErrNotWired
+}
+
 var (
+	_ EffectivePunchReader     = NoEffectivePunches{}
+	_ OvertimeWindowReader     = NoOvertimeWindows{}
+	_ RejudgeScheduler         = UnwiredRejudgeScheduler{}
 	_ AttendanceRequestApplier = UnwiredApplier{}
 	_ OpenRequestReader        = NoOpenRequests{}
 	_ RequestOpener            = NoRequestOpener{}

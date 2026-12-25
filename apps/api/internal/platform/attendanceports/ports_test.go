@@ -24,6 +24,40 @@ func TestDefaultOvertimeOrderReaderFailsClosed(t *testing.T) {
 	}
 }
 
+// Delta §2: with no effective punch, the map is empty and non-nil, so the realization job proposes 0 minutes
+// (no punch, no overtime).
+func TestEffectivePunchReaderDefault(t *testing.T) {
+	var r attendanceports.EffectivePunchReader = attendanceports.NoEffectivePunches{}
+	got, err := r.EffectivePunches(context.Background(), nil, []attendanceports.EmployeeDate{{EmployeeID: "emp-1", Date: day}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || len(got) != 0 {
+		t.Fatalf("got = %v, want an empty non-nil map", got)
+	}
+}
+
+// Delta §3 rule 2: the default scheduler fails closed. An approval without a real scheduler rolls back.
+func TestRejudgeSchedulerDefaultFailsClosed(t *testing.T) {
+	var s attendanceports.RejudgeScheduler = attendanceports.UnwiredRejudgeScheduler{}
+	err := s.Schedule(context.Background(), nil, []attendanceports.EmployeeDate{{EmployeeID: "emp-1", Date: day}})
+	if !errors.Is(err, attendanceports.ErrNotWired) {
+		t.Fatalf("err = %v, want ErrNotWired", err)
+	}
+}
+
+// Delta §1 (BR18, AC24): with no overtime module, no window exists, so a day off stays closed.
+func TestOvertimeWindowReaderDefaultFailsClosed(t *testing.T) {
+	var r attendanceports.OvertimeWindowReader = attendanceports.NoOvertimeWindows{}
+	windows, err := r.ActiveOrderWindows(context.Background(), nil, "emp-1", day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 0 {
+		t.Fatalf("windows = %+v, want none", windows)
+	}
+}
+
 // BR25: with no Permohonan, no request is open, so the retention job may delete the evidence.
 func TestDefaultOpenRequestReaderAnswersNone(t *testing.T) {
 	var r attendanceports.OpenRequestReader = attendanceports.NoOpenRequests{}
