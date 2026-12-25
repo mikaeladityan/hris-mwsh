@@ -149,7 +149,8 @@ describe("handlePermohonanCreateUpload: the forward", () => {
 
         // The call: the contract path, POST, the own token (never the act-as token), the client IP, the JSON payload, and the file (tofe-r1-s58-F1).
         const [path, method, options] = call.mock.calls[0] as [string, string, { accessToken: string; clientIp: string; formData: FormData }];
-        expect(path).toBe(PERMOHONAN_UPLOAD_RULES.apiPath);
+        // The literal contract path, not the constant of the code under test (tofe-r2-r2-s20-F2).
+        expect(path).toBe("/api/app/permohonan/me/requests");
         expect(method).toBe("post");
         expect(options.accessToken).toBe("own-token");
         expect(options.clientIp).toBe("203.0.113.7");
@@ -171,7 +172,8 @@ describe("handlePermohonanCreateUpload: the forward", () => {
         const response = await handlePermohonanOnBehalfUpload(deps, await createRequest());
         expect(response.status).toBe(200);
         expect(call).toHaveBeenCalledTimes(1);
-        expect(call.mock.calls[0]).toContain(PERMOHONAN_UPLOAD_RULES.onBehalfApiPath);
+        // The literal contract path of the HR operation: the first argument, never the employee path (tofe-r2-r2-s20-F2).
+        expect(call.mock.calls[0]![0]).toBe("/api/app/permohonan/requests");
         const big = file(PERMOHONAN_UPLOAD_RULES.maxFileBytes + 1);
         const refused = await handlePermohonanOnBehalfUpload(deps, await createRequest({ parts: [["payload", PAYLOAD], ["files", big]] }));
         expect(refused.status).toBe(413);

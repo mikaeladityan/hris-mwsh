@@ -160,6 +160,41 @@ describe("PermohonanQueue", () => {
         expect(onSearch).toHaveBeenCalledWith({ tab: "waiting", page: 1, cursor: undefined });
     });
 
+    it("keeps `Kembali ke Awal` for an empty cursor page on page 1, keeps the tab and the filter, and drops the cursor (AC36, tofe-r2-r2-s20-F4)", () => {
+        mocks.inbox.data = RESPONSE({ items: [], total: 30, page: null, tab: "team" });
+        const onSearch = vi.fn();
+        render(<PermohonanQueue search={{ tab: "team", page: 1, cursor: "cursor-9", status: "PENDING" }} onSearch={onSearch} />);
+        expect(screen.queryByText("Tidak ada permohonan untuk filter ini")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke Awal" }));
+        expect(onSearch).toHaveBeenCalledTimes(1);
+        const next = onSearch.mock.calls[0]![0] as Record<string, unknown>;
+        expect(next).toMatchObject({ tab: "team", page: 1, status: "PENDING" });
+        expect(next.cursor).toBeUndefined();
+    });
+
+    it("shows the active employee filter of a shared URL to an approver without the picker, and removes it with the page and the cursor reset (FD04, tofe-r2-r2-s8-F1)", () => {
+        const EMPLOYEE = "22222222-2222-4222-8222-222222222222";
+        const onSearch = vi.fn();
+        render(<PermohonanQueue search={{ tab: "team", page: 3, cursor: "cursor-9", status: "PENDING", employee_id: EMPLOYEE }} onSearch={onSearch} />);
+        expect(screen.queryByRole("combobox", { name: "Karyawan" })).toBeNull();
+        expect(screen.getByText("Filter karyawan aktif")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Hapus filter karyawan" }));
+        const next = onSearch.mock.calls[0]![0] as Record<string, unknown>;
+        expect(next).toMatchObject({ tab: "team", page: 1, status: "PENDING" });
+        expect(next.employee_id).toBeUndefined();
+        expect(next.cursor).toBeUndefined();
+    });
+
+    it("shows no employee filter note when none is active, or when the picker is there (FD04, tofe-r2-r2-s8-F1)", () => {
+        render(<PermohonanQueue search={{ tab: "team", page: 1 }} onSearch={vi.fn()} />);
+        expect(screen.queryByText("Filter karyawan aktif")).toBeNull();
+        cleanup();
+        mocks.can = new Set([PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.createOnbehalf]);
+        render(<PermohonanQueue search={{ tab: "team", page: 1, employee_id: "22222222-2222-4222-8222-222222222222" }} onSearch={vi.fn()} />);
+        expect(screen.queryByText("Filter karyawan aktif")).toBeNull();
+        expect(screen.getByRole("combobox", { name: "Karyawan" })).toBeTruthy();
+    });
+
     it("shows the empty text of the waiting tab", () => {
         mocks.inbox.data = RESPONSE({ items: [], total: 0, waiting_count: 0 });
         render(<PermohonanQueue search={{ tab: "waiting", page: 1 }} onSearch={vi.fn()} />);

@@ -157,11 +157,16 @@ describe("PermohonanCreateForm", () => {
         expect((screen.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash (tofe-r1-s23-F2)", () => {
+    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash, and the click resends (tofe-r1-s23-F2, tofe-r2-r2-s18-F2)", async () => {
         mocks.create.uncertain = true;
+        mocks.create.resend.mockResolvedValue({ sent: true, response: {} });
         Object.assign(mocks.preview, { data: undefined, isError: true, error: new ApiClientError(422, "bentrok", { code: "OVERLAP" }) });
         renderForm(REJECTED);
-        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+        const resend = screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement;
+        expect(resend.disabled).toBe(false);
+        fireEvent.click(resend);
+        await waitFor(() => expect(mocks.create.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit).not.toHaveBeenCalled();
     });
 
     it("sends the chosen file with the command once the required file is there (AC13)", async () => {

@@ -4,7 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DateRangePickerFilter } from "@/components/ui/form/date-picker";
 import { SelectFilter, type Option } from "@/components/ui/form/select";
+import { usePermissions } from "@/features/auth/use.permissions";
 import type { PermohonanKindDTO, PermohonanStatusDTO } from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
 import { KIND_LABELS, STATUS_LABELS } from "../permohonan.labels";
 import { countHrFilters, type HrListSearch } from "../permohonan-hr.search";
 import { usePermohonanEmployeeLookup } from "../use.permohonan";
@@ -24,6 +26,8 @@ interface Props {
  */
 export function PermohonanHrFilters({ search, onSearch }: Props) {
     const [open, setOpen] = useState(false);
+    const { has } = usePermissions();
+    const canPickEmployee = has(PERMISSIONS.permohonan.createOnbehalf);
     const [employeeSearch, setEmployeeSearch] = useState("");
     const employees = usePermohonanEmployeeLookup({ search: employeeSearch || undefined, take: 20 });
     const active = countHrFilters(search);
@@ -57,20 +61,25 @@ export function PermohonanHrFilters({ search, onSearch }: Props) {
                             options={KIND_OPTIONS}
                             placeholder="Semua Jenis"
                         />
-                        {employees.isError && !employees.data && <PermohonanLookupError onRetry={() => void employees.refetch()} />}
-                        <SelectFilter
-                            aria-label="Karyawan"
-                            value={search.employee_id ?? null}
-                            onChange={(value) => apply({ employee_id: String(value) })}
-                            onReset={() => apply({ employee_id: undefined })}
-                            options={(employees.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.employee_number} · ${item.name}` }))}
-                            isLoading={employees.isLoading}
-                            canSearching
-                            serverSearch
-                            onSearchChange={setEmployeeSearch}
-                            searchMaxLength={50}
-                            placeholder="Semua Karyawan"
-                        />
+                        {/* The lookup needs `permohonan:create:onbehalf`: a reader of the list without it gets no picker (FS01, tofe-r2-r2-s7-F1). */}
+                        {canPickEmployee && (
+                            <>
+                                {employees.isError && !employees.data && <PermohonanLookupError onRetry={() => void employees.refetch()} />}
+                                <SelectFilter
+                                    aria-label="Karyawan"
+                                    value={search.employee_id ?? null}
+                                    onChange={(value) => apply({ employee_id: String(value) })}
+                                    onReset={() => apply({ employee_id: undefined })}
+                                    options={(employees.data?.items ?? []).map((item) => ({ value: item.id, label: `${item.employee_number} · ${item.name}` }))}
+                                    isLoading={employees.isLoading}
+                                    canSearching
+                                    serverSearch
+                                    onSearchChange={setEmployeeSearch}
+                                    searchMaxLength={50}
+                                    placeholder="Semua Karyawan"
+                                />
+                            </>
+                        )}
                         <DateRangePickerFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} placeholder="Periode" />
                     </div>
                     <DialogFooter>

@@ -9,6 +9,8 @@ afterEach(() => vi.unstubAllGlobals());
 const KEY = "33333333-3333-4333-8333-333333333333";
 const body = { kind: "TIME_OFF", idempotency_key: KEY, leave_type_id: "11111111-1111-4111-8111-111111111111", start_date: "2027-01-11" } as RequestPermohonanCreateDTO;
 const pdf = () => new File([new Uint8Array(10)], "surat.pdf", { type: "application/pdf" });
+const REQUEST_ID = "44444444-4444-4444-8444-444444444444";
+const OTHER_REQUEST_ID = "55555555-5555-4555-8555-555555555555";
 
 const stubFetch = (response: Response | Error) => {
     const fetchMock = vi.fn(async () => {
@@ -21,9 +23,9 @@ const stubFetch = (response: Response | Error) => {
 
 describe("postCreateWithFiles (browser side of the create route, AC13, AC30)", () => {
     it("posts multipart to the route with one payload part and the files, no manual Content-Type", async () => {
-        const fetchMock = stubFetch(new Response(JSON.stringify({ ok: true, data: { id: "r1" } }), { status: 200 }));
+        const fetchMock = stubFetch(new Response(JSON.stringify({ ok: true, data: { id: REQUEST_ID } }), { status: 200 }));
         const data = await postCreateWithFiles(body, [pdf(), pdf()]);
-        expect(data).toEqual({ id: "r1" });
+        expect(data).toEqual({ id: REQUEST_ID });
         const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(path).toBe("/api/permohonan/me/requests");
         expect(init.method).toBe("POST");
@@ -43,10 +45,23 @@ describe("postCreateWithFiles (browser side of the create route, AC13, AC30)", (
         expect(classifyMutationOutcome(error)).toBe("uncertain");
     });
 
+    it("treats a blank or non-GUID id as a lost answer on both routes, so `Kirim Ulang` keeps its key and files (FS12, tofe-r2-r2-s9-F1)", async () => {
+        for (const id of [" ", "r1", "not-a-guid", "44444444-4444-4444-8444-44444444444", 42, null]) {
+            for (const send of [() => postCreateWithFiles(body, [pdf()]), () => postCreateOnBehalfWithFiles({ ...body, employee_id: OTHER_REQUEST_ID, on_behalf_reason: "Karyawan sakit dan tidak bisa mengajukan" } as RequestPermohonanCreateOnBehalfDTO, [pdf()])]) {
+                // A body can be read once: each send gets its own answer.
+                stubFetch(new Response(JSON.stringify({ ok: true, data: { id } }), { status: 200 }));
+                const error = await send().catch((caught: unknown) => caught);
+                expect(error, String(id)).toBeInstanceOf(Error);
+                expect(error, String(id)).not.toBeInstanceOf(ApiClientError);
+                expect(classifyMutationOutcome(error), String(id)).toBe("uncertain");
+            }
+        }
+    });
+
     it("posts the HR create to the HR route (tofe-r1-s29-F1)", async () => {
-        const fetchMock = stubFetch(new Response(JSON.stringify({ ok: true, data: { id: "r2" } }), { status: 200 }));
+        const fetchMock = stubFetch(new Response(JSON.stringify({ ok: true, data: { id: OTHER_REQUEST_ID } }), { status: 200 }));
         const hrBody = { ...body, employee_id: "22222222-2222-4222-8222-222222222222", on_behalf_reason: "Karyawan sakit dan tidak bisa mengajukan" } as RequestPermohonanCreateOnBehalfDTO;
-        await expect(postCreateOnBehalfWithFiles(hrBody, [pdf()])).resolves.toEqual({ id: "r2" });
+        await expect(postCreateOnBehalfWithFiles(hrBody, [pdf()])).resolves.toEqual({ id: OTHER_REQUEST_ID });
         const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
         expect(path).toBe("/api/permohonan/requests");
         expect((init.body as FormData).getAll("payload")).toEqual([JSON.stringify(hrBody)]);

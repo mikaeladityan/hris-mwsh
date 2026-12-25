@@ -22,7 +22,9 @@ function render(node: ReactNode, permissions: string[] = [PERMISSIONS.permohonan
         is_system: false,
         profile: { first_name: "Me", last_name: null, photo: null },
     });
-    return plainRender(<JotaiProvider store={store}>{node}</JotaiProvider>);
+    // The provider is the wrapper, so `rerender` keeps the component mounted and the dialog state alive (tofe-r2-r2-s18-F1).
+    const wrapper = ({ children }: { children: ReactNode }) => <JotaiProvider store={store}>{children}</JotaiProvider>;
+    return plainRender(node, { wrapper });
 }
 
 const mocks = vi.hoisted(() => ({
@@ -192,6 +194,19 @@ describe("PermohonanApprovalDetail", () => {
         mocks.request.data = REQUEST({ current_step_order: 3 });
         view.rerender(<PermohonanApprovalDetail id={ID} />);
         await waitFor(() => expect(screen.queryByLabelText("Catatan (opsional)")).toBeNull());
+        expect(mocks.decide.submit).not.toHaveBeenCalled();
+    });
+
+    it("closes the dialog when another request opens in the same page, even with the same step, and sends nothing (AC29, tofe-r2-r2-s6-F1)", async () => {
+        const OTHER_ID = "55555555-5555-4555-8555-555555555555";
+        const view = render(<PermohonanApprovalDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await screen.findByLabelText("Catatan (opsional)");
+        // The data of request B is ready at once and shows the same step 2 with `can_decide`.
+        mocks.request.data = REQUEST({ id: OTHER_ID, reference: "PMH-0002" });
+        view.rerender(<PermohonanApprovalDetail id={OTHER_ID} />);
+        await waitFor(() => expect(screen.queryByLabelText("Catatan (opsional)")).toBeNull());
+        expect(screen.getByText("PMH-0002")).toBeTruthy();
         expect(mocks.decide.submit).not.toHaveBeenCalled();
     });
 

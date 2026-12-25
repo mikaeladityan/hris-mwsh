@@ -48,8 +48,14 @@ interface Props {
     id: string;
 }
 
+interface BackLinkProps {
+    toQueue: boolean;
+    className?: string;
+    children: (label: string) => ReactNode;
+}
+
 /** The back link goes to the queue only for a caller who may open it; a reader with `permohonan:read` alone goes to the list. */
-function BackLink({ toQueue, className, children }: { toQueue: boolean; className?: string; children: (label: string) => ReactNode }) {
+function BackLink({ toQueue, className, children }: BackLinkProps) {
     return toQueue ? (
         <Link to="/permohonan/persetujuan" search={{ tab: "waiting", page: 1 }} className={className}>
             {children("Persetujuan")}
@@ -61,9 +67,10 @@ function BackLink({ toQueue, className, children }: { toQueue: boolean; classNam
     );
 }
 
-/** The decision that the approver confirms: the kind, and the step that was on screen when the dialog opened (AC29). */
+/** The decision that the approver confirms: the kind, the request, and the step that were on screen when the dialog opened (AC29). */
 interface Asking {
     decision: "APPROVE" | "REJECT";
+    requestId: string;
     stepOrder: number | null;
 }
 
@@ -86,11 +93,14 @@ export function PermohonanApprovalDetail({ id }: Props) {
     const stepNow = data?.current_step_order ?? null;
     const canDecideNow = data?.can_decide ?? false;
     useEffect(() => {
-        if (asking && (asking.stepOrder !== stepNow || !canDecideNow)) {
+        if (!asking) return;
+        // Another request opened in the same page: the dialog belongs to the old one and closes without a message.
+        if (asking.requestId !== id) return setAsking(null);
+        if (asking.stepOrder !== stepNow || !canDecideNow) {
             setAsking(null);
             setErr({ message: STALE_MESSAGE });
         }
-    }, [asking, stepNow, canDecideNow, setErr]);
+    }, [asking, id, stepNow, canDecideNow, setErr]);
 
     const run = async (send: () => Promise<CommandOutcomeResult<ResponsePermohonanRequestDTO>>) => {
         try {
@@ -146,6 +156,8 @@ export function PermohonanApprovalDetail({ id }: Props) {
     const confirm = async (decision: "APPROVE" | "REJECT", note: string): Promise<string | null> => {
         // The step of the dialog, never the latest one of the data (AC29).
         const step = asking?.stepOrder ?? null;
+        // The request of the dialog, never the one that the page shows now: the mutation goes to `id` (tofe-r2-r2-s6-F1).
+        if (asking?.requestId !== id || data.id !== id) return STALE_MESSAGE;
         if (step === null || step !== data.current_step_order || !data.can_decide) return STALE_MESSAGE;
         const checked = toDecisionCommand(decision, step, note);
         if (!checked.ok) return checked.message;
@@ -179,10 +191,10 @@ export function PermohonanApprovalDetail({ id }: Props) {
                         ) : (
                             data.can_decide && (
                                 <>
-                                    <Button type="button" variant="success" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "APPROVE", stepOrder: data.current_step_order })}>
+                                    <Button type="button" variant="success" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "APPROVE", requestId: data.id, stepOrder: data.current_step_order })}>
                                         Setujui
                                     </Button>
-                                    <Button type="button" variant="destructive" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "REJECT", stepOrder: data.current_step_order })}>
+                                    <Button type="button" variant="destructive" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "REJECT", requestId: data.id, stepOrder: data.current_step_order })}>
                                         Tolak
                                     </Button>
                                 </>

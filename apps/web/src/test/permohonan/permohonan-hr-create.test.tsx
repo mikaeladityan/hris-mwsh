@@ -280,8 +280,14 @@ describe("HrCreateOnBehalf", () => {
         await fillDayChange();
         fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" }));
+    });
+
+    it("`Batal` leaves for the home page with one navigation when the account may not read requests (tofe-r1-s25-F3, tofe-r2-r2-s19-F2)", () => {
+        renderForm([PERMISSIONS.permohonan.createOnbehalf]);
+        expect(mocks.navigate).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Batal" }));
-        expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+        expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
     });
 
     it("shows the attachment field when the preview allows it, and sends the files in the command (BR13, tofe-r1-s25-F1)", async () => {
@@ -312,12 +318,21 @@ describe("HrCreateOnBehalf", () => {
         expect((screen.getByRole("button", { name: "Buat Permohonan" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash (tofe-r1-s25-F2)", async () => {
+    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash, and the click resends (tofe-r1-s25-F2, tofe-r2-r2-s19-F1)", async () => {
+        mocks.create.resend.mockResolvedValue({ sent: true, response: { id: "33333333-3333-4333-8333-333333333333" } });
+        renderForm();
+        await fillDayChange();
+        // The preview got the whole request of the screen.
+        expect(mocks.previewCalls.at(-1)).toMatchObject({ employee_id: EMPLOYEE_ID, kind: "DAY_CHANGE", change_kind: "DAY_OFF", work_date: expect.stringMatching(/^\d{4}-\d{2}-15$/) });
+        // The answer is lost, and the next preview says `OVERLAP`. A change of the reason renders the form again.
         mocks.create.uncertain = true;
         Object.assign(mocks.preview, { isError: true, error: new ApiClientError(422, "bentrok", { code: "OVERLAP" }) });
-        renderForm();
-        await chooseEmployee();
-        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.change(screen.getByLabelText(/Alasan HR/), { target: { value: "Karyawan sakit dan tidak sempat mengajukan permohonan." } });
+        const resend = (await screen.findByRole("button", { name: "Kirim Ulang" })) as HTMLButtonElement;
+        expect(resend.disabled).toBe(false);
+        fireEvent.click(resend);
+        await waitFor(() => expect(mocks.create.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit).not.toHaveBeenCalled();
     });
 
     it("shows a failure with `Coba Lagi` when the employee lookup fails, not an empty list (tofe-r1-s25-F4)", () => {

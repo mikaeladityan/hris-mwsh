@@ -83,6 +83,15 @@ describe("toOnBehalfPreviewBody", () => {
 describe("attachments of HR (BR13, tofe-r1-s29-F1)", () => {
     const pdf = (bytes = 10, type = "application/pdf") => new File([new Uint8Array(bytes)], "surat.pdf", { type });
 
+    it("accepts one JPEG, one PNG, and one PDF together, one of them exactly 5 MiB, and passes all three on in order (BR13, tofe-r2-r2-s20-F3)", () => {
+        const jpeg = new File([new Uint8Array(10)], "foto.jpg", { type: "image/jpeg" });
+        const png = new File([new Uint8Array(5 * 1024 * 1024)], "pindai.png", { type: "image/png" });
+        const doc = pdf();
+        const command = toOnBehalfCreateCommand(onBehalfFormSchema.parse(timeOff({ files: [jpeg, png, doc] })));
+        expect(command.files).toEqual([jpeg, png, doc]);
+        expect(command.files?.[1]).toBe(png);
+    });
+
     it("accepts up to 3 files of JPG, PNG, or PDF within 5 MB, and carries them in the command", () => {
         const values = timeOff({ files: [pdf(), pdf()] });
         const parsed = onBehalfFormSchema.parse(values);

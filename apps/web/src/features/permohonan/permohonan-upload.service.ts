@@ -9,9 +9,14 @@ const OWN_CREATE_ROUTE = "/api/permohonan/me/requests";
 const ON_BEHALF_CREATE_ROUTE = "/api/permohonan/requests";
 const MESSAGES = { tooLarge: "Ukuran lampiran terlalu besar", failed: (status: number) => `Permohonan gagal dikirim (${status})` };
 
-/** The stored request has at least its id. An answer of `{ ok: true }` without it is not a confirmation (tofe-r1-s29-F2). */
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The stored request has at least its id, and the id is a GUID (permohonan data.md). An answer of `{ ok: true }` without it, or
+ * with a blank or free text id, is not a confirmation (tofe-r1-s29-F2, tofe-r2-r2-s9-F1).
+ */
 const isStoredRequest = (value: unknown): value is ResponsePermohonanRequestDTO =>
-    typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && value.id !== "";
+    typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && GUID.test(value.id);
 
 /**
  * Posts the create as multipart: one `payload` part (JSON) and the `files` parts. Returns the stored request.

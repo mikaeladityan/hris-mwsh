@@ -105,8 +105,9 @@ describe("CancellationSheet", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
         fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: "x".repeat(1001) } });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
-        await waitFor(() => expect(mocks.write.submit).not.toHaveBeenCalled());
+        // Wait for the message first: `waitFor` on `not.toHaveBeenCalled` ends at once (tofe-r2-r2-s17-F3).
         expect(await screen.findByText("Alasan maksimal 1.000 karakter")).toBeTruthy();
+        expect(mocks.write.submit).not.toHaveBeenCalled();
     });
 
     it("omits an empty reason", async () => {

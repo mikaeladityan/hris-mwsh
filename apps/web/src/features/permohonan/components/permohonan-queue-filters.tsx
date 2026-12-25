@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { DateRangePickerFilter } from "@/components/ui/form/date-picker";
 import { SelectFilter, type Option } from "@/components/ui/form/select";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -47,7 +48,8 @@ function EmployeeFilter({ search, apply }: { search: QueueSearch; apply: (patch:
  */
 export function PermohonanQueueFilters({ search, onSearch }: Props) {
     const { has } = usePermissions();
-    const apply = (patch: Partial<QueueSearch>) => onSearch({ ...search, ...patch, page: 1, cursor: undefined });
+    const canPickEmployee = has(PERMISSIONS.permohonan.createOnbehalf);
+    const apply =(patch: Partial<QueueSearch>) => onSearch({ ...search, ...patch, page: 1, cursor: undefined });
     return (
         <div className="flex flex-wrap items-center gap-2">
             <SelectFilter
@@ -66,7 +68,16 @@ export function PermohonanQueueFilters({ search, onSearch }: Props) {
                 options={KIND_OPTIONS}
                 placeholder="Semua Jenis"
             />
-            {has(PERMISSIONS.permohonan.createOnbehalf) && <EmployeeFilter search={search} apply={apply} />}
+            {canPickEmployee && <EmployeeFilter search={search} apply={apply} />}
+            {/* A shared URL can carry `employee_id` for an approver without the picker. The filter then shows and can go (FD04, tofe-r2-r2-s8-F1). */}
+            {!canPickEmployee && search.employee_id && (
+                <div className="flex items-center gap-1 rounded-md border border-border px-2 py-1 text-xs">
+                    <span>Filter karyawan aktif</span>
+                    <Button type="button" variant="ghost" size="sm" className="h-6 px-2" onClick={() => apply({ employee_id: undefined })}>
+                        Hapus filter karyawan
+                    </Button>
+                </div>
+            )}
             <DateRangePickerFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} placeholder="Periode" />
         </div>
     );

@@ -1,5 +1,6 @@
 import { skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
+import { useRef } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -168,16 +169,34 @@ export type PermohonanAttachmentOpen = { attachmentId: string; popup: { location
  * or HR step holder, which the server limits to its scope (AC37).
  */
 export function useActionPermohonanAttachmentUrl(requestId: string, scope: "me" | "approver" = "me") {
-    return useMutation<void, ApiClientError, PermohonanAttachmentOpen>({
-        mutationFn: async ({ attachmentId, popup }) => {
-            const { url } = await (scope === "approver"
-                ? permohonanService.attachmentUrl(requestId, attachmentId)
-                : permohonanService.meAttachmentUrl(requestId, attachmentId));
-            if (popup) popup.location.href = url;
-            else window.location.assign(url);
+    // The window of the click stays in a ref, not in the variables: `MutationCache` keeps the variables, and the window holds the
+    // signed URL after the assignment (tofe-r2-r2-s22-F1). The caller disables the button while a call runs, so one window is in flight.
+    const popupRef = useRef<PermohonanAttachmentOpen["popup"]>(null);
+    const mutation = useMutation<void, ApiClientError, { attachmentId: string }>({
+        mutationFn: async ({ attachmentId }) => {
+            const popup = popupRef.current;
+            popupRef.current = null;
+            try {
+                const { url } = await (scope === "approver"
+                    ? permohonanService.attachmentUrl(requestId, attachmentId)
+                    : permohonanService.meAttachmentUrl(requestId, attachmentId));
+                if (popup) popup.location.href = url;
+                else window.location.assign(url);
+            } catch (error) {
+                popup?.close();
+                throw error;
+            }
         },
-        onError: (_error, { popup }) => popup?.close(),
     });
+    const take = ({ attachmentId, popup }: PermohonanAttachmentOpen) => {
+        popupRef.current = popup;
+        return { attachmentId };
+    };
+    return {
+        ...mutation,
+        mutate: (open: PermohonanAttachmentOpen) => mutation.mutate(take(open)),
+        mutateAsync: (open: PermohonanAttachmentOpen) => mutation.mutateAsync(take(open)),
+    };
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────

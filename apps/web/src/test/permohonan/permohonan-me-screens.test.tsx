@@ -233,7 +233,22 @@ describe("PermohonanDetail", () => {
         expect(screen.getByRole("alert").textContent).toContain("Permohonan tidak dapat dimuat. Coba lagi.");
     });
 
-    it("opens an attachment through the 60-second URL, never a stored one (AC13)", () => {
+    it("opens a window in the click and hands that same window to the action, with the 60-second URL left to the action (AC13, tofe-r2-r2-s20-F1)", () => {
+        mocks.detail.data = request();
+        const popup = { location: { href: "" }, close: vi.fn() };
+        const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+        render(<PermohonanDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: /surat\.pdf/ }));
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(mocks.openUrl.mutate).toHaveBeenCalledTimes(1);
+        const [variables] = mocks.openUrl.mutate.mock.calls[0] as [{ attachmentId: string; popup: unknown }];
+        expect(variables.attachmentId).toBe("a1");
+        expect(variables.popup).toBe(popup);
+        // The click never writes a URL into the window: the action does that after the answer.
+        expect(popup.location.href).toBe("");
+    });
+
+    it("hands `null` to the action when a popup blocker stops the window (AC13)", () => {
         mocks.detail.data = request();
         vi.spyOn(window, "open").mockReturnValue(null);
         render(<PermohonanDetail id={ID} />);

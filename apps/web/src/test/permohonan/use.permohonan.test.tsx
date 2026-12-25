@@ -295,6 +295,32 @@ describe("own preview and attachment URL (BR13, BR16)", () => {
     expect(popup.location.href).toBe("https://files.example.test/a");
     expect(result.current.data).toBeUndefined();
     expect(JSON.stringify(qc.getMutationCache().getAll().map((mutation) => mutation.state.data ?? null))).not.toContain("files.example.test");
+    // The window that holds the URL is not a variable of the mutation either: the cache keeps the attachment id only (tofe-r2-r2-s22-F1).
+    const cached = qc.getMutationCache().getAll();
+    expect(cached).toHaveLength(1);
+    expect(cached[0]?.state.variables).toEqual({ attachmentId: "aid-1" });
+    expect(Object.values((cached[0]?.state.variables ?? {}) as Record<string, unknown>)).not.toContain(popup);
+  });
+
+  it("keeps the window out of the cache when the call fails, and still closes it (tofe-r2-r2-s22-F1)", async () => {
+    const { qc, wrapper } = setup();
+    vi.mocked(permohonanService.meAttachmentUrl).mockRejectedValue(new ApiClientError(500, "gagal"));
+    const popup = { location: { href: "" }, close: vi.fn() };
+    const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ attachmentId: "aid-3", popup }).catch(() => undefined);
+    });
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(qc.getMutationCache().getAll()[0]?.state.variables).toEqual({ attachmentId: "aid-3" });
+  });
+
+  it("assigns the URL to the window of a `mutate` call, and to the page when a blocker gave no window", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meAttachmentUrl).mockResolvedValue({ url: "https://files.example.test/b", expires_at: "2027-01-05T02:00:00Z" });
+    const popup = { location: { href: "" }, close: vi.fn() };
+    const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
+    act(() => result.current.mutate({ attachmentId: "aid-4", popup }));
+    await waitFor(() => expect(popup.location.href).toBe("https://files.example.test/b"));
   });
 
   it("uses the approver route for the approver scope and closes the popup on a failure", async () => {

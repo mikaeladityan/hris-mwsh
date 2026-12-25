@@ -161,10 +161,12 @@ describe("HrRequestList", () => {
     });
 
     it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s26-F1)", () => {
-        Object.assign(mocks.list, { data: { items: [], total: 12, page: 2, take: 25 } });
-        const { onSearch } = renderList({ page: 2 });
+        // 60 rows with 25 per page: the last page is 3, not 1 (tofe-r2-r2-s19-F3).
+        Object.assign(mocks.list, { data: { items: [], total: 60, page: 4, take: 25 } });
+        const { onSearch } = renderList({ page: 4 });
         expect(screen.queryByText("Belum ada permohonan")).toBeNull();
-        expect(onSearch).toHaveBeenCalledWith({ page: 1 });
+        expect(screen.getByRole("button", { name: "Halaman sebelumnya" })).toBeTruthy();
+        expect(onSearch).toHaveBeenCalledWith({ page: 3 });
     });
 
     it("shows a failure with `Coba Lagi` in the filter when the employee lookup fails (tofe-r1-s25-F4)", () => {
@@ -174,6 +176,22 @@ describe("HrRequestList", () => {
         expect(screen.getByText("Daftar karyawan tidak dapat dimuat.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         expect(mocks.lookup.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers no employee filter and no `Coba Lagi` to a reader without `permohonan:create:onbehalf`, whose lookup would answer 403 (FS01, tofe-r2-r2-s7-F1)", () => {
+        mocks.lookup = { data: undefined, isLoading: false, isError: true, refetch: vi.fn() };
+        renderList({ page: 1 }, [PERMISSIONS.permohonan.read]);
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        expect(screen.getByRole("combobox", { name: "Status" })).toBeTruthy();
+        expect(screen.queryByRole("combobox", { name: "Karyawan" })).toBeNull();
+        expect(screen.queryByText("Daftar karyawan tidak dapat dimuat.")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Coba Lagi" })).toBeNull();
+    });
+
+    it("offers the employee filter to a holder of `permohonan:create:onbehalf` (FS01, tofe-r2-r2-s7-F1)", () => {
+        renderList({ page: 1 });
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        expect(screen.getByRole("combobox", { name: "Karyawan" })).toBeTruthy();
     });
 
     it("goes to the next page through the URL search", () => {
