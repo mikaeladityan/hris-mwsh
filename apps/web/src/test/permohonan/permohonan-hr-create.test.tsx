@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
     create: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
     navigate: vi.fn(),
     options: { data: undefined as unknown, error: null as unknown, isLoading: false, isError: false, refetch: vi.fn() },
+    /** The answer for a request that carries `work_date`, when a test wants another zone for the date. */
+    optionsDated: undefined as unknown,
     optionsCalls: [] as unknown[],
     preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
     previewCalls: [] as unknown[],
@@ -34,6 +36,7 @@ vi.mock("@/features/permohonan/use.permohonan", () => ({
     usePermohonanEmployeeLookup: () => mocks.lookup,
     usePermohonanFormOptions: (params: unknown) => {
         mocks.optionsCalls.push(params);
+        if (params && (params as { work_date?: string }).work_date && mocks.optionsDated) return { ...mocks.options, data: mocks.optionsDated };
         return params ? mocks.options : { data: undefined, error: null, isLoading: false, isError: false, refetch: vi.fn() };
     },
     usePermohonanPreviewOnBehalf: (body: unknown) => {
@@ -121,6 +124,7 @@ beforeEach(() => {
         isLoading: false,
         isError: false,
     });
+    mocks.optionsDated = undefined;
     mocks.optionsCalls.length = 0;
     mocks.previewCalls.length = 0;
 });
@@ -165,13 +169,16 @@ describe("HrCreateOnBehalf", () => {
     });
 
     it("asks the form options for the zone of the chosen work date, and sends the time as an instant of that zone (A2)", async () => {
-        mocks.options.data = OPTIONS({ time_zone: "Asia/Jakarta" });
+        // Without a date the zone is Makassar; the zone of the work date is Jakarta. A form that keeps the first zone fails (tofe-r1-s54-F1).
+        mocks.options.data = OPTIONS({ time_zone: "Asia/Makassar" });
+        mocks.optionsDated = OPTIONS({ time_zone: "Asia/Jakarta" });
         renderForm();
         await chooseEmployee();
         fireEvent.click(screen.getByRole("radio", { name: "Perbaikan Absensi" }));
         fireEvent.click(await screen.findByRole("combobox", { name: /Jenis Perbaikan/ }));
         fireEvent.click(await screen.findByText("Lupa absen masuk"));
         expect(mocks.optionsCalls.at(-1)).toEqual({ employee_id: EMPLOYEE_ID });
+        expect(screen.getByText("Jam mengikuti zona waktu lokasi kerja karyawan (Asia/Makassar).")).toBeTruthy();
         fireEvent.click(await screen.findByRole("button", { name: "Tanggal" }));
         fireEvent.click(screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((button) => button?.textContent === "15")!);
         await waitFor(() => expect(mocks.optionsCalls.at(-1)).toEqual({ employee_id: EMPLOYEE_ID, work_date: expect.stringMatching(/^\d{4}-\d{2}-15$/) }));
@@ -192,6 +199,26 @@ describe("HrCreateOnBehalf", () => {
         mocks.preview.data = PREVIEW();
         renderForm();
         await chooseEmployee();
+        expect(screen.getByText("Sisa saldo 18 hari. Pengajuan ini memakai 3 hari.")).toBeTruthy();
+    });
+
+    it("asks the preview for the chosen employee, the leave type, and the start date before it shows the balance (AC11, BR16, tofe-r1-s54-F2)", async () => {
+        renderForm();
+        await chooseEmployee();
+        fireEvent.click(screen.getByRole("combobox", { name: /Jenis Cuti\/Izin/ }));
+        fireEvent.click(await screen.findByText("Cuti Tahunan"));
+        fireEvent.click(await screen.findByRole("button", { name: "Mulai" }));
+        fireEvent.click(screen.getAllByRole("gridcell").map((cell) => cell.querySelector("button")).find((button) => button?.textContent === "15")!);
+        await waitFor(() =>
+            expect(mocks.previewCalls.at(-1)).toMatchObject({
+                employee_id: EMPLOYEE_ID,
+                kind: "TIME_OFF",
+                leave_type_id: TYPE_ID,
+                start_date: expect.stringMatching(/^\d{4}-\d{2}-15$/),
+            }),
+        );
+        // Every body that reached the hook names the employee.
+        for (const body of mocks.previewCalls.filter((call) => call !== null)) expect(body).toMatchObject({ employee_id: EMPLOYEE_ID });
         expect(screen.getByText("Sisa saldo 18 hari. Pengajuan ini memakai 3 hari.")).toBeTruthy();
     });
 
