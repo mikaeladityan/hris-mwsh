@@ -32,8 +32,21 @@ type Calendar interface {
 	DayEntries(ctx context.Context, d DBTX, companyID, locationID string, day time.Time) ([]CalendarDay, error)
 }
 
+// RangeCalendar is an optional extension of Calendar for the range reads (PlannedWindows, CountWorkDays). It
+// answers the entries of every date from..to in one read, keyed by the date at 00:00 UTC. A calendar that does not
+// implement it is read once for each date of the range (no other change in the answer).
+type RangeCalendar interface {
+	Calendar
+	RangeEntries(ctx context.Context, d DBTX, companyID, locationID string, from, to time.Time) (map[time.Time][]CalendarDay, error)
+}
+
 // NoCalendar is the default calendar port: no entry covers any date.
 type NoCalendar struct{}
+
+// RangeEntries answers none.
+func (NoCalendar) RangeEntries(context.Context, DBTX, string, string, time.Time, time.Time) (map[time.Time][]CalendarDay, error) {
+	return nil, nil
+}
 
 // DayEntries answers none.
 func (NoCalendar) DayEntries(context.Context, DBTX, string, string, time.Time) ([]CalendarDay, error) {
@@ -63,5 +76,6 @@ func (NoAttendance) WithAttendance(context.Context, DBTX, []EmployeeDate) (map[E
 
 var (
 	_ Calendar       = NoCalendar{}
+	_ RangeCalendar  = NoCalendar{}
 	_ AttendancePort = NoAttendance{}
 )

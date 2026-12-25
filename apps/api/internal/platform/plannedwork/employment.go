@@ -19,14 +19,19 @@ func outsideEmployment(ctx context.Context, q *store.Queries, employeeID string,
 	if err != nil {
 		return false, fmt.Errorf("plannedwork: read employment period: %w", err)
 	}
+	return outsidePeriod(period, day, zone), nil
+}
+
+// outsidePeriod is outsideEmployment on a period that the caller already read. The range reads read it once.
+func outsidePeriod(period store.GetEmploymentPeriodRow, day time.Time, zone *time.Location) bool {
 	if period.JoinDate.Valid && day.Before(dateOf(period.JoinDate.Time)) {
-		return true, nil
+		return true
 	}
 	if period.Status == "INACTIVE" && period.InactiveAt.Valid {
 		end := dateOf(period.InactiveAt.Time.In(zone))
 		if day.After(end) {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
