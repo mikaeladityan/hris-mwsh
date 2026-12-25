@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // TestLeaveLedgerSigns: every kind accepts its own signs and refuses the others (data rule 1).
@@ -212,6 +213,37 @@ func TestLeaveHold_AC7(t *testing.T) {
 	}
 }
 
+// s32-F1 (AC7): the same scenario through the production Hold. A hold of 6 leaves 18. A hold of 19 and a hold of 20
+// are refused while 18 are available. A hold of 14 is accepted and leaves 4. A service that takes the held units twice
+// would accept the 14 only by a wrong sum, and the refusals and the numbers below would differ.
+func TestLeaveHoldThroughTheService_AC7(t *testing.T) {
+	l := newLedgerEnv(t)
+	emp := l.employee()
+	l.grant(emp, 24, "2027-06-30")
+	available := func() int { return l.balance(emp, "ANNUAL", "2026-06-01").Available }
+
+	if _, err := l.hold(emp, "req-1", 6, "2026-06-01"); err != nil {
+		t.Fatal(err)
+	}
+	if got := available(); got != 18 {
+		t.Fatalf("available after a hold of 6 = %d, want 18", got)
+	}
+	_, err := l.hold(emp, "req-2", 19, "2026-06-01")
+	wantAppError(t, err, 422, "INSUFFICIENT_BALANCE")
+	_, err = l.hold(emp, "req-3", 20, "2026-06-01")
+	wantAppError(t, err, 422, "INSUFFICIENT_BALANCE")
+	if got := available(); got != 18 {
+		t.Fatalf("available after two refusals = %d, want 18", got)
+	}
+	if _, err := l.hold(emp, "req-4", 14, "2026-06-01"); err != nil {
+		t.Fatalf("hold of 14: %v", err)
+	}
+	if b := l.balance(emp, "ANNUAL", "2026-06-01"); b.Balance != 24 || b.Held != 20 || b.Available != 4 {
+		t.Fatalf("balance = %+v, want 24, 20, 4", b)
+	}
+	l.headsEqualLedger(emp)
+}
+
 // TestLeaveHeldInLot: a hold that spans two lots writes one HOLD per lot, and each lot reports its own held units
 // (data rule 3). A lot that is fully held has no free units.
 func TestLeaveHeldInLot(t *testing.T) {
@@ -302,6 +334,22 @@ func TestLeaveBalanceEqualsLedgerRecompute_AC26(t *testing.T) {
 	}
 	if heads[0].BalanceUnits != 10 || heads[0].HeldUnits != 5 {
 		t.Fatalf("head = %d/%d, want 10/5", heads[0].BalanceUnits, heads[0].HeldUnits)
+	}
+	// s32-F2 (AC26): the balance read service gives the same numbers: balance 10 and held 5 as the replay says, and 5
+	// available. A read that shows the available units as the balance would show 5 here.
+	read := NewLedger(fixedSettings{}, func() time.Time { return day("2026-02-01") }, time.UTC)
+	balances, err := read.Balances(ctx, e.pool, emp, day("2026-02-01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var annual *timeoffports.Balance
+	for i := range balances {
+		if balances[i].Bucket == "ANNUAL" {
+			annual = &balances[i]
+		}
+	}
+	if annual == nil || annual.Balance != int(sums[0].BalanceUnits) || annual.Held != int(sums[0].HeldUnits) || annual.Available != 5 {
+		t.Fatalf("balance read = %+v, want balance %d, held %d, available 5", annual, sums[0].BalanceUnits, sums[0].HeldUnits)
 	}
 	lots, err = loadOpenLots(ctx, e.pool, emp, "ANNUAL")
 	if err != nil {

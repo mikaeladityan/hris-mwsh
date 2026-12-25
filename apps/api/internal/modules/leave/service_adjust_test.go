@@ -47,6 +47,30 @@ func (l *ledgerEnv) counter(actor, on string) (count int, alerted bool) {
 	return count, alerted
 }
 
+// unitsByLot sums the balance units of the entries of one kind of one employee per lot.
+func (l *ledgerEnv) unitsByLot(employee, kind string) map[string]int32 {
+	l.t.Helper()
+	rows, err := l.pool.Query(context.Background(),
+		`SELECT lot_id, SUM(balance_units)::int FROM leave_ledger_entries WHERE employee_id = $1 AND kind = $2 GROUP BY lot_id`, employee, kind)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]int32{}
+	for rows.Next() {
+		var lot string
+		var units int32
+		if err := rows.Scan(&lot, &units); err != nil {
+			l.t.Fatal(err)
+		}
+		out[lot] = units
+	}
+	if err := rows.Err(); err != nil {
+		l.t.Fatal(err)
+	}
+	return out
+}
+
 // AC34: lot A (expires first) has 4 units and all are held, lot B has 4 free units. An adjustment of -4 takes the
 // 4 units from B and leaves A alone. An adjustment of -5 gives 422.
 func TestLeaveAdjustFreeUnits_AC34(t *testing.T) {
@@ -69,9 +93,12 @@ func TestLeaveAdjustFreeUnits_AC34(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// s21-F1: lot A must be in the open lots with 4 left and 4 held, and lot B must be gone. The ADJUST entry names lot B.
+	sawA := false
 	for _, lot := range lots {
 		switch lot.ID {
 		case lotA:
+			sawA = true
 			if lot.UnitsLeft != 4 || lot.HeldInLot != 4 {
 				t.Fatalf("lot A = %+v, want 4 left and 4 held", lot)
 			}
@@ -79,8 +106,23 @@ func TestLeaveAdjustFreeUnits_AC34(t *testing.T) {
 			t.Fatalf("lot B has units left: %+v", lot)
 		}
 	}
+	if !sawA {
+		t.Fatalf("lot A is not in the open lots: %+v", lots)
+	}
+	if got := l.unitsByLot(emp, "ADJUST"); len(got) != 1 || got[lotB] != -4 {
+		t.Fatalf("ADJUST units by lot = %v, want -4 on lot B only", got)
+	}
 	if b := l.balance(emp, "ANNUAL", "2026-06-01"); b.Balance != 4 || b.Held != 4 || b.Available != 0 {
 		t.Fatalf("balance = %+v", b)
+	}
+	l.headsEqualLedger(emp)
+
+	// The request that holds lot A is approved: the USE entries take the 4 units from lot A, as the hold chose.
+	if _, err := l.use("req-1", "2026-06-02", "2026-06-03"); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.unitsByLot(emp, "USE"); len(got) != 1 || got[lotA] != -4 {
+		t.Fatalf("USE units by lot = %v, want -4 on lot A only", got)
 	}
 	l.headsEqualLedger(emp)
 
@@ -442,5 +484,13 @@ func TestLeaveAdjustCheckReason(t *testing.T) {
 	}
 	if _, err := checkAdjustReason("123456789"); err == nil {
 		t.Fatal("nine characters were accepted")
+	}
+	// s22-F1: characters, not bytes. Nine two-byte characters are 18 bytes and still too short. 1,000 two-byte
+	// characters are 2,000 bytes and still allowed.
+	if _, err := checkAdjustReason(strings.Repeat("é", 9)); err == nil {
+		t.Fatal("nine two-byte characters were accepted")
+	}
+	if got, err := checkAdjustReason(strings.Repeat("é", 1000)); err != nil || got != strings.Repeat("é", 1000) {
+		t.Fatalf("1,000 two-byte characters: %d bytes, %v", len(got), err)
 	}
 }

@@ -157,6 +157,68 @@ func TestLeaveStoreLockOrder(t *testing.T) {
 	}
 }
 
+// s34-F1 (D14): a control transaction holds the lock with the larger key. lockEmployeesLedger gets the ids in descending
+// order and must take the smaller key first, so while it waits for the larger key it already holds the smaller one.
+// A function that took the locks in input order would wait on the larger key and hold nothing.
+func TestLeaveStoreLocksTheSmallerKeyFirst(t *testing.T) {
+	e := newStoreEnv(t)
+	ctx := context.Background()
+	a, b := e.employee(), e.employee()
+	var keyA, keyB int32
+	if err := e.pool.QueryRow(ctx, `SELECT hashtext($1), hashtext($2)`, a, b).Scan(&keyA, &keyB); err != nil {
+		t.Fatal(err)
+	}
+	small, large, smallKey := a, b, keyA
+	if keyB < keyA {
+		small, large, smallKey = b, a, keyB
+	}
+
+	control, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = control.Rollback(ctx) }()
+	if err := lockEmployeeLedger(ctx, control, large); err != nil {
+		t.Fatal(err)
+	}
+	var controlPID int
+	if err := control.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&controlPID); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			return lockEmployeesLedger(ctx, tx, []string{large, small}) // descending input
+		})
+	}()
+	blocked := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
+		var n int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*)::int FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, controlPID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		blocked = n > 0
+	}
+	if !blocked {
+		t.Fatal("lockEmployeesLedger did not wait for the control lock")
+	}
+	// A third connection cannot take the smaller key: the waiting transaction already holds it.
+	var got bool
+	if err := e.pool.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(7312001, $1)`, smallKey).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got { // the statement ends its own transaction, so the probe lock is already gone
+		t.Fatal("the smaller key was free while the larger key was held: the locks were not taken in key order")
+	}
+	if err := control.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // s18-F1 (D14): two ids can share one hashtext. The statement locks each distinct hash once, in hash order, so the chunks
 // [A, B] and [B, C] with hash(A) = hash(C) take the same advisory locks in the same order and never deadlock.
 func TestLeaveStoreLockOrderWithEqualHashes(t *testing.T) {
@@ -307,6 +369,25 @@ func TestLeaveStoreHeadsMatchEntries(t *testing.T) {
 	ctx := context.Background()
 	lot, _ := e.grant(emp, 24, "2027-06-30")
 
+	// s34-F2: after each step the head, the replay, and the expected pair agree. A head that always stores 0 held units
+	// fails at the first step.
+	wantAfter := func(step string, balance, held int32) {
+		t.Helper()
+		q := store.New(e.pool)
+		heads, err := q.ListHeads(ctx, emp)
+		if err != nil || len(heads) != 1 {
+			t.Fatalf("%s: heads = %v, %v; want one", step, heads, err)
+		}
+		sums, err := q.ReplayBalance(ctx, emp)
+		if err != nil || len(sums) != 1 {
+			t.Fatalf("%s: replay = %v, %v; want one", step, sums, err)
+		}
+		if heads[0].BalanceUnits != balance || heads[0].HeldUnits != held || sums[0].BalanceUnits != balance || sums[0].HeldUnits != held {
+			t.Fatalf("%s: head %d/%d, replay %d/%d, want %d/%d", step, heads[0].BalanceUnits, heads[0].HeldUnits,
+				sums[0].BalanceUnits, sums[0].HeldUnits, balance, held)
+		}
+	}
+	wantAfter("grant", 24, 0)
 	step := func(kind string, balance, held int32, ref string) {
 		t.Helper()
 		err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
@@ -333,9 +414,13 @@ func TestLeaveStoreHeadsMatchEntries(t *testing.T) {
 		}
 	}
 	step("HOLD", 0, 6, "req-1")
+	wantAfter("hold 6", 24, 6)
 	step("USE", -6, -6, "req-1")
+	wantAfter("use 6", 18, 0)
 	step("HOLD", 0, 4, "req-2")
+	wantAfter("hold 4", 18, 4)
 	step("RELEASE", 0, -4, "req-2")
+	wantAfter("release 4", 18, 0)
 
 	heads, err := store.New(e.pool).ListHeads(ctx, emp)
 	if err != nil || len(heads) != 1 {
@@ -410,6 +495,39 @@ func TestLeaveStoreOpenLotsAndUsable(t *testing.T) {
 	usable, err = q.UsableBalance(ctx, store.UsableBalanceParams{EmployeeID: emp, Bucket: "ANNUAL", AsOf: dateValue(day("2027-01-31"))})
 	if err != nil || usable != 10 {
 		t.Fatalf("usable on the expires_on date = %d, %v; want 10 (the lot lapses from 00:00 of expires_on)", usable, err)
+	}
+
+	// s34-F3: two units are held on the lot that expires last. UsableBalance is net of them: 12 before the first lot
+	// lapses and 8 on its expires_on date. A query that ignores held units still gives 14 and 10.
+	err = db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		if err := lockEmployeeLedger(ctx, tx, emp); err != nil {
+			return err
+		}
+		op, err := store.New(tx).InsertOperation(ctx, store.InsertOperationParams{
+			OperationKind: "HOLD", EmployeeID: emp, ReferenceType: "REQUEST", ReferenceID: "req-net", AsOf: dateValue(day("2026-06-01")),
+			ActorAccountID: db.TextOrNull(e.actor),
+		})
+		if err != nil {
+			return err
+		}
+		_, err = appendEntry(ctx, tx, entryInput{
+			EmployeeID: emp, LotID: later, OperationID: op.ID, Bucket: "ANNUAL", Kind: "HOLD", HeldUnits: 2,
+			ReferenceType: "REQUEST", ReferenceID: "req-net", OccurredOn: day("2026-06-01"), ActorAccountID: e.actor,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lots, err = q.ListOpenLots(ctx, store.ListOpenLotsParams{EmployeeID: emp, Bucket: "ANNUAL"})
+	if err != nil || len(lots) != 2 || lots[0].HeldInLot != 0 || lots[1].HeldInLot != 2 {
+		t.Fatalf("held per lot = %+v, %v; want 0 on the first lot and 2 on the last", lots, err)
+	}
+	for asOf, want := range map[string]int32{"2026-06-01": 12, "2027-01-31": 8} {
+		usable, err = q.UsableBalance(ctx, store.UsableBalanceParams{EmployeeID: emp, Bucket: "ANNUAL", AsOf: dateValue(day(asOf))})
+		if err != nil || usable != want {
+			t.Fatalf("usable on %s with 2 held = %d, %v; want %d", asOf, usable, err, want)
+		}
 	}
 }
 

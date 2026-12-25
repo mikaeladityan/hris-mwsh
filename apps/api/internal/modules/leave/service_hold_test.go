@@ -334,7 +334,8 @@ func TestLeaveReplayReturnsStoredEntries_AC27(t *testing.T) {
 	l := newLedgerEnv(t)
 	emp := l.employee()
 	lotA, _ := l.grant(emp, 4, "2026-12-31")
-	if _, err := l.hold(emp, "req-1", 4, "2026-06-01"); err != nil {
+	firstHold, err := l.hold(emp, "req-1", 4, "2026-06-01")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.use("req-1", "2026-07-01", "2026-07-02"); err != nil {
@@ -346,7 +347,7 @@ func TestLeaveReplayReturnsStoredEntries_AC27(t *testing.T) {
 	if err != nil {
 		t.Fatalf("replay of the hold: %v", err)
 	}
-	var lots []string
+	var lots, holdIDs []string
 	rows, err := store.New(l.pool).ListEntriesByReference(context.Background(), store.ListEntriesByReferenceParams{
 		EmployeeID: emp, ReferenceType: "REQUEST", ReferenceID: "req-1", Kind: "HOLD",
 	})
@@ -355,9 +356,16 @@ func TestLeaveReplayReturnsStoredEntries_AC27(t *testing.T) {
 	}
 	for _, r := range rows {
 		lots = append(lots, r.LotID)
+		holdIDs = append(holdIDs, r.ID)
 	}
 	if len(replay) != 1 || !slices.Equal(lots, []string{lotA}) || slices.Contains(lots, lotB) {
 		t.Fatalf("replay %+v, hold lots %v: want lot %s only", replay, lots, lotA)
+	}
+	// s27-F1 (BR7): the replay returns the entry that the first hold made, which is the HOLD row of lot A. It is not the
+	// USE entry that the approval wrote later.
+	if !slices.Equal(entryIDs(firstHold), holdIDs) || !slices.Equal(entryIDs(replay), entryIDs(firstHold)) ||
+		replay[0].Kind != "HOLD" || replay[0].Units != 4 {
+		t.Fatalf("first hold %+v, replay %+v, stored HOLD ids %v: the replay must return the stored HOLD entry", firstHold, replay, holdIDs)
 	}
 	if n := l.countEntries(emp, "HOLD"); n != 1 {
 		t.Fatalf("%d HOLD entries, want 1", n)
@@ -494,6 +502,10 @@ func TestLeaveCompCredit_AC17(t *testing.T) {
 	if b := l.balance(emp, "ANNUAL", "2027-03-02"); b.Held != 0 || b.Available != 4 {
 		t.Fatalf("annual after a compensatory hold: %+v", b)
 	}
+	// s28-F1: the hold sits in the compensatory bucket: the 2 units are balance, held, and not available.
+	if b := l.balance(emp, "COMPENSATORY", "2027-03-02"); b.Balance != 2 || b.Held != 2 || b.Available != 0 {
+		t.Fatalf("compensatory after the hold: %+v, want balance 2, held 2, available 0", b)
+	}
 	l.headsEqualLedger(emp)
 }
 
@@ -544,15 +556,31 @@ func TestLeaveEmployeeLockHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
 	waiting := make(chan error, 1)
 	go func() {
 		_, err := l.hold(a, "req-wait", 2, "2026-06-01")
 		waiting <- err
 	}()
+	// s28-F2: wait until PostgreSQL reports that the lock holder blocks a backend. A timer cannot show that.
+	blocked := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
+		var n int
+		if err := l.pool.QueryRow(ctx, `SELECT count(*)::int FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))`, holderPID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		blocked = n > 0
+	}
+	if !blocked {
+		t.Fatal("Hold did not wait for the held employee lock")
+	}
 	select {
 	case err := <-waiting:
-		t.Fatalf("Hold did not wait for the held employee lock: %v", err)
-	case <-time.After(300 * time.Millisecond):
+		t.Fatalf("Hold finished while the employee lock was held: %v", err)
+	default:
 	}
 
 	other := make(chan error, 1)
@@ -567,6 +595,12 @@ func TestLeaveEmployeeLockHeld(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the lock of employee A blocked employee B")
+	}
+	// B finished while A still waits: the hold of A did not finish before the lock went.
+	select {
+	case err := <-waiting:
+		t.Fatalf("Hold of A finished before the lock was released: %v", err)
+	default:
 	}
 
 	if err := holder.Commit(ctx); err != nil {

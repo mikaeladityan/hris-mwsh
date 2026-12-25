@@ -2,6 +2,7 @@ package leave
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -95,6 +96,41 @@ func TestLeaveAdjustWaitsForACompanyMove(t *testing.T) {
 	wantStatus(t, rec, http.StatusNotFound)
 	if n := e.countEntries(emp, "ADJUST"); n != 0 {
 		t.Fatalf("an adjustment after the move wrote %d entries", n)
+	}
+}
+
+// s21-F2 (AC27, BR18): two adjustments of one actor at count 19 pass the threshold together. Exactly one alert line is
+// written, and the actor, the day, and the two adjustment lines are the other lines.
+func TestLeaveAdjustAlertLineWrittenOnce_AC27(t *testing.T) {
+	e := newRouteEnv(t)
+	a, b := e.employee(), e.employee()
+	e.grant(a, 24, "2027-01-01")
+	e.grant(b, 24, "2027-01-01")
+	mustExec(t, e.pool, `INSERT INTO leave_adjust_counters (actor_account_id, day, count) VALUES ($1, $2, 19)`, e.actor, day("2026-06-01"))
+	// The activity table is shared by the tests of the package, and TestAdjustImportChunkRetry_AC27 counts every alert line.
+	t.Cleanup(func() { mustExec(t, e.pool, `DELETE FROM logging_activities WHERE description LIKE 'Peringatan:%'`) })
+	before := e.activityLines()
+	hr := e.hr()
+
+	done := make(chan *httptest.ResponseRecorder, 2)
+	for i, emp := range []string{a, b} {
+		key := fmt.Sprintf("cccccccc-cccc-4ccc-8ccc-cccccccccc0%d", i)
+		go func() {
+			done <- e.do(http.MethodPost, "/api/app/leave/balances/"+emp+"/adjustments", hr, adjustBody(key, "ANNUAL", 1, "Koreksi saldo awal tahun"))
+		}()
+	}
+	for range 2 {
+		wantStatus(t, <-done, http.StatusCreated)
+	}
+	if got := e.activityLines() - before; got != 3 {
+		t.Fatalf("activity lines = %d, want 3 (two adjustments and one alert)", got)
+	}
+	var alerts int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Peringatan:%'`).Scan(&alerts); err != nil {
+		t.Fatal(err)
+	}
+	if alerts != 1 {
+		t.Fatalf("alert lines = %d, want exactly 1", alerts)
 	}
 }
 

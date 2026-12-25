@@ -138,7 +138,7 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 		}
 		return t.PeriodMonths, nil
 	}
-	anchor := joinDate
+	var anchor time.Time
 	due, err := store.New(tx).GetLatestGrantNextDue(ctx, employeeID)
 	switch {
 	case err == nil:

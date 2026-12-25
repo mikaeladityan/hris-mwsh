@@ -7,8 +7,12 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -527,5 +531,58 @@ func TestAdjustImportPreviewManyRows(t *testing.T) {
 	}
 	if n := e.countAll(`SELECT count(*) FROM import_runs`); n != 1 {
 		t.Fatalf("%d runs, want 1", n)
+	}
+}
+
+// queryCounter counts the statements that a pool sends. It is a pgx query tracer.
+type queryCounter struct {
+	mu   sync.Mutex
+	sqls []string
+}
+
+func (c *queryCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sqls = append(c.sqls, data.SQL)
+	return ctx
+}
+
+func (c *queryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func (c *queryCounter) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.sqls)
+}
+
+// s31-F2 (D09): one preview of 1 row and one preview of 60 rows send the same number of statements. A lookup per row
+// would send 59 more. The data of both files is made before the count starts.
+func TestAdjustImportPreviewQueryCountIsFixed(t *testing.T) {
+	e := newImportEnv(t)
+	one := []string{e.numberOf(e.employee()) + ",1"}
+	many := make([]string, 0, 60)
+	for range 60 {
+		many = append(many, e.numberOf(e.employee())+",1")
+	}
+	tbl1, tbl60 := e.table(one...), e.table(many...)
+
+	counted := func(tbl *csvimport.Table) int {
+		cfg := e.pool.Config()
+		counter := &queryCounter{}
+		cfg.ConnConfig.Tracer = counter
+		pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		importer := NewAdjustImporter(pool, fixedImportSettings{maxRows: 2000}, func() time.Time { return e.now }, time.UTC)
+		if _, err := importer.Preview(e.ctx, tbl, goodReason); err != nil {
+			t.Fatal(err)
+		}
+		return counter.count()
+	}
+	n1, n60 := counted(tbl1), counted(tbl60)
+	if n1 == 0 || n1 != n60 {
+		t.Fatalf("statements: 1 row = %d, 60 rows = %d; want the same non-zero number", n1, n60)
 	}
 }
