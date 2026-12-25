@@ -17,7 +17,7 @@ import type { ResponseAttendanceRecordDetailDTO } from "@/lib/contract-types";
 import { CORRECTION_TARGET_LABELS } from "@/features/attendance/attendance.labels";
 import { PanelGuardDialogs } from "@/features/attendance/components/panel-guard-dialogs";
 import { correctionFormSchemaFor, toCorrectionCommand, type CorrectionFormValues } from "@/features/attendance/correction-form.schema";
-import { instantToLocal } from "@/features/attendance/local-time";
+import { instantToLocal } from "@/lib/local-time";
 import { formatClock } from "@/features/attendance/today.logic";
 import { useFormAttendanceCorrection, type CorrectionSlot } from "@/features/attendance/use.attendance-commands";
 

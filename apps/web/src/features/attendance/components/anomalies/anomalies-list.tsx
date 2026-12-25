@@ -14,7 +14,7 @@ import type { AttendanceAnomalyRowDTO } from "@/lib/contract-types";
 import { useDivisionLookup } from "@/features/organization/use.organization";
 import { ANOMALY_KIND_LABELS } from "@/features/attendance/attendance.labels";
 import { ATTENDANCE_PAGE_SIZE } from "@/features/attendance/attendance.queries";
-import { instantToLocal } from "@/features/attendance/local-time";
+import { instantToLocal } from "@/lib/local-time";
 import { DEFAULT_ZONE, formatClockWithZone, formatDateHeading } from "@/features/attendance/today.logic";
 import { useAttendanceAnomalies } from "@/features/attendance/use.attendance";
 import { useAnomaliesListState } from "@/features/attendance/use.attendance-list-state";

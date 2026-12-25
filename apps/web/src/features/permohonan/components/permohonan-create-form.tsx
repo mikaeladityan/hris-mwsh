@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
@@ -13,8 +13,8 @@ import { LeaveGuardDialog, useLeaveGuard } from "@/features/schedule/components/
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import {
-    PermohonanFormSchema,
     permohonanFormDefaults,
+    permohonanFormSchemaFor,
     toPermohonanCreateCommand,
     toPermohonanPreviewBody,
     toPermohonanResubmitValues,
@@ -23,7 +23,7 @@ import {
 import { previewProblem } from "../permohonan-preview.problem";
 import { balanceHint } from "../permohonan.format";
 import { FILE_REQUIRED_MESSAGE } from "../permohonan.labels";
-import { useFormPermohonanCreate, useMyPermohonanFormOptions, useMyPermohonanPreview, usePermohonanCreateSlot } from "../use.permohonan";
+import { useFormPermohonanCreate, useMyPermohonanFormOptions, useMyPermohonanPreview, useMyWorkTimeZone, usePermohonanCreateSlot } from "../use.permohonan";
 import { PermohonanAttachmentField } from "./permohonan-attachment-field";
 import { PermohonanFormFields } from "./permohonan-form-fields";
 
@@ -43,12 +43,19 @@ export function PermohonanCreateForm({ previousRequest }: Props) {
     const navigate = useNavigate();
     const options = useMyPermohonanFormOptions();
     const write = useFormPermohonanCreate(usePermohonanCreateSlot());
-    const initial = useMemo(() => (previousRequest ? toPermohonanResubmitValues(previousRequest) : null) ?? permohonanFormDefaults(), [previousRequest]);
-    const form = useForm<PermohonanFormValues>({ resolver: zodResolver(PermohonanFormSchema), defaultValues: initial });
+    const timeZone = useMyWorkTimeZone();
+    const schema = useMemo(() => permohonanFormSchemaFor(timeZone), [timeZone]);
+    const initial = useMemo(() => (previousRequest ? toPermohonanResubmitValues(previousRequest, timeZone) : null) ?? permohonanFormDefaults(), [previousRequest, timeZone]);
+    const form = useForm<PermohonanFormValues>({ resolver: zodResolver(schema), defaultValues: initial });
+    // The times of an attendance resubmit are local times: they fill in once the work zone is known, until the user edits.
+    const { isDirty } = form.formState;
+    useEffect(() => {
+        if (previousRequest?.kind === "ATTENDANCE" && timeZone !== null && !isDirty) form.reset(initial);
+    }, [previousRequest, timeZone, isDirty, initial, form]);
 
     const values = form.watch();
     // The files are not part of the preview. Its key changes with the text fields only.
-    const previewBody = useMemo(() => toPermohonanPreviewBody(values), [JSON.stringify({ ...values, files: [] })]);
+    const previewBody = useMemo(() => toPermohonanPreviewBody(values, timeZone), [JSON.stringify({ ...values, files: [] }), timeZone]);
     const preview = useMyPermohonanPreview(previewBody);
     const problem = preview.isError ? previewProblem(preview.error, values.kind) : null;
     const attachmentRequired = preview.data?.attachment_required === true;
@@ -57,13 +64,13 @@ export function PermohonanCreateForm({ previousRequest }: Props) {
     const flow = useSubmitFlow({
         form,
         write,
-        toCommand: (checked) => toPermohonanCreateCommand({ ...checked, files: attachmentShown ? checked.files : [] }, previousRequest?.id),
+        toCommand: (checked) => toPermohonanCreateCommand({ ...checked, files: attachmentShown ? checked.files : [] }, previousRequest?.id, timeZone),
         onSent: (response) => {
             guard.leaving.current = true;
             return navigate({ to: "/me/permohonan/$id", params: { id: response.id } });
         },
         failedMessage: SAVE_FAILED_MESSAGE,
-        unprocessableField: values.kind === "DAY_CHANGE" ? "work_date" : "start_date",
+        unprocessableField: values.kind === "TIME_OFF" ? "start_date" : "work_date",
     });
     const guard = useLeaveGuard({ dirty: form.formState.isDirty, uncertain: flow.uncertain, saving: flow.isSaving });
 
@@ -103,6 +110,8 @@ export function PermohonanCreateForm({ previousRequest }: Props) {
                         values={values}
                         types={options.data.types}
                         dayChangeAllowed={options.data.day_change_allowed}
+                        attendanceKinds={options.data.attendance_kinds}
+                        timeZone={timeZone}
                         setValue={(name, value) => form.setValue(name, value as never, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
                         problem={problem}
                         disabled={flow.readOnly}

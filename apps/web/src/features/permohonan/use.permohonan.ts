@@ -1,5 +1,6 @@
 import { skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
+import { useAttendanceToday } from "@/features/attendance/use.attendance";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -62,6 +63,14 @@ export function useMyPermohonanFormOptions() {
     const { accountScope, signedIn } = usePermohonanAccess();
     const options = permohonanQueries.meFormOptions(accountScope);
     return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken });
+}
+
+/**
+ * The time zone of the work location of the signed-in employee, or null while it loads or when it is unknown. The attendance
+ * fix turns its local times into instants in this zone, the same source as the attendance correction form.
+ */
+export function useMyWorkTimeZone(): string | null {
+    return useAttendanceToday().data?.time_zone ?? null;
 }
 
 /** The server count and checks of the form. Waits while the body is null (the form is not valid yet). */

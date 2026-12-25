@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { instantToLocal, localToInstant } from "@/features/attendance/local-time";
-import { isRealCalendarDate, parseIsoDate } from "@/features/attendance/calendar-date";
+import { instantToLocal, localToInstant } from "@/lib/local-time";
+import { isRealCalendarDate, parseIsoDate } from "@/lib/calendar-date";
 import { parseAnomaliesSearch } from "@/features/attendance/attendance.search";
 
 describe("a real calendar date, checked by arithmetic and never by Date.UTC (the year 0 to 99 trap)", () => {

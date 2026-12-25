@@ -5,9 +5,9 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { TimeInputForm } from "@/components/ui/form/time-input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import type { PermohonanTypeOptionDTO } from "@/lib/contract-types";
+import type { AttendanceRequestKindDTO, PermohonanTypeOptionDTO } from "@/lib/contract-types";
 import type { PermohonanFormValues } from "../permohonan-form.values";
-import { DAY_CHANGE_LABELS, DAY_PART_LABELS, FORM_KIND_OPTIONS } from "../permohonan.labels";
+import { ATTENDANCE_KIND_LABELS, DAY_CHANGE_LABELS, DAY_PART_LABELS, FORM_KIND_OPTIONS } from "../permohonan.labels";
 
 interface RadioProps {
     label: string;
@@ -41,6 +41,10 @@ interface Props {
     values: PermohonanFormValues;
     types: readonly PermohonanTypeOptionDTO[];
     dayChangeAllowed: boolean;
+    /** The sub-kinds that the server offers for an attendance fix. Empty: the kind is not offered. */
+    attendanceKinds: readonly AttendanceRequestKindDTO[];
+    /** The zone of the work location. The proposed times are local times of this zone. Null: not known. */
+    timeZone: string | null;
     setValue: (name: "kind" | "day_part" | "change_kind", value: string) => void;
     /** A message of the preview for a field, shown when the form holds no message of its own for it. */
     problem: { field: "leave_type_id" | "start_date" | "work_date" | null; message: string } | null;
@@ -51,10 +55,17 @@ const PART_OPTIONS = Object.entries(DAY_PART_LABELS).map(([value, label]) => ({ 
 const CHANGE_OPTIONS = Object.entries(DAY_CHANGE_LABELS).map(([value, label]) => ({ value, label }));
 
 /** The fields change with the kind (ui.md → Create). The kind comes first because it decides the rest. */
-export function PermohonanFormFields({ control, errors, values, types, dayChangeAllowed, setValue, problem, disabled }: Props) {
+export function PermohonanFormFields({ control, errors, values, types, dayChangeAllowed, attendanceKinds, timeZone, setValue, problem, disabled }: Props) {
     const typeOptions: Option[] = types.map((type) => ({ value: type.id, label: type.name }));
+    const attendanceOptions: Option[] = attendanceKinds.map((kind) => ({ value: kind, label: ATTENDANCE_KIND_LABELS[kind] }));
     const chosen = types.find((type) => type.id === values.leave_type_id);
-    const kindOptions = FORM_KIND_OPTIONS.filter((option) => option.value !== "DAY_CHANGE" || dayChangeAllowed);
+    const kindOptions = FORM_KIND_OPTIONS.filter((option) => {
+        if (option.value === "DAY_CHANGE") return dayChangeAllowed;
+        if (option.value === "ATTENDANCE") return attendanceKinds.length > 0;
+        return true;
+    });
+    const askIn = values.attendance_kind === "FORGOT_CLOCK_IN" || values.attendance_kind === "DEVICE_OR_NETWORK_FAILURE";
+    const askOut = values.attendance_kind === "FORGOT_CLOCK_OUT" || values.attendance_kind === "DEVICE_OR_NETWORK_FAILURE";
     const problemFor = (field: "leave_type_id" | "start_date" | "work_date") => (problem?.field === field ? { message: problem.message } : undefined);
     // A half day makes sense for one day only, and only for a type that allows it.
     const oneDay = values.end_date === "" || values.end_date === values.start_date;
@@ -73,6 +84,22 @@ export function PermohonanFormFields({ control, errors, values, types, dayChange
                     </div>
                     {showPart && (
                         <RadioField label="Bagian Hari" idPrefix="part" value={values.day_part || "FULL"} options={PART_OPTIONS} onChange={(value) => setValue("day_part", value)} disabled={disabled} />
+                    )}
+                </>
+            ) : values.kind === "ATTENDANCE" ? (
+                <>
+                    <SelectForm control={control} name="attendance_kind" label="Jenis Perbaikan" options={attendanceOptions} required error={errors.attendance_kind} />
+                    <DatePickerForm control={control} name="work_date" label="Tanggal" required error={errors.work_date ?? problemFor("work_date")} />
+                    {(askIn || askOut) && (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {askIn && <TimeInputForm control={control} name="proposed_in" label="Jam Masuk" required={values.attendance_kind === "FORGOT_CLOCK_IN"} error={errors.proposed_in} />}
+                            {askOut && <TimeInputForm control={control} name="proposed_out" label="Jam Pulang" required={values.attendance_kind === "FORGOT_CLOCK_OUT"} error={errors.proposed_out} />}
+                        </div>
+                    )}
+                    {(askIn || askOut) && (
+                        <p className="text-xs text-muted-foreground">
+                            {timeZone ? `Jam mengikuti zona waktu lokasi kerja (${timeZone}).` : "Zona waktu lokasi kerja belum diketahui. Muat ulang halaman ini setelah data absensi tersedia."}
+                        </p>
                     )}
                 </>
             ) : (

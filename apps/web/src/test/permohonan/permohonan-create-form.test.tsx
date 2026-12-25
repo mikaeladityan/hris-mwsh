@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     options: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
     preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
+    timeZone: "Asia/Jakarta" as string | null,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -37,6 +38,7 @@ vi.mock("@/features/permohonan/use.permohonan", () => ({
     useFormPermohonanCreate: () => mocks.create,
     useMyPermohonanFormOptions: () => mocks.options,
     useMyPermohonanPreview: () => mocks.preview,
+    useMyWorkTimeZone: () => mocks.timeZone,
 }));
 
 import { PermohonanCreateForm } from "@/features/permohonan/components/permohonan-create-form";
@@ -85,6 +87,16 @@ const REJECTED = {
     cancellation: null,
 } as unknown as ResponsePermohonanRequestDTO;
 
+const REJECTED_ATTENDANCE = {
+    id: PREVIOUS_ID,
+    kind: "ATTENDANCE",
+    reason: "Lupa absen",
+    time_off: null,
+    day_change: null,
+    attendance: { work_date: "2027-01-05", occurrence_no: 1, attendance_kind: "FORGOT_CLOCK_IN", proposed_in: "2027-01-05T01:30:00.000Z", proposed_out: null },
+    cancellation: null,
+} as unknown as ResponsePermohonanRequestDTO;
+
 const renderForm = (previous?: ResponsePermohonanRequestDTO) =>
     render(
         <JotaiProvider store={createStore()}>
@@ -97,6 +109,7 @@ const pickFile = (file: File) => fireEvent.change(screen.getByLabelText("Pilih l
 beforeEach(() => {
     mocks.create.submit.mockResolvedValue({ sent: true, response: REJECTED });
     Object.assign(mocks.create, { uncertain: false, lockedByOther: false, isSaving: false });
+    mocks.timeZone = "Asia/Jakarta";
     Object.assign(mocks.options, { data: OPTIONS, isLoading: false, isError: false });
     Object.assign(mocks.preview, { data: PREVIEW(), error: null, isError: false, isFetching: false });
 });
@@ -170,6 +183,31 @@ describe("PermohonanCreateForm", () => {
         await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
         expect(mocks.create.submit.mock.calls[0][0]).toMatchObject({ previous_request_id: PREVIOUS_ID });
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalled());
+    });
+
+    it("fills an attendance resubmit with local times and sends instants of the work zone (BR9, BR10)", async () => {
+        Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN", "FORGOT_CLOCK_OUT"] } });
+        renderForm(REJECTED_ATTENDANCE);
+        expect((screen.getByLabelText(/Jam Masuk/) as HTMLInputElement).value).toBe("08:30");
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit.mock.calls[0][0]).toMatchObject({
+            kind: "ATTENDANCE",
+            work_date: "2027-01-05",
+            attendance_kind: "FORGOT_CLOCK_IN",
+            proposed_in: "2027-01-05T01:30:00.000Z",
+            previous_request_id: PREVIOUS_ID,
+        });
+        expect(mocks.create.submit.mock.calls[0][0]).not.toHaveProperty("proposed_out");
+    });
+
+    it("blocks an attendance time while the work zone is unknown and says why", async () => {
+        mocks.timeZone = null;
+        Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN"] } });
+        renderForm(REJECTED_ATTENDANCE);
+        expect(screen.getByText(/Zona waktu lokasi kerja belum diketahui/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        await waitFor(() => expect(mocks.create.submit).not.toHaveBeenCalled());
     });
 
     it("locks the form and offers `Kirim Ulang` after a lost answer (DS-M07)", () => {

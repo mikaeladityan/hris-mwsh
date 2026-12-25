@@ -4,6 +4,7 @@ import {
     PERMOHONAN_FILE_MAX_COUNT,
     PermohonanFormSchema,
     permohonanFormDefaults,
+    permohonanFormSchemaFor,
     toPermohonanCreateCommand,
     toPermohonanPreviewBody,
     toPermohonanResubmitValues,
@@ -86,6 +87,95 @@ describe("the wire bodies", () => {
     it("adds `previous_request_id` for a resubmit (BR9)", () => {
         const command = toPermohonanCreateCommand(PermohonanFormSchema.parse(timeOff()), PREVIOUS_ID);
         expect(command.previous_request_id).toBe(PREVIOUS_ID);
+    });
+});
+
+describe("the ATTENDANCE form (BR10, AC9): local times become instants in the work zone", () => {
+    const WIB = "Asia/Jakarta";
+    const attendance = (over: Partial<PermohonanFormValues> = {}): PermohonanFormValues => ({
+        ...permohonanFormDefaults(),
+        kind: "ATTENDANCE",
+        work_date: "2027-01-05",
+        attendance_kind: "FORGOT_CLOCK_IN",
+        proposed_in: "08:30",
+        ...over,
+    });
+
+    it("needs the sub-kind and the work date", () => {
+        const schema = permohonanFormSchemaFor(WIB);
+        const result = schema.safeParse(attendance({ attendance_kind: "", work_date: "" }));
+        const paths = result.success ? [] : result.error.issues.map((issue) => issue.path[0]);
+        expect(paths).toContain("attendance_kind");
+        expect(paths).toContain("work_date");
+    });
+
+    it("needs the proposed in for a forgotten clock in, and the proposed out for a forgotten clock out", () => {
+        const schema = permohonanFormSchemaFor(WIB);
+        expect(schema.safeParse(attendance()).success).toBe(true);
+        expect(schema.safeParse(attendance({ proposed_in: "" })).success).toBe(false);
+        expect(schema.safeParse(attendance({ attendance_kind: "FORGOT_CLOCK_OUT", proposed_in: "", proposed_out: "17:05" })).success).toBe(true);
+        expect(schema.safeParse(attendance({ attendance_kind: "FORGOT_CLOCK_OUT", proposed_in: "", proposed_out: "" })).success).toBe(false);
+    });
+
+    it("takes no time for a reason sub-kind and refuses a time of another sub-kind", () => {
+        const schema = permohonanFormSchemaFor(WIB);
+        expect(schema.safeParse(attendance({ attendance_kind: "LATE_REASON", proposed_in: "", reason: "Macet" })).success).toBe(true);
+        expect(schema.safeParse(attendance({ attendance_kind: "FORGOT_CLOCK_IN", proposed_out: "17:00" })).success).toBe(false);
+    });
+
+    it("drops the hidden values of the kind that the user left (switch from a time off)", () => {
+        const left = attendance({ leave_type_id: TYPE_ID, start_date: "2027-01-11", day_part: "FULL" });
+        const values = permohonanFormSchemaFor(WIB).parse(left);
+        expect(toPermohonanCreateCommand(values, undefined, WIB)).toEqual({
+            kind: "ATTENDANCE",
+            work_date: "2027-01-05",
+            attendance_kind: "FORGOT_CLOCK_IN",
+            proposed_in: "2027-01-05T01:30:00.000Z",
+        });
+    });
+
+    it("refuses a time that is not JJ:MM", () => {
+        const result = permohonanFormSchemaFor(WIB).safeParse(attendance({ proposed_in: "8.30" }));
+        expect(result.success ? [] : result.error.issues.map((issue) => issue.path[0])).toContain("proposed_in");
+    });
+
+    it("refuses a time when the work zone is unknown", () => {
+        const result = permohonanFormSchemaFor(null).safeParse(attendance());
+        expect(result.success).toBe(false);
+    });
+
+    it("sends the instant of the work zone, never the zone of the phone", () => {
+        const values = permohonanFormSchemaFor("Asia/Makassar").parse(attendance({ attendance_kind: "DEVICE_OR_NETWORK_FAILURE", proposed_in: "08:00", proposed_out: "17:00" }));
+        const command = toPermohonanCreateCommand(values, undefined, "Asia/Makassar");
+        expect(command).toEqual({
+            kind: "ATTENDANCE",
+            work_date: "2027-01-05",
+            attendance_kind: "DEVICE_OR_NETWORK_FAILURE",
+            proposed_in: "2027-01-05T00:00:00.000Z",
+            proposed_out: "2027-01-05T09:00:00.000Z",
+        });
+    });
+
+    it("builds the preview body with the instants, and waits while the zone is unknown", () => {
+        expect(toPermohonanPreviewBody(attendance(), WIB)).toEqual({
+            kind: "ATTENDANCE",
+            work_date: "2027-01-05",
+            attendance_kind: "FORGOT_CLOCK_IN",
+            proposed_in: "2027-01-05T01:30:00.000Z",
+        });
+        expect(toPermohonanPreviewBody(attendance(), null)).toBeNull();
+    });
+
+    it("fills a resubmit from the rejected request in the work zone, with no file", () => {
+        const rejected = {
+            kind: "ATTENDANCE",
+            reason: "Lupa",
+            time_off: null,
+            day_change: null,
+            attendance: { work_date: "2027-01-05", occurrence_no: 1, attendance_kind: "FORGOT_CLOCK_IN", proposed_in: "2027-01-05T01:30:00.000Z", proposed_out: null },
+            cancellation: null,
+        } as unknown as ResponsePermohonanRequestDTO;
+        expect(toPermohonanResubmitValues(rejected, WIB)).toMatchObject({ kind: "ATTENDANCE", work_date: "2027-01-05", attendance_kind: "FORGOT_CLOCK_IN", proposed_in: "08:30", proposed_out: "", reason: "Lupa", files: [] });
     });
 });
 

@@ -10,13 +10,16 @@ export interface PreviewProblem {
     message: string;
 }
 
-const DATE_CODES = ["OVERLAP", "NO_WORK_DAY", "DATE_PAST", "PATTERN_NOT_ALLOWED"];
+const DATE_CODES = ["OVERLAP", "NO_WORK_DAY", "DATE_PAST", "PATTERN_NOT_ALLOWED", "DEADLINE_PASSED"];
 
-/** The problem of a preview error, or null for an error that is not a rule answer (the form then shows a load message). */
-export function previewProblem(error: unknown, kind: "TIME_OFF" | "DAY_CHANGE"): PreviewProblem | null {
+/**
+ * The problem of a preview error, or null for an error that is not a rule answer (the form then shows a load message).
+ * `DUPLICATE_REQUEST` of an attendance fix has no field: it shows in the banner (permohonan ui.md → Forms).
+ */
+export function previewProblem(error: unknown, kind: "TIME_OFF" | "DAY_CHANGE" | "ATTENDANCE"): PreviewProblem | null {
     if (!(error instanceof ApiClientError) || error.status !== 422) return null;
     const code = apiErrorCode(error);
-    const dateField: PreviewField = kind === "DAY_CHANGE" ? "work_date" : "start_date";
+    const dateField: PreviewField = kind === "TIME_OFF" ? "start_date" : "work_date";
     if (code === "BACKDATE_LIMIT") return { field: dateField, message: BACKDATE_MESSAGE };
     if (code === "TYPE_NOT_ALLOWED") return { field: "leave_type_id", message: error.message };
     if (code !== undefined && DATE_CODES.includes(code)) return { field: dateField, message: error.message };

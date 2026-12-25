@@ -1,5 +1,5 @@
 // UI wording of the permohonan screens (permohonan ui.md → Names, DS-W06 to DS-W11). The enum codes never show.
-import type { PermohonanKindDTO, PermohonanStatusDTO, PermohonanStepStatusDTO } from "@/lib/contract-types";
+import type { AttendanceRequestKindDTO, PermohonanKindDTO, PermohonanStatusDTO, PermohonanStepStatusDTO } from "@/lib/contract-types";
 
 export const KIND_LABELS: Record<PermohonanKindDTO, string> = {
     TIME_OFF: "Cuti dan Izin",
@@ -36,10 +36,21 @@ export const STEP_STATUS_LABELS: Record<PermohonanStepStatusDTO, string> = {
 export const DAY_PART_LABELS = { FULL: "Penuh", MORNING: "Pagi", AFTERNOON: "Siang" } as const;
 export const DAY_CHANGE_LABELS = { DAY_OFF: "Libur", CUSTOM_HOURS: "Jam kerja khusus" } as const;
 
-/** The kinds of the create form. The attendance fix is not in this form (see `permohonan-form.values.ts`). */
+/** The sub-kinds of an attendance fix (`attendance_kinds` of the form options). */
+export const ATTENDANCE_KIND_LABELS: Record<AttendanceRequestKindDTO, string> = {
+    FORGOT_CLOCK_IN: "Lupa absen masuk",
+    FORGOT_CLOCK_OUT: "Lupa absen pulang",
+    DEVICE_OR_NETWORK_FAILURE: "Perangkat atau jaringan bermasalah",
+    LATE_REASON: "Alasan terlambat",
+    EARLY_LEAVE_REASON: "Alasan pulang lebih awal",
+    OUT_OF_ZONE_REVIEW: "Absen di luar area",
+};
+
+/** The kinds of the create form. */
 export const FORM_KIND_OPTIONS = [
     { value: "TIME_OFF", label: KIND_LABELS.TIME_OFF },
     { value: "DAY_CHANGE", label: KIND_LABELS.DAY_CHANGE },
+    { value: "ATTENDANCE", label: KIND_LABELS.ATTENDANCE },
 ] as const;
 
 /** Status chip classes: text carries the meaning, colour never alone (DS-A05). */

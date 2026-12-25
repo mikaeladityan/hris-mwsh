@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { RequestAttendanceCorrectionFieldsSchema } from "@hris/shared/attendance/correction.schema";
 import type { CorrectionCommand } from "./use.attendance-commands";
-import { localToInstant } from "./local-time";
+import { localToInstant } from "@/lib/local-time";
 
 // Form of the side panel "Ubah Waktu" (attendance ui.md → Forms). It extends the unrefined base of `@hris/shared`: HR types a
 // local date and time of the record zone, and the converter makes the instant of the wire. The row version and the

@@ -5,7 +5,7 @@
 // and a wall time that happens twice (the hour of a fall-back) takes the earlier instant. Every accepted result is checked by
 // a round trip through the zone, so no instant is returned for a wall time that the zone never showed. The zones of the
 // company have no clock change, so for them the result is the plain offset.
-import { parseIsoDate } from "./calendar-date";
+import { parseIsoDate } from "@/lib/calendar-date";
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const DAY_MS = 86_400_000;

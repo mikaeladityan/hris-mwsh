@@ -1,13 +1,16 @@
 // The form of the own create page (permohonan ui.md → Create, Forms). The form holds text and the files; the wire holds the
 // fields of one kind and no empty key. The per-kind checks come from `@hris/shared` (one source, FF02); this file only
-// turns "" into a missing key and adds the file checks. No `z.coerce` (FF04). The attendance fix is not a form here: its
-// proposed times need a zone that the contract does not name (see the T114 report).
+// turns "" into a missing key and adds the file checks. No `z.coerce` (FF04). The attendance fix holds local times (JJ:MM) of
+// the work date. The wire holds instants, so they turn into instants in the time zone of the work location, the same source
+// as the attendance correction form (`@/lib/local-time`). The zone of the phone never counts.
+import { PERMOHONAN_KIND_FIELDS } from "@hris/shared/permohonan/common.schema";
 import {
     RequestPermohonanPreviewSchema,
     toRequestPermohonanPreview,
 } from "@hris/shared/permohonan/request.schema";
 import { z } from "zod";
 import type { RequestPermohonanPreviewDTO, ResponsePermohonanRequestDTO } from "@/lib/contract-types";
+import { instantToLocal, localToInstant } from "@/lib/local-time";
 import type { PermohonanCreateCommand } from "./use.permohonan";
 
 const MIB = 1024 * 1024;
@@ -26,13 +29,25 @@ const TEXT_FIELDS = [
     "change_kind",
     "custom_start",
     "custom_end",
+    "attendance_kind",
     "reason",
 ] as const;
+
+type TimeField = "proposed_in" | "proposed_out";
+const TIME_FIELDS: readonly TimeField[] = ["proposed_in", "proposed_out"];
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** The proposed times of each sub-kind. A reason sub-kind has none. The API stays the authority on the values (BR10). */
+const ATTENDANCE_TIMES: Record<string, readonly TimeField[]> = {
+    FORGOT_CLOCK_IN: ["proposed_in"],
+    FORGOT_CLOCK_OUT: ["proposed_out"],
+    DEVICE_OR_NETWORK_FAILURE: ["proposed_in", "proposed_out"],
+};
+const timesOf = (attendanceKind: string): readonly TimeField[] => ATTENDANCE_TIMES[attendanceKind] ?? [];
 
 const FileSchema = z.custom<File>((value) => value instanceof File, "Lampiran tidak valid");
 
 const FormShape = z.object({
-    kind: z.enum(["TIME_OFF", "DAY_CHANGE"], { message: "Jenis permohonan wajib dipilih" }),
+    kind: z.enum(["TIME_OFF", "DAY_CHANGE", "ATTENDANCE"], { message: "Jenis permohonan wajib dipilih" }),
     leave_type_id: z.string(),
     start_date: z.string(),
     end_date: z.string(),
@@ -41,39 +56,87 @@ const FormShape = z.object({
     change_kind: z.string(),
     custom_start: z.string(),
     custom_end: z.string(),
+    attendance_kind: z.string(),
+    proposed_in: z.string(),
+    proposed_out: z.string(),
     reason: z.string(),
     files: z.array(FileSchema),
 });
 
-/** The values that hold a text, as the shared schema reads them. An empty text is a missing key. */
-function presentTexts(values: z.input<typeof FormShape>): Record<string, string> {
+/**
+ * The values that hold a text, as the shared schema reads them. An empty text is a missing key. The proposed times of an
+ * attendance fix turn into instants of the work zone; a time that does not convert stays out (the form schema reports it).
+ */
+function presentTexts(values: z.input<typeof FormShape>, timeZone: string | null): Record<string, string> {
     const out: Record<string, string> = { kind: values.kind };
+    // The form hides the fields of the other kinds but keeps their values: they never reach the wire.
+    const ofKind: readonly string[] = PERMOHONAN_KIND_FIELDS[values.kind];
     for (const field of TEXT_FIELDS) {
+        if (field !== "reason" && !ofKind.includes(field)) continue;
         const text = values[field].trim();
         if (text !== "") out[field] = text;
+    }
+    if (values.kind === "ATTENDANCE" && timeZone !== null) {
+        for (const field of timesOf(values.attendance_kind.trim())) {
+            const time = values[field].trim();
+            const instant = time === "" ? null : localToInstant(values.work_date.trim(), time, timeZone);
+            if (instant !== null) out[field] = instant;
+        }
     }
     return out;
 }
 
-export const PermohonanFormSchema = FormShape.superRefine((values, ctx) => {
-    const checked = RequestPermohonanPreviewSchema.safeParse(presentTexts(values));
-    if (!checked.success) {
-        for (const issue of checked.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
-    }
-    if (values.files.length > PERMOHONAN_FILE_MAX_COUNT) {
-        ctx.addIssue({ code: "custom", path: ["files"], message: `Lampiran paling banyak ${PERMOHONAN_FILE_MAX_COUNT} file` });
-    }
-    for (const file of values.files) {
-        if (!PERMOHONAN_FILE_TYPES.some((type) => type === file.type)) {
-            ctx.addIssue({ code: "custom", path: ["files"], message: "Lampiran harus berupa JPG, PNG, atau PDF" });
-            break;
+/** The checks of the proposed times of an attendance fix: which are needed, their format, and the work zone. */
+function refineAttendanceTimes(values: z.input<typeof FormShape>, timeZone: string | null, ctx: z.RefinementCtx): void {
+    const sub = values.attendance_kind.trim();
+    const allowed = timesOf(sub);
+    for (const field of TIME_FIELDS) {
+        const time = values[field].trim();
+        if (time === "") {
+            if (sub === "FORGOT_CLOCK_IN" || sub === "FORGOT_CLOCK_OUT") {
+                if (allowed.includes(field)) ctx.addIssue({ code: "custom", path: [field], message: "Jam wajib diisi" });
+            }
+            continue;
         }
-        if (file.size > PERMOHONAN_FILE_MAX_BYTES) {
-            ctx.addIssue({ code: "custom", path: ["files"], message: "Ukuran lampiran maksimal 5 MB" });
-            break;
+        if (!allowed.includes(field)) {
+            ctx.addIssue({ code: "custom", path: [field], message: "Jam ini tidak dipakai untuk jenis perbaikan ini" });
+        } else if (!TIME_PATTERN.test(time)) {
+            ctx.addIssue({ code: "custom", path: [field], message: "Jam harus berformat JJ:MM, misalnya 09:30" });
+        } else if (timeZone === null) {
+            ctx.addIssue({ code: "custom", path: [field], message: "Zona waktu lokasi kerja belum diketahui" });
+        } else if (values.work_date.trim() !== "" && localToInstant(values.work_date.trim(), time, timeZone) === null) {
+            ctx.addIssue({ code: "custom", path: [field], message: "Tanggal atau jam tidak valid" });
         }
     }
-});
+    if (sub === "DEVICE_OR_NETWORK_FAILURE" && values.proposed_in.trim() === "" && values.proposed_out.trim() === "") {
+        ctx.addIssue({ code: "custom", path: ["proposed_in"], message: "Isi jam masuk atau jam pulang" });
+    }
+}
+
+/** The form schema for one work zone. `null` is a zone that is not known yet: it refuses a typed time. */
+export const permohonanFormSchemaFor = (timeZone: string | null) =>
+    FormShape.superRefine((values, ctx) => {
+        const checked = RequestPermohonanPreviewSchema.safeParse(presentTexts(values, timeZone));
+        if (!checked.success) {
+            for (const issue of checked.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+        }
+        if (values.kind === "ATTENDANCE") refineAttendanceTimes(values, timeZone, ctx);
+        if (values.files.length > PERMOHONAN_FILE_MAX_COUNT) {
+            ctx.addIssue({ code: "custom", path: ["files"], message: `Lampiran paling banyak ${PERMOHONAN_FILE_MAX_COUNT} file` });
+        }
+        for (const file of values.files) {
+            if (!PERMOHONAN_FILE_TYPES.some((type) => type === file.type)) {
+                ctx.addIssue({ code: "custom", path: ["files"], message: "Lampiran harus berupa JPG, PNG, atau PDF" });
+                break;
+            }
+            if (file.size > PERMOHONAN_FILE_MAX_BYTES) {
+                ctx.addIssue({ code: "custom", path: ["files"], message: "Ukuran lampiran maksimal 5 MB" });
+                break;
+            }
+        }
+    });
+/** The schema while the zone is not known: it serves the two kinds that need no zone. */
+export const PermohonanFormSchema = permohonanFormSchemaFor(null);
 export type PermohonanFormValues = z.input<typeof FormShape>;
 
 export const permohonanFormDefaults = (): PermohonanFormValues => ({
@@ -86,22 +149,26 @@ export const permohonanFormDefaults = (): PermohonanFormValues => ({
     change_kind: "",
     custom_start: "",
     custom_end: "",
+    attendance_kind: "",
+    proposed_in: "",
+    proposed_out: "",
     reason: "",
     files: [],
 });
 
 /**
  * The body of the preview, or null while the form is not valid yet (the preview then waits). The server counts the days:
- * the client never does (S10, BR16).
+ * the client never does (S10, BR16). An attendance fix waits for its proposed times and for the work zone.
  */
-export function toPermohonanPreviewBody(values: PermohonanFormValues): RequestPermohonanPreviewDTO | null {
-    const text = RequestPermohonanPreviewSchema.safeParse(presentTexts(values));
+export function toPermohonanPreviewBody(values: PermohonanFormValues, timeZone: string | null = null): RequestPermohonanPreviewDTO | null {
+    if (values.kind === "ATTENDANCE" && !permohonanFormSchemaFor(timeZone).safeParse({ ...values, files: [] }).success) return null;
+    const text = RequestPermohonanPreviewSchema.safeParse(presentTexts(values, timeZone));
     return text.success ? toRequestPermohonanPreview(text.data) : null;
 }
 
 /** The create command without its key. `previous_request_id` is set for a resubmit only (BR9). */
-export function toPermohonanCreateCommand(values: z.output<typeof PermohonanFormSchema>, previousRequestId?: string): PermohonanCreateCommand {
-    const body = toRequestPermohonanPreview(RequestPermohonanPreviewSchema.parse(presentTexts(values)));
+export function toPermohonanCreateCommand(values: z.output<typeof PermohonanFormSchema>, previousRequestId?: string, timeZone: string | null = null): PermohonanCreateCommand {
+    const body = toRequestPermohonanPreview(RequestPermohonanPreviewSchema.parse(presentTexts(values, timeZone)));
     return {
         ...body,
         ...(previousRequestId ? { previous_request_id: previousRequestId } : {}),
@@ -110,7 +177,7 @@ export function toPermohonanCreateCommand(values: z.output<typeof PermohonanForm
 }
 
 /** The first values of a resubmit, from the rejected request. The files are never copied (BR9). Null for a kind this form does not create. */
-export function toPermohonanResubmitValues(request: ResponsePermohonanRequestDTO): PermohonanFormValues | null {
+export function toPermohonanResubmitValues(request: ResponsePermohonanRequestDTO, timeZone: string | null = null): PermohonanFormValues | null {
     const base = permohonanFormDefaults();
     const reason = request.reason ?? "";
     if (request.kind === "TIME_OFF" && request.time_off) {
@@ -126,6 +193,19 @@ export function toPermohonanResubmitValues(request: ResponsePermohonanRequestDTO
             change_kind: detail.change_kind,
             custom_start: detail.custom_start ?? "",
             custom_end: detail.custom_end ?? "",
+            reason,
+        };
+    }
+    if (request.kind === "ATTENDANCE" && request.attendance) {
+        const { attendance: detail } = request;
+        const localTime = (instant: string | null): string => (timeZone === null ? "" : (instantToLocal(instant, timeZone)?.time ?? ""));
+        return {
+            ...base,
+            kind: "ATTENDANCE",
+            work_date: detail.work_date,
+            attendance_kind: detail.attendance_kind,
+            proposed_in: localTime(detail.proposed_in),
+            proposed_out: localTime(detail.proposed_out),
             reason,
         };
     }

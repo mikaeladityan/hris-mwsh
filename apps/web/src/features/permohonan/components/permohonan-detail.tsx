@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api-error";
 import type { PermohonanAttachmentDTO, ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import { formatDateRange, formatInstant, formatUnits } from "../permohonan.format";
-import { DAY_CHANGE_LABELS, DAY_PART_LABELS, KIND_LABELS, STEP_STATUS_LABELS } from "../permohonan.labels";
+import { ATTENDANCE_KIND_LABELS, DAY_CHANGE_LABELS, DAY_PART_LABELS, KIND_LABELS, STEP_STATUS_LABELS } from "../permohonan.labels";
 import { useActionPermohonanAttachmentUrl, useMyPermohonanRequest } from "../use.permohonan";
 import { PermohonanDetailActions } from "./permohonan-detail-actions";
 import { PermohonanStatusBadge } from "./permohonan-status-badge";
@@ -25,7 +25,7 @@ export function keyFacts(request: ResponsePermohonanRequestDTO): Fact[] {
         facts.push(["Tanggal", formatDateRange(detail.work_date, null)], ["Perubahan", DAY_CHANGE_LABELS[detail.change_kind]]);
         if (detail.custom_start && detail.custom_end) facts.push(["Jam", `${detail.custom_start} - ${detail.custom_end}`]);
     } else if (request.attendance) {
-        facts.push(["Tanggal", formatDateRange(request.attendance.work_date, null)]);
+        facts.push(["Perbaikan", ATTENDANCE_KIND_LABELS[request.attendance.attendance_kind]], ["Tanggal", formatDateRange(request.attendance.work_date, null)]);
     } else if (request.cancellation) {
         facts.push(["Permohonan Asal", request.cancellation.target_reference], ["Tanggal", `${request.cancellation.days.length} hari`]);
     }
