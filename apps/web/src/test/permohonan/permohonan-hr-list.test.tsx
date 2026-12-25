@@ -13,6 +13,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 const mocks = vi.hoisted(() => ({
     list: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
     listCalls: [] as unknown[],
+    lookup: {} as { data: unknown; isLoading: boolean; isError: boolean; refetch: () => void },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -26,7 +27,7 @@ vi.mock("@/features/permohonan/use.permohonan", () => ({
         mocks.listCalls.push(query);
         return mocks.list;
     },
-    usePermohonanEmployeeLookup: () => ({ data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi Santoso" }] }, isLoading: false }),
+    usePermohonanEmployeeLookup: () => mocks.lookup,
 }));
 // The Radix menu needs a layout engine. The double renders every item at once.
 vi.mock("@/components/ui/dropdown-menu", () => ({
@@ -84,6 +85,7 @@ function renderList(search: HrListSearch = { page: 1 }, permissions: string[] = 
 
 beforeEach(() => {
     Object.assign(mocks.list, { data: { items: [row()], total: 60, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
+    mocks.lookup = { data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi Santoso" }] }, isLoading: false, isError: false, refetch: vi.fn() };
     mocks.list.refetch.mockReset();
     mocks.listCalls.length = 0;
 });
@@ -163,6 +165,15 @@ describe("HrRequestList", () => {
         const { onSearch } = renderList({ page: 2 });
         expect(screen.queryByText("Belum ada permohonan")).toBeNull();
         expect(onSearch).toHaveBeenCalledWith({ page: 1 });
+    });
+
+    it("shows a failure with `Coba Lagi` in the filter when the employee lookup fails (tofe-r1-s25-F4)", () => {
+        mocks.lookup = { data: undefined, isLoading: false, isError: true, refetch: vi.fn() };
+        renderList({ page: 1 });
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        expect(screen.getByText("Daftar karyawan tidak dapat dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.lookup.refetch).toHaveBeenCalledTimes(1);
     });
 
     it("goes to the next page through the URL search", () => {

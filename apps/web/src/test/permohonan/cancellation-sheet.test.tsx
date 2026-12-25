@@ -81,6 +81,34 @@ describe("CancellationSheet", () => {
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });
 
+    it("sends nothing when a chosen day left the list, and asks the user to review the choice (tofe-r1-s21-F1)", async () => {
+        const view = render(
+            <JotaiProvider store={createStore()}>
+                <CancellationSheet requestId={ID} days={DAYS} open onOpenChange={vi.fn()} />
+            </JotaiProvider>,
+        );
+        fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
+        fireEvent.click(screen.getByRole("checkbox", { name: /15 Jan 2027/ }));
+        // The server list reloads and the first day is gone.
+        view.rerender(
+            <JotaiProvider store={createStore()}>
+                <CancellationSheet requestId={ID} days={DAYS.slice(1)} open onOpenChange={vi.fn()} />
+            </JotaiProvider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        expect(await screen.findByText("Pilihan tanggal berubah. Tinjau kembali tanggal yang dibatalkan.")).toBeTruthy();
+        expect(mocks.write.submit).not.toHaveBeenCalled();
+    });
+
+    it("refuses a reason above 1,000 characters with the shared bound (tofe-r1-s21-F2)", async () => {
+        renderSheet();
+        fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
+        fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: "x".repeat(1001) } });
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        await waitFor(() => expect(mocks.write.submit).not.toHaveBeenCalled());
+        expect(await screen.findByText("Alasan maksimal 1.000 karakter")).toBeTruthy();
+    });
+
     it("omits an empty reason", async () => {
         renderSheet();
         fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));

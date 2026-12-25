@@ -33,7 +33,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { PERMOHONAN_KEY } from "@/features/permohonan/permohonan.queries";
 import * as permohonanService from "@/features/permohonan/permohonan.service";
 import {
-  useFormPermohonanCancel,
+  useActionPermohonanCancel,
   useFormPermohonanCreate,
   useFormPermohonanCreateOnBehalf,
   usePermohonanCreateOnBehalfSlot,
@@ -205,7 +205,7 @@ describe("cancel write", () => {
   it("sends the key as the body", async () => {
     const { wrapper } = setup();
     vi.mocked(permohonanService.meCancel).mockResolvedValue({ id: ID } as never);
-    const { result } = renderHook(() => useFormPermohonanCancel(usePermohonanCancelSlot(), ID), { wrapper });
+    const { result } = renderHook(() => useActionPermohonanCancel(usePermohonanCancelSlot(), ID), { wrapper });
     await act(async () => {
       await result.current.submit({ id: ID });
     });

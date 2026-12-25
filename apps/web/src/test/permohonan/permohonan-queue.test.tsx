@@ -24,6 +24,7 @@ vi.mock("@/features/permohonan/use.permohonan", () => ({
         mocks.inboxCalls.push(query);
         return mocks.inbox;
     },
+    usePermohonanEmployeeLookup: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 
 import { PermohonanQueue } from "@/features/permohonan/components/permohonan-queue";
@@ -120,6 +121,41 @@ describe("PermohonanQueue", () => {
         expect(mocks.inboxCalls[0]).toEqual({ tab: "waiting", take: 25, cursor: "cursor-1" });
         expect(screen.queryByRole("button", { name: "Berikutnya" })).toBeNull();
         expect(screen.getByRole("button", { name: "Kembali ke Awal" })).toBeTruthy();
+    });
+
+    it("keeps the page and the cursor of the waiting tab for a caller without the team key (tofe-r1-s27-F1)", () => {
+        mocks.can = new Set([PERMISSIONS.permohonan.hrStepApprove]);
+        render(<PermohonanQueue search={{ tab: "waiting", page: 3 }} onSearch={vi.fn()} />);
+        expect(mocks.inboxCalls[0]).toEqual({ tab: "waiting", take: 25, page: 3 });
+        cleanup();
+        mocks.inboxCalls.length = 0;
+        render(<PermohonanQueue search={{ tab: "waiting", page: 1, cursor: "cursor-9" }} onSearch={vi.fn()} />);
+        expect(mocks.inboxCalls[0]).toEqual({ tab: "waiting", take: 25, cursor: "cursor-9" });
+    });
+
+    it("shows the team filters Status, Jenis, Karyawan, and Periode, and sends the period (tofe-r1-s27-F2)", () => {
+        mocks.can = new Set([PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.createOnbehalf]);
+        render(<PermohonanQueue search={{ tab: "team", page: 1, from: "2027-01-01", to: "2027-01-31" }} onSearch={vi.fn()} />);
+        for (const name of ["Status", "Jenis", "Karyawan"]) expect(screen.getByRole("combobox", { name })).toBeTruthy();
+        expect(screen.getByText(/1 Jan 2027/)).toBeTruthy();
+        expect(mocks.inboxCalls[0]).toEqual({ tab: "team", take: 25, page: 1, from: "2027-01-01", to: "2027-01-31" });
+    });
+
+    it("Reset Filter clears the employee and the period too (tofe-r1-s27-F2)", () => {
+        mocks.inbox.data = RESPONSE({ items: [], total: 0, tab: "team" });
+        const onSearch = vi.fn();
+        render(<PermohonanQueue search={{ tab: "team", page: 1, employee_id: "22222222-2222-4222-8222-222222222222", from: "2027-01-01" }} onSearch={onSearch} />);
+        fireEvent.click(screen.getByRole("button", { name: "Reset Filter" }));
+        expect(onSearch).toHaveBeenCalledWith({ tab: "team", page: 1 });
+    });
+
+    it("keeps `Kembali ke Awal` when a later page or a cursor page turns empty (tofe-r1-s27-F3)", () => {
+        mocks.inbox.data = RESPONSE({ items: [], total: 30, page: 2 });
+        const onSearch = vi.fn();
+        render(<PermohonanQueue search={{ tab: "waiting", page: 2 }} onSearch={onSearch} />);
+        expect(screen.queryByText("Tidak ada permohonan yang menunggu kamu")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke Awal" }));
+        expect(onSearch).toHaveBeenCalledWith({ tab: "waiting", page: 1, cursor: undefined });
     });
 
     it("shows the empty text of the waiting tab", () => {

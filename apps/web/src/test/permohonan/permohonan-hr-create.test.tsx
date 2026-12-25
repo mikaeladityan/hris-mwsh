@@ -6,7 +6,9 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api-error";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePermohonanFormOptionsDTO, ResponsePermohonanPreviewDTO } from "@/lib/contract-types";
 
 const mocks = vi.hoisted(() => ({
@@ -16,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     optionsCalls: [] as unknown[],
     preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
     previewCalls: [] as unknown[],
+    lookup: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -28,7 +31,7 @@ vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/permohonan/use.permohonan", () => ({
     usePermohonanCreateOnBehalfSlot: () => ({}),
     useFormPermohonanCreateOnBehalf: () => mocks.create,
-    usePermohonanEmployeeLookup: () => ({ data: { items: [{ id: "11111111-1111-4111-8111-111111111111", employee_number: "EMP-0001", name: "Budi Santoso" }] }, isLoading: false }),
+    usePermohonanEmployeeLookup: () => mocks.lookup,
     usePermohonanFormOptions: (params: unknown) => {
         mocks.optionsCalls.push(params);
         return params ? mocks.options : { data: undefined, error: null, isLoading: false, isError: false, refetch: vi.fn() };
@@ -79,12 +82,23 @@ const PREVIEW = (over: Partial<ResponsePermohonanPreviewDTO> = {}): ResponsePerm
     ...over,
 });
 
-const renderForm = () =>
-    render(
-        <JotaiProvider store={createStore()}>
+const renderForm = (permissions: string[] = [PERMISSIONS.permohonan.createOnbehalf, PERMISSIONS.permohonan.read]) => {
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: "me",
+        email: "me@example.test",
+        status: "ACTIVE",
+        role: "hr",
+        permissions,
+        is_system: false,
+        profile: { first_name: "Me", last_name: null, photo: null },
+    });
+    return render(
+        <JotaiProvider store={store}>
             <PermohonanHrCreate />
         </JotaiProvider>,
     );
+};
 
 /** Opens the searchable employee select and picks the first employee. */
 async function pickEmployee() {
@@ -100,7 +114,13 @@ beforeEach(() => {
     mocks.create.submit.mockResolvedValue({ sent: true, response: { id: "33333333-3333-4333-8333-333333333333" } });
     Object.assign(mocks.create, { uncertain: false, lockedByOther: false, isSaving: false });
     Object.assign(mocks.options, { data: OPTIONS(), error: null, isLoading: false, isError: false });
-    Object.assign(mocks.preview, { data: undefined, error: null, isError: false, isFetching: false });
+    // The submit waits for the preview of the values on screen, so the default answer is a good one.
+    Object.assign(mocks.preview, { data: PREVIEW(), error: null, isError: false, isFetching: false });
+    Object.assign(mocks.lookup, {
+        data: { items: [{ id: "11111111-1111-4111-8111-111111111111", employee_number: "EMP-0001", name: "Budi Santoso" }] },
+        isLoading: false,
+        isError: false,
+    });
     mocks.optionsCalls.length = 0;
     mocks.previewCalls.length = 0;
 });
@@ -226,6 +246,59 @@ describe("HrCreateOnBehalf", () => {
         expect(command.work_date).toMatch(/^\d{4}-\d{2}-15$/);
         expect(command).not.toHaveProperty("files");
         await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/permohonan/$id", params: { id: "33333333-3333-4333-8333-333333333333" } }));
+    });
+
+    it("goes home after the create when the account may not read requests, because the detail page needs permohonan:read (tofe-r1-s25-F3)", async () => {
+        renderForm([PERMISSIONS.permohonan.createOnbehalf]);
+        await fillDayChange();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" }));
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
+    });
+
+    it("shows the attachment field when the preview allows it, and sends the files in the command (BR13, tofe-r1-s25-F1)", async () => {
+        mocks.preview.data = PREVIEW({ attachment_allowed: true });
+        renderForm();
+        await fillDayChange();
+        const file = new File([new Uint8Array(8)], "surat.pdf", { type: "application/pdf" });
+        fireEvent.change(screen.getByLabelText("Pilih lampiran"), { target: { files: [file] } });
+        expect(await screen.findByText(/surat\.pdf/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect((mocks.create.submit.mock.calls[0][0] as { files: File[] }).files).toEqual([file]);
+    });
+
+    it("blocks the create without a file when the preview says the attachment is required (BR13, tofe-r1-s25-F1)", async () => {
+        mocks.preview.data = PREVIEW({ attachment_required: true });
+        renderForm();
+        await fillDayChange();
+        fireEvent.click(screen.getByRole("button", { name: "Buat Permohonan" }));
+        expect(await screen.findByText("Lampiran wajib untuk permohonan ini.")).toBeTruthy();
+        expect(mocks.create.submit).not.toHaveBeenCalled();
+    });
+
+    it("waits for the preview of the values on screen before a new request (tofe-r1-s23-F1 pattern)", async () => {
+        Object.assign(mocks.preview, { data: undefined, isFetching: true });
+        renderForm();
+        await fillDayChange();
+        expect((screen.getByRole("button", { name: "Buat Permohonan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash (tofe-r1-s25-F2)", async () => {
+        mocks.create.uncertain = true;
+        Object.assign(mocks.preview, { isError: true, error: new ApiClientError(422, "bentrok", { code: "OVERLAP" }) });
+        renderForm();
+        await chooseEmployee();
+        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("shows a failure with `Coba Lagi` when the employee lookup fails, not an empty list (tofe-r1-s25-F4)", () => {
+        Object.assign(mocks.lookup, { data: undefined, isError: true });
+        renderForm();
+        expect(screen.getByText("Daftar karyawan tidak dapat dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.lookup.refetch).toHaveBeenCalledTimes(1);
     });
 
     it("shows the 403 of the own account in the form and does not leave the page (BR11)", async () => {

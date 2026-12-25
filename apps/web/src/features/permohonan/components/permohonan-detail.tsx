@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ChevronLeft, FileQuestion, Paperclip } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api-error";
@@ -27,10 +28,19 @@ export function keyFacts(request: ResponsePermohonanRequestDTO): Fact[] {
     } else if (request.attendance) {
         facts.push(["Perbaikan", ATTENDANCE_KIND_LABELS[request.attendance.attendance_kind]], ["Tanggal", formatDateRange(request.attendance.work_date, null)]);
     } else if (request.cancellation) {
-        facts.push(["Permohonan Asal", request.cancellation.target_reference], ["Tanggal", `${request.cancellation.days.length} hari`]);
+        // Each day is named, so two cancellations with other dates never read the same (tofe-r1-s24-F1).
+        facts.push(["Permohonan Asal", request.cancellation.target_reference], ["Tanggal Pembatalan", request.cancellation.days.map((day) => formatDateRange(day.work_date, null)).join(", ")]);
     }
     return facts;
 }
+
+const MIME_LABELS: Record<PermohonanAttachmentDTO["mime"], string> = { "image/jpeg": "JPG", "image/png": "PNG", "application/pdf": "PDF" };
+
+const sizeText = (bytes: number): string => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+/** The employee sees the size of a file; the approver sees its type (ui.md → Own detail, Decision). */
+const attachmentMeta = (attachment: PermohonanAttachmentDTO, scope: "me" | "approver"): string | null =>
+    scope === "me" ? (attachment.size_bytes ? sizeText(attachment.size_bytes) : null) : (MIME_LABELS[attachment.mime] ?? null);
 
 /** The files of a request. `scope` picks the route that signs the URL: the own route, or the approver route (AC37). */
 export function Attachments({ requestId, attachments, scope = "me" }: { requestId: string; attachments: readonly PermohonanAttachmentDTO[]; scope?: "me" | "approver" }) {
@@ -58,6 +68,7 @@ export function Attachments({ requestId, attachments, scope = "me" }: { requestI
                         <Button type="button" variant="ghost" size="sm" className="h-auto max-w-full justify-start gap-2 py-2" disabled={open.isPending} onClick={() => openAttachment(attachment.id)}>
                             <Paperclip aria-hidden className="size-4 shrink-0" />
                             <span className="truncate">{attachment.name}</span>
+                            {attachmentMeta(attachment, scope) && <span className="shrink-0 text-xs text-muted-foreground">({attachmentMeta(attachment, scope)})</span>}
                         </Button>
                     </li>
                 ))}
@@ -116,9 +127,11 @@ export function PermohonanDetail({ id }: { id: string }) {
     }
     if (error || !data) {
         return (
-            <div className="flex flex-col items-center gap-3 py-10 text-center">
-                <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
-                <p className="text-sm font-semibold">Permohonan tidak dapat dimuat. Coba lagi.</p>
+            <div className="flex flex-col items-center gap-3 py-10">
+                <Alert variant="destructive">
+                    <AlertTriangle aria-hidden="true" />
+                    <AlertDescription>Permohonan tidak dapat dimuat. Coba lagi.</AlertDescription>
+                </Alert>
                 <Button variant="outline" size="sm" onClick={() => void refetch()}>
                     Muat Ulang
                 </Button>

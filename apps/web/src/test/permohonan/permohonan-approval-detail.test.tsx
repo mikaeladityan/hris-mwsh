@@ -1,10 +1,29 @@
 /** @vitest-environment jsdom */
 // AC2, AC3, AC25, AC37 (permohonan ui.md → Decision): the real detail and dialog; fakes only for the data and write hooks, the
 // router, and the page title. The buttons follow `can_decide` of the server. The attachment opens through the approver route.
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render as plainRender, screen, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
+
+/** Renders with a signed-in account that holds `permissions`. The default may open the queue. */
+function render(node: ReactNode, permissions: string[] = [PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.read]) {
+    const store = createStore();
+    store.set(currentUserAtom, {
+        id: "me",
+        email: "me@example.test",
+        status: "ACTIVE",
+        role: "atasan",
+        permissions,
+        is_system: false,
+        profile: { first_name: "Me", last_name: null, photo: null },
+    });
+    return plainRender(<JotaiProvider store={store}>{node}</JotaiProvider>);
+}
 
 const mocks = vi.hoisted(() => ({
     request: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
@@ -145,6 +164,36 @@ describe("PermohonanApprovalDetail", () => {
         expect(mocks.attachmentScope.every((scope) => scope === "approver")).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: /surat-dokter\.pdf/ }));
         expect(mocks.openUrl).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333", expect.anything());
+    });
+
+    it("sends the step that the dialog showed, and closes the dialog when the step moves while it is open (tofe-r1-s22-F1)", async () => {
+        const view = render(<PermohonanApprovalDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await screen.findByLabelText("Catatan (opsional)");
+        // Another approver decided step 2 and the caller may decide step 3 now.
+        mocks.request.data = REQUEST({ current_step_order: 3 });
+        view.rerender(<PermohonanApprovalDetail id={ID} />);
+        await waitFor(() => expect(screen.queryByLabelText("Catatan (opsional)")).toBeNull());
+        expect(mocks.decide.submit).not.toHaveBeenCalled();
+    });
+
+    it("links back to the list, not to the queue, for a reader with permohonan:read only (tofe-r1-s22-F2)", async () => {
+        render(<PermohonanApprovalDetail id={ID} />, [PERMISSIONS.permohonan.read]);
+        const link = screen.getByRole("link", { name: /Daftar Permohonan/ });
+        expect(link.getAttribute("href")).toBe("/permohonan");
+        cleanup();
+        const { ApiClientError } = await import("@/lib/api-error");
+        Object.assign(mocks.request, { data: undefined, error: new ApiClientError(404, "tidak ditemukan", {}) });
+        render(<PermohonanApprovalDetail id={ID} />, [PERMISSIONS.permohonan.read]);
+        expect(screen.getByRole("link", { name: "Kembali ke Daftar Permohonan" }).getAttribute("href")).toBe("/permohonan");
+    });
+
+    it("announces a failed load in an Alert and keeps `Muat Ulang` (tofe-r1-s22-F3)", () => {
+        Object.assign(mocks.request, { data: undefined, error: new Error("boom") });
+        render(<PermohonanApprovalDetail id={ID} />);
+        expect(screen.getByRole("alert").textContent).toContain("Permohonan tidak dapat dimuat. Coba lagi.");
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
+        expect(mocks.request.refetch).toHaveBeenCalledTimes(1);
     });
 
     it("shows the not found page for a request out of scope (AC37)", async () => {

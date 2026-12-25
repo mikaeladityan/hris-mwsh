@@ -215,7 +215,8 @@ export type PermohonanCancelSlot = SessionCommandSlot<PermohonanCancelPayload, P
 export const usePermohonanCancelSlot = (): PermohonanCancelSlot =>
     useCommandAttemptSlot<PermohonanCancelPayload, SessionCommandIdentity, PermohonanCancelTarget>();
 
-export function useFormPermohonanCancel(slot: PermohonanCancelSlot, id: string) {
+/** A status change with no form fields (FD10, FF08): the button runs it, so the hook is an action. */
+export function useActionPermohonanCancel(slot: PermohonanCancelSlot, id: string) {
     return useSessionCommand<PermohonanCancelPayload, ResponsePermohonanRequestDTO, PermohonanCancelTarget>({
         slot,
         target: { kind: "permohonan-cancel", id },

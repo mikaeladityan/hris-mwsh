@@ -47,6 +47,17 @@ describe("validateQueueSearch (FD04: a bad URL never throws)", () => {
         expect(validateQueueSearch({ cursor: "x".repeat(513) })).toEqual({ tab: "waiting", page: 1 });
     });
 
+    it("keeps a real period on the team tab, drops it elsewhere, and never reads an array as a page (tofe-r1-s27-F2, s28-F2)", () => {
+        expect(validateQueueSearch({ tab: "team", from: "2027-01-01", to: "2027-01-31" })).toEqual({ tab: "team", page: 1, from: "2027-01-01", to: "2027-01-31" });
+        expect(validateQueueSearch({ tab: "waiting", from: "2027-01-01" })).toEqual({ tab: "waiting", page: 1 });
+        expect(validateQueueSearch({ tab: "team", from: "2027-02-30" })).toEqual({ tab: "team", page: 1 });
+        expect(validateQueueSearch({ page: [3] })).toEqual({ tab: "waiting", page: 1 });
+    });
+
+    it("sends the period in the wire query (tofe-r1-s27-F2)", () => {
+        expect(toInboxQuery({ tab: "team", page: 1, from: "2027-01-01", to: "2027-01-31" })).toEqual({ tab: "team", page: 1, take: QUEUE_TAKE, from: "2027-01-01", to: "2027-01-31" });
+    });
+
     it("keeps the team filters on the team tab only", () => {
         expect(validateQueueSearch({ tab: "waiting", status: "APPROVED" })).toEqual({ tab: "waiting", page: 1 });
     });

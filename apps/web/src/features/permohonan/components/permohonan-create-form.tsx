@@ -65,6 +65,9 @@ export function PermohonanCreateForm({ previousRequest }: Props) {
     const problem = preview.isError ? previewProblem(preview.error, values.kind) : null;
     const attachmentRequired = preview.data?.attachment_required === true;
     const attachmentShown = attachmentRequired || preview.data?.attachment_allowed === true;
+    // A new request waits for the preview of the values on screen: before it, `attachmentShown` is false and a chosen file would be
+    // dropped from the command (BR13). A lost answer may resend the stored attempt at any time (FS12).
+    const previewWaiting = previewBody !== null && (preview.isFetching || (!preview.isError && preview.data === undefined));
 
     const flow = useSubmitFlow({
         form,
@@ -144,7 +147,7 @@ export function PermohonanCreateForm({ previousRequest }: Props) {
                 <Button type="button" variant="outline" onClick={cancel} disabled={flow.isSaving}>
                     Batal
                 </Button>
-                <Button type="submit" variant="success" disabled={flow.isSaving || flow.lockedByOther || problem !== null}>
+                <Button type="submit" variant="success" disabled={flow.isSaving || flow.lockedByOther || (!flow.uncertain && (problem !== null || previewWaiting))}>
                     {flow.isSaving ? "Mengajukan..." : flow.uncertain ? "Kirim Ulang" : "Ajukan"}
                 </Button>
             </div>

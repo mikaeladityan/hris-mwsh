@@ -4,20 +4,15 @@ import { TableLoadError } from "@/components/table-load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SelectFilter, type Option } from "@/components/ui/form/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
-import type { PermohonanKindDTO, PermohonanStatusDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
-import { KIND_LABELS, STATUS_LABELS } from "../permohonan.labels";
-import { QUEUE_TAKE, queueCounts, queuePager, toInboxQuery, visibleQueueTabs, type QueueSearch } from "../permohonan-queue.search";
+import { QUEUE_TAKE, countQueueFilters, queueCounts, queuePager, toInboxQuery, visibleQueueTabs, type QueueSearch } from "../permohonan-queue.search";
 import { usePermohonanInbox } from "../use.permohonan";
 import { PermohonanQueueColumns } from "./permohonan-queue-columns";
-
-const STATUS_OPTIONS: Option[] = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
-const KIND_OPTIONS: Option[] = (Object.keys(KIND_LABELS) as PermohonanKindDTO[]).map((value) => ({ value, label: KIND_LABELS[value] }));
+import { PermohonanQueueFilters } from "./permohonan-queue-filters";
 
 interface Props {
     search: QueueSearch;
@@ -33,13 +28,16 @@ export function PermohonanQueue({ search, onSearch }: Props) {
     usePageTitle("Persetujuan");
     const { has } = usePermissions();
     const canTeam = has(PERMISSIONS.permohonan.approve);
-    // A team URL for a caller without the key falls back to the waiting tab: the server refuses it with 403 (BR20).
-    const effective: QueueSearch = canTeam ? search : { tab: "waiting", page: 1 };
+    // A team URL for a caller without the key falls back to the waiting tab: the server refuses it with 403 (BR20). The waiting tab
+    // keeps its page and cursor: a caller with an HR key only still reaches the tasks after the first page (BR20, AC36).
+    const effective: QueueSearch = canTeam || search.tab === "waiting" ? search : { tab: "waiting", page: 1 };
+    // An empty page after the first one: the tasks of the earlier pages still exist.
+    const laterPage = effective.page > 1 || Boolean(effective.cursor);
     const inbox = usePermohonanInbox(toInboxQuery(effective));
     const data = inbox.data;
     const counts = queueCounts(data);
     const columns = useMemo(() => PermohonanQueueColumns(effective.tab), [effective.tab]);
-    const hasFilter = Boolean(effective.status ?? effective.kind);
+    const hasFilter = countQueueFilters(effective) > 0;
     const tabLabel = (value: "waiting" | "team", label: string) => {
         const count = value === "waiting" ? counts.waiting : counts.team;
         return count === null ? label : `${label} (${count})`;
@@ -59,26 +57,7 @@ export function PermohonanQueue({ search, onSearch }: Props) {
                             ))}
                         </TabsList>
                     </Tabs>
-                    {effective.tab === "team" && (
-                        <div className="flex flex-wrap items-center gap-2">
-                            <SelectFilter
-                                aria-label="Status"
-                                value={effective.status ?? null}
-                                onChange={(value) => onSearch({ ...effective, page: 1, cursor: undefined, status: value as PermohonanStatusDTO })}
-                                onReset={() => onSearch({ ...effective, page: 1, cursor: undefined, status: undefined })}
-                                options={STATUS_OPTIONS}
-                                placeholder="Semua Status"
-                            />
-                            <SelectFilter
-                                aria-label="Jenis"
-                                value={effective.kind ?? null}
-                                onChange={(value) => onSearch({ ...effective, page: 1, cursor: undefined, kind: value as PermohonanKindDTO })}
-                                onReset={() => onSearch({ ...effective, page: 1, cursor: undefined, kind: undefined })}
-                                options={KIND_OPTIONS}
-                                placeholder="Semua Jenis"
-                            />
-                        </div>
-                    )}
+                    {effective.tab === "team" && <PermohonanQueueFilters search={effective} onSearch={onSearch} />}
                     {data?.partial && (
                         <Alert variant="destructive">
                             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -96,13 +75,24 @@ export function PermohonanQueue({ search, onSearch }: Props) {
                             <TableSkeleton />
                         ) : data.items.length === 0 && !inbox.isFetching ? (
                             <div className="flex flex-col items-center gap-3 py-10 text-center">
-                                <p className="text-sm text-muted-foreground">
-                                    {hasFilter ? "Tidak ada permohonan untuk filter ini" : "Tidak ada permohonan yang menunggu kamu"}
-                                </p>
-                                {hasFilter && (
-                                    <Button type="button" variant="outline" onClick={() => onSearch({ tab: "team", page: 1 })}>
-                                        Reset Filter
-                                    </Button>
+                                {laterPage ? (
+                                    <>
+                                        <p className="text-sm text-muted-foreground">Tidak ada tugas lagi di halaman ini.</p>
+                                        <Button type="button" variant="outline" onClick={() => onSearch({ ...effective, page: 1, cursor: undefined })}>
+                                            Kembali ke Awal
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <p className="text-sm text-muted-foreground">
+                                            {hasFilter ? "Tidak ada permohonan untuk filter ini" : "Tidak ada permohonan yang menunggu kamu"}
+                                        </p>
+                                        {hasFilter && (
+                                            <Button type="button" variant="outline" onClick={() => onSearch({ tab: "team", page: 1 })}>
+                                                Reset Filter
+                                            </Button>
+                                        )}
+                                    </>
                                 )}
                             </div>
                         ) : (

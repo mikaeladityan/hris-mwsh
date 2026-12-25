@@ -2,7 +2,21 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { STATUS } from "@hris/shared/enums";
 import { withListWindow, zListTake, zQueryNumber } from "@hris/shared/lib/boundary";
-import { parseListSearch, readPageSearch } from "@/lib/list-search";
+import { parseListSearch, readPageSearch, readPeriodSearch } from "@/lib/list-search";
+
+describe("readPeriodSearch", () => {
+    test("keeps a real period and one real end", () => {
+        expect(readPeriodSearch({ from: "2027-01-01", to: "2027-01-31" })).toStrictEqual({ from: "2027-01-01", to: "2027-01-31" });
+        expect(readPeriodSearch({ to: "2027-03-01" })).toStrictEqual({ to: "2027-03-01" });
+    });
+
+    test("drops an end that is not a real date, a reversed period, and a period above 366 days", () => {
+        expect(readPeriodSearch({ from: "2027-02-30" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: "2027-02-01", to: "2027-01-01" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: "2027-01-01", to: "2028-06-01" })).toStrictEqual({});
+        expect(readPeriodSearch({ from: 5, to: ["2027-01-01"] })).toStrictEqual({});
+    });
+});
 
 describe("readPageSearch", () => {
     test("reads page and take, and drops a take equal to the default", () => {

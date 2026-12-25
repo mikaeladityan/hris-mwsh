@@ -34,7 +34,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/features/permohonan/use.permohonan", () => ({
     usePermohonanCancelSlot: () => ({}),
-    useFormPermohonanCancel: () => mocks.cancel,
+    useActionPermohonanCancel: () => mocks.cancel,
     usePermohonanCancellationSlot: () => ({}),
     useFormPermohonanCancellation: () => mocks.cancellation,
 }));

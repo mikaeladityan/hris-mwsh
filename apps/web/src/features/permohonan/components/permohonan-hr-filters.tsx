@@ -8,6 +8,7 @@ import type { PermohonanKindDTO, PermohonanStatusDTO } from "@/lib/contract-type
 import { KIND_LABELS, STATUS_LABELS } from "../permohonan.labels";
 import { countHrFilters, type HrListSearch } from "../permohonan-hr.search";
 import { usePermohonanEmployeeLookup } from "../use.permohonan";
+import { PermohonanLookupError } from "./permohonan-lookup-error";
 
 const STATUS_OPTIONS: Option[] = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }));
 const KIND_OPTIONS: Option[] = (Object.keys(KIND_LABELS) as PermohonanKindDTO[]).map((value) => ({ value, label: KIND_LABELS[value] }));
@@ -56,6 +57,7 @@ export function PermohonanHrFilters({ search, onSearch }: Props) {
                             options={KIND_OPTIONS}
                             placeholder="Semua Jenis"
                         />
+                        {employees.isError && !employees.data && <PermohonanLookupError onRetry={() => void employees.refetch()} />}
                         <SelectFilter
                             aria-label="Karyawan"
                             value={search.employee_id ?? null}

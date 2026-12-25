@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,8 @@ import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import type { PermohonanCancellationClaimDTO } from "@/lib/contract-types";
 import {
-    CancellationFormSchema,
     cancellationFormDefaults,
+    cancellationFormSchemaFor,
     claimKey,
     toCancellationCommand,
     type CancellationFormValues,
@@ -35,13 +36,15 @@ interface Props {
  */
 export function CancellationSheet({ requestId, days, open, onOpenChange }: Props) {
     const write = useFormPermohonanCancellation(usePermohonanCancellationSlot(), requestId);
-    const form = useForm<CancellationFormValues>({ resolver: zodResolver(CancellationFormSchema), defaultValues: cancellationFormDefaults() });
+    // The schema follows the claims on screen: a choice that left the list is an error at `days` (BR17).
+    const schema = useMemo(() => cancellationFormSchemaFor(days), [days]);
+    const form = useForm<CancellationFormValues>({ resolver: zodResolver(schema), defaultValues: cancellationFormDefaults() });
     const selected = form.watch("days");
 
     const flow = useSubmitFlow({
         form,
         write,
-        toCommand: (values) => ({ id: requestId, body: toCancellationCommand(CancellationFormSchema.parse(values), days) }),
+        toCommand: (values) => ({ id: requestId, body: toCancellationCommand(schema.parse(values), days) }),
         onSent: () => {
             form.reset(cancellationFormDefaults());
             onOpenChange(false);

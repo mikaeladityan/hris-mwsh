@@ -18,7 +18,9 @@ export const Route = createFileRoute("/(application)/permohonan/persetujuan/")({
         const user = context.store.get(currentUserAtom);
         if (!user) return;
         const canTeam = context.store.get(isSuperAdminAtom) || (user.permissions ?? []).includes(PERMISSIONS.permohonan.approve);
-        startQuery(context.queryClient, permohonanQueries.inbox(user.id, toInboxQuery(canTeam ? deps.search : { tab: "waiting", page: 1 })));
+        // Same rule as the component: the waiting tab keeps its page and cursor for every caller.
+        const prefetch = canTeam || deps.search.tab === "waiting" ? deps.search : { tab: "waiting" as const, page: 1 };
+        startQuery(context.queryClient, permohonanQueries.inbox(user.id, toInboxQuery(prefetch)));
     },
     // The typed parameter keeps the router from inferring `context` and the SSR result check in a circle.
     beforeLoad: ({ context }: { context: RouterContext }) =>

@@ -7,6 +7,7 @@ import type {
     QueryPermohonanInboxListDTO,
     ResponsePermohonanInboxDTO,
 } from "@/lib/contract-types";
+import { readPageSearch, readPeriodSearch } from "@/lib/list-search";
 import { isInsideInboxWindow, PERMOHONAN_INBOX_WINDOW } from "./permohonan.queries";
 
 export const QUEUE_TAKE = 25;
@@ -22,6 +23,8 @@ export interface QueueSearch {
     status?: PermohonanStatusDTO;
     kind?: PermohonanKindDTO;
     employee_id?: string;
+    from?: string;
+    to?: string;
     /** The position after the merge window. It replaces `page` (BR20). */
     cursor?: string;
 }
@@ -30,8 +33,8 @@ export interface QueueSearch {
 export const validateQueueSearch = (search: Record<string, unknown>): QueueSearch => {
     const tab: PermohonanInboxTabDTO = search.tab === "team" ? "team" : "waiting";
     const cursor = typeof search.cursor === "string" && search.cursor.length >= 1 && search.cursor.length <= CURSOR_MAX ? search.cursor : undefined;
-    const page = Number(search.page);
-    const base: QueueSearch = { tab, page: !cursor && Number.isInteger(page) && page >= 1 ? page : 1 };
+    // The queue has a fixed take (`QUEUE_TAKE`): only the page of the URL counts. A cursor replaces the page (BR20).
+    const base: QueueSearch = { tab, page: cursor ? 1 : readPageSearch(search).page };
     if (cursor) base.cursor = cursor;
     if (tab === "team") {
         const status = STATUSES.find((value) => value === search.status);
@@ -39,6 +42,7 @@ export const validateQueueSearch = (search: Record<string, unknown>): QueueSearc
         if (status) base.status = status;
         if (kind) base.kind = kind;
         if (typeof search.employee_id === "string" && GUID.test(search.employee_id)) base.employee_id = search.employee_id;
+        Object.assign(base, readPeriodSearch(search));
     }
     return base;
 };
@@ -52,8 +56,13 @@ export function toInboxQuery(search: QueueSearch): QueryPermohonanInboxListDTO {
         ...(search.status ? { status: search.status } : {}),
         ...(search.kind ? { kind: search.kind } : {}),
         ...(search.employee_id ? { employee_id: search.employee_id } : {}),
+        ...(search.from ? { from: search.from } : {}),
+        ...(search.to ? { to: search.to } : {}),
     };
 }
+
+/** The filters of the tab `team` that are set. The period counts once. */
+export const countQueueFilters = (search: QueueSearch): number => [search.status, search.kind, search.employee_id, search.from ?? search.to].filter(Boolean).length;
 
 /** `Tim Saya` shows only for a holder of `permohonan:approve`; the server enforces it (AC37, to3-s2-F4). */
 export function visibleQueueTabs(canTeam: boolean): ReadonlyArray<{ value: PermohonanInboxTabDTO; label: string }> {

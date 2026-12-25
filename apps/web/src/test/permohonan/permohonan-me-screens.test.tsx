@@ -171,6 +171,24 @@ describe("PermohonanDetail", () => {
         expect(screen.getByText("AKSI")).toBeTruthy();
     });
 
+    it("names every day of a cancellation, and shows the file size to the employee (tofe-r1-s24-F1, s24-F2)", () => {
+        mocks.detail.data = request({
+            kind: "CANCELLATION",
+            time_off: null,
+            cancellation: { target_reference: "PMH-0000000B", days: [{ work_date: "2027-01-12", day_part: "FULL" }, { work_date: "2027-01-14", day_part: "FULL" }] },
+        } as unknown as Partial<ResponsePermohonanRequestDTO>);
+        render(<PermohonanDetail id={ID} />);
+        expect(screen.getByText("Tanggal Pembatalan")).toBeTruthy();
+        expect(screen.getByText("12 Jan 2027, 14 Jan 2027")).toBeTruthy();
+        expect(screen.getByText("(1 KB)")).toBeTruthy();
+    });
+
+    it("announces a failed load in an Alert (tofe-r1-s24-F3)", () => {
+        mocks.detail.error = new Error("boom");
+        render(<PermohonanDetail id={ID} />);
+        expect(screen.getByRole("alert").textContent).toContain("Permohonan tidak dapat dimuat. Coba lagi.");
+    });
+
     it("opens an attachment through the 60-second URL, never a stored one (AC13)", () => {
         mocks.detail.data = request();
         vi.spyOn(window, "open").mockReturnValue(null);

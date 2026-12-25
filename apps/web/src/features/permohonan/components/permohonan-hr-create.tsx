@@ -11,13 +11,16 @@ import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { LeaveGuardDialog, useLeaveGuard } from "@/features/schedule/components/leave-guard";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { ApiClientError } from "@/lib/api-error";
+import { PERMISSIONS } from "@/shared/permissions";
 import { formOptionsTimeZone, formOptionsWorkDate } from "../permohonan-form.values";
 import { onBehalfFormDefaults, onBehalfFormSchemaFor, toOnBehalfCreateCommand, toOnBehalfPreviewBody, type OnBehalfFormValues } from "../permohonan-on-behalf.values";
 import { previewProblem } from "../permohonan-preview.problem";
 import { balanceHint } from "../permohonan.format";
+import { FILE_REQUIRED_MESSAGE } from "../permohonan.labels";
 import {
     useFormPermohonanCreateOnBehalf,
     usePermohonanCreateOnBehalfSlot,
@@ -25,6 +28,8 @@ import {
     usePermohonanFormOptions,
     usePermohonanPreviewOnBehalf,
 } from "../use.permohonan";
+import { PermohonanAttachmentField } from "./permohonan-attachment-field";
+import { PermohonanLookupError } from "./permohonan-lookup-error";
 import { PermohonanOnBehalfFields } from "./permohonan-on-behalf-fields";
 
 const SAVE_FAILED_MESSAGE = "Permohonan belum terkirim. Periksa jaringan lalu coba lagi.";
@@ -34,11 +39,14 @@ const EMPLOYEE_MISSING_MESSAGE = "Karyawan tidak ditemukan atau di luar akses An
 /**
  * `/permohonan/buat`: object page, create mode, one column (permohonan ui.md → HR on behalf; BR11, AC11). The employee comes
  * first: its form options (types, limits, balance hint) replace those of the HR account. The server counts the days and checks
- * the rules; HR cannot create for the own account (403). No attachment here: the create goes as JSON.
+ * the rules; HR cannot create for the own account (403). The attachment follows the preview, like the own form (BR13): with
+ * a file the create goes as multipart, without as JSON. The detail page needs `permohonan:read`, so an account that may only create
+ * goes home after the success toast.
  */
 export function PermohonanHrCreate() {
     usePageTitle("Buat untuk Karyawan");
     const navigate = useNavigate();
+    const { has } = usePermissions();
     const [employeeSearch, setEmployeeSearch] = useState("");
     const lookup = usePermohonanEmployeeLookup({ search: employeeSearch || undefined, take: 20 });
     const write = useFormPermohonanCreateOnBehalf(usePermohonanCreateOnBehalfSlot());
@@ -50,17 +58,24 @@ export function PermohonanHrCreate() {
     const options = usePermohonanFormOptions(employeeId ? { employee_id: employeeId, ...formOptionsWorkDate(values.kind, values.work_date) } : undefined);
     const timeZone = formOptionsTimeZone(options);
     schemaRef.current = useMemo(() => onBehalfFormSchemaFor(timeZone), [timeZone]);
+    // The files are not part of the preview, and the preview body never holds them.
     const previewBody = toOnBehalfPreviewBody(values, timeZone);
     const preview = usePermohonanPreviewOnBehalf(previewBody);
     const problem = preview.isError ? previewProblem(preview.error, values.kind) : null;
+    const attachmentRequired = preview.data?.attachment_required === true;
+    const attachmentShown = attachmentRequired || preview.data?.attachment_allowed === true;
+    // A new request waits for the preview of the values on screen. A lost answer may resend the stored attempt at any time (FS12).
+    const previewWaiting = previewBody !== null && (preview.isFetching || (!preview.isError && preview.data === undefined));
+    // The detail page needs `permohonan:read`. An account that may only create has no page to open: it goes home after the toast.
+    const canRead = has(PERMISSIONS.permohonan.read);
 
     const flow = useSubmitFlow({
         form,
         write,
-        toCommand: (checked) => toOnBehalfCreateCommand(checked, timeZone),
+        toCommand: (checked) => toOnBehalfCreateCommand({ ...checked, files: attachmentShown ? checked.files : [] }, timeZone),
         onSent: (response) => {
             guard.leaving.current = true;
-            return navigate({ to: "/permohonan/$id", params: { id: response.id } });
+            return canRead ? navigate({ to: "/permohonan/$id", params: { id: response.id } }) : navigate({ to: "/" });
         },
         failedMessage: SAVE_FAILED_MESSAGE,
         forbiddenMessage: OWN_ACCOUNT_MESSAGE,
@@ -76,14 +91,24 @@ export function PermohonanHrCreate() {
 
     const cancel = () => {
         if (flow.isSaving) return;
-        void navigate({ to: "/permohonan", search: { page: 1 } });
+        void (canRead ? navigate({ to: "/permohonan", search: { page: 1 } }) : navigate({ to: "/" }));
     };
+    const submit = (event: React.FormEvent) => {
+        // BR13: the form blocks `Buat Permohonan` without a file when the preview says it is required.
+        if (attachmentRequired && values.files.length === 0 && !flow.uncertain) {
+            event.preventDefault();
+            form.setError("files", { type: "required", message: FILE_REQUIRED_MESSAGE });
+            return;
+        }
+        return flow.onSubmit(event);
+    };
+    const filesError = form.formState.errors.files?.message;
     const hint = preview.data && !problem ? balanceHint(preview.data) : null;
     const generalProblem = problem && problem.field === null ? problem.message : null;
     const optionsMissing = options.error instanceof ApiClientError && options.error.status === 404;
 
     return (
-        <Form methods={form} onSubmit={flow.onSubmit} noValidate>
+        <Form methods={form} onSubmit={submit} noValidate>
             <div className="flex w-full flex-col gap-5 pb-4">
                 <h1 className="text-xl font-bold tracking-tight">Buat untuk Karyawan</h1>
                 <SubmitFlowNotices flow={flow} />
@@ -101,6 +126,7 @@ export function PermohonanHrCreate() {
                         onValueChange={chooseEmployee}
                         error={form.formState.errors.employee_id}
                     />
+                    {lookup.isError && !lookup.data && <PermohonanLookupError onRetry={() => void lookup.refetch()} />}
                     {employeeId === "" ? null : optionsMissing ? (
                         <Alert variant="destructive">
                             <AlertDescription>{EMPLOYEE_MISSING_MESSAGE}</AlertDescription>
@@ -133,6 +159,18 @@ export function PermohonanHrCreate() {
                                     {hint}
                                 </p>
                             )}
+                            {attachmentShown && (
+                                <PermohonanAttachmentField
+                                    files={values.files}
+                                    required={attachmentRequired}
+                                    error={filesError}
+                                    disabled={flow.readOnly}
+                                    onChange={(files) => {
+                                        form.clearErrors("files");
+                                        form.setValue("files", files, { shouldDirty: true });
+                                    }}
+                                />
+                            )}
                             <TextareaForm
                                 control={form.control}
                                 name="on_behalf_reason"
@@ -151,7 +189,10 @@ export function PermohonanHrCreate() {
                 <Button type="button" variant="outline" onClick={cancel} disabled={flow.isSaving}>
                     Batal
                 </Button>
-                <Button type="submit" disabled={flow.isSaving || flow.lockedByOther || problem !== null || employeeId === "" || !options.data}>
+                <Button
+                    type="submit"
+                    disabled={flow.isSaving || flow.lockedByOther || (!flow.uncertain && (problem !== null || previewWaiting)) || employeeId === "" || !options.data}
+                >
                     {flow.isSaving ? "Menyimpan..." : flow.uncertain ? "Kirim Ulang" : "Buat Permohonan"}
                 </Button>
             </div>

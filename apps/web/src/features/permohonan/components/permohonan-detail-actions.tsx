@@ -10,7 +10,7 @@ import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { formatLongRange } from "../permohonan.format";
-import { useFormPermohonanCancel, usePermohonanCancelSlot } from "../use.permohonan";
+import { useActionPermohonanCancel, usePermohonanCancelSlot } from "../use.permohonan";
 import { CancellationSheet } from "./cancellation-sheet";
 
 const FAILED_MESSAGE = "Permohonan belum dibatalkan. Coba lagi.";
@@ -31,7 +31,7 @@ function requestDates(request: ResponsePermohonanRequestDTO): string {
  */
 export function PermohonanDetailActions({ request }: { request: ResponsePermohonanRequestDTO }) {
     const slot = usePermohonanCancelSlot();
-    const cancel = useFormPermohonanCancel(slot, request.id);
+    const cancel = useActionPermohonanCancel(slot, request.id);
     const setErr = useSetAtom(errorAtom);
     const [asking, setAsking] = useState(false);
     const [sheetOpen, setSheetOpen] = useState(false);

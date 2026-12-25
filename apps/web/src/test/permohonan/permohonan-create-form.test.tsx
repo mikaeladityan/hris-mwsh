@@ -149,6 +149,19 @@ describe("PermohonanCreateForm", () => {
         expect(mocks.create.submit).not.toHaveBeenCalled();
     });
 
+    it("waits for the preview of the values on screen before a new request, so a chosen file is not dropped (tofe-r1-s23-F1)", () => {
+        Object.assign(mocks.preview, { data: undefined, isFetching: true });
+        renderForm(REJECTED);
+        expect((screen.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("keeps `Kirim Ulang` open after a lost answer even when the next preview finds a clash (tofe-r1-s23-F2)", () => {
+        mocks.create.uncertain = true;
+        Object.assign(mocks.preview, { data: undefined, isError: true, error: new ApiClientError(422, "bentrok", { code: "OVERLAP" }) });
+        renderForm(REJECTED);
+        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it("sends the chosen file with the command once the required file is there (AC13)", async () => {
         mocks.preview.data = PREVIEW({ attachment_required: true });
         renderForm(REJECTED);
