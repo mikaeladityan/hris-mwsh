@@ -132,8 +132,8 @@ export function splitNameTidyIssues(error: unknown, lines: readonly number[] = [
         const { path, message } = issue as { path?: unknown; message?: unknown };
         if (typeof message !== "string") continue;
         const [first, second, third] = segmentsOf(path);
-        let property = first === "value" ? second : first;
-        let index = first === "value" ? third : second;
+        let property: string | number | undefined = first === "value" ? second : first;
+        let index: string | number | undefined = first === "value" ? third : second;
         if (first === "value" && property === undefined) {
             // The Check hook gives the location `value` and names the property in the message, for example `fixed_words[0]`.
             const named = /(fixed_words|short_capitals_max_letters)(?:\[(\d+)\])?/.exec(message);

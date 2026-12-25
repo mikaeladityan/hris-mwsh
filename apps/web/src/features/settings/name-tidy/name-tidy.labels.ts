@@ -15,6 +15,7 @@ export const NAME_TIDY_SUMMARY_EMPTY = "Aturan belum diatur. Menyimpan nama gaga
 export const NAME_TIDY_SUMMARY_INVALID = "Nilai tersimpan tidak valid. Menyimpan nama gagal sampai aturan diperbaiki.";
 export const NAME_TIDY_SUMMARY_ERROR = "Aturan perapian nama gagal dimuat.";
 export const NAME_TIDY_FORM_ERROR = "Form gagal dimuat.";
+export const NAME_TIDY_REFRESH_ERROR = "Data terbaru gagal dimuat. Form tetap menampilkan data terakhir.";
 export const NAME_TIDY_FORBIDDEN = "Anda tidak punya akses untuk mengubah aturan perapian nama.";
 export const NAME_TIDY_CONFLICT = "Data berubah saat Anda menyimpan. Periksa nilai terbaru, lalu coba lagi.";
 export const NAME_TIDY_SAVE_FAILED = "Aturan perapian nama gagal disimpan. Coba lagi.";

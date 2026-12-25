@@ -12,7 +12,9 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import { UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
 import { useFormParameterVersion, useParameterDetail, type VersionSlot } from "@/features/settings/parameter/use.parameter";
@@ -35,12 +37,11 @@ import {
     NAME_TIDY_FORBIDDEN,
     NAME_TIDY_FORM_ERROR,
     NAME_TIDY_LIMIT_HELP,
+    NAME_TIDY_REFRESH_ERROR,
     NAME_TIDY_SAVE_FAILED,
     NAME_TIDY_WORDS_HELP,
     NAME_TIDY_WORDS_NOTE,
 } from "../name-tidy.labels";
-
-const MAX_WORDS_TEXT_LENGTH = 7000;
 
 /**
  * Region "Form": the maker form. It waits for the catalog entry (the earliest start date) before it mounts the fields.
@@ -50,19 +51,28 @@ const MAX_WORDS_TEXT_LENGTH = 7000;
 export function NameTidyForm({ current, slot }: { current: NameTidyValue | null; slot: VersionSlot }) {
     const detail = useParameterDetail(NAME_TIDY_KEY);
     if (detail.isLoading) return <Skeleton className="h-72 w-full" />;
-    if (detail.isError || !detail.data) {
-        return (
-            <Alert variant="destructive">
-                <AlertDescription className="flex flex-wrap items-center gap-3">
-                    <span>{NAME_TIDY_FORM_ERROR}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void detail.refetch()}>
-                        Coba Lagi
-                    </Button>
-                </AlertDescription>
-            </Alert>
-        );
-    }
-    return <NameTidyFormBody current={current} earliest={detail.data.earliest_effective_from} slot={slot} />;
+    // Without data the form cannot mount. After a failed re-read the last data stays: the form keeps its draft and the
+    // error shows beside it.
+    if (!detail.data) return <DetailError message={NAME_TIDY_FORM_ERROR} onRetry={() => void detail.refetch()} />;
+    return (
+        <div className="flex flex-col gap-5">
+            {detail.isError && <DetailError message={NAME_TIDY_REFRESH_ERROR} onRetry={() => void detail.refetch()} />}
+            <NameTidyFormBody current={current} earliest={detail.data.earliest_effective_from} slot={slot} />
+        </div>
+    );
+}
+
+function DetailError({ message, onRetry }: { message: string; onRetry: () => void }) {
+    return (
+        <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center gap-3">
+                <span>{message}</span>
+                <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                    Coba Lagi
+                </Button>
+            </AlertDescription>
+        </Alert>
+    );
 }
 
 function NameTidyFormBody({ current, earliest, slot }: { current: NameTidyValue | null; earliest: string; slot: VersionSlot }) {
@@ -150,15 +160,26 @@ function NameTidyFormBody({ current, earliest, slot }: { current: NameTidyValue 
                         Aturan
                     </h3>
                     <div className="flex flex-col gap-1">
-                        <TextareaForm
-                            name="fixed_words"
-                            control={form.control}
-                            label="Kata pengecualian"
+                        {/* No raw `maxLength`: it counts UTF-16 units and would cut a valid list. The schema counts words and letters. */}
+                        <Label htmlFor="fixed_words" className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                            Kata pengecualian
+                        </Label>
+                        <Textarea
+                            id="fixed_words"
                             rows={6}
-                            maxLength={MAX_WORDS_TEXT_LENGTH}
-                            aria-describedby="fixed-words-help fixed-words-count"
-                            error={errors.fixed_words}
+                            spellCheck={false}
+                            aria-invalid={errors.fixed_words ? true : undefined}
+                            aria-describedby={["fixed-words-help", "fixed-words-count", errors.fixed_words ? "fixed_words-error" : undefined]
+                                .filter(Boolean)
+                                .join(" ")}
+                            className="min-h-25 border-border text-sm shadow-none focus-visible:ring-1 focus-visible:ring-primary/40"
+                            {...form.register("fixed_words")}
                         />
+                        {errors.fixed_words?.message && (
+                            <p id="fixed_words-error" className="mt-1 text-xs text-destructive">
+                                {errors.fixed_words.message}
+                            </p>
+                        )}
                         <p id="fixed-words-count" className="text-xs text-muted-foreground">
                             {wordCount} dari {NAME_TIDY_MAX_WORDS} kata
                         </p>

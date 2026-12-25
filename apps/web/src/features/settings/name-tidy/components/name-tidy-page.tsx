@@ -53,7 +53,8 @@ function FormRegion({
     slot: ReturnType<typeof useParameterVersionSlot>;
 }) {
     if (summary.isLoading) return <Skeleton className="h-72 w-full" />;
-    if (summary.isError || !summary.data) {
+    // A failed re-read keeps the last data: the form stays mounted with its draft, and the summary shows the error.
+    if (!summary.data) {
         return (
             <Alert variant="destructive">
                 <AlertDescription className="flex flex-wrap items-center gap-3">

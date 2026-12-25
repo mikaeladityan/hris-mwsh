@@ -31,24 +31,28 @@ const nextText = (next: NextVersion): string => {
     return `Versi berikutnya mulai ${formatCalendarDate(new Date(next.effective_from))}`;
 };
 
+function SummaryError({ summary }: { summary: ReturnType<typeof useNameTidySummary> }) {
+    return (
+        <Alert variant="destructive">
+            <AlertDescription className="flex flex-wrap items-center gap-3">
+                <span>{NAME_TIDY_SUMMARY_ERROR}</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => void summary.refetch()}>
+                    Coba Lagi
+                </Button>
+            </AlertDescription>
+        </Alert>
+    );
+}
+
 function SummaryBody({ summary }: { summary: ReturnType<typeof useNameTidySummary> }) {
     if (summary.isLoading) return <Skeleton className="h-5 w-64" />;
-    if (summary.isError || !summary.data) {
-        return (
-            <Alert variant="destructive">
-                <AlertDescription className="flex flex-wrap items-center gap-3">
-                    <span>{NAME_TIDY_SUMMARY_ERROR}</span>
-                    <Button type="button" variant="outline" size="sm" onClick={() => void summary.refetch()}>
-                        Coba Lagi
-                    </Button>
-                </AlertDescription>
-            </Alert>
-        );
-    }
+    if (!summary.data) return <SummaryError summary={summary} />;
     const { current, currentInvalid, next } = summary.data;
     const text = current ? formatNameTidySummary(current) : null;
     return (
         <div className="flex flex-col gap-1">
+            {/* A failed re-read keeps the last data on screen and shows the error beside it. */}
+            {summary.isError && <SummaryError summary={summary} />}
             {text ? (
                 <>
                     <p className="text-sm font-bold text-foreground">{text.words}</p>
