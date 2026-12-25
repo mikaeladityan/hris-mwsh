@@ -1145,6 +1145,48 @@ func (q *Queries) GetRealizationView(ctx context.Context, id string) (GetRealiza
 	return i, err
 }
 
+const getRealizationWithCurrent = `-- name: GetRealizationWithCurrent :one
+SELECT r.id, r.order_id, r.proposed_minutes, r.worked_intervals, r.status, r.created_at, r.updated_at, COALESCE(v.revision_no, 0)::int AS current_revision_no, COALESCE(v.verified_minutes, 0)::int AS current_verified_minutes
+FROM overtime_realizations r
+LEFT JOIN LATERAL (
+    SELECT revision_no, verified_minutes FROM overtime_verifications
+    WHERE realization_id = r.id ORDER BY revision_no DESC LIMIT 1
+) v ON true
+WHERE r.order_id = $1::text
+`
+
+type GetRealizationWithCurrentRow struct {
+	ID                     string
+	OrderID                string
+	ProposedMinutes        int32
+	WorkedIntervals        []byte
+	Status                 string
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	CurrentRevisionNo      int32
+	CurrentVerifiedMinutes int32
+}
+
+// The realization of an order with its current verification (the largest revision_no), in one statement, so the status, the
+// revision, and the minutes come from one snapshot (BR8, tobo-r1-s31-F3). Before the first verification the revision is 0
+// (a stored revision starts at 1) and the minutes are 0.
+func (q *Queries) GetRealizationWithCurrent(ctx context.Context, orderID string) (GetRealizationWithCurrentRow, error) {
+	row := q.db.QueryRow(ctx, getRealizationWithCurrent, orderID)
+	var i GetRealizationWithCurrentRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrderID,
+		&i.ProposedMinutes,
+		&i.WorkedIntervals,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CurrentRevisionNo,
+		&i.CurrentVerifiedMinutes,
+	)
+	return i, err
+}
+
 const getVerificationByKey = `-- name: GetVerificationByKey :one
 SELECT id, realization_id, revision_no, verified_minutes, reason, verified_by_account_id, idempotency_key, request_hash, created_at FROM overtime_verifications
 WHERE verified_by_account_id = $1::text AND idempotency_key = $2::text
@@ -1831,14 +1873,14 @@ JOIN employees e ON e.id = h.employee_id
 WHERE (CASE WHEN $1::text = 'pending' THEN h.status = 'PROPOSED' ELSE h.status <> 'PROPOSED' END)
   AND ($2::boolean OR e.company_id = ANY ($3::text[]))
 ORDER BY h.work_date DESC, h.id
-LIMIT $5::int OFFSET $4::int
+LIMIT $5::int OFFSET $4::bigint
 `
 
 type ListHolidayWorkParams struct {
 	Tab        string
 	ScopeAll   bool
 	CompanyIds []string
-	PageOffset int32
+	PageOffset int64
 	PageLimit  int32
 }
 
@@ -1976,16 +2018,16 @@ func (q *Queries) ListOrderSteps(ctx context.Context, orderID string) ([]Overtim
 
 const listOrders = `-- name: ListOrders :many
 WITH RECURSIVE tree(employee_id, depth, path, is_cycle) AS (
-    SELECT c.employee_id, 1, ARRAY[$11::text, c.employee_id], c.employee_id = $11::text
+    SELECT c.employee_id, 1, ARRAY[$12::text, c.employee_id], c.employee_id = $12::text
     FROM employee_assignments c
-    WHERE c.manager_id = $11::text
+    WHERE c.manager_id = $12::text
       AND c.cancelled_at IS NULL
-      AND c.period @> $12::date
+      AND c.period @> $13::date
       AND NOT EXISTS (
           SELECT 1 FROM employee_assignments o
           WHERE o.employee_id = c.employee_id
             AND o.cancelled_at IS NULL
-            AND o.period @> $12::date
+            AND o.period @> $13::date
             AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
       )
     UNION ALL
@@ -1994,31 +2036,31 @@ WITH RECURSIVE tree(employee_id, depth, path, is_cycle) AS (
     JOIN employee_assignments c ON c.manager_id = t.employee_id
     WHERE NOT t.is_cycle
       AND c.cancelled_at IS NULL
-      AND c.period @> $12::date
+      AND c.period @> $13::date
       AND NOT EXISTS (
           SELECT 1 FROM employee_assignments o
           WHERE o.employee_id = c.employee_id
             AND o.cancelled_at IS NULL
-            AND o.period @> $12::date
+            AND o.period @> $13::date
             AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
       )
 ),
 visible AS (
     SELECT o.id
     FROM overtime_orders o
-    WHERE $13::boolean
-      AND ($14::boolean OR o.company_id = ANY ($15::text[]))
+    WHERE $14::boolean
+      AND ($15::boolean OR o.company_id = ANY ($16::text[]))
     UNION
     SELECT o.id
     FROM overtime_orders o
     JOIN tree t ON t.employee_id = o.employee_id AND NOT t.is_cycle
-    WHERE ($14::boolean OR o.company_id = ANY ($15::text[]))
+    WHERE ($15::boolean OR o.company_id = ANY ($16::text[]))
     UNION
     SELECT o.id
     FROM overtime_orders o
     JOIN overtime_order_steps s ON s.order_id = o.id
-    WHERE (s.approver_employee_id = $16::text OR s.permission_key = ANY ($17::text[]))
-      AND ($14::boolean OR o.company_id = ANY ($15::text[]))
+    WHERE (s.approver_employee_id = $17::text OR s.permission_key = ANY ($18::text[]))
+      AND ($15::boolean OR o.company_id = ANY ($16::text[]))
 )
 SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note, e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
 FROM visible v
@@ -2026,31 +2068,33 @@ JOIN overtime_orders o ON o.id = v.id
 JOIN employees e ON e.id = o.employee_id
 WHERE ($1::text IS NULL OR o.status = $1::text)
   AND ($2::text IS NULL OR o.employee_id = $2::text)
-  AND ($3::date IS NULL OR o.work_date >= $3::date)
-  AND ($4::date IS NULL OR o.work_date <= $4::date)
-  AND ($5::text IS NULL OR o.day_type = $5::text)
-  AND ($6::text IS NULL
-       OR strpos(lower(e.full_name), lower($6::text)) > 0
-       OR strpos(lower(e.employee_number), lower($6::text)) > 0)
+  AND ($3::text IS NULL OR o.id = $3::text)
+  AND ($4::date IS NULL OR o.work_date >= $4::date)
+  AND ($5::date IS NULL OR o.work_date <= $5::date)
+  AND ($6::text IS NULL OR o.day_type = $6::text)
+  AND ($7::text IS NULL
+       OR strpos(lower(e.full_name), lower($7::text)) > 0
+       OR strpos(lower(e.employee_number), lower($7::text)) > 0)
 ORDER BY
-    CASE WHEN $7::text = 'work_date' AND $8::text = 'asc' THEN o.work_date END ASC,
-    CASE WHEN $7::text = 'work_date' AND $8::text = 'desc' THEN o.work_date END DESC,
-    CASE WHEN $7::text = 'created_at' AND $8::text = 'asc' THEN o.created_at END ASC,
-    CASE WHEN $7::text = 'created_at' AND $8::text = 'desc' THEN o.created_at END DESC,
+    CASE WHEN $8::text = 'work_date' AND $9::text = 'asc' THEN o.work_date END ASC,
+    CASE WHEN $8::text = 'work_date' AND $9::text = 'desc' THEN o.work_date END DESC,
+    CASE WHEN $8::text = 'created_at' AND $9::text = 'asc' THEN o.created_at END ASC,
+    CASE WHEN $8::text = 'created_at' AND $9::text = 'desc' THEN o.created_at END DESC,
     o.id ASC
-LIMIT $10::int OFFSET $9::int
+LIMIT $11::int OFFSET $10::bigint
 `
 
 type ListOrdersParams struct {
 	Status             pgtype.Text
 	EmployeeID         pgtype.Text
+	OrderID            pgtype.Text
 	FromDate           pgtype.Date
 	ToDate             pgtype.Date
 	DayType            pgtype.Text
 	Search             pgtype.Text
 	SortBy             string
 	SortOrder          string
-	PageOffset         int32
+	PageOffset         int64
 	PageLimit          int32
 	TreeManagerID      pgtype.Text
 	TreeDate           pgtype.Date
@@ -2105,6 +2149,7 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 	rows, err := q.db.Query(ctx, listOrders,
 		arg.Status,
 		arg.EmployeeID,
+		arg.OrderID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.DayType,
@@ -2306,14 +2351,14 @@ JOIN employees e ON e.id = o.employee_id
 WHERE r.status = $1::text
   AND ($2::boolean OR o.company_id = ANY ($3::text[]))
 ORDER BY r.created_at, r.id
-LIMIT $5::int OFFSET $4::int
+LIMIT $5::int OFFSET $4::bigint
 `
 
 type ListRealizationsParams struct {
 	Status     string
 	ScopeAll   bool
 	CompanyIds []string
-	PageOffset int32
+	PageOffset int64
 	PageLimit  int32
 }
 

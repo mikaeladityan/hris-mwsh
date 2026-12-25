@@ -222,6 +222,7 @@ JOIN overtime_orders o ON o.id = v.id
 JOIN employees e ON e.id = o.employee_id
 WHERE (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
   AND (sqlc.narg(employee_id)::text IS NULL OR o.employee_id = sqlc.narg(employee_id)::text)
+  AND (sqlc.narg(order_id)::text IS NULL OR o.id = sqlc.narg(order_id)::text)
   AND (sqlc.narg(from_date)::date IS NULL OR o.work_date >= sqlc.narg(from_date)::date)
   AND (sqlc.narg(to_date)::date IS NULL OR o.work_date <= sqlc.narg(to_date)::date)
   AND (sqlc.narg(day_type)::text IS NULL OR o.day_type = sqlc.narg(day_type)::text)
@@ -234,7 +235,7 @@ ORDER BY
     CASE WHEN sqlc.arg(sort_by)::text = 'created_at' AND sqlc.arg(sort_order)::text = 'asc' THEN o.created_at END ASC,
     CASE WHEN sqlc.arg(sort_by)::text = 'created_at' AND sqlc.arg(sort_order)::text = 'desc' THEN o.created_at END DESC,
     o.id ASC
-LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
+LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::bigint;
 
 -- ===== Steps =====
 
@@ -425,7 +426,7 @@ JOIN employees e ON e.id = o.employee_id
 WHERE r.status = sqlc.arg(status)::text
   AND (sqlc.arg(scope_all)::boolean OR o.company_id = ANY (sqlc.arg(company_ids)::text[]))
 ORDER BY r.created_at, r.id
-LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
+LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: SetRealizationVerified :execrows
 UPDATE overtime_realizations
@@ -452,6 +453,18 @@ RETURNING *;
 -- The replay of a verification (S11): one key per account.
 SELECT * FROM overtime_verifications
 WHERE verified_by_account_id = sqlc.arg(verified_by_account_id)::text AND idempotency_key = sqlc.arg(idempotency_key)::text;
+
+-- name: GetRealizationWithCurrent :one
+-- The realization of an order with its current verification (the largest revision_no), in one statement, so the status, the
+-- revision, and the minutes come from one snapshot (BR8, tobo-r1-s31-F3). Before the first verification the revision is 0
+-- (a stored revision starts at 1) and the minutes are 0.
+SELECT r.*, COALESCE(v.revision_no, 0)::int AS current_revision_no, COALESCE(v.verified_minutes, 0)::int AS current_verified_minutes
+FROM overtime_realizations r
+LEFT JOIN LATERAL (
+    SELECT revision_no, verified_minutes FROM overtime_verifications
+    WHERE realization_id = r.id ORDER BY revision_no DESC LIMIT 1
+) v ON true
+WHERE r.order_id = sqlc.arg(order_id)::text;
 
 -- name: CurrentVerifications :many
 -- The row with the largest revision_no of each realization of a page, in one read (BR14).
@@ -561,7 +574,7 @@ JOIN employees e ON e.id = h.employee_id
 WHERE (CASE WHEN sqlc.arg(tab)::text = 'pending' THEN h.status = 'PROPOSED' ELSE h.status <> 'PROPOSED' END)
   AND (sqlc.arg(scope_all)::boolean OR e.company_id = ANY (sqlc.arg(company_ids)::text[]))
 ORDER BY h.work_date DESC, h.id
-LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
+LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: HolidayWorkReady :many
 -- ready of a record (flow.md section 6, rule 5). It starts from the orders, not from the realizations: it reads every ACTIVE

@@ -96,15 +96,16 @@ func (z zoneIndex) of(employeeID string, date time.Time) string {
 	return "UTC"
 }
 
-// pageWindow returns the LIMIT and the OFFSET of a page. The spec bounds take (1 to 100) and the page, so int32 holds both.
-func pageWindow(page, take int) (limit, offset int32) {
-	return int32(take), int32(pageOffset(page, take)) //nolint:gosec // bounded by the spec
+// pageWindow returns the LIMIT and the OFFSET of a page. The spec bounds take (1 to 100), so int32 holds the limit. The
+// offset is int64: page 67108865 with take 64 gives 4294967296, which an int32 turns into 0 (tobo-r1-s32-F1).
+func pageWindow(page, take int) (limit int32, offset int64) {
+	return int32(take), pageOffset(page, take) //nolint:gosec // take is bounded by the spec
 }
 
 // pageOffset is the row offset of a 1-based page.
-func pageOffset(page, take int) int {
+func pageOffset(page, take int) int64 {
 	if page < 1 {
 		return 0
 	}
-	return (page - 1) * take
+	return int64(page-1) * int64(take)
 }

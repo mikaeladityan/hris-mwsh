@@ -264,6 +264,31 @@ func TestOvertimeStoreListOrdersUnion(t *testing.T) {
 	check("step path with the wrong company list", got, total)
 }
 
+// BR15, AC28, tobo-r1-s31-F1: the detail asks the list predicate for one id. The id passes only when the list shows it, and
+// a page cut of the list cannot hide it. Cancelled orders reuse the window of a live one (BR7).
+func TestOvertimeStoreListOrdersByID(t *testing.T) {
+	e := newStoreEnv(t)
+	for range 5 {
+		old := e.mustOrder(orderIn{})
+		if n, err := e.q.CancelOrder(e.ctx, store.CancelOrderParams{ID: old.ID, ExpectedVersion: 1, Now: ts("2027-03-01T00:00:00Z")}); err != nil || n != 1 {
+			t.Fatalf("cancel = %d, %v", n, err)
+		}
+	}
+	target := e.mustOrder(orderIn{})
+	other := e.mustOrder(orderIn{employee: e.empC, date: "2027-03-04"})
+
+	p := listParams()
+	p.HasHrPath, p.ScopeAll = true, true
+	p.OrderID, p.PageLimit = txt(target.ID), 1
+	if rows, err := e.q.ListOrders(e.ctx, p); err != nil || len(rows) != 1 || rows[0].ID != target.ID {
+		t.Fatalf("ListOrders by id = %v, %v; want only %s", ids(rows), err, target.ID)
+	}
+	p.OrderID, p.ScopeAll, p.CompanyIds = txt(other.ID), false, []string{e.companyA}
+	if rows, err := e.q.ListOrders(e.ctx, p); err != nil || len(rows) != 0 {
+		t.Fatalf("ListOrders by id of company B with the list of company A = %v, %v; want none (BR15)", ids(rows), err)
+	}
+}
+
 // The filters, the sort, and the paging run on the merged set (BR15).
 func TestOvertimeStoreListOrdersFiltersSortAndPaging(t *testing.T) {
 	e := newStoreEnv(t)
@@ -589,6 +614,10 @@ func TestOvertimeStoreVerifications(t *testing.T) {
 	if n, _ := e.q.CurrentRevisionNo(e.ctx, r.ID); n != 0 {
 		t.Fatalf("revision before any verification = %d, want 0", n)
 	}
+	// tobo-r1-s31-F3: one statement gives the status, the revision, and the minutes of the detail.
+	if got, err := e.q.GetRealizationWithCurrent(e.ctx, order.ID); err != nil || got.Status != "PROPOSED" || got.CurrentRevisionNo != 0 {
+		t.Fatalf("GetRealizationWithCurrent before a verification = %+v, %v; want PROPOSED at revision 0", got, err)
+	}
 	if err := verify(1, 90, "Sesuai usulan", "v-1"); err != nil {
 		t.Fatalf("revision 1: %v", err)
 	}
@@ -602,6 +631,9 @@ func TestOvertimeStoreVerifications(t *testing.T) {
 		t.Fatal("a repeated revision_no was accepted")
 	}
 
+	if got, err := e.q.GetRealizationWithCurrent(e.ctx, order.ID); err != nil || got.CurrentRevisionNo != 2 || got.CurrentVerifiedMinutes != 60 {
+		t.Fatalf("GetRealizationWithCurrent after two verifications = %+v, %v; want revision 2 with 60 minutes", got, err)
+	}
 	current, err := e.q.CurrentVerifications(e.ctx, []string{r.ID})
 	if err != nil || len(current) != 1 || current[0].RevisionNo != 2 || current[0].VerifiedMinutes != 60 {
 		t.Fatalf("CurrentVerifications = %+v, %v; want revision 2 with 60 minutes", current, err)

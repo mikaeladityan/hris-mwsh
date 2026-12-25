@@ -162,9 +162,16 @@ func TestRealizationViewUpToTheRevisionOfTheCommand(t *testing.T) {
 }
 
 func TestPageOffset(t *testing.T) {
-	for _, c := range []struct{ page, take, want int }{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}} {
+	// tobo-r1-s32-F1: page 67108865 with take 64 is 4294967296, the first value that an int32 turns into 0.
+	for _, c := range []struct {
+		page, take int
+		want       int64
+	}{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}, {67108865, 64, 4294967296}} {
 		if got := pageOffset(c.page, c.take); got != c.want {
 			t.Errorf("pageOffset(%d, %d) = %d, want %d", c.page, c.take, got, c.want)
+		}
+		if _, offset := pageWindow(c.page, c.take); offset != c.want {
+			t.Errorf("pageWindow(%d, %d) offset = %d, want %d", c.page, c.take, offset, c.want)
 		}
 	}
 }

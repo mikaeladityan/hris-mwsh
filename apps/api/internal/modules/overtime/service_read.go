@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -212,9 +211,19 @@ func (s *Service) ListVisibleOrders(ctx context.Context, actor Actor, access Ord
 	if page.Zones, err = s.zonesOf(ctx, pairs); err != nil {
 		return OrderListPage{}, err
 	}
-	// The total rides on each row, so a page past the end reports 0 (the same rule as the other paged lists).
-	if len(rows) > 0 {
+	// The total rides on each row. A page past the end has no row, so the first row of the list gives it (tobo-r1-s31-F2).
+	switch {
+	case len(rows) > 0:
 		page.Total = int(rows[0].Total)
+	case arg.PageOffset > 0:
+		arg.PageLimit, arg.PageOffset = 1, 0
+		first, err := store.New(s.pool).ListOrders(ctx, arg)
+		if err != nil {
+			return OrderListPage{}, fmt.Errorf("overtime: count orders: %w", err)
+		}
+		if len(first) > 0 {
+			page.Total = int(first[0].Total)
+		}
 	}
 	return page, nil
 }
@@ -231,17 +240,16 @@ func (s *Service) ReadOrder(ctx context.Context, actor Actor, access OrderAccess
 	if err != nil {
 		return OrderView{}, fmt.Errorf("overtime: read order: %w", err)
 	}
-	// Visibility is the rule of the list, so the detail never shows an order that the list hides. The orders of one employee
-	// on one date never overlap, so a handful of rows is the largest answer.
+	// Visibility is the rule of the list, so the detail never shows an order that the list hides. The list predicate runs on
+	// the requested id itself: a page cut cannot hide an order that the list shows (tobo-r1-s31-F1).
 	arg := s.visibleParams(actor, access)
-	arg.EmployeeID = pgText(row.EmployeeID)
-	arg.FromDate, arg.ToDate = row.WorkDate, row.WorkDate
-	arg.PageLimit = 100
+	arg.OrderID = pgText(id)
+	arg.PageLimit = 1
 	visible, err := q.ListOrders(ctx, arg)
 	if err != nil {
 		return OrderView{}, fmt.Errorf("overtime: check order access: %w", err)
 	}
-	if !slices.ContainsFunc(visible, func(o store.ListOrdersRow) bool { return o.ID == id }) {
+	if len(visible) == 0 {
 		return OrderView{}, errOrderNotFound()
 	}
 	return s.orderView(ctx, actor, access, row)
@@ -288,19 +296,18 @@ func (s *Service) orderView(ctx context.Context, actor Actor, access OrderAccess
 	}
 	view := OrderView{Order: row, Steps: steps, TimeZone: zones.of(row.EmployeeID, row.WorkDate.Time)}
 
-	rz, err := q.GetRealizationOfOrder(ctx, row.ID)
+	// One statement gives the status, the revision, and the minutes, so a verification that commits meanwhile cannot mix
+	// the old status with the new revision (tobo-r1-s31-F3).
+	rz, err := q.GetRealizationWithCurrent(ctx, row.ID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return OrderView{}, fmt.Errorf("overtime: read realization: %w", err)
 	default:
-		cur, err := q.CurrentVerifications(ctx, []string{rz.ID})
-		if err != nil {
-			return OrderView{}, fmt.Errorf("overtime: read verification: %w", err)
-		}
 		view.Realization = &OrderRealizationView{ID: rz.ID, Proposed: rz.ProposedMinutes, Status: rz.Status}
-		if len(cur) > 0 {
-			view.Realization.RevisionNo, view.Realization.Verified = cur[0].RevisionNo, &cur[0].VerifiedMinutes
+		if rz.CurrentRevisionNo > 0 {
+			verified := rz.CurrentVerifiedMinutes
+			view.Realization.RevisionNo, view.Realization.Verified = rz.CurrentRevisionNo, &verified
 		}
 	}
 
@@ -413,6 +420,17 @@ func (s *Service) ListRealizationRows(ctx context.Context, actor Actor, tab stri
 		return RealizationListPage{}, fmt.Errorf("overtime: list realizations: %w", err)
 	}
 	out := RealizationListPage{Items: rows, Verified: map[string]store.OvertimeVerification{}}
+	if len(rows) == 0 && offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
+		first, err := q.ListRealizations(ctx, store.ListRealizationsParams{
+			Status: status, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
+		})
+		if err != nil {
+			return RealizationListPage{}, fmt.Errorf("overtime: count realizations: %w", err)
+		}
+		if len(first) > 0 {
+			out.Total = int(first[0].Total)
+		}
+	}
 	ids := make([]string, 0, len(rows))
 	pairs := make([]zonePair, 0, len(rows))
 	for _, r := range rows {
@@ -500,6 +518,17 @@ func (s *Service) ListHolidayWorkRows(ctx context.Context, actor Actor, tab stri
 	}
 	out := HolidayWorkListPage{Items: rows, Ready: map[string]bool{}}
 	if len(rows) == 0 {
+		if offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
+			first, err := q.ListHolidayWork(ctx, store.ListHolidayWorkParams{
+				Tab: tab, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
+			})
+			if err != nil {
+				return HolidayWorkListPage{}, fmt.Errorf("overtime: count holiday work: %w", err)
+			}
+			if len(first) > 0 {
+				out.Total = int(first[0].Total)
+			}
+		}
 		return out, nil
 	}
 	out.Total = int(rows[0].Total)
