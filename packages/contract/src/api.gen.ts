@@ -4822,7 +4822,7 @@ export interface paths {
         put?: never;
         /**
          * Create an own request
-         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
+         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. A request that needs a document (BR13) and has no file gives 422 `ATTACHMENT_REQUIRED`. A file that fails the document rule (type, count, or content check) gives 422 `ATTACHMENT_INVALID`. Both codes also apply to a resubmit with `previous_request_id`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
          */
         post: operations["permohonanMeCreate"];
         delete?: never;
@@ -4986,7 +4986,7 @@ export interface paths {
         put?: never;
         /**
          * Create a request for an employee
-         * @description HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own account (403). Consumer: `/permohonan/buat`.
+         * @description HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own account (403). The attachment rule (BR13) is the same as `POST /me/requests`: 422 `ATTACHMENT_REQUIRED` for a missing document and 422 `ATTACHMENT_INVALID` for a file that fails the rule. Consumer: `/permohonan/buat`.
          */
         post: operations["permohonanCreate"];
         delete?: never;
