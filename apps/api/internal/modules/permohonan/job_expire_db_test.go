@@ -238,6 +238,88 @@ func TestExpireReleasesHold(t *testing.T) {
 	}
 }
 
+// BR18 (tobp2-r1-r1-s6-F2): a DAY_CHANGE request expires like a TIME_OFF request, the day after its work date.
+func TestExpireDayChange_BR18(t *testing.T) {
+	e := newDecideEnv(t)
+	change := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindDAYCHANGE, WorkDate: jan19, ChangeKind: dayChangeOff, Reason: "Acara keluarga"}
+	got, err := e.svc.Create(e.ctx, e.in("k-day-change", change))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.at(jan19)
+	e.runExpire(t)
+	wantRequestStatus(t, e, got.Request.ID, store.PermohonanStatusPENDING, "day change, on the work date")
+
+	e.at(day(2027, time.January, 20))
+	if res := e.runExpire(t); res.Done != 1 {
+		t.Fatalf("run %+v, want the day change expired", res)
+	}
+	wantRequestStatus(t, e, got.Request.ID, store.PermohonanStatusEXPIRED, "day change, the day after the work date")
+}
+
+// BR18, AC18 (tobp2-r1-r1-s6-F3): a request that HR filed for the employee notifies the employee, the requester, and
+// not the HR account that created it. A job that sent the notice to the creator would fail here.
+func TestExpireNotifiesRequesterNotCreator_AC18(t *testing.T) {
+	e := newDecideEnv(t)
+	req := e.hrBackdated(t, "k-hr-notice", day(2027, time.January, 6))
+	empBefore, hrBefore := e.notices(t, "acc-emp1"), e.notices(t, "acc-hr")
+
+	e.at(day(2027, time.January, 21))
+	e.runExpire(t)
+	e.runExpire(t)
+
+	wantRequestStatus(t, e, req.ID, store.PermohonanStatusEXPIRED, "HR on behalf, after the window")
+	if got := e.notices(t, "acc-emp1") - empBefore; got != 1 {
+		t.Fatalf("the employee got %d new notices, want exactly 1", got)
+	}
+	if got := e.notices(t, "acc-hr") - hrBefore; got != 0 {
+		t.Fatalf("the HR creator got %d new notices, want 0", got)
+	}
+}
+
+// BR24, D03 (tobp2-r1-r1-s6-F1): a decision that holds the header lock when the job reaches the request is not
+// overridden. The job skips the held header. After the decision commits, the next run leaves the request REJECTED,
+// releases nothing, and sends no notice.
+func TestExpireSkipsHeaderHeldByDecision(t *testing.T) {
+	e := newDecideEnv(t)
+	req := e.submit(t, "k-held", jan18)
+	before := e.notices(t, "acc-emp1")
+	e.at(jan19)
+
+	tx, err := e.pool.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	q := store.New(tx)
+	if _, err := q.LockPendingRequest(context.Background(), req.ID); err != nil {
+		t.Fatal(err)
+	}
+	// The request is a candidate (PENDING and past its date) while the lock is held.
+	if res := e.runExpire(t); res.Done != 0 {
+		t.Fatalf("run %+v while a decision holds the header, want nothing expired", res)
+	}
+	if _, err := q.FinishRequest(context.Background(), store.FinishRequestParams{Status: store.PermohonanStatusREJECTED, ID: req.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	e.runExpire(t)
+	wantRequestStatus(t, e, req.ID, store.PermohonanStatusREJECTED, "after the decision committed")
+	e.ledger2.mu.Lock()
+	released := len(e.ledger2.released)
+	e.ledger2.mu.Unlock()
+	if released != 0 {
+		t.Fatalf("%d Release calls, want 0", released)
+	}
+	if got := e.notices(t, "acc-emp1") - before; got != 0 {
+		t.Fatalf("%d notices after the job skipped a decided request, want 0", got)
+	}
+}
+
 // BR24: the header lock decides. A request that a decision already ended is not expired.
 func TestExpireSkipsDecidedRequest(t *testing.T) {
 	e := newDecideEnv(t)

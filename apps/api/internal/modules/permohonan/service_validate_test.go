@@ -27,6 +27,8 @@ var today = day(2027, time.January, 13)
 type fakeTypes struct {
 	types map[string]func(asOf time.Time) timeoffports.LeaveType
 	asOf  []time.Time
+	// options is what FormOptions answers. A test that reads the form options sets it.
+	options []timeoffports.LeaveType
 }
 
 func (f *fakeTypes) Get(_ context.Context, _ timeoffports.DBTX, id string, asOf time.Time) (timeoffports.LeaveType, error) {
@@ -39,7 +41,7 @@ func (f *fakeTypes) Get(_ context.Context, _ timeoffports.DBTX, id string, asOf 
 }
 
 func (f *fakeTypes) FormOptions(context.Context, timeoffports.DBTX, timeoffports.FormOptionsInput) ([]timeoffports.LeaveType, error) {
-	return nil, nil
+	return f.options, nil
 }
 
 func fixed(t timeoffports.LeaveType) func(time.Time) timeoffports.LeaveType {

@@ -25,6 +25,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -308,9 +309,25 @@ func TestFormOptionsZoneBeforeTransfer(t *testing.T) {
 	wantHTTP(t, e.do(http.MethodGet, meBase+"/form-options?work_date=abc", own, nil), http.StatusUnprocessableEntity, "")
 }
 
-// Amendment A1: the attendance detail of an own request carries the zone of the work date.
+// movedBefore is a zone reader whose employee moved from Makassar to Jakarta on 2027-01-13, the day of the clock of the
+// tests. A work date before the move is in Makassar; the zone of today is Jakarta.
+type movedBefore struct{ validationReads }
+
+func (movedBefore) WorkZone(_ context.Context, _ string, on time.Time) (*time.Location, error) {
+	name := "Asia/Jakarta"
+	if on.Before(time.Date(2027, 1, 13, 0, 0, 0, 0, time.UTC)) {
+		name = "Asia/Makassar"
+	}
+	return time.LoadLocation(name)
+}
+
+// Amendment A1: the attendance detail of an own request carries the zone of the work date, not the zone of today or the
+// business zone. The correction is for 12 January, before the move, so the zone is Asia/Makassar in the create answer
+// and in the own read (tobp2-r1-r1-s16-F1).
 func TestOwnAttendanceDetailZone(t *testing.T) {
 	e := newRouteEnv(t, "test")
+	inner := e.svc.readsFor
+	e.svc.readsFor = func(d timeoffports.DBTX) validationReads { return movedBefore{inner(d)} }
 	own := e.token("acc-emp1", nil)
 	body := map[string]any{
 		"kind": "ATTENDANCE", "work_date": "2027-01-12", "attendance_kind": "FORGOT_CLOCK_IN",
@@ -320,8 +337,16 @@ func TestOwnAttendanceDetailZone(t *testing.T) {
 	wantHTTP(t, rec, http.StatusCreated, "")
 	var out contract.ResponsePermohonanRequest
 	decodeData(t, rec, &out)
-	if out.Attendance == nil || out.Attendance.TimeZone == nil || *out.Attendance.TimeZone != "Asia/Jakarta" {
-		t.Fatalf("attendance = %+v", out.Attendance)
+	if out.Attendance == nil || out.Attendance.TimeZone == nil || *out.Attendance.TimeZone != "Asia/Makassar" {
+		t.Fatalf("create answer attendance = %+v, want Asia/Makassar", out.Attendance)
+	}
+
+	rec = e.do(http.MethodGet, meBase+"/requests/"+out.Id, own, nil)
+	wantHTTP(t, rec, http.StatusOK, "")
+	var detail contract.ResponsePermohonanRequest
+	decodeData(t, rec, &detail)
+	if detail.Attendance == nil || detail.Attendance.TimeZone == nil || *detail.Attendance.TimeZone != "Asia/Makassar" {
+		t.Fatalf("own read attendance = %+v, want Asia/Makassar", detail.Attendance)
 	}
 }
 
@@ -340,21 +365,60 @@ func TestPermohonanMeActAsBlocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	act := e.token("acc-emp1", &auth.ActClaim{Sub: "acc-actor-ro", Email: "acc-actor-ro@example.test", SID: session.SID})
-	before := e.count(t, `SELECT count(*) FROM permohonan_requests`)
-	for _, r := range []struct{ path string }{
-		{"/requests"}, {"/requests/" + unknownID + "/cancel"}, {"/requests/" + unknownID + "/cancellations"},
-	} {
-		body := annualBody(routeKey4)
-		if strings.HasSuffix(r.path, "cancellations") {
-			body = map[string]any{"idempotency_key": routeKey4, "days": []any{}}
-		}
-		if strings.HasSuffix(r.path, "cancel") {
-			body = map[string]any{"idempotency_key": routeKey4}
-		}
-		wantHTTP(t, e.do(http.MethodPost, meBase+r.path, act, body), http.StatusForbidden, "ACT_AS_BLOCKED")
+	// Two real requests of the employee that the operations can change: a PENDING one to cancel, and an APPROVED one with
+	// live future claims to open a cancellation for (tobp2-r1-r1-s16-F2).
+	own := e.token("acc-emp1", nil)
+	pending := e.createOwn(t, own, routeKey1)
+	approvedBody := map[string]any{
+		"kind": "TIME_OFF", "leave_type_id": typeAnnual, "start_date": "2027-02-01", "end_date": "2027-02-02", "idempotency_key": routeKey2,
 	}
-	if after := e.count(t, `SELECT count(*) FROM permohonan_requests`); after != before {
-		t.Fatalf("%d requests after the blocked writes, want %d", after, before)
+	rec := e.do(http.MethodPost, meBase+"/requests", own, approvedBody)
+	wantHTTP(t, rec, http.StatusCreated, "")
+	var approved contract.ResponsePermohonanRequest
+	decodeData(t, rec, &approved)
+	if _, err := e.q.FinishRequest(context.Background(), store.FinishRequestParams{Status: store.PermohonanStatusAPPROVED, ID: approved.Id}); err != nil {
+		t.Fatal(err)
+	}
+
+	statuses := func() string {
+		var out string
+		if err := e.pool.QueryRow(context.Background(), `SELECT string_agg(id || ':' || status::text, ',' ORDER BY id) FROM permohonan_requests`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	liveClaims := `SELECT count(*) FROM permohonan_day_claims WHERE released_at IS NULL`
+	beforeStatuses, beforeClaims := statuses(), e.count(t, liveClaims)
+	beforeRequests, beforeCommands := e.count(t, `SELECT count(*) FROM permohonan_requests`), e.count(t, `SELECT count(*) FROM permohonan_commands`)
+
+	for _, r := range []struct {
+		path string
+		body map[string]any
+	}{
+		{"/requests", annualBody(routeKey3)},
+		{"/requests/" + pending.Id + "/cancel", map[string]any{"idempotency_key": routeKey3}},
+		{"/requests/" + approved.Id + "/cancellations", map[string]any{
+			"idempotency_key": routeKey4, "days": []any{map[string]any{"work_date": "2027-02-01", "day_part": "FULL"}},
+		}},
+	} {
+		wantHTTP(t, e.do(http.MethodPost, meBase+r.path, act, r.body), http.StatusForbidden, "ACT_AS_BLOCKED")
+	}
+	// Nothing changed: the same statuses, the same live claims (so the held balance stays), no cancellation row, and no
+	// stored command.
+	if got := statuses(); got != beforeStatuses {
+		t.Fatalf("statuses after the blocked writes: %s, want %s", got, beforeStatuses)
+	}
+	if got := e.count(t, liveClaims); got != beforeClaims {
+		t.Fatalf("%d live claims after the blocked writes, want %d", got, beforeClaims)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != beforeRequests {
+		t.Fatalf("%d requests after the blocked writes, want %d", n, beforeRequests)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests WHERE kind = 'CANCELLATION'`); n != 0 {
+		t.Fatalf("%d cancellation rows, want 0", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_commands`); n != beforeCommands {
+		t.Fatalf("%d stored commands after the blocked writes, want %d", n, beforeCommands)
 	}
 }
 

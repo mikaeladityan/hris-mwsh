@@ -80,6 +80,19 @@ func TestEscalationAtDueAt_AC21(t *testing.T) {
 	if got := e.request(t, req.ID).Status; got != store.PermohonanStatusPENDING {
 		t.Fatalf("status %s after an escalation, want PENDING (an escalation never decides)", got)
 	}
+	// An escalation does not move the request (tobp2-r1-r1-s5-F1): step 1 stays current and WAITING, and no later step
+	// is activated without a decision of the Atasan.
+	if cur := e.request(t, req.ID).CurrentStepOrder; !cur.Valid || cur.Int32 != 1 {
+		t.Fatalf("current step %+v after an escalation, want 1", cur)
+	}
+	for _, s := range e.steps(t, req.ID) {
+		switch {
+		case s.StepOrder == 1 && s.Status != store.PermohonanStepStatusWAITING:
+			t.Fatalf("step 1 is %s after an escalation, want WAITING", s.Status)
+		case s.StepOrder > 1 && s.ActivatedAt.Valid:
+			t.Fatalf("step %d was activated by an escalation", s.StepOrder)
+		}
+	}
 }
 
 // BR21, top2-s1-F4: the holders of the escalation key get one notice each. The requester and the Atasan get none.

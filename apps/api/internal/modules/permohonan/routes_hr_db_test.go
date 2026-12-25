@@ -11,8 +11,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
@@ -223,6 +225,13 @@ func TestFormOptionsRoutes(t *testing.T) {
 	onBehalf := e.holder(t, "onbehalf", rbac.PermohonanCreateOnbehalf, allCompanies)
 	scopedOnBehalf := e.holder(t, "scopedonbehalf", rbac.PermohonanCreateOnbehalf)
 	own := e.token("acc-emp1", nil)
+	// Two types with different limits. Both responses must carry the id and the limit of each fixture type, so a route
+	// that answers a fixed limit fails (tobp2-r1-r1-s14-F3).
+	fixture := []timeoffports.LeaveType{
+		{ID: typeAnnual, Code: "ANNUAL", Deducts: timeoffports.DeductsAnnual, CountBasis: timeoffports.CountWorkDays, AllowsHalfDay: true, MaxDaysPerRequest: 12},
+		{ID: typeSick, Code: "SICK", Deducts: timeoffports.DeductsNone, CountBasis: timeoffports.CountWorkDays, MaxDaysPerRequest: 14},
+	}
+	e.svc.Types.(*fakeTypes).options = fixture
 
 	var hr, mine contract.ResponsePermohonanFormOptions
 	rec := e.do(http.MethodGet, basePath+"/form-options?employee_id="+emp1ID, onBehalf, nil)
@@ -234,9 +243,14 @@ func TestFormOptionsRoutes(t *testing.T) {
 	if len(hr.Types) == 0 || len(hr.Types) != len(mine.Types) || hr.DayChangeAllowed != mine.DayChangeAllowed {
 		t.Fatalf("HR options %+v differ from the own options %+v", hr, mine)
 	}
-	for i := range hr.Types {
-		if hr.Types[i].Id != mine.Types[i].Id || hr.Types[i].MaxDaysPerRequest != mine.Types[i].MaxDaysPerRequest {
-			t.Fatalf("type %d: HR %+v, own %+v", i, hr.Types[i], mine.Types[i])
+	if len(hr.Types) != len(fixture) {
+		t.Fatalf("HR options %+v, want the %d fixture types", hr.Types, len(fixture))
+	}
+	for i, want := range fixture {
+		for who, got := range map[string]contract.PermohonanTypeOption{"HR": hr.Types[i], "own": mine.Types[i]} {
+			if got.Id != want.ID || got.MaxDaysPerRequest != want.MaxDaysPerRequest {
+				t.Fatalf("type %d: %s answers %+v, want id %s and limit %d", i, who, got, want.ID, want.MaxDaysPerRequest)
+			}
 		}
 	}
 
@@ -318,6 +332,25 @@ func TestRequestDetailHRStepScope_AC37(t *testing.T) {
 	if !detail.CanDecide {
 		t.Fatalf("the Atasan of step 1 has can_decide = false: %+v", detail)
 	}
+	// AB13 (tobp2-r1-r1-s14-F2): an act-as token of the authorized Atasan, with a valid decision for the active step,
+	// is refused by forbid-act-as and the step stays WAITING. The Atasan holds the key, so only the guard can refuse.
+	rank := 10
+	dbtest.SeedPosition(t, e.pool, "pos-mgr-as", &rank, false)
+	dbtest.SeedPosition(t, e.pool, "pos-system-as", nil, true)
+	dbtest.SeedRole(t, e.pool, "role-mgr-as", "div", "pos-mgr-as", []string{rbac.PermohonanApprove, allCompanies})
+	dbtest.SeedRole(t, e.pool, "role-system-as", "div", "pos-system-as", nil)
+	execSQL(t, e.pool, `UPDATE accounts SET role_id = 'role-mgr-as' WHERE id = 'acc-mgr'`)
+	dbtest.SeedAccount(t, e.pool, "acc-actor-as", "ACTIVE", "role-system-as")
+	session, _, err := rbac.NewActAsStore(e.redis).Start(context.Background(), "acc-actor-as", "acc-mgr", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	actAs := e.token("acc-mgr", &auth.ActClaim{Sub: "acc-actor-as", Email: "acc-actor-as@example.test", SID: session.SID})
+	wantHTTP(t, e.do(http.MethodPost, path+"/decisions", actAs, decisionRequest(routeKey2, 1, "APPROVE")), http.StatusForbidden, "ACT_AS_BLOCKED")
+	if n := e.count(t, `SELECT count(*) FROM permohonan_steps WHERE request_id = $1 AND step_order = 1 AND status = 'WAITING'`, created.Id); n != 1 {
+		t.Fatalf("step 1 is not WAITING after the blocked act-as decision (%d waiting rows)", n)
+	}
+
 	// The HR key does not decide an Atasan step (403), and a body with an unknown field is 422.
 	wantHTTP(t, e.do(http.MethodPost, path+"/decisions", hrOnly, decisionRequest(routeKey2, 1, "APPROVE")), http.StatusForbidden, "")
 	bad := decisionRequest(routeKey2, 1, "APPROVE")
@@ -336,6 +369,11 @@ func TestRequestDetailHRStepScope_AC37(t *testing.T) {
 	}
 	// A replay of the key answers 200 again (S11).
 	wantHTTP(t, e.do(http.MethodPost, path+"/decisions", atasan, decisionRequest(routeKey3, 1, "APPROVE")), http.StatusOK, "")
+
+	// Step 2 waits for the HR key. A holder of the key with no access to the company of the request reads nothing
+	// (404, S05, AC37); only the company scope can refuse this caller (tobp2-r1-r1-s14-F1).
+	scopedHR := e.holder(t, "hrstepscoped", rbac.PermohonanHrStepApprove)
+	wantHTTP(t, e.do(http.MethodGet, path, scopedHR, nil), http.StatusNotFound, "NOT_FOUND")
 
 	// Step 2 waits for the HR key: the holder reads it and may decide.
 	rec = e.do(http.MethodGet, path, hrOnly, nil)
