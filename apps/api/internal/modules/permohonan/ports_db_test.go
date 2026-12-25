@@ -471,10 +471,7 @@ func TestRequestOpenerForeignPunchFails(t *testing.T) {
 	}
 }
 
-var (
-	errBrokenSavepoint = errors.New("test: the savepoint is broken")
-	errBrokenRollback  = errors.New("test: the savepoint rollback is broken")
-)
+var errBrokenRollback = errors.New("test: the savepoint rollback is broken")
 
 // brokenSavepoint is a savepoint whose statements fail with stmtErr and whose rollback fails with errBrokenRollback, as
 // a lost connection does.
