@@ -13,8 +13,11 @@ import (
 )
 
 // handler decodes the request, calls the service, and writes the envelope. It runs after Authenticate, RequireActive,
-// RequirePerm, the body limit, and the request validator, so its input has the shape of the contract (an unknown body
-// field is 422 there). The service writes the activity line of a mutation in its transaction (S02).
+// the body limit, and the request validator, so its input has the shape of the contract (an unknown body field is 422
+// there). Every route runs RequirePerm or RequireAnyPerm, except the four self-service routes under /me/orders (own list,
+// own order, accept, decline). Those read the employee from the token, and the service checks that the order belongs to
+// that employee (S01, S05, docs/modules/overtime/api.md). The service writes the activity line of a mutation in its
+// transaction (S02).
 type handler struct{ svc *Service }
 
 const (

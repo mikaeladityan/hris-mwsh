@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -52,6 +53,9 @@ func TestOrderAccessOfReadsTheKeysOfTheToken(t *testing.T) {
 	}{
 		{"none", auth.User{ID: "a"}, OrderAccess{}},
 		{"create", auth.User{ID: "a", Perms: []string{rbac.OvertimeOrderCreate}}, OrderAccess{Create: true}},
+		// One key for each case: a swap of the Approve and HRStep mapping fails both (tobo-r1-s3-F1).
+		{"approve only", auth.User{ID: "a", Perms: []string{rbac.OvertimeOrderApprove}}, OrderAccess{Approve: true}},
+		{"hr step only", auth.User{ID: "a", Perms: []string{rbac.OvertimeHrStepApprove}}, OrderAccess{HRStep: true}},
 		{"approve and hr step", auth.User{ID: "a", Perms: []string{rbac.OvertimeOrderApprove, rbac.OvertimeHrStepApprove}}, OrderAccess{Approve: true, HRStep: true}},
 		{"read", auth.User{ID: "a", Perms: []string{rbac.OvertimeRead}}, OrderAccess{Read: true}},
 		{"system holds every key", auth.User{ID: "a", IsSystem: true}, OrderAccess{Create: true, Approve: true, HRStep: true, Read: true}},
@@ -92,6 +96,68 @@ func TestZoneIndexFallsBackToUTC(t *testing.T) {
 	}
 	if got := z.of("e2", day); got != "UTC" {
 		t.Errorf("another employee = %q, want UTC", got)
+	}
+}
+
+// api.md → List query: the range holds at most 366 dates. 2024-01-01 to 2024-12-31 is 366 dates; to 2025-01-01 is 367
+// (tobo-r1-s2-F1).
+func TestCheckDateRangeHoldsAtMost366Dates(t *testing.T) {
+	day := func(s string) *time.Time {
+		v, err := time.Parse(time.DateOnly, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &v
+	}
+	cases := []struct {
+		name     string
+		from, to *time.Time
+		ok       bool
+	}{
+		{"no bound", nil, day("2024-01-01"), true},
+		{"one date", day("2024-01-01"), day("2024-01-01"), true},
+		{"366 dates", day("2024-01-01"), day("2024-12-31"), true},
+		{"367 dates", day("2024-01-01"), day("2025-01-01"), false},
+		{"from after to", day("2024-02-01"), day("2024-01-01"), false},
+	}
+	for _, c := range cases {
+		err := checkDateRange(c.from, c.to)
+		var app *httpx.AppError
+		if c.ok && err != nil {
+			t.Errorf("%s: %v, want accepted", c.name, err)
+		}
+		if !c.ok && (!errors.As(err, &app) || app.Status != http.StatusUnprocessableEntity) {
+			t.Errorf("%s: %v, want a 422 AppError", c.name, err)
+		}
+	}
+}
+
+// S11, AC26: a replay answers from the revision that the key made, not from a later correction.
+func TestRealizationViewUpToTheRevisionOfTheCommand(t *testing.T) {
+	view := RealizationView{
+		Row: store.GetRealizationViewRow{WorkedIntervals: []byte("[]"), ProposedMinutes: 90},
+		Verifications: []store.ListVerificationViewsRow{
+			{RevisionNo: 1, VerifiedMinutes: 60, Reason: "Sesuai usulan"},
+			{RevisionNo: 2, VerifiedMinutes: 90, Reason: "Koreksi dari HR"},
+		},
+	}
+
+	first, err := wireRealization(view.upTo(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.RevisionNo != 1 || first.VerifiedMinutes == nil || *first.VerifiedMinutes != 60 || len(first.Verifications) != 1 {
+		t.Fatalf("up to 1 = revision %d, minutes %v, %d rows; want 1, 60, 1 row", first.RevisionNo, first.VerifiedMinutes, len(first.Verifications))
+	}
+	latest, err := wireRealization(view.upTo(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if latest.RevisionNo != 2 || *latest.VerifiedMinutes != 90 || len(latest.Verifications) != 2 {
+		t.Fatalf("up to 2 = revision %d, %d rows", latest.RevisionNo, len(latest.Verifications))
+	}
+	if len(view.Verifications) != 2 {
+		t.Fatal("upTo must not change the original view")
 	}
 }
 

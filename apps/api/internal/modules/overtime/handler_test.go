@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -29,34 +31,90 @@ func TestOvertimeMeRoutes401(t *testing.T) {
 	}
 }
 
-// S01: the other eleven pairs answer 401 with no session, and a mutation changes no row.
-func TestOvertimeBackofficeRoutes401(t *testing.T) {
-	e := newRouteEnv(t)
-	e.mustCreate(e.request("2027-03-09", "18:00", "20:00", ""))
-	orders := e.rowCount("overtime_orders")
-	create := e.createBody("2027-03-10", "18:00", "20:00")
-	routes := []struct {
-		method, path string
-		body         any
-	}{
+// backofficeRoutes lists the eleven back-office pairs. Each mutation names an object that exists and carries a valid
+// payload, so a missing guard changes a row and a missing permission check shows in the state that the callers read.
+type backofficeObjects struct {
+	order       store.OvertimeOrder
+	realization store.OvertimeRealization
+	holidayID   string
+}
+
+func (e *routeEnv) backofficeObjects() backofficeObjects {
+	e.t.Helper()
+	return backofficeObjects{
+		order:       e.mustCreate(e.request("2027-03-09", "18:00", "20:00", "")).Order,
+		realization: e.realization("2027-03-10", "18:00", "20:00", 120),
+		holidayID:   e.holidayRecord(),
+	}
+}
+
+type backofficeRoute struct {
+	method, path string
+	body         any
+}
+
+func (e *routeEnv) backofficeRoutes(o backofficeObjects) []backofficeRoute {
+	create := e.createBody("2027-03-11", "18:00", "20:00")
+	return []backofficeRoute{
 		{"GET", "/orders", nil},
-		{"GET", "/orders/" + unknownID, nil},
+		{"GET", "/orders/" + o.order.ID, nil},
 		{"POST", "/orders/preview", map[string]any{"employee_id": e.emp, "window_start": create["window_start"], "window_end": create["window_end"]}},
 		{"POST", "/orders", create},
-		{"POST", "/orders/" + unknownID + "/cancel", map[string]any{"expected_version": 1, "idempotency_key": newKey()}},
-		{"GET", "/lookups/employees?work_date=2027-03-10", nil},
+		{"POST", "/orders/" + o.order.ID + "/cancel", map[string]any{"expected_version": o.order.RowVersion, "idempotency_key": newKey()}},
+		{"GET", "/lookups/employees?work_date=2027-03-11", nil},
 		{"GET", "/realizations", nil},
-		{"GET", "/realizations/" + unknownID, nil},
-		{"POST", "/realizations/" + unknownID + "/verifications", map[string]any{"verified_minutes": 60, "expected_revision": 0, "idempotency_key": newKey()}},
+		{"GET", "/realizations/" + o.realization.ID, nil},
+		{"POST", "/realizations/" + o.realization.ID + "/verifications", map[string]any{"verified_minutes": 60, "reason": "Sesuai kehadiran", "expected_revision": 0, "idempotency_key": newKey()}},
 		{"GET", "/holiday-work", nil},
-		{"POST", "/holiday-work/" + unknownID + "/decisions", map[string]any{"decision": "APPROVE", "expected_proposal_revision": 1, "idempotency_key": newKey()}},
+		{"POST", "/holiday-work/" + o.holidayID + "/decisions", map[string]any{"decision": "APPROVE", "expected_proposal_revision": 1, "idempotency_key": newKey()}},
 	}
-	for _, r := range routes {
+}
+
+// requireUntouched fails when a refused call changed the order (status and version), the realization (revisions and
+// status), the holiday work proposal (status and revision), or the count of orders.
+func (e *routeEnv) requireUntouched(o backofficeObjects, orders int) {
+	e.t.Helper()
+	if got := e.order(o.order.ID); got.Status != o.order.Status || got.RowVersion != o.order.RowVersion {
+		e.t.Fatalf("order = %s v%d after the refused calls, want %s v%d", got.Status, got.RowVersion, o.order.Status, o.order.RowVersion)
+	}
+	if got := e.orderRowCount(); got != orders {
+		e.t.Fatalf("orders = %d after the refused calls, want %d", got, orders)
+	}
+	if n := e.verificationCount(o.realization.ID); n != 0 {
+		e.t.Fatalf("verification revisions = %d after the refused calls, want 0", n)
+	}
+	if status := e.str(`SELECT status FROM overtime_realizations WHERE id = $1`, o.realization.ID); status != o.realization.Status {
+		e.t.Fatalf("realization status = %s, want %s", status, o.realization.Status)
+	}
+	if status, revision := e.holidayStatus(o.holidayID); status != "PROPOSED" || revision != 1 {
+		e.t.Fatalf("holiday work = %s r%d after the refused calls, want PROPOSED r1", status, revision)
+	}
+}
+
+// S01: the other eleven pairs answer 401 with no session, and no mutation changes an order, a realization, or a proposal.
+func TestOvertimeBackofficeRoutes401(t *testing.T) {
+	e := newRouteEnv(t)
+	objects := e.backofficeObjects()
+	orders := e.orderRowCount()
+
+	for _, r := range e.backofficeRoutes(objects) {
 		wantStatus(t, e.do(r.method, r.path, "", r.body), http.StatusUnauthorized, "")
 	}
-	if got := e.rowCount("overtime_orders"); got != orders {
-		t.Fatalf("orders = %d after the 401 calls, want %d", got, orders)
+	e.requireUntouched(objects, orders)
+}
+
+// S01, T02: an active token with no key gets 403 on each of the eleven pairs, and no mutation changes a row. This pins the
+// permission check of the preview, the realization detail, the verification, and the holiday work decision (tobo-r1-s4-F1).
+func TestOvertimeBackofficeRoutes403WithoutKey(t *testing.T) {
+	e := newRouteEnv(t)
+	objects := e.backofficeObjects()
+	orders := e.orderRowCount()
+	none := e.tokenOf(e.leadAcc)
+
+	for _, r := range e.backofficeRoutes(objects) {
+		wantStatus(t, e.do(r.method, r.path, none, r.body), http.StatusForbidden, "")
 	}
+	e.requireUntouched(objects, orders)
 }
 
 // S01, T02: a token with no key gets 403 on each back-office route. The me routes need no key.
@@ -304,5 +362,79 @@ func TestOvertimeCanCancelKeyRevoked(t *testing.T) {
 	wantStatus(t, e.do("POST", "/orders/"+created.Order.ID+"/cancel", revoked, map[string]any{"expected_version": created.Order.RowVersion, "idempotency_key": newKey()}), http.StatusForbidden, "")
 	if got := e.order(created.Order.ID); got.Status != "PENDING" {
 		t.Fatalf("status = %s, want PENDING", got.Status)
+	}
+}
+
+// S11, AC26, tobo-r1-s1-F1: a replay of key A after a correction answers 200 with revision 1 and 60 minutes, not the
+// current revision 2 with 90 minutes.
+func TestOvertimeVerifyReplayAnswersTheFirstRevision_AC26(t *testing.T) {
+	e := newRouteEnv(t)
+	r := e.realization("2027-03-09", "18:00", "20:00", 90)
+	hr := e.tokenOf(e.sintaAcc, rbac.OvertimeVerify, rbac.CompanyAccessAll)
+	path := "/realizations/" + r.ID + "/verifications"
+	keyA := newKey()
+	first := map[string]any{"verified_minutes": 60, "reason": "Presensi pulang lebih awal", "expected_revision": 0, "idempotency_key": keyA}
+	correction := map[string]any{"verified_minutes": 90, "reason": "Koreksi sesudah cek ulang", "expected_revision": 1, "idempotency_key": newKey()}
+
+	wantStatus(t, e.do("POST", path, hr, first), http.StatusCreated, "")
+	wantStatus(t, e.do("POST", path, hr, correction), http.StatusCreated, "")
+
+	rec := e.do("POST", path, hr, first)
+	wantStatus(t, rec, http.StatusOK, "")
+	var got contract.ResponseOvertimeRealization
+	data(t, rec, &got)
+	if got.RevisionNo != 1 || got.VerifiedMinutes == nil || *got.VerifiedMinutes != 60 || len(got.Verifications) != 1 {
+		t.Fatalf("replay = revision %d, minutes %v, %d history rows; want revision 1, 60 minutes, 1 row", got.RevisionNo, got.VerifiedMinutes, len(got.Verifications))
+	}
+	if n := e.verificationCount(r.ID); n != 2 {
+		t.Fatalf("revisions = %d after the replay, want 2", n)
+	}
+	// The detail route still answers the current value.
+	rec = e.do("GET", "/realizations/"+r.ID, hr, nil)
+	data(t, rec, &got)
+	if got.RevisionNo != 2 || *got.VerifiedMinutes != 90 {
+		t.Fatalf("detail = revision %d, minutes %v, want 2 and 90", got.RevisionNo, got.VerifiedMinutes)
+	}
+}
+
+// AC28, BR15, S05, tobo-r1-s4-F3: Dimas holds the create key (the subordinate path) and the approve key (the step path), so
+// the order of Reffy matches both paths. The list holds it once, with a unique total. An order in another company is hidden
+// from the list and the detail (404) and from the decision (404), also when both paths match it.
+func TestOvertimeOverlappingAccessCountsOnce_AC28(t *testing.T) {
+	e := newRouteEnv(t)
+	visible := e.mustCreate(e.request("2027-03-09", "18:00", "20:00", "")).Order
+	hidden := e.mustCreate(e.request("2027-03-10", "18:00", "20:00", "")).Order
+	e.exec(`UPDATE overtime_orders SET company_id = $2 WHERE id = $1`, hidden.ID, e.company2)
+	e.grantCompanies(e.bossAcc, e.company)
+	token := e.tokenOf(e.bossAcc, rbac.OvertimeOrderCreate, rbac.OvertimeOrderApprove)
+
+	rec := e.do("GET", "/orders?page=1&take=1", token, nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	var list contract.ResponseOvertimeOrderList
+	data(t, rec, &list)
+	if list.Total != 1 || len(list.Items) != 1 || list.Items[0].Id != visible.ID {
+		t.Fatalf("page 1 = total %d, items %+v; want total 1 and only %s", list.Total, list.Items, visible.ID)
+	}
+	rec = e.do("GET", "/orders?page=2&take=1", token, nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	data(t, rec, &list)
+	if list.Total != 1 || len(list.Items) != 0 {
+		t.Fatalf("page 2 = total %d, %d items; want total 1 and no item (no duplicate row)", list.Total, len(list.Items))
+	}
+
+	wantStatus(t, e.do("GET", "/orders/"+visible.ID, token, nil), http.StatusOK, "")
+	missing := e.do("GET", "/orders/"+unknownID, token, nil)
+	hiddenDetail := e.do("GET", "/orders/"+hidden.ID, token, nil)
+	wantStatus(t, hiddenDetail, http.StatusNotFound, "")
+	if missing.Body.String() != hiddenDetail.Body.String() {
+		t.Fatalf("404 bodies differ:\n%s\n%s", missing.Body.String(), hiddenDetail.Body.String())
+	}
+
+	// The decision of the hidden order runs through the queue source with the same company list: it is a 404 too.
+	caller := approvalinbox.Caller{AccountID: e.bossAcc, EmployeeID: e.boss, Permissions: []string{queueKey}, CompanyIDs: []string{e.company}}
+	err := e.decideAs(e.src, caller, hidden.ID, true, 1, newKey())
+	appError(t, err, http.StatusNotFound, "")
+	if got := e.order(hidden.ID); got.Status != "PENDING" || got.RowVersion != hidden.RowVersion {
+		t.Fatalf("the hidden order changed: %s v%d", got.Status, got.RowVersion)
 	}
 }

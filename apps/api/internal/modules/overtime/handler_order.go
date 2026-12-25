@@ -8,8 +8,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-// maxListSpan is the longest from-to range of the order list (api.md → List query).
-const maxListSpan = 366 * 24 * time.Hour
+// maxListDates is the most dates that the from-to range of the order list holds, both ends counted (api.md → List query).
+const maxListDates = 366
 
 // listOrders answers 200 always: a row outside the rights is not in the list and never changes the count (BR15).
 func (h handler) listOrders(w http.ResponseWriter, r *http.Request) error {
@@ -49,7 +49,7 @@ func checkDateRange(from, to *time.Time) error {
 	if from.After(*to) {
 		return fieldIssue("from", "Tanggal awal tidak boleh setelah tanggal akhir")
 	}
-	if to.Sub(*from) > maxListSpan {
+	if to.After(from.AddDate(0, 0, maxListDates-1)) {
 		return fieldIssue("to", "Rentang tanggal paling lama 366 hari")
 	}
 	return nil

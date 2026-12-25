@@ -442,6 +442,19 @@ type RealizationView struct {
 	TimeZone      string
 }
 
+// upTo returns the view with the history cut at the revision. A replay of a command answers from the revision that the
+// command made, even after a later correction (S11, AC26). The receiver stays as it was.
+func (v RealizationView) upTo(revision int32) RealizationView {
+	kept := make([]store.ListVerificationViewsRow, 0, len(v.Verifications))
+	for _, h := range v.Verifications {
+		if h.RevisionNo <= revision {
+			kept = append(kept, h)
+		}
+	}
+	v.Verifications = kept
+	return v
+}
+
 // ReadRealization reads one realization inside the company access list. Out of scope and missing give one 404 (AB7).
 func (s *Service) ReadRealization(ctx context.Context, actor Actor, id string) (RealizationView, error) {
 	q := store.New(s.pool)

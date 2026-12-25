@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -60,6 +61,19 @@ func newRouteEnv(t *testing.T) *routeEnv {
 		}
 		if _, err := e.pool.Exec(context.Background(), `DELETE FROM account_companies WHERE account_id LIKE $1`, e.prefix+"%"); err != nil {
 			t.Errorf("cleanup account companies: %v", err)
+		}
+	})
+	// The realization, verification, and holiday work rows hold foreign keys to the orders and the employee. Registered after
+	// the lifecycle cleanup, so it runs first. A verification row is append-only: the dbtest helper truncates it.
+	t.Cleanup(func() {
+		dbtest.TruncateCascade(t, e.pool, `TRUNCATE overtime_verifications`)
+		ctx := context.Background()
+		if _, err := e.pool.Exec(ctx, `DELETE FROM overtime_realizations WHERE order_id IN (SELECT id FROM overtime_orders WHERE company_id = ANY($1))`,
+			[]string{e.company, e.company2}); err != nil {
+			t.Errorf("cleanup realizations: %v", err)
+		}
+		if _, err := e.pool.Exec(ctx, `DELETE FROM overtime_holiday_work WHERE employee_id = $1`, e.emp); err != nil {
+			t.Errorf("cleanup holiday work: %v", err)
 		}
 	})
 	d := deps.Deps{
@@ -171,13 +185,53 @@ func (e *routeEnv) grantCompanies(account string, companies ...string) {
 	}
 }
 
-func (e *routeEnv) rowCount(table string) int {
+// orderRowCount counts the order rows of Reffy. The statement is fixed: no table name goes into SQL text (D04).
+func (e *routeEnv) orderRowCount() int {
 	e.t.Helper()
 	var n int
-	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM `+table+` WHERE employee_id = $1`, e.emp).Scan(&n); err != nil {
-		e.t.Fatalf("count %s: %v", table, err)
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_orders WHERE employee_id = $1`, e.emp).Scan(&n); err != nil {
+		e.t.Fatalf("count orders: %v", err)
 	}
 	return n
+}
+
+// realization commits an ACTIVE order of Reffy and its PROPOSED realization (the job of T57 makes the same row).
+func (e *routeEnv) realization(date, from, to string, minutes int32) store.OvertimeRealization {
+	e.t.Helper()
+	o := e.activeOrder(date, from, to)
+	r, err := store.New(e.pool).InsertRealization(context.Background(), store.InsertRealizationParams{
+		OrderID: o.ID, ProposedMinutes: minutes, WorkedIntervals: []byte(`[]`), Now: pgTime(orderNow),
+	})
+	if err != nil {
+		e.t.Fatalf("insert realization: %v", err)
+	}
+	return r
+}
+
+// holidayRecord commits a PROPOSED ROSTER record of Reffy and returns its id.
+func (e *routeEnv) holidayRecord() string {
+	e.t.Helper()
+	return e.str(`INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
+		VALUES ($1, '2027-03-07', 'ROSTER', 0, 480, 2, now()) RETURNING id`, e.emp)
+}
+
+// verificationCount counts the verification revisions of a realization.
+func (e *routeEnv) verificationCount(realizationID string) int {
+	e.t.Helper()
+	var n int
+	if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM overtime_verifications WHERE realization_id = $1`, realizationID).Scan(&n); err != nil {
+		e.t.Fatalf("count verifications: %v", err)
+	}
+	return n
+}
+
+// holidayStatus reads the status and the proposal revision of a holiday work record.
+func (e *routeEnv) holidayStatus(id string) (status string, revision int) {
+	e.t.Helper()
+	if err := e.pool.QueryRow(context.Background(), `SELECT status, proposal_revision FROM overtime_holiday_work WHERE id = $1`, id).Scan(&status, &revision); err != nil {
+		e.t.Fatalf("read holiday work: %v", err)
+	}
+	return status, revision
 }
 
 // activityCount counts the activity lines of an account email that contain the text.

@@ -34,13 +34,18 @@ func (h handler) getRealization(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return h.writeRealization(w, r, actor, r.PathValue("id"), http.StatusOK)
+	return h.writeRealization(w, r, actor, r.PathValue("id"), http.StatusOK, 0)
 }
 
-func (h handler) writeRealization(w http.ResponseWriter, r *http.Request, actor Actor, id string, status int) error {
+// writeRealization answers with the realization. A positive upToRevision cuts the history at that revision, so the answer to
+// a command is the revision that the command made (S11, AC26). 0 answers with the current value.
+func (h handler) writeRealization(w http.ResponseWriter, r *http.Request, actor Actor, id string, status int, upToRevision int32) error {
 	view, err := h.svc.ReadRealization(r.Context(), actor, id)
 	if err != nil {
 		return err
+	}
+	if upToRevision > 0 {
+		view = view.upTo(upToRevision)
 	}
 	out, err := wireRealization(view)
 	if err != nil {
@@ -71,7 +76,7 @@ func (h handler) verifyRealization(w http.ResponseWriter, r *http.Request) error
 	if result.Replay {
 		status = http.StatusOK
 	}
-	return h.writeRealization(w, r, actor, result.Realization.ID, status)
+	return h.writeRealization(w, r, actor, result.Realization.ID, status, result.Verification.RevisionNo)
 }
 
 func (h handler) listHolidayWork(w http.ResponseWriter, r *http.Request) error {
