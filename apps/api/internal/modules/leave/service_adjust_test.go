@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 )
 
 const goodReason = "Koreksi saldo awal"
@@ -452,6 +454,60 @@ func TestLeaveAdjustNextPeriodStartLengthChange(t *testing.T) {
 	}
 	if _, err := nextPeriodStart(day("2026-07-01"), day("2026-09-02"), func(time.Time) (int, error) { return 0, nil }); err == nil {
 		t.Fatal("a period of zero months gave no error")
+	}
+}
+
+// periodMonthsOn gives the value of the last change on or before the date, and fails before the first change.
+func TestPeriodMonthsOn(t *testing.T) {
+	history := []PeriodMonthsChange{{From: day("2020-01-01"), Months: 12}, {From: day("2026-09-01"), Months: 6}}
+	for on, want := range map[string]int{"2020-01-01": 12, "2026-08-31": 12, "2026-09-01": 6, "2030-01-01": 6} {
+		if got, err := periodMonthsOn(history, day(on)); err != nil || got != want {
+			t.Fatalf("on %s: got %d, %v, want %d", on, got, err, want)
+		}
+	}
+	if _, err := periodMonthsOn(history, day("2019-12-31")); err == nil {
+		t.Fatal("a date before the first change gave no error")
+	}
+}
+
+// readCountingSettings counts the period reads of a positive annual adjustment.
+type readCountingSettings struct {
+	fixedSettings
+	terms, history int
+}
+
+func (r *readCountingSettings) AnnualTerms(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (AnnualTerms, error) {
+	r.terms++
+	return r.fixedSettings.AnnualTerms(ctx, d, employeeID, on)
+}
+
+func (r *readCountingSettings) PeriodMonthsHistory(ctx context.Context, d store.DBTX, employeeID string, from, to time.Time) ([]PeriodMonthsChange, error) {
+	r.history++
+	return r.fixedSettings.PeriodMonthsHistory(ctx, d, employeeID, from, to)
+}
+
+// s7-F1 (D09): an employee with no grant mark who joined 20 years ago has 240 one-month periods before today. The
+// adjustment reads the Settings history once, and the number of reads does not grow with the periods.
+func TestLeaveAdjustReadsThePeriodHistoryOnce(t *testing.T) {
+	l := newLedgerEnv(t)
+	emp := l.employee()
+	mustExec(t, l.pool, `UPDATE employees SET join_date = '2006-01-01' WHERE id = $1`, emp)
+	settings := &readCountingSettings{fixedSettings: fixedSettings{terms: AnnualTerms{PeriodMonths: 1, ExpiryMonths: 6}}}
+	l.ledger = NewLedger(settings, func() time.Time { return l.now }, time.UTC)
+
+	if _, err := l.adjust(emp, bucketAnnual, 2, goodReason, adjustKey1); err != nil {
+		t.Fatalf("adjust: %v", err)
+	}
+	if settings.history != 1 || settings.terms != 1 {
+		t.Fatalf("reads: history %d, terms %d; want 1 and 1", settings.history, settings.terms)
+	}
+	var periodStart, expiresOn string
+	if err := l.pool.QueryRow(context.Background(), `SELECT to_char(period_start, 'YYYY-MM-DD'), to_char(expires_on, 'YYYY-MM-DD')
+		FROM leave_lots WHERE employee_id = $1 AND source = 'ADJUST'`, emp).Scan(&periodStart, &expiresOn); err != nil {
+		t.Fatal(err)
+	}
+	if periodStart != "2026-07-01" || expiresOn != "2027-01-01" {
+		t.Fatalf("lot dates = %s, %s; want 2026-07-01 and 2027-01-01", periodStart, expiresOn)
 	}
 }
 

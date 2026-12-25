@@ -22,11 +22,36 @@ type Settings interface {
 	// AnnualTerms are leave.annual.period_months and leave.annual.expiry_months in force for the employee on the date.
 	// A positive annual adjustment reads them to date its lot (data rule 4).
 	AnnualTerms(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (AnnualTerms, error)
+	// PeriodMonthsHistory reads leave.annual.period_months for the employee over the dates from to to in one read (D09).
+	// The first change has From on or before the date from, so it holds the value on that date. The changes are in order
+	// of From. A positive annual adjustment uses it to find the length of every period without a read for each period.
+	PeriodMonthsHistory(ctx context.Context, d store.DBTX, employeeID string, from, to time.Time) ([]PeriodMonthsChange, error)
 	// TypeNumbers are the three numbers of a leave type in force on the date (BR12).
 	TypeNumbers(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (TypeNumbers, error)
 	// TypeNumbersFor reads the numbers of many types in one batch, keyed by type id (D09). A type with no value has the
 	// zero TypeNumbers, as TypeNumbers gives.
 	TypeNumbersFor(ctx context.Context, d store.DBTX, typeIDs []string, asOf time.Time) (map[string]TypeNumbers, error)
+}
+
+// PeriodMonthsChange is one value of leave.annual.period_months and the first date it holds.
+type PeriodMonthsChange struct {
+	From   time.Time
+	Months int
+}
+
+// periodMonthsOn is the value that holds on the date. It fails when the history has no value for the date.
+func periodMonthsOn(history []PeriodMonthsChange, on time.Time) (int, error) {
+	months, found := 0, false
+	for _, c := range history {
+		if c.From.After(on) {
+			break
+		}
+		months, found = c.Months, true
+	}
+	if !found {
+		return 0, fmt.Errorf("leave: leave.annual.period_months has no value on %s", on.Format(time.DateOnly))
+	}
+	return months, nil
 }
 
 // TypeNumbers are the Settings values at the scope leave type that a request copies into its snapshot.

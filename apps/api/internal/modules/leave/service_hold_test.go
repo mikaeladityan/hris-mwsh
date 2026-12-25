@@ -37,6 +37,11 @@ func (f fixedSettings) AnnualTerms(context.Context, store.DBTX, string, time.Tim
 	return f.terms, nil
 }
 
+// PeriodMonthsHistory is one value for all time, as the fixed terms give it.
+func (f fixedSettings) PeriodMonthsHistory(context.Context, store.DBTX, string, time.Time, time.Time) ([]PeriodMonthsChange, error) {
+	return []PeriodMonthsChange{{Months: f.terms.PeriodMonths}}, nil
+}
+
 func (f fixedSettings) CompExpiryDays(context.Context, store.DBTX, string, time.Time) (int, error) {
 	return f.compDays, nil
 }

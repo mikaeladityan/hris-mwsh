@@ -130,20 +130,30 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 		return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.expiry_months is %d", terms.ExpiryMonths)
 	}
 	// The terms of a period are the terms on its start date, as the grant job reads them. The first period starts one
-	// period after the join date, with the length read on the join date.
-	monthsAt := func(on time.Time) (int, error) {
-		t, err := l.settings.AnnualTerms(ctx, tx, employeeID, on)
-		if err != nil {
-			return 0, fmt.Errorf("leave: read the annual terms: %w", err)
-		}
-		return t.PeriodMonths, nil
-	}
-	var anchor time.Time
+	// period after the join date, with the length read on the join date. One read gives the history of the whole range, so
+	// the number of reads does not grow with the number of periods (D09, s7-F1).
 	due, err := store.New(tx).GetLatestGrantNextDue(ctx, employeeID)
-	switch {
-	case err == nil:
+	hasMark := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, time.Time{}, fmt.Errorf("leave: get the latest grant mark: %w", err)
+	}
+	from := joinDate
+	if hasMark {
+		from = due.Time
+	}
+	to := today
+	if to.Before(from) {
+		to = from
+	}
+	history, err := l.settings.PeriodMonthsHistory(ctx, tx, employeeID, from, to)
+	if err != nil {
+		return time.Time{}, time.Time{}, fmt.Errorf("leave: read the period months: %w", err)
+	}
+	monthsAt := func(on time.Time) (int, error) { return periodMonthsOn(history, on) }
+	var anchor time.Time
+	if hasMark {
 		anchor = due.Time
-	case errors.Is(err, pgx.ErrNoRows):
+	} else {
 		months, err := monthsAt(joinDate)
 		if err != nil {
 			return time.Time{}, time.Time{}, err
@@ -152,8 +162,6 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 			return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.period_months is %d", months)
 		}
 		anchor = addMonths(joinDate, months)
-	default:
-		return time.Time{}, time.Time{}, fmt.Errorf("leave: get the latest grant mark: %w", err)
 	}
 	next, err := nextPeriodStart(anchor, today, monthsAt)
 	if err != nil {
