@@ -63,6 +63,18 @@ describe("overtimeQueries keys (FD05, FS02)", () => {
         expect(vi.mocked(overtimeService.previewOrder).mock.calls).toEqual([[body]]);
     });
 
+    it("keeps personal data out of the preview and lookup keys, but still splits them per input (tofe-r1-s20-F1, s20-F2)", () => {
+        const body = { employee_id: ID, window_start: "2027-03-08T11:00:00.000Z", window_end: "2027-03-08T13:00:00.000Z" };
+        const preview = JSON.stringify(overtimeQueries.orderPreview("a1", body).queryKey);
+        expect(preview).not.toContain(ID);
+        expect(preview).not.toContain("2027-03-08T11");
+        const one = overtimeQueries.employeeLookup("a1", { work_date: "2027-03-08", search: "Budi Santoso" }).queryKey;
+        const two = overtimeQueries.employeeLookup("a1", { work_date: "2027-03-08", search: "Sari" }).queryKey;
+        expect(JSON.stringify(one)).not.toContain("Budi");
+        expect(one).not.toEqual(two);
+        expect(overtimeQueries.employeeLookup("a1", { work_date: "2027-03-08", search: "Budi Santoso" }).queryKey).toEqual(one);
+    });
+
     it("calls the service with the params and sets the list staleTime", async () => {
         vi.mocked(overtimeService.listOrders).mockResolvedValue({ items: [] } as never);
         const options = overtimeQueries.orders("a1", { page: 2, take: 25, search: "Budi" });

@@ -188,6 +188,14 @@ describe("OvertimeRealizationList", () => {
         expect(screen.queryByRole("button", { name: /Buat|Simpan/ })).toBeNull();
     });
 
+    it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s17-F1)", () => {
+        Object.assign(mocks.realizations, { data: { items: [], total: 25, page: 2, take: 25 } });
+        const onSearch = vi.fn();
+        renderWith(<OvertimeRealizationList search={{ page: 2, tab: "done" }} onSearch={onSearch} />, [PERMISSIONS.overtime.verify]);
+        expect(screen.queryByText("Belum ada lembur yang selesai diverifikasi")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, tab: "done" });
+    });
+
     it("shows the table error with a retry", () => {
         Object.assign(mocks.realizations, { data: undefined, isError: true });
         renderList();
@@ -231,6 +239,23 @@ describe("OvertimeRealizationDetail", () => {
         Object.assign(mocks.realization, { data: undefined, error: new ApiClientError(404, "tidak ada", { code: "NOT_FOUND" }) });
         renderDetail();
         expect(screen.getByText("Realisasi lembur tidak ditemukan.")).toBeTruthy();
+    });
+
+    it("announces a failed load in an Alert and keeps the retry button (tofe-r1-s17-F3)", () => {
+        Object.assign(mocks.realization, { data: undefined, error: new Error("boom") });
+        renderDetail();
+        expect(within(screen.getByRole("alert")).getByText("Realisasi lembur tidak dapat dimuat. Coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.realization.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the typed values when another realization with the same revision opens (tofe-r1-s17-F2)", () => {
+        Object.assign(mocks.realization, { data: realizationDetail({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }) });
+        const view = renderDetail();
+        fireEvent.change(screen.getByLabelText(/Menit Terverifikasi/), { target: { value: "10" } });
+        Object.assign(mocks.realization, { data: realizationDetail({ id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }) });
+        view.rerender(<JotaiProvider store={store}><OvertimeRealizationDetail id={ID} /></JotaiProvider>);
+        expect((screen.getByLabelText(/Menit Terverifikasi/) as HTMLInputElement).value).toBe("90");
     });
 
     it("VerifyFormRevision_AC26: the first verification at the proposal sends revision 0 and no reason", async () => {

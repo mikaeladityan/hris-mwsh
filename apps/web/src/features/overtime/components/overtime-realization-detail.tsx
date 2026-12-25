@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, ChevronLeft, FileQuestion } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
@@ -111,9 +112,11 @@ export function OvertimeRealizationDetail({ id }: { id: string }) {
     }
     if (error || !data) {
         return (
-            <div className="flex flex-col items-center gap-3 py-10 text-center">
-                <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
-                <p className="text-sm font-semibold">Realisasi lembur tidak dapat dimuat. Coba lagi.</p>
+            <div className="flex flex-col items-center gap-3 py-10">
+                <Alert variant="destructive">
+                    <AlertTriangle aria-hidden="true" />
+                    <AlertDescription>Realisasi lembur tidak dapat dimuat. Coba lagi.</AlertDescription>
+                </Alert>
                 <Button variant="outline" size="sm" onClick={() => void refetch()}>
                     Coba Lagi
                 </Button>
@@ -144,7 +147,8 @@ export function OvertimeRealizationDetail({ id }: { id: string }) {
             <History realization={data} />
             <Can perm={PERMISSIONS.overtime.verify}>
                 <OvertimeVerifyForm
-                    key={data.revision_no}
+                    // Two realizations that were never verified both have `revision_no` 0: the id keeps the typed values apart.
+                    key={`${data.id}:${data.revision_no}`}
                     realization={data}
                     reload={() => void refetch()}
                     onBack={() => void navigate({ to: "/lembur/verifikasi", search: { page: 1 } })}

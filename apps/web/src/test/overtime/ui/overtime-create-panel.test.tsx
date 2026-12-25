@@ -170,7 +170,7 @@ describe("OvertimeOrderPreviewLine", () => {
         mocks.preview.data = PREVIEW();
         renderPanel();
         await fillOrder();
-        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 dari 4 jam. Minggu ini 12 dari 18 jam.");
+        expect(screen.getByTestId("overtime-preview-line").textContent).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.");
         expect(screen.getByText("Hari kerja selalu memakai Uang Lembur.")).toBeTruthy();
         // The radio group sits in a disabled fieldset, so the browser treats the item as disabled.
         expect(screen.getByRole("radio", { name: "Cuti Pengganti" }).matches(":disabled")).toBe(true);

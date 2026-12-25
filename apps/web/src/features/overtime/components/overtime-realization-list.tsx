@@ -3,6 +3,7 @@ import { TableLoadError } from "@/components/table-load-error";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { TAB_LIST_TAKE, toTabListQuery, type TabListSearch } from "../overtime-tab.search";
 import { VERIFY_TABS } from "../overtime.labels";
 import { useOvertimeRealizationList } from "../use.overtime";
@@ -25,6 +26,8 @@ export function OvertimeRealizationList({ search, onSearch }: Props) {
     const list = useOvertimeRealizationList(toTabListQuery(search));
     const items = list.data?.items ?? [];
     const tab = search.tab ?? "pending";
+    // A page behind the last page keeps its pager and moves to the last page, with the same tab (DS-G06).
+    useReturnToLastPage({ page: search.page, total: list.data?.total, take: TAB_LIST_TAKE, settled: !list.isFetching, onPage: (page) => onSearch({ ...search, page }) });
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -36,7 +39,7 @@ export function OvertimeRealizationList({ search, onSearch }: Props) {
                         <TableLoadError object="realisasi lembur" onRetry={() => void list.refetch()} />
                     ) : list.isLoading ? (
                         <TableSkeleton />
-                    ) : !list.isFetching && items.length === 0 ? (
+                    ) : !list.isFetching && list.data?.total === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">
                             {tab === "pending" ? "Tidak ada lembur yang perlu diverifikasi" : "Belum ada lembur yang selesai diverifikasi"}
                         </p>

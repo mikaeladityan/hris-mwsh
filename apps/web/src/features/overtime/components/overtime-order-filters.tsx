@@ -7,7 +7,7 @@ import { SelectFilter, type Option } from "@/components/ui/form/select";
 import { Input } from "@/components/ui/input";
 import type { OvertimeDayTypeDTO, OvertimeOrderStatusDTO } from "@/lib/contract-types";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { countOrderFilters, type OrderListSearch } from "../overtime-orders.search";
+import { countOrderFilters, normalizeSearchText, type OrderListSearch } from "../overtime-orders.search";
 import { DAY_TYPE_LABELS, ORDER_STATUS_LABELS } from "../overtime.labels";
 
 const STATUS_OPTIONS: Option[] = Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({ value, label }));
@@ -16,28 +16,32 @@ const DAY_TYPE_OPTIONS: Option[] = Object.entries(DAY_TYPE_LABELS).map(([value, 
 interface Props {
     search: OrderListSearch;
     onSearch: (next: OrderListSearch) => void;
+    /** The committed text of the search field. It lives in the page state, not in the URL (FS11). */
+    searchText: string;
+    onSearchText: (next: string) => void;
 }
 
 /**
  * The toolbar of `/lembur/perintah` (overtime ui.md → Screen design decisions; DS-G01): a search field for the employee name
  * or number, and a filter dialog with Status, Jenis Hari, and Periode. The search runs on the server before the paging. The
- * URL holds ids and dates, never a name (FS11). A filter or search change resets the page (FD04).
+ * URL holds ids and dates, never a name (FS11): the text stays in the page state. A filter or search change resets the page (FD04).
  */
-export function OvertimeOrderFilters({ search, onSearch }: Props) {
+export function OvertimeOrderFilters({ search, onSearch, searchText, onSearchText }: Props) {
     const [open, setOpen] = useState(false);
     const active = countOrderFilters(search);
     const apply = (patch: Partial<OrderListSearch>) => onSearch({ ...search, ...patch, page: 1 });
-    // A text of one character is not a search (the API needs 2 to 100): the URL then holds no search.
+    // A text of one character is not a search (the API needs 2 to 100): the state then holds no search.
     const commitSearch = useCallback(
         (value: string) => {
-            const next = value.trim().length >= 2 ? value.trim() : undefined;
-            // No change of the URL value: no navigation (a one-character text would otherwise commit again and again).
-            if (next === search.search) return;
-            onSearch({ ...search, search: next, page: 1 });
+            const next = normalizeSearchText(value) ?? "";
+            // No change of the value: no update (a one-character text would otherwise commit again and again).
+            if (next === searchText) return;
+            onSearchText(next);
+            if (search.page !== 1) onSearch({ ...search, page: 1 });
         },
-        [onSearch, search],
+        [onSearch, onSearchText, search, searchText],
     );
-    const searchInput = useDebouncedUrlInput(search.search ?? "", commitSearch);
+    const searchInput = useDebouncedUrlInput(searchText, commitSearch);
 
     return (
         <div className="flex flex-wrap items-center gap-2">
@@ -78,7 +82,7 @@ export function OvertimeOrderFilters({ search, onSearch }: Props) {
                         <DateRangePickerFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} placeholder="Periode" />
                     </div>
                     <DialogFooter>
-                        <Button type="button" variant="outline" disabled={active === 0} onClick={() => onSearch({ page: 1, ...(search.search ? { search: search.search } : {}) })}>
+                        <Button type="button" variant="outline" disabled={active === 0} onClick={() => onSearch({ page: 1 })}>
                             Reset Filter
                         </Button>
                         <Button type="button" onClick={() => setOpen(false)}>

@@ -8,6 +8,7 @@ import type {
     QueryOvertimeRealizationListDTO,
     RequestOvertimePreviewDTO,
 } from "@/lib/contract-types";
+import { opaqueKey } from "@/lib/opaque-key";
 import * as overtimeService from "./overtime.service";
 
 export const OVERTIME_KEY = ["overtime"] as const;
@@ -22,6 +23,8 @@ export const OVERTIME_ME_MAX_PAGES = 4;
 /** A holiday work decision that answers one of these codes makes the screen reload the list row (`overtime/api.md`). */
 const HOLIDAY_RELOAD_CODES: readonly string[] = ["STALE_PROPOSAL", "REALIZATION_PENDING"];
 export const holidayRowNeedsReload = (error: unknown): boolean => HOLIDAY_RELOAD_CODES.includes(apiErrorCode(error) ?? "");
+
+const orderListKeyParams = ({ search, ...rest }: QueryOvertimeOrderListDTO) => (search ? { ...rest, search: opaqueKey("search", search) } : rest);
 
 // Orders are personal data. Each key carries the signed-in account id, so a later session in the same tab never reads
 // rows that an earlier account loaded (FS02). The root still invalidates all.
@@ -44,7 +47,8 @@ export const overtimeQueries = {
         }),
     orders: (accountScope: string, params: QueryOvertimeOrderListDTO) =>
         queryOptions({
-            queryKey: [...OVERTIME_KEY, accountScope, "orders", params] as const,
+            // The search text can be a name: only an opaque id of it goes into the key (FS11).
+            queryKey: [...OVERTIME_KEY, accountScope, "orders", orderListKeyParams(params)] as const,
             queryFn: () => overtimeService.listOrders(params),
             staleTime: OVERTIME_LIST_STALE_TIME,
         }),
@@ -56,14 +60,16 @@ export const overtimeQueries = {
         }),
     employeeLookup: (accountScope: string, params: QueryOvertimeLookupEmployeesDTO) =>
         queryOptions({
-            queryKey: [...OVERTIME_KEY, accountScope, "employee-lookup", params] as const,
+            // The search text can be a name: only an opaque id of the params goes into the key (FS11).
+            queryKey: [...OVERTIME_KEY, accountScope, "employee-lookup", params.work_date, opaqueKey("lookup", params)] as const,
             queryFn: () => overtimeService.lookupEmployees(params),
             staleTime: OVERTIME_LIST_STALE_TIME,
         }),
     // A POST that writes nothing. A 422 is a rule answer (cap, overlap), so it never retries and never reuses an old answer.
     orderPreview: (accountScope: string, body: RequestOvertimePreviewDTO) =>
         queryOptions({
-            queryKey: [...OVERTIME_KEY, accountScope, "order-preview", body] as const,
+            // The body ties an employee to a work window: only an opaque id of the body goes into the key (FS11).
+            queryKey: [...OVERTIME_KEY, accountScope, "order-preview", opaqueKey("preview", body)] as const,
             queryFn: () => overtimeService.previewOrder(body),
             staleTime: 0,
             retry: false,

@@ -2,7 +2,7 @@
 import { zoneLabel } from "@/features/attendance/today.logic";
 import { formatDateRange } from "@/features/permohonan/permohonan.format";
 import { ApiClientError, apiErrorCode } from "@/lib/api-error";
-import type { OvertimeOrderStatusDTO, ResponseOvertimePreviewDTO } from "@/lib/contract-types";
+import type { ResponseOvertimeMyOrderDTO, ResponseOvertimePreviewDTO } from "@/lib/contract-types";
 import { instantToLocal } from "@/lib/local-time";
 import { formatQuantity } from "@/lib/utils";
 import { DAY_TYPE_LABELS } from "./overtime.labels";
@@ -45,7 +45,7 @@ export function formatClockRangeInZone(start: string, end: string, timeZone: str
  * `Terima` and `Tolak` show for an `APPROVED` order whose window has not started (ui.md → Own order detail). The server tests
  * the same rule and answers 409 when the time has passed; this check only hides the buttons.
  */
-export const canRespondToOrder = (order: { status: OvertimeOrderStatusDTO; window_start: string }, now: Date): boolean =>
+export const canRespondToOrder = (order: Pick<ResponseOvertimeMyOrderDTO, "status" | "window_start">, now: Date): boolean =>
     order.status === "APPROVED" && Date.parse(order.window_start) > now.getTime();
 
 export const ORDER_STARTED_MESSAGE = "Perintah sudah dimulai. Terima atau tolak tidak lagi tersedia.";
@@ -65,19 +65,18 @@ export function orderConflictMessage(error: unknown): string | null {
 /** The credit of a holiday work record. `units` count half days (0 to 2): "1 hari", "0,5 hari", "0 hari". */
 export const formatHolidayUnits = (units: number): string => `${formatQuantity(units / 2, 1)} hari`;
 
-const hours = (minutes: number): string => formatQuantity(minutes / MINUTES_PER_HOUR, 1);
-
 /**
- * The live check line of the create panel: "Hari Kerja. Durasi 2 jam. Hari ini 3 dari 4 jam. Minggu ini 12 dari 18 jam."
- * The used minutes of the server exclude this window, so the line adds it. A rest day or a holiday has no cap (null fields).
+ * The live check line of the create panel: "Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam."
+ * The used minutes of the server exclude this window, so the line adds it. The total shows with minute precision: 239 of 240
+ * minutes never reads as full. A rest day or a holiday has no cap (null fields).
  */
 export function previewLine(preview: ResponseOvertimePreviewDTO): string {
     const parts = [`${DAY_TYPE_LABELS[preview.day_type]}.`, `Durasi ${formatDuration(preview.window_minutes)}.`];
     if (preview.day_minutes_used !== null && preview.day_minutes_max !== null) {
-        parts.push(`Hari ini ${hours(preview.day_minutes_used + preview.window_minutes)} dari ${hours(preview.day_minutes_max)} jam.`);
+        parts.push(`Hari ini ${formatDuration(preview.day_minutes_used + preview.window_minutes)} dari ${formatDuration(preview.day_minutes_max)}.`);
     }
     if (preview.week_minutes_used !== null && preview.week_minutes_max !== null) {
-        parts.push(`Minggu ini ${hours(preview.week_minutes_used + preview.window_minutes)} dari ${hours(preview.week_minutes_max)} jam.`);
+        parts.push(`Minggu ini ${formatDuration(preview.week_minutes_used + preview.window_minutes)} dari ${formatDuration(preview.week_minutes_max)}.`);
     }
     return parts.join(" ");
 }

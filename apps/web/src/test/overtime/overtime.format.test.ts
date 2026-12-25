@@ -69,7 +69,12 @@ describe("orderConflictMessage", () => {
 
 describe("previewLine", () => {
     it("shows the day type, the duration, and the day and week caps with this window counted", () => {
-        expect(previewLine(preview())).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 dari 4 jam. Minggu ini 12 dari 18 jam.");
+        expect(previewLine(preview())).toBe("Hari Kerja. Durasi 2 jam. Hari ini 3 jam dari 4 jam. Minggu ini 12 jam dari 18 jam.");
+    });
+
+    it("keeps minute precision, so 239 of 240 minutes never reads as full (tofe-r1-s19-F1)", () => {
+        const line = previewLine(preview({ day_minutes_used: 119, window_minutes: 120 }));
+        expect(line).toContain("Hari ini 3 jam 59 menit dari 4 jam.");
     });
 
     it("leaves the caps out for a rest day or a holiday (BR5, BR6)", () => {

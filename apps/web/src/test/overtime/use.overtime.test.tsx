@@ -233,6 +233,19 @@ describe("holiday work decision write", () => {
     expect(calls[0][1]).toMatchObject({ decision: "APPROVE", expected_proposal_revision: 4, idempotency_key: expect.stringMatching(UUID) });
   });
 
+  it("reloads the leave balances after a decision, because an approval can add a comp credit (tofe-r1-s21-F3)", async () => {
+    const { qc, wrapper } = setup();
+    const spy = vi.spyOn(qc, "invalidateQueries");
+    vi.mocked(overtimeService.decideHolidayWork).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormOvertimeHolidayDecision(useOvertimeHolidayDecisionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ id: ID, body: { decision: "APPROVE", expected_proposal_revision: 4 } });
+    });
+    const keys = spy.mock.calls.map((call) => call[0]?.queryKey);
+    expect(keys).toContainEqual(["leave"]);
+    expect(keys).toContainEqual([...OVERTIME_KEY]);
+  });
+
   it("treats a confirmed 409 STALE_PROPOSAL as a failure, not as a lost answer", async () => {
     const { wrapper } = setup();
     vi.mocked(overtimeService.decideHolidayWork).mockRejectedValueOnce(

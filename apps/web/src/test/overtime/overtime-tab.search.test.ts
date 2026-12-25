@@ -10,6 +10,11 @@ describe("validateTabListSearch", () => {
         expect(validateTabListSearch({ page: 3 })).toEqual({ page: 3 });
     });
 
+    it("never throws for a page that is an object or an array (tofe-r1-s18-F1)", () => {
+        expect(validateTabListSearch({ page: { toString: 0 } })).toEqual({ page: 1 });
+        expect(validateTabListSearch({ page: [2] })).toEqual({ page: 1 });
+    });
+
     it("keeps the done tab, and drops the default and an unknown tab", () => {
         expect(validateTabListSearch({ tab: "done" })).toEqual({ page: 1, tab: "done" });
         expect(validateTabListSearch({ tab: "pending" })).toEqual({ page: 1 });

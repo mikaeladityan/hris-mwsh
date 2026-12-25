@@ -32,7 +32,12 @@ export const orderFormDefaults = (): OrderFormValues => ({
     compensation: "PAY",
 });
 
-const isDate = (value: string): boolean => DATE.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
+// `Date.parse` rolls 30 February over to 2 March, so the round trip must give the same text back.
+const isDate = (value: string): boolean => {
+    if (!DATE.test(value)) return false;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+};
 
 export const OrderFormSchema = FormShape.superRefine((values, ctx) => {
     if (values.employee_id.trim() === "") ctx.addIssue({ code: "custom", path: ["employee_id"], message: "Karyawan wajib dipilih" });

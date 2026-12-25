@@ -2,6 +2,7 @@ import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { LEAVE_KEY } from "@/features/leave/leave.queries";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
 import type {
@@ -239,7 +240,8 @@ export function useFormOvertimeHolidayDecision(slot: OvertimeHolidayDecisionSlot
         execute: (payload, idempotency_key) => overtimeService.decideHolidayWork(payload.id, { ...payload.body, idempotency_key }),
         postReplayCodes: OVERTIME_POST_REPLAY_CODES,
         releaseCodes: OVERTIME_RELEASE_CODES,
-        dependents: [OVERTIME_KEY],
+        // An approval can add a `COMP_CREDIT` to the leave balance of the employee (BR11): the leave balances and ledger reload too.
+        dependents: [OVERTIME_KEY, LEAVE_KEY],
         successToast: (_response, payload) =>
             payload.body.decision === "APPROVE"
                 ? { title: "Kerja Hari Libur", message: "Kerja hari libur disetujui." }

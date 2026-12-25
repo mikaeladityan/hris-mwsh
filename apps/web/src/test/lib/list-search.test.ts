@@ -2,7 +2,23 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { STATUS } from "@hris/shared/enums";
 import { withListWindow, zListTake, zQueryNumber } from "@hris/shared/lib/boundary";
-import { parseListSearch } from "@/lib/list-search";
+import { parseListSearch, readPageSearch } from "@/lib/list-search";
+
+describe("readPageSearch", () => {
+    test("reads page and take, and drops a take equal to the default", () => {
+        expect(readPageSearch({})).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "3", take: "10" })).toStrictEqual({ page: 3, take: 10 });
+        expect(readPageSearch({ page: 2, take: 25 })).toStrictEqual({ page: 2 });
+    });
+
+    test("never throws and falls back to page 1 for an array, an object, zero, or text", () => {
+        expect(readPageSearch({ page: [2] })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: { toString: 0 } })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "0" })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ page: "x", take: "x" })).toStrictEqual({ page: 1 });
+        expect(readPageSearch({ take: 501 })).toStrictEqual({ page: 1 });
+    });
+});
 
 /** A paged list query in the project shape: search, status, page, and take inside the list window. */
 const QueryListSchema = withListWindow(z.object({

@@ -2,7 +2,7 @@
 // AC5, AC18, AC19 (overtime ui.md → Order list, Order detail): the real list, columns, `DataTable`, detail, and cancel action; fakes
 // only for the data and write hooks, the create panel, the router link, the row menu, and the page title. The clock is pinned,
 // because `Batalkan Perintah` follows the window start.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -140,8 +140,24 @@ describe("OvertimeOrderList", () => {
     });
 
     it("asks the server for page and take 25 with the filters of the URL", () => {
-        renderList({ page: 2, search: "budi", status: "ACTIVE" });
-        expect(mocks.listCalls).toContainEqual({ page: 2, take: 25, search: "budi", status: "ACTIVE" });
+        renderList({ page: 2, status: "ACTIVE" });
+        expect(mocks.listCalls).toContainEqual({ page: 2, take: 25, status: "ACTIVE" });
+    });
+
+    it("sends the typed search text to the server and never puts it in the URL (tofe-r1-s16-F1)", () => {
+        vi.useFakeTimers();
+        const { onSearch } = renderList({ page: 1 });
+        fireEvent.change(screen.getByLabelText("Cari karyawan"), { target: { value: "budi" } });
+        act(() => void vi.advanceTimersByTime(600));
+        expect(mocks.listCalls).toContainEqual({ page: 1, take: 25, search: "budi" });
+        for (const call of onSearch.mock.calls) expect(JSON.stringify(call)).not.toContain("budi");
+    });
+
+    it("moves to the last page when the open page is behind it, and keeps the pager (tofe-r1-s16-F2)", () => {
+        Object.assign(mocks.list, { data: { items: [], total: 25, page: 2, take: 25 } });
+        const { onSearch } = renderList({ page: 2, status: "ACTIVE" });
+        expect(screen.queryByText("Belum ada perintah lembur")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, status: "ACTIVE" });
     });
 
     it("shows the primary action `Buat Perintah` for overtime:order:create only, and opens the panel (AC1)", () => {
@@ -165,7 +181,7 @@ describe("OvertimeOrderList", () => {
 
     it("shows `Tidak ada perintah untuk filter ini` with `Reset Filter` when a filter or a search is active", () => {
         Object.assign(mocks.list, { data: { items: [], total: 0, page: 1, take: 25 } });
-        const { onSearch } = renderList({ page: 1, search: "zzz" });
+        const { onSearch } = renderList({ page: 1, status: "ACTIVE" });
         expect(screen.getByText("Tidak ada perintah untuk filter ini")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Reset Filter" }));
         expect(onSearch).toHaveBeenCalledWith({ page: 1 });

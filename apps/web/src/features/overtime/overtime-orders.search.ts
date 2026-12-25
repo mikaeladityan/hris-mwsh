@@ -1,5 +1,7 @@
 // URL state and wire query of the order list `/lembur/perintah` (overtime ui.md → URL state, Screen design decisions).
-// A value that does not fit is dropped: the route never throws on a bad URL (FD04).
+// A value that does not fit is dropped: the route never throws on a bad URL (FD04). The URL holds ids, dates, and a page, never
+// the text of the search field: a name would reach the history and a shared link (FS11, tofe-r1-s16-F1).
+import { readPageSearch } from "@/lib/list-search";
 import type { OvertimeDayTypeDTO, OvertimeOrderStatusDTO, QueryOvertimeOrderListDTO } from "@/lib/contract-types";
 
 export const ORDER_LIST_TAKE = 25;
@@ -15,7 +17,6 @@ const DAY_TYPES: readonly OvertimeDayTypeDTO[] = ["WORKDAY", "WEEKLY_REST", "PUB
 
 export interface OrderListSearch {
     page: number;
-    search?: string;
     status?: OvertimeOrderStatusDTO;
     employee_id?: string;
     from?: string;
@@ -32,10 +33,7 @@ function dateTime(value: unknown): number | null {
 
 /** `/lembur/perintah`. A period with both ends must be in order and at most 366 days; otherwise both ends drop. */
 export const validateOrderListSearch = (search: Record<string, unknown>): OrderListSearch => {
-    const page = Number(search.page);
-    const out: OrderListSearch = { page: Number.isInteger(page) && page >= 1 ? page : 1 };
-    const text = typeof search.search === "string" ? search.search.trim() : "";
-    if (text.length >= SEARCH_MIN && text.length <= SEARCH_MAX) out.search = text;
+    const out: OrderListSearch = { page: readPageSearch(search).page };
     const status = STATUSES.find((value) => value === search.status);
     const dayType = DAY_TYPES.find((value) => value === search.day_type);
     if (status) out.status = status;
@@ -51,10 +49,17 @@ export const validateOrderListSearch = (search: Record<string, unknown>): OrderL
     return out;
 };
 
-export const toOrderListQuery = (search: OrderListSearch): QueryOvertimeOrderListDTO => ({
+/** The text of the search field, or null when it is not a search: the API needs 2 to 100 characters. */
+export const normalizeSearchText = (value: string): string | null => {
+    const text = value.trim();
+    return text.length >= SEARCH_MIN && text.length <= SEARCH_MAX ? text : null;
+};
+
+/** `searchText` is the text of the search field. It never goes into the URL (FS11). */
+export const toOrderListQuery = (search: OrderListSearch, searchText: string | null = null): QueryOvertimeOrderListDTO => ({
     page: search.page,
     take: ORDER_LIST_TAKE,
-    ...(search.search ? { search: search.search } : {}),
+    ...(searchText ? { search: searchText } : {}),
     ...(search.status ? { status: search.status } : {}),
     ...(search.employee_id ? { employee_id: search.employee_id } : {}),
     ...(search.from ? { from: search.from } : {}),

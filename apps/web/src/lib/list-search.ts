@@ -1,3 +1,4 @@
+import { LIST_TAKE_DEFAULT, withListWindow, zListTake, zQueryNumber } from "@hris/shared/lib/boundary";
 import { z } from "zod";
 
 export interface ListSearchOptions {
@@ -41,4 +42,20 @@ export function parseListSearch<T extends z.ZodType>(schema: T, search: Record<s
         if (invalid.size === 0) return fallbackFromDefaults(schema, defaults, known);
         candidate = Object.fromEntries(Object.entries(candidate).filter(([key]) => !invalid.has(key)));
     }
+}
+
+const PageSearchSchema = withListWindow(
+    z.object({
+        page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+        take: zListTake,
+    }),
+);
+
+/**
+ * The `page` and `take` of a hand-written validator. A value that does not fit (an array, an object, text, zero) drops to its
+ * default and never throws (FD04). A `take` equal to the default is left out, so the URL stays short.
+ */
+export function readPageSearch(search: Record<string, unknown>): { page: number; take?: number } {
+    const { page, take } = parseListSearch(PageSearchSchema, search);
+    return take === LIST_TAKE_DEFAULT ? { page } : { page, take };
 }

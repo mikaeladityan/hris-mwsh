@@ -34,6 +34,14 @@ describe("OrderFormSchema", () => {
         expect(paths).toEqual(expect.arrayContaining(["employee_id", "start_date", "end_time", "reason"]));
     });
 
+    it("refuses 30 February and accepts 29 February of a leap year (tofe-r1-s18-F2)", () => {
+        const refused = OrderFormSchema.safeParse(base({ start_date: "2027-02-30", end_date: "2027-02-30" }));
+        expect(refused.success).toBe(false);
+        const paths = refused.success ? [] : refused.error.issues.map((issue) => issue.path.join("."));
+        expect(paths).toEqual(expect.arrayContaining(["start_date", "end_date"]));
+        expect(OrderFormSchema.safeParse(base({ start_date: "2028-02-29", end_date: "2028-02-29" })).success).toBe(true);
+    });
+
     it("refuses a time that is not JJ:MM", () => {
         const result = OrderFormSchema.safeParse(base({ start_time: "6 sore" }));
         expect(result.success).toBe(false);
