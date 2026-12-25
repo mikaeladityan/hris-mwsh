@@ -183,3 +183,41 @@ SET count = leave_adjust_counters.count + 1,
         ELSE leave_adjust_counters.alerted_at
     END
 RETURNING count, alerted_at;
+
+-- The fixed go-live date of the grant job (data.md → leave_cursors). The job never grants a period that starts before it.
+-- No row means that the post-sync seed of cmd/migrate has not run (plan T68).
+-- name: GetGrantFrom :one
+SELECT grant_from
+FROM leave_cursors
+WHERE name = 'annual_grant';
+
+-- The active employees whose latest grant mark is due, and the active employees that have no mark (they get an opening
+-- mark first). Eligibility is not a filter: an ineligible or zero-grant period is selected too, so that the settle step
+-- writes its mark (BR3, AC3, AC29). Keyset on the employee id, so a failed employee never blocks a later one (J03).
+-- name: DueAnniversaries :many
+WITH latest AS (
+    SELECT DISTINCT ON (m.employee_id) m.employee_id, m.next_due_on
+    FROM leave_grant_marks m
+    WHERE m.employee_id > @after::text
+    ORDER BY m.employee_id, m.period_start DESC
+)
+SELECT e.id
+FROM employees e
+LEFT JOIN latest l ON l.employee_id = e.id
+WHERE e.status = 'ACTIVE' AND e.id > @after::text AND (l.employee_id IS NULL OR l.next_due_on <= @today::date)
+ORDER BY e.id
+LIMIT @take::int;
+
+-- The latest mark of one employee, read under the employee lock. No row means that the employee has no mark yet.
+-- name: GetLatestGrantMark :one
+SELECT period_start, period_no, period_months, next_due_on
+FROM leave_grant_marks
+WHERE employee_id = @employee_id
+ORDER BY period_start DESC
+LIMIT 1;
+
+-- A mark settles one period. lot_id is null for a zero or skipped grant. The key (employee, period start) is the second
+-- guard against a second grant of one period (BR3, AB9, D03).
+-- name: InsertGrantMark :exec
+INSERT INTO leave_grant_marks (employee_id, period_start, period_no, period_months, next_due_on, granted_units, lot_id)
+VALUES (@employee_id, @period_start, @period_no, @period_months, @next_due_on, @granted_units, sqlc.narg('lot_id'));

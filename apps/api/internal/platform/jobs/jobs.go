@@ -72,6 +72,8 @@ const (
 	KindCalendarSourceCSVImport = "calendar_source_csv_import"
 	// KindScheduleAssignmentImport writes the valid rows of a previewed assignment CSV import (schedule BR43).
 	KindScheduleAssignmentImport = "schedule_assignment_import"
+	// KindLeaveAnnualGrant grants the annual leave of each employee on the work anniversary, daily at 01:00 (leave BR3).
+	KindLeaveAnnualGrant = "leave_annual_grant"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

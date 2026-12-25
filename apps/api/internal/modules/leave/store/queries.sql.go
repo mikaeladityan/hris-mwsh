@@ -77,6 +77,50 @@ func (q *Queries) BumpAdjustCounter(ctx context.Context, arg BumpAdjustCounterPa
 	return i, err
 }
 
+const dueAnniversaries = `-- name: DueAnniversaries :many
+WITH latest AS (
+    SELECT DISTINCT ON (m.employee_id) m.employee_id, m.next_due_on
+    FROM leave_grant_marks m
+    WHERE m.employee_id > $1::text
+    ORDER BY m.employee_id, m.period_start DESC
+)
+SELECT e.id
+FROM employees e
+LEFT JOIN latest l ON l.employee_id = e.id
+WHERE e.status = 'ACTIVE' AND e.id > $1::text AND (l.employee_id IS NULL OR l.next_due_on <= $2::date)
+ORDER BY e.id
+LIMIT $3::int
+`
+
+type DueAnniversariesParams struct {
+	After string
+	Today pgtype.Date
+	Take  int32
+}
+
+// The active employees whose latest grant mark is due, and the active employees that have no mark (they get an opening
+// mark first). Eligibility is not a filter: an ineligible or zero-grant period is selected too, so that the settle step
+// writes its mark (BR3, AC3, AC29). Keyset on the employee id, so a failed employee never blocks a later one (J03).
+func (q *Queries) DueAnniversaries(ctx context.Context, arg DueAnniversariesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, dueAnniversaries, arg.After, arg.Today, arg.Take)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ensureHead = `-- name: EnsureHead :exec
 INSERT INTO leave_balance_heads (employee_id, bucket)
 VALUES ($1, $2)
@@ -136,6 +180,21 @@ func (q *Queries) GetEmployeeJoinDate(ctx context.Context, id string) (pgtype.Da
 	return join_date, err
 }
 
+const getGrantFrom = `-- name: GetGrantFrom :one
+SELECT grant_from
+FROM leave_cursors
+WHERE name = 'annual_grant'
+`
+
+// The fixed go-live date of the grant job (data.md → leave_cursors). The job never grants a period that starts before it.
+// No row means that the post-sync seed of cmd/migrate has not run (plan T68).
+func (q *Queries) GetGrantFrom(ctx context.Context) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getGrantFrom)
+	var grant_from pgtype.Date
+	err := row.Scan(&grant_from)
+	return grant_from, err
+}
+
 const getHeadForUpdate = `-- name: GetHeadForUpdate :one
 SELECT employee_id, bucket, balance_units, held_units
 FROM leave_balance_heads
@@ -156,6 +215,34 @@ func (q *Queries) GetHeadForUpdate(ctx context.Context, arg GetHeadForUpdatePara
 		&i.Bucket,
 		&i.BalanceUnits,
 		&i.HeldUnits,
+	)
+	return i, err
+}
+
+const getLatestGrantMark = `-- name: GetLatestGrantMark :one
+SELECT period_start, period_no, period_months, next_due_on
+FROM leave_grant_marks
+WHERE employee_id = $1
+ORDER BY period_start DESC
+LIMIT 1
+`
+
+type GetLatestGrantMarkRow struct {
+	PeriodStart  pgtype.Date
+	PeriodNo     int32
+	PeriodMonths int32
+	NextDueOn    pgtype.Date
+}
+
+// The latest mark of one employee, read under the employee lock. No row means that the employee has no mark yet.
+func (q *Queries) GetLatestGrantMark(ctx context.Context, employeeID string) (GetLatestGrantMarkRow, error) {
+	row := q.db.QueryRow(ctx, getLatestGrantMark, employeeID)
+	var i GetLatestGrantMarkRow
+	err := row.Scan(
+		&i.PeriodStart,
+		&i.PeriodNo,
+		&i.PeriodMonths,
+		&i.NextDueOn,
 	)
 	return i, err
 }
@@ -337,6 +424,36 @@ func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) (Leave
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertGrantMark = `-- name: InsertGrantMark :exec
+INSERT INTO leave_grant_marks (employee_id, period_start, period_no, period_months, next_due_on, granted_units, lot_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertGrantMarkParams struct {
+	EmployeeID   string
+	PeriodStart  pgtype.Date
+	PeriodNo     int32
+	PeriodMonths int32
+	NextDueOn    pgtype.Date
+	GrantedUnits int32
+	LotID        pgtype.Text
+}
+
+// A mark settles one period. lot_id is null for a zero or skipped grant. The key (employee, period start) is the second
+// guard against a second grant of one period (BR3, AB9, D03).
+func (q *Queries) InsertGrantMark(ctx context.Context, arg InsertGrantMarkParams) error {
+	_, err := q.db.Exec(ctx, insertGrantMark,
+		arg.EmployeeID,
+		arg.PeriodStart,
+		arg.PeriodNo,
+		arg.PeriodMonths,
+		arg.NextDueOn,
+		arg.GrantedUnits,
+		arg.LotID,
+	)
+	return err
 }
 
 const insertLot = `-- name: InsertLot :one
