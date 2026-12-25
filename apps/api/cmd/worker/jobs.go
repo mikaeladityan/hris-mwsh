@@ -22,7 +22,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
@@ -103,8 +102,8 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 		Privacy:   platformprivacynotice.New(settingsReader, businessZone),
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
-			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: permohonanPorts.OpenRequests, Opener: permohonanPorts.Opener,
-			// T67: the reader of overtime. T93 removes the old Overtime field.
+			OpenRequests: permohonanPorts.OpenRequests, Opener: permohonanPorts.Opener,
+			// T67: the reader of overtime.
 			OvertimeWindows: overtime.NewWindowReader(),
 		},
 		TimeOff: permohonanPorts.TimeOff,

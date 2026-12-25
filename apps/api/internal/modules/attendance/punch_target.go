@@ -255,9 +255,8 @@ func numberOrderTargets(cands []target, records []store.ListRecordsOfDatesRow) {
 	}
 }
 
-// overtimeWindows gives the windows of a day off, ordered by start. It joins the list of the OvertimeWindowReader (a nil
-// reader answers none, so the day stays closed) with the single order of the old port, which T93 removes. A window that
-// both ports give counts once. Each window is one occurrence of the day, so two orders make two records (BR7 of overtime).
+// overtimeWindows gives the windows of a day off, ordered by start. A nil OvertimeWindowReader answers none, so the day
+// stays closed. Each window is one occurrence of the day, so two orders make two records (BR7 of overtime).
 func (s *service) overtimeWindows(ctx context.Context, tx pgx.Tx, employeeID string, day time.Time) ([]attendanceports.OvertimeOrder, error) {
 	var reader attendanceports.OvertimeWindowReader = attendanceports.NoOvertimeWindows{}
 	if s.Ports.OvertimeWindows != nil {
@@ -268,15 +267,6 @@ func (s *service) overtimeWindows(ctx context.Context, tx pgx.Tx, employeeID str
 		return nil, fmt.Errorf("attendance: overtime windows: %w", err)
 	}
 	out := slices.Clone(windows)
-	order, ok, err := s.Ports.Overtime.ApprovedOrder(ctx, tx, employeeID, day)
-	if err != nil {
-		return nil, fmt.Errorf("attendance: overtime order: %w", err)
-	}
-	if ok && !slices.ContainsFunc(out, func(w attendanceports.OvertimeOrder) bool {
-		return w.StartsAt.Equal(order.StartsAt) && w.EndsAt.Equal(order.EndsAt)
-	}) {
-		out = append(out, order)
-	}
 	slices.SortStableFunc(out, func(a, b attendanceports.OvertimeOrder) int { return a.StartsAt.Compare(b.StartsAt) })
 	return out, nil
 }

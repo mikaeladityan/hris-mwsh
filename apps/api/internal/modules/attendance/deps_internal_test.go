@@ -42,7 +42,6 @@ func fullServices() Services {
 		Privacy:   fakePrivacy{},
 		Placement: fakePlacementSource{},
 		Ports: Ports{
-			Overtime:     attendanceports.NoOvertimeOrders{},
 			OpenRequests: attendanceports.NoOpenRequests{},
 			Opener:       attendanceports.NoRequestOpener{},
 		},
@@ -56,13 +55,12 @@ func TestServicesRefuseAMissingDependency(t *testing.T) {
 		t.Fatalf("a full wiring is refused: %v", err)
 	}
 	cases := map[string]func(*Services){
-		"privacy reader":        func(s *Services) { s.Privacy = nil },
-		"placement source":      func(s *Services) { s.Placement = nil },
-		"planned-work reader":   func(s *Services) { s.Planned = nil },
-		"settings reader":       func(s *Services) { s.Settings = nil },
-		"overtime order reader": func(s *Services) { s.Ports.Overtime = nil },
-		"open request reader":   func(s *Services) { s.Ports.OpenRequests = nil },
-		"request opener":        func(s *Services) { s.Ports.Opener = nil },
+		"privacy reader":      func(s *Services) { s.Privacy = nil },
+		"placement source":    func(s *Services) { s.Placement = nil },
+		"planned-work reader": func(s *Services) { s.Planned = nil },
+		"settings reader":     func(s *Services) { s.Settings = nil },
+		"open request reader": func(s *Services) { s.Ports.OpenRequests = nil },
+		"request opener":      func(s *Services) { s.Ports.Opener = nil },
 	}
 	for name, remove := range cases {
 		s := fullServices()

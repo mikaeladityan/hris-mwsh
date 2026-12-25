@@ -404,7 +404,7 @@ func TestPunchReplacementOrderNewOccurrence_A7(t *testing.T) {
 	}
 }
 
-// A nil window reader keeps a day off closed (fail closed). The old single-order port stays honored until T93.
+// A nil window reader keeps a day off closed (fail closed), also when a window exists in the fake that is not bound.
 func TestPunchNilWindowReaderFailsClosed(t *testing.T) {
 	e := buildEnv(t, false)
 	day := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
@@ -414,6 +414,6 @@ func TestPunchNilWindowReaderFailsClosed(t *testing.T) {
 	e.setNow(local(t, "2027-01-05 18:30:00"))
 	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
 
-	e.overtime.orders[workDay] = overtimeOrder(local(t, "2027-01-05 18:00:00"), local(t, "2027-01-05 20:00:00"))
-	e.mustIn(withNote(e.newPunch(w)))
+	e.windows.byDate[workDay] = []attendanceports.OvertimeOrder{overtimeOrder(local(t, "2027-01-05 18:00:00"), local(t, "2027-01-05 20:00:00"))}
+	wantStatus(t, e.clockIn(withNote(e.newPunch(w))), http.StatusUnprocessableEntity, "DAY_OFF")
 }

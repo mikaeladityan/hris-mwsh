@@ -168,7 +168,7 @@ SELECT EXISTS (
 SELECT time_zone FROM locations WHERE id = sqlc.arg(id)::text;
 
 -- name: ActiveOrderWindows :many
--- The OvertimeOrderReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
+-- The OvertimeWindowReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
 SELECT id, window_start, window_end
 FROM overtime_orders
 WHERE employee_id = sqlc.arg(employee_id)::text AND work_date = sqlc.arg(work_date)::date AND status = 'ACTIVE'

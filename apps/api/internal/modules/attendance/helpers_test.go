@@ -190,16 +190,6 @@ func (f *fakeOpenRequests) set(id string, open bool) {
 	f.ids[id] = open
 }
 
-// fakeOvertime answers the approved orders by local date.
-type fakeOvertime struct {
-	orders map[string]attendanceports.OvertimeOrder
-}
-
-func (f fakeOvertime) ApprovedOrder(_ context.Context, _ attendanceports.DBTX, _ string, day time.Time) (attendanceports.OvertimeOrder, bool, error) {
-	o, ok := f.orders[day.Format(time.DateOnly)]
-	return o, ok, nil
-}
-
 type env struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
@@ -215,7 +205,6 @@ type env struct {
 	storage             *fakeStorage
 	opener              *countingOpener
 	openReqs            *fakeOpenRequests
-	overtime            fakeOvertime
 	windows             *fakeWindows
 	timeOff             *fakeTimeOff
 	redis               *goredis.Client
@@ -267,9 +256,8 @@ func buildEnv(t *testing.T, wireWindows bool) *env {
 		t: t, pool: pool, issued: map[string]string{}, now: fixedNow,
 		planned: &fakePlanned{answers: map[string]plannedwork.Answer{}}, privacy: &fakePrivacy{compliant: true},
 		storage: &fakeStorage{objects: map[string][]byte{}}, opener: &countingOpener{}, openReqs: &fakeOpenRequests{ids: map[string]bool{}},
-		overtime: fakeOvertime{orders: map[string]attendanceports.OvertimeOrder{}},
-		windows:  &fakeWindows{byDate: map[string][]attendanceports.OvertimeOrder{}},
-		timeOff:  &fakeTimeOff{claims: map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}},
+		windows: &fakeWindows{byDate: map[string][]attendanceports.OvertimeOrder{}},
+		timeOff: &fakeTimeOff{claims: map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim{}},
 	}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATA', 'Atta Co', now()) RETURNING id`)
 	e.other = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ATB', 'Attb Co', now()) RETURNING id`)
@@ -304,7 +292,7 @@ func buildEnv(t *testing.T, wireWindows bool) *env {
 		Planned:   e.planned,
 		Privacy:   e.privacy,
 		Placement: fakePlacement{company: e.company, location: e.location},
-		Ports:     attendance.Ports{Overtime: e.overtime, OpenRequests: e.openReqs, Opener: e.opener},
+		Ports:     attendance.Ports{OpenRequests: e.openReqs, Opener: e.opener},
 		TimeOff:   e.timeOff,
 	}
 	if wireWindows {

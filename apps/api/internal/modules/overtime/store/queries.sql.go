@@ -125,7 +125,7 @@ type ActiveOrderWindowsRow struct {
 	WindowEnd   pgtype.Timestamptz
 }
 
-// The OvertimeOrderReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
+// The OvertimeWindowReader answer (BR10): the windows of every ACTIVE order of the employee on the date, by start.
 func (q *Queries) ActiveOrderWindows(ctx context.Context, arg ActiveOrderWindowsParams) ([]ActiveOrderWindowsRow, error) {
 	rows, err := q.db.Query(ctx, activeOrderWindows, arg.EmployeeID, arg.WorkDate)
 	if err != nil {

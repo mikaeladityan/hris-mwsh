@@ -34,7 +34,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -186,8 +185,6 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 		// The same placement source that the Settings reads use: the location and the Settings subject of an employee.
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
-			// T93 removes the old Overtime field.
-			Overtime:        attendanceports.NoOvertimeOrders{},
 			OvertimeWindows: bindings.OvertimeWindows,
 			OpenRequests:    permohonanPorts.OpenRequests,
 			Opener:          permohonanPorts.Opener,

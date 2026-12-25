@@ -29,10 +29,8 @@ type PrivacyReader interface {
 // Ports are the interfaces to the modules that do not exist yet (platform/attendanceports). internal/app wires the
 // defaults of that package until Permohonan and overtime ship.
 type Ports struct {
-	Overtime attendanceports.OvertimeOrderReader
 	// OvertimeWindows lists every ACTIVE overtime window of a day off (BR7 and BR10 of overtime). It is nil-safe: nil means
-	// attendanceports.NoOvertimeWindows, so a day off stays closed. Plan T64 sets it to that default and T67 binds the real
-	// reader. T93 removes the old Overtime field.
+	// attendanceports.NoOvertimeWindows, so a day off stays closed.
 	OvertimeWindows attendanceports.OvertimeWindowReader
 	OpenRequests    attendanceports.OpenRequestReader
 	Opener          attendanceports.RequestOpener
@@ -63,8 +61,6 @@ func (s Services) validate() error {
 		return errors.New("attendance: the privacy reader is missing")
 	case s.Placement == nil:
 		return errors.New("attendance: the placement source is missing")
-	case s.Ports.Overtime == nil:
-		return errors.New("attendance: the overtime order reader is missing")
 	case s.Ports.OpenRequests == nil:
 		return errors.New("attendance: the open request reader is missing")
 	case s.Ports.Opener == nil:
