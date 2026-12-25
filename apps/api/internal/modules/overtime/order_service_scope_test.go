@@ -76,6 +76,13 @@ func TestOrderWorkDateFirstDayOfPlacement(t *testing.T) {
 	// A start before the placement begins is still a 404.
 	_, err = e.create(e.request(tue, "18:00", "20:00", ""))
 	appError(t, err, http.StatusNotFound, "")
+	// tobo-r3-r3-s1-F1: Monday 12:00 UTC is two days before the placement. Its three candidates (Sunday to Tuesday) hold no
+	// placement, but the answer is the same 404 as for Tuesday, for the actor in scope and out of scope.
+	monday := e.request(mon, "19:00", "20:00", "")
+	_, err = e.create(monday)
+	appError(t, err, http.StatusNotFound, "")
+	_, err = e.svc.CreateOrder(e.ctx, e.outsideActor(), newKey(), monday)
+	appError(t, err, http.StatusNotFound, "")
 }
 
 // BR1, S05, tobo-r2-r2-s6-F1: a start before the placement begins is a 404 for an actor out of scope too. The first day of the

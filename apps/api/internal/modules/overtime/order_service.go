@@ -407,6 +407,17 @@ func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, actor Actor, r
 	for _, key := range order {
 		located = located || probes[key].place.LocationID != ""
 	}
+	// The three candidates may all lie before the first placement (a start two days before it). Then none has a location, yet
+	// the date is still not covered. A placement that starts later makes the employee a located one (tobo-r3-r3-s1-F1).
+	if !located {
+		later, err := store.New(d).HasLaterLocatedPlacement(ctx, store.HasLaterLocatedPlacementParams{
+			EmployeeID: req.EmployeeID, AfterDate: pgDate(utc.AddDate(0, 0, 1)),
+		})
+		if err != nil {
+			return fail(fmt.Errorf("overtime: read later placement: %w", err))
+		}
+		located = later
+	}
 	var holds []probe // the candidates whose zone gives the candidate date itself, in scope
 	inconsistent := false
 	inScope := false

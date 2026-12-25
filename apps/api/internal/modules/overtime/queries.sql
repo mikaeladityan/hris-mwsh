@@ -818,6 +818,15 @@ ORDER BY v.revision_no;
 -- Id, number, and name of a set of employees (the lookup of direct reports).
 SELECT id, employee_number, full_name FROM employees WHERE id = ANY (sqlc.arg(ids)::text[]) ORDER BY full_name, id;
 
+-- name: HasLaterLocatedPlacement :one
+-- Whether the employee has a live assignment with a location that starts after the date (tobo-r3-r3-s1-F1). A start
+-- before the first placement is not covered by it, however far before the placement it lies.
+SELECT EXISTS (
+    SELECT 1 FROM employee_assignments a
+    WHERE a.employee_id = sqlc.arg(employee_id)::text AND a.cancelled_at IS NULL AND a.location_id IS NOT NULL
+      AND lower(a.period) > sqlc.arg(after_date)::date
+) AS later_placement;
+
 -- name: GetHolidayWorkView :one
 -- One holiday work record with its employee, for the answer of a decision.
 SELECT h.*, e.company_id AS company_id, e.full_name AS employee_name, e.employee_number AS employee_number

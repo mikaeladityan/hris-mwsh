@@ -3,6 +3,7 @@ package overtime
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 	"time"
 
@@ -163,12 +164,19 @@ func TestRealizationViewUpToTheRevisionOfTheCommand(t *testing.T) {
 
 func TestPageOffset(t *testing.T) {
 	// tobo-r1-s32-F1: page 67108865 with take 64 is 4294967296, the first value that an int32 turns into 0.
-	for _, c := range []struct {
+	type pageCase struct {
 		page, take int
 		want       int64
+	}
+	cases := []pageCase{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}, {67108865, 64, 4294967296}}
+	if strconv.IntSize == 64 {
 		// tobo-r2-r2-s12-F1: (page-1)*take is 2^64 here, which wraps to 0 and would show the first page. The largest offset
-		// gives an empty page.
-	}{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}, {67108865, 64, 4294967296}, {288230376151711745, 64, 9223372036854775807}} {
+		// gives an empty page. tobo-r3-r3-s0-F1: the value is held in an int64 variable, so the file still compiles on a
+		// 32-bit target; the case runs only where int is 64 bits.
+		var hugePage int64 = 288230376151711745
+		cases = append(cases, pageCase{int(hugePage), 64, 9223372036854775807})
+	}
+	for _, c := range cases {
 		if got := pageOffset(c.page, c.take); got != c.want {
 			t.Errorf("pageOffset(%d, %d) = %d, want %d", c.page, c.take, got, c.want)
 		}

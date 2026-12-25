@@ -329,14 +329,22 @@ func TestHolidayDecisionOutOfScopeDoesNotWaitForTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = holder.Rollback(ctx) })
+	// tobo-r3-r3-s2-F1: the cleanup releases the lock and then waits for the decision goroutine. It runs before the fixture
+	// cleanup (LIFO), so a timeout never lets the fixture delete rows under a running decision.
+	var wg sync.WaitGroup
+	t.Cleanup(func() {
+		_ = holder.Rollback(ctx)
+		wg.Wait()
+	})
 	if _, err := store.New(holder).LockHolidayWork(ctx, row.ID); err != nil {
 		t.Fatalf("hold lock: %v", err)
 	}
 	outside := Actor{AccountID: e.sintaAcc, Scope: rbac.Scope{IDs: []string{e.company2}}}
 
 	done := make(chan error, 1)
+	wg.Add(1)
 	go func() {
+		defer wg.Done()
 		_, err := e.decide(outside, row.ID, HolidayApprove, "", int32(row.Revision), newKey())
 		done <- err
 	}()

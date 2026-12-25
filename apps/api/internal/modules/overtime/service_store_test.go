@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -777,6 +778,39 @@ func TestOvertimeStoreHolidayCandidatesCursor(t *testing.T) {
 	}
 	if len(rest) != 0 {
 		t.Fatalf("groups after the last group = %d, want 0", len(rest))
+	}
+}
+
+// tobo-r3-r3-s5-F1: two employees with a candidate on the same date. The cursor must compare (work_date, employee_id) as a
+// pair: a predicate on the date alone would skip the second employee, and the walk with BatchSize 1 would lose a candidate.
+func TestOvertimeStoreHolidayCandidatesCursorSameDate(t *testing.T) {
+	e := newStoreEnv(t)
+	for _, emp := range []string{e.empA, e.empB} {
+		o := e.mustOrder(orderIn{employee: emp, date: "2027-03-06", start: "2027-03-06T01:00:00Z", end: "2027-03-06T05:00:00Z", dayType: "WEEKLY_REST", compensation: "COMP_LEAVE"})
+		e.setStatus(o.ID, "ACTIVE")
+		e.realize(o.ID, 240)
+	}
+	want := []string{e.empA, e.empB}
+	slices.Sort(want)
+	page := func(afterDate pgtype.Date, afterEmployee string) []store.OrderHolidayCandidatesRow {
+		t.Helper()
+		rows, err := e.q.OrderHolidayCandidates(e.ctx, store.OrderHolidayCandidatesParams{AfterDate: afterDate, AfterEmployeeID: afterEmployee, BatchSize: 1})
+		if err != nil {
+			t.Fatalf("OrderHolidayCandidates: %v", err)
+		}
+		return rows
+	}
+
+	first := page(day("0001-01-01"), "")
+	if len(first) != 1 || first[0].EmployeeID != want[0] {
+		t.Fatalf("first page = %+v, want the employee %s", first, want[0])
+	}
+	second := page(first[0].WorkDate, first[0].EmployeeID)
+	if len(second) != 1 || second[0].EmployeeID != want[1] || !second[0].WorkDate.Time.Equal(first[0].WorkDate.Time) {
+		t.Fatalf("second page = %+v, want the employee %s on the same date", second, want[1])
+	}
+	if third := page(second[0].WorkDate, second[0].EmployeeID); len(third) != 0 {
+		t.Fatalf("third page = %+v, want empty", third)
 	}
 }
 

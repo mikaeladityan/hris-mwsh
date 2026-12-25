@@ -1215,6 +1215,28 @@ func (q *Queries) GetVerificationByKey(ctx context.Context, arg GetVerificationB
 	return i, err
 }
 
+const hasLaterLocatedPlacement = `-- name: HasLaterLocatedPlacement :one
+SELECT EXISTS (
+    SELECT 1 FROM employee_assignments a
+    WHERE a.employee_id = $1::text AND a.cancelled_at IS NULL AND a.location_id IS NOT NULL
+      AND lower(a.period) > $2::date
+) AS later_placement
+`
+
+type HasLaterLocatedPlacementParams struct {
+	EmployeeID string
+	AfterDate  pgtype.Date
+}
+
+// Whether the employee has a live assignment with a location that starts after the date (tobo-r3-r3-s1-F1). A start
+// before the first placement is not covered by it, however far before the placement it lies.
+func (q *Queries) HasLaterLocatedPlacement(ctx context.Context, arg HasLaterLocatedPlacementParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasLaterLocatedPlacement, arg.EmployeeID, arg.AfterDate)
+	var later_placement bool
+	err := row.Scan(&later_placement)
+	return later_placement, err
+}
+
 const hasOverlappingOrder = `-- name: HasOverlappingOrder :one
 SELECT EXISTS (
     SELECT 1 FROM overtime_orders o
