@@ -74,11 +74,19 @@ describe("leaveQueries.myLedger (infinite scroll, keyset, at most 100 rows)", ()
 
     it("stops at the last page and never loads more than 100 rows", () => {
         const options = leaveQueries.myLedger("a1");
-        const next = options.getNextPageParam as (last: { next_cursor: string | null }) => string | undefined;
-        expect(next({ next_cursor: "cur-2" })).toBe("cur-2");
-        expect(next({ next_cursor: null })).toBeUndefined();
+        const next = options.getNextPageParam as (last: { next_cursor: string | null }, all: unknown[]) => string | undefined;
+        expect(next({ next_cursor: "cur-2" }, [{}])).toBe("cur-2");
+        expect(next({ next_cursor: null }, [{}])).toBeUndefined();
         expect(LEAVE_LEDGER_LIMIT * LEAVE_LEDGER_MAX_PAGES).toBeLessThanOrEqual(100);
         expect(options.maxPages).toBe(LEAVE_LEDGER_MAX_PAGES);
+    });
+
+    it("offers no page after the loaded pages reach the cap, so the first page is never dropped (tofe-r1-s10-F1)", () => {
+        const options = leaveQueries.myLedger("a1");
+        const next = options.getNextPageParam as (last: { next_cursor: string | null }, all: unknown[]) => string | undefined;
+        const full = Array.from({ length: LEAVE_LEDGER_MAX_PAGES }, () => ({}));
+        expect(next({ next_cursor: "cur-5" }, full)).toBeUndefined();
+        expect(next({ next_cursor: "cur-4" }, full.slice(1))).toBe("cur-4");
     });
 });
 

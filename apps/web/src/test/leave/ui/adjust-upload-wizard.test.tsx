@@ -188,7 +188,7 @@ describe("AdjustUploadWizard: step 3, Ringkasan", () => {
         mocks.execute.mutateAsync.mockRejectedValue(new ApiClientError(409, "x", { code: "NOT_PREVIEWED" }));
         await toSummary();
         fireEvent.click(screen.getByRole("button", { name: "Jalankan Penyesuaian" }));
-        expect(await screen.findByText("Penyesuaian ini sudah dijalankan.")).toBeTruthy();
+        expect(await screen.findByText("Penyesuaian ini sudah dijalankan atau pratinjaunya belum dibuat. Periksa riwayat unggahan")).toBeTruthy();
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 

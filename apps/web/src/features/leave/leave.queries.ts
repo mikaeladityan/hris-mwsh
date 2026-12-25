@@ -35,7 +35,8 @@ export const leaveQueries = {
             initialPageParam: undefined as string | undefined,
             queryFn: ({ pageParam }) =>
                 leaveService.myLedger(pageParam ? { cursor: pageParam, limit: LEAVE_LEDGER_LIMIT } : { limit: LEAVE_LEDGER_LIMIT }),
-            getNextPageParam: (last) => last.next_cursor ?? undefined,
+            // No page after the cap: `maxPages` would drop the first page when the fifth page arrives (leave ui.md → Q1).
+            getNextPageParam: (last, pages) => (pages.length >= LEAVE_LEDGER_MAX_PAGES ? undefined : (last.next_cursor ?? undefined)),
             maxPages: LEAVE_LEDGER_MAX_PAGES,
             staleTime: LEAVE_LIST_STALE_TIME,
         }),

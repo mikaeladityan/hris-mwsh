@@ -32,7 +32,8 @@ export const LEAVE_IMPORT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     PAYLOAD_TOO_LARGE: "Berkas melebihi 5 MiB",
     IMPORT_ROW_LIMIT: "Berkas melebihi batas jumlah baris. Pecah berkas, lalu unggah lagi",
     IMPORT_PREVIEW_EXPIRED: "Pratinjau kedaluwarsa. Unggah berkas lagi",
-    NOT_PREVIEWED: "Penyesuaian ini sudah dijalankan.",
+    // The API sends this code for a run that was executed and for an execute before the preview (`leave/api.md`).
+    NOT_PREVIEWED: "Penyesuaian ini sudah dijalankan atau pratinjaunya belum dibuat. Periksa riwayat unggahan",
 };
 
 export const LEAVE_IMPORT_ALREADY_RUN_MESSAGE = "Penyesuaian ini sudah dijalankan.";

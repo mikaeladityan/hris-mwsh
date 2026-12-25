@@ -29,7 +29,9 @@ export interface BalanceListSearch extends PagedSearch {
     status?: EmployeeStatusDTO;
 }
 
+// Only a number or a text is read: `Number` on a parsed JSON object can throw, and the route never throws on a bad URL (FD04).
 const readPage = (value: unknown): number => {
+    if (typeof value !== "number" && typeof value !== "string") return 1;
     const page = Number(value);
     return Number.isInteger(page) && page >= 1 ? page : 1;
 };

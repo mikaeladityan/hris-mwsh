@@ -9,14 +9,15 @@ const UNITS_PER_DAY = 2;
 export const formatDays = (units: number): string => `${formatQuantity(units / UNITS_PER_DAY, 1)} hari`;
 
 /** "+12 hari" for a gain, "-3 hari" for a loss. */
-export const formatSignedDays = (units: number): string => `${units > 0 ? "+" : "-"}${formatDays(Math.abs(units))}`;
+export const formatSignedDays = (units: number): string => (units === 0 ? formatDays(0) : `${units > 0 ? "+" : "-"}${formatDays(Math.abs(units))}`);
 
 /**
- * The change of the usable balance that one ledger row shows. A `HOLD` and a `RELEASE` change only `held_units`
- * (data.md rule: `balance_units` is 0), so the held change shows with the opposite sign: a hold lowers the usable days.
+ * The change of the usable balance that one ledger row shows: the balance change minus the held change. A `HOLD` and a
+ * `RELEASE` change only `held_units`, so a hold lowers the usable days. A `USE` that converts a hold changes both by the same
+ * amount, so it shows no change: the hold already lowered the usable days (data.md → ledger).
  */
 export const entryDisplayUnits = (entry: Pick<LeaveLedgerEntryDTO, "balance_units" | "held_units">): number =>
-    entry.balance_units !== 0 ? entry.balance_units : -entry.held_units;
+    entry.balance_units - entry.held_units;
 
 const calendarDate = (value: string, month: "long" | "short"): string =>
     new Date(`${value}T00:00:00Z`).toLocaleDateString("id-ID", { timeZone: "UTC", day: "numeric", month, year: "numeric" });

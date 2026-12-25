@@ -20,6 +20,16 @@ describe("AdjustFormSchema", () => {
         }
     });
 
+    it("refuses a fraction that only rounds to a half day (tofe-r1-s2-F1)", () => {
+        expect(messagesOf({ bucket: "ANNUAL", days: "0,49999999999999999", reason: REASON })).toEqual(["days: Hari harus kelipatan 0,5"]);
+        expect(messagesOf({ bucket: "ANNUAL", days: "1.5000000000000001", reason: REASON })).toEqual(["days: Hari harus kelipatan 0,5"]);
+    });
+
+    it("accepts a half-day fraction with trailing zeros", () => {
+        expect(messagesOf({ bucket: "ANNUAL", days: "0,50", reason: REASON })).toEqual([]);
+        expect(toAdjustCommand({ bucket: "ANNUAL", days: "2,500", reason: REASON }).days).toBe(2.5);
+    });
+
     it("refuses 0, a step that is not 0,5, empty text, and non-numbers", () => {
         expect(messagesOf({ bucket: "ANNUAL", days: "0", reason: REASON })).toEqual(["days: Hari tidak boleh 0"]);
         expect(messagesOf({ bucket: "ANNUAL", days: "0,3", reason: REASON })).toEqual(["days: Hari harus kelipatan 0,5"]);

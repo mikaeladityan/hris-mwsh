@@ -43,6 +43,12 @@ describe("validatePagedSearch", () => {
         expect(validatePagedSearch({ page: "2", take: "100", extra: "x" })).toEqual({ page: 2 });
         expect(validatePagedSearch({ page: -1 })).toEqual({ page: 1 });
     });
+
+    it("reads an object, an array, or a boolean page as the first page without throwing (tofe-r1-s8-F3)", () => {
+        expect(validatePagedSearch({ page: { toString: null } })).toEqual({ page: 1 });
+        expect(validatePagedSearch({ page: [2] })).toEqual({ page: 1 });
+        expect(validatePagedSearch({ page: true })).toEqual({ page: 1 });
+    });
 });
 
 describe("query builders", () => {

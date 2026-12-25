@@ -38,8 +38,16 @@ describe("formatSignedDays", () => {
 describe("entryDisplayUnits: the change of the usable balance", () => {
     it("uses the balance change when it is not 0", () => {
         expect(entryDisplayUnits(entry({ kind: "GRANT", balance_units: 24, held_units: 0 }))).toBe(24);
-        expect(entryDisplayUnits(entry({ kind: "USE", balance_units: -6, held_units: -6 }))).toBe(-6);
+        expect(entryDisplayUnits(entry({ kind: "USE", balance_units: -6, held_units: 0 }))).toBe(-6);
         expect(entryDisplayUnits(entry({ kind: "EXPIRE", balance_units: -10, held_units: 0 }))).toBe(-10);
+    });
+
+    it("shows a USE that converts a HOLD as no change: the hold already lowered the usable days (tofe-r1-s9-F1)", () => {
+        const hold = entry({ kind: "HOLD", balance_units: 0, held_units: 2 });
+        const use = entry({ kind: "USE", balance_units: -2, held_units: -2 });
+        expect(formatSignedDays(entryDisplayUnits(hold))).toBe("-1 hari");
+        expect(entryDisplayUnits(use)).toBe(0);
+        expect(formatSignedDays(entryDisplayUnits(use))).toBe("0 hari");
     });
 
     it("shows a hold as a loss and a release as a gain", () => {
