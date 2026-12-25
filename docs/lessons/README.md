@@ -647,3 +647,4 @@ Lesson ids on staging differ from main for these lessons:
 | L607 | 2026-12-24 | process | Before a lock tightens a response bound, grep ValidateResponses route tests and direct fixtures that write the old values. | ValidateResponses, respcheck, minimum, contract-lock, fixture, response, row_number, plan | active |
 | L608 | 2026-12-24 | process | When a lock widens a field to string, list each web type derived from it; a typecheck shows no error. | contract-lock, enum, string, Record, exhaustive, derived-type, typecheck, L566 | active |
 | L609 | 2026-12-24 | process | Open or hash each worker screenshot before you cite it; a copied file can repeat another state. | screenshot, worker, browser, evidence, duplicate, md5, qa | active |
+| L613 | 2026-12-24 | process | In a Fast or Bug job, commit the plan mini with its Plan approved line before the first code commit. | check:plan-gate, plan-mini, worker, commit | active |

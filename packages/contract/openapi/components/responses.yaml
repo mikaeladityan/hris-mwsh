@@ -65,6 +65,14 @@ UnsupportedMediaType:
     application/json:
       schema:
         $ref: "./common.yaml#/ErrorBody"
+ServiceUnavailable:
+  description: >-
+    A dependency that the route needs fails closed, for example the Redis limiter of the account link routes
+    (`SERVICE_UNAVAILABLE`). The request made no change.
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
 InternalError:
   description: An unexpected failure that the handler does not map (`INTERNAL_SERVER_ERROR`).
   content:

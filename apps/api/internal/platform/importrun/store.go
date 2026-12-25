@@ -238,6 +238,10 @@ func (s *Store) Enqueue(ctx context.Context, tx store.DBTX, scope Scope, id, mod
 		return Run{}, err
 	}
 	if n == 0 {
+		// The row can be gone: cleanup deleted the preview after the read. An unknown run is 404 (BR10).
+		if _, err := s.GetStatus(ctx, tx, scope, id); err != nil {
+			return Run{}, err
+		}
 		return Run{}, ErrNotPreviewed
 	}
 	run.State, run.Mode, run.UpdatedAt = StateQueued, mode, now
@@ -308,6 +312,12 @@ func (s *Store) SavePartialTx(ctx context.Context, tx store.DBTX, id string, par
 // Complete moves active to completed with progress 100, stores the result, and clears the
 // payload (BR15). It returns ErrNotActive for a run in another state.
 func (s *Store) Complete(ctx context.Context, id string, result json.RawMessage) error {
+	return s.CompleteTx(ctx, s.db, id, result)
+}
+
+// CompleteTx is Complete on a transaction of the caller, so a module can commit a side effect of the finished import
+// with the state (JobSpec.FinishTx).
+func (s *Store) CompleteTx(ctx context.Context, tx store.DBTX, id string, result json.RawMessage) error {
 	pgID, ok := parseID(id)
 	if !ok {
 		return ErrNotFound
@@ -315,7 +325,7 @@ func (s *Store) Complete(ctx context.Context, id string, result json.RawMessage)
 	if len(result) == 0 {
 		result = json.RawMessage(`{}`)
 	}
-	n, err := store.New(s.db).CompleteImportRun(ctx, store.CompleteImportRunParams{
+	n, err := store.New(tx).CompleteImportRun(ctx, store.CompleteImportRunParams{
 		Result: result, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ID: pgID,
 	})
 	if err != nil {

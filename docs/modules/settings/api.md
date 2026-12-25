@@ -153,7 +153,7 @@ Idempotency: execute changes the run from `previewed` to `queued` in one transac
 
 ### Import columns
 
-The header row is one ordered list per `{list}`, in the OpenAPI spec (the validator and the template read it). A column marked R is required; an empty required cell is a row error. Key columns are not updated. Update columns are changed only in mode `update`, and only when the cell is not empty (BR46).
+The header row is one ordered list per `{list}`, in the OpenAPI spec (the validator and the template read it). A column marked R is required; an empty required cell is a row error when the key is new. When the key exists, an empty cell keeps the stored value (BR46). Key columns are not updated. Update columns are changed only in mode `update`, and only when the cell is not empty (BR46).
 
 | `{list}` | Key | Columns in order | Update columns | Reference columns | Create check |
 |---|---|---|---|---|---|

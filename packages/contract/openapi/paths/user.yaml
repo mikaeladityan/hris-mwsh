@@ -345,24 +345,33 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
-/api/app/users/{id}/reset-password:
+/api/app/users/{id}/access-link:
   post:
-    operationId: userResetPassword
+    operationId: userAccessLinkIssue
     tags: [user]
-    summary: Reset the password of a user
-    description: The API never logs the body of this route. It revokes the refresh tokens of the user.
+    summary: Make or replace the account link of an account with no employee
+    description: >-
+      Same rules and body as the employee issue route. An account that an employee owns answers 409
+      `ACCOUNT_MANAGED_BY_EMPLOYEE`. The reply holds the token once and is `Cache-Control no-store`. The API never logs
+      the body. It needs `user:update`, not `user:create`. During act-as it answers 403 `ACT_AS_BLOCKED`.
     x-permission: "user:update"
+    x-guards: [forbid-act-as]
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     requestBody:
-      required: true
+      required: false
       content:
         application/json:
           schema:
-            $ref: "../components/user.yaml#/RequestUserPassword"
+            $ref: "../components/auth.yaml#/RequestAccountLinkIssue"
     responses:
-      "200":
-        description: The password changed.
+      "201":
+        description: The link.
+        headers:
+          Cache-Control:
+            description: Always `no-store`.
+            schema:
+              type: string
         content:
           application/json:
             schema:
@@ -372,7 +381,7 @@
                   required: [data]
                   properties:
                     data:
-                      $ref: "../components/user.yaml#/ResponseSuccessFlag"
+                      $ref: "../components/auth.yaml#/ResponseAccountLinkIssued"
       "400":
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
@@ -381,6 +390,8 @@
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
       "415":
@@ -391,6 +402,59 @@
         $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
         $ref: "../components/responses.yaml#/InternalError"
+      "503":
+        $ref: "../components/responses.yaml#/ServiceUnavailable"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+  delete:
+    operationId: userAccessLinkVoid
+    tags: [user]
+    summary: Void the live account link of an account with no employee
+    description: >-
+      `link_id` is required. No live link, an expired one included, answers 409 `LINK_NOT_LIVE`. A live link with
+      another id answers 409 `LINK_CHANGED`. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`.
+    x-permission: "user:update"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - name: link_id
+        in: query
+        required: true
+        schema:
+          $ref: "../components/common.yaml#/Guid"
+    responses:
+      "200":
+        description: The link is void.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/common.yaml#/OkResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "503":
+        $ref: "../components/responses.yaml#/ServiceUnavailable"
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 

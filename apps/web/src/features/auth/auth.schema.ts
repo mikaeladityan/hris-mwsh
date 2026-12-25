@@ -2,7 +2,15 @@
 import type { ResponseAuthMeDTO } from "@/lib/contract-types";
 import type { toRequestLogin } from "@hris/shared/auth/auth.schema";
 
-export { RequestLoginSchema, toRequestLogin } from "@hris/shared/auth/auth.schema";
+export {
+  RequestAuthLinkRedeemFieldsSchema,
+  RequestAuthLinkRedeemSchema,
+  RequestLoginSchema,
+  toRequestAuthLinkRedeem,
+  toRequestLogin,
+} from "@hris/shared/auth/auth.schema";
+export type { RequestAuthLinkRedeemFormValues } from "@hris/shared/auth/auth.schema";
+export type { RequestAuthLinkRedeemDTO, ResponseAuthLinkRedeemDTO } from "@/lib/contract-types";
 export type { ResponseAuthMeDTO } from "@/lib/contract-types";
 
 /**

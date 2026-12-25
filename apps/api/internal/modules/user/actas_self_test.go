@@ -60,7 +60,6 @@ func TestActAsTokenCannotManageTheRealActorAccount(t *testing.T) {
 		{"profile", http.MethodPatch, own + "/profile", map[string]any{"first_name": "X"}},
 		{"role", http.MethodPatch, own + "/role", map[string]any{"role_id": roleRegular}},
 		{"status", http.MethodPatch, own + "/status", map[string]any{"status": "SUSPENDED"}},
-		{"reset-password", http.MethodPost, own + "/reset-password", map[string]any{"password": strongPassword}},
 		{"hard delete", http.MethodDelete, own + "/hard", nil},
 	}
 	for _, c := range cases {

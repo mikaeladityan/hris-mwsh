@@ -39,10 +39,21 @@ export const IMPORT_COLUMN_LABELS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The text of an issue code. Only the codes that the docs define are here; a code of the API that is not
- * listed shows the platform fallback text (DS-W09).
+ * The text of an issue code of the Data Master import (`import_preview.go`). `{max}` and `{first_row}` come from the
+ * params of the issue. `INVALID_TIME_ZONE` has the text of the manual location form (AC71). A code of the API that is
+ * not listed shows the platform fallback text (DS-W09).
  */
-export const IMPORT_ISSUE_MESSAGES: Readonly<Record<string, string>> = { ...COMMON_IMPORT_ISSUE_MESSAGES };
+export const IMPORT_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
+  ...COMMON_IMPORT_ISSUE_MESSAGES,
+  REQUIRED: "Kolom ini wajib diisi.",
+  INVALID_CODE: "Kode tidak valid. Pakai huruf besar, angka, _ atau -, paling banyak 20 karakter.",
+  TOO_LONG: "Teks terlalu panjang. Pakai paling banyak {max} karakter.",
+  INVALID_TIME_ZONE: "Zona waktu tidak dikenal",
+  INVALID_SORT_ORDER: "Urutan harus angka bulat dari 0 sampai {max}.",
+  REFERENCE_NOT_FOUND: "Data acuan tidak ditemukan. Periksa kodenya, atau impor data acuan lebih dulu.",
+  DUPLICATE_KEY: "Kunci sama dengan baris {first_row}. Hapus salah satu baris.",
+  NOT_PERMITTED: "Izin Anda sudah dicabut. Baris ini tidak diimpor.",
+};
 
 /** The notice after an `assignment-types` import that created records (BR58, organization BR2). */
 export const ASSIGNMENT_TYPE_NOTICE = "Tipe penempatan baru belum bisa dipakai sampai prioritasnya diisi di Pengaturan.";

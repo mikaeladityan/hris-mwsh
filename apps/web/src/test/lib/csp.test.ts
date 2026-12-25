@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySecurityHeaders, buildCsp, newCspNonce, securityHeaders, stampSecurityHeaders } from "@/lib/csp";
+import { applySecurityHeaders, buildCsp, newCspNonce, securityHeaders, stampSecurityHeaders, withSecurityHeaders } from "@/lib/csp";
 
 const directive = (csp: string, name: string): string | undefined =>
   csp
@@ -71,11 +71,82 @@ describe("security headers on an answer", () => {
     expect(() => stampSecurityHeaders(Response.error(), { nonce: "N3", production: true })).not.toThrow();
   });
 
+  it("keeps the global referrer policy and sets no Cache-Control for other paths", () => {
+    expect(securityHeaders({ nonce: "N", production: true, pathname: "/employee" })["Referrer-Policy"]).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(securityHeaders({ nonce: "N", production: true, pathname: "/employee" })["Cache-Control"]).toBeUndefined();
+    expect(securityHeaders({ nonce: "N", production: true, pathname: "/aktivasi-lain" })["Referrer-Policy"]).toBe(
+      "strict-origin-when-cross-origin",
+    );
+  });
+
   it("lists exactly three headers", () => {
     expect(Object.keys(securityHeaders({ nonce: "N", production: true })).sort()).toEqual([
       "Content-Security-Policy",
       "Referrer-Policy",
       "X-Content-Type-Options",
     ]);
+  });
+});
+
+describe("request middleware body: the final answer (AA-AC26, AA-BR9)", () => {
+  const run = (url: string, answer: Response) => {
+    const set = new Map<string, string>();
+    return withSecurityHeaders({
+      request: new Request(url),
+      setHeader: (name, value) => set.set(name, value),
+      remember: () => undefined,
+      production: true,
+      next: async () => ({ response: answer }),
+    });
+  };
+
+  it("GET /aktivasi ends with Referrer-Policy no-referrer and Cache-Control no-store, over a weaker header of the answer", async () => {
+    const answer = new Response("<html></html>", {
+      headers: { "Referrer-Policy": "strict-origin-when-cross-origin", "Cache-Control": "public, max-age=600" },
+    });
+    const { response } = await run("https://hris.example/aktivasi", answer);
+    expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+  });
+
+  it("ignores the fragment and the query, and keeps the global policy on another page", async () => {
+    const link = await run("https://hris.example/aktivasi?x=1#t=abc", new Response("ok"));
+    expect(link.response.headers.get("Referrer-Policy")).toBe("no-referrer");
+    const other = await run("https://hris.example/login", new Response("ok", { headers: { "Cache-Control": "max-age=60" } }));
+    expect(other.response.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+    expect(other.response.headers.get("Cache-Control")).toBe("max-age=60");
+  });
+
+  it("gives the nonce of the request to `remember` and sets the first headers before next", async () => {
+    const calls: string[] = [];
+    const headers: Record<string, string> = {};
+    let remembered = "";
+    await withSecurityHeaders({
+      request: new Request("https://hris.example/aktivasi"),
+      setHeader: (name, value) => {
+        calls.push(`set:${name}`);
+        headers[name] = String(value);
+      },
+      remember: (_request, nonce) => {
+        calls.push("remember");
+        remembered = String(nonce);
+      },
+      production: true,
+      next: async () => {
+        calls.push("next");
+        return { response: new Response("ok") };
+      },
+    });
+    const referrer = calls.indexOf("set:Referrer-Policy");
+    const next = calls.indexOf("next");
+    expect(calls[0]).toBe("remember");
+    expect(referrer).not.toBe(-1);
+    expect(next).not.toBe(-1);
+    expect(referrer).toBeLessThan(next);
+    expect(remembered).not.toBe("");
+    expect(headers["Content-Security-Policy"]).toContain(`'nonce-${remembered}'`);
   });
 });

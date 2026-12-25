@@ -399,7 +399,7 @@ describe("ImportStepUpload: the error alert (AC141)", () => {
     it("AC93 UI: a 400 IMPORT_PARAMETERS_REQUIRED shows the employee text and the two Talenta fields", () => {
         mocks.uploadError = new ApiClientError(400, "Parameter wajib", { code: "IMPORT_PARAMETERS_REQUIRED" });
         render(<ImportStepUpload onUploaded={vi.fn()} />);
-        expect(screen.getByText("File ini berformat Talenta. Pilih perusahaan dan pola kerja, lalu unggah lagi.")).toBeTruthy();
+        expect(screen.getByText("File ini berformat Talenta. Pilih perusahaan dan mode kerja, lalu unggah lagi.")).toBeTruthy();
         expect(screen.getByTestId("import-talenta-params")).toBeTruthy();
     });
 

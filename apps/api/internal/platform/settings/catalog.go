@@ -90,6 +90,10 @@ type Parameter struct {
 	// FirstValue is optional. The catalog sync writes it once as a global version from the sync day,
 	// when the key has no version. A sensitive key cannot have one: its change needs approval (BR14).
 	FirstValue json.RawMessage
+	// Check is optional. It holds a rule that JSON Schema cannot state (for example an IANA zone name).
+	// It must be pure: no database, no clock. The catalog runs it on FirstValue, and the Settings
+	// module runs it on each new version after the value schema passed. A nil Check adds no rule.
+	Check func(value json.RawMessage) error
 }
 
 // TemplateKind is the kind of a template (enum template_kind).
@@ -174,9 +178,23 @@ func (r *Registry) AddParameter(p Parameter) error {
 		if err := checkFirstValue(name, p.ValueSchema, p.FirstValue); err != nil {
 			return err
 		}
+		if p.Check != nil {
+			if err := p.Check(p.FirstValue); err != nil {
+				return fmt.Errorf("settings: the first value of key %q fails its check: %w", name, err)
+			}
+		}
 	}
 	r.parameters[name] = p
 	return nil
+}
+
+// CheckFor returns the Check hook of the key. It returns nil for a nil registry, an unknown key, or a
+// key without a hook, so a caller runs the hook only when it is not nil.
+func (r *Registry) CheckFor(key string) func(value json.RawMessage) error {
+	if r == nil {
+		return nil
+	}
+	return r.parameters[key].Check
 }
 
 // checkFirstValue refuses a first value that is not JSON or that breaks the value schema.

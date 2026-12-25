@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -36,16 +37,40 @@ const listTake = 25
 // list is GET /employees. The validator checked the types, the enums, and the bounds of the query.
 func (h handler) list(w http.ResponseWriter, r *http.Request) error {
 	values := r.URL.Query()
-	q := listQuery{
-		Page: 1, Take: listTake, SortBy: "employee_number", SortOrder: "asc",
-		Search: strings.TrimSpace(values.Get("search")), CompanyID: values.Get("company_id"), Status: values.Get("status"),
-		DivisionID: values.Get("division_id"), LocationID: values.Get("location_id"),
-	}
+	q := filterQuery(values)
+	q.Page, q.Take = 1, listTake
 	if n, err := strconv.ParseInt(values.Get("page"), 10, 32); err == nil {
 		q.Page = int32(n)
 	}
 	if n, err := strconv.ParseInt(values.Get("take"), 10, 32); err == nil {
 		q.Take = int32(n)
+	}
+	if err := httpx.CheckListWindow(int(q.Page), int(q.Take)); err != nil {
+		return err
+	}
+	q.Echo = contract.QueryEcho{"page": q.Page, "take": q.Take, "sortBy": q.SortBy, "sortOrder": q.SortOrder}
+	for key, value := range map[string]string{
+		"search": q.Search, "company_id": q.CompanyID, "status": q.Status, "division_id": q.DivisionID,
+		"location_id": q.LocationID, "account_state": q.AccountState,
+	} {
+		if value != "" {
+			q.Echo[key] = value
+		}
+	}
+	out, err := h.svc.List(r.Context(), q)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+// filterQuery reads the filters and the sort that the list and the selection share. The validator checked the enums.
+func filterQuery(values url.Values) listQuery {
+	q := listQuery{
+		SortBy: "employee_number", SortOrder: "asc",
+		Search: strings.TrimSpace(values.Get("search")), CompanyID: values.Get("company_id"), Status: values.Get("status"),
+		DivisionID: values.Get("division_id"), LocationID: values.Get("location_id"), AccountState: values.Get("account_state"),
 	}
 	if v := values.Get("sortBy"); v != "" {
 		q.SortBy = v
@@ -53,18 +78,12 @@ func (h handler) list(w http.ResponseWriter, r *http.Request) error {
 	if v := values.Get("sortOrder"); v != "" {
 		q.SortOrder = v
 	}
-	if err := httpx.CheckListWindow(int(q.Page), int(q.Take)); err != nil {
-		return err
-	}
-	q.Echo = contract.QueryEcho{"page": q.Page, "take": q.Take, "sortBy": q.SortBy, "sortOrder": q.SortOrder}
-	for key, value := range map[string]string{
-		"search": q.Search, "company_id": q.CompanyID, "status": q.Status, "division_id": q.DivisionID, "location_id": q.LocationID,
-	} {
-		if value != "" {
-			q.Echo[key] = value
-		}
-	}
-	out, err := h.svc.List(r.Context(), q)
+	return q
+}
+
+// selection is GET /employees/selection (AA-AC19).
+func (h handler) selection(w http.ResponseWriter, r *http.Request) error {
+	out, err := h.svc.Selection(r.Context(), filterQuery(r.URL.Query()))
 	if err != nil {
 		return err
 	}

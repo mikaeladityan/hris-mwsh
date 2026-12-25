@@ -31,7 +31,12 @@ export type CsvDownloadRule = {
 
 const textEncoder = new TextEncoder();
 
-const isCsvFile = (file: File): boolean => file.name.toLowerCase().endsWith(".csv") || file.type === "text/csv";
+// The name decides: a browser types a .csv file as text/csv, application/vnd.ms-excel, or nothing. A CSV media type
+// on another name (data.xlsx) is not accepted (T14).
+const isCsvFile = (file: File): boolean => file.name.toLowerCase().endsWith(".csv");
+
+/** The code of the API for a refused file or field (platform BR25, AC27). */
+const FILE_INVALID_CODE = "IMPORT_FILE_INVALID";
 
 async function resolveOrRefuse(deps: FileRouteDeps): Promise<SessionCallContext | Response> {
   try {
@@ -69,8 +74,8 @@ export async function handleCsvUpload(deps: FileRouteDeps, request: Request, rul
   for (const [name, value] of form.entries()) {
     if (name === "file") continue;
     // A field that the rule does not name, a repeated field, or a file in a text field never reaches the API.
-    if (!declaredFields.has(name) || seen.has(name) || typeof value !== "string") return refuse(400, "Isian formulir tidak dikenal");
-    if (textEncoder.encode(value).length > MAX_CSV_FIELD_BYTES) return refuse(400, "Isian formulir terlalu panjang");
+    if (!declaredFields.has(name) || seen.has(name) || typeof value !== "string") return refuse(400, "Isian formulir tidak dikenal", FILE_INVALID_CODE);
+    if (textEncoder.encode(value).length > MAX_CSV_FIELD_BYTES) return refuse(400, "Isian formulir terlalu panjang", FILE_INVALID_CODE);
     seen.add(name);
     forward.append(name, value);
   }

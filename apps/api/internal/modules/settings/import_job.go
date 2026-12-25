@@ -11,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
@@ -20,14 +21,13 @@ import (
 // ImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay in
 // import_runs.payload. The job is unique by its args, and the import id inside them is unique (J03).
 type ImportArgs struct {
-	ImportID   string `json:"import_id"`
+	// ImportID alone makes the unique key (J03, BR52): the actor fields differ between two inserts of one run.
+	ImportID   string `json:"import_id" river:"unique"`
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
 	// TargetEmail is the account that an act-as session acts as; empty outside act-as (importrun.ActorUser).
 	TargetEmail string `json:"target_email,omitempty"`
-	// ScopeAll is true when the actor held `company:access:all` at execute. Otherwise the job reads the access list.
-	ScopeAll bool `json:"scope_all"`
 }
 
 // Kind is the job kind name (platform/jobs).
@@ -59,22 +59,27 @@ func (w *ImportWorker) Work(ctx context.Context, job *river.Job[ImportArgs]) err
 	return importrun.HandleWorkError(ctx, importrun.NewStore(w.svc.pool).WithClock(w.svc.now), job.Args.ImportID, job.Attempt, job.MaxAttempts, err)
 }
 
+// actorCompanyScope reads the current company scope of the account that owns the run, with the chunk transaction. A
+// missing or inactive account is not active: the caller fails every row of the chunk before any writer runs, also for
+// a list that needs no company access (S05, BR53). An active account with an empty company list is active.
+func actorCompanyScope(ctx context.Context, tx pgx.Tx, accountID string) (scope companyScope, active bool, err error) {
+	actor, err := rbac.ReadActAsActor(ctx, platformstore.New(tx), accountID)
+	if err != nil {
+		return companyScope{}, false, err
+	}
+	if actor == nil {
+		return companyScope{ids: []string{}}, false, nil
+	}
+	all, ids := actor.CompanyParams()
+	return companyScope{all: all, ids: ids}, true, nil
+}
+
 // runImport gives the shared job flow of platform/importrun the chunk write and the result of this module. A run that
 // is gone or already final cancels the job and writes nothing (BR51).
 func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 	def, ok := importListFor(args.List)
 	if !ok {
 		return fmt.Errorf("%w: unknown import list", importrun.ErrInvalidPayload)
-	}
-	// The company scope of the actor, read fresh at the start of the job: the all-companies flag of the execute, or the
-	// access list as it is now (S05).
-	actorUser := auth.User{ID: args.ActorID, Email: args.ActorEmail}
-	if args.ScopeAll {
-		actorUser.Perms = []string{rbac.CompanyAccessAll}
-	}
-	scope, err := s.scopeOf(ctx, actorUser)
-	if err != nil {
-		return err
 	}
 	return importrun.RunJob(ctx, s.pool, importrun.NewStore(s.pool).WithClock(s.now), importrun.JobSpec[importRow, importResult]{
 		Scope:     importrun.Scope{Module: importPayloadModule, ImportType: def.Name, OwnerAccountID: args.ActorID},
@@ -90,6 +95,18 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			}
 		},
 		Write: func(ctx context.Context, tx pgx.Tx, run importrun.Run, rows []importRow, res *importResult) error {
+			// The scope is read again in the chunk transaction, so a key or a company that the actor lost after the
+			// execute stops the next chunk (S05, BR26, BR53, L142).
+			scope, active, err := actorCompanyScope(ctx, tx, args.ActorID)
+			if err != nil {
+				return err
+			}
+			if !active {
+				for _, r := range rows {
+					failRow(res, r.Row, def.Required[0], importCodeForbidden)
+				}
+				return nil
+			}
 			return writeImportChunk(ctx, store.New(tx), def, rows, run.Mode, args.ActorEmail, scope, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {

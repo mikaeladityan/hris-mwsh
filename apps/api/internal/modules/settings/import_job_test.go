@@ -48,10 +48,111 @@ func (f importFixture) runOf(importID string) finishedRun {
 // runJob runs the worker as River would, on attempt of max.
 func (f importFixture) runJob(importID, list string, attempt, max int) error {
 	f.t.Helper()
-	// The fixture actor holds `company:access:all`, as ExecuteImport records it in the args.
-	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email, ScopeAll: true}
+	// The fixture actor is on a system Position, so the database gives it `company:access:all` when the job reads it.
+	args := settings.ImportArgs{ImportID: importID, List: list, ActorID: f.actor.ID, ActorEmail: f.actor.Email}
 	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: attempt, MaxAttempts: max}, Args: args}
 	return settings.NewImportWorker(f.deps).Work(context.Background(), job)
+}
+
+// runQueuedJob runs the newest stored job with the args that the real execute wrote, as River reads them.
+func (f importFixture) runQueuedJob() {
+	f.t.Helper()
+	var raw []byte
+	if err := f.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'settings_master_data_import' ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
+		f.t.Fatal(err)
+	}
+	var args settings.ImportArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		f.t.Fatal(err)
+	}
+	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
+	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// BR51 (review findings s13-F1, s15-F1): a key that another writer made after the preview counts as `skipped`, also in
+// mode update. The job does not overwrite what the other writer saved.
+func TestImportKeyMadeAfterThePreviewIsSkippedInModeUpdate(t *testing.T) {
+	f := newImportFixture(t)
+	pvCompany := f.mustPreview("companies", "code,legal_name\r\nFLB,Flower Co\r\n")
+	pvItem := f.mustPreview("location-types", "code,name\r\nHQ,Head Office\r\n")
+	f.company("FLB", "Made by hand", true)
+	f.item("location_type", "HQ", "Made by hand", true)
+
+	for list, pv := range map[string]contract.ResponseSettingsImportPreview{"companies": pvCompany, "location-types": pvItem} {
+		if _, err := f.svc.ExecuteImport(f.ctx, list, pv.ImportId, "update"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.runJob(pv.ImportId, list, 1, 3); err != nil {
+			t.Fatal(err)
+		}
+		wantCounts(t, f.runOf(pv.ImportId), 0, 0, 1, 0, 0)
+	}
+	if got := queryString(t, f.pool, `SELECT legal_name FROM companies WHERE code = 'FLB'`); got != "Made by hand" {
+		t.Fatalf("company name = %q, want the name of the other writer", got)
+	}
+	if got := queryString(t, f.pool, `SELECT name FROM reference_list_items WHERE kind = 'location_type' AND code = 'HQ'`); got != "Made by hand" {
+		t.Fatalf("item name = %q, want the name of the other writer", got)
+	}
+}
+
+// BR46, BR51 (review finding s15-F2): an existing location may have empty cells in the preview. If it is deleted before
+// the job, the row is a new record and fails with REQUIRED, and the other rows of the chunk are still written.
+func TestImportInsertRechecksRequiredCells(t *testing.T) {
+	f := newImportFixture(t)
+	x := f.company("TX", "Company X", true)
+	hq := f.item("location_type", "HQ", "Head office", true)
+	f.location(x, hq, "JKT", "Old Jakarta", true)
+	pv := f.mustPreview("locations", "company_code,code,name,location_type_code,time_zone\r\n"+
+		"TX,JKT,,,\r\nTX,B1,Two,HQ,Asia/Jakarta\r\n")
+	if pv.ValidRows != 2 {
+		t.Fatalf("valid = %d, want 2", pv.ValidRows)
+	}
+	mustExec(t, f.pool, `DELETE FROM locations WHERE code = 'JKT'`)
+	if _, err := f.svc.ExecuteImport(f.ctx, "locations", pv.ImportId, "update"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.runJob(pv.ImportId, "locations", 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 1, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "REQUIRED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 REQUIRED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM locations WHERE code = 'B1'`); n != 1 {
+		t.Fatalf("locations B1 = %d, want 1: the failed row must not stop the chunk", n)
+	}
+}
+
+// BR53, S05, L142 (review finding s10-F1): an actor whose `company:access:all` key is revoked after the execute writes no
+// company. The job reads the key from the database in each chunk, not from its args.
+func TestImportJobReadsScopeFresh(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.roleStaff(rbac.MasterDataManage, rbac.CompanyAccessAll)
+	ctx := f.asActor(scoped, rbac.MasterDataManage, rbac.CompanyAccessAll)
+	pv, err := f.previewAs(ctx, "companies", "code,legal_name\r\nFLB,Flower Co\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "companies", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.pool, `UPDATE roles SET permissions = ARRAY['master-data:manage']::text[] WHERE id = (SELECT role_id FROM accounts WHERE id = $1)`, scoped.ID)
+
+	f.runQueuedJob()
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 0, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "NOT_PERMITTED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 NOT_PERMITTED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM companies WHERE code = 'FLB'`); n != 0 {
+		t.Fatalf("a company was written after the key was revoked")
+	}
 }
 
 // finish previews a file, executes it, and runs the job once: the whole path of one import.
@@ -198,7 +299,7 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 	x := f.company("TX", "Company X", true)
 	y := f.company("TY", "Company Y", true)
 	f.item("location_type", "HQ", "Head office", true)
-	scoped := f.staff(rbac.MasterDataManage)
+	scoped := f.roleStaff(rbac.MasterDataManage)
 	f.grantCompanies(scoped.ID, x, y)
 	ctx := f.asActor(scoped, rbac.MasterDataManage)
 	pv, err := f.previewAs(ctx, "locations", "company_code,code,name,location_type_code,time_zone\r\n"+
@@ -210,19 +311,8 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, f.pool, `DELETE FROM account_companies WHERE account_id = $1 AND company_id = $2`, scoped.ID, y)
-	var raw []byte
-	if err := f.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'settings_master_data_import' ORDER BY id DESC LIMIT 1`).Scan(&raw); err != nil {
-		t.Fatal(err)
-	}
-	var args settings.ImportArgs
-	if err := json.Unmarshal(raw, &args); err != nil {
-		t.Fatal(err)
-	}
 
-	job := &river.Job[settings.ImportArgs]{JobRow: &rivertype.JobRow{ID: 1, Attempt: 1, MaxAttempts: 3}, Args: args}
-	if err := settings.NewImportWorker(f.deps).Work(context.Background(), job); err != nil {
-		t.Fatal(err)
-	}
+	f.runQueuedJob()
 
 	run := f.runOf(pv.ImportId)
 	wantCounts(t, run, 1, 0, 0, 1, 0)
@@ -232,6 +322,51 @@ func TestImportJobHonoursACompanyAccessRevokedAfterTheReview(t *testing.T) {
 	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM locations WHERE code = 'B1'`); n != 0 {
 		t.Fatalf("a location of the revoked company was written")
 	}
+}
+
+// S05, BR53 (finding mdi-r1-r1-s2-F1): a list that needs no company access still stops when the account is inactive
+// at the chunk. An active account with an empty company list writes the same list (BR53); only the inactive one fails.
+func TestImportJobWritesNothingWhenTheActorIsInactiveAtTheChunk(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.roleStaff(rbac.MasterDataManage) // no company access at all
+	ctx := f.asActor(scoped, rbac.MasterDataManage)
+	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "location-types", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, f.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = $1`, scoped.ID)
+
+	f.runQueuedJob()
+
+	run := f.runOf(pv.ImportId)
+	wantCounts(t, run, 0, 0, 0, 1, 0)
+	if len(run.Result.Issues) != 1 || run.Result.Issues[0].Code != "NOT_PERMITTED" || run.Result.Issues[0].RowNumber != 2 {
+		t.Fatalf("issues = %+v, want row 2 NOT_PERMITTED", run.Result.Issues)
+	}
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM reference_list_items WHERE kind = 'location_type' AND code = 'HQ'`); n != 0 {
+		t.Fatalf("a location type of an inactive account was written")
+	}
+}
+
+// BR53: the same list from an active account with an empty company list is written.
+func TestImportJobWritesAListWithoutCompanyAccessForAnActiveActorWithNoCompany(t *testing.T) {
+	f := newImportFixture(t)
+	scoped := f.roleStaff(rbac.MasterDataManage)
+	ctx := f.asActor(scoped, rbac.MasterDataManage)
+	pv, err := f.previewAs(ctx, "location-types", "code,name\r\nHQ,Head Office\r\n")
+	if err != nil || pv.ValidRows != 1 {
+		t.Fatalf("preview = %+v, %v; want 1 valid row", pv, err)
+	}
+	if _, err := f.svc.ExecuteImport(ctx, "location-types", pv.ImportId, "skip"); err != nil {
+		t.Fatal(err)
+	}
+
+	f.runQueuedJob()
+
+	wantCounts(t, f.runOf(pv.ImportId), 1, 0, 0, 0, 0)
 }
 
 // AC73 (BR50, BR51): 2 valid rows and 1 row error: 2 records exist, rejected is 1, and the bad row is never written.

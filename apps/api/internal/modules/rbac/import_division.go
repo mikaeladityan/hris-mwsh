@@ -22,7 +22,7 @@ type divKey struct{ parent, name string }
 type divRow struct {
 	number       int
 	name, path   string
-	key          string
+	key, full    string // full: the lower-case parent path and name joined by ">"
 	formula      bool
 	state        int // 0 not resolved, 1 resolving, 2 done
 	ok, skipped  bool
@@ -82,29 +82,49 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 			continue
 		}
 		r.key = strings.ToLower(r.name)
+		r.full = fullPath(r.path, r.key)
 		byName[r.key] = append(byName[r.key], i)
 	}
 
 	var stack []int
 	var resolve func(i int)
-	// lookup finds the child `seg` of the node `cur` in the stored tree, then among the rows. ok is false when the
-	// child does not exist, is hidden, or when resolving it meets a cycle.
-	lookup := func(cur, seg string) (string, bool) {
+	// lookup finds the child `seg` of the node `cur` in the stored tree, then among the rows. `want` is the text path
+	// of that child. A row whose full path equals `want` comes first: its path is shorter than the row that asks, so it
+	// never closes a cycle. Other rows of the same name are the fallback. ok is false when the child does not exist, is
+	// hidden, or when resolving it meets a cycle. A row that is still resolving is a cycle only when no other row can
+	// be the parent, so the verdict does not depend on the order of the rows (AC16).
+	lookup := func(cur, seg, want string) (string, bool) {
 		if d, found := existing[divKey{cur, seg}]; found {
 			return d.ID, !d.Hidden
 		}
 		for _, j := range byName[seg] {
-			if rows[j].state == 1 {
-				at := slices.Index(stack, j)
-				for _, k := range stack[at:] {
-					rows[k].cycle, rows[k].ok = true, false
-					rows[k].code, rows[k].column = importCodeCycle, "parent_path"
-				}
-				return "", false
+			if rows[j].full != want {
+				continue
 			}
 			resolve(j)
 			if rows[j].ok && !rows[j].skipped && rows[j].parent == cur {
 				return rows[j].ref, true
+			}
+		}
+		resolving := -1
+		for _, j := range byName[seg] {
+			if rows[j].full == want {
+				continue
+			}
+			if rows[j].state == 1 {
+				resolving = j
+				continue
+			}
+			resolve(j)
+			if rows[j].ok && !rows[j].skipped && rows[j].parent == cur {
+				return rows[j].ref, true
+			}
+		}
+		if resolving >= 0 {
+			at := slices.Index(stack, resolving)
+			for _, k := range stack[at:] {
+				rows[k].cycle, rows[k].ok = true, false
+				rows[k].code, rows[k].column = importCodeCycle, "parent_path"
 			}
 		}
 		return "", false
@@ -123,13 +143,19 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 
 		parent := ""
 		if r.path != "" {
+			want := ""
 			for _, seg := range strings.Split(r.path, ">") {
 				seg = strings.TrimSpace(seg)
 				if seg == "" {
 					r.code, r.column = importCodeInvalidPath, "parent_path"
 					return
 				}
-				ref, ok := lookup(parent, strings.ToLower(seg))
+				seg = strings.ToLower(seg)
+				if want != "" {
+					want += ">"
+				}
+				want += seg
+				ref, ok := lookup(parent, seg, want)
 				if r.cycle {
 					return
 				}
@@ -151,11 +177,12 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 		resolve(i)
 	}
 
-	// A name twice under one parent: the later row is the error and names the first (BR10).
+	// A name twice under one parent: the later row is the error and names the first (BR10, settings BR50). A row of a
+	// name that exists counts too: both rows are `skipped`, and the second is still a duplicate.
 	seen := map[divKey]int{}
 	for i := range rows {
 		r := &rows[i]
-		if !r.ok || r.skipped {
+		if !r.ok {
 			continue
 		}
 		k := divKey{r.parent, r.key}
@@ -185,6 +212,18 @@ func reviewDivisions(t *csvimport.Table, all []store.ImportAllDivisionsRow) impo
 	// A parent comes before its children: the job writes in order of depth (BR12). The sort keeps the file order.
 	sortByDepth(&rv)
 	return rv
+}
+
+// fullPath joins the parent path and the name of a row in one lower-case text path: "a>b" for `b` under `a`.
+func fullPath(path, key string) string {
+	if path == "" {
+		return key
+	}
+	segs := strings.Split(path, ">")
+	for i, s := range segs {
+		segs[i] = strings.ToLower(strings.TrimSpace(s))
+	}
+	return strings.Join(segs, ">") + ">" + key
 }
 
 func (r divRow) segsOfPath() []string {
@@ -219,7 +258,7 @@ func sortByDepth(rv *importReview) {
 // chunk inserts rows, so the chunk has no read query per row (D09).
 type divisionIndex struct {
 	byKey map[divKey]store.ImportAllDivisionsRow
-	slugs []string
+	slugs *slugIndex
 }
 
 // resolvePath walks a parent path from the root. ok is false for a path that does not resolve or names a hidden
@@ -250,10 +289,12 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 		return fmt.Errorf("read divisions: %w", err)
 	}
 	ix := divisionIndex{byKey: make(map[divKey]store.ImportAllDivisionsRow, len(all))}
+	stored := make([]string, 0, len(all))
 	for _, d := range all {
 		ix.byKey[divKey{parentOf(d), strings.ToLower(d.Name)}] = d
-		ix.slugs = append(ix.slugs, d.Slug)
+		stored = append(stored, d.Slug)
 	}
+	ix.slugs = newSlugIndex(stored)
 
 	for _, r := range rows {
 		name := r.Cells["name"]
@@ -268,9 +309,7 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			continue
 		}
 		base := normalizeSlug(name)
-		prefix := slugLookupPrefix(base, divisionSlugMax)
-		taken := slices.DeleteFunc(slices.Clone(ix.slugs), func(s string) bool { return !strings.HasPrefix(s, prefix) })
-		slug := nextAvailableSlug(base, taken, divisionSlugMax)
+		slug := nextAvailableSlug(base, ix.slugs.taken(slugLookupPrefix(base, divisionSlugMax)), divisionSlugMax)
 		var parentID *string
 		if parent != "" {
 			parentID = &parent
@@ -280,7 +319,7 @@ func writeDivisionChunk(ctx context.Context, q *store.Queries, rows []importRow,
 			return fmt.Errorf("insert division: %w", err)
 		}
 		ix.byKey[key] = store.ImportAllDivisionsRow{ID: row.ID, Name: row.Name, Slug: row.Slug, ParentID: row.ParentID}
-		ix.slugs = append(ix.slugs, row.Slug)
+		ix.slugs.add(row.Slug)
 		res.Created++
 	}
 	return nil

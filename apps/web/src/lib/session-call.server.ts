@@ -6,7 +6,10 @@ import type { ApiPath } from "@/lib/api-paths";
 import { ACT_AS_ENDED_CODE, type BffFailure, type BffResult, type Json } from "@/lib/bff-result";
 import type { RequestMePasswordDTO } from "@/lib/contract-types";
 import {
+  cookieMaxAgeOfSession,
   cookieMaxAgeSeconds,
+  keepsCookieOn401,
+  reasonCodeOf,
   sessionEndedError,
   SessionError,
   tokensFromAuthSession,
@@ -85,11 +88,35 @@ const failure = (error: ApiClientError): BffFailure => ({
   ...(error.body === undefined || error.body === null ? {} : { body: error.body as Json }),
 });
 
-/** Saves `data` under a new session ID, deletes the old key, and sets the cookie of the new ID (ADR 0033 §7). */
-async function rotate(deps: SessionStateDeps, ctx: SessionCallContext, data: SessionData): Promise<void> {
-  const now = deps.now?.() ?? Date.now();
-  const id = await deps.store.rotate(ctx.sessionId, data);
-  deps.cookies.write(id, Math.max(1, Math.ceil((data.refreshExpiresAt - now) / 1000)));
+/**
+ * Moves the session to a new ID and sets the cookie of the new ID (ADR 0033 §7). `change` builds the new data from the
+ * session that Redis holds now, not from the copy of the request start: a parallel refresh may have stored new tokens
+ * (retro s19-F4). The cookie `Max-Age` is the time to the absolute end, never the idle expiry of the refresh token (SP-BR15).
+ */
+async function rotate(deps: SessionStateDeps, ctx: SessionCallContext, change: (current: SessionData) => SessionData): Promise<void> {
+  let next: SessionData | undefined;
+  const id = await deps.store.rotateSession(ctx.sessionId, (current) => (next = change(current)));
+  if (id === null || next === undefined) throw await sessionEndedError(deps.store, ctx.sessionId);
+  // The clock is read after the rotation: a rotation that waited for the lock must not count the wait into the cookie
+  // `Max-Age` (retro s2-F3, SP-BR15).
+  deps.cookies.write(id, cookieMaxAgeOfSession(next, deps.now?.() ?? Date.now()));
+}
+
+/** The failure value of a session error (ended, busy, Redis down), with the status and the code of its origin. */
+const sessionFailure = (error: SessionError): BffFailure => ({ ok: false, status: error.status, message: error.message, body: { code: error.code } });
+
+/**
+ * `rotate` for a call whose API step already succeeded (act-as start and end). A session that ended in between (a password
+ * change replaced it) answers as a failure value with the code of the cause, never as a thrown error (retro s2-F2).
+ */
+async function rotateAfterApiSuccess(deps: SessionStateDeps, ctx: SessionCallContext, change: (current: SessionData) => SessionData): Promise<BffFailure | null> {
+  try {
+    await rotate(deps, ctx, change);
+    return null;
+  } catch (error) {
+    if (error instanceof SessionError) return sessionFailure(error);
+    throw error;
+  }
 }
 
 async function endSessionOnServer(deps: SessionStateDeps, ctx: SessionCallContext): Promise<void> {
@@ -121,15 +148,14 @@ async function withRefreshOnce<T>(
     let fresh: SessionData | null;
     try {
       fresh = await deps.store.withFreshTokens(ctx.sessionId, refresh, { staleAccessToken: accessToken });
+      // The reason read is a Redis call too: it joins the conversion, so a Redis failure answers 503 and keeps the cookie
+      // (retro s19-F6, SP-BR23).
+      if (!fresh) throw await sessionEndedError(deps.store, ctx.sessionId);
     } catch (refreshError) {
       if (refreshError instanceof SessionError) {
         throw new ApiClientError(refreshError.status, refreshError.message, { code: refreshError.code });
       }
       throw refreshError;
-    }
-    if (!fresh) {
-      const ended = await sessionEndedError(deps.store, ctx.sessionId);
-      throw new ApiClientError(ended.status, ended.message, { code: ended.code });
     }
     return await perform(fresh.accessToken);
   }
@@ -152,10 +178,15 @@ async function settleFailure(
     // The API answers 401 for a refused business action (wrong current password). The session stays.
     return { ...failure(error), sessionKept: true };
   }
+  if (error.status === 401 && keepsCookieOn401(reasonCodeOf(error))) {
+    // Plan decision D-R1: the ID was replaced, ended by a password change, or is gone for an unknown reason. The browser may
+    // already hold the cookie of the new session: nothing ends and no cookie clears here (retro s19-F3, s2-F1, s4-F1).
+    return failure(error);
+  }
   if (error.status === 401) {
     if (ctx.session.actAs) {
       // Only the act-as token is dead: the own session stays, under a new ID (ADR 0033 §7).
-      await rotate(deps, ctx, withoutActAs(ctx.session));
+      await rotate(deps, ctx, withoutActAs);
       return { ok: false, status: 401, message: ACT_AS_ENDED_MESSAGE, body: { code: ACT_AS_ENDED_CODE } };
     }
     await endSessionOnServer(deps, ctx);
@@ -191,7 +222,7 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
     );
     // The password change clears the flag on the server; the session follows (BR54 item 5).
     if (ctx.session.mustChangePassword === true && path === "/api/app/me/password") {
-      await rotate(deps, ctx, { ...ctx.session, mustChangePassword: false });
+      await rotate(deps, ctx, (current) => ({ ...current, mustChangePassword: false }));
     }
     return { ok: true, data };
   } catch (error) {
@@ -252,25 +283,31 @@ export async function openActAs(
   // An act-as start is another feature: a flagged session may not make it (BR54).
   const refused = refuseFlagged(ctx.session, "", "");
   if (refused) return refused;
-  const base = { ...identityOf(ctx), accessToken: ctx.session.accessToken };
   let answer;
   try {
-    answer =
+    // The own token may be stale after a Role change (SP-BR12): a 401 refreshes once and retries, like any other call (retro s19-F1).
+    answer = await withRefreshOnce(deps, ctx, ctx.session.accessToken, true, (accessToken) =>
       input.kind === "start"
-        ? await deps.api.call("/api/app/me/act-as/session", "post", { ...base, body: { target_account_id: input.targetAccountId } })
-        : await deps.api.call("/api/app/me/act-as/session/resume", "post", base);
+        ? deps.api.call("/api/app/me/act-as/session", "post", {
+            ...identityOf(ctx),
+            accessToken,
+            body: { target_account_id: input.targetAccountId },
+          })
+        : deps.api.call("/api/app/me/act-as/session/resume", "post", { ...identityOf(ctx), accessToken }),
+    );
   } catch (error) {
     return settleFailure(deps, ctx, error);
   }
   const now = deps.now?.() ?? Date.now();
-  await rotate(deps, ctx, {
-    ...ctx.session,
+  const rotationFailure = await rotateAfterApiSuccess(deps, ctx, (current) => ({
+    ...current,
     actAs: {
       accessToken: answer.tokens.accessToken,
       accessExpiresAt: now + answer.tokens.accessTokenExpiresIn * 1000,
       targetAccountId: answer.target.id,
     },
-  });
+  }));
+  if (rotationFailure) return rotationFailure;
   return { ok: true, data: { target: answer.target, started_at: answer.started_at, expires_at: answer.expires_at } };
 }
 
@@ -293,7 +330,8 @@ export async function closeActAs(deps: SessionCallDeps, ctx: SessionCallContext)
   } catch {
     // The API session key expires by itself (ADR 0007); the own session continues.
   }
-  await rotate(deps, ctx, withoutActAs(ctx.session));
+  const rotationFailure = await rotateAfterApiSuccess(deps, ctx, withoutActAs);
+  if (rotationFailure) return rotationFailure;
   return { ok: true, data: { ended } };
 }
 
@@ -320,8 +358,7 @@ export async function changePasswordAsSession(
   }
   const now = deps.now?.() ?? Date.now();
   try {
-    const id = await deps.store.create({ accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
-    await deps.store.destroy(ctx.sessionId);
+    const id = await deps.store.replace(ctx.sessionId, { accountId: ctx.session.accountId, ...tokensFromAuthSession(answer, now) });
     deps.cookies.write(id, cookieMaxAgeSeconds(answer));
   } catch (error) {
     if (!(error instanceof SessionError)) throw error;
@@ -330,7 +367,7 @@ export async function changePasswordAsSession(
     await deps.api
       .call("/api/auth/logout", "post", { ...identityOf(ctx), body: { refreshToken: answer.refreshToken } })
       .catch(() => undefined);
-    return { ok: false, status: error.status, message: error.message, body: { code: error.code } };
+    return sessionFailure(error);
   }
   return { ok: true, data: { changed: true } };
 }

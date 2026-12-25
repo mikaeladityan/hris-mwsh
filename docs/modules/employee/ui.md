@@ -406,7 +406,7 @@ One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCod
 | ERROR | `LOCATION_NOT_FOUND` | Lokasi tidak ditemukan | AC54 |
 | ERROR | `LOCATION_COMPANY_MISMATCH` | Lokasi bukan milik perusahaan baris ini | AC54 |
 | ERROR | `EMPLOYEE_TYPE_NOT_FOUND` | Tipe karyawan tidak ditemukan | AC54 |
-| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Pola kerja tidak ditemukan | AC54 |
+| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Mode kerja tidak ditemukan | AC54 |
 | ERROR | `JABATAN_NOT_ASSIGNABLE` | Jabatan tidak dapat Anda berikan | AC54 |
 | ERROR | `JABATAN_CREATE_FORBIDDEN` | Anda tidak berhak membuat posisi atau jabatan baru | AC54 |
 | ERROR | `NEW_POSITION_LIMIT` | Jumlah posisi baru melebihi batas | AC54 |
@@ -560,3 +560,58 @@ Import screens (planned):
 | Import wizard (planned) | Busy text "Memproses file…" in the upload region only (DS-M04); the table of valid values has its own `Skeleton` | step 2 with 0 rows: "File tidak berisi baris data." (the server answers 400 first, so this shows only after a purge) | 400 and 413 messages in step 1 with "Unggah ulang"; a failed batch load shows a retry banner | route guard (`employee:import`) to the not-allowed page |
 | Batch list (planned) | `TableSkeleton` | "Belum ada impor." with a link "Impor Karyawan" for `employee:import`; "Tidak ada batch yang cocok dengan filter." | retry banner | not-allowed page |
 | Batch detail (planned) | `Skeleton` per section; row table `TableSkeleton` | tab with 0 rows: "Tidak ada baris di tab ini." | 404 not-found page (also for a batch outside the company scope, BR25); a failed poll keeps the last state and shows a retry banner | not-allowed page |
+
+---
+
+# Delta 2026-12-24: account links and no secrets at create (planned)
+
+Rules: [README.md](README.md) → Delta 2026-12-24 (EA rows) and [`auth/README.md`](../auth/README.md) → AA rows. The dialog, the bulk run, the result page, the state line, the filter, and the wording are designed in
+[`auth/ui.md`](../auth/ui.md) → "Change 2026-12-24"; this file does not copy them. It lists what changes on the `employee` screens.
+
+## EA Screen design decisions
+
+| Screen | Task | Floorplan | Change | Rule |
+|---|---|---|---|---|
+| `/employee` list | HR finds accounts that wait for activation and picks up to 200 for a link run | List report, paged (unchanged) | + checkbox column, selection menu "Aksi", filter and column "Status Akun" | DS-F02, DS-G02, DS-G05 |
+| `/employee/new` | HR creates an employee | Object page, create mode (unchanged) | The success message changes; no field changes | DS-F03, DS-M01 |
+| `/employee/$id` group "Akun" | HR reads the account state and makes or voids a link | Object page, display (unchanged) | + state line, "Buat Tautan", "Batalkan Tautan" | DS-F03, DS-B01 |
+| Batch detail (PUBLISHED) | The uploader reads the result | Object page (unchanged) | The credential download goes away for new batches; a link to the list filter appears | DS-B01 |
+| `/me/change-password` | An account with the flag sets a password | Single form page (unchanged) | none | – |
+
+List mode: unchanged, paged 25 (Q13). The selection and the result page: [`auth/ui.md`](../auth/ui.md) → List modes.
+
+## EA Elements
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| List: checkbox column, "Pilih semua hasil filter", menu "Aksi" with "Buat Tautan Akun" | see `auth/ui.md` → `/employee` list | `GET /api/app/employee/employees/selection`, `POST /api/app/employee/account-links/bulk` | `employee:manage` (the column and the menu hide without it) | AA-AC19, AA-AC20 |
+| List: filter and column "Status Akun" | `account_state` | `GET /api/app/employee/employees?account_state=...` | `employee:read` | AA-AC28 |
+| Create: success message | Toast "Karyawan dibuat". The detail opens with an information `Alert` in the group "Akun": "Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan." The old text about the default password goes away | – | `employee:manage` | EA-AC1 |
+| Detail: group "Akun" | state line, "Buat Tautan", "Batalkan Tautan" | see `auth/ui.md` → group "Akun" | `employee:read`, `employee:manage` | AA-AC28 |
+| Batch detail, PUBLISHED summary | The existing counts, plus the line "<n> akun dibuat. Buat tautan aktivasi dari Daftar Karyawan." and a link "Lihat Akun Belum Diaktivasi" to `/employee?account_state=NOT_ACTIVATED`. `<n>` is the existing `created_count` of the batch (a fixed fact of the publish). The design keeps no permanent batch-to-employee relation (the staged rows with `employee_id` are deleted at the final state, `employee/data.md:182`), so a live count of "still waiting" is not possible and the screen does not claim one. The text does not show the current state of any employee, so it reveals nothing outside the reader's scope (aa2-s1-F3, aa2-s1-F4). The line shows when `<n>` is above 0 | – | `employee:import` or `employee:import:approve` | EA-AC4 |
+| Batch detail, "Unduh Daftar (sekali)" button (existing, r2b) | Shown **only** when `credentials_available` is true, that is for a batch published before the release. A new batch never shows it. The confirm text stays | `GET /api/app/employee/import/batches/{id}/credentials` (kept to drain, then removed) | `employee:import`, uploader only | EA-AC3 |
+| Approve dialog text (line 231 of the r3 section, **superseded**) | The old line "Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai." goes. New line: "Akun dibuat tanpa kata sandi. Setelah batch selesai, buat tautan aktivasi dari Daftar Karyawan dan kirim ke tiap karyawan." The file download sentence stays only on the detail of a batch that still holds a file (aa-s3-F11) | `POST .../approve` (unchanged) | `employee:import:approve` | EA-AC3 |
+| Old file group texts (the Alerts of AC115 and AC116, for a batch that still holds a file) | The advice "gunakan reset kata sandi di menu Pengguna" changes to "minta HR membuat tautan aktivasi untuk karyawan yang belum masuk" (the reset route is removed) | – | `employee:import` (uploader) | EA-AC3 |
+| Alert "Akun dinonaktifkan" and button "Aktifkan Kembali Akun" (existing) | unchanged. The Alert text now says "…karena kata sandi tidak diatur dalam batas waktu." (it also covers an unactivated account) | `POST /employees/:id/account/reactivate` | `employee:manage` | EA-AC5 |
+
+The text of the Alert "Akun dinonaktifkan" changes from "kata sandi default tidak diganti" to "kata sandi tidak diatur" because the account may never have had a default password (DS-W07: one name for one meaning).
+The column "Status Akun" and the field "Status Akun" in the group "Akun" use the same term; the old header field "Status Akun" of the detail (the account status ACTIVE, PENDING, SUSPENDED) is renamed "Akses Akun" to avoid two meanings under one name.
+
+## EA Permission matrix additions
+
+| Action | `employee:manage` | `employee:read` only | `employee:import` only |
+|---|---|---|---|
+| Checkbox column, "Aksi", bulk run | allow | deny | deny |
+| Make or void a link (single) | allow | deny | deny |
+| Filter and column "Status Akun" | allow | allow | allow (`employee:import` depends on `employee:read`, permissions.yaml:68-73) |
+| Download a credential file made before the release | deny | deny | allow (uploader only, as today) |
+
+`employee:import` and `employee:import:approve` both depend on `employee:read`, so a holder of either key reads the list and sees the filter and the column. The link actions still need `employee:manage` (aa-s3-F12, aa-s2-F9).
+
+## EA States additions
+
+| Region | State | Text |
+|---|---|---|
+| List, filter "Status Akun" with no result | no match | "Tidak ada karyawan dengan status akun ini." (DS-G06) |
+| List, selection | 0 selected | the menu "Aksi" shows **disabled** for a holder of `employee:manage` (DS-G05); the count line is not shown. A holder without `employee:manage` sees no column and no menu |
+| Batch detail | PUBLISHED with `created_count` 0 | the line about links is not shown |

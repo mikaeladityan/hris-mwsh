@@ -229,7 +229,8 @@ func sampleOf(valid []importRow) []contract.ImportSampleRow {
 // ImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay in
 // import_runs.payload.
 type ImportArgs struct {
-	ImportID   string `json:"import_id"`
+	// ImportID alone makes the unique key (J03, BR52): the actor fields differ between two inserts of one run.
+	ImportID   string `json:"import_id" river:"unique"`
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
@@ -370,8 +371,8 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 		},
 		Finish: func(ctx context.Context, res importResult) {
 			actor := auth.WithUser(ctx, importrun.ActorUser(args.ActorID, args.ActorEmail, args.TargetEmail))
-			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, dilewati %d, gagal %d, ditolak %d",
-				def.Name, res.Created, res.Skipped, res.Failed, res.Rejected))
+			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
+				def.Name, res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
 		},
 	})
 }

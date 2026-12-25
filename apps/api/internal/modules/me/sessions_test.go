@@ -191,7 +191,8 @@ func TestListNamesTheEndOfTheStepUpWindow(t *testing.T) {
 
 func TestReauthWithTheRightPasswordOpensTheWindow(t *testing.T) {
 	e, tokenA := sessionsEnv(t)
-	at := time.Now().UTC().Truncate(time.Millisecond).Add(time.Hour)
+	// The refresh rows live one hour, so the clock stays inside it: the session is still live (SetSessionReauth).
+	at := time.Now().UTC().Truncate(time.Millisecond).Add(30 * time.Minute)
 	e.clk.set(at)
 
 	rec := e.as(tokenA, http.MethodPost, reauthPath, map[string]any{"password": password})

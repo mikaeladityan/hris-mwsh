@@ -62,6 +62,9 @@ func written(t *testing.T) [][2]int {
 		}
 		out = append(out, r)
 	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
 	return out
 }
 
@@ -111,6 +114,11 @@ func TestRunChunksResumesAtTheFirstUnwrittenSpan(t *testing.T) {
 		t.Fatalf("after the failure: %+v", mid)
 	}
 
+	// AC25: the writer saw 0, 33, then 67 before the three spans of 10, 4, and 6 rows.
+	if !reflect.DeepEqual(seen, []int{0, 33, 67}) {
+		t.Fatalf("first run: progress seen = %v, want 0, 33, 67", seen)
+	}
+
 	// River retries: the worker gets the run again and runs the same spans.
 	fail = false
 	seen = nil
@@ -140,7 +148,10 @@ func TestRunChunksProgressSteps(t *testing.T) {
 
 	var seen []int
 	write := func(ctx context.Context, tx pgx.Tx, span importrun.Span) error {
-		st, _ := s.GetStatus(ctx, pool, scopeA, run.ID)
+		st, err := s.GetStatus(ctx, pool, scopeA, run.ID)
+		if err != nil {
+			return err
+		}
 		seen = append(seen, st.Progress)
 		return insertSpan(ctx, tx, span)
 	}
@@ -188,6 +199,91 @@ func TestRunChunksSpanCountMustMatchTheRun(t *testing.T) {
 	}
 	if got := written(t); len(got) != 0 {
 		t.Fatalf("written = %v", got)
+	}
+}
+
+// s5-F1 (BR13): a gap, an overlap, an empty span, or a start above 0 would skip or repeat rows while the count
+// still matches. RunChunks refuses them before the first write.
+func TestRunChunksRejectsGapSpans(t *testing.T) {
+	cases := map[string][]importrun.Span{
+		"gap":        {{From: 0, To: 2}, {From: 3, To: 4}},
+		"overlap":    {{From: 0, To: 3}, {From: 2, To: 4}},
+		"empty span": {{From: 0, To: 2}, {From: 2, To: 2}},
+		"late start": {{From: 1, To: 2}, {From: 2, To: 4}},
+	}
+	for name, spans := range cases {
+		t.Run(name, func(t *testing.T) {
+			seedOwners(t)
+			setupWrites(t)
+			s, _ := newStore(t)
+			run := activeRun(t, s, 4, len(spans))
+			err := importrun.RunChunks(context.Background(), dbtest.Pool(t), s, run, spans, insertSpan)
+			if !errors.Is(err, importrun.ErrInvalidPayload) {
+				t.Fatalf("err = %v, want ErrInvalidPayload", err)
+			}
+			if got := written(t); len(got) != 0 {
+				t.Fatalf("written = %v, want nothing", got)
+			}
+			st, err := s.GetStatus(context.Background(), dbtest.Pool(t), scopeA, run.ID)
+			if err != nil {
+				t.Fatalf("GetStatus: %v", err)
+			}
+			if st.ChunksDone != 0 {
+				t.Fatalf("chunks_done = %d", st.ChunksDone)
+			}
+		})
+	}
+}
+
+// The spans of a module that builds one span per group are valid: [i, i+1) for each group, whatever TotalRows is.
+func TestRunChunksAcceptsPerGroupSpans(t *testing.T) {
+	seedOwners(t)
+	setupWrites(t)
+	s, _ := newStore(t)
+	spans := []importrun.Span{{From: 0, To: 1}, {From: 1, To: 2}, {From: 2, To: 3}}
+	run := activeRun(t, s, 20, len(spans)) // 20 rows in 3 groups
+	if err := importrun.RunChunks(context.Background(), dbtest.Pool(t), s, run, spans, insertSpan); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// s6-F2, AC12: the third of five spans fails once. One retry writes spans 3 to 5 and not spans 1 and 2 again.
+func TestRetryWritesSpansThreeToFive(t *testing.T) {
+	seedOwners(t)
+	setupWrites(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	spans := importrun.FixedSpans(50, 10)
+	run := activeRun(t, s, 50, len(spans))
+
+	attempts := map[int]int{}
+	write := func(ctx context.Context, tx pgx.Tx, span importrun.Span) error {
+		attempts[span.From]++
+		if span.From == 20 && attempts[span.From] == 1 {
+			return errBoom
+		}
+		return insertSpan(ctx, tx, span)
+	}
+	if err := importrun.RunChunks(ctx, pool, s, run, spans, write); !errors.Is(err, errBoom) {
+		t.Fatalf("first run err = %v, want errBoom", err)
+	}
+	mid, err := s.Get(ctx, pool, scopeA, run.ID)
+	if err != nil || mid.ChunksDone != 2 {
+		t.Fatalf("after the failure: %+v, err = %v", mid, err)
+	}
+	if err := importrun.RunChunks(ctx, pool, s, mid, spans, write); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	want := map[int]int{0: 1, 10: 1, 20: 2, 30: 1, 40: 1}
+	if !reflect.DeepEqual(attempts, want) {
+		t.Fatalf("write calls per span = %v, want %v (spans 1 and 2 never again)", attempts, want)
+	}
+	if got := written(t); len(got) != 5 {
+		t.Fatalf("written = %v, want five spans once", got)
+	}
+	if end, _ := s.GetStatus(ctx, pool, scopeA, run.ID); end.ChunksDone != 5 || end.Progress != 100 {
+		t.Fatalf("end: %+v", end)
 	}
 }
 
@@ -249,14 +345,28 @@ func TestRunChunksTwoWorkersWriteEachSpanOnce(t *testing.T) {
 	run := activeRun(t, s, 40, len(spans))
 
 	var wg sync.WaitGroup
-	for i := 0; i < 2; i++ {
+	errs := make([]error, 2)
+	for i := range errs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_ = importrun.RunChunks(context.Background(), pool, s, run, spans, insertSpan)
+			errs[i] = importrun.RunChunks(context.Background(), pool, s, run, spans, insertSpan)
 		}()
 	}
 	wg.Wait()
+	// A worker that loses the race gets ErrChunkConflict; any other error is a failure. At least one worker finishes.
+	finished := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			finished++
+		case !errors.Is(err, importrun.ErrChunkConflict):
+			t.Fatalf("worker error = %v, want nil or ErrChunkConflict", err)
+		}
+	}
+	if finished == 0 {
+		t.Fatalf("no worker finished: %v", errs)
+	}
 	got := written(t)
 	seen := map[[2]int]int{}
 	for _, r := range got {
@@ -268,7 +378,7 @@ func TestRunChunksTwoWorkersWriteEachSpanOnce(t *testing.T) {
 		}
 	}
 	end, _ := s.GetStatus(context.Background(), pool, scopeA, run.ID)
-	if end.ChunksDone != len(got) {
-		t.Fatalf("chunks_done %d, rows written %d", end.ChunksDone, len(got))
+	if end.ChunksDone != len(got) || len(got) != len(spans) {
+		t.Fatalf("chunks_done %d, rows written %d, want %d spans written once", end.ChunksDone, len(got), len(spans))
 	}
 }

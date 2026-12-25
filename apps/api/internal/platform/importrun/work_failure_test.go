@@ -53,6 +53,20 @@ func TestHandleWorkErrorRetriesWhenTheCancelCannotBeRecorded(t *testing.T) {
 	}
 }
 
+// s11-F1: the same, with a job context that is already done (a worker that stops while the database is down).
+// A cancel would end the job; River reschedules a plain error.
+func TestHandleWorkErrorRecordFailureKeepsRetryOnDoneContext(t *testing.T) {
+	s := importrun.NewStore(downDB{})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, cause := range []error{river.JobCancel(errors.New("empty import id")), importrun.ErrInvalidPayload} {
+		out := importrun.HandleWorkError(ctx, s, importrun.NewID(), 1, 3, cause)
+		if out == nil || isCancel(out) || !errors.Is(out, errDown) {
+			t.Fatalf("cause %v: out = %v, want a plain error that wraps the write error", cause, out)
+		}
+	}
+}
+
 func TestHandleWorkErrorKeepsBothErrorsOnTheLastAttempt(t *testing.T) {
 	s := importrun.NewStore(downDB{})
 	out := importrun.HandleWorkError(context.Background(), s, importrun.NewID(), 3, 3, errBoom)

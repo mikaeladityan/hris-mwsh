@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -36,13 +37,33 @@ func setRequired(t *testing.T) {
 	t.Setenv(defaultPasswordVar, goodDefaultPassword)
 }
 
-// E-AC18 (BR11): the API refuses to start when the default password of new accounts is empty, too short, too
-// long, or breaks any other rule of the password policy. The refusal names the variable and never holds the value.
-func TestE_AC18_LoadAPIRefusesAnInvalidDefaultPassword(t *testing.T) {
+// AA-BR16, EA-AC1: the API starts with NEW_ACCOUNT_DEFAULT_PASSWORD unset. New accounts hold an unusable hash,
+// so nothing reads the variable to make an account.
+func TestAA_BR16_LoadAPIStartsWithTheDefaultPasswordUnset(t *testing.T) {
+	setRequired(t)
+	if err := os.Unsetenv(defaultPasswordVar); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.LoadAPI()
+	if err != nil {
+		t.Fatalf("err = %v; want a start with no default password", err)
+	}
+	if cfg.NewAccountDefaultPassword != "" {
+		// s29-F1, S25: name the variable only. A set value must not reach the CI log.
+		t.Fatalf("%s holds a value after a start with the variable unset; want empty", defaultPasswordVar)
+	}
+	t.Setenv(defaultPasswordVar, "")
+	if _, err := config.LoadAPI(); err != nil {
+		t.Fatalf("empty value: %v", err)
+	}
+}
+
+// E-AC18 (BR11): a value that is set still has to pass the password policy: the change-password route compares a
+// new password with it for an old account. The refusal names the variable and never holds the value.
+func TestE_AC18_LoadAPIRefusesAnInvalidDefaultPasswordThatIsSet(t *testing.T) {
 	for _, tc := range []struct {
 		name, value string
 	}{
-		{"empty", ""},
 		{"fewer than 8 characters", "Aa1!xyz"},
 		{"more than 128 characters", "Aa1!" + strings.Repeat("x", 125)},
 		{"no upper case letter", "default-pass-2026!"},

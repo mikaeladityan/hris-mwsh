@@ -64,7 +64,7 @@ describe("approve dialog (AC62, AC65, AC74 UI)", () => {
         const dialog = screen.getByRole("dialog", { name: "Setujui impor IMP-3F9A12BC?" });
         expect(dialog.textContent).toContain("110 karyawan dan akun login akan dibuat.");
         expect(dialog.textContent).toContain("Proses ini tidak dapat dibatalkan.");
-        expect(dialog.textContent).toContain("Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai.");
+        expect(dialog.textContent).toContain("Akun dibuat tanpa kata sandi. Setelah batch selesai, buat tautan aktivasi dari Daftar Karyawan dan kirim ke tiap karyawan.");
         fireEvent.click(within(dialog).getByRole("button", { name: "Setujui" }));
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(mocks.approve).toHaveBeenCalledWith({ content_hash: "hash-1" });

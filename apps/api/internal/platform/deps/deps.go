@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Storage is the object storage that a module uses (avatar, signature). It is the one interface
@@ -47,6 +48,9 @@ type Deps struct {
 	// Pusher adds a Web Push fan-out job to a notification write. Nil means rows only (no VAPID keys).
 	Pusher  *notify.Pusher
 	Storage Storage
+	// Catalog is the in-code Settings registry. The Settings module reads the Check hook of a key from it.
+	// Nil means no hooks: the value schema is the only rule.
+	Catalog *platformsettings.Registry
 	// Tokens issues and reads the access and refresh tokens.
 	Tokens *auth.Tokens
 	// Guard builds the Authenticate, RequireActive, and RequireActAsCapability middleware.

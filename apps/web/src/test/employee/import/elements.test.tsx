@@ -25,6 +25,10 @@ vi.mock("@/features/employee/employee.service", () => ({ update: vi.fn(), sensit
 vi.mock("@/features/employee/use.employee", () => ({
     useEmployeeDetail: () => ({ ...mocks.detail, refetch: vi.fn() }),
     useEmployeeStatusHistory: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+    // The group Akun mounts the link buttons (T26); this file does not click them.
+    useAccountLinkStateLoader: () => vi.fn(),
+    useActionAccountLinkIssue: () => ({ mutateAsync: vi.fn() }),
+    useActionAccountLinkVoid: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/features/organization/components/assignment-tab", () => ({ AssignmentTab: () => null }));
 vi.mock("@/features/organization/components/contract-tab", () => ({ ContractTab: () => null }));
@@ -60,7 +64,7 @@ const ISSUE_CATALOG: Record<string, string> = {
     LOCATION_NOT_FOUND: "Lokasi tidak ditemukan",
     LOCATION_COMPANY_MISMATCH: "Lokasi bukan milik perusahaan baris ini",
     EMPLOYEE_TYPE_NOT_FOUND: "Tipe karyawan tidak ditemukan",
-    WORK_ARRANGEMENT_NOT_FOUND: "Pola kerja tidak ditemukan",
+    WORK_ARRANGEMENT_NOT_FOUND: "Mode kerja tidak ditemukan",
     JABATAN_NOT_ASSIGNABLE: "Jabatan tidak dapat Anda berikan",
     JABATAN_CREATE_FORBIDDEN: "Anda tidak berhak membuat posisi atau jabatan baru",
     NEW_POSITION_LIMIT: "Jumlah posisi baru melebihi batas",

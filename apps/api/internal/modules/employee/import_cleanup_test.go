@@ -89,6 +89,7 @@ func TestAC116_AnUndownloadedCredentialFileIsDeletedAfterTheTTL(t *testing.T) {
 	if err := e.runPublish(e.publishWorker(), b.id, 1); err != nil {
 		t.Fatal(err)
 	}
+	e.seedCredentialFile(b.id, 1) // a file of a batch published before the release (EA-AC3)
 	mustExec(t, e.pool, `UPDATE employee_import_credentials SET created_at = '2026-12-22T10:00:00+07:00' WHERE batch_id = $1`, b.id)
 	employees := queryInt(t, e.pool, `SELECT count(*)::int FROM employees`)
 

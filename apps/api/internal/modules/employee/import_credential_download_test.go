@@ -23,7 +23,8 @@ func credentialPath(batchID string) string {
 }
 
 // publishedWithCredentials publishes a batch of three creatable rows through the real worker and returns its id. The
-// uploader holds the import key. The batch is PUBLISHED and its credential file is stored.
+// uploader holds the import key. The batch is PUBLISHED. The publish makes no credential file since account links, so
+// the helper stores the file of a batch published before the release (EA-AC3, A9 step 1).
 func (h *httpEnv) publishedWithCredentials() string {
 	h.t.Helper()
 	h.seedUploader(rbac.EmployeeImport)
@@ -35,6 +36,10 @@ func (h *httpEnv) publishedWithCredentials() string {
 	if got := h.batchState(b.id); got.status != "PUBLISHED" {
 		h.t.Fatalf("batch = %+v, want PUBLISHED", got)
 	}
+	if n := h.credentialRows(b.id); n != 0 {
+		h.t.Fatalf("%d credential rows after the publish, want 0 (AA-AC23)", n)
+	}
+	h.seedCredentialFile(b.id, 3)
 	return b.id
 }
 
@@ -74,7 +79,7 @@ func TestAC115_TheUploaderDownloadsTheCredentialFileOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(records[0], ",") != "employee_number,full_name,username,initial_password,active_from" || len(records) != 4 {
+	if strings.Join(records[0], ",") != credentialHeader || len(records) != 4 {
 		t.Fatalf("csv = %v, want the header and 3 rows", records)
 	}
 	for i, r := range records[1:] {
@@ -162,6 +167,7 @@ func TestAC117_NoKeyAnswers503AndTheFileStays(t *testing.T) {
 	if err := e.runPublish(e.publishWorker(), b.id, 1); err != nil {
 		t.Fatal(err)
 	}
+	e.seedCredentialFile(b.id, 1)
 	e.svc.SetImportCredentialKey(nil)
 	ctx := auth.WithUser(context.Background(), auth.User{ID: uploaderID, Email: "uploader@example.test", Perms: []string{rbac.EmployeeImport}})
 

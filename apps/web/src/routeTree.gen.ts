@@ -13,6 +13,7 @@ import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as employeeRouteRouteImport } from './app/(employee)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
+import { Route as authAktivasiRouteImport } from './app/(auth)/aktivasi'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationAccountIndexRouteImport } from './app/(application)/account/index'
 import { Route as applicationAccountAddressRouteImport } from './app/(application)/account/address'
@@ -71,6 +72,7 @@ import { Route as applicationCalendarChangesNewRouteImport } from './app/(applic
 import { Route as applicationCalendarSourceIndexRouteImport } from './app/(application)/calendar/source/index'
 import { Route as applicationCalendarSourceImportRouteImport } from './app/(application)/calendar/source/import'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
+import { Route as applicationEmployeeAccountLinksResultRouteImport } from './app/(application)/employee/account-links/result'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
 import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
 import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
@@ -90,6 +92,7 @@ import { Route as applicationSettingsImportTargetRouteImport } from './app/(appl
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
+import { Route as applicationSystemSettingsQuietHoursIndexRouteImport } from './app/(application)/system-settings/quiet-hours/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
@@ -130,6 +133,11 @@ const applicationSystemSettingsRouteRoute =
     path: '/system-settings',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const authAktivasiRoute = authAktivasiRouteImport.update({
+  id: '/(auth)/aktivasi',
+  path: '/aktivasi',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authLoginRoute = authLoginRouteImport.update({
   id: '/(auth)/login',
   path: '/login',
@@ -460,6 +468,12 @@ const applicationEmployeeIdIndexRoute =
     path: '/employee/$id/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationEmployeeAccountLinksResultRoute =
+  applicationEmployeeAccountLinksResultRouteImport.update({
+    id: '/employee/account-links/result',
+    path: '/employee/account-links/result',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeImportIndexRoute =
   applicationEmployeeImportIndexRouteImport.update({
     id: '/employee/import/',
@@ -572,6 +586,12 @@ const applicationSystemSettingsParametersIndexRoute =
   applicationSystemSettingsParametersIndexRouteImport.update({
     id: '/parameters/',
     path: '/parameters/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsQuietHoursIndexRoute =
+  applicationSystemSettingsQuietHoursIndexRouteImport.update({
+    id: '/quiet-hours/',
+    path: '/quiet-hours/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
 const applicationSystemSettingsTemplatesIndexRoute =
@@ -699,6 +719,7 @@ const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
 
 export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -749,6 +770,7 @@ export interface FileRoutesByFullPath {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -779,6 +801,7 @@ export interface FileRoutesByFullPath {
   '/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
@@ -799,6 +822,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -849,6 +873,7 @@ export interface FileRoutesByTo {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -879,6 +904,7 @@ export interface FileRoutesByTo {
   '/schedule/rosters': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/quiet-hours': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
@@ -903,6 +929,7 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(employee)': typeof employeeRouteRouteWithChildren
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/(auth)/aktivasi': typeof authAktivasiRoute
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/account/address': typeof applicationAccountAddressRoute
@@ -953,6 +980,7 @@ export interface FileRoutesById {
   '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/(application)/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -983,6 +1011,7 @@ export interface FileRoutesById {
   '/(application)/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/(application)/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
@@ -1006,6 +1035,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/system-settings'
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1056,6 +1086,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
@@ -1086,6 +1117,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/'
     | '/system-settings/approvals/'
     | '/system-settings/parameters/'
+    | '/system-settings/quiet-hours/'
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
     | '/me/announcements/'
@@ -1106,6 +1138,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1156,6 +1189,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
@@ -1186,6 +1220,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters'
     | '/system-settings/approvals'
     | '/system-settings/parameters'
+    | '/system-settings/quiet-hours'
     | '/system-settings/templates'
     | '/system-settings/workflows'
     | '/me/announcements'
@@ -1209,6 +1244,7 @@ export interface FileRouteTypes {
     | '/(application)'
     | '/(employee)'
     | '/(application)/system-settings'
+    | '/(auth)/aktivasi'
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/account/address'
@@ -1259,6 +1295,7 @@ export interface FileRouteTypes {
     | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
     | '/(application)/calendar/source/import'
+    | '/(application)/employee/account-links/result'
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
@@ -1289,6 +1326,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/rosters/'
     | '/(application)/system-settings/approvals/'
     | '/(application)/system-settings/parameters/'
+    | '/(application)/system-settings/quiet-hours/'
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
     | '/(employee)/me/announcements/'
@@ -1312,6 +1350,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   employeeRouteRoute: typeof employeeRouteRouteWithChildren
+  authAktivasiRoute: typeof authAktivasiRoute
   authLoginRoute: typeof authLoginRoute
   ApiAttendanceClockInRoute: typeof ApiAttendanceClockInRoute
   ApiAttendanceClockOutRoute: typeof ApiAttendanceClockOutRoute
@@ -1361,6 +1400,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings'
       preLoaderRoute: typeof applicationSystemSettingsRouteRouteImport
       parentRoute: typeof applicationRouteRoute
+    }
+    '/(auth)/aktivasi': {
+      id: '/(auth)/aktivasi'
+      path: '/aktivasi'
+      fullPath: '/aktivasi'
+      preLoaderRoute: typeof authAktivasiRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(auth)/login': {
       id: '/(auth)/login'
@@ -1768,6 +1814,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeIdIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/employee/account-links/result': {
+      id: '/(application)/employee/account-links/result'
+      path: '/employee/account-links/result'
+      fullPath: '/employee/account-links/result'
+      preLoaderRoute: typeof applicationEmployeeAccountLinksResultRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/employee/import/': {
       id: '/(application)/employee/import/'
       path: '/employee/import'
@@ -1899,6 +1952,13 @@ declare module '@tanstack/react-router' {
       path: '/parameters'
       fullPath: '/system-settings/parameters/'
       preLoaderRoute: typeof applicationSystemSettingsParametersIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/quiet-hours/': {
+      id: '/(application)/system-settings/quiet-hours/'
+      path: '/quiet-hours'
+      fullPath: '/system-settings/quiet-hours/'
+      preLoaderRoute: typeof applicationSystemSettingsQuietHoursIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
     '/(application)/system-settings/templates/': {
@@ -2049,6 +2109,7 @@ interface applicationSystemSettingsRouteRouteChildren {
   applicationSystemSettingsApprovalsChangeIdRoute: typeof applicationSystemSettingsApprovalsChangeIdRoute
   applicationSystemSettingsApprovalsIndexRoute: typeof applicationSystemSettingsApprovalsIndexRoute
   applicationSystemSettingsParametersIndexRoute: typeof applicationSystemSettingsParametersIndexRoute
+  applicationSystemSettingsQuietHoursIndexRoute: typeof applicationSystemSettingsQuietHoursIndexRoute
   applicationSystemSettingsTemplatesIndexRoute: typeof applicationSystemSettingsTemplatesIndexRoute
   applicationSystemSettingsWorkflowsIndexRoute: typeof applicationSystemSettingsWorkflowsIndexRoute
   applicationSystemSettingsParametersKeyIndexRoute: typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -2068,6 +2129,8 @@ const applicationSystemSettingsRouteRouteChildren: applicationSystemSettingsRout
       applicationSystemSettingsApprovalsIndexRoute,
     applicationSystemSettingsParametersIndexRoute:
       applicationSystemSettingsParametersIndexRoute,
+    applicationSystemSettingsQuietHoursIndexRoute:
+      applicationSystemSettingsQuietHoursIndexRoute,
     applicationSystemSettingsTemplatesIndexRoute:
       applicationSystemSettingsTemplatesIndexRoute,
     applicationSystemSettingsWorkflowsIndexRoute:
@@ -2118,6 +2181,7 @@ interface applicationRouteRouteChildren {
   applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
   applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
+  applicationEmployeeAccountLinksResultRoute: typeof applicationEmployeeAccountLinksResultRoute
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
@@ -2183,6 +2247,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
   applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
+  applicationEmployeeAccountLinksResultRoute:
+    applicationEmployeeAccountLinksResultRoute,
   applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
   applicationMasterDataImportContractTypesRoute:
     applicationMasterDataImportContractTypesRoute,
@@ -2270,6 +2336,7 @@ const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   employeeRouteRoute: employeeRouteRouteWithChildren,
+  authAktivasiRoute: authAktivasiRoute,
   authLoginRoute: authLoginRoute,
   ApiAttendanceClockInRoute: ApiAttendanceClockInRoute,
   ApiAttendanceClockOutRoute: ApiAttendanceClockOutRoute,

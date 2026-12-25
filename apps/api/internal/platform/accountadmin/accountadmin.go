@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -201,7 +202,10 @@ func SetPlaceholderEmail(ctx context.Context, d DBTX, accountID, email string) e
 }
 
 // SetStatus sets the status of an account. It does not revoke sessions: the caller does, under the session
-// lock, when the new status needs it. It returns ErrNotFound for an unknown account.
+// lock, when the new status needs it. A move to SUSPENDED also voids the live account link with ACCOUNT_ENDED (auth
+// AA-BR12): a manager suspend and a resign both come here. The deadline job suspends through LockForDeadline, which
+// leaves the link as it is. The caller holds the session lock, which the void needs. It returns ErrNotFound for an
+// unknown account.
 func SetStatus(ctx context.Context, d DBTX, accountID string, status Status) error {
 	n, err := store.New(d).UpdateAccountStatus(ctx, store.UpdateAccountStatusParams{Status: store.STATUS(status), ID: accountID})
 	if err != nil {
@@ -209,6 +213,12 @@ func SetStatus(ctx context.Context, d DBTX, accountID string, status Status) err
 	}
 	if n == 0 {
 		return ErrNotFound
+	}
+	if status == StatusSuspended {
+		// An empty purpose voids the live link of either purpose.
+		if _, err := accountlink.New().VoidLive(ctx, d, accountID, accountlink.VoidAccountEnded, ""); err != nil {
+			return err
+		}
 	}
 	return nil
 }

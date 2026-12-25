@@ -116,6 +116,54 @@ func TestRunJobResumesWithThePartialResult(t *testing.T) {
 	}
 }
 
+// FinishTx runs in the transaction that completes the run: a side effect of the module commits with the state, and a
+// failure rolls the completion back, so a retry completes the run again and runs FinishTx again.
+func TestRunJobFinishTxCommitsWithCompletion(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	run := queuedRun(t, s)
+	ctx, pool := context.Background(), dbtest.Pool(t)
+	setupWrites(t)
+
+	finished, txCalls := false, 0
+	spec := jobSpec(run.ID, &finished, 0)
+	spec.FinishTx = func(ctx context.Context, tx pgx.Tx, res jobResult) error {
+		txCalls++
+		if txCalls == 1 {
+			// The side effect is written, then the transaction fails: both rows must roll back.
+			if err := insertSpan(ctx, tx, importrun.Span{From: res.Sum, To: res.Sum}); err != nil {
+				return err
+			}
+			return errBoom
+		}
+		return insertSpan(ctx, tx, importrun.Span{From: res.Sum, To: res.Sum})
+	}
+
+	if err := importrun.RunJob(ctx, pool, s, spec); !errors.Is(err, errBoom) {
+		t.Fatalf("attempt 1: err = %v, want errBoom", err)
+	}
+	mid := stateOf(t, s, run.ID)
+	if mid.State != importrun.StateActive || mid.ChunksDone != 2 || finished {
+		t.Fatalf("after attempt 1: %+v, finished = %v; want active with every chunk done and no Finish call", mid, finished)
+	}
+	if got := written(t); len(got) != 0 {
+		t.Fatalf("side effect of the failed attempt = %v, want it rolled back", got)
+	}
+
+	if err := importrun.RunJob(ctx, pool, s, spec); err != nil {
+		t.Fatalf("attempt 2: %v", err)
+	}
+	if got := stateOf(t, s, run.ID); got.State != importrun.StateCompleted || got.Progress != 100 || !finished {
+		t.Fatalf("after attempt 2: %+v, finished = %v", got, finished)
+	}
+	if got := written(t); len(got) != 1 || got[0] != [2]int{3, 3} {
+		t.Fatalf("side effect = %v, want one row for sum 3", got)
+	}
+	if txCalls != 2 {
+		t.Fatalf("FinishTx calls = %d, want 2", txCalls)
+	}
+}
+
 // A run that is gone, or already final, cancels the job and writes nothing. Bad arguments are an invalid payload.
 func TestRunJobCancelsForAGoneOrFinishedRun(t *testing.T) {
 	seedOwners(t)

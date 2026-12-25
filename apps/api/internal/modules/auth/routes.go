@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -25,8 +26,14 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 
 // register is Register with the password check of the login service given. A test passes a counting check (AC89).
 func register(mux *http.ServeMux, d deps.Deps, verify passwordVerifier) {
+	registerWith(mux, d, verify, accountlink.New())
+}
+
+// registerWith is register with the account link writer given. A test passes one with a fixed clock (AA-AC7).
+func registerWith(mux *http.ServeMux, d deps.Deps, verify passwordVerifier, links *accountlink.Links) {
 	svc := newService(d)
 	svc.verify = verify
+	svc.links = links
 	h := &handler{svc: svc, cfg: d.Config, cookieDomain: d.Config.CookieDomain}
 	origin := originGuard(d.Config.Env, d.Config.AllowedOrigins())
 	sessionBody := middleware.BodyLimit(maxSessionBody, "Auth request body exceeds 16 KiB")
@@ -46,6 +53,9 @@ func register(mux *http.ServeMux, d deps.Deps, verify passwordVerifier) {
 	mux.Handle("POST /api/auth/login", httpx.Chain(httpx.Handler(h.login), d.Validate))
 	mux.Handle("POST /api/auth/refresh", httpx.Chain(httpx.Handler(h.refresh), sessionBody, refreshLimit, origin, d.Validate))
 	mux.Handle("POST /api/auth/logout", httpx.Chain(httpx.Handler(h.logout), sessionBody, origin, d.Validate))
+	// The redeem is public. Chain: body limit, the IP limiter (429, or 503 with Redis down, before any read), the
+	// validator (shape), then the handler (AA-BR6). The route has no Authenticate and no permission.
+	mux.Handle("POST /api/auth/link/redeem", httpx.Chain(httpx.Handler(h.redeemLink), sessionBody, linkRedeemLimit(svc.limiter), d.Validate))
 	mux.Handle("GET /api/auth/me", httpx.Chain(httpx.Handler(h.me), d.Guard.Authenticate, d.Validate))
 }
 

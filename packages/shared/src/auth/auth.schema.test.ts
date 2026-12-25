@@ -1,5 +1,45 @@
 import { describe, test, expect } from "bun:test";
-import { RequestLoginSchema, toRequestLogin } from "./auth.schema.ts";
+import {
+  RequestAuthLinkRedeemFieldsSchema,
+  RequestAuthLinkRedeemSchema,
+  RequestLoginSchema,
+  toRequestAuthLinkRedeem,
+  toRequestLogin,
+} from "./auth.schema.ts";
+
+describe("RequestAuthLinkRedeemSchema (activation page, AA-BR7)", () => {
+  const valid = { password: "Abcdef1!", password_confirm: "Abcdef1!" };
+
+  test("accepts a password that meets the policy and matches the confirm field", () => {
+    expect(RequestAuthLinkRedeemSchema.safeParse(valid).success).toBe(true);
+  });
+
+  test("refuses each missing class: upper-case, lower-case, digit, special character, and length 7", () => {
+    for (const password of ["abcdef1!", "ABCDEF1!", "Abcdefg!", "Abcdefg1", "Abcde1!"]) {
+      expect(RequestAuthLinkRedeemSchema.safeParse({ password, password_confirm: password }).success).toBe(false);
+    }
+  });
+
+  test("refuses a password over 128 characters", () => {
+    const password = `Aa1!${"x".repeat(125)}`;
+    expect(RequestAuthLinkRedeemSchema.safeParse({ password, password_confirm: password }).success).toBe(false);
+  });
+
+  test("refuses a confirm field that differs and reports it on password_confirm", () => {
+    const result = RequestAuthLinkRedeemSchema.safeParse({ ...valid, password_confirm: "Abcdef1?" });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0]?.path).toEqual(["password_confirm"]);
+  });
+
+  test("the unrefined base still supports .pick", () => {
+    expect(RequestAuthLinkRedeemFieldsSchema.pick({ password: true }).safeParse({ password: "Abcdef1!" }).success).toBe(true);
+  });
+
+  test("toRequestAuthLinkRedeem sends the fragment token and the password, never the confirm field", () => {
+    const token = "a".repeat(43);
+    expect(toRequestAuthLinkRedeem(token, RequestAuthLinkRedeemSchema.parse(valid))).toEqual({ token, password: "Abcdef1!" });
+  });
+});
 
 describe("RequestLoginSchema (sign-in form, BR43, BR58)", () => {
   test("trims and lower-cases the identifier and keeps the password as typed", () => {

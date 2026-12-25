@@ -50,19 +50,17 @@ func (s *Service) Create(ctx context.Context, in contract.RequestEmployeeCreate)
 	if fullName == "" {
 		return contract.ResponseEmployee{}, invalid(codeRequiredFieldEmpty, "Nama lengkap wajib diisi", "full_name")
 	}
-	if s.defaultPassword == "" {
-		return contract.ResponseEmployee{}, errors.New("employee: no default password is configured")
-	}
 	payload := in
 	payload.IdempotencyKey = ""
 	req, err := newRequest(user.ID, in.IdempotencyKey, "employee.create", payload)
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}
+	// The account waits for activation: it holds a hash that no value opens, and HR issues a link (AA-BR1, AA-BR16).
 	// The hash is slow, so it runs before the transaction and holds no lock (accountadmin.CreateInput).
-	passwordHash, err := auth.HashPassword(s.defaultPassword)
+	passwordHash, err := auth.UnusableHash()
 	if err != nil {
-		return contract.ResponseEmployee{}, fmt.Errorf("employee: hash default password: %w", err)
+		return contract.ResponseEmployee{}, fmt.Errorf("employee: make the unusable hash: %w", err)
 	}
 
 	var out contract.ResponseEmployee
@@ -402,6 +400,9 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 		}
 		locked := row.AccountLockedForDefaultPassword
 		summary.LockedForDefaultPassword = &locked
+		if err := s.fillLinkFields(ctx, summary, row.AccountActivatedAt); err != nil {
+			return contract.ResponseEmployee{}, err
+		}
 		// The due date is the business-zone day of the period start plus the Settings days (BR37). Without a period
 		// the field stays null.
 		if row.AccountPasswordSince.Valid {

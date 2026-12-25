@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
+import { AccountStateBadge } from "@/components/account-link";
 import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import type { ResponseEmployeeListItemDTO } from "@/lib/contract-types";
@@ -67,6 +68,13 @@ export const EmployeeListColumns = ({ sortBy, sortOrder, onSort }: Props): Colum
             cell: ({ row }) => (
                 <StatusPill className={EMPLOYEE_STATUS_STYLES[row.original.status]}>{EMPLOYEE_STATUS_LABELS[row.original.status]}</StatusPill>
             ),
+        },
+        {
+            id: "account_state",
+            meta: { label: "Status Akun" },
+            header: () => plainHeader("Status Akun"),
+            cell: ({ row }) =>
+                row.original.account_state ? <AccountStateBadge state={row.original.account_state} /> : <span className="text-sm text-muted-foreground">{EMPTY}</span>,
         },
     ];
 };
