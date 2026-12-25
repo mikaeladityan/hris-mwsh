@@ -179,13 +179,6 @@ func textPtr(t pgtype.Text) *string {
 	return &t.String
 }
 
-func int4Arg(n *int32) pgtype.Int4 {
-	if n == nil {
-		return pgtype.Int4{}
-	}
-	return pgtype.Int4{Int32: *n, Valid: true}
-}
-
 func boolArg(b *bool) pgtype.Bool {
 	if b == nil {
 		return pgtype.Bool{}

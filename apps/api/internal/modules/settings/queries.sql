@@ -142,6 +142,10 @@ WHERE id = @id
 -- name: ReferenceKindExists :one
 SELECT EXISTS (SELECT 1 FROM reference_list_kinds WHERE kind = @kind) AS found;
 
+-- name: GetReferenceKindManaged :one
+-- No row means the kind is not registered. A managed kind is written only by the module that owns it (T81).
+SELECT managed_by_module FROM reference_list_kinds WHERE kind = @kind;
+
 -- name: ListReferenceItems :many
 SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated_by
 FROM reference_list_items
@@ -167,19 +171,8 @@ SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated
 FROM reference_list_items
 WHERE kind = @kind AND id = @id;
 
--- name: InsertReferenceItem :one
-INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
-VALUES (@kind, @code, @name, @sort_order, now(), @updated_by)
-RETURNING id;
-
--- name: UpdateReferenceItem :execrows
-UPDATE reference_list_items
-SET name = COALESCE(sqlc.narg(name)::text, name),
-    sort_order = COALESCE(sqlc.narg(sort_order)::int, sort_order),
-    active = COALESCE(sqlc.narg(active)::boolean, active),
-    updated_at = now(),
-    updated_by = @updated_by
-WHERE kind = @kind AND id = @id;
+-- The item writes (insert, update, activate, deactivate) live in platform/referencelist (plan T81). Only the
+-- read of the kind flag and the delete stay here.
 
 -- name: DeleteReferenceItem :execrows
 -- An item that a location or a version uses fails on its RESTRICT foreign key (BR31).

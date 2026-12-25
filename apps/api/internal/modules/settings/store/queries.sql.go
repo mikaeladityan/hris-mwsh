@@ -736,6 +736,7 @@ func (q *Queries) DeleteLocation(ctx context.Context, arg DeleteLocationParams) 
 }
 
 const deleteReferenceItem = `-- name: DeleteReferenceItem :execrows
+
 DELETE FROM reference_list_items WHERE kind = $1 AND id = $2
 `
 
@@ -744,6 +745,8 @@ type DeleteReferenceItemParams struct {
 	ID   string
 }
 
+// The item writes (insert, update, activate, deactivate) live in platform/referencelist (plan T81). Only the
+// read of the kind flag and the delete stay here.
 // An item that a location or a version uses fails on its RESTRICT foreign key (BR31).
 func (q *Queries) DeleteReferenceItem(ctx context.Context, arg DeleteReferenceItemParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteReferenceItem, arg.Kind, arg.ID)
@@ -1267,6 +1270,18 @@ func (q *Queries) GetReferenceItem(ctx context.Context, arg GetReferenceItemPara
 		&i.UpdatedBy,
 	)
 	return i, err
+}
+
+const getReferenceKindManaged = `-- name: GetReferenceKindManaged :one
+SELECT managed_by_module FROM reference_list_kinds WHERE kind = $1
+`
+
+// No row means the kind is not registered. A managed kind is written only by the module that owns it (T81).
+func (q *Queries) GetReferenceKindManaged(ctx context.Context, kind string) (bool, error) {
+	row := q.db.QueryRow(ctx, getReferenceKindManaged, kind)
+	var managed_by_module bool
+	err := row.Scan(&managed_by_module)
+	return managed_by_module, err
 }
 
 const getSettingsRequest = `-- name: GetSettingsRequest :one
@@ -2023,33 +2038,6 @@ func (q *Queries) InsertParameterVersion(ctx context.Context, arg InsertParamete
 		arg.LeaveTypeID,
 		arg.Value,
 		arg.EffectiveFrom,
-	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
-const insertReferenceItem = `-- name: InsertReferenceItem :one
-INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
-VALUES ($1, $2, $3, $4, now(), $5)
-RETURNING id
-`
-
-type InsertReferenceItemParams struct {
-	Kind      string
-	Code      string
-	Name      string
-	SortOrder int32
-	UpdatedBy pgtype.Text
-}
-
-func (q *Queries) InsertReferenceItem(ctx context.Context, arg InsertReferenceItemParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertReferenceItem,
-		arg.Kind,
-		arg.Code,
-		arg.Name,
-		arg.SortOrder,
-		arg.UpdatedBy,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -3927,40 +3915,6 @@ func (q *Queries) UpdateLocation(ctx context.Context, arg UpdateLocationParams) 
 		arg.ID,
 		arg.ScopeAll,
 		arg.CompanyIds,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateReferenceItem = `-- name: UpdateReferenceItem :execrows
-UPDATE reference_list_items
-SET name = COALESCE($1::text, name),
-    sort_order = COALESCE($2::int, sort_order),
-    active = COALESCE($3::boolean, active),
-    updated_at = now(),
-    updated_by = $4
-WHERE kind = $5 AND id = $6
-`
-
-type UpdateReferenceItemParams struct {
-	Name      pgtype.Text
-	SortOrder pgtype.Int4
-	Active    pgtype.Bool
-	UpdatedBy pgtype.Text
-	Kind      string
-	ID        string
-}
-
-func (q *Queries) UpdateReferenceItem(ctx context.Context, arg UpdateReferenceItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateReferenceItem,
-		arg.Name,
-		arg.SortOrder,
-		arg.Active,
-		arg.UpdatedBy,
-		arg.Kind,
-		arg.ID,
 	)
 	if err != nil {
 		return 0, err
