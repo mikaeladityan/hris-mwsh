@@ -8,7 +8,9 @@
 # An optional field that is empty is a missing key. A response field that can have no value is present with `null`,
 # not missing, unless the schema lists it as optional.
 # Reused from `permohonan` (same values, one place): `PermohonanDate`, `PermohonanInstant`, `PermohonanIdempotencyKey`,
-# `PermohonanNote`, `PermohonanSortOrder`, and `PermohonanApproverKind`.
+# `PermohonanNote`, and `PermohonanSortOrder`. The step approver kind is `WorkflowApproverKind` of `settings`
+# (`PERMISSION` or `ATASAN`, the CHECK list of `overtime_order_steps.approver_kind`, migration 00048). It is not
+# `PermohonanApproverKind`: `permohonan_steps` keeps its own database enum with the value `KEY`.
 
 # ----- Enums that also exist in the database -----
 OvertimeOrderStatus:
@@ -95,7 +97,7 @@ OvertimeStep:
   type: object
   description: >-
     One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account
-    that decided a `KEY` step; it is null for a `KEY` step that waits. `due_at` is set only for the `PENDING` step.
+    that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step.
   required: [step_order, approver_kind, approver_name, status, decided_at, note, due_at]
   properties:
     step_order:
@@ -103,7 +105,7 @@ OvertimeStep:
       minimum: 1
       maximum: 11
     approver_kind:
-      $ref: "./permohonan.yaml#/PermohonanApproverKind"
+      $ref: "./settings.yaml#/WorkflowApproverKind"
     approver_name:
       type: [string, "null"]
     status:

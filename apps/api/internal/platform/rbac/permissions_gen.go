@@ -50,6 +50,18 @@ const (
 	AttendanceGeofenceManage    = "attendance:geofence:manage"
 	AttendanceExport            = "attendance:export"
 	AttendanceAuditRead         = "attendance:audit:read"
+	PermohonanRead              = "permohonan:read"
+	PermohonanApprove           = "permohonan:approve"
+	PermohonanHrStepApprove     = "permohonan:hr-step:approve"
+	PermohonanCreateOnbehalf    = "permohonan:create:onbehalf"
+	LeaveBalanceRead            = "leave:balance:read"
+	LeaveBalanceAdjust          = "leave:balance:adjust"
+	OvertimeRead                = "overtime:read"
+	OvertimeOrderCreate         = "overtime:order:create"
+	OvertimeOrderApprove        = "overtime:order:approve"
+	OvertimeHrStepApprove       = "overtime:hr-step:approve"
+	OvertimeVerify              = "overtime:verify"
+	OvertimeHolidayWorkValidate = "overtime:holiday-work:validate"
 )
 
 // Keys lists every permission key in catalog order.
@@ -98,6 +110,18 @@ var Keys = []string{
 	AttendanceGeofenceManage,
 	AttendanceExport,
 	AttendanceAuditRead,
+	PermohonanRead,
+	PermohonanApprove,
+	PermohonanHrStepApprove,
+	PermohonanCreateOnbehalf,
+	LeaveBalanceRead,
+	LeaveBalanceAdjust,
+	OvertimeRead,
+	OvertimeOrderCreate,
+	OvertimeOrderApprove,
+	OvertimeHrStepApprove,
+	OvertimeVerify,
+	OvertimeHolidayWorkValidate,
 }
 
 // Entry is one row of the permission catalog.
@@ -156,4 +180,16 @@ var Catalog = []Entry{
 	{AttendanceGeofenceManage, "attendance", "Kelola versi dan zona Titik Absen per lokasi kerja dan pengecualian lokasi per karyawan", "manage", nil},
 	{AttendanceExport, "attendance", "Unduh data absensi dalam CSV dan cetak PDF untuk rentang tanggal", "view", []string{AttendanceRead}},
 	{AttendanceAuditRead, "attendance", "Lihat laporan koreksi absensi per pelaku dan bulan", "view", []string{AttendanceRead}},
+	{PermohonanRead, "permohonan", "Lihat daftar dan detail permohonan semua karyawan dalam akses perusahaan, termasuk lampirannya", "view", nil},
+	{PermohonanApprove, "permohonan", "Buka antrean persetujuan, lihat permohonan tim, dan putuskan langkah Atasan Langsung", "full", nil},
+	{PermohonanHrStepApprove, "permohonan", "Putuskan langkah HR pada permohonan", "full", nil},
+	{PermohonanCreateOnbehalf, "permohonan", "Buat permohonan atas nama karyawan dalam akses perusahaan", "manage", nil},
+	{LeaveBalanceRead, "leave", "Lihat saldo, lot, dan buku besar cuti karyawan dalam akses perusahaan", "view", nil},
+	{LeaveBalanceAdjust, "leave", "Sesuaikan saldo cuti satu per satu atau lewat impor CSV, dengan alasan", "manage", []string{LeaveBalanceRead}},
+	{OvertimeRead, "overtime", "Lihat perintah, realisasi, dan lembur hari libur karyawan dalam akses perusahaan", "view", nil},
+	{OvertimeOrderCreate, "overtime", "Buat dan batalkan perintah lembur untuk bawahan langsung", "manage", nil},
+	{OvertimeOrderApprove, "overtime", "Putuskan langkah Atasan Langsung pada perintah lembur di antrean persetujuan", "full", nil},
+	{OvertimeHrStepApprove, "overtime", "Putuskan langkah HR pada perintah lembur di antrean persetujuan", "full", nil},
+	{OvertimeVerify, "overtime", "Verifikasi menit lembur yang direalisasikan dan koreksi revisinya dengan alasan", "manage", nil},
+	{OvertimeHolidayWorkValidate, "overtime", "Setujui atau tolak kerja pada hari libur untuk kredit cuti pengganti", "manage", nil},
 }

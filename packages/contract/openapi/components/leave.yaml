@@ -28,12 +28,14 @@ LeaveReferenceType:
 
 LeaveDeducts:
   type: string
-  description: Which balance a leave type deducts. The values equal `PermohonanTypeDeducts`.
+  description: >-
+    Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `permohonan` spec
+    reuses this schema.
   enum: [NONE, ANNUAL, COMPENSATORY]
 
 LeaveDocumentRule:
   type: string
-  description: When a leave type needs an attachment. The values equal `PermohonanDocumentRule`.
+  description: When a leave type needs an attachment (leave BR11, permohonan BR13). The `permohonan` spec reuses this schema.
   enum: [NEVER, FROM_NTH_DAY, ALWAYS]
 
 LeaveCountBasis:

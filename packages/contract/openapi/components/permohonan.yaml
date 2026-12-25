@@ -43,18 +43,6 @@ PermohonanDecision:
   type: string
   enum: [APPROVE, REJECT]
 
-PermohonanTypeDeducts:
-  type: string
-  description: >-
-    Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `leave` spec reuses
-    this schema.
-  enum: [NONE, ANNUAL, COMPENSATORY]
-
-PermohonanDocumentRule:
-  type: string
-  description: When a leave type needs an attachment (leave BR11, permohonan BR13). The `leave` spec reuses this schema.
-  enum: [NEVER, FROM_NTH_DAY, ALWAYS]
-
 PermohonanInboxTab:
   type: string
   description: >-
@@ -138,11 +126,11 @@ PermohonanTypeOption:
     name:
       type: string
     deducts:
-      $ref: "#/PermohonanTypeDeducts"
+      $ref: "./leave.yaml#/LeaveDeducts"
     paid:
       type: boolean
     document_rule:
-      $ref: "#/PermohonanDocumentRule"
+      $ref: "./leave.yaml#/LeaveDocumentRule"
     allows_half_day:
       type: boolean
     backdate_limit_work_days:
@@ -525,7 +513,7 @@ PermohonanTimeOffDetail:
     type_name:
       type: string
     deducts:
-      $ref: "#/PermohonanTypeDeducts"
+      $ref: "./leave.yaml#/LeaveDeducts"
     start_date:
       $ref: "#/PermohonanDate"
     end_date:

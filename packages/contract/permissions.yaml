@@ -249,3 +249,64 @@ permissions:
     level: view
     depends_on:
       - "attendance:read"
+  - key: "permohonan:read"
+    group: permohonan
+    description: "Lihat daftar dan detail permohonan semua karyawan dalam akses perusahaan, termasuk lampirannya"
+    level: view
+    depends_on: []
+  - key: "permohonan:approve"
+    group: permohonan
+    description: "Buka antrean persetujuan, lihat permohonan tim, dan putuskan langkah Atasan Langsung"
+    level: full
+    depends_on: []
+  - key: "permohonan:hr-step:approve"
+    group: permohonan
+    description: "Putuskan langkah HR pada permohonan"
+    level: full
+    depends_on: []
+  - key: "permohonan:create:onbehalf"
+    group: permohonan
+    description: "Buat permohonan atas nama karyawan dalam akses perusahaan"
+    level: manage
+    depends_on: []
+  - key: "leave:balance:read"
+    group: leave
+    description: "Lihat saldo, lot, dan buku besar cuti karyawan dalam akses perusahaan"
+    level: view
+    depends_on: []
+  - key: "leave:balance:adjust"
+    group: leave
+    description: "Sesuaikan saldo cuti satu per satu atau lewat impor CSV, dengan alasan"
+    level: manage
+    depends_on:
+      - "leave:balance:read"
+  - key: "overtime:read"
+    group: overtime
+    description: "Lihat perintah, realisasi, dan lembur hari libur karyawan dalam akses perusahaan"
+    level: view
+    depends_on: []
+  - key: "overtime:order:create"
+    group: overtime
+    description: "Buat dan batalkan perintah lembur untuk bawahan langsung"
+    level: manage
+    depends_on: []
+  - key: "overtime:order:approve"
+    group: overtime
+    description: "Putuskan langkah Atasan Langsung pada perintah lembur di antrean persetujuan"
+    level: full
+    depends_on: []
+  - key: "overtime:hr-step:approve"
+    group: overtime
+    description: "Putuskan langkah HR pada perintah lembur di antrean persetujuan"
+    level: full
+    depends_on: []
+  - key: "overtime:verify"
+    group: overtime
+    description: "Verifikasi menit lembur yang direalisasikan dan koreksi revisinya dengan alasan"
+    level: manage
+    depends_on: []
+  - key: "overtime:holiday-work:validate"
+    group: overtime
+    description: "Setujui atau tolak kerja pada hari libur untuk kredit cuti pengganti"
+    level: manage
+    depends_on: []

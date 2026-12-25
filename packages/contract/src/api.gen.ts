@@ -9605,23 +9605,23 @@ export interface components {
             query: components["schemas"]["QueryEcho"];
         };
         /**
-         * @description Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `leave` spec reuses this schema.
+         * @description Which balance a leave type deducts (leave BR11). `NONE` makes no hold and reads no balance. The `permohonan` spec reuses this schema.
          * @enum {string}
          */
-        PermohonanTypeDeducts: "NONE" | "ANNUAL" | "COMPENSATORY";
+        LeaveDeducts: "NONE" | "ANNUAL" | "COMPENSATORY";
         /**
-         * @description When a leave type needs an attachment (leave BR11, permohonan BR13). The `leave` spec reuses this schema.
+         * @description When a leave type needs an attachment (leave BR11, permohonan BR13). The `permohonan` spec reuses this schema.
          * @enum {string}
          */
-        PermohonanDocumentRule: "NEVER" | "FROM_NTH_DAY" | "ALWAYS";
+        LeaveDocumentRule: "NEVER" | "FROM_NTH_DAY" | "ALWAYS";
         /** @description A leave type that the employee may use, with the limits of the employee in force today. The values come from the `leave` type and Settings (BR23); the client never decides a limit. */
         PermohonanTypeOption: {
             id: components["schemas"]["Guid"];
             code: string;
             name: string;
-            deducts: components["schemas"]["PermohonanTypeDeducts"];
+            deducts: components["schemas"]["LeaveDeducts"];
             paid: boolean;
-            document_rule: components["schemas"]["PermohonanDocumentRule"];
+            document_rule: components["schemas"]["LeaveDocumentRule"];
             allows_half_day: boolean;
             backdate_limit_work_days: number;
             max_days_per_request: number;
@@ -9760,7 +9760,7 @@ export interface components {
         PermohonanTimeOffDetail: {
             leave_type_id: components["schemas"]["Guid"];
             type_name: string;
-            deducts: components["schemas"]["PermohonanTypeDeducts"];
+            deducts: components["schemas"]["LeaveDeducts"];
             start_date: components["schemas"]["PermohonanDate"];
             end_date: components["schemas"]["PermohonanDate"];
             day_part: components["schemas"]["PermohonanDayPart"];
@@ -10150,16 +10150,6 @@ export interface components {
         LeaveTypeCode: string;
         LeaveTypeName: string;
         LeaveTypeSortOrder: number;
-        /**
-         * @description Which balance a leave type deducts. The values equal `PermohonanTypeDeducts`.
-         * @enum {string}
-         */
-        LeaveDeducts: "NONE" | "ANNUAL" | "COMPENSATORY";
-        /**
-         * @description When a leave type needs an attachment. The values equal `PermohonanDocumentRule`.
-         * @enum {string}
-         */
-        LeaveDocumentRule: "NEVER" | "FROM_NTH_DAY" | "ALWAYS";
         /** @enum {string} */
         LeaveCountBasis: "WORK_DAYS" | "CALENDAR_DAYS";
         /**
@@ -10263,10 +10253,10 @@ export interface components {
          * @enum {string}
          */
         OvertimeStepStatus: "WAITING" | "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
-        /** @description One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `KEY` step; it is null for a `KEY` step that waits. `due_at` is set only for the `PENDING` step. */
+        /** @description One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `PERMISSION` step; it is null for a `PERMISSION` step that waits. `due_at` is set only for the `PENDING` step. */
         OvertimeStep: {
             step_order: number;
-            approver_kind: components["schemas"]["PermohonanApproverKind"];
+            approver_kind: components["schemas"]["WorkflowApproverKind"];
             approver_name: string | null;
             status: components["schemas"]["OvertimeStepStatus"];
             decided_at: components["schemas"]["PermohonanInstant"] | null;
