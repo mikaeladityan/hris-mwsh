@@ -180,17 +180,17 @@ describe("useCommandOutcome", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("reads the live identity when an offline-paused resend resumes after a React state change", async () => {
+  it("an offline resend sends nothing, and a later identity change after the network returns still sends nothing", async () => {
     const client = makeClient();
     const execute = vi.fn<Execute>().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
     const { result } = renderHook(() => useStateIdentityHarness(execute), { wrapper: makeWrapper(client) });
     await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
     onlineManager.setOnline(false);
-    let resend: Promise<unknown> | undefined;
-    await act(async () => { resend = result.current.resend(); await Promise.resolve(); });
+    await act(async () => { await result.current.resend().catch(() => undefined); });
+    expect(result.current.pendingAttempt).not.toBeNull();
     act(() => result.current.setIdentity("account-b"));
     onlineManager.setOnline(true);
-    await act(async () => { await resend?.catch(() => undefined); });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(result.current.pendingAttempt).toBeNull();
@@ -359,14 +359,11 @@ describe("useCommandOutcome", () => {
     const client = makeClient();
     const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
     const { result } = renderHook(() => useStateIdentityHarness(execute), { wrapper: makeWrapper(client) });
-    onlineManager.setOnline(false);
     let submitted: Promise<unknown> | undefined;
-    await act(async () => {
+    act(() => {
       submitted = result.current.submit({ value: 1 }).catch(() => undefined);
-      await Promise.resolve();
+      result.current.setIdentity("account-b");
     });
-    act(() => result.current.setIdentity("account-b"));
-    onlineManager.setOnline(true);
     await act(async () => {
       await submitted;
     });
@@ -492,7 +489,7 @@ describe("useCommandOutcome", () => {
     expect(second).not.toHaveBeenCalled();
   });
 
-  it("R3-H2: an offline-paused submit already holds the claim, so a second hook on the slot queues nothing and one send follows", async () => {
+  it("R3-H2: an offline submit ends uncertain and keeps the claim, so a second hook on the slot sends nothing and nothing leaves when the network returns", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
     const first = vi.fn<Execute>().mockResolvedValue({ id: 1 });
@@ -500,21 +497,20 @@ describe("useCommandOutcome", () => {
     const { result } = renderHook(() => useTwoOnOneSlot({ first, second, identity }), { wrapper: makeWrapper(client) });
     onlineManager.setOnline(false);
 
-    let queued: Promise<unknown> | undefined;
-    await act(async () => { queued = result.current.a.submit({ value: 1 }); await Promise.resolve(); });
-    // The mutation waits for the network, nothing was sent, and the slot already holds the command with its key.
-    await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+    await act(async () => { await result.current.a.submit({ value: 1 }).catch(() => undefined); });
+    // Nothing was sent, the mutation is not paused, and the slot holds the command with its key for Kirim Ulang.
     expect(first).not.toHaveBeenCalled();
-    expect(result.current.slot.attempt).toMatchObject({ phase: "sending", payload: { value: 1 } });
+    expect(client.getMutationCache().getAll().every((mutation) => !mutation.state.isPaused)).toBe(true);
+    expect(result.current.slot.attempt).toMatchObject({ phase: "uncertain", payload: { value: 1 } });
 
     await act(async () => { expect(await result.current.b.submit({ value: 1 })).toEqual({ sent: false, reason: "blocked" }); });
     expect(client.getMutationCache().getAll()).toHaveLength(1);
 
     onlineManager.setOnline(true);
-    await act(async () => { await queued; });
-    expect(first).toHaveBeenCalledTimes(1);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
-    expect(result.current.slot.attempt).toBeNull();
+    expect(result.current.slot.attempt).toMatchObject({ phase: "uncertain" });
   });
 
   it("R3-H1: a stale continuation of identity A cannot clear or change the attempt of identity B", async () => {
@@ -694,31 +690,30 @@ describe("useCommandOutcome", () => {
     expect(later.mock.calls[0]?.[1]).not.toBe(firstKey);
   });
 
-  it("R4-M4: an identity A, B, A round trip while the send waits offline sends nothing under a key the slot does not hold", async () => {
+  it("R4-M4: an identity A, B, A round trip after an offline attempt sends nothing under a key the slot does not hold", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
     const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
     const { result, rerender } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
     onlineManager.setOnline(false);
 
-    let queued: Promise<unknown> | undefined;
-    await act(async () => { queued = result.current.submit({ value: 1 }).catch(() => undefined); await Promise.resolve(); });
-    await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+    await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
     const claimed = result.current.pendingAttempt?.key;
     expect(claimed).toBeDefined();
 
-    // The session goes A, B, A while the send waits: the page drops the command (the slot is empty again).
+    // The session goes A, B, A: the page drops the command (the slot is empty again).
     identity.current = "account-b";
     rerender();
     await waitFor(() => expect(result.current.pendingAttempt).toBeNull());
     identity.current = "account-a";
     rerender();
     onlineManager.setOnline(true);
-    await act(async () => { await queued; });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
     // The identity matches again, but the slot no longer holds K1: nothing is sent, and certainly not a new key.
     expect(execute).not.toHaveBeenCalled();
     expect(result.current.pendingAttempt).toBeNull();
+    expect(await act(async () => result.current.resend())).toEqual({ sent: false, reason: "blocked" });
   });
 
   it("M1: a failing commit hook after a confirmed save is a refresh failure, not a save failure", async () => {
@@ -871,7 +866,7 @@ describe("useCommandOutcome", () => {
     expect(result.current.canResend).toBe(false);
   });
 
-  it("checks identity again when an offline resend resumes", async () => {
+  it("an offline resend does not resume after the identity changed and the network returned", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };
     const execute = vi
@@ -883,16 +878,14 @@ describe("useCommandOutcome", () => {
       await result.current.submit({ value: 1 }).catch(() => undefined);
     });
     onlineManager.setOnline(false);
-    let resend: Promise<CommandOutcomeResult<Result>> | undefined;
     await act(async () => {
-      resend = result.current.resend();
-      await Promise.resolve();
+      await result.current.resend().catch(() => undefined);
     });
     identity.current = "account-b";
     rerender();
     onlineManager.setOnline(true);
     await act(async () => {
-      await resend?.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
 
     expect(execute).toHaveBeenCalledTimes(1);
@@ -969,5 +962,76 @@ describe("useCommandOutcome", () => {
     await waitFor(() => expect(pausedHook.result.current.status).toBe("refresh-failed"));
     expect(client.getQueryState(pausedKey)?.fetchStatus).toBe("paused");
     onlineManager.setOnline(true);
+  });
+
+  // BR31, AC42, AC73: an attempt that is tapped offline is never sent later without the person. The browser event
+  // drives the TanStack onlineManager, not `navigator.onLine`, so the tests fire the event itself.
+  describe("offline attempt (BR31)", () => {
+    const goOffline = () => act(() => { window.dispatchEvent(new Event("offline")); });
+    const goOnline = () => act(() => { window.dispatchEvent(new Event("online")); });
+
+    it("a submit tapped after the offline event ends uncertain at once, sends nothing, and sends nothing when the network returns", async () => {
+      const client = makeClient();
+      const identity = { current: "account-a" as Identity };
+      const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
+      const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+      goOffline();
+      expect(onlineManager.isOnline()).toBe(false);
+
+      let outcome: unknown;
+      await act(async () => { outcome = await result.current.submit({ value: 1 }).catch((error: unknown) => error); });
+
+      expect(outcome).toBeInstanceOf(ApiOutcomeUnknownError);
+      expect(result.current.status).toBe("uncertain");
+      expect(result.current.canResend).toBe(true);
+      expect(result.current.isSaving).toBe(false);
+      expect(client.getMutationCache().getAll().every((mutation) => !mutation.state.isPaused)).toBe(true);
+      const key = result.current.attempt?.key;
+      expect(key).toBeDefined();
+
+      goOnline();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      expect(execute).not.toHaveBeenCalled();
+      expect(result.current.attempt?.key).toBe(key);
+      expect(result.current.status).toBe("uncertain");
+    });
+
+    it("only Kirim Ulang sends the attempt again, with the same key", async () => {
+      const client = makeClient();
+      const identity = { current: "account-a" as Identity };
+      const execute = vi.fn<Execute>().mockResolvedValue({ id: 1 });
+      const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+      goOffline();
+      await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
+      const key = result.current.attempt?.key;
+
+      // A resend that is tapped while the network is still off sends nothing and keeps the attempt.
+      await act(async () => { await result.current.resend().catch(() => undefined); });
+      expect(execute).not.toHaveBeenCalled();
+      expect(result.current.status).toBe("uncertain");
+      expect(result.current.attempt?.key).toBe(key);
+
+      goOnline();
+      await act(async () => { await result.current.resend(); });
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(execute.mock.calls[0]?.[1]).toBe(key);
+      expect(execute.mock.calls[0]?.[0]).toEqual({ value: 1 });
+      expect(result.current.attempt).toBeNull();
+    });
+
+    it("an offline event during a resend ends it uncertain and the online event does not send it", async () => {
+      const client = makeClient();
+      const identity = { current: "account-a" as Identity };
+      const execute = vi.fn<Execute>().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("Failed to fetch")));
+      const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+      await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
+      goOffline();
+      await act(async () => { await result.current.resend().catch(() => undefined); });
+      goOnline();
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe("uncertain");
+    });
   });
 });
