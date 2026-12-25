@@ -228,3 +228,13 @@ Re-review: the amendment adds one required, read-only string `time_zone` (IANA z
 4. **Frontend.** The page shows the times in this zone. A client input cannot set the zone name. The FE builder must pass the value to the formatter without a fallback to the browser zone. Result: pass, with this note for the FE track.
 5. **Gates.** `bun run --cwd packages/contract gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
 Status: PASS
+
+## T14 Re-review r8: amendment A2, form-options zone, `can_cancel`, own order zone (be and fe)
+
+Re-review: the amendment adds three required, read-only response fields: `time_zone` on `ResponsePermohonanFormOptions`, `can_cancel` on `ResponseOvertimeOrder`, and `time_zone` on `OvertimeMyOrderRow` and `ResponseOvertimeMyOrder`. No route, handler, permission key, migration, or request field changed.
+
+1. **No new access.** The form-options routes keep their keys and scope (`permohonan:create:onbehalf` with the company access list, 404 out of scope). The zone is the name of a work location zone, as in A1. The own routes give the zone of the owner only. Result: pass.
+2. **`can_cancel` is a UX flag, not the authority (S10).** The server computes it for the caller. The cancel route still checks creator, status, window, act-as, and `RequirePerm`, and answers 403 or 409 as before. The builder must use one shared predicate for the flag and the cancel service, so the two cannot differ. It is in no request schema. Result: pass, with this note for the BE track.
+3. **No client input.** Both fields are `readOnly` and appear in no request body, so a client cannot set them. Result: pass.
+4. **Gates.** `bun run --cwd packages/contract gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
+Status: PASS
