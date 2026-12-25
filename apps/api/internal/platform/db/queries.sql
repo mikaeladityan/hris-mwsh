@@ -125,6 +125,16 @@ SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(
 FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a
 RETURNING id, account_id;
 
+-- name: InsertNotifications :exec
+-- The batch form of InsertNotification (D09): one statement writes many notices, each with its own message. The arrays hold
+-- one element per row. An empty link is stored as no link. The caller removes the repeated (account, message) rows.
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, t.account_id, t.title, t.message, NULLIF(t.link, '')
+FROM (
+    SELECT unnest(sqlc.arg(account_ids)::text[]) AS account_id, unnest(sqlc.arg(titles)::text[]) AS title,
+           unnest(sqlc.arg(messages)::text[]) AS message, unnest(sqlc.arg(links)::text[]) AS link
+) AS t;
+
 -- name: ReadSettingsRevision :one
 -- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
 -- The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
@@ -188,18 +198,19 @@ DELETE FROM settings_parameters WHERE key = $1;
 
 -- name: ListCatalogProcesses :many
 -- `has_version` is true when the process has any workflow version, cancelled or not: the seed runs once.
-SELECT p.key, p.name, p.approver_permissions, p.conditions,
+SELECT p.key, p.name, p.approver_permissions, p.conditions, p.allows_atasan,
        EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
 FROM workflow_processes p
 ORDER BY p.key;
 
 -- name: UpsertCatalogProcess :exec
-INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
-VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(approver_permissions)::text[], sqlc.arg(conditions)::text[], now())
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, allows_atasan, updated_at)
+VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(approver_permissions)::text[], sqlc.arg(conditions)::text[], sqlc.arg(allows_atasan)::boolean, now())
 ON CONFLICT (key) DO UPDATE SET
     name = EXCLUDED.name,
     approver_permissions = EXCLUDED.approver_permissions,
     conditions = EXCLUDED.conditions,
+    allows_atasan = EXCLUDED.allows_atasan,
     updated_at = now();
 
 -- name: DeleteCatalogProcess :exec
@@ -273,6 +284,22 @@ WHERE a.status = 'ACTIVE'
                            WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
                                              WHERE ac.account_id = a.id AND ac.company_id = c.id))))
 ORDER BY a.id ASC;
+
+-- name: ListApprovalKeyHoldersByPair :many
+-- The batch form of ListApprovalKeyHolders for one company in each pair (D09). The arrays have one entry for each pair and the
+-- same length. A row is one holder of one pair, with the same rules as the single form: an active account that holds the key
+-- (a system position holds every key) and has the company in scope (`company:access:all` and a system position cover every company).
+SELECT t.permission::text AS permission, t.company_id::text AS company_id, a.id AS account_id
+FROM (
+    SELECT unnest(sqlc.arg(permissions)::text[]) AS permission, unnest(sqlc.arg(company_ids)::text[]) AS company_id
+) AS t
+JOIN accounts a ON a.status = 'ACTIVE'
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (p.is_system OR t.permission = ANY(r.permissions))
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = t.company_id))
+ORDER BY t.permission ASC, t.company_id ASC, a.id ASC;
 
 -- Calendar reader (ADR 0038, docs/modules/calendar BR12 to BR14, BR24) --------------------------------------
 

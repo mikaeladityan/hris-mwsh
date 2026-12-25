@@ -58,6 +58,8 @@ const (
 	KindAttendanceEvidenceRetention = "attendance_evidence_retention"
 	// KindAttendanceAttemptsCleanup deletes the refused-punch rows older than 90 days (attendance BR41).
 	KindAttendanceAttemptsCleanup = "attendance_attempts_cleanup"
+	// KindAttendanceRejudge judges again the days that an approved or cancelled time off changed (attendance delta-time-off §3).
+	KindAttendanceRejudge = "attendance_rejudge"
 	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
 	KindImportRunCleanup = "import_run_cleanup"
 	// KindSettingsMasterDataImport writes the valid rows of a Data Master import of the settings module (settings BR42, BR51).
@@ -72,6 +74,24 @@ const (
 	KindCalendarSourceCSVImport = "calendar_source_csv_import"
 	// KindScheduleAssignmentImport writes the valid rows of a previewed assignment CSV import (schedule BR43).
 	KindScheduleAssignmentImport = "schedule_assignment_import"
+	// KindLeaveAnnualGrant grants the annual leave of each employee on the work anniversary, daily at 01:00 (leave BR3).
+	KindLeaveAnnualGrant = "leave_annual_grant"
+	// KindLeaveLotExpiry expires the free units of the lapsed leave lots and carries the allowed days, daily at 01:30 (leave BR4, BR5).
+	KindLeaveLotExpiry = "leave_lot_expiry"
+	// KindLeaveAdjustmentImport writes the valid rows of a previewed adjustment upload, one ADJUST per row (leave BR16, BR18).
+	KindLeaveAdjustmentImport = "leave_adjustment_import"
+	// KindPermohonanExpire expires the PENDING time off and day change requests whose first date or review window passed, daily (permohonan BR18).
+	KindPermohonanExpire = "permohonan_expire"
+	// KindPermohonanEscalate notifies the escalation key holders of a current step past its time limit, every 15 minutes (permohonan BR21).
+	KindPermohonanEscalate = "permohonan_escalate"
+	// KindOvertimeOrderExpire sets EXPIRED on the PENDING and APPROVED overtime orders whose window started, every 15 minutes (overtime BR4).
+	KindOvertimeOrderExpire = "overtime_order_expire"
+	// KindOvertimeOrderEscalate tells the holders of the escalation key about the overtime approval steps that passed their due time, every 15 minutes (overtime flow section 4).
+	KindOvertimeOrderEscalate = "overtime_order_escalate"
+	// KindOvertimeRealization writes the realization proposal of the ACTIVE overtime orders whose window ended, every 15 minutes (overtime BR8).
+	KindOvertimeRealization = "overtime_realization"
+	// KindOvertimeHolidayPropose proposes the holiday work records and their compensatory units, every day at 03:00 (overtime BR11, BR12).
+	KindOvertimeHolidayPropose = "overtime_holiday_propose"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

@@ -112,24 +112,8 @@ func (NoRequestOpener) OpenRequest(context.Context, DBTX, OpenRequestInput) (str
 type OvertimeOrder struct {
 	// OrderID is the id of the overtime order. OvertimeWindowReader fills it, and attendance stores it on the
 	// occurrence record to match a later punch to the same order, not to an identical cancelled one (amendment A7).
-	// The old OvertimeOrderReader leaves it empty.
 	OrderID          string
 	StartsAt, EndsAt time.Time
-}
-
-// OvertimeOrderReader tells which approved overtime order covers a day off (BR18). The Clock In window of the order
-// opens before its start by the Settings minutes and closes at its end, like a planned period.
-type OvertimeOrderReader interface {
-	// ApprovedOrder returns the order of the employee on the local date, and false when none is approved.
-	ApprovedOrder(ctx context.Context, d DBTX, employeeID string, day time.Time) (OvertimeOrder, bool, error)
-}
-
-// NoOvertimeOrders is the default reader. It fails closed: no order exists, so a day off stays closed.
-type NoOvertimeOrders struct{}
-
-// ApprovedOrder answers none.
-func (NoOvertimeOrders) ApprovedOrder(context.Context, DBTX, string, time.Time) (OvertimeOrder, bool, error) {
-	return OvertimeOrder{}, false, nil
 }
 
 // CalendarDate is a local calendar day: year, month, and day only. It has no clock time and no zone, so two
@@ -183,8 +167,9 @@ func (NoEffectivePunches) EffectivePunches(context.Context, DBTX, []EmployeeDate
 	return map[EmployeeDate][]WorkedInterval{}, nil
 }
 
-// OvertimeWindowReader lists the windows of all ACTIVE overtime orders of an employee on a local date. Several orders
-// can share one date. It replaces the single-window OvertimeOrderReader, which T93 removes.
+// OvertimeWindowReader lists the windows of all ACTIVE overtime orders of an employee on a local date (BR18). Several
+// orders can share one date. The Clock In window of each opens before its start by the Settings minutes and closes at its
+// end, like a planned period.
 type OvertimeWindowReader interface {
 	// ActiveOrderWindows returns the windows ordered by start, each with the OrderID of its order. An empty list means
 	// that no order is active.
@@ -221,5 +206,4 @@ var (
 	_ AttendanceRequestApplier = UnwiredApplier{}
 	_ OpenRequestReader        = NoOpenRequests{}
 	_ RequestOpener            = NoRequestOpener{}
-	_ OvertimeOrderReader      = NoOvertimeOrders{}
 )

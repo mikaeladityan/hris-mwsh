@@ -1,0 +1,287 @@
+package seed_test
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/referencelist"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/seed"
+)
+
+// The seed keys: the sensitive time off keys and the two keys with a value per leave type.
+const timeOffKeys = `'leave.annual.days', 'leave.annual.eligible', 'leave.annual.period_months', 'leave.annual.expiry_months',
+	'leave.annual.carry_over_max_days', 'leave.comp.expiry_days', 'leave.type.max_days_per_request',
+	'permohonan.backdate.max_work_days', 'permohonan.attachment.from_day', 'overtime.eligible',
+	'overtime.max_minutes_per_day', 'overtime.max_minutes_per_week', 'overtime.holiday_work.full_day_min_percent',
+	'overtime.holiday_work.half_day_min_percent'`
+
+var seedDay = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
+
+// freshTimeOffSeed puts the database in the state before the first seed: the catalog is synced, and no row of the seed exists.
+// The rows are removed in the order of their foreign keys: versions, then the items (the attributes follow their item).
+func freshTimeOffSeed(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := dbtest.Pool(t)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(ctx(t), pool, reg, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`DELETE FROM settings_parameter_versions WHERE parameter_key IN (` + timeOffKeys + `)`,
+		`DELETE FROM reference_list_items WHERE kind = 'leave_type'`,
+		`DELETE FROM reference_list_kinds WHERE kind = 'leave_type'`,
+		`DELETE FROM leave_cursors`,
+	} {
+		if _, err := pool.Exec(ctx(t), sql); err != nil {
+			t.Fatalf("reset %q: %v", sql, err)
+		}
+	}
+	return pool
+}
+
+func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(ctx(t), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("count %q: %v", sql, err)
+	}
+	return n
+}
+
+// seedCounts reads every table that the seed writes.
+func seedCounts(t *testing.T, pool *pgxpool.Pool) [5]int {
+	t.Helper()
+	return [5]int{
+		count(t, pool, `SELECT count(*) FROM reference_list_kinds WHERE kind = 'leave_type'`),
+		count(t, pool, `SELECT count(*) FROM reference_list_items WHERE kind = 'leave_type'`),
+		count(t, pool, `SELECT count(*) FROM leave_types`),
+		count(t, pool, `SELECT count(*) FROM settings_parameter_versions WHERE parameter_key IN (`+timeOffKeys+`)`),
+		count(t, pool, `SELECT count(*) FROM leave_cursors`),
+	}
+}
+
+func TestPostSyncSeedEmptyDatabase(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+
+	first, err := seed.PostSync(ctx(t), pool, seedDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := seed.PostSyncResult{LeaveTypes: 10, LeaveTypeAttributes: 10, GlobalVersions: 14, LeaveTypeVersions: 7, Cursors: 1}
+	if first != want {
+		t.Fatalf("first run = %+v; want %+v", first, want)
+	}
+	afterFirst := seedCounts(t, pool)
+	if afterFirst != [5]int{1, 10, 10, 21, 1} {
+		t.Fatalf("row counts after the first run = %v; want [1 10 10 21 1]", afterFirst)
+	}
+
+	second, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 0, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Changed() {
+		t.Fatalf("second run wrote %+v; want nothing", second)
+	}
+	if got := seedCounts(t, pool); got != afterFirst {
+		t.Fatalf("row counts after the second run = %v; want %v", got, afterFirst)
+	}
+}
+
+// Found by TestSeedAtasanThenHRStepForTwoProcesses (plan T69): the first annual adjustment of an employee reads the
+// period length on the join date, which is before the go-live date. The first value of leave.annual.period_months holds
+// from a date before every join date, so that read finds a value. The other keys are read on the business date only.
+func TestPostSyncSeedPeriodMonthsHoldsOnAPastJoinDate(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
+		WHERE parameter_key = 'leave.annual.period_months' AND scope_key = 'global' AND effective_from <= DATE '2000-01-01'`); n != 1 {
+		t.Fatalf("%d versions of leave.annual.period_months hold on 2000-01-01, want 1", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
+		WHERE parameter_key = 'leave.annual.days' AND scope_key = 'global' AND effective_from = $1::date`, seedDay); n != 1 {
+		t.Fatalf("leave.annual.days must start on the go-live date; found %d", n)
+	}
+}
+
+func TestPostSyncSeedFailsBeforeTheCatalogSync(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := pool.Exec(ctx(t), `DELETE FROM settings_parameters WHERE key = 'leave.annual.days'`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		reg, err := app.NewCatalog()
+		if err == nil {
+			_, err = app.SyncCatalog(ctx(t), pool, reg, seedDay)
+		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err == nil {
+		t.Fatal("PostSync succeeded without the catalog row of leave.annual.days; want a foreign key error")
+	}
+	if got := seedCounts(t, pool); got != [5]int{0, 0, 0, 0, 0} {
+		t.Fatalf("a failed run left rows: %v", got)
+	}
+}
+
+func TestPostSyncSeedLeaveCursor(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2026-12-27 00:30 in Jakarta is 2026-12-26 17:30 UTC: a session in UTC would give the 26th.
+	if _, err := pool.Exec(ctx(t), `SET TIME ZONE 'UTC'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.PostSync(ctx(t), pool, time.Date(2026, 12, 27, 0, 30, 0, 0, jakarta)); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (string, int) {
+		var d string
+		if err := pool.QueryRow(ctx(t), `SELECT grant_from::text FROM leave_cursors WHERE name = 'annual_grant'`).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d, count(t, pool, `SELECT count(*) FROM leave_cursors`)
+	}
+	if d, n := read(); d != "2026-12-27" || n != 1 {
+		t.Fatalf("cursor = %s, %d rows; want 2026-12-27, 1 row", d, n)
+	}
+
+	if _, err := seed.PostSync(ctx(t), pool, time.Date(2027, 1, 9, 10, 0, 0, 0, jakarta)); err != nil {
+		t.Fatal(err)
+	}
+	if d, n := read(); d != "2026-12-27" || n != 1 {
+		t.Fatalf("cursor after a later run = %s, %d rows; want the first date 2026-12-27, 1 row", d, n)
+	}
+}
+
+func TestPostSyncSeedLeaveTypes_AC14(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, pool, `SELECT count(*) FROM reference_list_kinds WHERE kind = 'leave_type' AND managed_by_module`); n != 1 {
+		t.Fatalf("kind row leave_type with managed_by_module = %d rows; want 1", n)
+	}
+	type attrs struct {
+		deducts, rule, basis string
+		paid, excuses, half  bool
+	}
+	cases := map[string]attrs{
+		"Tugas luar": {"NONE", "NEVER", "WORK_DAYS", true, false, false},
+		"Sakit":      {"NONE", "FROM_NTH_DAY", "WORK_DAYS", true, true, false},
+		"Tahunan":    {"ANNUAL", "NEVER", "WORK_DAYS", true, true, true},
+		"Melahirkan": {"NONE", "ALWAYS", "CALENDAR_DAYS", true, true, false},
+	}
+	for name, want := range cases {
+		var got attrs
+		err := pool.QueryRow(ctx(t), `SELECT lt.deducts, lt.document_rule, lt.count_basis, lt.paid, lt.excuses_attendance, lt.allows_half_day
+			FROM reference_list_items i JOIN leave_types lt ON lt.item_id = i.id WHERE i.kind = 'leave_type' AND i.name = $1`, name).
+			Scan(&got.deducts, &got.rule, &got.basis, &got.paid, &got.excuses, &got.half)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got != want {
+			t.Errorf("%s = %+v; want %+v", name, got, want)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM leave_types WHERE eligible_gender = 'FEMALE'`); n != 2 {
+		t.Errorf("types for women = %d; want 2 (haid, melahirkan)", n)
+	}
+
+	value := func(key, typeName string) string {
+		var v string
+		var err error
+		if typeName == "" {
+			err = pool.QueryRow(ctx(t), `SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_key = 'global'`, key).Scan(&v)
+		} else {
+			err = pool.QueryRow(ctx(t), `SELECT v.value::text FROM settings_parameter_versions v JOIN reference_list_items i ON i.id = v.leave_type_id
+				WHERE v.parameter_key = $1 AND i.kind = 'leave_type' AND i.name = $2`, key, typeName).Scan(&v)
+		}
+		if err != nil {
+			t.Fatalf("value of %s %q: %v", key, typeName, err)
+		}
+		return v
+	}
+	for _, c := range []struct{ key, typeName, want string }{
+		{"permohonan.attachment.from_day", "", "3"},
+		{"permohonan.backdate.max_work_days", "", "1"},
+		{"permohonan.backdate.max_work_days", "Tahunan", "0"},
+		{"permohonan.backdate.max_work_days", "Sakit", "3"},
+		{"leave.type.max_days_per_request", "", "30"},
+		{"leave.type.max_days_per_request", "Menikah", "3"},
+		{"leave.annual.days", "", "12"},
+		{"leave.annual.carry_over_max_days", "", "0"},
+		{"overtime.max_minutes_per_week", "", "1080"},
+		{"overtime.holiday_work.half_day_min_percent", "", "50"},
+	} {
+		if got := value(c.key, c.typeName); got != c.want {
+			t.Errorf("%s for %q = %s; want %s", c.key, c.typeName, got, c.want)
+		}
+	}
+}
+
+func TestPostSyncSeedKeepsAnEditOfHR(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	// HR renames a type and closes it; a later run must not undo it.
+	if _, err := pool.Exec(ctx(t), `UPDATE reference_list_items SET name = 'Cuti sakit', active = false WHERE kind = 'leave_type' AND code = 'SICK'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.PostSync(ctx(t), pool, seedDay.AddDate(0, 1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM reference_list_items WHERE kind = 'leave_type' AND code = 'SICK' AND name = 'Cuti sakit' AND NOT active`); n != 1 {
+		t.Fatalf("the edit of HR was undone")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM reference_list_items WHERE kind = 'leave_type'`); n != 10 {
+		t.Fatalf("items = %d; want 10", n)
+	}
+}
+
+func TestPostSyncSeedNoAtasanVersion(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM workflow_steps WHERE approver_kind = 'ATASAN'`); n != 0 {
+		t.Fatalf("workflow steps with kind ATASAN = %d; want 0 (the command seed-atasan writes them, T89)", n)
+	}
+}
+
+// TestPostSyncSeedLetsAFreshDatabaseCreateALeaveType is the guard of the 500 that the leave track saw: without the kind row,
+// the item create answers an unknown kind.
+func TestPostSyncSeedLetsAFreshDatabaseCreateALeaveType(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	_, err := referencelist.Create(ctx(t), pool, referencelist.NewItem{Kind: "leave_type", Code: "EARLY", Name: "Sebelum seed"}, "hr@example.test")
+	if !errors.Is(err, referencelist.ErrUnknownKind) {
+		t.Fatalf("create before the seed = %v; want ErrUnknownKind", err)
+	}
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	item, err := referencelist.Create(ctx(t), pool, referencelist.NewItem{Kind: "leave_type", Code: "HR_NEW", Name: "Jenis baru"}, "hr@example.test")
+	if err != nil {
+		t.Fatalf("create after the seed: %v", err)
+	}
+	if item.Code != "HR_NEW" {
+		t.Fatalf("item = %+v", item)
+	}
+}

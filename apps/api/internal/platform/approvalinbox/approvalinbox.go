@@ -83,6 +83,40 @@ type Detail struct {
 	// StepOrder is the active step. A client sends it back as Decision.StepOrder. When the Atasan step is
 	// skipped, the active step of HR is not 1.
 	StepOrder int
+	// Order holds the fields of an overtime order item. It is nil for a source of another kind.
+	Order *OrderFields
+}
+
+// OrderFields are the fields of an overtime order item that the queue detail shows. The source computes every one of
+// them, CanDecide included, from the caller and the stored order (S10). The values are the wire values of the module
+// overtime (status, day type, compensation, step kind, step status).
+type OrderFields struct {
+	EmployeeName  string
+	CreatedByName string
+	Status        string
+	DayType       string
+	Compensation  string
+	// TimeZone is the IANA zone of the work location of the employee on the work date.
+	TimeZone    string
+	WindowStart time.Time
+	WindowEnd   time.Time
+	// CurrentStepOrder is nil when no step waits.
+	CurrentStepOrder *int
+	Steps            []OrderStep
+	// CanDecide is true when the caller may decide the current step now.
+	CanDecide bool
+}
+
+// OrderStep is one approval step of an order, in step order.
+type OrderStep struct {
+	StepOrder    int
+	ApproverKind string
+	ApproverName *string
+	Status       string
+	DecidedAt    *time.Time
+	Note         *string
+	// DueAt is set only for the step that waits.
+	DueAt *time.Time
 }
 
 // Decision is what an approver sends for one step.
@@ -107,8 +141,9 @@ type Source interface {
 	CountWaiting(ctx context.Context, d DBTX, caller Caller) (int, error)
 	// Get returns one item. An item out of scope gives the same error as a missing item.
 	Get(ctx context.Context, d DBTX, caller Caller, id string) (Detail, error)
-	// Decide records one decision inside the transaction tx of the queue handler.
-	Decide(ctx context.Context, tx DBTX, caller Caller, id string, in Decision) error
+	// Decide records one decision inside the transaction tx of the queue handler. It returns the item as the caller
+	// reads it after the decision. A replay of the same key returns the current item.
+	Decide(ctx context.Context, tx DBTX, caller Caller, id string, in Decision) (Detail, error)
 }
 
 // Registry holds the sources of the queue. The zero value is not usable; call NewRegistry.

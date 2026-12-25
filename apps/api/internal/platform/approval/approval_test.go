@@ -239,6 +239,45 @@ func TestHoldersAreEmptyWhenNoActiveAccountHoldsTheKey(t *testing.T) {
 	}
 }
 
+// D09: the batch form answers each pair like Holders does for one company (tobo-r2-r2-s1-F1).
+func TestHoldersForPairsMatchesHolders(t *testing.T) {
+	pool := reset(t)
+	seedCompany(t, pool, "comp-a")
+	seedCompany(t, pool, "comp-b")
+	approve := []string{rbac.CalendarApprove}
+	seedHolders(t, pool,
+		holder{id: "in-a", status: "ACTIVE", perms: approve, companies: []string{"comp-a"}},
+		holder{id: "in-ab", status: "ACTIVE", perms: approve, companies: []string{"comp-a", "comp-b"}},
+		holder{id: "all-key", status: "ACTIVE", perms: []string{rbac.CalendarApprove, rbac.CompanyAccessAll}},
+		holder{id: "system", status: "ACTIVE", system: true},
+		holder{id: "suspended", status: "SUSPENDED", perms: approve, companies: []string{"comp-a"}},
+		holder{id: "wrong-key", status: "ACTIVE", perms: []string{rbac.CalendarRead}, companies: []string{"comp-a"}},
+	)
+	pairs := []approval.KeyCompany{
+		{Permission: rbac.CalendarApprove, CompanyID: "comp-a"},
+		{Permission: rbac.CalendarApprove, CompanyID: "comp-b"},
+		{Permission: rbac.CalendarManage, CompanyID: "comp-a"},
+		{Permission: rbac.CalendarApprove, CompanyID: "comp-a"}, // a repeated pair is read once
+	}
+
+	got, err := approval.HoldersForPairs(context.Background(), pool, pairs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("pairs = %d, want 3", len(got))
+	}
+	for _, p := range pairs {
+		want := holderIDs(t, pool, p.Permission, []string{p.CompanyID}, "")
+		if !slices.Equal(got[p], want) {
+			t.Errorf("holders of %v = %v, want %v", p, got[p], want)
+		}
+	}
+	if got[pairs[2]] == nil {
+		t.Error("a pair with no holder must be an empty slice, not nil")
+	}
+}
+
 func TestHoldersLeaveOutTheExcludedAccount(t *testing.T) {
 	pool := reset(t)
 	seedCompany(t, pool, "comp-a")

@@ -164,18 +164,19 @@ func textArg(s *string) pgtype.Text {
 	return text(*s)
 }
 
+// textPtrArg is the nullable text of a pointer: nil is NULL, any string (even "") is a value.
+func textPtrArg(s *string) pgtype.Text {
+	if s == nil {
+		return pgtype.Text{}
+	}
+	return text(*s)
+}
+
 func textPtr(t pgtype.Text) *string {
 	if !t.Valid {
 		return nil
 	}
 	return &t.String
-}
-
-func int4Arg(n *int32) pgtype.Int4 {
-	if n == nil {
-		return pgtype.Int4{}
-	}
-	return pgtype.Int4{Int32: *n, Valid: true}
 }
 
 func boolArg(b *bool) pgtype.Bool {

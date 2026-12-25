@@ -183,8 +183,9 @@ JOIN attendance_records r ON r.id = p.record_id
 WHERE p.id = $1;
 
 -- name: ListRecordsOfDates :many
--- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN).
-SELECT r.id, r.work_date, r.occurrence_no, r.close_reason,
+-- The records of the employee on the dates, with the time of the Clock In (period pick and ALREADY_CLOCKED_IN) and the
+-- planned window, and the id of the overtime order that a day-off record belongs to (amendment A7).
+SELECT r.id, r.work_date, r.occurrence_no, r.close_reason, r.planned_start_at, r.planned_end_at, r.overtime_order_id,
        (SELECT p.server_at FROM attendance_punches p WHERE p.record_id = r.id AND p.kind = 'CLOCK_IN') AS clock_in_at
 FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(until_date)::date;
@@ -198,15 +199,45 @@ JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.w
 WHERE EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id)
    OR EXISTS (SELECT 1 FROM attendance_corrections c WHERE c.record_id = r.id);
 
+-- name: ListEffectiveIntervals :many
+-- Delta time off §2: the effective Clock In and Clock Out of every record that can sit under a pair. A record is one pair, and a
+-- Clock In can fall on the day after its work date, so each pair reads the work dates one day either side. The caller keeps
+-- the records whose Clock In falls on the pair date. One statement for the whole batch.
+SELECT DISTINCT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.effective_in_at, r.effective_out_at
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date BETWEEN d.work_date - 1 AND d.work_date + 1
+WHERE r.effective_in_at IS NOT NULL
+ORDER BY r.effective_in_at, r.occurrence_no, r.id;
+
+-- name: ListRecordIDsOfPairs :many
+-- The rejudge job: the records of a batch of employee and work date pairs. One statement for the whole batch.
+SELECT r.id
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+GROUP BY r.id, r.work_date, r.occurrence_no
+ORDER BY r.work_date, r.occurrence_no, r.id;
+
+-- name: ListPeriodsOfPairs :many
+-- The stored planned window (the snapshot of the first punch, BR5) of every record of a batch of employee and work date pairs.
+-- The half day cut reads the length of each period from it. One statement for the whole batch.
+SELECT r.employee_id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at
+FROM unnest(sqlc.arg(employee_ids)::text[]) WITH ORDINALITY AS e(employee_id, n)
+JOIN unnest(sqlc.arg(work_dates)::date[]) WITH ORDINALITY AS d(work_date, n) ON d.n = e.n
+JOIN attendance_records r ON r.employee_id = e.employee_id AND r.work_date = d.work_date
+ORDER BY r.employee_id, r.work_date, r.occurrence_no;
+
 -- name: InsertRecordIfAbsent :one
 -- Flow.md → Locks step 2: the unique key gives one record to parallel Clock In requests (BR4, D03). No row back means that
 -- another request made it first.
 INSERT INTO attendance_records (employee_id, work_date, occurrence_no, location_id, work_mode, wfa_area_id, time_zone, planned_start_at,
-    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id, updated_at)
+    planned_end_at, latest_start_at, required_minutes, planned_break_minutes, assignment_id, pattern_version_id, roster_entry_id,
+    overtime_order_id, updated_at)
 VALUES (sqlc.arg(employee_id), sqlc.arg(work_date)::date, sqlc.arg(occurrence_no), sqlc.arg(location_id), sqlc.arg(work_mode)::attendance_work_mode,
     sqlc.narg(wfa_area_id), sqlc.arg(time_zone), sqlc.arg(planned_start_at), sqlc.arg(planned_end_at), sqlc.narg(latest_start_at),
     sqlc.narg(required_minutes), sqlc.narg(planned_break_minutes), sqlc.narg(assignment_id), sqlc.narg(pattern_version_id),
-    sqlc.narg(roster_entry_id), now())
+    sqlc.narg(roster_entry_id), sqlc.narg(overtime_order_id), now())
 ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING
 RETURNING id;
 
@@ -628,18 +659,27 @@ ORDER BY c.actor_account_id, 2, c.target;
 -- name: ListActiveEmployeeIDs :many
 SELECT id FROM employees WHERE status = 'ACTIVE' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(take);
 
--- name: ListRecordIDsToRebuild :many
--- The records of the last days. An absence is set by hand and stays (BR20).
-SELECT id FROM attendance_records WHERE work_date >= sqlc.arg(from_date)::date AND daily_status <> 'ABSENT' ORDER BY work_date, id;
+-- name: ListRecordsToRebuild :many
+-- The records of the last days. An absence is set by hand and stays (BR20). The employee and the date let the job read
+-- the approved time off of all records in one batch.
+SELECT id, employee_id, work_date FROM attendance_records WHERE work_date >= sqlc.arg(from_date)::date AND daily_status <> 'ABSENT' ORDER BY work_date, id;
 
--- name: LockRecordForRebuild :one
--- Flow.md → Locks step 7: a record that a punch or a correction holds is left to the next run.
-SELECT r.id, r.employee_id, r.work_date, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
+-- name: SetRecordLateEarly :exec
+-- A rebuild with an excused half day recomputes the minutes against the cut window.
+UPDATE attendance_records SET late_minutes = sqlc.arg(late_minutes), early_leave_minutes = sqlc.arg(early_leave_minutes), updated_at = now()
+WHERE id = sqlc.arg(id) AND (late_minutes <> sqlc.arg(late_minutes) OR early_leave_minutes <> sqlc.arg(early_leave_minutes));
+
+-- name: LockRecordsForRebuild :many
+-- Flow.md → Locks step 7: the records of a batch that no punch or correction holds. A held record is not in the answer; the
+-- caller counts the difference. The rows come in id order, so two jobs lock in the same order. The caller reads the time off
+-- after this lock, in the same transaction (D03).
+SELECT r.id, r.employee_id, r.work_date, r.occurrence_no, r.time_zone, r.planned_start_at, r.planned_end_at, r.latest_start_at, r.required_minutes,
        r.planned_break_minutes, r.effective_in_at, r.effective_out_at, r.close_reason, r.daily_status::text AS daily_status,
        r.late_minutes, r.early_leave_minutes, r.break_minutes,
        EXISTS (SELECT 1 FROM attendance_breaks b WHERE b.record_id = r.id AND b.effective_end_at IS NULL) AS has_open_break,
        EXISTS (SELECT 1 FROM attendance_punches p WHERE p.record_id = r.id AND p.zone_result = 'OUT_OF_ZONE') AS out_of_zone
-FROM attendance_records r WHERE r.id = $1
+FROM attendance_records r WHERE r.id = ANY(sqlc.arg(ids)::text[])
+ORDER BY r.id
 FOR UPDATE OF r SKIP LOCKED;
 
 -- name: SetRecordStatus :exec

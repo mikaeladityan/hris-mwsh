@@ -142,6 +142,10 @@ WHERE id = @id
 -- name: ReferenceKindExists :one
 SELECT EXISTS (SELECT 1 FROM reference_list_kinds WHERE kind = @kind) AS found;
 
+-- name: GetReferenceKindManaged :one
+-- No row means the kind is not registered. A managed kind is written only by the module that owns it (T81).
+SELECT managed_by_module FROM reference_list_kinds WHERE kind = @kind;
+
 -- name: ListReferenceItems :many
 SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated_by
 FROM reference_list_items
@@ -167,19 +171,8 @@ SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated
 FROM reference_list_items
 WHERE kind = @kind AND id = @id;
 
--- name: InsertReferenceItem :one
-INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
-VALUES (@kind, @code, @name, @sort_order, now(), @updated_by)
-RETURNING id;
-
--- name: UpdateReferenceItem :execrows
-UPDATE reference_list_items
-SET name = COALESCE(sqlc.narg(name)::text, name),
-    sort_order = COALESCE(sqlc.narg(sort_order)::int, sort_order),
-    active = COALESCE(sqlc.narg(active)::boolean, active),
-    updated_at = now(),
-    updated_by = @updated_by
-WHERE kind = @kind AND id = @id;
+-- The item writes (insert, update, activate, deactivate) live in platform/referencelist (plan T81). Only the
+-- read of the kind flag and the delete stay here.
 
 -- name: DeleteReferenceItem :execrows
 -- An item that a location or a version uses fails on its RESTRICT foreign key (BR31).
@@ -387,9 +380,10 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(c.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
@@ -411,6 +405,7 @@ WITH v AS (
     LEFT JOIN divisions d ON d.id = ver.division_id
     LEFT JOIN positions p ON p.id = ver.position_id
     LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = ver.leave_type_kind AND lt.id = ver.leave_type_id
     LEFT JOIN employees emp ON emp.id = ver.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN LATERAL (
@@ -430,7 +425,7 @@ SELECT id, parameter_key, scope_level, value, effective_from, effective_to, crea
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY(sqlc.arg(company_ids)::text[]))
 ORDER BY effective_from DESC, id ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
@@ -444,6 +439,7 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
@@ -463,7 +459,7 @@ SELECT count(*)::int AS total
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY(sqlc.arg(company_ids)::text[]));
 
 -- name: GetVersionHead :one
@@ -477,6 +473,7 @@ SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ve
             WHEN 'division' THEN ver.division_id
             WHEN 'position' THEN ver.position_id
             WHEN 'employee_type' THEN ver.employee_type_id
+            WHEN 'leave_type' THEN ver.leave_type_id
             WHEN 'employee' THEN ver.employee_id
         END, '')::text AS scope_id
 FROM settings_parameter_versions ver
@@ -488,11 +485,11 @@ WHERE ver.id = @id AND ver.parameter_key = @parameter_key;
 -- Exactly the column of the level is set; the scope CHECK of the table refuses any other mix.
 INSERT INTO settings_parameter_versions (
     parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id,
-    value, effective_from, effective_to, updated_at)
+    leave_type_id, value, effective_from, effective_to, updated_at)
 VALUES (
     @parameter_key, @scope_level, sqlc.narg(company_id)::text, sqlc.narg(location_id)::text,
     sqlc.narg(division_id)::text, sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text,
-    sqlc.narg(employee_id)::text,
+    sqlc.narg(employee_id)::text, sqlc.narg(leave_type_id)::text,
     @value, @effective_from, NULL, now())
 RETURNING id;
 
@@ -546,6 +543,14 @@ WHERE parameter_key = @parameter_key AND scope_key = 'global' AND cancelled_at I
 ORDER BY effective_from DESC, id DESC
 LIMIT 1;
 
+-- name: ListGlobalVersionRanges :many
+-- The pair check of the two overtime percent keys: every live global version with its range. A cancelled
+-- version never applies. `effective_to` is the exclusive end; null is open-ended.
+SELECT id, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = @parameter_key AND scope_key = 'global' AND cancelled_at IS NULL
+ORDER BY effective_from ASC, id ASC;
+
 -- Scope targets (BR26) --------------------------------------------------------------------------------
 
 -- name: GetDivisionTarget :one
@@ -582,6 +587,10 @@ FROM (
     FROM reference_list_items i
     WHERE sqlc.arg(level)::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
     UNION ALL
+    SELECT i.id, i.name, NULL::text
+    FROM reference_list_items i
+    WHERE sqlc.arg(level)::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
+    UNION ALL
     SELECT emp.id, emp.full_name, ec.legal_name
     FROM employees emp
     JOIN companies ec ON ec.id = emp.company_id
@@ -616,6 +625,10 @@ FROM (
     SELECT i.id, i.name
     FROM reference_list_items i
     WHERE sqlc.arg(level)::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+    UNION ALL
+    SELECT i.id, i.name
+    FROM reference_list_items i
+    WHERE sqlc.arg(level)::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
     UNION ALL
     SELECT emp.id, emp.full_name
     FROM employees emp
@@ -718,7 +731,7 @@ LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
-  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY(sqlc.arg(company_ids)::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
@@ -731,13 +744,13 @@ LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scop
 LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
-  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY(sqlc.arg(company_ids)::text[]));
 
 -- Workflows (BR21, BR22) ---------------------------------------------------------------------------------
 
 -- name: GetWorkflowProcess :one
-SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = @key;
+SELECT key, name, approver_permissions, conditions, allows_atasan FROM workflow_processes WHERE key = @key;
 
 -- name: GetEffectiveWorkflowVersion :one
 -- BR22: the version of the change's company that is effective on the date, else the all-companies version.
@@ -750,7 +763,7 @@ ORDER BY (company_id IS NULL) ASC
 LIMIT 1;
 
 -- name: ListWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours
 FROM workflow_steps
 WHERE version_id = @version_id
 ORDER BY step_order ASC;
@@ -834,8 +847,8 @@ VALUES (@process_key, sqlc.narg(company_id)::text, @effective_from, now())
 RETURNING id;
 
 -- name: InsertWorkflowStep :exec
-INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
-VALUES (@version_id, @step_order, @approver_permission, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours);
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES (@version_id, @step_order, @approver_kind, sqlc.narg(approver_permission)::text, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours);
 
 -- name: CloseOpenWorkflowVersion :exec
 -- The open-ended live version of the same company key ends on the new start date (as BR10 does for a value).
@@ -846,7 +859,7 @@ WHERE process_key = @process_key AND company_key = @company_key
 
 -- name: GetEffectiveWorkflowSteps :many
 -- The steps of the live version of one company key that is effective on `on_date` (the "before" of a workflow change).
-SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+SELECT s.step_order, s.approver_kind, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
 FROM workflow_versions v
 JOIN workflow_steps s ON s.version_id = v.id
 WHERE v.process_key = @process_key AND v.company_key = @company_key AND v.cancelled_at IS NULL
@@ -933,12 +946,13 @@ RETURNING id;
 -- name: InsertChange :one
 INSERT INTO settings_changes (
     target_type, target_key, target_version_id, action, scope_level,
-    company_id, location_id, division_id, position_id, employee_type_id, employee_id,
+    company_id, location_id, division_id, position_id, employee_type_id, employee_id, leave_type_id,
     effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
 VALUES (
     @target_type, @target_key, sqlc.narg(target_version_id)::text, @action, @scope_level,
     sqlc.narg(company_id)::text, sqlc.narg(location_id)::text, sqlc.narg(division_id)::text,
     sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text, sqlc.narg(employee_id)::text,
+    sqlc.narg(leave_type_id)::text,
     @effective_from, @workflow_version_id, @current_step, @payload, @impact, @reason, @maker_id, now())
 RETURNING id;
 
@@ -965,9 +979,10 @@ WITH ch AS (
                 WHEN 'division' THEN c.division_id
                 WHEN 'position' THEN c.position_id
                 WHEN 'employee_type' THEN c.employee_type_id
+                WHEN 'leave_type' THEN c.leave_type_id
                 WHEN 'employee' THEN c.employee_id
             END, '')::text AS scope_id,
-           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(co.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
            COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
@@ -987,6 +1002,7 @@ WITH ch AS (
     LEFT JOIN divisions d ON d.id = c.division_id
     LEFT JOIN positions p ON p.id = c.position_id
     LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = c.leave_type_kind AND lt.id = c.leave_type_id
     LEFT JOIN employees emp ON emp.id = c.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key

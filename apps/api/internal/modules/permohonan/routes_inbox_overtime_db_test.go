@@ -1,0 +1,131 @@
+package permohonan
+
+// The route tests of the two overtime order item routes of the queue (integration task: approvalinbox). They mount the
+// real routes with the real Guard, the request validator, and the response validator of the spec. The overtime source is
+// a fake: the real source has its tests in the module overtime, and internal/app tests the two together. CI only.
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+)
+
+const overtimeItemID = "00000000-0000-4000-8000-0000000000a1"
+
+// detailOvertime is a source of the kind OVERTIME_ORDER with a fixed detail. It records the last decision.
+type detailOvertime struct {
+	fakeOvertime
+	detail  approvalinbox.Detail
+	err     error
+	caller  approvalinbox.Caller
+	decided *approvalinbox.Decision
+}
+
+func (d *detailOvertime) Get(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, _ string) (approvalinbox.Detail, error) {
+	d.caller = c
+	return d.detail, d.err
+}
+
+func (d *detailOvertime) Decide(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, _ string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
+	d.caller, d.decided = c, &in
+	return d.detail, d.err
+}
+
+func overtimeDetail() approvalinbox.Detail {
+	start := time.Date(2027, 1, 20, 11, 0, 0, 0, time.UTC)
+	name := "Dimas"
+	step := 1
+	return approvalinbox.Detail{
+		Item:   approvalinbox.Item{Kind: kindOvertimeOrder, ID: overtimeItemID, Reference: "OT-0001", EmployeeID: emp1ID, SubmittedAt: start.Add(-48 * time.Hour)},
+		Reason: "Tutup buku bulanan", StepOrder: 1,
+		Order: &approvalinbox.OrderFields{
+			EmployeeName: "Reffy", CreatedByName: "Ragel", Status: "PENDING", DayType: "WORKDAY", Compensation: "PAY",
+			TimeZone: "Asia/Jakarta", WindowStart: start, WindowEnd: start.Add(4 * time.Hour), CurrentStepOrder: &step, CanDecide: true,
+			Steps: []approvalinbox.OrderStep{{StepOrder: 1, ApproverKind: "ATASAN", ApproverName: &name, Status: "PENDING", DueAt: &start}},
+		},
+	}
+}
+
+// S01, T02: both routes answer 401 with no session, 403 without an overtime queue key, and 404 when no overtime source is
+// registered. A holder of the key reads the item, and the body carries every field of the contract (the response
+// validator of the spec checks the shape).
+func TestPermohonanInboxOvertimeRoutes(t *testing.T) {
+	e := newHRRouteEnv(t)
+	plain := e.holder(t, "plain")
+	permohonanOnly := e.holder(t, "permohonanonly", rbac.PermohonanApprove, rbac.PermohonanHrStepApprove)
+	approver := e.holder(t, "otapprover", rbac.OvertimeOrderApprove)
+	hr := e.holder(t, "othr", rbac.OvertimeHrStepApprove, allCompanies)
+
+	itemPath := basePath + "/inbox/overtime-orders/" + overtimeItemID
+	decidePath := itemPath + "/decisions"
+	decision := decisionRequest(routeKey1, 1, "APPROVE")
+
+	for _, token := range []string{"", plain, permohonanOnly} {
+		want := http.StatusForbidden
+		if token == "" {
+			want = http.StatusUnauthorized
+		}
+		wantHTTP(t, e.do("GET", itemPath, token, nil), want, "")
+		wantHTTP(t, e.do("POST", decidePath, token, decision), want, "")
+	}
+
+	// No source registered: the queue shows no overtime item, so the detail and the decision answer 404.
+	e.svc.Inbox = approvalinbox.NewRegistry()
+	wantHTTP(t, e.do("GET", itemPath, approver, nil), http.StatusNotFound, CodeNotFound)
+	wantHTTP(t, e.do("POST", decidePath, approver, decision), http.StatusNotFound, CodeNotFound)
+
+	src := &detailOvertime{detail: overtimeDetail()}
+	if err := e.svc.Inbox.Register(src); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := e.do("GET", itemPath, approver, nil)
+	wantHTTP(t, rec, http.StatusOK, "")
+	var got contract.ResponsePermohonanInboxOvertimeOrder
+	decodeData(t, rec, &got)
+	if got.Id != overtimeItemID || got.Reference != "OT-0001" || got.EmployeeId != emp1ID || got.EmployeeName != "Reffy" || got.CreatedByName != "Ragel" ||
+		got.Status != "PENDING" || got.DayType != "WORKDAY" || got.Compensation != "PAY" || got.Reason != "Tutup buku bulanan" || !got.CanDecide {
+		t.Fatalf("body = %+v", got)
+	}
+	if got.TimeZone == nil || *got.TimeZone != "Asia/Jakarta" || got.CurrentStepOrder == nil || *got.CurrentStepOrder != 1 ||
+		len(got.Steps) != 1 || got.Steps[0].DueAt == nil || got.Steps[0].ApproverName == nil || *got.Steps[0].ApproverName != "Dimas" {
+		t.Fatalf("body = %+v", got)
+	}
+	// The caller comes from the token, never from the request (S10): the key holder is the account of the token.
+	if src.caller.AccountID != "acc-otapprover" || src.caller.AllCompanies || !slices.Contains(src.caller.Permissions, rbac.OvertimeOrderApprove) {
+		t.Fatalf("caller = %+v", src.caller)
+	}
+
+	// The decision carries the body to the source and returns the item after the decision.
+	body := decisionRequest("AAAAAAAA-0000-4000-8000-000000000001", 1, "REJECT")
+	body["note"] = "Tidak perlu lembur"
+	wantHTTP(t, e.do("POST", decidePath, hr, body), http.StatusOK, "")
+	if src.decided == nil || src.decided.Approve || src.decided.StepOrder != 1 || src.decided.Reason != "Tidak perlu lembur" ||
+		src.decided.IdempotencyKey != "aaaaaaaa-0000-4000-8000-000000000001" {
+		t.Fatalf("decision = %+v", src.decided)
+	}
+	if src.caller.AccountID != "acc-othr" || !src.caller.AllCompanies {
+		t.Fatalf("caller = %+v", src.caller)
+	}
+
+	// A step that is not the current one, and any error of the source, reach the client unchanged.
+	src.err = domainError(CodeNotFound, "Perintah lembur tidak ditemukan")
+	wantHTTP(t, e.do("GET", itemPath, approver, nil), http.StatusNotFound, CodeNotFound)
+	wantHTTP(t, e.do("POST", decidePath, approver, decision), http.StatusNotFound, CodeNotFound)
+
+	// The body is checked before the source is called: a bad step order and an empty note give 422 and no decision.
+	src.err, src.decided = nil, nil
+	wantHTTP(t, e.do("POST", decidePath, approver, decisionRequest(routeKey1, 0, "APPROVE")), http.StatusUnprocessableEntity, "")
+	empty := decisionRequest(routeKey1, 1, "APPROVE")
+	empty["note"] = "   "
+	wantHTTP(t, e.do("POST", decidePath, approver, empty), http.StatusUnprocessableEntity, "")
+	if src.decided != nil {
+		t.Fatalf("the source decided a refused body: %+v", src.decided)
+	}
+}

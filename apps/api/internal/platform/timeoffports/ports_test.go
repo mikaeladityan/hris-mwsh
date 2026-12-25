@@ -116,6 +116,23 @@ func TestReverseInputHasSourceAndCancellationIDs(t *testing.T) {
 	}
 }
 
+// Port amendment (T33): migration 00047 requires an actor on a HOLD, USE, REVERSE, and CREDIT operation. The four
+// inputs carry the account that acts, so leave never reads a permohonan or overtime table to find it.
+func TestLedgerInputsCarryTheActingAccount(t *testing.T) {
+	const actor = "acc-1"
+	got := []string{
+		timeoffports.HoldInput{ActorAccountID: actor}.ActorAccountID,
+		timeoffports.UseInput{ActorAccountID: actor}.ActorAccountID,
+		timeoffports.ReverseInput{ActorAccountID: actor}.ActorAccountID,
+		timeoffports.CreditInput{ActorAccountID: actor}.ActorAccountID,
+	}
+	for i, g := range got {
+		if g != actor {
+			t.Errorf("input %d: actor = %q, want %q", i, g, actor)
+		}
+	}
+}
+
 // s2-F2: the values equal the strings of leave data.md (deducts, count basis). A swap of two constants fails here.
 func TestLeaveTypeConstantsMatchTheContract(t *testing.T) {
 	for got, want := range map[string]string{

@@ -309,7 +309,7 @@ LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scop
 LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 `
 
@@ -509,6 +509,10 @@ FROM (
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
     UNION ALL
+    SELECT i.id, i.name
+    FROM reference_list_items i
+    WHERE $1::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
+    UNION ALL
     SELECT emp.id, emp.full_name
     FROM employees emp
     WHERE $1::text = 'employee' AND emp.status <> 'CANCELLED'
@@ -577,6 +581,7 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
@@ -596,7 +601,7 @@ SELECT count(*)::int AS total
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY($4::text[]))
 `
 
@@ -731,6 +736,7 @@ func (q *Queries) DeleteLocation(ctx context.Context, arg DeleteLocationParams) 
 }
 
 const deleteReferenceItem = `-- name: DeleteReferenceItem :execrows
+
 DELETE FROM reference_list_items WHERE kind = $1 AND id = $2
 `
 
@@ -739,6 +745,8 @@ type DeleteReferenceItemParams struct {
 	ID   string
 }
 
+// The item writes (insert, update, activate, deactivate) live in platform/referencelist (plan T81). Only the
+// read of the kind flag and the delete stay here.
 // An item that a location or a version uses fails on its RESTRICT foreign key (BR31).
 func (q *Queries) DeleteReferenceItem(ctx context.Context, arg DeleteReferenceItemParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteReferenceItem, arg.Kind, arg.ID)
@@ -1019,7 +1027,7 @@ func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffect
 }
 
 const getEffectiveWorkflowSteps = `-- name: GetEffectiveWorkflowSteps :many
-SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+SELECT s.step_order, s.approver_kind, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
 FROM workflow_versions v
 JOIN workflow_steps s ON s.version_id = v.id
 WHERE v.process_key = $1 AND v.company_key = $2 AND v.cancelled_at IS NULL
@@ -1035,6 +1043,7 @@ type GetEffectiveWorkflowStepsParams struct {
 
 type GetEffectiveWorkflowStepsRow struct {
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -1053,6 +1062,7 @@ func (q *Queries) GetEffectiveWorkflowSteps(ctx context.Context, arg GetEffectiv
 		var i GetEffectiveWorkflowStepsRow
 		if err := rows.Scan(
 			&i.StepOrder,
+			&i.ApproverKind,
 			&i.ApproverPermission,
 			&i.EscalationPermission,
 			&i.Condition,
@@ -1262,6 +1272,18 @@ func (q *Queries) GetReferenceItem(ctx context.Context, arg GetReferenceItemPara
 	return i, err
 }
 
+const getReferenceKindManaged = `-- name: GetReferenceKindManaged :one
+SELECT managed_by_module FROM reference_list_kinds WHERE kind = $1
+`
+
+// No row means the kind is not registered. A managed kind is written only by the module that owns it (T81).
+func (q *Queries) GetReferenceKindManaged(ctx context.Context, kind string) (bool, error) {
+	row := q.db.QueryRow(ctx, getReferenceKindManaged, kind)
+	var managed_by_module bool
+	err := row.Scan(&managed_by_module)
+	return managed_by_module, err
+}
+
 const getSettingsRequest = `-- name: GetSettingsRequest :one
 SELECT request_hash, result_type, result_id
 FROM settings_requests
@@ -1321,6 +1343,7 @@ SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ve
             WHEN 'division' THEN ver.division_id
             WHEN 'position' THEN ver.position_id
             WHEN 'employee_type' THEN ver.employee_type_id
+            WHEN 'leave_type' THEN ver.leave_type_id
             WHEN 'employee' THEN ver.employee_id
         END, '')::text AS scope_id
 FROM settings_parameter_versions ver
@@ -1366,7 +1389,7 @@ func (q *Queries) GetVersionHead(ctx context.Context, arg GetVersionHeadParams) 
 
 const getWorkflowProcess = `-- name: GetWorkflowProcess :one
 
-SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = $1
+SELECT key, name, approver_permissions, conditions, allows_atasan FROM workflow_processes WHERE key = $1
 `
 
 type GetWorkflowProcessRow struct {
@@ -1374,6 +1397,7 @@ type GetWorkflowProcessRow struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 }
 
 // Workflows (BR21, BR22) ---------------------------------------------------------------------------------
@@ -1385,6 +1409,7 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 		&i.Name,
 		&i.ApproverPermissions,
 		&i.Conditions,
+		&i.AllowsAtasan,
 	)
 	return i, err
 }
@@ -1801,13 +1826,14 @@ const insertChange = `-- name: InsertChange :one
 
 INSERT INTO settings_changes (
     target_type, target_key, target_version_id, action, scope_level,
-    company_id, location_id, division_id, position_id, employee_type_id, employee_id,
+    company_id, location_id, division_id, position_id, employee_type_id, employee_id, leave_type_id,
     effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
 VALUES (
     $1, $2, $3::text, $4, $5,
     $6::text, $7::text, $8::text,
     $9::text, $10::text, $11::text,
-    $12, $13, $14, $15, $16, $17, $18, now())
+    $12::text,
+    $13, $14, $15, $16, $17, $18, $19, now())
 RETURNING id
 `
 
@@ -1823,6 +1849,7 @@ type InsertChangeParams struct {
 	PositionID        pgtype.Text
 	EmployeeTypeID    pgtype.Text
 	EmployeeID        pgtype.Text
+	LeaveTypeID       pgtype.Text
 	EffectiveFrom     pgtype.Date
 	WorkflowVersionID string
 	CurrentStep       int32
@@ -1846,6 +1873,7 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) (str
 		arg.PositionID,
 		arg.EmployeeTypeID,
 		arg.EmployeeID,
+		arg.LeaveTypeID,
 		arg.EffectiveFrom,
 		arg.WorkflowVersionID,
 		arg.CurrentStep,
@@ -1973,12 +2001,12 @@ func (q *Queries) InsertNotificationBatch(ctx context.Context, arg InsertNotific
 const insertParameterVersion = `-- name: InsertParameterVersion :one
 INSERT INTO settings_parameter_versions (
     parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id,
-    value, effective_from, effective_to, updated_at)
+    leave_type_id, value, effective_from, effective_to, updated_at)
 VALUES (
     $1, $2, $3::text, $4::text,
     $5::text, $6::text, $7::text,
-    $8::text,
-    $9, $10, NULL, now())
+    $8::text, $9::text,
+    $10, $11, NULL, now())
 RETURNING id
 `
 
@@ -1991,6 +2019,7 @@ type InsertParameterVersionParams struct {
 	PositionID     pgtype.Text
 	EmployeeTypeID pgtype.Text
 	EmployeeID     pgtype.Text
+	LeaveTypeID    pgtype.Text
 	Value          []byte
 	EffectiveFrom  pgtype.Date
 }
@@ -2006,35 +2035,9 @@ func (q *Queries) InsertParameterVersion(ctx context.Context, arg InsertParamete
 		arg.PositionID,
 		arg.EmployeeTypeID,
 		arg.EmployeeID,
+		arg.LeaveTypeID,
 		arg.Value,
 		arg.EffectiveFrom,
-	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
-const insertReferenceItem = `-- name: InsertReferenceItem :one
-INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
-VALUES ($1, $2, $3, $4, now(), $5)
-RETURNING id
-`
-
-type InsertReferenceItemParams struct {
-	Kind      string
-	Code      string
-	Name      string
-	SortOrder int32
-	UpdatedBy pgtype.Text
-}
-
-func (q *Queries) InsertReferenceItem(ctx context.Context, arg InsertReferenceItemParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertReferenceItem,
-		arg.Kind,
-		arg.Code,
-		arg.Name,
-		arg.SortOrder,
-		arg.UpdatedBy,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -2151,13 +2154,14 @@ func (q *Queries) InsertTemplateVersion(ctx context.Context, arg InsertTemplateV
 }
 
 const insertWorkflowStep = `-- name: InsertWorkflowStep :exec
-INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
-VALUES ($1, $2, $3, $4, $5::text, $6)
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES ($1, $2, $3, $4::text, $5, $6::text, $7)
 `
 
 type InsertWorkflowStepParams struct {
 	VersionID            string
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -2168,6 +2172,7 @@ func (q *Queries) InsertWorkflowStep(ctx context.Context, arg InsertWorkflowStep
 	_, err := q.db.Exec(ctx, insertWorkflowStep,
 		arg.VersionID,
 		arg.StepOrder,
+		arg.ApproverKind,
 		arg.ApproverPermission,
 		arg.EscalationPermission,
 		arg.Condition,
@@ -2266,9 +2271,10 @@ WITH ch AS (
                 WHEN 'division' THEN c.division_id
                 WHEN 'position' THEN c.position_id
                 WHEN 'employee_type' THEN c.employee_type_id
+                WHEN 'leave_type' THEN c.leave_type_id
                 WHEN 'employee' THEN c.employee_id
             END, '')::text AS scope_id,
-           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(co.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
            COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
@@ -2288,6 +2294,7 @@ WITH ch AS (
     LEFT JOIN divisions d ON d.id = c.division_id
     LEFT JOIN positions p ON p.id = c.position_id
     LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = c.leave_type_kind AND lt.id = c.leave_type_id
     LEFT JOIN employees emp ON emp.id = c.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
@@ -2473,6 +2480,47 @@ func (q *Queries) ListCompanies(ctx context.Context, arg ListCompaniesParams) ([
 	return items, nil
 }
 
+const listGlobalVersionRanges = `-- name: ListGlobalVersionRanges :many
+SELECT id, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND scope_key = 'global' AND cancelled_at IS NULL
+ORDER BY effective_from ASC, id ASC
+`
+
+type ListGlobalVersionRangesRow struct {
+	ID            string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// The pair check of the two overtime percent keys: every live global version with its range. A cancelled
+// version never applies. `effective_to` is the exclusive end; null is open-ended.
+func (q *Queries) ListGlobalVersionRanges(ctx context.Context, parameterKey string) ([]ListGlobalVersionRangesRow, error) {
+	rows, err := q.db.Query(ctx, listGlobalVersionRanges, parameterKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGlobalVersionRangesRow{}
+	for rows.Next() {
+		var i ListGlobalVersionRangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listHistory = `-- name: ListHistory :many
 SELECT h.id, h.change_id, h.target_type, h.target_key, h.version_id, h.action, h.scope_level, h.scope_label,
        split_part(h.scope_key, ':', 2)::text AS scope_id,
@@ -2493,7 +2541,7 @@ LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT $6::int OFFSET $5::int
@@ -2875,6 +2923,10 @@ FROM (
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
     UNION ALL
+    SELECT i.id, i.name, NULL::text
+    FROM reference_list_items i
+    WHERE $1::text = 'leave_type' AND i.kind = 'leave_type' AND i.active
+    UNION ALL
     SELECT emp.id, emp.full_name, ec.legal_name
     FROM employees emp
     JOIN companies ec ON ec.id = emp.company_id
@@ -3143,9 +3195,10 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'leave_type' THEN ver.leave_type_id
                 WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, lt.name, emp.full_name, 'Global')::text AS scope_name,
            COALESCE(c.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
@@ -3167,6 +3220,7 @@ WITH v AS (
     LEFT JOIN divisions d ON d.id = ver.division_id
     LEFT JOIN positions p ON p.id = ver.position_id
     LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN reference_list_items lt ON lt.kind = ver.leave_type_kind AND lt.id = ver.leave_type_id
     LEFT JOIN employees emp ON emp.id = ver.employee_id
     LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN LATERAL (
@@ -3186,7 +3240,7 @@ SELECT id, parameter_key, scope_level, value, effective_from, effective_to, crea
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type', 'leave_type')
        OR row_company_id = ANY($4::text[]))
 ORDER BY effective_from DESC, id ASC
 LIMIT $6::int OFFSET $5::int
@@ -3351,7 +3405,7 @@ func (q *Queries) ListWorkflowProcesses(ctx context.Context, arg ListWorkflowPro
 }
 
 const listWorkflowSteps = `-- name: ListWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours
 FROM workflow_steps
 WHERE version_id = $1
 ORDER BY step_order ASC
@@ -3359,6 +3413,7 @@ ORDER BY step_order ASC
 
 type ListWorkflowStepsRow struct {
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -3376,6 +3431,7 @@ func (q *Queries) ListWorkflowSteps(ctx context.Context, versionID string) ([]Li
 		var i ListWorkflowStepsRow
 		if err := rows.Scan(
 			&i.StepOrder,
+			&i.ApproverKind,
 			&i.ApproverPermission,
 			&i.EscalationPermission,
 			&i.Condition,
@@ -3859,40 +3915,6 @@ func (q *Queries) UpdateLocation(ctx context.Context, arg UpdateLocationParams) 
 		arg.ID,
 		arg.ScopeAll,
 		arg.CompanyIds,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateReferenceItem = `-- name: UpdateReferenceItem :execrows
-UPDATE reference_list_items
-SET name = COALESCE($1::text, name),
-    sort_order = COALESCE($2::int, sort_order),
-    active = COALESCE($3::boolean, active),
-    updated_at = now(),
-    updated_by = $4
-WHERE kind = $5 AND id = $6
-`
-
-type UpdateReferenceItemParams struct {
-	Name      pgtype.Text
-	SortOrder pgtype.Int4
-	Active    pgtype.Bool
-	UpdatedBy pgtype.Text
-	Kind      string
-	ID        string
-}
-
-func (q *Queries) UpdateReferenceItem(ctx context.Context, arg UpdateReferenceItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateReferenceItem,
-		arg.Name,
-		arg.SortOrder,
-		arg.Active,
-		arg.UpdatedBy,
-		arg.Kind,
-		arg.ID,
 	)
 	if err != nil {
 		return 0, err

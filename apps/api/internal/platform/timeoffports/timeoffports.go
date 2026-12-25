@@ -21,6 +21,10 @@ type DBTX = dbstore.DBTX
 // ErrNotWired means that a port has no real implementation yet. A caller must treat it as a failure.
 var ErrNotWired = errors.New("timeoffports: no implementation is wired for this port")
 
+// ErrLeaveTypeNotFound is what TypeReader.Get returns when the type does not exist or is not visible. A module port
+// never leaks a store error such as pgx.ErrNoRows, so the caller maps this sentinel.
+var ErrLeaveTypeNotFound = errors.New("timeoffports: leave type not found")
+
 // EmployeeDate is an employee and a local date.
 type EmployeeDate struct {
 	EmployeeID string
@@ -43,12 +47,17 @@ type HoldInput struct {
 	Units      int
 	// AsOf is the business date of the work location. It decides which lots are usable.
 	AsOf time.Time
+	// ActorAccountID is the account that causes the entry. It is required for a user action (the 00047 CHECK,
+	// leave data.md BR1). A RELEASE that the expiry job writes has no actor, so Release takes none.
+	ActorAccountID string
 }
 
 // UseInput converts the hold of a request into usage for the given days.
 type UseInput struct {
 	RequestID string
 	Days      []time.Time
+	// ActorAccountID is the approver account. It is required (the 00047 CHECK).
+	ActorAccountID string
 }
 
 // ReverseInput gives units back for days of an approved request that is cancelled.
@@ -59,6 +68,8 @@ type ReverseInput struct {
 	// second cancellation of the same source request on other days is a new operation (S11).
 	CancellationID string
 	Days           []time.Time
+	// ActorAccountID is the approver account of the cancellation. It is required (the 00047 CHECK).
+	ActorAccountID string
 }
 
 // Balance is the balance of one bucket.
@@ -118,6 +129,8 @@ type CreditInput struct {
 	// idempotency reference: a second call with the same pair creates no second lot.
 	Source   string
 	RecordID string
+	// ActorAccountID is the account that causes the credit (the HR verifier). It is required (the 00047 CHECK).
+	ActorAccountID string
 }
 
 // CompCreditor credits compensation leave. overtime calls it, leave implements it (BR13).
@@ -212,6 +225,12 @@ type LeaveType struct {
 	Gender             string
 	AttachmentRequired bool
 	AttachmentAllowed  bool
+	// Paid is the leave_types.paid flag. The form option of permohonan shows it (contract PermohonanTypeOption.paid).
+	Paid bool
+	// AllowsHalfDay is true when a request of the type may cover one morning or one afternoon (leave BR10, BR11). The zero value refuses it.
+	AllowsHalfDay bool
+	// ExcusesAttendance is the leave_types.excuses_attendance flag: an approved request of the type excuses the absence (BR12).
+	ExcusesAttendance bool
 	// Deducts names the balance bucket that the type uses. DeductsNone means no ledger call.
 	Deducts Deducts
 	// CountBasis decides whether days are counted from the work calendar or the plain calendar.

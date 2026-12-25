@@ -398,8 +398,8 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "attendance", "auth"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, attendance, or auth", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement", "calendar", "privacy-notice", "schedule", "settings", "attendance", "auth", "leave", "permohonan", "overtime"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, announcement, calendar, privacy-notice, schedule, settings, attendance, auth, leave, permohonan, or overtime", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
@@ -420,11 +420,18 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"employee.import.max_rows",
 		"employee.number.format", "employee.password_change.deadline_days", "employee.required_fields",
 		"employee.username.self_change_interval_days",
+		// The eight Cuti keys of settings/delta-time-off.md §4 (T23).
+		"leave.adjust_import.max_rows", "leave.annual.carry_over_max_days", "leave.annual.days", "leave.annual.eligible",
+		"leave.annual.expiry_months", "leave.annual.period_months", "leave.comp.expiry_days", "leave.type.max_days_per_request",
 		"master_data.import.max_rows",
 		"name_tidy.rules",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types", "notification.quiet_hours",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
+		// The six Lembur and three Permohonan keys (T23).
+		"overtime.eligible", "overtime.holiday_work.full_day_min_percent", "overtime.holiday_work.half_day_min_percent",
+		"overtime.max_minutes_per_day", "overtime.max_minutes_per_week", "overtime.realization.delay_minutes",
+		"permohonan.attachment.from_day", "permohonan.backdate.max_work_days", "permohonan.expire_after_days",
 		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
 		// The schedule keys of platform/plannedwork (plan N5, T57).
 		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
@@ -460,8 +467,10 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 	// (settings BR43), six employee-import values, and the ten attendance values (BR30, T9).
 	// The country code of the account links adds one (AA-BR13). The two link lifetimes are sensitive and seed nothing.
 	// The name tidy-up rules add one (BR71).
-	if got.SeededParameterVersions != 57 {
-		t.Fatalf("seeded parameter versions = %d, want 57 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, the link country code, and the name tidy-up rules)", got.SeededParameterVersions)
+	// The three time off keys that are not sensitive add three (T23): the adjustment import cap, the expire window,
+	// and the realization delay. The other fourteen time off keys are sensitive and seed nothing.
+	if got.SeededParameterVersions != 60 {
+		t.Fatalf("seeded parameter versions = %d, want 60 (types, TTL, quiet hours, six hr-core keys, five calendar and privacy-notice keys, six announcement keys, three import caps, fifteen schedule keys, the Data Master import row cap, six employee import keys, ten attendance keys, the link country code, the name tidy-up rules, and three time off keys)", got.SeededParameterVersions)
 	}
 	var rowCap string
 	if err := pool.QueryRow(context.Background(),
@@ -714,5 +723,111 @@ func TestCatalogSyncDoesNotSeedAgainAfterACancelledVersion(t *testing.T) {
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameter_versions`); n != 1 {
 		t.Fatalf("parameter versions = %d, want 1", n)
+	}
+}
+
+func TestProductionCatalogRegistersTheFiveTimeOffProcesses(t *testing.T) {
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]settings.Process{}
+	for _, p := range reg.Processes() {
+		got[p.Key] = p
+	}
+
+	for _, key := range []string{"permohonan.time_off", "permohonan.day_change", "permohonan.attendance", "overtime.order", "overtime.order_rest_day"} {
+		p, ok := got[key]
+		if !ok {
+			t.Fatalf("process %q is not registered", key)
+		}
+		if !p.AllowsAtasan || len(p.FirstSteps) != 0 || len(p.ApproverPermissions) != 1 {
+			t.Fatalf("process %q = %+v, want AllowsAtasan, no first steps, and one HR key", key, p)
+		}
+	}
+	if got["settings.change_approval"].AllowsAtasan {
+		t.Fatal("a maker-checker process must not allow ATASAN")
+	}
+}
+
+// atasanProcess is a process that allows ATASAN and has no first steps (plan N5, T89).
+func atasanProcess(key string) settings.Process {
+	return settings.Process{
+		Key: key, Name: "Process " + key, ApproverPermissions: []string{"permohonan:hr-step:approve"}, AllowsAtasan: true,
+	}
+}
+
+func TestCatalogSyncWritesAnAtasanProcessWithNoVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan"), catalogProcess("test.plain")}, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Processes.Inserted != 2 || got.SeededWorkflowVersions != 1 {
+		t.Fatalf("result = %+v, want 2 processes and only the plain one seeded", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.atasan' AND allows_atasan`); n != 1 {
+		t.Fatalf("atasan process rows with allows_atasan = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.plain' AND NOT allows_atasan`); n != 1 {
+		t.Fatalf("plain process rows with allows_atasan false = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 0 {
+		t.Fatalf("atasan process versions = %d, want none", n)
+	}
+}
+
+func TestCatalogSyncOfAnAtasanProcessIsANoOpOnTheSecondRun(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan")}, nil)
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("second sync = %+v, want no change", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 0 {
+		t.Fatalf("versions = %d, want none", n)
+	}
+}
+
+// A registered process that already holds a version is never a removal candidate, with or without first steps.
+func TestCatalogSyncKeepsAnAtasanProcessThatHoldsAVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan")}, nil)
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO workflow_versions (process_key, effective_from, updated_at) VALUES ('test.atasan', '2026-12-22', now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("sync = %+v, want no change", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 1 {
+		t.Fatalf("versions = %d, want the one stored version", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.atasan'`); n != 1 {
+		t.Fatalf("process rows = %d, want 1", n)
 	}
 }

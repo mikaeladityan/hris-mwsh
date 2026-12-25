@@ -123,60 +123,7 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 // fails for a listed operation that is registered (a stale entry) and for a listed operation that the contract
 // lacks (a typo). The list must be empty when the be-wire track ends: the checkpoint of T67 (W2) asserts that
 // len(timeOffPendingOperations) == 0 (plan amendment 9), so no operation stays unregistered.
-var timeOffPendingOperations = []string{
-	"GET /api/app/leave/adjustment-imports",
-	"GET /api/app/leave/adjustment-imports/template",
-	"GET /api/app/leave/adjustment-imports/{import_id}/status",
-	"GET /api/app/leave/balances",
-	"GET /api/app/leave/balances/{employee_id}",
-	"GET /api/app/leave/balances/{employee_id}/ledger",
-	"GET /api/app/leave/lookups/employees",
-	"GET /api/app/leave/me/balances",
-	"GET /api/app/leave/me/ledger",
-	"GET /api/app/leave/types",
-	"GET /api/app/leave/types/{id}",
-	"GET /api/app/overtime/holiday-work",
-	"GET /api/app/overtime/lookups/employees",
-	"GET /api/app/overtime/me/orders",
-	"GET /api/app/overtime/me/orders/{id}",
-	"GET /api/app/overtime/orders",
-	"GET /api/app/overtime/orders/{id}",
-	"GET /api/app/overtime/realizations",
-	"GET /api/app/overtime/realizations/{id}",
-	"GET /api/app/permohonan/form-options",
-	"GET /api/app/permohonan/inbox",
-	"GET /api/app/permohonan/inbox/overtime-orders/{id}",
-	"GET /api/app/permohonan/lookups/employees",
-	"GET /api/app/permohonan/me/form-options",
-	"GET /api/app/permohonan/me/requests",
-	"GET /api/app/permohonan/me/requests/{id}",
-	"GET /api/app/permohonan/me/requests/{id}/attachments/{aid}",
-	"GET /api/app/permohonan/requests",
-	"GET /api/app/permohonan/requests/{id}",
-	"GET /api/app/permohonan/requests/{id}/attachments/{aid}",
-	"PATCH /api/app/leave/types/{id}",
-	"POST /api/app/leave/adjustment-imports/execute",
-	"POST /api/app/leave/adjustment-imports/preview",
-	"POST /api/app/leave/balances/{employee_id}/adjustments",
-	"POST /api/app/leave/types",
-	"POST /api/app/leave/types/{id}/activate",
-	"POST /api/app/leave/types/{id}/deactivate",
-	"POST /api/app/overtime/holiday-work/{id}/decisions",
-	"POST /api/app/overtime/me/orders/{id}/accept",
-	"POST /api/app/overtime/me/orders/{id}/decline",
-	"POST /api/app/overtime/orders",
-	"POST /api/app/overtime/orders/preview",
-	"POST /api/app/overtime/orders/{id}/cancel",
-	"POST /api/app/overtime/realizations/{id}/verifications",
-	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
-	"POST /api/app/permohonan/me/requests",
-	"POST /api/app/permohonan/me/requests/preview",
-	"POST /api/app/permohonan/me/requests/{id}/cancel",
-	"POST /api/app/permohonan/me/requests/{id}/cancellations",
-	"POST /api/app/permohonan/requests",
-	"POST /api/app/permohonan/requests/preview",
-	"POST /api/app/permohonan/requests/{id}/decisions",
-}
+var timeOffPendingOperations = []string{}
 
 // isTimeOffPending reports whether the operation is in timeOffPendingOperations. The tests that send a request to
 // every operation of the contract (401, permission key, guards) skip such an operation, because no route answers it
@@ -198,11 +145,7 @@ func isTimeOffPending(op operation) bool {
 //
 // Rule: be-wire removes a prefix in the commit that mounts its module (T65 leave, T66 permohonan, T67
 // overtime). The checkpoint of T67 asserts that len(timeOffUnmountedPrefixes) == 0.
-var timeOffUnmountedPrefixes = []string{
-	"/api/app/leave/",
-	"/api/app/overtime/",
-	"/api/app/permohonan/",
-}
+var timeOffUnmountedPrefixes = []string{}
 
 // skipsRuntimeWalk reports whether the runtime walks (BFF credential excepted) skip the operation: no route
 // answers it yet (pending), or its module is not mounted in the app handler yet.

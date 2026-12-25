@@ -410,6 +410,34 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	return items, nil
 }
 
+const insertNotifications = `-- name: InsertNotifications :exec
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, t.account_id, t.title, t.message, NULLIF(t.link, '')
+FROM (
+    SELECT unnest($1::text[]) AS account_id, unnest($2::text[]) AS title,
+           unnest($3::text[]) AS message, unnest($4::text[]) AS link
+) AS t
+`
+
+type InsertNotificationsParams struct {
+	AccountIds []string
+	Titles     []string
+	Messages   []string
+	Links      []string
+}
+
+// The batch form of InsertNotification (D09): one statement writes many notices, each with its own message. The arrays hold
+// one element per row. An empty link is stored as no link. The caller removes the repeated (account, message) rows.
+func (q *Queries) InsertNotifications(ctx context.Context, arg InsertNotificationsParams) error {
+	_, err := q.db.Exec(ctx, insertNotifications,
+		arg.AccountIds,
+		arg.Titles,
+		arg.Messages,
+		arg.Links,
+	)
+	return err
+}
+
 const insertPrivacyNoticeAck = `-- name: InsertPrivacyNoticeAck :one
 INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
 VALUES ($1::text, $2::text, $3::text, $4::text)
@@ -590,6 +618,55 @@ func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKe
 	return items, nil
 }
 
+const listApprovalKeyHoldersByPair = `-- name: ListApprovalKeyHoldersByPair :many
+SELECT t.permission::text AS permission, t.company_id::text AS company_id, a.id AS account_id
+FROM (
+    SELECT unnest($1::text[]) AS permission, unnest($2::text[]) AS company_id
+) AS t
+JOIN accounts a ON a.status = 'ACTIVE'
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (p.is_system OR t.permission = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = t.company_id))
+ORDER BY t.permission ASC, t.company_id ASC, a.id ASC
+`
+
+type ListApprovalKeyHoldersByPairParams struct {
+	Permissions []string
+	CompanyIds  []string
+	AllKey      string
+}
+
+type ListApprovalKeyHoldersByPairRow struct {
+	Permission string
+	CompanyID  string
+	AccountID  string
+}
+
+// The batch form of ListApprovalKeyHolders for one company in each pair (D09). The arrays have one entry for each pair and the
+// same length. A row is one holder of one pair, with the same rules as the single form: an active account that holds the key
+// (a system position holds every key) and has the company in scope (`company:access:all` and a system position cover every company).
+func (q *Queries) ListApprovalKeyHoldersByPair(ctx context.Context, arg ListApprovalKeyHoldersByPairParams) ([]ListApprovalKeyHoldersByPairRow, error) {
+	rows, err := q.db.Query(ctx, listApprovalKeyHoldersByPair, arg.Permissions, arg.CompanyIds, arg.AllKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApprovalKeyHoldersByPairRow{}
+	for rows.Next() {
+		var i ListApprovalKeyHoldersByPairRow
+		if err := rows.Scan(&i.Permission, &i.CompanyID, &i.AccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
 SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
 FROM workflow_steps
@@ -683,7 +760,7 @@ func (q *Queries) ListCatalogParameters(ctx context.Context) ([]ListCatalogParam
 }
 
 const listCatalogProcesses = `-- name: ListCatalogProcesses :many
-SELECT p.key, p.name, p.approver_permissions, p.conditions,
+SELECT p.key, p.name, p.approver_permissions, p.conditions, p.allows_atasan,
        EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
 FROM workflow_processes p
 ORDER BY p.key
@@ -694,6 +771,7 @@ type ListCatalogProcessesRow struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 	HasVersion          bool
 }
 
@@ -712,6 +790,7 @@ func (q *Queries) ListCatalogProcesses(ctx context.Context) ([]ListCatalogProces
 			&i.Name,
 			&i.ApproverPermissions,
 			&i.Conditions,
+			&i.AllowsAtasan,
 			&i.HasVersion,
 		); err != nil {
 			return nil, err
@@ -1255,12 +1334,13 @@ func (q *Queries) UpsertCatalogParameter(ctx context.Context, arg UpsertCatalogP
 }
 
 const upsertCatalogProcess = `-- name: UpsertCatalogProcess :exec
-INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
-VALUES ($1, $2, $3::text[], $4::text[], now())
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, allows_atasan, updated_at)
+VALUES ($1, $2, $3::text[], $4::text[], $5::boolean, now())
 ON CONFLICT (key) DO UPDATE SET
     name = EXCLUDED.name,
     approver_permissions = EXCLUDED.approver_permissions,
     conditions = EXCLUDED.conditions,
+    allows_atasan = EXCLUDED.allows_atasan,
     updated_at = now()
 `
 
@@ -1269,6 +1349,7 @@ type UpsertCatalogProcessParams struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 }
 
 func (q *Queries) UpsertCatalogProcess(ctx context.Context, arg UpsertCatalogProcessParams) error {
@@ -1277,6 +1358,7 @@ func (q *Queries) UpsertCatalogProcess(ctx context.Context, arg UpsertCatalogPro
 		arg.Name,
 		arg.ApproverPermissions,
 		arg.Conditions,
+		arg.AllowsAtasan,
 	)
 	return err
 }
