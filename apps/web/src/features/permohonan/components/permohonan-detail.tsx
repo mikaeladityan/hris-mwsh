@@ -32,8 +32,9 @@ export function keyFacts(request: ResponsePermohonanRequestDTO): Fact[] {
     return facts;
 }
 
-function Attachments({ requestId, attachments }: { requestId: string; attachments: readonly PermohonanAttachmentDTO[] }) {
-    const open = useActionPermohonanAttachmentUrl(requestId);
+/** The files of a request. `scope` picks the route that signs the URL: the own route, or the approver route (AC37). */
+export function Attachments({ requestId, attachments, scope = "me" }: { requestId: string; attachments: readonly PermohonanAttachmentDTO[]; scope?: "me" | "approver" }) {
+    const open = useActionPermohonanAttachmentUrl(requestId, scope);
     if (attachments.length === 0) return null;
     // The popup opens in the click, before the URL arrives, so a popup blocker does not stop it. The URL lives 60 seconds and is never kept.
     const openAttachment = (attachmentId: string) => {
@@ -66,7 +67,7 @@ function Attachments({ requestId, attachments }: { requestId: string; attachment
     );
 }
 
-function Steps({ steps }: { steps: ResponsePermohonanRequestDTO["steps"] }) {
+export function Steps({ steps }: { steps: ResponsePermohonanRequestDTO["steps"] }) {
     return (
         <section aria-labelledby="permohonan-steps" className="flex flex-col gap-2">
             <h2 id="permohonan-steps" className="text-sm font-bold">

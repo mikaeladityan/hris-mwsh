@@ -135,10 +135,14 @@ export function usePermohonanEmployeeLookup(params: QueryPermohonanLookupEmploye
 }
 
 // ── ACTION: open an attachment ────────────────────────────────────────────────
-/** The 60-second URL of an own attachment. It is never cached or stored: the caller opens it at once (BR13). */
-export function useActionPermohonanAttachmentUrl(requestId: string) {
+/**
+ * The 60-second URL of an attachment. It is never cached or stored: the caller opens it at once (BR13). `me` is the own
+ * route. `approver` is the route of an approver or HR step holder, which the server limits to its scope (AC37).
+ */
+export function useActionPermohonanAttachmentUrl(requestId: string, scope: "me" | "approver" = "me") {
     return useMutation<ResponsePermohonanAttachmentUrlDTO, ApiClientError, string>({
-        mutationFn: (attachmentId) => permohonanService.meAttachmentUrl(requestId, attachmentId),
+        mutationFn: (attachmentId) =>
+            scope === "approver" ? permohonanService.attachmentUrl(requestId, attachmentId) : permohonanService.meAttachmentUrl(requestId, attachmentId),
     });
 }
 

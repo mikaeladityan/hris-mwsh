@@ -87,6 +87,8 @@ import { Route as applicationEmployeeImportIndexRouteImport } from './app/(appli
 import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
 import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
+import { Route as applicationPermohonanPersetujuanIndexRouteImport } from './app/(application)/permohonan/persetujuan/index'
+import { Route as applicationPermohonanPersetujuanIdRouteImport } from './app/(application)/permohonan/persetujuan/$id'
 import { Route as applicationScheduleAssignmentsIndexRouteImport } from './app/(application)/schedule/assignments/index'
 import { Route as applicationScheduleAssignmentsImportRouteImport } from './app/(application)/schedule/assignments/import'
 import { Route as applicationScheduleCyclesIndexRouteImport } from './app/(application)/schedule/cycles/index'
@@ -573,6 +575,18 @@ const applicationOrganizationContractsExpiringRoute =
     path: '/organization/contracts/expiring',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPermohonanPersetujuanIndexRoute =
+  applicationPermohonanPersetujuanIndexRouteImport.update({
+    id: '/permohonan/persetujuan/',
+    path: '/permohonan/persetujuan/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPermohonanPersetujuanIdRoute =
+  applicationPermohonanPersetujuanIdRouteImport.update({
+    id: '/permohonan/persetujuan/$id',
+    path: '/permohonan/persetujuan/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationScheduleAssignmentsIndexRoute =
   applicationScheduleAssignmentsIndexRouteImport.update({
     id: '/schedule/assignments/',
@@ -884,6 +898,7 @@ export interface FileRoutesByFullPath {
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
@@ -912,6 +927,7 @@ export interface FileRoutesByFullPath {
   '/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
+  '/permohonan/persetujuan/': typeof applicationPermohonanPersetujuanIndexRoute
   '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
   '/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
@@ -1002,6 +1018,7 @@ export interface FileRoutesByTo {
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
@@ -1030,6 +1047,7 @@ export interface FileRoutesByTo {
   '/data-master/jenis-cuti': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
+  '/permohonan/persetujuan': typeof applicationPermohonanPersetujuanIndexRoute
   '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/cycles': typeof applicationScheduleCyclesIndexRoute
   '/schedule/patterns': typeof applicationSchedulePatternsIndexRoute
@@ -1124,6 +1142,7 @@ export interface FileRoutesById {
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/(application)/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
   '/(application)/schedule/cycles/$id': typeof applicationScheduleCyclesIdRoute
   '/(application)/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
@@ -1152,6 +1171,7 @@ export interface FileRoutesById {
   '/(application)/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
+  '/(application)/permohonan/persetujuan/': typeof applicationPermohonanPersetujuanIndexRoute
   '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/(application)/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
   '/(application)/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
@@ -1245,6 +1265,7 @@ export interface FileRouteTypes {
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/permohonan/persetujuan/$id'
     | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
@@ -1273,6 +1294,7 @@ export interface FileRouteTypes {
     | '/data-master/jenis-cuti/'
     | '/employee/$id/'
     | '/employee/import/'
+    | '/permohonan/persetujuan/'
     | '/schedule/assignments/'
     | '/schedule/cycles/'
     | '/schedule/patterns/'
@@ -1363,6 +1385,7 @@ export interface FileRouteTypes {
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
+    | '/permohonan/persetujuan/$id'
     | '/schedule/assignments/import'
     | '/schedule/cycles/$id'
     | '/schedule/cycles/new'
@@ -1391,6 +1414,7 @@ export interface FileRouteTypes {
     | '/data-master/jenis-cuti'
     | '/employee/$id'
     | '/employee/import'
+    | '/permohonan/persetujuan'
     | '/schedule/assignments'
     | '/schedule/cycles'
     | '/schedule/patterns'
@@ -1484,6 +1508,7 @@ export interface FileRouteTypes {
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/permohonan/persetujuan/$id'
     | '/(application)/schedule/assignments/import'
     | '/(application)/schedule/cycles/$id'
     | '/(application)/schedule/cycles/new'
@@ -1512,6 +1537,7 @@ export interface FileRouteTypes {
     | '/(application)/data-master/jenis-cuti/'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
+    | '/(application)/permohonan/persetujuan/'
     | '/(application)/schedule/assignments/'
     | '/(application)/schedule/cycles/'
     | '/(application)/schedule/patterns/'
@@ -2115,6 +2141,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationOrganizationContractsExpiringRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/permohonan/persetujuan/': {
+      id: '/(application)/permohonan/persetujuan/'
+      path: '/permohonan/persetujuan'
+      fullPath: '/permohonan/persetujuan/'
+      preLoaderRoute: typeof applicationPermohonanPersetujuanIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/permohonan/persetujuan/$id': {
+      id: '/(application)/permohonan/persetujuan/$id'
+      path: '/permohonan/persetujuan/$id'
+      fullPath: '/permohonan/persetujuan/$id'
+      preLoaderRoute: typeof applicationPermohonanPersetujuanIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/schedule/assignments/': {
       id: '/(application)/schedule/assignments/'
       path: '/schedule/assignments'
@@ -2491,6 +2531,7 @@ interface applicationRouteRouteChildren {
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationPermohonanPersetujuanIdRoute: typeof applicationPermohonanPersetujuanIdRoute
   applicationScheduleAssignmentsImportRoute: typeof applicationScheduleAssignmentsImportRoute
   applicationScheduleCyclesIdRoute: typeof applicationScheduleCyclesIdRoute
   applicationScheduleCyclesNewRoute: typeof applicationScheduleCyclesNewRoute
@@ -2512,6 +2553,7 @@ interface applicationRouteRouteChildren {
   applicationDataMasterJenisCutiIndexRoute: typeof applicationDataMasterJenisCutiIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
+  applicationPermohonanPersetujuanIndexRoute: typeof applicationPermohonanPersetujuanIndexRoute
   applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
   applicationScheduleCyclesIndexRoute: typeof applicationScheduleCyclesIndexRoute
   applicationSchedulePatternsIndexRoute: typeof applicationSchedulePatternsIndexRoute
@@ -2570,6 +2612,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterDataImportContractTypesRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationPermohonanPersetujuanIdRoute:
+    applicationPermohonanPersetujuanIdRoute,
   applicationScheduleAssignmentsImportRoute:
     applicationScheduleAssignmentsImportRoute,
   applicationScheduleCyclesIdRoute: applicationScheduleCyclesIdRoute,
@@ -2597,6 +2641,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationDataMasterJenisCutiIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
+  applicationPermohonanPersetujuanIndexRoute:
+    applicationPermohonanPersetujuanIndexRoute,
   applicationScheduleAssignmentsIndexRoute:
     applicationScheduleAssignmentsIndexRoute,
   applicationScheduleCyclesIndexRoute: applicationScheduleCyclesIndexRoute,

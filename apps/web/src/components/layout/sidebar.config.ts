@@ -3,6 +3,7 @@ import {
   CalendarDays,
   CalendarRange,
   CalendarSync,
+  ClipboardCheck,
   ClipboardList,
   Contact,
   Database,
@@ -130,8 +131,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   // The other items of this group (Permohonan, Lembur) come with the permohonan and overtime screens.
   {
     label: "Cuti dan Lembur",
-    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian"],
+    keywords: ["cuti", "saldo cuti", "penyesuaian saldo", "unggah penyesuaian", "persetujuan", "permohonan"],
     items: [
+      {
+        title: "Persetujuan",
+        url: "/permohonan/persetujuan",
+        icon: ClipboardCheck,
+        perm: [PERMISSIONS.permohonan.approve, PERMISSIONS.permohonan.hrStepApprove, PERMISSIONS.overtime.orderApprove, PERMISSIONS.overtime.hrStepApprove],
+      },
       { title: "Saldo Cuti", url: "/cuti/saldo", icon: Wallet, perm: PERMISSIONS.leave.balanceRead },
       { title: "Riwayat Unggah", url: "/cuti/penyesuaian", icon: History, perm: PERMISSIONS.leave.balanceAdjust },
     ],

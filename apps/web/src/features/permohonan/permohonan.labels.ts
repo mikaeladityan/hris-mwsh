@@ -1,5 +1,5 @@
 // UI wording of the permohonan screens (permohonan ui.md → Names, DS-W06 to DS-W11). The enum codes never show.
-import type { AttendanceRequestKindDTO, PermohonanKindDTO, PermohonanStatusDTO, PermohonanStepStatusDTO } from "@/lib/contract-types";
+import type { AttendanceRequestKindDTO, PermohonanInboxItemKindDTO, PermohonanInboxLevelDTO, PermohonanKindDTO, PermohonanStatusDTO, PermohonanStepStatusDTO } from "@/lib/contract-types";
 
 export const KIND_LABELS: Record<PermohonanKindDTO, string> = {
     TIME_OFF: "Cuti dan Izin",
@@ -7,6 +7,12 @@ export const KIND_LABELS: Record<PermohonanKindDTO, string> = {
     ATTENDANCE: "Perbaikan Absensi",
     CANCELLATION: "Pembatalan",
 };
+
+/** The kind of a queue row: the four kinds of a request and the overtime order item of the source `overtime`. */
+export const INBOX_KIND_LABELS: Record<PermohonanInboxItemKindDTO, string> = { ...KIND_LABELS, OVERTIME_ORDER: "Perintah Lembur" };
+
+/** `level` of a row of the tab `Tim Saya`. */
+export const INBOX_LEVEL_LABELS: Record<PermohonanInboxLevelDTO, string> = { DIRECT: "Langsung", INDIRECT: "Tidak langsung" };
 
 export const STATUS_LABELS: Record<PermohonanStatusDTO, string> = {
     PENDING: "Menunggu",
