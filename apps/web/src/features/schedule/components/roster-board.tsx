@@ -253,6 +253,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                     shifts={board.shifts}
                     areas={board.wfa_areas}
                     readOnly={readOnly}
+                    timeOff={timeOff}
                     onSetCell={(key, periods) => dispatch({ type: "setCell", key, periods })}
                 />
             ) : (

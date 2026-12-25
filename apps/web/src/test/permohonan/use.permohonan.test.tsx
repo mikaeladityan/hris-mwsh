@@ -12,6 +12,7 @@ vi.mock("@/features/permohonan/permohonan.service", () => ({
   meCreateWithFiles: vi.fn(),
   mePreview: vi.fn(),
   meAttachmentUrl: vi.fn(),
+  attachmentUrl: vi.fn(),
   meList: vi.fn(),
   meDetail: vi.fn(),
   meCancel: vi.fn(),
@@ -41,8 +42,10 @@ import {
   useFormPermohonanDecision,
   useFormPermohonanOvertimeDecision,
   useActionPermohonanAttachmentUrl,
+  useMyPermohonanFormOptions,
   useMyPermohonanPreview,
   useMyPermohonanRequests,
+  usePermohonanFormOptions,
   usePermohonanCancelSlot,
   usePermohonanDecisionSlot,
   usePermohonanInbox,
@@ -72,7 +75,7 @@ function setup(account: AuthUser | null = user([])) {
       <JotaiProvider store={store}>{children}</JotaiProvider>
     </QueryClientProvider>
   );
-  return { qc, wrapper };
+  return { qc, wrapper, store };
 }
 
 afterEach(() => vi.resetAllMocks());
@@ -280,13 +283,120 @@ describe("own preview and attachment URL (BR13, BR16)", () => {
     await waitFor(() => expect(vi.mocked(permohonanService.mePreview).mock.calls).toEqual([[{ kind: "TIME_OFF" }]]));
   });
 
-  it("asks for the URL of one attachment of the request", async () => {
-    const { wrapper } = setup();
+  it("opens the URL of one attachment in the popup and keeps no URL in the mutation cache (BR13, tofe-r1-s32-F1)", async () => {
+    const { qc, wrapper } = setup();
     vi.mocked(permohonanService.meAttachmentUrl).mockResolvedValue({ url: "https://files.example.test/a", expires_at: "2027-01-05T02:00:00Z" });
+    const popup = { location: { href: "" }, close: vi.fn() };
     const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync("aid-1");
+      await result.current.mutateAsync({ attachmentId: "aid-1", popup });
     });
     expect(vi.mocked(permohonanService.meAttachmentUrl).mock.calls).toEqual([[ID, "aid-1"]]);
+    expect(popup.location.href).toBe("https://files.example.test/a");
+    expect(result.current.data).toBeUndefined();
+    expect(JSON.stringify(qc.getMutationCache().getAll().map((mutation) => mutation.state.data ?? null))).not.toContain("files.example.test");
+  });
+
+  it("uses the approver route for the approver scope and closes the popup on a failure", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.attachmentUrl).mockRejectedValue(new ApiClientError(404, "Tidak ditemukan"));
+    const popup = { location: { href: "" }, close: vi.fn() };
+    const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID, "approver"), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync({ attachmentId: "aid-2", popup }).catch(() => undefined);
+    });
+    expect(vi.mocked(permohonanService.attachmentUrl).mock.calls).toEqual([[ID, "aid-2"]]);
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(popup.location.href).toBe("");
+  });
+});
+
+describe("dependents of a write (FD05, tofe-r1-s32-F3)", () => {
+  const spyKeys = (qc: QueryClient) => vi.spyOn(qc, "invalidateQueries");
+  const root = (key: readonly string[]) => ({ queryKey: [...key], type: "all", refetchType: "none" });
+
+  it("a time-off decision marks the leave screens stale", async () => {
+    const { qc, wrapper } = setup();
+    const spy = spyKeys(qc);
+    vi.mocked(permohonanService.decide).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormPermohonanDecision(usePermohonanDecisionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ id: ID, body: { decision: "APPROVE", step_order: 1 } });
+    });
+    expect(spy).toHaveBeenCalledWith(root(["leave"]));
+  });
+
+  it("an overtime decision marks the overtime screens stale", async () => {
+    const { qc, wrapper } = setup();
+    const spy = spyKeys(qc);
+    vi.mocked(permohonanService.decideOvertimeOrder).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormPermohonanOvertimeDecision(usePermohonanOvertimeDecisionSlot(), ID), { wrapper });
+    await act(async () => {
+      await result.current.submit({ id: ID, body: { decision: "APPROVE", step_order: 1 } });
+    });
+    expect(spy).toHaveBeenCalledWith(root(["overtime"]));
+    expect(spy).toHaveBeenCalledWith(root([...PERMOHONAN_KEY]));
+  });
+
+  it("a create and a cancel mark the leave balance and its holds stale", async () => {
+    const { qc, wrapper } = setup();
+    const spy = spyKeys(qc);
+    vi.mocked(permohonanService.meCreate).mockResolvedValue({ id: ID } as never);
+    vi.mocked(permohonanService.meCancel).mockResolvedValue({ id: ID } as never);
+    const create = renderHook(() => useFormPermohonanCreate(usePermohonanCreateSlot()), { wrapper });
+    await act(async () => {
+      await create.result.current.submit({ kind: "TIME_OFF", leave_type_id: ID, start_date: "2027-01-11" });
+    });
+    expect(spy).toHaveBeenCalledWith(root(["leave"]));
+    spy.mockClear();
+    const cancel = renderHook(() => useActionPermohonanCancel(usePermohonanCancelSlot(), ID), { wrapper });
+    await act(async () => {
+      await cancel.result.current.submit({ id: ID });
+    });
+    expect(spy).toHaveBeenCalledWith(root(["leave"]));
+  });
+});
+
+describe("placeholder options follow the account (S05, tofe-r1-s32-F2)", () => {
+  it("never shows the options of account A to account B on the same observer", async () => {
+    const { wrapper, store } = setup(user(["permohonan:read"]));
+    const params = { work_date: "2027-01-11" };
+    vi.mocked(permohonanService.meFormOptions).mockResolvedValueOnce({ time_zone: "Asia/Jakarta", marker: "A" } as never);
+    const { result } = renderHook(() => useMyPermohonanFormOptions(params), { wrapper });
+    await waitFor(() => expect(result.current.data).toMatchObject({ marker: "A" }));
+
+    vi.mocked(permohonanService.meFormOptions).mockReturnValueOnce(new Promise(() => undefined));
+    act(() => store.set(currentUserAtom, { ...user([]), id: "u2" }));
+
+    await waitFor(() => expect(result.current.isFetching).toBe(true));
+    expect(result.current.data).toBeUndefined();
+    expect(result.current.isPlaceholderData).toBe(false);
+  });
+
+  it("keeps the last answer when only the date changes for the same account", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meFormOptions).mockResolvedValueOnce({ time_zone: "Asia/Jakarta", marker: "A" } as never);
+    const { result, rerender } = renderHook(({ date }) => useMyPermohonanFormOptions({ work_date: date }), { wrapper, initialProps: { date: "2027-01-11" } });
+    await waitFor(() => expect(result.current.data).toMatchObject({ marker: "A" }));
+
+    vi.mocked(permohonanService.meFormOptions).mockReturnValueOnce(new Promise(() => undefined));
+    rerender({ date: "2027-01-12" });
+
+    await waitFor(() => expect(result.current.isPlaceholderData).toBe(true));
+    expect(result.current.data).toMatchObject({ marker: "A" });
+  });
+
+  it("never shows the options of employee X to the same employee under another account", async () => {
+    const { wrapper, store } = setup(user(["permohonan:create:onbehalf"]));
+    vi.mocked(permohonanService.formOptions).mockResolvedValueOnce({ marker: "A" } as never);
+    const params = { employee_id: ID, work_date: "2027-01-11" };
+    const { result } = renderHook(() => usePermohonanFormOptions(params), { wrapper });
+    await waitFor(() => expect(result.current.data).toMatchObject({ marker: "A" }));
+
+    vi.mocked(permohonanService.formOptions).mockReturnValueOnce(new Promise(() => undefined));
+    act(() => store.set(currentUserAtom, { ...user(["permohonan:create:onbehalf"]), id: "u2" }));
+
+    await waitFor(() => expect(result.current.isFetching).toBe(true));
+    expect(result.current.data).toBeUndefined();
   });
 });

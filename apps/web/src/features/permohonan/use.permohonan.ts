@@ -1,4 +1,4 @@
-import { keepPreviousData, skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -19,11 +19,12 @@ import type {
     RequestPermohonanDecisionDTO,
     RequestPermohonanPreviewDTO,
     RequestPermohonanPreviewOnBehalfDTO,
-    ResponsePermohonanAttachmentUrlDTO,
     ResponsePermohonanInboxOvertimeOrderDTO,
     ResponsePermohonanRequestDTO,
 } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { LEAVE_KEY } from "@/features/leave/leave.queries";
+import { OVERTIME_KEY } from "@/features/overtime/overtime.queries";
 import { PERMOHONAN_KEY, permohonanQueries } from "./permohonan.queries";
 import * as permohonanService from "./permohonan.service";
 
@@ -67,8 +68,16 @@ function usePermohonanAccess() {
 export function useMyPermohonanFormOptions(params: QueryPermohonanMeFormOptionsDTO) {
     const { accountScope, signedIn } = usePermohonanAccess();
     const options = permohonanQueries.meFormOptions(accountScope, params);
-    return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken, placeholderData: keepPreviousData });
+    return useQuery({
+        ...options,
+        queryFn: signedIn ? options.queryFn : skipToken,
+        // Keep the last answer only for the same account that is still signed in (S05): a new account never sees the old options.
+        placeholderData: (previous, previousQuery) => (signedIn && accountOfKey(previousQuery?.queryKey) === accountScope ? previous : undefined),
+    });
 }
+
+/** The account scope of a permohonan query key: the element after the feature root (`permohonan.queries.ts`). */
+const accountOfKey = (queryKey: readonly unknown[] | undefined): unknown => queryKey?.[PERMOHONAN_KEY.length];
 
 
 /** The server count and checks of the form. Waits while the body is null (the form is not valid yet). */
@@ -120,14 +129,19 @@ export function usePermohonanRequest(id: string | undefined) {
     return useQuery({ ...options, queryFn: canReadRequest && id ? options.queryFn : skipToken });
 }
 
-/** The options of one employee. A new date of the same employee keeps the last answer; a new employee never does. */
+/** The options of one employee. A new date of the same employee and account keeps the last answer; a new employee or account never does. */
 export function usePermohonanFormOptions(params: QueryPermohonanFormOptionsDTO | undefined) {
     const { accountScope, canCreateOnBehalf } = usePermohonanAccess();
     const options = permohonanQueries.formOptions(accountScope, params ?? { employee_id: "" });
     return useQuery({
         ...options,
         queryFn: canCreateOnBehalf && params?.employee_id ? options.queryFn : skipToken,
-        placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.at(-1) as QueryPermohonanFormOptionsDTO | undefined)?.employee_id === params?.employee_id ? previous : undefined,
+        placeholderData: (previous, previousQuery) =>
+            canCreateOnBehalf &&
+            accountOfKey(previousQuery?.queryKey) === accountScope &&
+            (previousQuery?.queryKey.at(-1) as QueryPermohonanFormOptionsDTO | undefined)?.employee_id === params?.employee_id
+                ? previous
+                : undefined,
     });
 }
 
@@ -145,14 +159,24 @@ export function usePermohonanEmployeeLookup(params: QueryPermohonanLookupEmploye
 }
 
 // ── ACTION: open an attachment ────────────────────────────────────────────────
+/** The attachment to open and the window that the click opened before the URL arrived (`null` when a popup blocker stopped it). */
+export type PermohonanAttachmentOpen = { attachmentId: string; popup: Pick<Window, "location" | "close"> | null };
+
 /**
- * The 60-second URL of an attachment. It is never cached or stored: the caller opens it at once (BR13). `me` is the own
- * route. `approver` is the route of an approver or HR step holder, which the server limits to its scope (AC37).
+ * Open one attachment through its 60-second URL (BR13). The URL goes to the window inside the action and the mutation returns
+ * nothing, so the signed URL never reaches the `MutationCache`. `me` is the own route. `approver` is the route of an approver
+ * or HR step holder, which the server limits to its scope (AC37).
  */
 export function useActionPermohonanAttachmentUrl(requestId: string, scope: "me" | "approver" = "me") {
-    return useMutation<ResponsePermohonanAttachmentUrlDTO, ApiClientError, string>({
-        mutationFn: (attachmentId) =>
-            scope === "approver" ? permohonanService.attachmentUrl(requestId, attachmentId) : permohonanService.meAttachmentUrl(requestId, attachmentId),
+    return useMutation<void, ApiClientError, PermohonanAttachmentOpen>({
+        mutationFn: async ({ attachmentId, popup }) => {
+            const { url } = await (scope === "approver"
+                ? permohonanService.attachmentUrl(requestId, attachmentId)
+                : permohonanService.meAttachmentUrl(requestId, attachmentId));
+            if (popup) popup.location.href = url;
+            else window.location.assign(url);
+        },
+        onError: (_error, { popup }) => popup?.close(),
     });
 }
 
@@ -177,7 +201,7 @@ export function useFormPermohonanDecision(slot: PermohonanDecisionSlot, id: stri
         execute: (payload, idempotency_key) => permohonanService.decide(payload.id, { ...payload.body, idempotency_key }),
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, LEAVE_KEY],
         successToast: (_response, payload) =>
             payload.body.decision === "APPROVE"
                 ? { title: "Persetujuan", message: "Permohonan disetujui." }
@@ -199,7 +223,7 @@ export function useFormPermohonanOvertimeDecision(slot: PermohonanOvertimeDecisi
         execute: (payload, idempotency_key) => permohonanService.decideOvertimeOrder(payload.id, { ...payload.body, idempotency_key }),
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, OVERTIME_KEY],
         successToast: (_response, payload) =>
             payload.body.decision === "APPROVE"
                 ? { title: "Persetujuan Lembur", message: "Perintah lembur disetujui." }
@@ -224,7 +248,7 @@ export function useActionPermohonanCancel(slot: PermohonanCancelSlot, id: string
             permohonanService.meCancel(payload.id, { idempotency_key } satisfies RequestPermohonanCancelDTO),
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, LEAVE_KEY],
         successToast: () => ({ title: "Batalkan Permohonan", message: "Permohonan dibatalkan." }),
     });
 }
@@ -245,7 +269,7 @@ export function useFormPermohonanCancellation(slot: PermohonanCancellationSlot, 
         execute: (payload, idempotency_key) => permohonanService.meCancellation(payload.id, { ...payload.body, idempotency_key }),
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, LEAVE_KEY],
         successToast: () => ({ title: "Pembatalan Permohonan", message: "Pengajuan pembatalan dikirim." }),
     });
 }
@@ -269,7 +293,7 @@ export function useFormPermohonanCreate(slot: PermohonanCreateSlot) {
         },
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, LEAVE_KEY],
         successToast: () => ({ title: "Buat Permohonan", message: "Permohonan diajukan." }),
     });
 }
@@ -293,7 +317,7 @@ export function useFormPermohonanCreateOnBehalf(slot: PermohonanCreateOnBehalfSl
         },
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
-        dependents: [PERMOHONAN_KEY],
+        dependents: [PERMOHONAN_KEY, LEAVE_KEY],
         successToast: () => ({ title: "Buat untuk Karyawan", message: "Permohonan dibuat." }),
     });
 }

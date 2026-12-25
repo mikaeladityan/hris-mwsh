@@ -49,13 +49,7 @@ export function Attachments({ requestId, attachments, scope = "me" }: { requestI
     // The popup opens in the click, before the URL arrives, so a popup blocker does not stop it. The URL lives 60 seconds and is never kept.
     const openAttachment = (attachmentId: string) => {
         const popup = window.open("", "_blank");
-        open.mutate(attachmentId, {
-            onSuccess: ({ url }) => {
-                if (popup) popup.location.href = url;
-                else window.location.assign(url);
-            },
-            onError: () => popup?.close(),
-        });
+        open.mutate({ attachmentId, popup });
     };
     return (
         <section aria-labelledby="permohonan-attachments" className="flex flex-col gap-2">

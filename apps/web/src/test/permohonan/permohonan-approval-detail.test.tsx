@@ -163,7 +163,7 @@ describe("PermohonanApprovalDetail", () => {
         render(<PermohonanApprovalDetail id={ID} />);
         expect(mocks.attachmentScope.every((scope) => scope === "approver")).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: /surat-dokter\.pdf/ }));
-        expect(mocks.openUrl).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333", expect.anything());
+        expect(mocks.openUrl).toHaveBeenCalledWith({ attachmentId: "33333333-3333-4333-8333-333333333333", popup });
     });
 
     it("sends the step that the dialog showed, and closes the dialog when the step moves while it is open (tofe-r1-s22-F1)", async () => {

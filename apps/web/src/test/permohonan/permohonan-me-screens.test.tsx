@@ -194,7 +194,7 @@ describe("PermohonanDetail", () => {
         vi.spyOn(window, "open").mockReturnValue(null);
         render(<PermohonanDetail id={ID} />);
         fireEvent.click(screen.getByRole("button", { name: /surat\.pdf/ }));
-        expect(mocks.openUrl.mutate.mock.calls[0][0]).toBe("a1");
+        expect(mocks.openUrl.mutate.mock.calls[0][0]).toEqual({ attachmentId: "a1", popup: null });
     });
 
     it("shows the standard not-found text for a 404, never a 403 text", () => {
