@@ -26,6 +26,10 @@ type platformBindings struct {
 	EffectivePunches attendanceports.EffectivePunchReader
 	// Rejudge inserts the rejudge job inside the caller's transaction (attendance, J02).
 	Rejudge attendanceports.RejudgeScheduler
+	// Ledger, CompCreditor, and TypeReader are the leave implementations (T65). Ledger and CompCreditor are one object.
+	Ledger       timeoffports.Ledger
+	CompCreditor timeoffports.CompCreditor
+	TypeReader   timeoffports.TypeReader
 }
 
 // newPlatformBindings builds the bindings from the process dependencies. The schedule service is a second instance

@@ -149,7 +149,6 @@ func isTimeOffPending(op operation) bool {
 // Rule: be-wire removes a prefix in the commit that mounts its module (T65 leave, T66 permohonan, T67
 // overtime). The checkpoint of T67 asserts that len(timeOffUnmountedPrefixes) == 0.
 var timeOffUnmountedPrefixes = []string{
-	"/api/app/leave/",
 	"/api/app/overtime/",
 	"/api/app/permohonan/",
 }

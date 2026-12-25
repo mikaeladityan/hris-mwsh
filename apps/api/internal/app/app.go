@@ -22,6 +22,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
@@ -78,6 +79,7 @@ var uploadPaths = slices.Concat(
 	calendar.UploadPaths(),
 	schedule.UploadPaths(),
 	attendance.UploadPaths(),
+	leave.UploadPaths(),
 	masterDataImportUploadPaths,
 )
 
@@ -163,6 +165,10 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	if err != nil {
 		return nil, bindings, fmt.Errorf("load the business time zone: %w", err)
 	}
+	// leave (T65): the services and the three ports. permohonan and overtime take the ports from the bindings (T66, T67).
+	leaveWiring := newLeaveBindings(p, settingsReader, businessZone)
+	leave.Register(router, d, leaveWiring.Services)
+	bindings.Ledger, bindings.CompCreditor, bindings.TypeReader = leaveWiring.Ledger, leaveWiring.Ledger, leaveWiring.Types
 	attendance.Register(router, d, attendance.Services{
 		Settings: settingsReader,
 		Planned:  plannedwork.NewReader(plannedwork.WithSettings(settingsReader)),

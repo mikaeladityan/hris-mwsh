@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
@@ -110,7 +111,13 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err := schedule.RegisterJobs(workers, d); err != nil {
 		return nil, nil, err
 	}
+	// leave (T65): the annual grant, the lot expiry, and the adjustment upload worker.
+	leavePeriodic, err := app.RegisterLeaveJobs(workers, pool, logger, settingsReader, businessZone)
+	if err != nil {
+		return nil, nil, err
+	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
+	periodic = append(periodic, leavePeriodic...)
 	periodic = append(periodic, attendancePeriodic...)
 	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)

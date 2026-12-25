@@ -52,11 +52,12 @@ func (s Services) validate() error {
 	return nil
 }
 
-// writeGuard checks the key, then refuses an act-as session. The order keeps 403 FORBIDDEN before 403 ACT_AS_BLOCKED for
-// a caller without the key (guard `forbid-act-as`).
+// writeGuard refuses an act-as session first, then checks the key (guard `forbid-act-as`). An act-as session gets 403
+// ACT_AS_BLOCKED whatever its keys are: this is the order of every other module, and the runtime guard walk of
+// internal/parity (TestGuards) sends an act-as token that holds no key (plan T65, found when the module mounted).
 func writeGuard(perm string) httpx.Middleware {
 	require := middleware.RequirePerm(perm)
-	return func(next http.Handler) http.Handler { return require(middleware.ForbidActAs(next)) }
+	return func(next http.Handler) http.Handler { return middleware.ForbidActAs(require(next)) }
 }
 
 // typeWriteGuard guards the four type writes. The all-company access (data rule 9) is checked in the service.

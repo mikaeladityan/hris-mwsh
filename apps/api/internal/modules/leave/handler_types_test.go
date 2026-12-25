@@ -271,10 +271,15 @@ func TestLeaveTypeWriteRoutesScopeAndActAs(t *testing.T) {
 		if status, code, called = writeGuardProbe(user); status != http.StatusNoContent || !called {
 			t.Fatalf("no act-as: status %d, code %q, handler called %v", status, code, called)
 		}
-		// Without the key an act-as user still gets FORBIDDEN first.
+		// An act-as session is refused first, so one without the key gets ACT_AS_BLOCKED too (the order of internal/parity).
 		user.Act, user.Perms = &auth.Actor{ID: "real-actor"}, nil
-		if status, code, called = writeGuardProbe(user); status != http.StatusForbidden || code != "FORBIDDEN" || called {
+		if status, code, called = writeGuardProbe(user); status != http.StatusForbidden || code != "ACT_AS_BLOCKED" || called {
 			t.Fatalf("act-as without the key: status %d, code %q, handler called %v", status, code, called)
+		}
+		// A plain session without the key gets FORBIDDEN.
+		user.Act = nil
+		if status, code, called = writeGuardProbe(user); status != http.StatusForbidden || code != "FORBIDDEN" || called {
+			t.Fatalf("no act-as without the key: status %d, code %q, handler called %v", status, code, called)
 		}
 	})
 
