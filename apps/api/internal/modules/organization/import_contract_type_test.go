@@ -210,6 +210,30 @@ func TestContractTypeImportMatchesTheNameWithoutCaseInSkipMode(t *testing.T) { /
 	}
 }
 
+// Settings BR51 (review findings s1-F1, s3-F1): a type that another writer made after the preview counts as `skipped`,
+// also in mode update. The job does not overwrite its category or its months.
+func TestContractTypeImportSkipsANameMadeAfterThePreviewInModeUpdate(t *testing.T) {
+	f := newImportFixture(t)
+	pv := f.mustPreview(header + "Magang,Lainnya,6\r\n")
+	mustExec(t, f.pool, `INSERT INTO contract_types (name, category, default_months, updated_at) VALUES ('Magang', 'PERMANENT', 12, now())`)
+	if _, err := f.svc.ExecuteContractTypeImport(f.ctx, pv.ImportId, "update"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.runJob(pv.ImportId, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := f.svc.ContractTypeImportStatus(f.ctx, pv.ImportId)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCounts(t, st, 0, 0, 1, 0, 0)
+	if got := queryString(t, f.pool, `SELECT category || '/' || default_months::text FROM contract_types WHERE name = 'Magang'`); got != "PERMANENT/12" {
+		t.Fatalf("Magang = %q, want the values of the other writer", got)
+	}
+}
+
 // AC46 (BR28): the category aliases map to the stored codes; an unknown text, 0 months, and 1201 months are row errors.
 func TestContractTypeImportMapsCategoriesAndChecksMonths(t *testing.T) { // AC46
 	f := newImportFixture(t)

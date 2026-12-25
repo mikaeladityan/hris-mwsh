@@ -78,7 +78,9 @@ func (e *httpEnv) upload(token, csv string) *httptest.ResponseRecorder {
 	}
 	req := httptest.NewRequest(http.MethodPost, importPath+"/preview", &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	e.handler.ServeHTTP(rec, req)
 	return rec
@@ -104,6 +106,8 @@ func TestContractTypeImportRoutesAnswer401And403(t *testing.T) { // AC48
 		wantError(t, e.do(c.method, c.path, "", c.body), http.StatusUnauthorized, "")
 		wantError(t, e.do(c.method, c.path, noKey, c.body), http.StatusForbidden, "")
 	}
+	// Review finding s4-F1: the preview upload answers 401 with no session, not 403.
+	wantError(t, e.upload("", importFile), http.StatusUnauthorized, "")
 	wantError(t, e.upload(noKey, importFile), http.StatusForbidden, "")
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM import_runs`); n != 0 {
 		t.Fatalf("runs = %d, want 0 after the refused calls", n)
@@ -127,6 +131,12 @@ func TestContractTypeImportRoutesRunTheFlow(t *testing.T) {
 		t.Fatalf("preview = %+v", pv)
 	}
 	body := map[string]any{"import_id": pv.ImportId, "mode": "skip"}
+
+	// Review finding s4-F2 (BR59, AC84): another account with the same key cannot execute the run, and no job starts.
+	wantError(t, e.do(http.MethodPost, importPath+"/execute", other, body), http.StatusNotFound, "")
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'organization_contract_type_import'`); n != 0 {
+		t.Fatalf("jobs after the refused execute = %d, want 0", n)
+	}
 
 	got := data[contract.ImportEnqueued](t, e.do(http.MethodPost, importPath+"/execute", manage, body), http.StatusAccepted)
 	if got.State != "queued" {
@@ -159,7 +169,12 @@ func TestContractTypeImportExecuteMapsExpiryAndNoValidRows(t *testing.T) {
 	mustExec(t, e.pool, `UPDATE import_runs SET expires_at = $2 WHERE id = $1::uuid`, expired, date("2026-12-22")) // the service clock is fixed at noon of this day
 	noValid := data[contract.ResponseOrganizationImportPreview](t, e.upload(manage, "name,category\r\nA,Honorer\r\n"), http.StatusCreated).ImportId
 
+	noValidExpired := data[contract.ResponseOrganizationImportPreview](t, e.upload(manage, "name,category\r\nA,Honorer\r\n"), http.StatusCreated).ImportId
+	mustExec(t, e.pool, `UPDATE import_runs SET expires_at = $2 WHERE id = $1::uuid`, noValidExpired, date("2026-12-22"))
+
 	wantError(t, exec(expired), http.StatusBadRequest, "IMPORT_PREVIEW_EXPIRED")
 	wantError(t, exec(noValid), http.StatusBadRequest, "IMPORT_NO_VALID_ROWS")
+	// Review finding s4-F4 (AC84): a run with no valid row that is also expired answers with the expiry code first.
+	wantError(t, exec(noValidExpired), http.StatusBadRequest, "IMPORT_PREVIEW_EXPIRED")
 	wantError(t, exec(missingRunID), http.StatusNotFound, "")
 }

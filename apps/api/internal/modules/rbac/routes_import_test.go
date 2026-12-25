@@ -69,7 +69,9 @@ func (e *env) upload(path, token, csv string) *httptest.ResponseRecorder {
 	}
 	req := httptest.NewRequest(http.MethodPost, path+"/preview", &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	rec := httptest.NewRecorder()
 	e.handler.ServeHTTP(rec, req)
 	return rec
@@ -108,6 +110,8 @@ func TestStructureImportRoutesAnswer401And403(t *testing.T) { // AC17
 			wantError(t, f.do(call.method, call.path, c.wrong, call.body), http.StatusForbidden, "", "")
 			wantError(t, f.do(call.method, call.path, c.noAllCompanyKey, call.body), http.StatusForbidden, "", "")
 		}
+		// Review finding s9-F1: the preview upload answers 401 with no session, not 403.
+		wantError(t, f.upload(c.base, "", file), http.StatusUnauthorized, "", "")
 		wantError(t, f.upload(c.base, c.wrong, file), http.StatusForbidden, "", "")
 		wantError(t, f.upload(c.base, c.noAllCompanyKey, file), http.StatusForbidden, "", "")
 		if rec := f.do("GET", c.base+"/template", c.allowed, nil); rec.Code != http.StatusOK {
@@ -124,11 +128,12 @@ func TestStructureImportRoutesAnswer401And403(t *testing.T) { // AC17
 func TestStructureImportRoutesRunTheFlow(t *testing.T) {
 	f := newImportFixture(t)
 	withJobs(t, f)
-	for _, c := range []struct{ base, key, header, row string }{
-		{importDivBase, platformrbac.SystemDivisionManage, "name,parent_path", "Operasi,"},
-		{importPosBase, platformrbac.SystemPositionManage, "name,is_cross_division", "Staf,ya"},
+	for _, c := range []struct{ base, otherBase, key, header, row string }{
+		{importDivBase, importPosBase, platformrbac.SystemDivisionManage, "name,parent_path", "Operasi,"},
+		{importPosBase, importDivBase, platformrbac.SystemPositionManage, "name,is_cross_division", "Staf,ya"},
 	} {
 		mine, other := f.staffAll(c.key), f.staffAll(c.key)
+		both := f.staffAll(platformrbac.SystemDivisionManage, platformrbac.SystemPositionManage)
 
 		tpl := f.do("GET", c.base+"/template", mine, nil)
 		if !strings.HasPrefix(tpl.Body.String(), "\uFEFF"+c.header+"\r\n#CONTOH") {
@@ -139,6 +144,15 @@ func TestStructureImportRoutesRunTheFlow(t *testing.T) {
 		wantStatus(t, rec, http.StatusCreated)
 		id, _ := pv["import_id"].(string)
 		body := map[string]any{"import_id": id}
+
+		// Review finding s9-F2 (BR59, AC84): another account that holds the same key, and the owner through the other
+		// list, answer 404 and start no job.
+		wantError(t, f.do("POST", c.base+"/execute", other, body), http.StatusNotFound, "", "")
+		bothID, _ := data(t, f.upload(c.base, both, c.header+"\r\n"+c.row+"\r\n"))["import_id"].(string)
+		wantError(t, f.do("POST", c.otherBase+"/execute", both, map[string]any{"import_id": bothID}), http.StatusNotFound, "", "")
+		if n := queryInt(t, f.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'rbac_structure_import' AND args->>'import_id' IN ($1, $2)`, id, bothID); n != 0 {
+			t.Fatalf("%s jobs after the refused executes = %d, want 0", c.base, n)
+		}
 
 		wantStatus(t, f.do("POST", c.base+"/execute", mine, body), http.StatusAccepted)
 		wantError(t, f.do("POST", c.base+"/execute", mine, body), http.StatusConflict, "", "")
@@ -171,8 +185,12 @@ func TestStructureImportExecuteMapsExpiryAndNoValidRows(t *testing.T) {
 	expired := idOf("name\r\nStaf\r\n")
 	mustExec(t, f.pool, `UPDATE import_runs SET expires_at = now() - interval '1 minute' WHERE id = $1::uuid`, expired)
 	noValid := idOf("name,is_cross_division\r\nStaf,mungkin\r\n")
+	noValidExpired := idOf("name,is_cross_division\r\nStaf,mungkin\r\n")
+	mustExec(t, f.pool, `UPDATE import_runs SET expires_at = now() - interval '1 minute' WHERE id = $1::uuid`, noValidExpired)
 
 	wantError(t, exec(expired), http.StatusBadRequest, "", "IMPORT_PREVIEW_EXPIRED")
 	wantError(t, exec(noValid), http.StatusBadRequest, "", "IMPORT_NO_VALID_ROWS")
+	// Review finding s9-F3 (AC84): a run with no valid row that is also expired answers with the expiry code first.
+	wantError(t, exec(noValidExpired), http.StatusBadRequest, "", "IMPORT_PREVIEW_EXPIRED")
 	wantError(t, exec(missingID), http.StatusNotFound, "", "")
 }

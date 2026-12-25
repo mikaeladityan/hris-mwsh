@@ -183,6 +183,22 @@ func (e *env) staff(perms ...string) actor {
 	return actor{ID: id, Email: email, Token: tok}
 }
 
+// roleStaff is staff on its own non-system Position and Role. The Role holds exactly perms, so the company scope that
+// the database gives the account follows perms and the access list. The shared test Role belongs to a system Position
+// and so gives every account the all-companies scope.
+func (e *env) roleStaff(perms ...string) actor {
+	e.t.Helper()
+	n := strconv.FormatInt(e.seq.Add(1), 10)
+	division := queryString(e.t, e.pool, `SELECT division_id FROM roles WHERE id = $1`, e.roleID)
+	position := queryString(e.t, e.pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at)
+		VALUES (gen_random_uuid()::text, 'Scoped Position '||$1, 'scoped-position-'||$1, 1000, false, now()) RETURNING id`, n)
+	role := queryString(e.t, e.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
+		VALUES (gen_random_uuid()::text, 'scoped-role-'||$1, $2, $3, $4::text[], now()) RETURNING id`, n, division, position, perms)
+	a := e.staff(perms...)
+	mustExec(e.t, e.pool, `UPDATE accounts SET role_id = $1 WHERE id = $2`, role, a.ID)
+	return a
+}
+
 // grantCompanies puts the companies on the access list of the account.
 func (e *env) grantCompanies(accountID string, companyIDs ...string) {
 	e.t.Helper()
