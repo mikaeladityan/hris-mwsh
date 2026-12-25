@@ -122,6 +122,49 @@ func (e *runnerEnv) storedPayloadOrEmpty(importID, owner string) (importrun.Run,
 	return e.storedPayload(importID, owner)
 }
 
+// refuseSummaryWrites makes every update of the summary table fail until the returned function runs. The cleanup removes
+// the trigger when a test ends first, because the cloned database is shared by the tests of the package.
+func (e *runnerEnv) refuseSummaryWrites() (restore func()) {
+	e.t.Helper()
+	e.mustExec(`CREATE FUNCTION refuse_summary_write() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'the summary write is refused by the test'; END $$`)
+	e.mustExec(`CREATE TRIGGER refuse_summary_write BEFORE UPDATE ON leave_adjustment_runs FOR EACH ROW EXECUTE FUNCTION refuse_summary_write()`)
+	removed := false
+	restore = func() {
+		if removed {
+			return
+		}
+		removed = true
+		e.mustExec(`DROP TRIGGER refuse_summary_write ON leave_adjustment_runs`)
+		e.mustExec(`DROP FUNCTION refuse_summary_write()`)
+	}
+	e.t.Cleanup(restore)
+	return restore
+}
+
+// s4-F2 (D03): the summary write fails after the run record write succeeded. startRun returns the error, and both records
+// stay queued. Two separate transactions would leave the run record active.
+func TestAdjustImportStartRunRollsBackBothRecords(t *testing.T) {
+	e := newRunnerEnv(t)
+	id := e.preview(e.numberOf(e.employee()) + ",1").ImportId
+	if err := e.queue(id, e.actor); err != nil {
+		t.Fatal(err)
+	}
+	e.refuseSummaryWrites()
+
+	var cancelErr *rivertype.JobCancelError
+	err := e.runner.startRun(context.Background(), id)
+	if err == nil || errors.As(err, &cancelErr) {
+		t.Fatalf("startRun = %v, want a plain error so that River retries", err)
+	}
+	if state, _, _, _ := e.summary(id); state != "QUEUED" {
+		t.Fatalf("summary state = %s, want QUEUED", state)
+	}
+	if n := e.countAll(`SELECT count(*) FROM import_runs WHERE id = '` + id + `' AND state = '` + importrun.StateQueued + `'`); n != 1 {
+		t.Fatalf("the run record is not queued after the failed start")
+	}
+}
+
 // s14-F3 (D03): the run record and the summary row become active in one transaction.
 func TestAdjustImportStartRunMovesBothRecords(t *testing.T) {
 	e := newRunnerEnv(t)
@@ -179,6 +222,49 @@ func TestAdjustImportRetrySyncsAFailedRun(t *testing.T) {
 	}
 	if err := e.runner.Run(context.Background(), id, e.actor); err != nil {
 		t.Fatalf("run of a failed run record: %v", err)
+	}
+	state, _, _, code := e.summary(id)
+	if state != "FAILED" || code == nil || *code != importrun.FailedInternal {
+		t.Fatalf("summary = %s %v, want FAILED and %s", state, code, importrun.FailedInternal)
+	}
+}
+
+// s4-F1 (J05, AC23): the copy of the failure to the summary row fails while attempts are left. Work returns a plain
+// error, not a cancel, so River tries again. After the write works again, the next attempt copies the failure and the
+// summary row reads FAILED with its code.
+func TestAdjustImportWorkRetriesTheCopyOfAFailedRun(t *testing.T) {
+	e := newRunnerEnv(t)
+	id := e.preview(e.numberOf(e.employee()) + ",1").ImportId
+	if err := e.queue(id, e.actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.runner.startRun(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := importrun.NewStore(e.pool).Fail(context.Background(), id, importrun.FailedInternal); err != nil {
+		t.Fatal(err)
+	}
+	restore := e.refuseSummaryWrites()
+	worker := NewAdjustImportWorker(e.runner)
+	job := func(attempt int) *river.Job[AdjustImportArgs] {
+		return &river.Job[AdjustImportArgs]{
+			JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 3},
+			Args:   AdjustImportArgs{ImportID: id, OwnerAccountID: e.actor},
+		}
+	}
+
+	var cancelErr *rivertype.JobCancelError
+	err := worker.Work(context.Background(), job(1))
+	if err == nil || errors.As(err, &cancelErr) {
+		t.Fatalf("Work with a failed copy and attempts left = %v, want a plain error so that River retries", err)
+	}
+	if state, _, _, _ := e.summary(id); state != "ACTIVE" {
+		t.Fatalf("setup: summary state = %s, want ACTIVE while the copy fails", state)
+	}
+
+	restore()
+	if err := worker.Work(context.Background(), job(2)); err != nil {
+		t.Fatalf("Work of the next attempt: %v", err)
 	}
 	state, _, _, code := e.summary(id)
 	if state != "FAILED" || code == nil || *code != importrun.FailedInternal {
