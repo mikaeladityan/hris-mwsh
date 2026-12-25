@@ -28,6 +28,10 @@ const (
 	CodeNoWorkflow = "NO_APPROVAL_FLOW"
 	// CodeIdempotencyConflict is the same create key with another body (S11).
 	CodeIdempotencyConflict = "IDEMPOTENCY_CONFLICT"
+	// CodeStaleStep means that a decision names a step that is not the current step (409, nothing changes).
+	CodeStaleStep = "STALE_STEP"
+	// CodeConflict is a request that is no longer PENDING, or a parallel decision that lost (409).
+	CodeConflict = "CONFLICT"
 )
 
 // issue is one field problem of a 422 (the details of httpx.Validation).
@@ -66,6 +70,8 @@ var domainStatus = map[string]struct {
 	CodeNotFound:            {http.StatusNotFound, "NotFoundError"},
 	CodeNoWorkflow:          {http.StatusUnprocessableEntity, "ValidationError"},
 	CodeIdempotencyConflict: {http.StatusConflict, "ConflictError"},
+	CodeStaleStep:           {http.StatusConflict, "ConflictError"},
+	CodeConflict:            {http.StatusConflict, "ConflictError"},
 }
 
 // domainError returns the AppError of a documented code. A code that is not in the table is a programming error, so

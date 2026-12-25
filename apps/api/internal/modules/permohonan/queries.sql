@@ -210,6 +210,17 @@ WHERE account_id = @account_id AND scope = @scope AND idempotency_key = @idempot
 -- Advisory lock namespace 7_312_003: see the lock namespace registry (backend-database).
 SELECT pg_advisory_xact_lock(7312003::int, hashtext(sqlc.arg(employee_id)::text));
 
+-- name: LockCommandKey :exec
+-- The command-key lock of a decision (plan T45): the first statement of the transaction, before any read of the
+-- request, so two identical first attempts run one after the other and the second finds the stored command (S11).
+-- Advisory lock namespace 7_312_004: see the lock namespace registry (backend-database).
+SELECT pg_advisory_xact_lock(7312004::int, hashtext(sqlc.arg(command_key)::text));
+
+-- name: ListWorkflowStepLimits :many
+-- The time limit of each step of the pinned workflow version. The next step gets its due time from it (BR21).
+-- The HR fallback step is not in the version: the caller uses the limit of the last step.
+SELECT step_order, time_limit_hours FROM workflow_steps WHERE version_id = @version_id ORDER BY step_order;
+
 -- name: GetEmployeeAccount :one
 -- The account and the name of an employee. account_id is null only for a CANCELLED employee.
 SELECT account_id, full_name FROM employees WHERE id = @id;

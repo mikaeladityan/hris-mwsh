@@ -91,6 +91,9 @@ type service struct {
 	Activity *activity.Writer
 	// Managers reads the Atasan of the subject employee. nil means the effective placement (approval.PlacementManagers).
 	Managers func(d dbtx) approval.ManagerFunc
+
+	// Applier runs the effect of the last approval (plan T45, T46). nil fails closed: no request is approved without it.
+	Applier requestApplier
 }
 
 func (s *service) reads(d dbtx) validationReads {

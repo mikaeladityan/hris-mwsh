@@ -1071,6 +1071,37 @@ func (q *Queries) ListSteps(ctx context.Context, requestID string) ([]Permohonan
 	return items, nil
 }
 
+const listWorkflowStepLimits = `-- name: ListWorkflowStepLimits :many
+SELECT step_order, time_limit_hours FROM workflow_steps WHERE version_id = $1 ORDER BY step_order
+`
+
+type ListWorkflowStepLimitsRow struct {
+	StepOrder      int32
+	TimeLimitHours int32
+}
+
+// The time limit of each step of the pinned workflow version. The next step gets its due time from it (BR21).
+// The HR fallback step is not in the version: the caller uses the limit of the last step.
+func (q *Queries) ListWorkflowStepLimits(ctx context.Context, versionID string) ([]ListWorkflowStepLimitsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflowStepLimits, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkflowStepLimitsRow{}
+	for rows.Next() {
+		var i ListWorkflowStepLimitsRow
+		if err := rows.Scan(&i.StepOrder, &i.TimeLimitHours); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockApprovedTarget = `-- name: LockApprovedTarget :one
 SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests
 WHERE id = $1 AND status = 'APPROVED'
@@ -1144,6 +1175,18 @@ func (q *Queries) LockCancellationClaims(ctx context.Context, requestID string) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCommandKey = `-- name: LockCommandKey :exec
+SELECT pg_advisory_xact_lock(7312004::int, hashtext($1::text))
+`
+
+// The command-key lock of a decision (plan T45): the first statement of the transaction, before any read of the
+// request, so two identical first attempts run one after the other and the second finds the stored command (S11).
+// Advisory lock namespace 7_312_004: see the lock namespace registry (backend-database).
+func (q *Queries) LockCommandKey(ctx context.Context, commandKey string) error {
+	_, err := q.db.Exec(ctx, lockCommandKey, commandKey)
+	return err
 }
 
 const lockEmployeeRequests = `-- name: LockEmployeeRequests :exec
