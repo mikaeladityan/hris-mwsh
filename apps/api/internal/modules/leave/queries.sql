@@ -328,3 +328,23 @@ INSERT INTO leave_commands (actor_account_id, operation, idempotency_key, reques
 VALUES (@actor_account_id, @operation, @idempotency_key, @request_hash, @result_ref)
 ON CONFLICT (actor_account_id, operation, idempotency_key) DO NOTHING
 RETURNING id;
+
+-- The adjustment upload preview (T38). One read for every employee number of the file (D09). The status is the
+-- current status: the execute job checks the status of the business date again when it writes (BR17).
+-- name: ImportAdjustEmployees :many
+SELECT id, employee_number, company_id, status::text AS status
+FROM employees
+WHERE employee_number = ANY(@numbers::text[]);
+
+-- The usable units of the annual bucket of many employees on a business date, as UsableBalance counts them (data rule
+-- 3a). An employee with no usable lot has no row. One read for the file (D09).
+-- name: ImportAdjustUsable :many
+SELECT l.employee_id, COALESCE(SUM(e.units_left - e.held_in_lot), 0)::int AS usable_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = ANY(@employee_ids::text[]) AND l.bucket = 'ANNUAL' AND l.expires_on > @as_of::date AND e.units_left > 0
+GROUP BY l.employee_id;

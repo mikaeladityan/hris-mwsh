@@ -588,6 +588,90 @@ func (q *Queries) GetOperation(ctx context.Context, arg GetOperationParams) (Lea
 	return i, err
 }
 
+const importAdjustEmployees = `-- name: ImportAdjustEmployees :many
+SELECT id, employee_number, company_id, status::text AS status
+FROM employees
+WHERE employee_number = ANY($1::text[])
+`
+
+type ImportAdjustEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	Status         string
+}
+
+// The adjustment upload preview (T38). One read for every employee number of the file (D09). The status is the
+// current status: the execute job checks the status of the business date again when it writes (BR17).
+func (q *Queries) ImportAdjustEmployees(ctx context.Context, numbers []string) ([]ImportAdjustEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, importAdjustEmployees, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportAdjustEmployeesRow{}
+	for rows.Next() {
+		var i ImportAdjustEmployeesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.CompanyID,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const importAdjustUsable = `-- name: ImportAdjustUsable :many
+SELECT l.employee_id, COALESCE(SUM(e.units_left - e.held_in_lot), 0)::int AS usable_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = ANY($1::text[]) AND l.bucket = 'ANNUAL' AND l.expires_on > $2::date AND e.units_left > 0
+GROUP BY l.employee_id
+`
+
+type ImportAdjustUsableParams struct {
+	EmployeeIds []string
+	AsOf        pgtype.Date
+}
+
+type ImportAdjustUsableRow struct {
+	EmployeeID  string
+	UsableUnits int32
+}
+
+// The usable units of the annual bucket of many employees on a business date, as UsableBalance counts them (data rule
+// 3a). An employee with no usable lot has no row. One read for the file (D09).
+func (q *Queries) ImportAdjustUsable(ctx context.Context, arg ImportAdjustUsableParams) ([]ImportAdjustUsableRow, error) {
+	rows, err := q.db.Query(ctx, importAdjustUsable, arg.EmployeeIds, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ImportAdjustUsableRow{}
+	for rows.Next() {
+		var i ImportAdjustUsableRow
+		if err := rows.Scan(&i.EmployeeID, &i.UsableUnits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCommand = `-- name: InsertCommand :one
 INSERT INTO leave_commands (actor_account_id, operation, idempotency_key, request_hash, result_ref)
 VALUES ($1, $2, $3, $4, $5)
