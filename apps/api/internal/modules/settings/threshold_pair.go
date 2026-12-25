@@ -20,7 +20,7 @@ const (
 // pairLockNamespace is the advisory lock of the percent pair (the lock registry row "settings threshold pair",
 // backend-database/references/queries.md). Its second key is the constant pairLockKey.
 const (
-	pairLockNamespace int32 = 7_312_001
+	pairLockNamespace int32 = 7_312_002
 	pairLockKey             = "overtime.holiday_work.min_percent"
 )
 
