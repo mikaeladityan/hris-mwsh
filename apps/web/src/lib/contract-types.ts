@@ -550,6 +550,7 @@ export type ResponsePermohonanEmployeeLookupDTO = Schema<"ResponsePermohonanEmpl
 export type QueryPermohonanMeListDTO = OperationQuery<"/api/app/permohonan/me/requests", "get">;
 export type QueryPermohonanInboxListDTO = OperationQuery<"/api/app/permohonan/inbox", "get">;
 export type QueryPermohonanListDTO = OperationQuery<"/api/app/permohonan/requests", "get">;
+export type QueryPermohonanFormOptionsDTO = OperationQuery<"/api/app/permohonan/form-options", "get">;
 export type QueryPermohonanLookupEmployeesDTO = OperationQuery<"/api/app/permohonan/lookups/employees", "get">;
 // ── Leave ──
 export type LeaveAdjustmentIssueCodeDTO = Schema<"LeaveAdjustmentIssueCode">;

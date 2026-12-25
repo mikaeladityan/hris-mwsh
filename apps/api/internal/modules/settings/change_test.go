@@ -878,6 +878,27 @@ func TestWorkflowResponsePermissionShapeUnchanged_H06(t *testing.T) {
 	if got == nil || *got != rbac.SettingsApprove {
 		t.Fatalf("approver_permission = %v, want %q", got, rbac.SettingsApprove)
 	}
+
+	// The wire key is a literal here, not the generated DTO tag: a rename of the tag in the server and in the DTO
+	// together would pass the check above and still break an old client (tolock-r1-r1-s0-F1).
+	var raw struct {
+		Data struct {
+			Steps []map[string]any `json:"steps"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if len(raw.Data.Steps) != 1 {
+		t.Fatalf("raw steps = %+v, want one", raw.Data.Steps)
+	}
+	value, present := raw.Data.Steps[0]["approver_permission"]
+	if !present {
+		t.Fatalf("the step has no approver_permission key: %+v", raw.Data.Steps[0])
+	}
+	if text, ok := value.(string); !ok || text != rbac.SettingsApprove {
+		t.Fatalf("approver_permission = %#v, want the string %q", value, rbac.SettingsApprove)
+	}
 }
 
 // ---- Route chain (S01) ---------------------------------------------------------------------------------
