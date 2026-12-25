@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"reflect"
@@ -232,9 +233,20 @@ func readCreateMultipart(r *http.Request) ([]byte, []attachmentInput, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		files = append(files, attachmentInput{Name: h.Filename, ContentType: h.Header.Get("Content-Type"), Data: data})
+		files = append(files, attachmentInput{Name: rawFilename(h), ContentType: h.Header.Get("Content-Type"), Data: data})
 	}
 	return []byte(payload[0]), files, nil
+}
+
+// rawFilename is the filename parameter of the Content-Disposition header as the client sent it. FileHeader.Filename
+// already went through filepath.Base, which hides a path in the name; checkAttachments needs the raw value (AB8).
+func rawFilename(h *multipart.FileHeader) string {
+	if _, params, err := mime.ParseMediaType(h.Header.Get("Content-Disposition")); err == nil {
+		if name, ok := params["filename"]; ok {
+			return name
+		}
+	}
+	return h.Filename
 }
 
 // readPart reads one file part. It stops one byte after the limit, so a header that lies about the size cannot fill the

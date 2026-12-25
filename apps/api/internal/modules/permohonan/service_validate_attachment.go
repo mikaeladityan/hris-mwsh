@@ -42,6 +42,10 @@ func checkAttachments(files []attachmentInput) error {
 		return domainError(CodeAttachmentInvalid, "Maksimal 3 lampiran per pengajuan")
 	}
 	for _, f := range files {
+		// The name here is the raw name of the multipart header. A path is abuse, not a name to repair (AB8, S19).
+		if strings.ContainsAny(f.Name, `/\`) {
+			return domainError(CodeAttachmentInvalid, "Nama lampiran tidak boleh memuat path")
+		}
 		if len(f.Data) > maxAttachmentBytes {
 			return domainError(CodeFileTooLarge, "Ukuran lampiran maksimal 5 MB")
 		}

@@ -208,12 +208,12 @@ func (s *service) inspect(ctx context.Context, d dbtx, f formInput) (checkedRequ
 		return checkedRequest{}, err
 	}
 
-	now := s.Now().UTC()
-	zone, err := reads.WorkZone(ctx, emp.ID, dateOnly(now))
+	// The zone comes from the placement in force on the local date, not on the UTC date (BR12, AC33).
+	today, err := s.localToday(ctx, d, emp.ID)
 	if err != nil {
-		return checkedRequest{}, fmt.Errorf("permohonan: read work zone: %w", err)
+		return checkedRequest{}, err
 	}
-	out := checkedRequest{Form: f, Employee: emp, Today: localDate(now, zone)}
+	out := checkedRequest{Form: f, Employee: emp, Today: today}
 
 	switch f.Kind {
 	case store.PermohonanKindTIMEOFF:

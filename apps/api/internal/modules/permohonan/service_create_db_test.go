@@ -624,8 +624,51 @@ func TestCreateOverlapIs422(t *testing.T) {
 	}
 }
 
+// BR1, AC13: the preview and the real submit (Create) give the same answer. An expired form is refused by both with the
+// same code, and a valid form is previewed with the units that the submit stores (tobp2-r1 s49).
+func TestPreviewAndSubmitAgree_AC13(t *testing.T) {
+	e := newCreateEnv(t)
+	out := time.Date(2027, 1, 12, 10, 0, 0, 0, time.UTC)
+	expired := []struct {
+		name string
+		form formInput
+		code string
+	}{
+		{"annual leave dated yesterday", timeOff(typeAnnual, day(2027, time.January, 12), time.Time{}, store.PermohonanDayPartFULL), CodeBackdateLimit},
+		{"attendance past its deadline", formInput{Kind: store.PermohonanKindATTENDANCE, WorkDate: day(2026, time.December, 1),
+			AttendanceKind: attendanceports.RequestForgotClockOut, ProposedOut: &out}, CodeDeadlinePassed},
+	}
+	for i, c := range expired {
+		form := e.fixedForm(c.form)
+		_, previewErr := e.svc.Preview(e.ctx, e.pool, form)
+		wantCode(t, previewErr, c.code)
+		_, submitErr := e.svc.Create(e.ctx, e.in("key-expired-"+strconv.Itoa(i), form))
+		wantCode(t, submitErr, c.code)
+		if previewErr.Error() != submitErr.Error() {
+			t.Fatalf("%s: preview %q, submit %q, want one answer", c.name, previewErr, submitErr)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
+		t.Fatalf("%d requests after the refused submits, want 0", n)
+	}
+
+	good := e.fixedForm(annualThreeDays())
+	preview, err := e.svc.Preview(e.ctx, e.pool, good)
+	if err != nil || preview.Units != 6 || !preview.HoldOk {
+		t.Fatalf("preview %+v, %v, want 6 units and hold_ok", preview, err)
+	}
+	created, err := e.svc.Create(e.ctx, e.in("key-good", good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	detail, err := e.q.GetTimeOff(context.Background(), created.Request.ID)
+	if err != nil || int(detail.Units) != preview.Units {
+		t.Fatalf("stored units %d, %v, want the %d units of the preview", detail.Units, err, preview.Units)
+	}
+}
+
 func pdfFile() attachmentInput {
-	return attachmentInput{Name: "../surat dokter.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4 test")}
+	return attachmentInput{Name: "surat dokter.pdf", ContentType: "application/pdf", Data: []byte("%PDF-1.4 test")}
 }
 
 // BR13: a file is stored under a random key of the request, the row names it, and the name is cleaned.

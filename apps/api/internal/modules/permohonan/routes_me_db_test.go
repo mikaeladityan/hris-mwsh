@@ -633,8 +633,18 @@ func TestAttachmentUploadAbuse_AB8(t *testing.T) {
 		}, http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 		{"above 5 MiB", func(w *multipart.Writer) {
 			addPayload(w, sick(routeKey5))
-			addFile(w, "x.png", "image/png", append(append([]byte{}, png...), make([]byte, maxAttachmentBytes)...))
+			addFile(w, "x.png", "image/png", append(append([]byte{}, png...), make([]byte, 5<<20)...))
 		}, http.StatusRequestEntityTooLarge, CodeFileTooLarge},
+		// AB8: a path in the name is refused with 422 and nothing is written (tobp2-r1 s46). Go reads a '/' name as its
+		// base name, so the handler must read the raw header.
+		{"slash in the name", func(w *multipart.Writer) {
+			addPayload(w, sick(routeKey1))
+			addFile(w, "folder/bukti.png", "image/png", png)
+		}, http.StatusUnprocessableEntity, CodeAttachmentInvalid},
+		{"backslash in the name", func(w *multipart.Writer) {
+			addPayload(w, sick(routeKey1))
+			addFile(w, `folder\bukti.png`, "image/png", png)
+		}, http.StatusUnprocessableEntity, CodeAttachmentInvalid},
 	}
 	for _, c := range cases {
 		wantHTTP(t, e.multipartCreate(own, c.build), c.status, c.code)
@@ -651,7 +661,7 @@ func TestAttachmentUploadAbuse_AB8(t *testing.T) {
 
 	rec := e.multipartCreate(own, func(w *multipart.Writer) {
 		addPayload(w, sick("66666666-6666-4666-8666-666666666666"))
-		addFile(w, "../../surat dokter.png", "image/png", png)
+		addFile(w, "surat dokter.png", "image/png", png)
 	})
 	wantHTTP(t, rec, http.StatusCreated, "")
 	var created contract.ResponsePermohonanRequest

@@ -77,6 +77,8 @@ func (f fakeWork) ResolveWork(_ context.Context, _ timeoffports.DBTX, _ string, 
 type fakeReads struct {
 	employee employeeFacts
 	zone     *time.Location
+	// zoneOn, when set, gives the zone of the placement in force on the date and replaces zone.
+	zoneOn func(on time.Time) *time.Location
 	deadline int
 	// expireDays is permohonan.expire_after_days (plan T49).
 	expireDays int
@@ -91,7 +93,10 @@ type openKey struct {
 }
 
 func (f fakeReads) Employee(context.Context, string) (employeeFacts, error) { return f.employee, nil }
-func (f fakeReads) WorkZone(context.Context, string, time.Time) (*time.Location, error) {
+func (f fakeReads) WorkZone(_ context.Context, _ string, on time.Time) (*time.Location, error) {
+	if f.zoneOn != nil {
+		return f.zoneOn(on), nil
+	}
 	return f.zone, nil
 }
 func (f fakeReads) DeadlineDays(context.Context, string, time.Time) (int, error) {
@@ -180,6 +185,14 @@ func wantCode(t *testing.T, err error, code string) {
 	if !errors.As(err, &app) {
 		t.Fatalf("error %v, want an AppError with code %s", err, code)
 	}
+	// A code of the contract (api.md → Error cases) is the code and the status of the error itself: a 409 VALIDATION_ERROR
+	// that names it in Details is a different answer (tobp2-r1 s48).
+	if want, ok := domainStatus[code]; ok {
+		if app.Code != code || app.Status != want.status {
+			t.Fatalf("error %d %s (%v), want %d %s", app.Status, app.Code, app.Details, want.status, code)
+		}
+		return
+	}
 	if app.Code != code && !hasIssue(app, code) {
 		t.Fatalf("error code %s (%v), want %s", app.Code, app.Details, code)
 	}
@@ -215,6 +228,9 @@ func TestCreateBackdate_AC11_AC12(t *testing.T) {
 		code     string
 	}{
 		{"sick two work days back is accepted", timeOff(typeSick, day(2027, 1, 11), time.Time{}, store.PermohonanDayPartFULL), false, "", ""},
+		// Friday 01-08 is 5 calendar days back and exactly 3 work days back (Fri, Mon, Tue): counting by calendar days
+		// would refuse it (tobp2-r1 s48).
+		{"sick on the Friday before is 3 work days and 5 calendar days back, accepted", timeOff(typeSick, day(2027, 1, 8), time.Time{}, store.PermohonanDayPartFULL), false, "", ""},
 		{"sick four work days back is refused", timeOff(typeSick, day(2027, 1, 7), time.Time{}, store.PermohonanDayPartFULL), false, "", CodeBackdateLimit},
 		{"annual leave dated yesterday is refused (limit 0)", timeOff(typeAnnual, day(2027, 1, 12), time.Time{}, store.PermohonanDayPartFULL), false, "", CodeBackdateLimit},
 		{"HR on behalf passes the limit with a 12 character reason", timeOff(typeAnnual, day(2027, 1, 12), time.Time{}, store.PermohonanDayPartFULL), true, "salah input HR", ""},
@@ -259,6 +275,43 @@ func TestCreateBackdateTwoVersions_AC33(t *testing.T) {
 	wantCode(t, run(day(2027, 3, 2), day(2027, 2, 25)), CodeBackdateLimit)
 	if got := e.types.asOf[len(e.types.asOf)-1]; !got.Equal(day(2027, 3, 2)) {
 		t.Fatalf("type read as of %s, want the submit date 2027-03-02", got)
+	}
+}
+
+// AC33, BR12: the first Jakarta placement starts on 2027-03-02, and the sick limit changes on the same day (3 work days
+// before, 2 after). At 2027-03-02 00:30 WIB it is still 2027-03-01 in UTC. The business date is 2027-03-02, so the new
+// limit applies. A zone read at the UTC date has no placement, gives UTC and the date 2027-03-01, and the old limit
+// would accept Thursday 2027-02-25 (tobp2-r1 s45). Preview and submit must agree.
+func TestBackdateLocalDateOnFirstPlacementDay_AC33(t *testing.T) {
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t)
+	e.reads.zoneOn = func(on time.Time) *time.Location {
+		if on.Before(day(2027, 3, 2)) {
+			return time.UTC
+		}
+		return jakarta
+	}
+	e.types.types[typeSick] = func(asOf time.Time) timeoffports.LeaveType {
+		limit := 3
+		if !asOf.Before(day(2027, 3, 2)) {
+			limit = 2
+		}
+		return timeoffports.LeaveType{ID: typeSick, Deducts: timeoffports.DeductsNone, CountBasis: timeoffports.CountWorkDays, BackdateMaxWorkDays: limit, MaxDaysPerRequest: 14}
+	}
+	e.svc.Now = func() time.Time { return time.Date(2027, 3, 1, 17, 30, 0, 0, time.UTC) } // 2027-03-02 00:30 WIB
+	form := timeOff(typeSick, day(2027, 2, 25), time.Time{}, store.PermohonanDayPartFULL)
+
+	_, err = e.svc.validate(context.Background(), nil, form)
+	wantStatus(t, err, 422)
+	wantCode(t, err, CodeBackdateLimit)
+	_, err = e.svc.Preview(context.Background(), nil, form)
+	wantStatus(t, err, 422)
+	wantCode(t, err, CodeBackdateLimit)
+	if got := e.types.asOf[len(e.types.asOf)-1]; !got.Equal(day(2027, 3, 2)) {
+		t.Fatalf("type read as of %s, want the local date 2027-03-02", got)
 	}
 }
 
@@ -610,10 +663,20 @@ func TestCheckAttachments(t *testing.T) {
 	ok := []attachmentInput{
 		{Name: "a.png", ContentType: "image/png", Data: png},
 		{Name: "b.jpg", ContentType: "image/jpeg", Data: jpg},
-		{Name: "../../etc/c.pdf", ContentType: "application/pdf", Data: pdf},
+		{Name: "c.pdf", ContentType: "application/pdf", Data: pdf},
 	}
 	if err := checkAttachments(ok); err != nil {
 		t.Fatalf("three good files: %v", err)
+	}
+	// AB8: a path in the name is refused before anything is stored. Both separators count; cleanAttachmentName would
+	// otherwise keep only the base name and hide the abuse (tobp2-r1 s46).
+	for _, name := range []string{"folder/bukti.pdf", `folder\bukti.pdf`, "../../etc/c.pdf", `C:\dokumen\x.pdf`} {
+		err := checkAttachments([]attachmentInput{{Name: name, ContentType: "application/pdf", Data: pdf}})
+		if err == nil {
+			t.Fatalf("name %q passed", name)
+		}
+		wantStatus(t, err, 422)
+		wantCode(t, err, CodeAttachmentInvalid)
 	}
 	if err := checkAttachments(append(ok, ok[0])); err == nil {
 		t.Fatal("a 4th file must fail")
@@ -625,12 +688,19 @@ func TestCheckAttachments(t *testing.T) {
 	wantCode(t, checkAttachments([]attachmentInput{{Name: "a.png", ContentType: "image/gif", Data: png}}), CodeAttachmentInvalid)
 	wantCode(t, checkAttachments([]attachmentInput{{Name: "a.png", ContentType: "image/png", Data: nil}}), CodeAttachmentInvalid)
 	// The size limit is exact: 5 MiB passes, 5 MiB + 1 fails with 413.
-	exact := append(append([]byte{}, pdf...), bytes.Repeat([]byte{0}, maxAttachmentBytes-len(pdf))...)
+	// The limit is written as a number here, not read from maxAttachmentBytes: a rise of the constant must fail this test
+	// (Q6: 5 MiB; tobp2-r1 s49).
+	const fiveMiB = 5 * 1024 * 1024
+	exact := append(append([]byte{}, pdf...), bytes.Repeat([]byte{0}, fiveMiB-len(pdf))...)
+	if len(exact) != fiveMiB {
+		t.Fatalf("test file has %d bytes, want %d", len(exact), fiveMiB)
+	}
 	if err := checkAttachments([]attachmentInput{{Name: "x.pdf", ContentType: "application/pdf", Data: exact}}); err != nil {
 		t.Fatalf("5 MiB: %v", err)
 	}
 	err := checkAttachments([]attachmentInput{{Name: "x.pdf", ContentType: "application/pdf", Data: append(exact, 0)}})
 	wantCode(t, err, CodeFileTooLarge)
+	wantStatus(t, err, 413)
 }
 
 func TestCleanAttachmentName(t *testing.T) {
@@ -651,6 +721,22 @@ func TestCleanAttachmentName(t *testing.T) {
 	}
 	if got := cleanAttachmentName(long); len([]rune(got)) != maxAttachmentNameRunes {
 		t.Fatalf("long name has %d runes, want %d", len([]rune(got)), maxAttachmentNameRunes)
+	}
+}
+
+// The clock of a custom-hours day change is "HH:MM" with four ASCII digits. Sscanf alone takes "08:3x" as 08:03 and
+// leaves the "x" unread (tobp2-r1 s47).
+func TestParseClock(t *testing.T) {
+	valid := map[string]int{"00:00": 0, "08:03": 483, "08:30": 510, "23:59": 23*60 + 59}
+	for in, want := range valid {
+		if got, err := parseClock(in); err != nil || got != want {
+			t.Errorf("parseClock(%q) = %d, %v, want %d", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"08:3x", "0x:30", "8:30", "08-30", "24:00", "08:60", "+8:30", "08:-3", " 8:30", "08:30 ", "٠٨:٣٠", ""} {
+		if got, err := parseClock(in); err == nil {
+			t.Errorf("parseClock(%q) = %d, want an error", in, got)
+		}
 	}
 }
 

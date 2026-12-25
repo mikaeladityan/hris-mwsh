@@ -236,15 +236,15 @@ func (o requestOpener) open(ctx context.Context, tx dbtx, in attendanceports.Ope
 		return "", fmt.Errorf("permohonan: employee %s has no account", in.EmployeeID)
 	}
 	now := s.Now().UTC()
-	zone, err := reads.WorkZone(ctx, emp.ID, dateOnly(now))
+	today, err := s.localToday(ctx, tx, emp.ID)
 	if err != nil {
-		return "", fmt.Errorf("permohonan: read work zone: %w", err)
+		return "", err
 	}
 	checked := checkedRequest{
 		Form: formInput{
 			EmployeeID: emp.ID, Kind: store.PermohonanKindATTENDANCE, WorkDate: workDate, AttendanceKind: in.Kind,
 		},
-		Employee: emp, Today: localDate(now, zone),
+		Employee: emp, Today: today,
 	}
 
 	wf, err := approval.EffectiveWorkflow(ctx, tx, processAttendance, &emp.CompanyID, checked.Today)
