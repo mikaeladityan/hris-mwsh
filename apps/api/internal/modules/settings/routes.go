@@ -43,7 +43,7 @@ func approveLimiter(d deps.Deps) middleware.RateLimitOptions {
 // requireActive, the permission check, the request validator, and the handler. So 401 comes before 403,
 // and 403 before 422 (S01).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Jobs).WithPusher(d.Pusher)}
+	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Jobs).WithPusher(d.Pusher).WithCatalog(d.Catalog)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)

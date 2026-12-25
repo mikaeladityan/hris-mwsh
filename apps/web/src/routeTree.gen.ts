@@ -90,6 +90,7 @@ import { Route as applicationSettingsImportTargetRouteImport } from './app/(appl
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
+import { Route as applicationSystemSettingsQuietHoursIndexRouteImport } from './app/(application)/system-settings/quiet-hours/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employee)/me/announcements/index'
@@ -574,6 +575,12 @@ const applicationSystemSettingsParametersIndexRoute =
     path: '/parameters/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const applicationSystemSettingsQuietHoursIndexRoute =
+  applicationSystemSettingsQuietHoursIndexRouteImport.update({
+    id: '/quiet-hours/',
+    path: '/quiet-hours/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
 const applicationSystemSettingsTemplatesIndexRoute =
   applicationSystemSettingsTemplatesIndexRouteImport.update({
     id: '/templates/',
@@ -779,6 +786,7 @@ export interface FileRoutesByFullPath {
   '/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
@@ -879,6 +887,7 @@ export interface FileRoutesByTo {
   '/schedule/rosters': typeof applicationScheduleRostersIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/quiet-hours': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
@@ -983,6 +992,7 @@ export interface FileRoutesById {
   '/(application)/schedule/rosters/': typeof applicationScheduleRostersIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/(application)/system-settings/quiet-hours/': typeof applicationSystemSettingsQuietHoursIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
@@ -1086,6 +1096,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters/'
     | '/system-settings/approvals/'
     | '/system-settings/parameters/'
+    | '/system-settings/quiet-hours/'
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
     | '/me/announcements/'
@@ -1186,6 +1197,7 @@ export interface FileRouteTypes {
     | '/schedule/rosters'
     | '/system-settings/approvals'
     | '/system-settings/parameters'
+    | '/system-settings/quiet-hours'
     | '/system-settings/templates'
     | '/system-settings/workflows'
     | '/me/announcements'
@@ -1289,6 +1301,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/rosters/'
     | '/(application)/system-settings/approvals/'
     | '/(application)/system-settings/parameters/'
+    | '/(application)/system-settings/quiet-hours/'
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
     | '/(employee)/me/announcements/'
@@ -1901,6 +1914,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsParametersIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(application)/system-settings/quiet-hours/': {
+      id: '/(application)/system-settings/quiet-hours/'
+      path: '/quiet-hours'
+      fullPath: '/system-settings/quiet-hours/'
+      preLoaderRoute: typeof applicationSystemSettingsQuietHoursIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
     '/(application)/system-settings/templates/': {
       id: '/(application)/system-settings/templates/'
       path: '/templates'
@@ -2049,6 +2069,7 @@ interface applicationSystemSettingsRouteRouteChildren {
   applicationSystemSettingsApprovalsChangeIdRoute: typeof applicationSystemSettingsApprovalsChangeIdRoute
   applicationSystemSettingsApprovalsIndexRoute: typeof applicationSystemSettingsApprovalsIndexRoute
   applicationSystemSettingsParametersIndexRoute: typeof applicationSystemSettingsParametersIndexRoute
+  applicationSystemSettingsQuietHoursIndexRoute: typeof applicationSystemSettingsQuietHoursIndexRoute
   applicationSystemSettingsTemplatesIndexRoute: typeof applicationSystemSettingsTemplatesIndexRoute
   applicationSystemSettingsWorkflowsIndexRoute: typeof applicationSystemSettingsWorkflowsIndexRoute
   applicationSystemSettingsParametersKeyIndexRoute: typeof applicationSystemSettingsParametersKeyIndexRoute
@@ -2068,6 +2089,8 @@ const applicationSystemSettingsRouteRouteChildren: applicationSystemSettingsRout
       applicationSystemSettingsApprovalsIndexRoute,
     applicationSystemSettingsParametersIndexRoute:
       applicationSystemSettingsParametersIndexRoute,
+    applicationSystemSettingsQuietHoursIndexRoute:
+      applicationSystemSettingsQuietHoursIndexRoute,
     applicationSystemSettingsTemplatesIndexRoute:
       applicationSystemSettingsTemplatesIndexRoute,
     applicationSystemSettingsWorkflowsIndexRoute:

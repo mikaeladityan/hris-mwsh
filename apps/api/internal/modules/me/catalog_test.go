@@ -47,14 +47,14 @@ func accepts(t *testing.T, p platformsettings.Parameter, value string) bool {
 	return schema.Validate(instance) == nil
 }
 
-// BR35: the catalog holds the three push keys of data.md, and nothing else.
-func TestRegisterCatalogDeclaresTheThreePushKeys(t *testing.T) { // BR35
+// BR35, BR49: the catalog holds the three push keys and the quiet hours key of data.md, and nothing else.
+func TestRegisterCatalogDeclaresThePushKeysAndQuietHours(t *testing.T) { // BR35, BR49
 	got := pushCatalog(t)
 
-	if len(got) != 3 {
-		t.Fatalf("catalog has %d parameters, want 3", len(got))
+	if len(got) != 4 {
+		t.Fatalf("catalog has %d parameters, want 4", len(got))
 	}
-	for _, key := range []string{"notification.push_types", "notification.push_content_mode", "notification.push_ttl_seconds"} {
+	for _, key := range []string{"notification.push_types", "notification.push_content_mode", "notification.push_ttl_seconds", "notification.quiet_hours"} {
 		p, ok := got[key]
 		if !ok {
 			t.Fatalf("key %s is missing", key)
@@ -118,6 +118,78 @@ func TestPushKeySchemasAcceptAndRefuseTheDocumentedValues(t *testing.T) {
 	} {
 		if got2 := accepts(t, got[c.key], c.value); got2 != c.accept {
 			t.Errorf("%s accepts %s = %v, want %v", c.key, c.value, got2, c.accept)
+		}
+	}
+}
+
+// BR49: the Go constant and the catalog entry name the same key.
+func TestKeyQuietHoursIsTheCatalogKey(t *testing.T) { // BR49
+	if notify.KeyQuietHours.String() != "notification.quiet_hours" {
+		t.Fatalf("KeyQuietHours = %q, want notification.quiet_hours", notify.KeyQuietHours.String())
+	}
+	if _, ok := pushCatalog(t)[notify.KeyQuietHours.String()]; !ok {
+		t.Fatal("the catalog has no entry for KeyQuietHours")
+	}
+}
+
+// AC85, AC87, BR2, BR10, BR13: the quiet hours entry is global, not sensitive, and its first value is off.
+func TestQuietHoursEntryIsGlobalNotSensitiveAndFirstValueIsOff(t *testing.T) { // AC85, AC87
+	p := pushCatalog(t)[notify.KeyQuietHours.String()]
+
+	if !slices.Equal(p.ScopeLevels, []platformsettings.ScopeLevel{platformsettings.LevelGlobal}) {
+		t.Fatalf("scope levels = %v, want [global]", p.ScopeLevels)
+	}
+	if p.Sensitive || p.OwnerModule != "notification" || p.ValueType != platformsettings.ValueObject {
+		t.Fatalf("sensitive %v, owner %q, type %v", p.Sensitive, p.OwnerModule, p.ValueType)
+	}
+	var first struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(p.FirstValue, &first); err != nil || first.Enabled {
+		t.Fatalf("first value %s (%v), want enabled false", p.FirstValue, err)
+	}
+	if !accepts(t, p, string(p.FirstValue)) {
+		t.Fatalf("first value %s fails the schema", p.FirstValue)
+	}
+	if p.Check == nil {
+		t.Fatal("the entry has no Check hook")
+	}
+	if err := p.Check(p.FirstValue); err != nil {
+		t.Fatalf("first value fails Check: %v", err)
+	}
+}
+
+// data.md: the quiet hours schema and the Check hook (AC88, AC95).
+func TestQuietHoursSchemaAndCheckAcceptAndRefuse(t *testing.T) { // AC88, AC95
+	p := pushCatalog(t)[notify.KeyQuietHours.String()]
+	for _, c := range []struct {
+		name        string
+		value       string
+		schemaOK    bool
+		checkOK     bool
+		checkNeeded bool // the value passes the schema, so Check decides
+	}{
+		{"valid window", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia/Jakarta"}`, true, true, true},
+		{"UTC", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"UTC"}`, true, true, true},
+		{"EST5EDT", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"EST5EDT"}`, true, true, true},
+		{"GMT", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"GMT"}`, true, true, true},
+		{"equal times", `{"enabled":true,"start":"22:00","end":"22:00","time_zone":"UTC"}`, true, false, true},
+		{"Local", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Local"}`, true, false, true},
+		{"unloadable zone", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Mars/Base"}`, true, false, true},
+		{"24:00", `{"enabled":true,"start":"24:00","end":"06:00","time_zone":"UTC"}`, false, false, false},
+		{"short time", `{"enabled":true,"start":"6:5","end":"06:00","time_zone":"UTC"}`, false, false, false},
+		{"missing property", `{"enabled":true,"start":"22:00","end":"06:00"}`, false, false, false},
+		{"extra property", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"UTC","extra":1}`, false, false, false},
+		{"enabled is text", `{"enabled":"yes","start":"22:00","end":"06:00","time_zone":"UTC"}`, false, false, false},
+		{"zone breaks the pattern", `{"enabled":true,"start":"22:00","end":"06:00","time_zone":"Asia//Jakarta"}`, false, false, false},
+	} {
+		if got := accepts(t, p, c.value); got != c.schemaOK {
+			t.Errorf("%s: schema accepts = %v, want %v", c.name, got, c.schemaOK)
+		}
+		if c.checkNeeded {
+			if err := p.Check(json.RawMessage(c.value)); (err == nil) != c.checkOK {
+				t.Errorf("%s: Check error = %v, want ok %v", c.name, err, c.checkOK)
+			}
 		}
 	}
 }

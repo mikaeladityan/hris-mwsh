@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // workflowLockNamespace is the first key of the lock on a workflow process (D14). The scope lock of a
@@ -166,6 +167,13 @@ func (s *Service) notifyTemplate(ctx context.Context, tx pgx.Tx, q *store.Querie
 // A nil pusher is valid: the notifications are written and no push work exists.
 func (s *Service) WithPusher(p *notify.Pusher) *Service {
 	s.pusher = p
+	return s
+}
+
+// WithCatalog sets the in-code registry that gives the Check hook of a key. It returns the service.
+// A nil registry is valid: the value schema is then the only rule.
+func (s *Service) WithCatalog(c *platformsettings.Registry) *Service {
+	s.catalog = c
 	return s
 }
 

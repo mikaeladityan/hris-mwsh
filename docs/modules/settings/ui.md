@@ -31,6 +31,18 @@ Recommendation: keep the route `/system-settings`, rename its sidebar entry to "
 give each tab its own child route. The reason: `/settings` is already Struktur Organisasi, and a child
 route per tab gives each tab its own permission guard, loader, and URL state (FD04).
 
+### Delta: tab "Jam Tenang" (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
+
+The shell gets a fifth tab, "Jam Tenang", after "Template". Its route is `/system-settings/quiet-hours`
+with the guard `settings:read` (user, 2026-12-24). The screen belongs to module `notification`:
+its floorplan, elements, states, and permission matrix are in `docs/modules/notification/ui.md` →
+Quiet hours page. The tab count and the other tabs do not change. The page saves through the existing
+version route of Settings, so `api.md` and the contract do not change. Elements row of the shell:
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab "Jam Tenang" | – | navigate to `/system-settings/quiet-hours` | `settings:read` | AC101 |
+
 ## Screen flow
 
 ### Maker and viewer: parameters

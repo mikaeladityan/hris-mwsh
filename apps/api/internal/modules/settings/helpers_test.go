@@ -114,6 +114,8 @@ func newEnvConfig(t *testing.T, now func() time.Time, cfg config.Config) *env {
 	d := deps.Deps{
 		Pool: pool, Redis: redis, Config: cfg, Tokens: tk, Guard: guard, Validate: validate, Jobs: insertClient,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
+		// The registry carries the Check hook of a fixture key (service_version_check_test.go).
+		Catalog: checkCatalog(),
 	}
 	settings.Register(mux, d)
 	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, seq: new(atomic.Int64), deps: d}
