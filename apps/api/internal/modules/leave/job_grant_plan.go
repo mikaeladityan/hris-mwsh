@@ -35,6 +35,16 @@ func (t GrantTerms) validate() error {
 	return nil
 }
 
+// addMonths adds calendar months. A date that is past the end of the target month gives the last day of that month, so
+// 31 January plus one month is 28 February and never a day in March (s11-F1). Every month rule of the grant, expiry, and
+// adjustment dates uses this one function. Go's AddDate would carry the extra days into the next month.
+func addMonths(t time.Time, months int) time.Time {
+	y, m, d := t.Date()
+	first := time.Date(y, m+time.Month(months), 1, 0, 0, 0, 0, t.Location())
+	last := first.AddDate(0, 1, -1).Day()
+	return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, t.Location())
+}
+
 // chainHead is the end of the settled chain of one employee: the number of its last period and the start date of the
 // next one. It comes from the latest grant mark, or from the opening mark of an employee that has none.
 type chainHead struct {
@@ -48,7 +58,7 @@ func openingHead(joinDate time.Time, terms GrantTerms) (chainHead, error) {
 	if terms.PeriodMonths <= 0 || terms.PeriodMonths > maxPeriodMonths {
 		return chainHead{}, fmt.Errorf("leave: leave.annual.period_months is %d", terms.PeriodMonths)
 	}
-	return chainHead{PeriodNo: 0, NextDue: joinDate.AddDate(0, int(terms.PeriodMonths), 0)}, nil
+	return chainHead{PeriodNo: 0, NextDue: addMonths(joinDate, int(terms.PeriodMonths))}, nil
 }
 
 // plannedPeriod is one period that the job settles in this run.
@@ -66,7 +76,7 @@ type plannedPeriod struct {
 func (p plannedPeriod) PeriodEnd() time.Time { return p.NextDue.AddDate(0, 0, -1) }
 
 // ExpiresOn is the lapse date of the grant lot: the next anniversary plus the expiry months (BR4).
-func (p plannedPeriod) ExpiresOn() time.Time { return p.NextDue.AddDate(0, p.Terms.ExpiryMonths, 0) }
+func (p plannedPeriod) ExpiresOn() time.Time { return addMonths(p.NextDue, p.Terms.ExpiryMonths) }
 
 // NeedsStatus reports whether the grant depends on the status of the employee on the start date. A period that cannot
 // grant anyway (go-live, not eligible, zero days) needs no status read.
@@ -99,7 +109,7 @@ func planPeriods(head chainHead, grantFrom, today time.Time, termsAt func(time.T
 			return nil, err
 		}
 		p := plannedPeriod{
-			Start: start, NextDue: start.AddDate(0, int(terms.PeriodMonths), 0), PeriodNo: head.PeriodNo + 1,
+			Start: start, NextDue: addMonths(start, int(terms.PeriodMonths)), PeriodNo: head.PeriodNo + 1,
 			Terms: terms, BeforeGoLive: start.Before(grantFrom),
 		}
 		out = append(out, p)

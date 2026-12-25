@@ -24,6 +24,57 @@ func termsByDate(changes map[string]GrantTerms) func(time.Time) (GrantTerms, err
 	}
 }
 
+// s11-F1: a calendar month addition never skips a month. A date past the end of the target month gives its last day.
+func TestAddMonthsClampsToTheLastDay(t *testing.T) {
+	cases := []struct {
+		from   string
+		months int
+		want   string
+	}{
+		{"2026-01-31", 1, "2026-02-28"},
+		{"2028-01-31", 1, "2028-02-29"},
+		{"2026-01-31", 2, "2026-03-31"},
+		{"2026-03-31", -1, "2026-02-28"},
+		{"2026-01-01", 6, "2026-07-01"},
+		{"2026-08-31", 6, "2027-02-28"},
+		{"2026-01-10", 0, "2026-01-10"},
+		{"2026-11-30", 3, "2027-02-28"},
+	}
+	for _, c := range cases {
+		if got := addMonths(day(c.from), c.months); got != day(c.want) {
+			t.Fatalf("addMonths(%s, %d) = %s, want %s", c.from, c.months, got.Format(time.DateOnly), c.want)
+		}
+	}
+}
+
+// s11-F1: an employee who joined on 31 January with a period of one month starts the first period on 28 February, so
+// February is not skipped. The lot lapse date uses the same addition (BR3, BR4).
+func TestPlanPeriodsFromTheEndOfTheMonth(t *testing.T) {
+	terms := GrantTerms{Units: 2, PeriodMonths: 1, ExpiryMonths: 1, Eligible: true}
+	opening, err := openingHead(day("2026-01-31"), terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opening.NextDue != day("2026-02-28") {
+		t.Fatalf("opening next due = %s, want 2026-02-28", opening.NextDue.Format(time.DateOnly))
+	}
+	got, err := planPeriods(opening, day("2026-01-01"), day("2026-03-28"), termsByDate(map[string]GrantTerms{"2026-01-01": terms}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Start != day("2026-02-28") || got[1].Start != day("2026-03-28") {
+		t.Fatalf("periods = %+v, want two periods that start on 2026-02-28 and 2026-03-28", got)
+	}
+	if got[0].ExpiresOn() != day("2026-04-28") {
+		t.Fatalf("expires_on = %s, want 2026-04-28", got[0].ExpiresOn().Format(time.DateOnly))
+	}
+	// A period that ends on 31 January and expires one month later lapses on the last day of February.
+	late := plannedPeriod{Start: day("2026-01-31"), NextDue: day("2026-01-31"), Terms: GrantTerms{ExpiryMonths: 1}}
+	if late.ExpiresOn() != day("2026-02-28") {
+		t.Fatalf("expires_on = %s, want 2026-02-28", late.ExpiresOn().Format(time.DateOnly))
+	}
+}
+
 var standardTerms = GrantTerms{Units: 24, PeriodMonths: 12, ExpiryMonths: 6, Eligible: true}
 
 // AC31 (chain): join 2026-01-01, length 6 months, a change to 12 months that takes effect on 2026-09-01. The periods

@@ -84,11 +84,11 @@ func carryTargetStart(s lotExpiryState, expiryMonths int) time.Time {
 	if s.PeriodStart != nil {
 		return *s.PeriodStart
 	}
-	return s.ExpiresOn.AddDate(0, -expiryMonths, 0)
+	return addMonths(s.ExpiresOn, -expiryMonths)
 }
 
 // carryLotExpiresOn is the expires_on that the grant lot of the target period has or would have: the next anniversary plus
 // the expiry months. The job does not read the grant lot (data rule 5a).
 func carryLotExpiresOn(targetStart time.Time, terms ExpiryTerms) time.Time {
-	return targetStart.AddDate(0, int(terms.PeriodMonths), 0).AddDate(0, terms.ExpiryMonths, 0)
+	return addMonths(addMonths(targetStart, int(terms.PeriodMonths)), terms.ExpiryMonths)
 }

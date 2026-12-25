@@ -30,7 +30,9 @@ type GrantArgs struct {
 // Kind is the job kind name (platform/jobs).
 func (GrantArgs) Kind() string { return jobs.KindLeaveAnnualGrant }
 
-// InsertOpts: three attempts and one run for each day. A completed run is not in the list, so the next day inserts.
+// InsertOpts: three attempts. River refuses a second job with the same RunDate only while the first job is in a listed
+// state (available, pending, running, retryable, scheduled). A completed run is not in the list, so a late insert of the
+// same date can run again. That is safe: the grant itself is idempotent by the marks and the unique keys (J03, AB9).
 func (GrantArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		MaxAttempts: grantJobMaxAttempts,
@@ -56,7 +58,12 @@ func (w *GrantWorker) Work(ctx context.Context, job *river.Job[GrantArgs]) error
 	if _, err := time.Parse(time.DateOnly, job.Args.RunDate); err != nil {
 		return river.JobCancel(fmt.Errorf("leave: grant job run date %q is not a date", job.Args.RunDate))
 	}
-	_, err := w.job.Run(ctx)
+	res, err := w.job.Run(ctx)
+	if err == nil {
+		// J06: the worker records the result with the job id. Run logs its own summary without it.
+		w.job.log.InfoContext(ctx, "leave grant worker done", "job_id", job.ID, "run_date", job.Args.RunDate,
+			"employees", res.Employees, "granted", res.Granted, "marked", res.Marked, "raced", res.Raced)
+	}
 	return err
 }
 

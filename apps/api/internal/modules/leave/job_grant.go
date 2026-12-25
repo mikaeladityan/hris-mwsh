@@ -104,7 +104,7 @@ func (j *GrantJob) Run(ctx context.Context) (GrantResult, error) {
 			}
 			one, err := j.settleEmployee(ctx, id, grantFrom.Time, today)
 			switch {
-			case isGrantRace(err):
+			case isGrantRace(err) && j.settledAfterRace(ctx, id, today):
 				res.Raced++
 			case err != nil:
 				res.Failed++
@@ -141,6 +141,14 @@ func isGrantRace(err error) bool {
 	return errors.As(err, &app) && app.Code == "LEDGER_CONFLICT"
 }
 
+// settledAfterRace reports that the due periods of the employee have a mark after a race. A unique violation of another
+// table, such as a clash of lot ids, rolls the whole transaction back and leaves the period open. Then the run counts a
+// failure, and River tries again (J03, s10-F1).
+func (j *GrantJob) settledAfterRace(ctx context.Context, employeeID string, today time.Time) bool {
+	mark, err := store.New(j.pool).GetLatestGrantMark(ctx, employeeID)
+	return err == nil && mark.NextDueOn.Time.After(today)
+}
+
 // settled counts the rows of one employee.
 type settled struct {
 	Granted int
@@ -157,6 +165,14 @@ func (j *GrantJob) settleEmployee(ctx context.Context, employeeID string, grantF
 			return err
 		}
 		q := store.New(tx)
+		// The batch picked the employee before the lock. An employee who is inactive now gets no mark and no lot (BR3, s10-F2).
+		isActive, err := q.IsEmployeeActive(ctx, employeeID)
+		if err != nil {
+			return fmt.Errorf("leave: read the status of the employee: %w", err)
+		}
+		if !isActive {
+			return nil
+		}
 		head, err := j.chainHead(ctx, tx, employeeID)
 		if err != nil {
 			return err

@@ -105,7 +105,7 @@ func nextPeriodStart(anchor time.Time, periodMonths int, today time.Time) (time.
 		return time.Time{}, fmt.Errorf("leave: leave.annual.period_months is %d", periodMonths)
 	}
 	for k := 0; ; k++ {
-		if d := anchor.AddDate(0, k*periodMonths, 0); d.After(today) {
+		if d := addMonths(anchor, k*periodMonths); d.After(today) {
 			return d, nil
 		}
 	}
@@ -124,7 +124,7 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 	if terms.ExpiryMonths < 0 {
 		return time.Time{}, time.Time{}, fmt.Errorf("leave: leave.annual.expiry_months is %d", terms.ExpiryMonths)
 	}
-	anchor := joinDate.AddDate(0, terms.PeriodMonths, 0)
+	anchor := addMonths(joinDate, terms.PeriodMonths)
 	due, err := store.New(tx).GetLatestGrantNextDue(ctx, employeeID)
 	switch {
 	case err == nil:
@@ -136,7 +136,7 @@ func (l *Ledger) annualLotExpiry(ctx context.Context, tx store.DBTX, employeeID 
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	return next, next.AddDate(0, terms.ExpiryMonths, 0), nil
+	return next, addMonths(next, terms.ExpiryMonths), nil
 }
 
 // adjustLotExpiry is the lapse date of the lot of a positive adjustment, by bucket (BR14, data rule 4). The period start is

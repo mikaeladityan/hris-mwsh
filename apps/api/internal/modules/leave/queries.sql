@@ -227,6 +227,13 @@ WHERE e.status = 'ACTIVE' AND e.id > @after::text AND (l.employee_id IS NULL OR 
 ORDER BY e.id
 LIMIT @take::int;
 
+-- Whether the employee is ACTIVE now, read under the employee lock by the grant job. The batch selected the employee
+-- before the lock, so the status can have changed since (BR3).
+-- name: IsEmployeeActive :one
+SELECT (status = 'ACTIVE')::boolean AS active
+FROM employees
+WHERE id = @id;
+
 -- The latest mark of one employee, read under the employee lock. No row means that the employee has no mark yet.
 -- name: GetLatestGrantMark :one
 SELECT period_start, period_no, period_months, next_due_on

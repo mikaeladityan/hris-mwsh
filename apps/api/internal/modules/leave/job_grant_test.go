@@ -2,6 +2,7 @@ package leave
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -284,8 +285,22 @@ func TestGrantPeriodChange_AC31(t *testing.T) {
 		return GrantTerms{Units: 24, PeriodMonths: months, ExpiryMonths: 6, Eligible: true}
 	}
 
+	// s12-F1: right after each run, the lots and GRANT entries that must exist by that date exist, so a job that skips July
+	// and makes two lots in January fails at the first run.
+	wantStarts := map[string][]string{
+		"2026-07-01": {"2026-07-01"},
+		"2027-01-01": {"2026-07-01", "2027-01-01"},
+		"2028-01-01": {"2026-07-01", "2027-01-01", "2028-01-01"},
+	}
 	for _, date := range []string{"2026-07-01", "2027-01-01", "2028-01-01"} {
 		g.run(date)
+		var got []string
+		for _, r := range g.lotRows(emp) {
+			got = append(got, r.PeriodStart)
+		}
+		if !slices.Equal(got, wantStarts[date]) || g.countEntries(emp, "GRANT") != len(wantStarts[date]) {
+			t.Fatalf("after the run of %s: lot starts %v, GRANT entries %d; want %v", date, got, g.countEntries(emp, "GRANT"), wantStarts[date])
+		}
 		g.noWrite(emp, date)
 	}
 	var starts []string
@@ -326,8 +341,10 @@ func TestGrantInactiveSkip_AC35(t *testing.T) {
 	t.Run("A active on the due date before reactivation", func(t *testing.T) {
 		g := newGrantEnv(t)
 		emp := g.employeeJoined("2025-03-10")
-		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-11 10:00")
-		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-12 08:00")
+		// s12-F2: every transition is recorded before the job run (the job runs at 01:00), and employees.status follows the
+		// history at each run.
+		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-11 00:30")
+		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-12 00:30")
 
 		g.run("2026-03-12")
 		rows := g.lotRows(emp)
@@ -341,15 +358,15 @@ func TestGrantInactiveSkip_AC35(t *testing.T) {
 		g := newGrantEnv(t)
 		emp := g.employeeJoined("2025-03-10")
 		g.setStatus(emp, "SUSPENDED")
-		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-01 10:00")
-		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-20 08:00")
+		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-01 00:30")
 
 		// Before reactivation the job selects nothing: no mark, no lot.
 		g.run("2026-03-15")
 		if g.marks(emp) != 0 || g.lots(emp) != 0 {
 			t.Fatalf("inactive employee: marks %d, lots %d", g.marks(emp), g.lots(emp))
 		}
-		// After reactivation the 10 March period is a skip mark: no lot, no entry.
+		// The reactivation is recorded before the run of 20 March (01:00). The 10 March period is a skip mark: no lot, no entry.
+		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-20 00:30")
 		g.setStatus(emp, "ACTIVE")
 		g.run("2026-03-20")
 		if g.lots(emp) != 0 || g.countEntriesAll(emp) != 0 || g.zeroMarks(emp) != 1 {
@@ -367,8 +384,7 @@ func TestGrantInactiveSkip_AC35(t *testing.T) {
 	t.Run("C the job missed the due date, inactive in between", func(t *testing.T) {
 		g := newGrantEnv(t)
 		emp := g.employeeJoined("2025-03-10")
-		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-11 10:00")
-		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-12 08:00")
+		g.transition(emp, "ACTIVE", "SUSPENDED", "2026-03-11 00:30")
 
 		// The run of 11 March skips the employee (not active now) and writes nothing.
 		g.setStatus(emp, "SUSPENDED")
@@ -377,6 +393,7 @@ func TestGrantInactiveSkip_AC35(t *testing.T) {
 			t.Fatalf("run of 11 March: marks %d, lots %d", g.marks(emp), g.lots(emp))
 		}
 		// The run of 12 March writes exactly one grant, for 10 March.
+		g.transition(emp, "SUSPENDED", "ACTIVE", "2026-03-12 00:30")
 		g.setStatus(emp, "ACTIVE")
 		g.run("2026-03-12")
 		rows := g.lotRows(emp)
@@ -385,6 +402,44 @@ func TestGrantInactiveSkip_AC35(t *testing.T) {
 		}
 		g.noWrite(emp, "2026-03-12")
 	})
+}
+
+// s10-F2 (BR3): the batch selected an active employee, but the employee was deactivated before the settle transaction. The
+// transaction reads the status again under the lock and writes no mark and no lot.
+func TestGrantSettleSkipsEmployeeDeactivatedAfterSelection(t *testing.T) {
+	g := newGrantEnv(t)
+	emp := g.employeeJoined("2025-03-10")
+	g.setStatus(emp, "SUSPENDED")
+	g.today = "2026-03-10"
+
+	out, err := g.job().settleEmployee(context.Background(), emp, day("2026-01-01"), day("2026-03-10"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != (settled{}) || g.marks(emp) != 0 || g.lots(emp) != 0 || g.countEntriesAll(emp) != 0 {
+		t.Fatalf("an inactive employee: settled %+v, marks %d, lots %d, entries %d; want nothing", out, g.marks(emp), g.lots(emp), g.countEntriesAll(emp))
+	}
+}
+
+// s10-F1 (J03): a unique violation is a race only when the due period is settled. With no mark the job reports a failure,
+// so River tries again.
+func TestGrantRaceNeedsASettledPeriod(t *testing.T) {
+	g := newGrantEnv(t)
+	emp := g.employeeJoined("2025-03-10")
+	g.today = "2026-03-10"
+	job := g.job()
+	ctx := context.Background()
+
+	if job.settledAfterRace(ctx, emp, day("2026-03-10")) {
+		t.Fatal("an employee with no mark counts as settled")
+	}
+	g.run("2026-03-10")
+	if !job.settledAfterRace(ctx, emp, day("2026-03-10")) {
+		t.Fatal("an employee whose due period has a mark does not count as settled")
+	}
+	if job.settledAfterRace(ctx, emp, day("2027-03-10")) {
+		t.Fatal("an employee with a period due on the date counts as settled")
+	}
 }
 
 // AB9: two workers run on the same day. Each employee gets one grant per period. The unique keys and the re-check under

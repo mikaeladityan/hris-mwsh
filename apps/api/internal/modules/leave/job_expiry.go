@@ -296,7 +296,7 @@ func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (e
 	if err := targetTerms.validate(); err != nil {
 		return expiryPlan{}, carryTarget{}, err
 	}
-	end := start.AddDate(0, int(targetTerms.PeriodMonths), 0)
+	end := addMonths(start, int(targetTerms.PeriodMonths))
 	return plan, carryTarget{Start: start, End: end.AddDate(0, 0, -1), ExpiresOn: carryLotExpiresOn(start, targetTerms)}, nil
 }
 

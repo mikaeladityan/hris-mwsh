@@ -30,7 +30,9 @@ type ExpiryArgs struct {
 // Kind is the job kind name (platform/jobs).
 func (ExpiryArgs) Kind() string { return jobs.KindLeaveLotExpiry }
 
-// InsertOpts: three attempts and one run for each day. A completed run is not in the list, so the next day inserts.
+// InsertOpts: three attempts. River refuses a second job with the same RunDate only while the first job is in a listed
+// state. A completed run is not in the list, so a late insert of the same date can run again. That is safe: the expiry
+// is idempotent per lot and run date by the operation keys (J03).
 func (ExpiryArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{
 		MaxAttempts: expiryJobMaxAttempts,
@@ -56,7 +58,11 @@ func (w *ExpiryWorker) Work(ctx context.Context, job *river.Job[ExpiryArgs]) err
 	if _, err := time.Parse(time.DateOnly, job.Args.RunDate); err != nil {
 		return river.JobCancel(fmt.Errorf("leave: expiry job run date %q is not a date", job.Args.RunDate))
 	}
-	_, err := w.job.Run(ctx)
+	res, err := w.job.Run(ctx)
+	if err == nil {
+		w.job.log.InfoContext(ctx, "leave expiry worker done", "job_id", job.ID, "run_date", job.Args.RunDate,
+			"lots", res.Lots, "expired", res.Expired, "carried", res.Carried, "held", res.Held, "raced", res.Raced)
+	}
 	return err
 }
 

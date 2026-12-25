@@ -1211,6 +1211,21 @@ func (q *Queries) InsertOperation(ctx context.Context, arg InsertOperationParams
 	return i, err
 }
 
+const isEmployeeActive = `-- name: IsEmployeeActive :one
+SELECT (status = 'ACTIVE')::boolean AS active
+FROM employees
+WHERE id = $1
+`
+
+// Whether the employee is ACTIVE now, read under the employee lock by the grant job. The batch selected the employee
+// before the lock, so the status can have changed since (BR3).
+func (q *Queries) IsEmployeeActive(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, isEmployeeActive, id)
+	var active bool
+	err := row.Scan(&active)
+	return active, err
+}
+
 const listActiveLeaveTypes = `-- name: ListActiveLeaveTypes :many
 SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
        t.excuses_attendance, t.eligible_gender
