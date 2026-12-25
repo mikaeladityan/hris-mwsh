@@ -32,7 +32,7 @@ Modules: [attendance](../modules/attendance/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-25 (Plan stop), option 1
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
@@ -50,8 +50,15 @@ Modules: [attendance](../modules/attendance/README.md)
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation).
+Bug: a punch through the BFF stores the user agent `node` and gets NON_MOBILE_AGENT (issue #131).
+Root cause: `punch_handler.go` read `r.UserAgent()`, the BFF's own header — evidence: `punch_handler.go:64`; `punch_helpers_test.go` sent only `User-Agent`.
+Fix: the handler reads `devicesession.DeviceFrom(r).UserAgent`; the unused `cutRunes` and `userAgentMaxChars` are removed.
+Test: `TestPunchStoresClientAgentAC51`, and the helper now sends `X-Client-User-Agent` with `User-Agent: node` for every punch test. RED: CI only (needs Postgres); the test compiles (`go vet`).
+Verification: CI only (user decision 2026-12-23, temporary deviation). Run locally: `go build ./...` (0), `go vet ./internal/modules/attendance/` (0), `gofmt -l` (no output), `golangci-lint run ./internal/modules/attendance/...` (0 issues).
+Security (fast check, flow §2.1): none — checked: the header trust rule equals `devicesession.DeviceFrom` (only the BFF passes the credential middleware, so a browser cannot forge it); the value is trimmed and cut at 500 characters; no new route, input field, SQL, or permission; the stored value stays evidence, not an authorization input.
+Review: PENDING (orchestrator runs the code review).
+Related risks: none found; `DeviceFrom` stores `unknown` for an empty agent, which still sets NON_MOBILE_AGENT as before.
 
 QA report: n/a — bug fix; QA finding Q1 of PR #129 is the source.
 
-Lessons: none — PENDING
+Lessons: none — a test helper that skipped the BFF header was a one-step gap; QA finding Q1 is the evidence in the issue

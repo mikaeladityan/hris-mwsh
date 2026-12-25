@@ -688,6 +688,22 @@ func TestNonMobileAgentAC51(t *testing.T) {
 	}
 }
 
+// AC51, AC78, issue #131: the BFF is the HTTP client, so User-Agent is "node". The punch stores the browser agent of
+// X-Client-User-Agent and sets no NON_MOBILE_AGENT flag for a phone.
+func TestPunchStoresClientAgentAC51(t *testing.T) {
+	e := newEnv(t)
+	w := e.office()
+	o := withNote(e.newPunch(w))
+	o.agent = mobileAgent
+	res := e.mustIn(o)
+	if f := e.flagsOf(res.PunchID); strings.Contains(f, "NON_MOBILE_AGENT") {
+		t.Fatalf("flags = %q, want no NON_MOBILE_AGENT for a phone agent", f)
+	}
+	if got := queryString(t, e.pool, `SELECT user_agent FROM attendance_punches WHERE id = $1`, res.PunchID); got != mobileAgent {
+		t.Fatalf("stored user agent = %q, want %q", got, mobileAgent)
+	}
+}
+
 func TestNonMobileAgentRefusedAC51(t *testing.T) {
 	e := newEnv(t)
 	e.setSetting("attendance.flag.action", refuse("NON_MOBILE_AGENT"))
