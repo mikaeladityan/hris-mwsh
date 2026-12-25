@@ -178,8 +178,9 @@ other holders in a code comment.
 | `7_309_003` | `modules/schedule` | Roster chain of one location and period start | location id, period start |
 | `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 | `7_311_001` | `platform/plannedwork` | Employee lock: shared by attendance, exclusive by a schedule write that changes the plan of the employee (lock step 4, after the chain locks, before the port call) | employee id |
+| `7_312_001` | `modules/leave` | Leave employee ledger: every write of entries of one employee (hold, use, release, reverse, adjust, credit, grant, expiry). A multi-employee write locks the ids in ascending order (D12, D14). It comes after the idempotency row of `permohonan` and before any `plannedwork` lock | employee id |
 
-`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`. The next free namespace is `7_312_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
+`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`; `modules/leave` takes `7_312_001`. The next free namespace is `7_312_002`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 
