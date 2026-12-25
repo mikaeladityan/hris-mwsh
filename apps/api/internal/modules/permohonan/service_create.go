@@ -106,10 +106,14 @@ func transactionSurelyRolledBack(err error, bodyDone bool) bool {
 	return !commitOutcomeUnknownCode(pgErr.Code)
 }
 
-// commitOutcomeUnknownCode reports an SQLSTATE that does not prove a rollback: 08007 (transaction_resolution_unknown)
-// and the other connection errors of class 08, a shutdown or cancel of class 57, a system error of class 58, and an
-// internal error of class XX. The server may have committed before it reported them (tobp2-r4-r4-s0-F1).
+// commitOutcomeUnknownCode reports an SQLSTATE that does not prove a rollback. The server may have committed before it
+// reported one of them (tobp2-r4-r4-s0-F1, tobp2-r5-r5-s0-F1). The explicit code is 40003 (statement_completion_unknown,
+// class 40 transaction rollback). The classes are 08 (connection exception, with 08007 transaction_resolution_unknown),
+// 57 (operator intervention), 58 (system error), and XX (internal error).
 func commitOutcomeUnknownCode(code string) bool {
+	if code == "40003" {
+		return true
+	}
 	return strings.HasPrefix(code, "08") || strings.HasPrefix(code, "57") || strings.HasPrefix(code, "58") || strings.HasPrefix(code, "XX")
 }
 
