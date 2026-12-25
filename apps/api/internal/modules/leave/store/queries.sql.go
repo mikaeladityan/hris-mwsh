@@ -291,6 +291,35 @@ func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (GetComm
 	return i, err
 }
 
+const getEmployeeForBalance = `-- name: GetEmployeeForBalance :one
+SELECT id, employee_number, full_name, status::text AS status, company_id
+FROM employees
+WHERE id = $1
+`
+
+type GetEmployeeForBalanceRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	Status         string
+	CompanyID      string
+}
+
+// One employee with the company, for the scope check of an HR read or an adjustment. The caller gives a missing row and
+// an out-of-scope row the same 404 (ADR 0035, S05).
+func (q *Queries) GetEmployeeForBalance(ctx context.Context, id string) (GetEmployeeForBalanceRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeForBalance, id)
+	var i GetEmployeeForBalanceRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.FullName,
+		&i.Status,
+		&i.CompanyID,
+	)
+	return i, err
+}
+
 const getEmployeeGender = `-- name: GetEmployeeGender :one
 SELECT COALESCE(gender::text, '')::text AS gender
 FROM employees
@@ -624,6 +653,38 @@ func (q *Queries) GetLotExpiryState(ctx context.Context, id string) (GetLotExpir
 	return i, err
 }
 
+const getNextExpiry = `-- name: GetNextExpiry :one
+SELECT l.bucket, l.expires_on, (e.units_left - e.held_in_lot)::int AS free_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = $1 AND l.expires_on > $2::date AND e.units_left - e.held_in_lot > 0
+ORDER BY l.expires_on, l.id
+LIMIT 1
+`
+
+type GetNextExpiryParams struct {
+	EmployeeID string
+	AsOf       pgtype.Date
+}
+
+type GetNextExpiryRow struct {
+	Bucket    string
+	ExpiresOn pgtype.Date
+	FreeUnits int32
+}
+
+// The earliest lot of an employee with free units that has not lapsed on the date, and its free units (the lapse line).
+func (q *Queries) GetNextExpiry(ctx context.Context, arg GetNextExpiryParams) (GetNextExpiryRow, error) {
+	row := q.db.QueryRow(ctx, getNextExpiry, arg.EmployeeID, arg.AsOf)
+	var i GetNextExpiryRow
+	err := row.Scan(&i.Bucket, &i.ExpiresOn, &i.FreeUnits)
+	return i, err
+}
+
 const getOperation = `-- name: GetOperation :one
 SELECT id, operation_kind, employee_id, reference_type, reference_id, request_hash, actor_account_id, as_of, adjustment_run_id, created_at
 FROM leave_operations
@@ -653,6 +714,22 @@ func (q *Queries) GetOperation(ctx context.Context, arg GetOperationParams) (Lea
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const getOwnEmployee = `-- name: GetOwnEmployee :one
+
+SELECT id
+FROM employees
+WHERE account_id = $1
+`
+
+// ───────────────────────── The balance reads and the adjustment endpoint (T39) ─────────────────────────
+// The employee of a token account, for the own routes. No row means that the account has no employee (an empty balance).
+func (q *Queries) GetOwnEmployee(ctx context.Context, accountID pgtype.Text) (string, error) {
+	row := q.db.QueryRow(ctx, getOwnEmployee, accountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const importActorEmail = `-- name: ImportActorEmail :one
@@ -1115,6 +1192,187 @@ func (q *Queries) ListActiveLeaveTypes(ctx context.Context) ([]ListActiveLeaveTy
 	return items, nil
 }
 
+const listBalanceRows = `-- name: ListBalanceRows :many
+SELECT e.id AS employee_id, e.employee_number, e.full_name, e.status::text AS status,
+       COALESCE(h.annual_units, 0)::int AS annual_units, COALESCE(h.comp_units, 0)::int AS comp_units,
+       COALESCE(h.held_units, 0)::int AS held_units, nx.expires_on AS next_expiry_on,
+       count(*) OVER ()::bigint AS total
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT SUM(b.balance_units) FILTER (WHERE b.bucket = 'ANNUAL') AS annual_units,
+           SUM(b.balance_units) FILTER (WHERE b.bucket = 'COMPENSATORY') AS comp_units,
+           SUM(b.held_units) AS held_units
+    FROM leave_balance_heads b
+    WHERE b.employee_id = e.id
+) h ON true
+LEFT JOIN LATERAL (
+    SELECT MIN(l.expires_on)::date AS expires_on
+    FROM leave_lots l
+    WHERE l.employee_id = e.id AND l.expires_on > $1::date
+      AND (SELECT COALESCE(SUM(x.balance_units), 0) FROM leave_ledger_entries x
+           WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket) > 0
+) nx ON true
+WHERE e.status <> 'CANCELLED'
+  AND ($2::bool OR e.company_id = ANY($3::text[]))
+  AND ($4::text IS NULL OR e.company_id = $4::text)
+  AND ($5::text IS NULL OR e.status::text = $5::text)
+  AND ($6::text IS NULL OR e.full_name ILIKE $6::text OR e.employee_number ILIKE $6::text)
+  AND ($7::text IS NULL OR EXISTS (
+        SELECT 1
+        FROM employee_assignments pa
+        JOIN reference_list_items t ON t.kind = pa.assignment_type_kind AND t.id = pa.assignment_type_id
+        WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND t.code = $8::text
+          AND pa.period @> $1::date AND pa.division_id = $7::text))
+ORDER BY
+    CASE WHEN $9::text = 'employee_number' AND $10::text = 'asc' THEN e.employee_number END ASC,
+    CASE WHEN $9::text = 'employee_number' AND $10::text = 'desc' THEN e.employee_number END DESC,
+    CASE WHEN $9::text = 'employee_name' AND $10::text = 'asc' THEN e.full_name END ASC,
+    CASE WHEN $9::text = 'employee_name' AND $10::text = 'desc' THEN e.full_name END DESC,
+    CASE WHEN $9::text = 'annual_units' AND $10::text = 'asc' THEN COALESCE(h.annual_units, 0) END ASC,
+    CASE WHEN $9::text = 'annual_units' AND $10::text = 'desc' THEN COALESCE(h.annual_units, 0) END DESC,
+    e.id
+LIMIT $12 OFFSET $11
+`
+
+type ListBalanceRowsParams struct {
+	Today      pgtype.Date
+	ScopeAll   bool
+	CompanyIds []string
+	CompanyID  pgtype.Text
+	Status     pgtype.Text
+	Pattern    pgtype.Text
+	DivisionID pgtype.Text
+	TypeCode   string
+	SortBy     string
+	SortOrder  string
+	PageOffset int32
+	PageSize   int32
+}
+
+type ListBalanceRowsRow struct {
+	EmployeeID     string
+	EmployeeNumber string
+	FullName       string
+	Status         string
+	AnnualUnits    int32
+	CompUnits      int32
+	HeldUnits      int32
+	NextExpiryOn   pgtype.Date
+	Total          int64
+}
+
+// The HR list: one row per employee inside the scope, the heads pivoted, the next lapse date, one page. The sort keys are
+// fixed CASE branches (D05) and the employee id breaks every tie. The division is the primary assignment in force today.
+func (q *Queries) ListBalanceRows(ctx context.Context, arg ListBalanceRowsParams) ([]ListBalanceRowsRow, error) {
+	rows, err := q.db.Query(ctx, listBalanceRows,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Status,
+		arg.Pattern,
+		arg.DivisionID,
+		arg.TypeCode,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBalanceRowsRow{}
+	for rows.Next() {
+		var i ListBalanceRowsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.Status,
+			&i.AnnualUnits,
+			&i.CompUnits,
+			&i.HeldUnits,
+			&i.NextExpiryOn,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeLedger = `-- name: ListEmployeeLedger :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email, count(*) OVER ()::bigint AS total
+FROM leave_ledger_entries x
+LEFT JOIN accounts ac ON ac.id = x.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = x.actor_account_id
+WHERE x.employee_id = $1
+ORDER BY x.occurred_on DESC, x.id DESC
+LIMIT $3 OFFSET $2
+`
+
+type ListEmployeeLedgerParams struct {
+	EmployeeID string
+	PageOffset int32
+	PageSize   int32
+}
+
+type ListEmployeeLedgerRow struct {
+	ID                string
+	OccurredOn        pgtype.Date
+	Kind              string
+	Bucket            string
+	BalanceUnits      int32
+	HeldUnits         int32
+	ReferenceType     string
+	ReferenceDate     pgtype.Date
+	Reason            pgtype.Text
+	ActorEmployeeName pgtype.Text
+	ActorEmail        pgtype.Text
+	Total             int64
+}
+
+// The ledger of one employee for HR, newest first, paged. The actor name is the employee name of the account, then the
+// email; a system entry has none.
+func (q *Queries) ListEmployeeLedger(ctx context.Context, arg ListEmployeeLedgerParams) ([]ListEmployeeLedgerRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeLedger, arg.EmployeeID, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeeLedgerRow{}
+	for rows.Next() {
+		var i ListEmployeeLedgerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredOn,
+			&i.Kind,
+			&i.Bucket,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceDate,
+			&i.Reason,
+			&i.ActorEmployeeName,
+			&i.ActorEmail,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntriesByReference = `-- name: ListEntriesByReference :many
 SELECT id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
        reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at
@@ -1273,6 +1531,68 @@ func (q *Queries) ListLeaveTypes(ctx context.Context, arg ListLeaveTypesParams) 
 	return items, nil
 }
 
+const listLedgerEntriesByIDs = `-- name: ListLedgerEntriesByIDs :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email
+FROM leave_ledger_entries x
+LEFT JOIN accounts ac ON ac.id = x.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = x.actor_account_id
+WHERE x.employee_id = $1 AND x.id = ANY($2::text[])
+ORDER BY x.created_at, x.id
+`
+
+type ListLedgerEntriesByIDsParams struct {
+	EmployeeID string
+	Ids        []string
+}
+
+type ListLedgerEntriesByIDsRow struct {
+	ID                string
+	OccurredOn        pgtype.Date
+	Kind              string
+	Bucket            string
+	BalanceUnits      int32
+	HeldUnits         int32
+	ReferenceType     string
+	ReferenceDate     pgtype.Date
+	Reason            pgtype.Text
+	ActorEmployeeName pgtype.Text
+	ActorEmail        pgtype.Text
+}
+
+// The entries of one adjustment, by id, in a stable order. The adjustment response reads them after the write.
+func (q *Queries) ListLedgerEntriesByIDs(ctx context.Context, arg ListLedgerEntriesByIDsParams) ([]ListLedgerEntriesByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listLedgerEntriesByIDs, arg.EmployeeID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLedgerEntriesByIDsRow{}
+	for rows.Next() {
+		var i ListLedgerEntriesByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredOn,
+			&i.Kind,
+			&i.Bucket,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceDate,
+			&i.Reason,
+			&i.ActorEmployeeName,
+			&i.ActorEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenLots = `-- name: ListOpenLots :many
 SELECT l.id, l.employee_id, l.bucket, l.source, l.granted_units, l.period_start, l.period_end, l.expires_on, l.period_no,
        e.units_left::int AS units_left,
@@ -1391,6 +1711,70 @@ func (q *Queries) ListOperationEntries(ctx context.Context, arg ListOperationEnt
 	return items, nil
 }
 
+const listOwnLedger = `-- name: ListOwnLedger :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason
+FROM leave_ledger_entries x
+WHERE x.employee_id = $1
+  AND ($2::date IS NULL OR (x.occurred_on, x.id) < ($2::date, $3::text))
+ORDER BY x.occurred_on DESC, x.id DESC
+LIMIT $4::int
+`
+
+type ListOwnLedgerParams struct {
+	EmployeeID      string
+	AfterOccurredOn pgtype.Date
+	AfterID         pgtype.Text
+	Take            int32
+}
+
+type ListOwnLedgerRow struct {
+	ID            string
+	OccurredOn    pgtype.Date
+	Kind          string
+	Bucket        string
+	BalanceUnits  int32
+	HeldUnits     int32
+	ReferenceType string
+	ReferenceDate pgtype.Date
+	Reason        pgtype.Text
+}
+
+// The own ledger, newest first, by keyset on (occurred_on, id) (D10). The caller asks for one row more than the limit.
+func (q *Queries) ListOwnLedger(ctx context.Context, arg ListOwnLedgerParams) ([]ListOwnLedgerRow, error) {
+	rows, err := q.db.Query(ctx, listOwnLedger,
+		arg.EmployeeID,
+		arg.AfterOccurredOn,
+		arg.AfterID,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnLedgerRow{}
+	for rows.Next() {
+		var i ListOwnLedgerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OccurredOn,
+			&i.Kind,
+			&i.Bucket,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.ReferenceType,
+			&i.ReferenceDate,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEmployeeLedger = `-- name: LockEmployeeLedger :exec
 
 SELECT pg_advisory_xact_lock(7312001, hashtext($1::text))
@@ -1419,6 +1803,55 @@ FROM (SELECT t.id FROM unnest($1::text[]) WITH ORDINALITY AS t(id, n) ORDER BY t
 func (q *Queries) LockEmployeesLedger(ctx context.Context, employeeIds []string) error {
 	_, err := q.db.Exec(ctx, lockEmployeesLedger, employeeIds)
 	return err
+}
+
+const lookupBalanceEmployees = `-- name: LookupBalanceEmployees :many
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND ($1::bool OR e.company_id = ANY($2::text[]))
+  AND ($3::text IS NULL OR e.full_name ILIKE $3::text OR e.employee_number ILIKE $3::text)
+ORDER BY e.full_name, e.id
+LIMIT $4::int
+`
+
+type LookupBalanceEmployeesParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+	Pattern    pgtype.Text
+	Take       int32
+}
+
+type LookupBalanceEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+// The picker of the balance filter: id, number, and name inside the scope. The caller escapes the search pattern.
+func (q *Queries) LookupBalanceEmployees(ctx context.Context, arg LookupBalanceEmployeesParams) ([]LookupBalanceEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, lookupBalanceEmployees,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Pattern,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupBalanceEmployeesRow{}
+	for rows.Next() {
+		var i LookupBalanceEmployeesRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const replayBalance = `-- name: ReplayBalance :many

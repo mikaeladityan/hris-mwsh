@@ -390,3 +390,115 @@ WHERE import_id = @import_id AND state IN ('QUEUED', 'ACTIVE');
 UPDATE leave_adjustment_runs
 SET state = 'FAILED', error_code = @error_code, updated_at = @now
 WHERE import_id = @import_id AND state IN ('QUEUED', 'ACTIVE');
+
+-- ───────────────────────── The balance reads and the adjustment endpoint (T39) ─────────────────────────
+
+-- The employee of a token account, for the own routes. No row means that the account has no employee (an empty balance).
+-- name: GetOwnEmployee :one
+SELECT id
+FROM employees
+WHERE account_id = @account_id;
+
+-- One employee with the company, for the scope check of an HR read or an adjustment. The caller gives a missing row and
+-- an out-of-scope row the same 404 (ADR 0035, S05).
+-- name: GetEmployeeForBalance :one
+SELECT id, employee_number, full_name, status::text AS status, company_id
+FROM employees
+WHERE id = @id;
+
+-- The earliest lot of an employee with free units that has not lapsed on the date, and its free units (the lapse line).
+-- name: GetNextExpiry :one
+SELECT l.bucket, l.expires_on, (e.units_left - e.held_in_lot)::int AS free_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.employee_id = @employee_id AND l.expires_on > @as_of::date AND e.units_left - e.held_in_lot > 0
+ORDER BY l.expires_on, l.id
+LIMIT 1;
+
+-- The own ledger, newest first, by keyset on (occurred_on, id) (D10). The caller asks for one row more than the limit.
+-- name: ListOwnLedger :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason
+FROM leave_ledger_entries x
+WHERE x.employee_id = @employee_id
+  AND (sqlc.narg('after_occurred_on')::date IS NULL OR (x.occurred_on, x.id) < (sqlc.narg('after_occurred_on')::date, sqlc.narg('after_id')::text))
+ORDER BY x.occurred_on DESC, x.id DESC
+LIMIT @take::int;
+
+-- The ledger of one employee for HR, newest first, paged. The actor name is the employee name of the account, then the
+-- email; a system entry has none.
+-- name: ListEmployeeLedger :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email, count(*) OVER ()::bigint AS total
+FROM leave_ledger_entries x
+LEFT JOIN accounts ac ON ac.id = x.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = x.actor_account_id
+WHERE x.employee_id = @employee_id
+ORDER BY x.occurred_on DESC, x.id DESC
+LIMIT @page_size OFFSET @page_offset;
+
+-- The entries of one adjustment, by id, in a stable order. The adjustment response reads them after the write.
+-- name: ListLedgerEntriesByIDs :many
+SELECT x.id, x.occurred_on, x.kind, x.bucket, x.balance_units, x.held_units, x.reference_type, x.reference_date, x.reason,
+       ae.full_name AS actor_employee_name, ac.email AS actor_email
+FROM leave_ledger_entries x
+LEFT JOIN accounts ac ON ac.id = x.actor_account_id
+LEFT JOIN employees ae ON ae.account_id = x.actor_account_id
+WHERE x.employee_id = @employee_id AND x.id = ANY(@ids::text[])
+ORDER BY x.created_at, x.id;
+
+-- The HR list: one row per employee inside the scope, the heads pivoted, the next lapse date, one page. The sort keys are
+-- fixed CASE branches (D05) and the employee id breaks every tie. The division is the primary assignment in force today.
+-- name: ListBalanceRows :many
+SELECT e.id AS employee_id, e.employee_number, e.full_name, e.status::text AS status,
+       COALESCE(h.annual_units, 0)::int AS annual_units, COALESCE(h.comp_units, 0)::int AS comp_units,
+       COALESCE(h.held_units, 0)::int AS held_units, nx.expires_on AS next_expiry_on,
+       count(*) OVER ()::bigint AS total
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT SUM(b.balance_units) FILTER (WHERE b.bucket = 'ANNUAL') AS annual_units,
+           SUM(b.balance_units) FILTER (WHERE b.bucket = 'COMPENSATORY') AS comp_units,
+           SUM(b.held_units) AS held_units
+    FROM leave_balance_heads b
+    WHERE b.employee_id = e.id
+) h ON true
+LEFT JOIN LATERAL (
+    SELECT MIN(l.expires_on)::date AS expires_on
+    FROM leave_lots l
+    WHERE l.employee_id = e.id AND l.expires_on > @today::date
+      AND (SELECT COALESCE(SUM(x.balance_units), 0) FROM leave_ledger_entries x
+           WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket) > 0
+) nx ON true
+WHERE e.status <> 'CANCELLED'
+  AND (@scope_all::bool OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg('company_id')::text IS NULL OR e.company_id = sqlc.narg('company_id')::text)
+  AND (sqlc.narg('status')::text IS NULL OR e.status::text = sqlc.narg('status')::text)
+  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE sqlc.narg('pattern')::text OR e.employee_number ILIKE sqlc.narg('pattern')::text)
+  AND (sqlc.narg('division_id')::text IS NULL OR EXISTS (
+        SELECT 1
+        FROM employee_assignments pa
+        JOIN reference_list_items t ON t.kind = pa.assignment_type_kind AND t.id = pa.assignment_type_id
+        WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND t.code = @type_code::text
+          AND pa.period @> @today::date AND pa.division_id = sqlc.narg('division_id')::text))
+ORDER BY
+    CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'asc' THEN e.employee_number END ASC,
+    CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'desc' THEN e.employee_number END DESC,
+    CASE WHEN @sort_by::text = 'employee_name' AND @sort_order::text = 'asc' THEN e.full_name END ASC,
+    CASE WHEN @sort_by::text = 'employee_name' AND @sort_order::text = 'desc' THEN e.full_name END DESC,
+    CASE WHEN @sort_by::text = 'annual_units' AND @sort_order::text = 'asc' THEN COALESCE(h.annual_units, 0) END ASC,
+    CASE WHEN @sort_by::text = 'annual_units' AND @sort_order::text = 'desc' THEN COALESCE(h.annual_units, 0) END DESC,
+    e.id
+LIMIT @page_size OFFSET @page_offset;
+
+-- The picker of the balance filter: id, number, and name inside the scope. The caller escapes the search pattern.
+-- name: LookupBalanceEmployees :many
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND (@scope_all::bool OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg('pattern')::text IS NULL OR e.full_name ILIKE sqlc.narg('pattern')::text OR e.employee_number ILIKE sqlc.narg('pattern')::text)
+ORDER BY e.full_name, e.id
+LIMIT @take::int;
