@@ -17,6 +17,7 @@
       - { name: status, in: query, schema: { $ref: "../components/employee.yaml#/EmployeeStatus" } }
       - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
       - { name: location_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: account_state, in: query, schema: { $ref: "../components/employee.yaml#/EmployeeAccountState" } }
       - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
       # `x-enum-varnames` keeps the generated Go constants from clashing with the schema type `Status`.
@@ -155,6 +156,239 @@
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/employees/selection:
+  get:
+    operationId: employeeSelection
+    tags: [employee]
+    summary: List the ids that match the list filters
+    description: >-
+      Feeds "Pilih semua hasil filter" (AA-AC19). It takes the filters and the sort of the employee list, returns only
+      ids inside the scope of the caller, in the sort order of the list, at most 200. `total` is the number of matches
+      and `capped` is true when `total` is above 200.
+    x-permission: "employee:manage"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: status, in: query, schema: { $ref: "../components/employee.yaml#/EmployeeStatus" } }
+      - { name: division_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: location_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: account_state, in: query, schema: { $ref: "../components/employee.yaml#/EmployeeAccountState" } }
+      - name: sortBy
+        in: query
+        schema:
+          type: string
+          enum: [employee_number, full_name, join_date, status]
+          x-enum-varnames: [SelectionSortByEmployeeNumber, SelectionSortByFullName, SelectionSortByJoinDate, SelectionSortByStatus]
+          default: employee_number
+      - name: sortOrder
+        in: query
+        schema:
+          type: string
+          enum: [asc, desc]
+          x-enum-varnames: [SelectionSortOrderAsc, SelectionSortOrderDesc]
+          default: asc
+    responses:
+      "200":
+        description: The matching ids.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      type: object
+                      required: [ids, total, capped]
+                      properties:
+                        ids:
+                          type: array
+                          maxItems: 200
+                          items: { $ref: "../components/common.yaml#/Guid" }
+                        total:
+                          type: integer
+                          minimum: 0
+                        capped:
+                          type: boolean
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/employees/{id}/account-link:
+  post:
+    operationId: employeeAccountLinkIssue
+    tags: [employee]
+    summary: Make or replace the account link of an employee
+    description: >-
+      Makes an activation link (flag on) or a reset link (flag off). The server picks the purpose. A live link and no
+      `replace_link_id` answers 409 `LINK_ALREADY_LIVE`. A `replace_link_id` that is not the live link answers 409
+      `LINK_CHANGED`. The reply holds the token once and is `Cache-Control no-store`. The API never logs the body.
+      A scope miss or an unknown id answers 404. The own employee answers 403. During act-as it answers 403
+      `ACT_AS_BLOCKED`. The route shares the actor limit `link_issue` (60 per 900 s) and fails closed with 503.
+    x-permission: "employee:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestAccountLinkIssue"
+    responses:
+      "201":
+        description: The link.
+        headers:
+          Cache-Control:
+            description: Always `no-store`.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/auth.yaml#/ResponseAccountLinkIssued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "503": { $ref: "../components/responses.yaml#/ServiceUnavailable" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: employeeAccountLinkVoid
+    tags: [employee]
+    summary: Void the live account link of an employee
+    description: >-
+      `link_id` is required: the id of the link the caller confirmed. No live link, an expired one included, answers
+      409 `LINK_NOT_LIVE`. A live link with another id answers 409 `LINK_CHANGED` and nothing changes.
+    x-permission: "employee:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: link_id, in: query, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The link is void.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/common.yaml#/OkResult" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "503": { $ref: "../components/responses.yaml#/ServiceUnavailable" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/account-links/bulk:
+  post:
+    operationId: employeeAccountLinkBulk
+    tags: [employee]
+    summary: Make account links for up to 200 employees
+    description: >-
+      One synchronous run, one transaction per employee. A failure of one item marks it `FAILED` and the run goes on.
+      An id outside the scope or unknown is an `OUT_OF_SCOPE` item with empty personal fields, never a 404 for the run
+      (S09). The reply holds tokens and is `Cache-Control no-store`. The API never logs the body. A call counts 1
+      against the actor limit `link_issue`.
+    x-permission: "employee:manage"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestAccountLinkEmployeeIds"
+    responses:
+      "200":
+        description: One item per requested id, in the request order.
+        headers:
+          Cache-Control:
+            description: Always `no-store`.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/auth.yaml#/ResponseAccountLinkBulk" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "503": { $ref: "../components/responses.yaml#/ServiceUnavailable" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/account-links/preview:
+  post:
+    operationId: employeeAccountLinkPreview
+    tags: [employee]
+    summary: Count the employees that can get a link in a selection
+    description: >-
+      Applies the bulk skip rules to the exact ids, reads without locks, and writes nothing. It is advisory: the bulk
+      run decides again under the locks. An item holds only `employee_id` and `skip_reason` (S09).
+    x-permission: "employee:manage"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestAccountLinkEmployeeIds"
+    responses:
+      "200":
+        description: The eligible count and one item per id.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/auth.yaml#/ResponseAccountLinkPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
       "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
       "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
@@ -655,8 +889,11 @@
   get:
     operationId: employeeImportDownloadCredentials
     tags: [employee]
+    deprecated: true
     summary: Download the credential file of a published batch, one time
     description: >-
+      Deprecated: the import no longer makes credential files (account activation). The route stays only to drain
+      the files of batches that were published before. A later task removes it.
       A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and
       active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during
       act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside

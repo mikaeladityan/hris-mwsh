@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
         setStatus: vi.fn(),
         setDivision: vi.fn(),
         setLocation: vi.fn(),
+        setAccountState: vi.fn(),
         setSort: vi.fn(),
     },
     query: {
@@ -38,6 +39,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    useNavigate: () => vi.fn(),
     Link: ({ to, params, children }: { to: string; params?: { id?: string }; children: ReactNode }) =>
         createElement("a", { href: params?.id ? to.replace("$id", params.id) : to }, children),
 }));
@@ -49,6 +51,10 @@ vi.mock("@/features/employee/use.employee", () => ({
         mocks.useEmployeeQuery(params);
         return mocks.query;
     },
+    // The bulk actions of T25 are idle here; `employee-account-link-list.test.tsx` covers them.
+    useActionAccountLinkBulk: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useActionAccountLinkPreview: () => ({ mutate: vi.fn(), reset: vi.fn(), data: undefined, isError: false }),
+    useActionAccountLinkSelection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: () => ({ data: { pages: [{ items: [{ id: "co-1", name: "PT Maju", code: "MJ" }] }] }, isLoading: false }),
@@ -71,6 +77,7 @@ const ROW: ResponseEmployeeListItemDTO = {
     division: { id: "div-1", name: "Produksi" },
     position: { id: "pos-1", name: "Operator" },
     location: null,
+    account_state: "NOT_ACTIVATED",
 } as ResponseEmployeeListItemDTO;
 
 function renderList(permissions: string[] = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage]) {
@@ -136,9 +143,14 @@ describe("employee list rows (E-AC24, E-AC25)", () => {
 
     it("puts the identifier first and the status last", () => {
         renderList();
-        const headers = screen.getAllByRole("columnheader").map((h) => h.textContent?.trim());
+        // The manager's checkbox column has no header text: skip it.
+        const headers = screen
+            .getAllByRole("columnheader")
+            .map((h) => h.textContent?.trim())
+            .filter(Boolean);
         expect(headers[0]).toMatch(/Nomor/);
-        expect(headers.at(-1)).toMatch(/Status/);
+        expect(headers.at(-2)).toMatch(/^Status$/i);
+        expect(headers.at(-1)).toMatch(/Status Akun/i);
     });
 });
 

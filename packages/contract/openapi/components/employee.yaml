@@ -88,6 +88,24 @@ EmployeeAccountSummary:
         - $ref: "#/EmployeeDate"
         - type: "null"
       description: The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply.
+    activated_at:
+      type: [string, "null"]
+      format: date-time
+      description: The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+    link_state:
+      $ref: "./auth.yaml#/AccountLinkState"
+    link_id:
+      type: [string, "null"]
+      description: The id of the live link, or null. The dialog sends it as `replace_link_id` or `link_id`. Optional.
+    link_purpose:
+      oneOf:
+        - $ref: "./auth.yaml#/AccountLinkPurpose"
+        - type: "null"
+      description: The purpose of the live link, or null. Optional.
+    link_expires_at:
+      type: [string, "null"]
+      format: date-time
+      description: The expiry of the live link, or null. Optional.
 
 EmployeePrimaryAssignment:
   type: object
@@ -293,6 +311,13 @@ RequestEmployeeStatusChange:
       maxLength: 500
 
 # ----- Responses -----
+EmployeeAccountState:
+  type: string
+  enum: [NOT_ACTIVATED, LINK_LIVE, LINK_EXPIRED, ACTIVATED]
+  description: >-
+    The state of the account of an employee for the list column and filter (AA-BR18). The field is optional and
+    absent on an older reply. It is absent when the employee has no account.
+
 ResponseEmployeeListItem:
   type: object
   required:
@@ -333,6 +358,8 @@ ResponseEmployeeListItem:
       oneOf:
         - $ref: "#/EmployeeNamedRef"
         - type: "null"
+    account_state:
+      $ref: "#/EmployeeAccountState"
 
 ResponseEmployeeList:
   allOf:

@@ -18,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -81,6 +82,10 @@ type service struct {
 	pusher *notify.Pusher
 	// verify is the one password check of a login. A test gives a counting check (AC89).
 	verify passwordVerifier
+	// links writes the account link table (platform/accountlink). A test gives a fixed clock.
+	links *accountlink.Links
+	// limiter counts the redeems per client IP (AA-BR6).
+	limiter *accountlink.Limiter
 }
 
 // passwordVerifier checks a plain password against an argon2id hash.
@@ -96,6 +101,8 @@ func newService(d deps.Deps) *service {
 	}
 	s.activity = activity.New(d.Pool, s.log)
 	s.reader = settings.NewReader()
+	s.links = accountlink.New()
+	s.limiter = accountlink.NewLimiter(d.Redis)
 	s.issuer = devicesession.Issuer{Tokens: d.Tokens, AccessTTL: time.Duration(d.Config.AccessTokenTTLSec) * time.Second}
 	return s
 }

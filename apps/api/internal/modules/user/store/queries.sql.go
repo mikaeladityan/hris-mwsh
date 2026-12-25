@@ -134,13 +134,22 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
-           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count
+           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count,
+       a.activated_at,
+       COALESCE(lk.link_state, 'NONE')::text AS link_state, COALESCE(lk.link_id, '')::text AS link_id,
+       COALESCE(lk.link_purpose, '')::text AS link_purpose, lk.link_expires_at
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
+LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_at AS link_expires_at,
+        CASE WHEN l.used_at IS NOT NULL OR l.voided_at IS NOT NULL THEN 'NONE'
+             WHEN l.expires_at > now() THEN 'LIVE'
+             ELSE 'EXPIRED' END AS link_state
+    FROM account_links l WHERE l.account_id = a.id
+        ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC LIMIT 1) lk ON true
 WHERE a.id = $3::text
   AND (
       $1::boolean
@@ -179,10 +188,17 @@ type GetUserRow struct {
 	Username         string
 	CompanyAll       bool
 	CompanyCount     int32
+	ActivatedAt      pgtype.Timestamptz
+	LinkState        string
+	LinkID           string
+	LinkPurpose      string
+	LinkExpiresAt    pgtype.Timestamptz
 }
 
 // Same columns, in the same order, as ListUsers: the service converts one row type to the other. The scope
 // predicate is the one of ListUsers: no row means "not found" for an account outside the scope (BR2).
+// The link state (auth AA-BR18) of the latest link row by created_at, the rule of accountlink GetLinkState. A used or
+// voided latest row is NONE. ListUsers and GetUser repeat this block and return the same columns: keep them equal.
 func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, error) {
 	row := q.db.QueryRow(ctx, getUser, arg.ScopeAll, arg.CompanyIds, arg.ID)
 	var i GetUserRow
@@ -207,8 +223,25 @@ func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, e
 		&i.Username,
 		&i.CompanyAll,
 		&i.CompanyCount,
+		&i.ActivatedAt,
+		&i.LinkState,
+		&i.LinkID,
+		&i.LinkPurpose,
+		&i.LinkExpiresAt,
 	)
 	return i, err
+}
+
+const getUserPhone = `-- name: GetUserPhone :one
+SELECT phone FROM users WHERE account_id = $1::text
+`
+
+// The phone of the profile for the wa.me number of an account link (UA-BR4). No profile row gives no row.
+func (q *Queries) GetUserPhone(ctx context.Context, accountID string) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getUserPhone, accountID)
+	var phone pgtype.Text
+	err := row.Scan(&phone)
+	return phone, err
 }
 
 const insertGrantRows = `-- name: InsertGrantRows :exec
@@ -462,13 +495,22 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
        (SELECT count(*)::int FROM account_companies ac
          WHERE ac.account_id = a.id
-           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count
+           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count,
+       a.activated_at,
+       COALESCE(lk.link_state, 'NONE')::text AS link_state, COALESCE(lk.link_id, '')::text AS link_id,
+       COALESCE(lk.link_purpose, '')::text AS link_purpose, lk.link_expires_at
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
+LEFT JOIN LATERAL (SELECT l.id AS link_id, l.purpose AS link_purpose, l.expires_at AS link_expires_at,
+        CASE WHEN l.used_at IS NOT NULL OR l.voided_at IS NOT NULL THEN 'NONE'
+             WHEN l.expires_at > now() THEN 'LIVE'
+             ELSE 'EXPIRED' END AS link_state
+    FROM account_links l WHERE l.account_id = a.id
+        ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC LIMIT 1) lk ON true
 WHERE a.id <> $3::text
   AND r.slug <> 'developer'
   AND (
@@ -532,6 +574,11 @@ type ListUsersRow struct {
 	Username         string
 	CompanyAll       bool
 	CompanyCount     int32
+	ActivatedAt      pgtype.Timestamptz
+	LinkState        string
+	LinkID           string
+	LinkPurpose      string
+	LinkExpiresAt    pgtype.Timestamptz
 }
 
 // Timestamps: `created_at` and `updated_at` are `timestamp` columns that hold the UTC wall clock
@@ -550,6 +597,8 @@ type ListUsersRow struct {
 // that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
 // (employees.account_id is unique, so the join adds no row). `without_company` (BR11) keeps accounts with an
 // empty list that hold no all key and no system Position; the service never sends it for a non-all actor.
+// The link state (auth AA-BR18) of the latest link row by created_at, the rule of accountlink GetLinkState. A used or
+// voided latest row is NONE. ListUsers and GetUser repeat this block and return the same columns: keep them equal.
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.ScopeAll,
@@ -590,6 +639,11 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.Username,
 			&i.CompanyAll,
 			&i.CompanyCount,
+			&i.ActivatedAt,
+			&i.LinkState,
+			&i.LinkID,
+			&i.LinkPurpose,
+			&i.LinkExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -710,23 +764,6 @@ UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $1::text
 
 func (q *Queries) TouchAccount(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, touchAccount, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateAccountPassword = `-- name: UpdateAccountPassword :execrows
-UPDATE accounts SET password = $1 WHERE id = $2::text
-`
-
-type UpdateAccountPasswordParams struct {
-	Password string
-	ID       string
-}
-
-func (q *Queries) UpdateAccountPassword(ctx context.Context, arg UpdateAccountPasswordParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateAccountPassword, arg.Password, arg.ID)
 	if err != nil {
 		return 0, err
 	}

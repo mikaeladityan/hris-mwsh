@@ -13,6 +13,7 @@ import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as employeeRouteRouteImport } from './app/(employee)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
+import { Route as authAktivasiRouteImport } from './app/(auth)/aktivasi'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationAccountIndexRouteImport } from './app/(application)/account/index'
 import { Route as applicationAccountAddressRouteImport } from './app/(application)/account/address'
@@ -71,6 +72,7 @@ import { Route as applicationCalendarChangesNewRouteImport } from './app/(applic
 import { Route as applicationCalendarSourceIndexRouteImport } from './app/(application)/calendar/source/index'
 import { Route as applicationCalendarSourceImportRouteImport } from './app/(application)/calendar/source/import'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
+import { Route as applicationEmployeeAccountLinksResultRouteImport } from './app/(application)/employee/account-links/result'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
 import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
 import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
@@ -131,6 +133,11 @@ const applicationSystemSettingsRouteRoute =
     path: '/system-settings',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const authAktivasiRoute = authAktivasiRouteImport.update({
+  id: '/(auth)/aktivasi',
+  path: '/aktivasi',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const authLoginRoute = authLoginRouteImport.update({
   id: '/(auth)/login',
   path: '/login',
@@ -461,6 +468,12 @@ const applicationEmployeeIdIndexRoute =
     path: '/employee/$id/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationEmployeeAccountLinksResultRoute =
+  applicationEmployeeAccountLinksResultRouteImport.update({
+    id: '/employee/account-links/result',
+    path: '/employee/account-links/result',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeImportIndexRoute =
   applicationEmployeeImportIndexRouteImport.update({
     id: '/employee/import/',
@@ -706,6 +719,7 @@ const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
 
 export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -756,6 +770,7 @@ export interface FileRoutesByFullPath {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -807,6 +822,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
+  '/aktivasi': typeof authAktivasiRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/account/address': typeof applicationAccountAddressRoute
@@ -857,6 +873,7 @@ export interface FileRoutesByTo {
   '/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -912,6 +929,7 @@ export interface FileRoutesById {
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(employee)': typeof employeeRouteRouteWithChildren
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
+  '/(auth)/aktivasi': typeof authAktivasiRoute
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/account/address': typeof applicationAccountAddressRoute
@@ -962,6 +980,7 @@ export interface FileRoutesById {
   '/(application)/calendar/changes/import': typeof applicationCalendarChangesImportRoute
   '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/(application)/calendar/source/import': typeof applicationCalendarSourceImportRoute
+  '/(application)/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
@@ -1016,6 +1035,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/system-settings'
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1066,6 +1086,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
@@ -1117,6 +1138,7 @@ export interface FileRouteTypes {
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/aktivasi'
     | '/login'
     | '/'
     | '/account/address'
@@ -1167,6 +1189,7 @@ export interface FileRouteTypes {
     | '/calendar/changes/import'
     | '/calendar/changes/new'
     | '/calendar/source/import'
+    | '/employee/account-links/result'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
     | '/organization/contracts/expiring'
@@ -1221,6 +1244,7 @@ export interface FileRouteTypes {
     | '/(application)'
     | '/(employee)'
     | '/(application)/system-settings'
+    | '/(auth)/aktivasi'
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/account/address'
@@ -1271,6 +1295,7 @@ export interface FileRouteTypes {
     | '/(application)/calendar/changes/import'
     | '/(application)/calendar/changes/new'
     | '/(application)/calendar/source/import'
+    | '/(application)/employee/account-links/result'
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
     | '/(application)/organization/contracts/expiring'
@@ -1325,6 +1350,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   employeeRouteRoute: typeof employeeRouteRouteWithChildren
+  authAktivasiRoute: typeof authAktivasiRoute
   authLoginRoute: typeof authLoginRoute
   ApiAttendanceClockInRoute: typeof ApiAttendanceClockInRoute
   ApiAttendanceClockOutRoute: typeof ApiAttendanceClockOutRoute
@@ -1374,6 +1400,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings'
       preLoaderRoute: typeof applicationSystemSettingsRouteRouteImport
       parentRoute: typeof applicationRouteRoute
+    }
+    '/(auth)/aktivasi': {
+      id: '/(auth)/aktivasi'
+      path: '/aktivasi'
+      fullPath: '/aktivasi'
+      preLoaderRoute: typeof authAktivasiRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(auth)/login': {
       id: '/(auth)/login'
@@ -1781,6 +1814,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeIdIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/employee/account-links/result': {
+      id: '/(application)/employee/account-links/result'
+      path: '/employee/account-links/result'
+      fullPath: '/employee/account-links/result'
+      preLoaderRoute: typeof applicationEmployeeAccountLinksResultRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/employee/import/': {
       id: '/(application)/employee/import/'
       path: '/employee/import'
@@ -2141,6 +2181,7 @@ interface applicationRouteRouteChildren {
   applicationCalendarChangesImportRoute: typeof applicationCalendarChangesImportRoute
   applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
   applicationCalendarSourceImportRoute: typeof applicationCalendarSourceImportRoute
+  applicationEmployeeAccountLinksResultRoute: typeof applicationEmployeeAccountLinksResultRoute
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
@@ -2206,6 +2247,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarChangesImportRoute: applicationCalendarChangesImportRoute,
   applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
   applicationCalendarSourceImportRoute: applicationCalendarSourceImportRoute,
+  applicationEmployeeAccountLinksResultRoute:
+    applicationEmployeeAccountLinksResultRoute,
   applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
   applicationMasterDataImportContractTypesRoute:
     applicationMasterDataImportContractTypesRoute,
@@ -2293,6 +2336,7 @@ const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   employeeRouteRoute: employeeRouteRouteWithChildren,
+  authAktivasiRoute: authAktivasiRoute,
   authLoginRoute: authLoginRoute,
   ApiAttendanceClockInRoute: ApiAttendanceClockInRoute,
   ApiAttendanceClockOutRoute: ApiAttendanceClockOutRoute,

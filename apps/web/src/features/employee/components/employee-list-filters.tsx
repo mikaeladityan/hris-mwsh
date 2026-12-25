@@ -5,13 +5,14 @@ import { Input } from "@/components/ui/input";
 import { useLookupCompanies, useLookupLocations } from "@/features/settings/lookup/use.lookup";
 import { useDivisionLookup } from "@/features/organization/use.organization";
 import type { ResponseEmployeeListItemDTO } from "@/lib/contract-types";
-import { EMPLOYEE_STATUS_LABELS } from "../employee.labels";
+import { ACCOUNT_STATE_FILTER_LABELS, EMPLOYEE_STATUS_LABELS } from "../employee.labels";
 import type { useEmployeeTableState } from "../use.employee";
 
 type Props = { table: ReturnType<typeof useEmployeeTableState> };
 
 const STATUS_OPTIONS: Option[] = Object.entries(EMPLOYEE_STATUS_LABELS).map(([value, label]) => ({ value, label }));
-const toOptions = (items: { id: string; name: string }[] | undefined): Option[] =>
+const ACCOUNT_STATE_OPTIONS: Option[] = Object.entries(ACCOUNT_STATE_FILTER_LABELS).map(([value, label]) => ({ value, label }));
+const toOptions =(items: { id: string; name: string }[] | undefined): Option[] =>
     (items ?? []).map((item) => ({ value: item.id, label: item.name }));
 
 /**
@@ -23,8 +24,8 @@ export function EmployeeListFilters({ table }: Props) {
     const companies = useLookupCompanies({});
     const locations = useLookupLocations({});
     const divisions = useDivisionLookup();
-    const { company_id, status, division_id, location_id } = table.queryParams;
-    const hasActiveFilters = Boolean(table.search || company_id || status || division_id || location_id);
+    const { company_id, status, division_id, location_id, account_state } = table.queryParams;
+    const hasActiveFilters = Boolean(table.search || company_id || status || division_id || location_id || account_state);
 
     const reset = () => {
         table.setSearch("");
@@ -32,10 +33,11 @@ export function EmployeeListFilters({ table }: Props) {
         table.setStatus(undefined);
         table.setDivision(undefined);
         table.setLocation(undefined);
+        table.setAccountState(undefined);
     };
 
     return (
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto_auto_auto] md:items-center">
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto_auto_auto_auto] md:items-center">
             <div className="relative col-span-2 md:col-span-1">
                 <Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -66,6 +68,15 @@ export function EmployeeListFilters({ table }: Props) {
                 options={STATUS_OPTIONS}
                 placeholder="Semua Status"
                 className="min-w-[140px]"
+            />
+            <SelectFilter
+                aria-label="Status Akun"
+                value={account_state ?? null}
+                onChange={(value) => table.setAccountState(value as NonNullable<typeof account_state>)}
+                onReset={() => table.setAccountState(undefined)}
+                options={ACCOUNT_STATE_OPTIONS}
+                placeholder="Semua Status Akun"
+                className="min-w-[170px]"
             />
             <SelectFilter
                 aria-label="Divisi"

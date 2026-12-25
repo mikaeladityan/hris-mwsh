@@ -28,14 +28,22 @@ type CleanupResult struct {
 	SessionsEnded int
 	// SessionsDeleted is the number of ended device session rows that the run deleted.
 	SessionsDeleted int
+	// LinksDeleted is the number of ended account link rows that the run deleted (AA-BR19).
+	LinksDeleted int
 }
+
+// AccountLinkRetentionDays is how long a used, voided, or expired account link row stays after it ends (AA-BR19, D11).
+// It is a code invariant, not a Settings key.
+const AccountLinkRetentionDays = 30
 
 // Cleanup is the daily job of the auth tables. In this order it:
 //  1. marks the device sessions that expired with no refresh as ended (IDLE, ABSOLUTE), so the list never shows them
-//     (SP-BR21). It runs first, because it reads the refresh rows that step 3 may delete;
+//     (SP-BR21). It runs first, because it reads the refresh rows that step 4 may delete;
 //  2. deletes the device session rows that ended more than SessionRetentionDays before now, in batches of CleanupBatch
 //     (SP-BR21, D11);
-//  3. deletes the refresh token rows that expired more than retentionDays before now, in batches of CleanupBatch
+//  3. deletes the account link rows that ended more than AccountLinkRetentionDays before now, in batches of
+//     CleanupBatch (AA-BR19);
+//  4. deletes the refresh token rows that expired more than retentionDays before now, in batches of CleanupBatch
 //     (BR14). Only expires_at decides: a revoked or rotated row stays until it qualifies, because reuse detection
 //     reads it until the token expires.
 //
@@ -70,7 +78,6 @@ func Cleanup(ctx context.Context, pool *pgxpool.Pool, now time.Time, retentionDa
 		}
 		// Count only a transaction that committed: a failed commit rolled the sessions back (R2 r2-00-F1).
 		res.SessionsEnded += int(ended)
-		// Count only a transaction that committed: a failed commit rolled the sessions back (R2 r2-00-F1).
 	}
 
 	// SP-BR21: the session retention is 30 days whatever the token retention is (retro s0-F1, s3-F3).
@@ -81,6 +88,19 @@ func Cleanup(ctx context.Context, pool *pgxpool.Pool, now time.Time, retentionDa
 			return res, fmt.Errorf("auth: delete ended sessions: %w", err)
 		}
 		res.SessionsDeleted += int(n)
+		if n < CleanupBatch {
+			break
+		}
+	}
+
+	// AA-BR19: the ended account link rows, in batches. A live row never matches (the query repeats the guard).
+	linkCutoff := pgtype.Timestamptz{Time: now.UTC().Add(-AccountLinkRetentionDays * 24 * time.Hour), Valid: true}
+	for {
+		n, err := q.DeleteEndedAccountLinks(ctx, store.DeleteEndedAccountLinksParams{Cutoff: linkCutoff, BatchSize: CleanupBatch})
+		if err != nil {
+			return res, fmt.Errorf("auth: delete ended account links: %w", err)
+		}
+		res.LinksDeleted += int(n)
 		if n < CleanupBatch {
 			break
 		}

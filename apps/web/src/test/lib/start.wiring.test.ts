@@ -16,10 +16,10 @@ describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
 
   it("registers the security header middleware first, so every answer carries the CSP (T21 finding 2, X6)", () => {
     expect(start).toMatch(/requestMiddleware:\s*\[securityHeaders,\s*csrf\]/);
-    expect(start).toContain("applySecurityHeaders(");
-    expect(start).toContain("stampSecurityHeaders(result.response");
-    expect(start).toContain("setResponseHeader");
-    expect(start).toContain("rememberCspNonce(");
+    expect(start).toContain("withSecurityHeaders(");
+    expect(start).toContain("setHeader: setResponseHeader");
+    expect(start).toContain("remember: rememberCspNonce");
+    expect(start).toContain("request: getRequest()");
   });
 
   it("gives the nonce to the router on the server; HeadContent writes the csp-nonce meta tag for the browser", () => {
@@ -61,11 +61,19 @@ describe("auth server functions (ADR 0033 §9, BR16, AC19)", () => {
 
   it("send Cache-Control private, no-store on every answer", () => {
     expect(functions).toContain("setResponseHeader(\"Cache-Control\", USER_DATA_CACHE_CONTROL)");
-    expect(functions.match(/\.middleware\(\[noStore\]\)/g)).toHaveLength(3);
+    // loginFn, logoutFn, shellSessionFn, and the public linkRedeemFn (AA-BR9).
+    expect(functions.match(/\.middleware\(\[noStore\]\)/g)).toHaveLength(4);
   });
 
-  it("use POST for the two state-changing functions, so the CSRF check applies (ADR 0033 §4)", () => {
+  it("use POST for the state-changing functions, so the CSRF check applies (ADR 0033 §4)", () => {
     expect(functions).toMatch(/loginFn = createServerFn\(\{ method: "POST" \}\)/);
     expect(functions).toMatch(/logoutFn = createServerFn\(\{ method: "POST" \}\)/);
+    expect(functions).toMatch(/linkRedeemFn = createServerFn\(\{ method: "POST" \}\)/);
+  });
+
+  it("keeps the public linkRedeemFn out of requireSessionMiddleware (AA-BR8)", () => {
+    const redeem = functions.slice(functions.indexOf("export const linkRedeemFn"), functions.indexOf("export const logoutFn"));
+    expect(redeem).not.toContain("requireSessionMiddleware");
+    expect(redeem).toContain("redeemAccountLink(");
   });
 });

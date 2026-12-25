@@ -13,18 +13,17 @@ type scopeRoute struct {
 	body                 any
 }
 
-// scopeRoutes lists the six routes of BR2. The status body is ACTIVE: the test account is SUSPENDED, so a change
+// scopeRoutes lists the five routes of BR2. The status body is ACTIVE: the test account is SUSPENDED, so a change
 // that slips through the scope check would show.
 var scopeRoutes = []scopeRoute{
 	{"GET detail", http.MethodGet, "", nil},
 	{"PATCH profile", http.MethodPatch, "/profile", map[string]any{"first_name": "Changed"}},
 	{"PATCH role", http.MethodPatch, "/role", map[string]any{"role_id": scopeRoleHR}},
 	{"PATCH status", http.MethodPatch, "/status", map[string]any{"status": "ACTIVE"}},
-	{"POST reset-password", http.MethodPost, "/reset-password", map[string]any{"password": strongPassword}},
 	{"DELETE hard", http.MethodDelete, "/hard", nil},
 }
 
-// AC4, AB1: Given `hr-a`, when it sends GET, PATCH profile, PATCH role, PATCH status, reset-password, and DELETE
+// AC4, AB1: Given `hr-a`, when it sends GET, PATCH profile, PATCH role, PATCH status, and DELETE
 // hard for `u-b`, then each answers 404 NOT_FOUND with the body of an unknown id, and no row changes.
 func TestAC4_EveryRouteAnswers404ForAnAccountOutsideTheScopeAndChangesNothing(t *testing.T) {
 	e := newEnv(t)
@@ -111,7 +110,6 @@ func TestEveryRouteWorksForAnAccountInsideTheScope(t *testing.T) {
 		t.Fatalf("profile answer = %v, want the company fields", d)
 	}
 	wantStatus(t, e.do(http.MethodPatch, path+"/role", token, map[string]any{"role_id": scopeRoleHR}), 200)
-	wantStatus(t, e.do(http.MethodPost, path+"/reset-password", token, map[string]any{"password": strongPassword}), 200)
 	wantStatus(t, e.do(http.MethodPatch, path+"/status", token, map[string]any{"status": "SUSPENDED"}), 200)
 	wantStatus(t, e.do(http.MethodDelete, path+"/hard", token, nil), 200)
 	if n := queryOne[int](e, `SELECT count(*)::int FROM accounts WHERE id = $1`, ids["u-a"]); n != 0 {
@@ -137,7 +135,7 @@ func TestAC17_TheRulesOfBR8StayAndTheScopeCheckComesFirst(t *testing.T) {
 }
 
 // AC18 (BR8): an account that an employee owns answers 409 ACCOUNT_MANAGED_BY_EMPLOYEE on a status change, for an
-// administrator inside the scope, as before. The profile edit and the password reset stay allowed (BR13 of employee).
+// administrator inside the scope, as before. The profile edit stays allowed (BR13 of employee).
 func TestAC18_TheEmployeeOwnedRuleAnswersAsBeforeInsideTheScope(t *testing.T) {
 	e := newEnv(t)
 	ids := e.seedScopeWorld("hr-a", "u-a")
@@ -145,7 +143,6 @@ func TestAC18_TheEmployeeOwnedRuleAnswersAsBeforeInsideTheScope(t *testing.T) {
 	token := e.adminToken(ids, "hr-a")
 
 	wantError(t, e.do(http.MethodPatch, base+"/"+ids["u-a"]+"/status", token, map[string]any{"status": "SUSPENDED"}), 409, "ConflictError", "ACCOUNT_MANAGED_BY_EMPLOYEE", "")
-	wantStatus(t, e.do(http.MethodPost, base+"/"+ids["u-a"]+"/reset-password", token, map[string]any{"password": strongPassword}), 200)
 }
 
 // AC20: Given no token, every user route answers 401; given a token without the key, 403; the scope check runs

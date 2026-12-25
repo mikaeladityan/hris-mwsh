@@ -1,5 +1,5 @@
 /** One label and value of a read-only group on the detail page (`dl` children). */
-export const Fact = ({ label, value, helper }: { label: string; value: string; helper?: string }) => (
+export const Fact = ({ label, value, helper }: { label: string; value: React.ReactNode; helper?: string }) => (
     <div className="flex flex-col gap-0.5">
         <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</dt>
         <dd className="text-sm text-foreground">{value}</dd>

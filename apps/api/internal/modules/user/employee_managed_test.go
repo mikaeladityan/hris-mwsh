@@ -15,7 +15,7 @@ func (e *env) linkEmployee(accountID, number string) string {
 }
 
 // E-AC23 (BR13): an account that belongs to an employee answers 409 ACCOUNT_MANAGED_BY_EMPLOYEE on a Role
-// change, a status change, and a delete. A password reset still succeeds. The same calls on an account with no
+// change, a status change, and a delete. The same calls on an account with no
 // employee succeed, so the 409 comes from the link and not from another rule.
 func TestE_AC23_AccountOfAnEmployeeIsManagedFromTheEmployee(t *testing.T) {
 	e := newEnv(t)
@@ -48,15 +48,6 @@ func TestE_AC23_AccountOfAnEmployeeIsManagedFromTheEmployee(t *testing.T) {
 			t.Fatalf("the linked account was deleted")
 		}
 		e.exec(`UPDATE accounts SET status = 'ACTIVE' WHERE id = $1`, linked)
-	})
-	t.Run("E-AC23 POST reset-password still answers 200", func(t *testing.T) {
-		d := data(t, e.do(http.MethodPost, base+"/"+linked+"/reset-password", e.superToken(), map[string]any{"password": "Adm1n$etPass!"}), 200)
-		if d["success"] != true {
-			t.Fatalf("data = %v", d)
-		}
-		if queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, linked) == "x" {
-			t.Fatal("the password did not change")
-		}
 	})
 	t.Run("positive control: an account with no employee still changes", func(t *testing.T) {
 		wantStatus(t, e.do(http.MethodPatch, base+"/"+free+"/role", e.superToken(), map[string]any{"role_id": roleOther}), 200)

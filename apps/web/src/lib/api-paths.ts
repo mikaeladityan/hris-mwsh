@@ -8,6 +8,7 @@ export type ApiPath = keyof paths;
 
 const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/auth/login": ["post"],
+  "/api/auth/link/redeem": ["post"],
   "/api/auth/refresh": ["post"],
   "/api/auth/logout": ["post"],
   "/api/auth/me": ["get"],
@@ -44,7 +45,7 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/users/{id}/profile": ["patch"],
   "/api/app/users/{id}/role": ["patch"],
   "/api/app/users/{id}/status": ["patch"],
-  "/api/app/users/{id}/reset-password": ["post"],
+  "/api/app/users/{id}/access-link": ["post", "delete"],
   "/api/app/users/{id}/username": ["post"],
   "/api/app/users/{id}/hard": ["delete"],
   "/api/app/users/{id}/act-as-grant": ["get", "put", "delete"],
@@ -105,6 +106,10 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/settings/lookups/reference-lists/{kind}": ["get"],
   "/api/app/employee/employees": ["get", "post"],
   "/api/app/employee/employees/{id}": ["get", "patch"],
+  "/api/app/employee/employees/selection": ["get"],
+  "/api/app/employee/employees/{id}/account-link": ["post", "delete"],
+  "/api/app/employee/account-links/bulk": ["post"],
+  "/api/app/employee/account-links/preview": ["post"],
   "/api/app/employee/employees/{id}/status": ["post"],
   "/api/app/employee/employees/{id}/status-history": ["get"],
   "/api/app/employee/form-config": ["get"],

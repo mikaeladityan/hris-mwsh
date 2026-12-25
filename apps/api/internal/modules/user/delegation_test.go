@@ -22,7 +22,6 @@ func TestNonSystemActorCannotManageAnAccountWithKeysItLacks(t *testing.T) {
 		{"profile", http.MethodPatch, base + "/" + rich + "/profile", map[string]any{"first_name": "X"}},
 		{"role", http.MethodPatch, base + "/" + rich + "/role", map[string]any{"role_id": roleRegular}},
 		{"status", http.MethodPatch, base + "/" + rich + "/status", map[string]any{"status": "SUSPENDED"}},
-		{"reset-password", http.MethodPost, base + "/" + rich + "/reset-password", map[string]any{"password": strongPassword}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -58,7 +57,6 @@ func TestNonSystemActorManagesAnAccountWhoseKeysItHolds(t *testing.T) {
 
 	wantStatus(t, e.do(http.MethodPatch, base+"/"+same+"/profile", e.actorToken(), map[string]any{"first_name": "A"}), 200)
 	wantStatus(t, e.do(http.MethodPatch, base+"/"+same+"/status", e.actorToken(), map[string]any{"status": "SUSPENDED"}), 200)
-	wantStatus(t, e.do(http.MethodPost, base+"/"+same+"/reset-password", e.actorToken(), map[string]any{"password": strongPassword}), 200)
 	wantStatus(t, e.do(http.MethodPatch, base+"/"+same+"/role", e.actorToken(), map[string]any{"role_id": roleRegular}), 200)
 }
 
@@ -67,5 +65,5 @@ func TestSystemActorManagesAnAccountWithAnyKeys(t *testing.T) {
 	e.seedWorld()
 	rich := e.account(1, "ACTIVE", roleRich, "Rich")
 
-	wantStatus(t, e.do(http.MethodPost, base+"/"+rich+"/reset-password", e.superToken(), map[string]any{"password": strongPassword}), 200)
+	wantStatus(t, e.do(http.MethodPatch, base+"/"+rich+"/status", e.superToken(), map[string]any{"status": "SUSPENDED"}), 200)
 }

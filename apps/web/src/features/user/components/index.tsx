@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useAtomValue } from "jotai";
 import { Can } from "@/components/auth/can";
-import { currentUserAtom } from "@/features/auth/auth.store";
+import { currentUserAtom, isActAsAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ActAsStartConfirm } from "@/features/me/act-as/components/act-as-start-confirm";
 import { ActAsTargetTable } from "@/features/me/act-as/components/act-as-target-table";
@@ -25,7 +25,7 @@ import { CreateUserDialog } from "./dialogs/create";
 import { EditProfileDialog } from "./dialogs/edit-profile";
 import { ChangeRoleDialog } from "./dialogs/change-role";
 import { ChangeStatusDialog } from "./dialogs/change-status";
-import { ResetPasswordDialog } from "./dialogs/reset-password";
+import { UserAccessLinkIssue, UserAccessLinkVoid } from "./dialogs/access-link";
 import { UserUsernameDialog } from "./dialogs/user-username-dialog";
 import { HardDeleteDialog } from "./dialogs/hard-delete";
 import { SuspendDialog } from "./dialogs/suspend";
@@ -99,6 +99,8 @@ function UserFullView() {
     const currentUser = useAtomValue(currentUserAtom);
     const isSystem = currentUser?.is_system === true;
     const currentUserId = currentUser?.id;
+    // An act-as session never makes or voids a link (AA-BR10).
+    const isActAs = useAtomValue(isActAsAtom);
     const { items, total, isLoading, isFetching, isError, refetch } = useUserQuery(table.queryParams);
     const { options: roleOptions, isLoading: rolesLoading } = useRoleOptions();
 
@@ -107,8 +109,8 @@ function UserFullView() {
     const closeAction = () => setActive(null);
 
     const columns = useMemo(
-        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has, isSystem, currentUserId }),
-        [has, isSystem, currentUserId],
+        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), can: has, isSystem, currentUserId, isActAs }),
+        [has, isSystem, currentUserId, isActAs],
     );
 
     const hasActiveFilters =
@@ -226,9 +228,8 @@ function UserFullView() {
             {active?.action === "status" ? (
                 <ChangeStatusDialog user={active.user} open onClose={closeAction} />
             ) : null}
-            {active?.action === "reset" ? (
-                <ResetPasswordDialog user={active.user} open onClose={closeAction} />
-            ) : null}
+            {active?.action === "link" ? <UserAccessLinkIssue user={active.user} onClose={closeAction} /> : null}
+            {active?.action === "link-void" ? <UserAccessLinkVoid user={active.user} onClose={closeAction} /> : null}
             {active?.action === "username" ? (
                 <UserUsernameDialog user={active.user} open onClose={closeAction} />
             ) : null}

@@ -275,3 +275,37 @@ Round 1 (user answered option 1 of each question, relayed by the coordinator):
 Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
 Design: 2026-12-22, SA and ARC (solo, one session): `ui.md`, `api.md`, `data.md`, `flow.md` here; deltas in `rbac` and
 `activity-log`. DESIGN review pending (the orchestrator runs it).
+
+---
+
+# Delta 2026-12-24: account activation and reset by link
+
+Status: implemented (plan `docs/plans/2026-12-24-account-activation.md`; Ready 2026-12-24 by the user). The shared discovery (problem, findings, rules AA-BR1 to AA-BR20, examples, abuse cases) is in
+[`auth`](../auth/README.md) → "Change 2026-12-24". This delta lists only what changes in `user`. Row IDs use the prefix `UA-`.
+
+## UA Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| UA-BR1 | The User-menu create keeps the typed password and sets `must_change_password`, so the new account reaches only the change-password step until the person changes the password. The 30-day deadline of employee BR37 counts it. The deadline job today selects only accounts that have an employee row (`employee/queries.sql:262`, `JOIN employees`), so the design changes its query to `LEFT JOIN employees` and lets it suspend an account with no employee (auth ASSUMPTION A11). A User-menu status change of such a suspended account back to ACTIVE clears the mark and restarts the period, as employee BR39 does for an employee account (the plan checks the `user` status route does this through the shared `accountadmin` function and adds it if not). | User Q4 (2026-12-24); auth AA-BR17, A8, A11 | service + job query | proposed |
+| UA-BR2 | `POST /api/app/users/{id}/reset-password` is **removed** (user decision 2026-12-24, batch 1 Q4). The new route `POST /api/app/users/{id}/access-link` makes the link of an account with no employee (the purpose follows the flag, AA-BR3), gated by `user:update` in the user scope, with the rules AA-BR3 to AA-BR12 of `auth`. A request to the old path answers 404. The new route takes only `replace_link_id`; any other body field is a 422. | User round 1 Q2 words; auth ASSUMPTION A1; user batch 1 Q4 | service + contract | proposed (breaking contract change, one release with the BFF) |
+| UA-BR3 | An account that belongs to an employee gets its link from the employee screen (`employee:manage`, employee BR14 scope). The User menu answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` for the link of such an account, as it does for status, role, and delete (`user` BR8). | `user` BR8; employee BR13 | service | proposed |
+| UA-BR4 | The User detail shows the account state of AA-BR18 for an account with no employee. The phone for the wa.me button is `users.phone`. The user detail response carries `activated_at`, `link_state`, `link_id`, `link_purpose`, and `link_expires_at`, so the four states show on every visit (aa-s0-F7, aa-s3-F8). | auth AA-BR13, AA-BR18 | web + API | proposed |
+| UA-BR5 | Both link row actions ("Buat Tautan Akun", "Batalkan Tautan") show only for a target that the User menu may change: not the own account, not an employee-owned account, not a protected target (UA-BR3 and the role and status rules). "Batalkan Tautan" shows only while a link is live. The service checks the same facts again after the account session lock (scope, employee owner, protected target), not only before (aa-s3-F1, aa-s3-F9). | `user` BR1, BR2, BR8; `user/service.go:605` | web + service | proposed |
+
+Note on UA-BR3 against today: `user` AC18 keeps the password reset allowed for an employee-owned account (employee BR13). With the link, the User menu no longer resets
+a password for any account, so the employee screen is the only place for an employee account. `ARC` confirms this at design; if the User menu must keep it, UA-BR3 loses its
+last sentence.
+
+## UA Acceptance criteria
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| UA-AC1 | UA-BR1 | Given an administrator creates an account with the typed password `Aa1!aaaa`, when the person logs in, then the login answers 200, `must_change_password` is true, and `GET /api/app/users` answers 403 `PASSWORD_CHANGE_REQUIRED`. | route test |
+| UA-AC2 | UA-BR2 | Given `POST /api/app/users/{id}/reset-password`, with a body or without, then the reply is 404 (the route is gone). | route test (screen: -) |
+| UA-AC3 | UA-BR3 | Given an account that belongs to an employee, when the User menu makes a link, then the reply is 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`; the employee route makes it. | route test |
+| UA-AC4 | UA-BR2 | Given an administrator A whose company access is company A only (no `company:access:all`) and a target account B whose access list holds company B only, when A makes or voids a link for B, then the reply is 404 with the same body as for an id that does not exist. Compare both bodies. | route test (screen: -, API only) |
+| UA-AC5 | UA-BR2 | Given an account with no employee, when the administrator posts `access-link` with an empty body, then the reply is 201 with a token, the purpose by the flag, `expires_at`, and the old password still works. Given a body with a `password` field, then the reply is 422. | route test (screen: -) |
+| UA-AC6 | UA-BR4 | Given four accounts with no employee (never activated with no link, a live link to 2026-12-31, an expired link, activated), when the administrator opens each detail, then it shows "Belum diaktivasi", "Tautan berlaku sampai 31 Desember 2026", "Tautan kedaluwarsa", "Aktif sejak <date>". The live date shows on a visit later than the issue. | UI test |
+| UA-AC7 | UA-BR1 | Given an account with no employee made by the User menu with the flag, active for 31 days and never changed, when the daily deadline job runs, then the account is SUSPENDED with the deadline mark. Given the administrator sets it ACTIVE, then the mark clears and the period restarts. The run goes through the daily job code (`disableOne` with no employee row), and the test checks the SUSPENDED status, the sessions ended, one activity line with the account id and no email, and the notice. Given an account that holds `company:access:all` and lists company A, then an administrator with company A only gets 0 notices and an all-scope administrator gets 1. | service test (screen: -) |
+| UA-AC8 | UA-BR5 | Given the own account, an employee-owned account, or a protected target, then neither link row action shows. Given a request that waits for the account session lock (the test holds the lock in another transaction), when the actor's scope is revoked and committed during the wait and the lock is released, then POST answers 404 and makes no link, and DELETE answers 404 and voids no link (a check only before the lock would pass this test wrongly). | UI test + race test |

@@ -25,6 +25,10 @@ vi.mock("@/features/employee/employee.service", () => ({ update: vi.fn(), sensit
 vi.mock("@/features/employee/use.employee", () => ({
     useEmployeeDetail: () => ({ ...mocks.detail, refetch: vi.fn() }),
     useEmployeeStatusHistory: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+    // The group Akun mounts the link buttons (T26); this file does not click them.
+    useAccountLinkStateLoader: () => vi.fn(),
+    useActionAccountLinkIssue: () => ({ mutateAsync: vi.fn() }),
+    useActionAccountLinkVoid: () => ({ mutateAsync: vi.fn() }),
 }));
 vi.mock("@/features/organization/components/assignment-tab", () => ({ AssignmentTab: () => null }));
 vi.mock("@/features/organization/components/contract-tab", () => ({ ContractTab: () => null }));
