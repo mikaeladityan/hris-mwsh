@@ -34,6 +34,11 @@ func newStoreEnv(t *testing.T) *storeEnv {
 	dbtest.ResetAccessData(t, pool)
 	// The CASCADE of this statement reaches the leave ledger through its foreign keys (migration 00047).
 	dbtest.TruncateCascade(t, pool, `TRUNCATE employees CASCADE`)
+	// The kind row of the list "leave_type" comes from the post-sync seed of cmd/migrate (plan T68, track be-wire), which
+	// the migrated template does not hold. A test registers it, and starts without the items of an earlier test. The
+	// CASCADE of the item delete removes the leave_types rows.
+	mustExec(t, pool, `DELETE FROM reference_list_items WHERE kind = 'leave_type'`)
+	mustExec(t, pool, `INSERT INTO reference_list_kinds (kind, managed_by_module) VALUES ('leave_type', true) ON CONFLICT (kind) DO NOTHING`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)
