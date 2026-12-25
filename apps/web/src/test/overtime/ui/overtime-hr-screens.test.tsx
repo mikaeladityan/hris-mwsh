@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
     holidayCalls: [] as unknown[],
     verify: {} as Record<string, unknown>,
     decide: {} as Record<string, unknown>,
+    slot: {} as Record<string, unknown>,
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -51,7 +52,7 @@ vi.mock("@/features/overtime/use.overtime", () => ({
         mocks.holidayCalls.push(query);
         return mocks.holiday;
     },
-    useOvertimeHolidayDecisionSlot: () => ({}),
+    useOvertimeHolidayDecisionSlot: () => mocks.slot,
     useFormOvertimeHolidayDecision: () => mocks.decide,
 }));
 
@@ -140,6 +141,7 @@ beforeEach(() => {
     Object.assign(mocks.holiday, { data: { items: [holidayRow()], total: 1, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
     mocks.realizationCalls.length = 0;
     mocks.holidayCalls.length = 0;
+    mocks.slot = {};
 });
 afterEach(() => {
     cleanup();
@@ -310,6 +312,23 @@ describe("OvertimeHolidayList", () => {
         renderList();
         const credits = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[5]!.textContent);
         expect(credits).toEqual(["0,5 hari", "0 hari"]);
+    });
+
+    it("shows `Kirim Ulang` on the page while a lost answer waits, even when the row left the tab (tofe-r1-s13-F1)", () => {
+        mocks.slot = { attempt: { phase: "uncertain", target: { kind: "overtime-holiday-decision", id: "gone-row" } } };
+        Object.assign(mocks.decide, { uncertain: true });
+        Object.assign(mocks.holiday, { data: { items: [holidayRow({ status: "APPROVED" })], total: 1, page: 1, take: 25 } });
+        renderList({ page: 1, tab: "done" });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(mocks.decide.resend).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s13-F3)", () => {
+        Object.assign(mocks.holiday, { data: { items: [], total: 25, page: 2, take: 25 } });
+        const onSearch = vi.fn();
+        renderWith(<OvertimeHolidayList search={{ page: 2 }} onSearch={onSearch} />, [PERMISSIONS.overtime.holidayWorkValidate]);
+        expect(screen.queryByText("Tidak ada kerja hari libur yang perlu divalidasi")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1 });
     });
 
     it("shows the empty text of the pending tab", () => {
