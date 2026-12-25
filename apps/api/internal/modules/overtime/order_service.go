@@ -402,7 +402,9 @@ func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, actor Actor, r
 	}
 	// EffectivePlacement answers for every employee that exists, with an empty location on a date that no assignment covers.
 	// Such a candidate reads in UTC. It counts only when no candidate has a location: a candidate with a location is the
-	// placement, and a date before it is not covered (the first day of a placement).
+	// placement, and a date before it is not covered (the first day of a placement). employee_assignments.location_id is
+	// NOT NULL (migration 00007), so an empty LocationID always means that no assignment covers the date (tobo-r4-r4-s0-F1
+	// was rejected on this ground).
 	located := false
 	for _, key := range order {
 		located = located || probes[key].place.LocationID != ""
