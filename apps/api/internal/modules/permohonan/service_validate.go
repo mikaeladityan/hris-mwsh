@@ -201,7 +201,7 @@ func (s *service) inspect(ctx context.Context, d dbtx, f formInput) (checkedRequ
 func (s *service) inspectTimeOff(ctx context.Context, d dbtx, reads validationReads, c checkedRequest) (checkedRequest, error) {
 	f := c.Form
 	typ, err := s.Types.Get(ctx, d, f.LeaveTypeID, c.Today)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, timeoffports.ErrLeaveTypeNotFound) {
 		return checkedRequest{}, domainError(CodeTypeNotAllowed, "Jenis cuti tidak tersedia")
 	}
 	if err != nil {

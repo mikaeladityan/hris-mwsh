@@ -21,6 +21,10 @@ type DBTX = dbstore.DBTX
 // ErrNotWired means that a port has no real implementation yet. A caller must treat it as a failure.
 var ErrNotWired = errors.New("timeoffports: no implementation is wired for this port")
 
+// ErrLeaveTypeNotFound is what TypeReader.Get returns when the type does not exist or is not visible. A module port
+// never leaks a store error such as pgx.ErrNoRows, so the caller maps this sentinel.
+var ErrLeaveTypeNotFound = errors.New("timeoffports: leave type not found")
+
 // EmployeeDate is an employee and a local date.
 type EmployeeDate struct {
 	EmployeeID string

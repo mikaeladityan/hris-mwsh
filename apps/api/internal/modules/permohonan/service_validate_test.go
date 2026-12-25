@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
@@ -35,7 +33,7 @@ func (f *fakeTypes) Get(_ context.Context, _ timeoffports.DBTX, id string, asOf 
 	f.asOf = append(f.asOf, asOf)
 	build, ok := f.types[id]
 	if !ok {
-		return timeoffports.LeaveType{}, pgx.ErrNoRows
+		return timeoffports.LeaveType{}, timeoffports.ErrLeaveTypeNotFound
 	}
 	return build(asOf), nil
 }
