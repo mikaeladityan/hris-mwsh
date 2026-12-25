@@ -269,6 +269,44 @@ UPDATE overtime_order_steps
 SET escalated_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::text AND status = 'PENDING' AND escalated_at IS NULL;
 
+-- name: ListWaitingForCaller :many
+-- The queue source (plan T56): PENDING orders whose current step the caller can decide, in the queue order (created_at
+-- descending, then id; the source name is the same for every row). The step is either the stored Atasan of the caller or
+-- a step whose key the caller holds. The caller never sees an order that the caller created (SELF_DECISION). The company
+-- access list cuts the rows. after_created_at and after_id are the cursor: rows strictly after it.
+SELECT o.*, s.due_at AS step_due_at
+FROM overtime_orders o
+JOIN overtime_order_steps s ON s.order_id = o.id AND s.step_order = o.current_step_order AND s.status = 'PENDING'
+WHERE o.status = 'PENDING'
+  AND o.window_start > sqlc.arg(now)::timestamptz
+  AND (sqlc.arg(scope_all)::boolean OR o.company_id = ANY (sqlc.arg(company_ids)::text[]))
+  AND (sqlc.narg(caller_employee_id)::text IS NULL OR o.created_by_employee_id <> sqlc.narg(caller_employee_id)::text)
+  AND o.created_by_account_id <> sqlc.arg(caller_account_id)::text
+  AND (s.approver_employee_id = sqlc.narg(caller_employee_id)::text OR s.permission_key = ANY (sqlc.arg(permission_keys)::text[]))
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+       OR o.created_at < sqlc.narg(after_created_at)::timestamptz
+       OR (o.created_at = sqlc.narg(after_created_at)::timestamptz AND o.id > sqlc.narg(after_id)::text))
+ORDER BY o.created_at DESC, o.id ASC
+LIMIT sqlc.arg(page_limit)::int;
+
+-- name: CountWaitingForCaller :one
+-- The same rows as ListWaitingForCaller, counted.
+SELECT count(*)::int AS waiting
+FROM overtime_orders o
+JOIN overtime_order_steps s ON s.order_id = o.id AND s.step_order = o.current_step_order AND s.status = 'PENDING'
+WHERE o.status = 'PENDING'
+  AND o.window_start > sqlc.arg(now)::timestamptz
+  AND (sqlc.arg(scope_all)::boolean OR o.company_id = ANY (sqlc.arg(company_ids)::text[]))
+  AND (sqlc.narg(caller_employee_id)::text IS NULL OR o.created_by_employee_id <> sqlc.narg(caller_employee_id)::text)
+  AND o.created_by_account_id <> sqlc.arg(caller_account_id)::text
+  AND (s.approver_employee_id = sqlc.narg(caller_employee_id)::text OR s.permission_key = ANY (sqlc.arg(permission_keys)::text[]));
+
+-- name: EmployeeAccounts :many
+-- The accounts of employees, for a notification. An employee with no account has no row (the notice is skipped).
+SELECT id AS employee_id, account_id
+FROM employees
+WHERE id = ANY (sqlc.arg(employee_ids)::text[]) AND account_id IS NOT NULL;
+
 -- ===== Realizations and verifications =====
 
 -- name: DueRealization :many

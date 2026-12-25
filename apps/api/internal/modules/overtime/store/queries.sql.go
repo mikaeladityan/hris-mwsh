@@ -150,6 +150,42 @@ func (q *Queries) CancelOrder(ctx context.Context, arg CancelOrderParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const countWaitingForCaller = `-- name: CountWaitingForCaller :one
+SELECT count(*)::int AS waiting
+FROM overtime_orders o
+JOIN overtime_order_steps s ON s.order_id = o.id AND s.step_order = o.current_step_order AND s.status = 'PENDING'
+WHERE o.status = 'PENDING'
+  AND o.window_start > $1::timestamptz
+  AND ($2::boolean OR o.company_id = ANY ($3::text[]))
+  AND ($4::text IS NULL OR o.created_by_employee_id <> $4::text)
+  AND o.created_by_account_id <> $5::text
+  AND (s.approver_employee_id = $4::text OR s.permission_key = ANY ($6::text[]))
+`
+
+type CountWaitingForCallerParams struct {
+	Now              pgtype.Timestamptz
+	ScopeAll         bool
+	CompanyIds       []string
+	CallerEmployeeID pgtype.Text
+	CallerAccountID  string
+	PermissionKeys   []string
+}
+
+// The same rows as ListWaitingForCaller, counted.
+func (q *Queries) CountWaitingForCaller(ctx context.Context, arg CountWaitingForCallerParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countWaitingForCaller,
+		arg.Now,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CallerEmployeeID,
+		arg.CallerAccountID,
+		arg.PermissionKeys,
+	)
+	var waiting int32
+	err := row.Scan(&waiting)
+	return waiting, err
+}
+
 const currentRevisionNo = `-- name: CurrentRevisionNo :one
 SELECT COALESCE(MAX(revision_no), 0)::int AS revision_no
 FROM overtime_verifications
@@ -498,6 +534,38 @@ func (q *Queries) DueRealization(ctx context.Context, arg DueRealizationParams) 
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const employeeAccounts = `-- name: EmployeeAccounts :many
+SELECT id AS employee_id, account_id
+FROM employees
+WHERE id = ANY ($1::text[]) AND account_id IS NOT NULL
+`
+
+type EmployeeAccountsRow struct {
+	EmployeeID string
+	AccountID  pgtype.Text
+}
+
+// The accounts of employees, for a notification. An employee with no account has no row (the notice is skipped).
+func (q *Queries) EmployeeAccounts(ctx context.Context, employeeIds []string) ([]EmployeeAccountsRow, error) {
+	rows, err := q.db.Query(ctx, employeeAccounts, employeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmployeeAccountsRow{}
+	for rows.Next() {
+		var i EmployeeAccountsRow
+		if err := rows.Scan(&i.EmployeeID, &i.AccountID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1654,6 +1722,127 @@ func (q *Queries) ListVerifications(ctx context.Context, realizationID string) (
 			&i.IdempotencyKey,
 			&i.RequestHash,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWaitingForCaller = `-- name: ListWaitingForCaller :many
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, s.due_at AS step_due_at
+FROM overtime_orders o
+JOIN overtime_order_steps s ON s.order_id = o.id AND s.step_order = o.current_step_order AND s.status = 'PENDING'
+WHERE o.status = 'PENDING'
+  AND o.window_start > $1::timestamptz
+  AND ($2::boolean OR o.company_id = ANY ($3::text[]))
+  AND ($4::text IS NULL OR o.created_by_employee_id <> $4::text)
+  AND o.created_by_account_id <> $5::text
+  AND (s.approver_employee_id = $4::text OR s.permission_key = ANY ($6::text[]))
+  AND ($7::timestamptz IS NULL
+       OR o.created_at < $7::timestamptz
+       OR (o.created_at = $7::timestamptz AND o.id > $8::text))
+ORDER BY o.created_at DESC, o.id ASC
+LIMIT $9::int
+`
+
+type ListWaitingForCallerParams struct {
+	Now              pgtype.Timestamptz
+	ScopeAll         bool
+	CompanyIds       []string
+	CallerEmployeeID pgtype.Text
+	CallerAccountID  string
+	PermissionKeys   []string
+	AfterCreatedAt   pgtype.Timestamptz
+	AfterID          pgtype.Text
+	PageLimit        int32
+}
+
+type ListWaitingForCallerRow struct {
+	ID                  string
+	Reference           string
+	EmployeeID          string
+	CompanyID           string
+	CreatedByEmployeeID string
+	CreatedByAccountID  string
+	WorkDate            pgtype.Date
+	WindowStart         pgtype.Timestamptz
+	WindowEnd           pgtype.Timestamptz
+	WindowMinutes       pgtype.Int4
+	DayType             string
+	Compensation        string
+	Reason              string
+	Status              string
+	CurrentStepOrder    pgtype.Int4
+	WorkflowVersionID   string
+	RowVersion          int32
+	IdempotencyKey      string
+	RequestHash         string
+	AcceptedAt          pgtype.Timestamptz
+	AcceptedByAccountID pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	CancelledAt         pgtype.Timestamptz
+	ExpiredAt           pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	StepDueAt           pgtype.Timestamptz
+}
+
+// The queue source (plan T56): PENDING orders whose current step the caller can decide, in the queue order (created_at
+// descending, then id; the source name is the same for every row). The step is either the stored Atasan of the caller or
+// a step whose key the caller holds. The caller never sees an order that the caller created (SELF_DECISION). The company
+// access list cuts the rows. after_created_at and after_id are the cursor: rows strictly after it.
+func (q *Queries) ListWaitingForCaller(ctx context.Context, arg ListWaitingForCallerParams) ([]ListWaitingForCallerRow, error) {
+	rows, err := q.db.Query(ctx, listWaitingForCaller,
+		arg.Now,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CallerEmployeeID,
+		arg.CallerAccountID,
+		arg.PermissionKeys,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.PageLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWaitingForCallerRow{}
+	for rows.Next() {
+		var i ListWaitingForCallerRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.CreatedByEmployeeID,
+			&i.CreatedByAccountID,
+			&i.WorkDate,
+			&i.WindowStart,
+			&i.WindowEnd,
+			&i.WindowMinutes,
+			&i.DayType,
+			&i.Compensation,
+			&i.Reason,
+			&i.Status,
+			&i.CurrentStepOrder,
+			&i.WorkflowVersionID,
+			&i.RowVersion,
+			&i.IdempotencyKey,
+			&i.RequestHash,
+			&i.AcceptedAt,
+			&i.AcceptedByAccountID,
+			&i.DecidedAt,
+			&i.CancelledAt,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.StepDueAt,
 		); err != nil {
 			return nil, err
 		}
