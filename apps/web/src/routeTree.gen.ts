@@ -120,6 +120,7 @@ import { Route as applicationAttendanceGeofencesLocationIdIndexRouteImport } fro
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationEmployeeImportBatchesIndexRouteImport } from './app/(application)/employee/import/batches/index'
 import { Route as applicationEmployeeImportBatchesIdRouteImport } from './app/(application)/employee/import/batches/$id'
+import { Route as applicationPermohonanPersetujuanLemburIdRouteImport } from './app/(application)/permohonan/persetujuan/lembur/$id'
 import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
 import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
@@ -771,6 +772,12 @@ const applicationEmployeeImportBatchesIdRoute =
     path: '/employee/import/batches/$id',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPermohonanPersetujuanLemburIdRoute =
+  applicationPermohonanPersetujuanLemburIdRouteImport.update({
+    id: '/permohonan/persetujuan/lembur/$id',
+    path: '/permohonan/persetujuan/lembur/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSchedulePatternsIdIndexRoute =
   applicationSchedulePatternsIdIndexRouteImport.update({
     id: '/schedule/patterns/$id/',
@@ -942,6 +949,7 @@ export interface FileRoutesByFullPath {
   '/me/permohonan/': typeof employeeMePermohonanIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/permohonan/persetujuan/lembur/$id': typeof applicationPermohonanPersetujuanLemburIdRoute
   '/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
@@ -1062,6 +1070,7 @@ export interface FileRoutesByTo {
   '/me/permohonan': typeof employeeMePermohonanIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/permohonan/persetujuan/lembur/$id': typeof applicationPermohonanPersetujuanLemburIdRoute
   '/attendance/geofences/$locationId': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/employee/import/batches': typeof applicationEmployeeImportBatchesIndexRoute
   '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
@@ -1186,6 +1195,7 @@ export interface FileRoutesById {
   '/(employee)/me/permohonan/': typeof employeeMePermohonanIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/(application)/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
+  '/(application)/permohonan/persetujuan/lembur/$id': typeof applicationPermohonanPersetujuanLemburIdRoute
   '/(application)/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
   '/(application)/employee/import/batches/': typeof applicationEmployeeImportBatchesIndexRoute
   '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
@@ -1309,6 +1319,7 @@ export interface FileRouteTypes {
     | '/me/permohonan/'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
+    | '/permohonan/persetujuan/lembur/$id'
     | '/attendance/geofences/$locationId/'
     | '/employee/import/batches/'
     | '/schedule/patterns/$id/'
@@ -1429,6 +1440,7 @@ export interface FileRouteTypes {
     | '/me/permohonan'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
+    | '/permohonan/persetujuan/lembur/$id'
     | '/attendance/geofences/$locationId'
     | '/employee/import/batches'
     | '/schedule/patterns/$id'
@@ -1552,6 +1564,7 @@ export interface FileRouteTypes {
     | '/(employee)/me/permohonan/'
     | '/(application)/employee/$id/assignments/new'
     | '/(application)/employee/import/batches/$id'
+    | '/(application)/permohonan/persetujuan/lembur/$id'
     | '/(application)/attendance/geofences/$locationId/'
     | '/(application)/employee/import/batches/'
     | '/(application)/schedule/patterns/$id/'
@@ -2372,6 +2385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeImportBatchesIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/permohonan/persetujuan/lembur/$id': {
+      id: '/(application)/permohonan/persetujuan/lembur/$id'
+      path: '/permohonan/persetujuan/lembur/$id'
+      fullPath: '/permohonan/persetujuan/lembur/$id'
+      preLoaderRoute: typeof applicationPermohonanPersetujuanLemburIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/schedule/patterns/$id/': {
       id: '/(application)/schedule/patterns/$id/'
       path: '/schedule/patterns/$id'
@@ -2560,6 +2580,7 @@ interface applicationRouteRouteChildren {
   applicationScheduleRostersIndexRoute: typeof applicationScheduleRostersIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
   applicationEmployeeImportBatchesIdRoute: typeof applicationEmployeeImportBatchesIdRoute
+  applicationPermohonanPersetujuanLemburIdRoute: typeof applicationPermohonanPersetujuanLemburIdRoute
   applicationAttendanceGeofencesLocationIdIndexRoute: typeof applicationAttendanceGeofencesLocationIdIndexRoute
   applicationEmployeeImportBatchesIndexRoute: typeof applicationEmployeeImportBatchesIndexRoute
   applicationSchedulePatternsIdIndexRoute: typeof applicationSchedulePatternsIdIndexRoute
@@ -2652,6 +2673,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationEmployeeIdAssignmentsNewRoute,
   applicationEmployeeImportBatchesIdRoute:
     applicationEmployeeImportBatchesIdRoute,
+  applicationPermohonanPersetujuanLemburIdRoute:
+    applicationPermohonanPersetujuanLemburIdRoute,
   applicationAttendanceGeofencesLocationIdIndexRoute:
     applicationAttendanceGeofencesLocationIdIndexRoute,
   applicationEmployeeImportBatchesIndexRoute:

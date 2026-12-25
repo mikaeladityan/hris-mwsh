@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    Link: ({ to, params, children }: { to: string; params?: Record<string, string>; children: ReactNode }) =>
+        createElement("a", { href: Object.entries(params ?? {}).reduce((path, [key, value]) => path.replace(`$${key}`, value), to) }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: (key: string) => mocks.can.has(key) }) }));

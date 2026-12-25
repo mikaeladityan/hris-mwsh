@@ -12,7 +12,7 @@ import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { toDecisionCommand } from "../permohonan-decision.values";
-import { formatInstant, formatUnits } from "../permohonan.format";
+import { formatInstantInZone, formatUnits } from "../permohonan.format";
 import { KIND_LABELS } from "../permohonan.labels";
 import { useFormPermohonanDecision, usePermohonanDecisionSlot, usePermohonanRequest } from "../use.permohonan";
 import { PermohonanDecisionDialog } from "./permohonan-decision-dialog";
@@ -27,9 +27,9 @@ function decisionFacts(request: ResponsePermohonanRequestDTO): Array<[string, st
     const facts: Array<[string, string]> = [["Karyawan", `${request.employee_name} (${request.employee_number})`], ...keyFacts(request)];
     const { attendance } = request;
     if (attendance) {
-        // The contract carries no zone for the request, so the moments show in the zone of the browser.
-        if (attendance.proposed_in) facts.push(["Usulan Jam Masuk", formatInstant(attendance.proposed_in)]);
-        if (attendance.proposed_out) facts.push(["Usulan Jam Pulang", formatInstant(attendance.proposed_out)]);
+        // The approver may sit in another zone: the moments show in the zone of the work location of the employee (`time_zone`).
+        if (attendance.proposed_in) facts.push(["Usulan Jam Masuk", formatInstantInZone(attendance.proposed_in, attendance.time_zone)]);
+        if (attendance.proposed_out) facts.push(["Usulan Jam Pulang", formatInstantInZone(attendance.proposed_out, attendance.time_zone)]);
     }
     if (request.cancellation) facts.push(["Hari Dibatalkan", request.cancellation.days.map((day) => day.work_date).join(", ")]);
     if (request.balance) facts.push(["Saldo", `Sisa ${formatUnits(request.balance.available_units)}`]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanceHint, formatDateRange, formatInstant, formatLongRange, formatUnits } from "@/features/permohonan/permohonan.format";
+import { balanceHint, formatDateRange, formatInstant, formatInstantInZone, formatLongRange, formatUnits } from "@/features/permohonan/permohonan.format";
 
 describe("formatDateRange", () => {
     it("shows one date for a single day and for a missing end", () => {
@@ -53,6 +53,22 @@ describe("balanceHint (BR16, the server counts)", () => {
         expect(balanceHint({ units: 8, available_units: 4, hold_ok: false, attachment_required: false, attachment_allowed: false })).toBe(
             "Sisa saldo 2 hari. Pengajuan ini memakai 4 hari dan melebihi saldo.",
         );
+    });
+});
+
+describe("formatInstantInZone", () => {
+    it("shows the moment in the zone of the record, with the zone label, never the browser zone", () => {
+        // One instant, two zones: the browser zone equals at most one of them, so the other proves the zone argument.
+        expect(formatInstantInZone("2027-01-05T02:30:00Z", "Asia/Jayapura")).toBe("5 Jan 2027, 11.30 WIT");
+        expect(formatInstantInZone("2027-01-05T02:30:00Z", "Asia/Jakarta")).toBe("5 Jan 2027, 09.30 WIB");
+    });
+
+    it("rolls the date over in a zone that is a day ahead of UTC", () => {
+        expect(formatInstantInZone("2027-01-05T20:00:00Z", "Asia/Makassar")).toBe("6 Jan 2027, 04.00 WITA");
+    });
+
+    it("answers a dash for an instant that does not parse", () => {
+        expect(formatInstantInZone("not-a-date", "Asia/Jakarta")).toBe("-");
     });
 });
 

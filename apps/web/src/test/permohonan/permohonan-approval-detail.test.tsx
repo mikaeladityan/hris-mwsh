@@ -76,6 +76,25 @@ afterEach(() => {
 });
 
 describe("PermohonanApprovalDetail", () => {
+    it("ProposedTimesInDtoZone: the proposed punches of the employee show in `attendance.time_zone`, not the browser zone", () => {
+        // 02:30Z is 11.30 in Jayapura (WIT) and 10.30 in Makassar (WITA). The browser zone can match at most one of them.
+        mocks.request.data = REQUEST({
+            kind: "ATTENDANCE",
+            time_off: null,
+            attendance: {
+                work_date: "2027-01-05",
+                time_zone: "Asia/Jayapura",
+                occurrence_no: 1,
+                attendance_kind: "FORGOT_CLOCK_IN",
+                proposed_in: "2027-01-05T02:30:00Z",
+                proposed_out: "2027-01-05T09:30:00Z",
+            },
+        } as unknown as Partial<ResponsePermohonanRequestDTO>);
+        render(<PermohonanApprovalDetail id={ID} />);
+        expect(screen.getByText("5 Jan 2027, 11.30 WIT")).toBeTruthy();
+        expect(screen.getByText("5 Jan 2027, 18.30 WIT")).toBeTruthy();
+    });
+
     it("DecisionDialog: `Setujui` opens a dialog with an optional note and sends the step the approver saw (AC2)", async () => {
         render(<PermohonanApprovalDetail id={ID} />);
         fireEvent.click(screen.getByRole("button", { name: "Setujui" }));

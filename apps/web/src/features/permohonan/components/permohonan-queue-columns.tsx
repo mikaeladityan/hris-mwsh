@@ -11,11 +11,10 @@ const NUMBER_CLASS = "text-sm font-bold text-foreground hover:underline";
 /** A request opens its decision page; an overtime order item opens the overtime decision page (T91). */
 function Reference({ item }: { item: PermohonanInboxItemDTO }) {
     if (item.kind === "OVERTIME_ORDER") {
-        // The overtime decision route comes with T91. A plain anchor keeps this file free of a route that does not exist yet.
         return (
-            <a href={`/permohonan/persetujuan/lembur/${item.id}`} className={NUMBER_CLASS}>
+            <Link to="/permohonan/persetujuan/lembur/$id" params={{ id: item.id }} className={NUMBER_CLASS}>
                 {item.reference}
-            </a>
+            </Link>
         );
     }
     return (

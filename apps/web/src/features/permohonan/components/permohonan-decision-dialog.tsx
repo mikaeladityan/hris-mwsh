@@ -5,12 +5,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 const NOTE_MAX = 500;
-const COPY = {
-    APPROVE: { title: "Setujui permohonan?", description: "Catatan boleh dikosongkan. Karyawan melihat catatan ini.", confirm: "Setujui", variant: "success" },
-    REJECT: { title: "Tolak permohonan?", description: "Tulis alasan penolakan agar karyawan tahu. Catatan boleh dikosongkan.", confirm: "Tolak", variant: "destructive" },
-} as const;
+const copyFor = (subject: string) =>
+    ({
+        APPROVE: { title: `Setujui ${subject}?`, description: "Catatan boleh dikosongkan. Karyawan melihat catatan ini.", confirm: "Setujui", variant: "success" },
+        REJECT: { title: `Tolak ${subject}?`, description: "Tulis alasan penolakan agar karyawan tahu. Catatan boleh dikosongkan.", confirm: "Tolak", variant: "destructive" },
+    }) as const;
 
 interface Props {
+    /** What the dialog decides, inside the title: "permohonan" (default) or "perintah lembur". */
+    subject?: string;
     /** The decision to confirm. Null: the dialog is closed. */
     decision: "APPROVE" | "REJECT" | null;
     onClose: () => void;
@@ -19,7 +22,7 @@ interface Props {
 }
 
 /** The dialog of `Setujui` and `Tolak` (permohonan ui.md → Decision): an optional note and one finishing action (DS-B03). */
-export function PermohonanDecisionDialog({ decision, onClose, onConfirm }: Props) {
+export function PermohonanDecisionDialog({ decision, onClose, onConfirm, subject = "permohonan" }: Props) {
     const [note, setNote] = useState("");
     const [problem, setProblem] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -30,7 +33,7 @@ export function PermohonanDecisionDialog({ decision, onClose, onConfirm }: Props
         }
     }, [decision]);
     if (!decision) return null;
-    const copy = COPY[decision];
+    const copy = copyFor(subject)[decision];
 
     const send = async () => {
         setBusy(true);

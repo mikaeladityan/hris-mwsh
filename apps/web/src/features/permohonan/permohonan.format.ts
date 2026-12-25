@@ -1,6 +1,8 @@
 // Display helpers of the permohonan screens. The server sends half-day units; the client divides by 2 for display only
 // (S10, BR16). A calendar date (`YYYY-MM-DD`) is formatted in UTC so it never shifts by a time zone.
+import { zoneLabel } from "@/features/attendance/today.logic";
 import type { ResponsePermohonanPreviewDTO } from "@/lib/contract-types";
+import { instantToLocal } from "@/lib/local-time";
 import { formatQuantity } from "@/lib/utils";
 
 const UNITS_PER_DAY = 2;
@@ -50,6 +52,16 @@ export const formatInstant = (instant: string): string => {
     const time = date.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
     return `${day}, ${time}`;
 };
+
+/**
+ * "5 Jan 2027, 11.30 WIT": a moment of another employee in the zone of the record (`time_zone` of the DTO), never the
+ * browser zone. The approver may sit in another zone than the employee. A bad instant gives "-".
+ */
+export function formatInstantInZone(instant: string, timeZone: string): string {
+    const local = instantToLocal(instant, timeZone);
+    if (!local) return "-";
+    return `${formatDateRange(local.date, null)}, ${local.time.replace(":", ".")} ${zoneLabel(timeZone, instant)}`;
+}
 
 /** The line under the date fields. The numbers come from the preview of the server. */
 export function balanceHint(preview: ResponsePermohonanPreviewDTO): string {
