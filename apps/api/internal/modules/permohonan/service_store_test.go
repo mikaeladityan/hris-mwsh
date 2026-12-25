@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -68,8 +69,9 @@ func TestPermohonanStoreInsertRequestRetriesATakenReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.refs) != 3 || got.Reference != "PMH-00000003" {
-		t.Fatalf("calls %v, reference %q, want 3 calls with distinct references and the third kept", f.refs, got.Reference)
+	// Three distinct references, one per call: a retry that reused the taken reference would end in 01, 01, 03.
+	if want := []string{"PMH-00000001", "PMH-00000002", "PMH-00000003"}; !slices.Equal(f.refs, want) || got.Reference != "PMH-00000003" {
+		t.Fatalf("calls %v, reference %q, want %v with the third kept", f.refs, got.Reference, want)
 	}
 }
 

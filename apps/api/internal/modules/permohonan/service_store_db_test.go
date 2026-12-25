@@ -159,12 +159,23 @@ func TestPermohonanStoreReferenceCollisionRetries(t *testing.T) {
 		}
 		return randomReference()
 	}
-	second, err := insertRequest(context.Background(), f.q, store.InsertRequestParams{
-		EmployeeID: f.emp2, CompanyID: f.company, Kind: store.PermohonanKindDAYCHANGE, WorkflowVersionID: f.version,
-		SubmitDate: date(2026, 12, 25), CreatedByAccountID: f.account, IdempotencyKey: "other", RequestHash: "hash",
-	}, gen)
+	// The submit runs in one transaction. A retry that followed a failed statement would meet SQLSTATE 25P02 (the
+	// transaction is aborted), so the collision must not abort it: ON CONFLICT DO NOTHING returns no row (tobp2-r1 s43).
+	var second store.PermohonanRequest
+	err := db.InTx(context.Background(), f.pool, func(tx pgx.Tx) error {
+		var err error
+		second, err = insertRequest(context.Background(), store.New(tx), store.InsertRequestParams{
+			EmployeeID: f.emp2, CompanyID: f.company, Kind: store.PermohonanKindDAYCHANGE, WorkflowVersionID: f.version,
+			SubmitDate: date(2026, 12, 25), CreatedByAccountID: f.account, IdempotencyKey: "other", RequestHash: "hash",
+		}, gen)
+		return err
+	})
 	if err != nil || calls != 2 || second.Reference == first.Reference {
-		t.Fatalf("calls %d, reference %q, error %v, want one retry and a new reference", calls, second.Reference, err)
+		t.Fatalf("calls %d, reference %q, error %v, want one retry, a new reference, and a commit", calls, second.Reference, err)
+	}
+	got, err := f.q.GetRequest(context.Background(), second.ID)
+	if err != nil || got.Reference != second.Reference {
+		t.Fatalf("read of the committed request through the pool: %+v, %v", got, err)
 	}
 }
 
@@ -223,7 +234,33 @@ func TestPermohonanStoreClaimsOverlap(t *testing.T) {
 	if err != nil || len(again) != 0 {
 		t.Fatalf("second release: %v, %d rows, want 0", err, len(again))
 	}
+	// The released morning is free again, and the live afternoon of the other request still holds its half day. An
+	// overlap constraint that kept the released claim would refuse the morning (tobp2-r1 s43).
+	c := f.request(t, f.q, f.emp1, store.PermohonanKindDAYCHANGE, "")
+	if _, err := f.claim(t, f.q, c, 28, store.PermohonanDayPartMORNING); err != nil {
+		t.Fatalf("the morning after its release: %v", err)
+	}
+	d := f.request(t, f.q, f.emp1, store.PermohonanKindDAYCHANGE, "")
+	if _, err := f.claim(t, f.q, d, 28, store.PermohonanDayPartAFTERNOON); !isDayOverlap(err) {
+		t.Fatalf("the afternoon that request b still holds: %v, want the overlap violation", err)
+	}
 }
+
+// assertRowLocked proves that another session cannot lock the row: FOR UPDATE NOWAIT fails with 55P03 (lock_not_available)
+// at once. A query that lost its FOR UPDATE would return the row. The query is fixed text per table (D05).
+func assertRowLocked(t *testing.T, pool *pgxpool.Pool, query, id string) {
+	t.Helper()
+	var got string
+	err := pool.QueryRow(context.Background(), query, id).Scan(&got)
+	if code, _, ok := pgConstraint(err); !ok || code != "55P03" {
+		t.Fatalf("second session on %s: %v, want SQLSTATE 55P03 (the row is locked)", id, err)
+	}
+}
+
+const (
+	lockProbeRequest = `SELECT id FROM permohonan_requests WHERE id = $1 FOR UPDATE NOWAIT`
+	lockProbeClaim   = `SELECT id FROM permohonan_day_claims WHERE id = $1 FOR UPDATE NOWAIT`
+)
 
 // The claim key (id, request_id) and the cancellation days: a claim of another request, or a target that the
 // header does not cancel, is refused by the database.
@@ -273,14 +310,27 @@ func TestPermohonanStoreLockPendingRequest(t *testing.T) {
 	if _, err := store.New(tx).LockPendingRequest(ctx, req.ID); err != nil {
 		t.Fatalf("lock of a PENDING request: %v", err)
 	}
-	// A second session cannot take the lock while the first holds it (NOWAIT would raise 55P03; a short timeout shows the wait).
+	// A second session waits for the lock: the call ends by the deadline, not by a missing row. A query with SKIP LOCKED
+	// would return pgx.ErrNoRows at once and look like "not pending" (tobp2-r1 s43). The connection comes first, so the
+	// deadline covers the wait on the lock only.
+	second, err := f.pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
 	defer cancel()
-	if _, err := f.q.LockPendingRequest(waitCtx, req.ID); err == nil {
-		t.Fatal("the second lock returned while the first still holds the row")
+	_, err = store.New(second).LockPendingRequest(waitCtx, req.ID)
+	second.Release()
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("the second lock: %v, want context.DeadlineExceeded (a wait on the first lock)", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
+	}
+	// After the commit the same request is locked at once by another session.
+	got, err := f.q.LockPendingRequest(ctx, req.ID)
+	if err != nil || got.ID != req.ID {
+		t.Fatalf("lock after the commit: %v, %+v, want the same request", err, got)
 	}
 
 	done, err := f.q.FinishRequest(ctx, store.FinishRequestParams{ID: req.ID, Status: store.PermohonanStatusREJECTED})
@@ -334,6 +384,12 @@ func TestPermohonanStoreLockApprovedTarget(t *testing.T) {
 		if err != nil || len(claims) != 2 || claims[0].ID > claims[1].ID {
 			return errors.Join(errors.New("claims are not two rows ordered by id"), err)
 		}
+		// Each query holds its lock: a second session is refused at once on the cancellation header, the target, and
+		// both claims (tobp2-r1 s43).
+		assertRowLocked(t, f.pool, lockProbeRequest, cancel.ID)
+		assertRowLocked(t, f.pool, lockProbeRequest, target.ID)
+		assertRowLocked(t, f.pool, lockProbeClaim, claims[0].ID)
+		assertRowLocked(t, f.pool, lockProbeClaim, claims[1].ID)
 		released, err := q.ReleaseDayClaimsByID(ctx, []string{claims[0].ID, claims[1].ID})
 		if err != nil || len(released) != 2 {
 			return errors.Join(errors.New("release by id"), err)
