@@ -41,6 +41,8 @@ vi.mock("@/features/settings/parameter/parameter.service", () => ({
 
 import { NameTidyPage } from "@/features/settings/name-tidy/components/name-tidy-page";
 import * as parameterService from "@/features/settings/parameter/parameter.service";
+import { nameTidyQueries } from "@/features/settings/name-tidy/name-tidy.queries";
+import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
 
 const createVersion = () => vi.mocked(parameterService.createVersion);
 
@@ -67,7 +69,7 @@ function renderPage(permissions: string[]) {
         </QueryClientProvider>
     );
     const { rerender } = render(tree());
-    return { store, rerender: () => rerender(tree()) };
+    return { store, qc, rerender: () => rerender(tree()) };
 }
 
 globalThis.ResizeObserver ??= class {
@@ -308,12 +310,31 @@ describe("Name tidy page: server answers (AC176)", () => {
 
     it("shows a toast for a 409 and reads the rules again", async () => {
         createVersion().mockRejectedValueOnce(new ApiClientError(409, "Conflict", {}));
-        const { store } = renderPage(GROUP_MAKER);
+        const { store, qc } = renderPage(GROUP_MAKER);
+        const invalidate = vi.spyOn(qc, "invalidateQueries");
 
         fill(/Alasan/, "Uji konflik");
         save();
 
         await waitFor(() => expect(store.get(errorAtom)?.message).toMatch(/Data berubah saat Anda menyimpan/));
+        // ntfe-r1 s3-F1: the reload is a call on the parameter root, and the summary key sits under that root.
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: SETTINGS_KEYS.parameter, type: "all" });
+        expect(nameTidyQueries.summary("u1").queryKey.slice(0, SETTINGS_KEYS.parameter.length)).toEqual([...SETTINGS_KEYS.parameter]);
+    });
+
+    // ntfe-r1 s0-F1: a raw `maxLength` counts UTF-16 units and would cut a valid list (200 words of 30 letters outside the BMP).
+    it("takes 200 words of 30 letters outside the BMP: no maxlength attribute, the whole list reaches the payload", async () => {
+        createVersion().mockResolvedValueOnce({ id: "v1" } as never);
+        renderPage(GROUP_MAKER);
+        const words = Array.from({ length: 200 }, (_, i) => String.fromCodePoint(0x20000 + i).repeat(30));
+
+        expect(textbox(/Kata pengecualian/).hasAttribute("maxlength")).toBe(false);
+        fill(/Kata pengecualian/, words.join("\n"));
+        fill(/Alasan/, "Daftar penuh");
+        save();
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(1));
+        expect((createVersion().mock.calls[0]?.[1] as { value: { fixed_words: string[] } }).value.fixed_words).toEqual(words);
     });
 
     it("shows the uncertain state after a lost answer and resends with the same key (DS-M07)", async () => {
@@ -331,6 +352,38 @@ describe("Name tidy page: server answers (AC176)", () => {
 
         await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
         expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+});
+
+// ntfe-r1 s0-F2: a failed re-read keeps the last data, so the form stays mounted and the draft stays.
+describe("Name tidy page: a failed re-read keeps the draft", () => {
+    it("keeps the typed words when the summary re-read fails, and shows the error with Coba Lagi", () => {
+        const { rerender } = renderPage(GROUP_MAKER);
+        fill(/Kata pengecualian/, "draf baru");
+
+        hooks.summary = { ...hooks.summary, isError: true } as typeof hooks.summary;
+        rerender();
+
+        expect(textbox(/Kata pengecualian/).value).toBe("draf baru");
+        expect(screen.getByText("Aturan perapian nama gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getAllByRole("button", { name: "Coba Lagi" })[0] as HTMLElement);
+        expect(hooks.summary.refetch).toHaveBeenCalled();
+        hooks.summary = summaryOf();
+        rerender();
+        expect(textbox(/Kata pengecualian/).value).toBe("draf baru");
+    });
+
+    it("keeps the typed words when the catalog entry re-read fails", () => {
+        const { rerender } = renderPage(GROUP_MAKER);
+        fill(/Kata pengecualian/, "draf detail");
+
+        hooks.detail = { ...hooks.detail, isError: true } as typeof hooks.detail;
+        rerender();
+
+        expect(textbox(/Kata pengecualian/).value).toBe("draf detail");
+        expect(screen.getByText("Data terbaru gagal dimuat. Form tetap menampilkan data terakhir.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(hooks.detail.refetch).toHaveBeenCalled();
     });
 });
 

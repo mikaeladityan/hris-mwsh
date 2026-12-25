@@ -101,11 +101,30 @@ describe("Name tidy-up page: Elements rows (ui.md)", () => {
         expect(screen.queryByText(/kata pengecualian \(/)).toBeNull();
     });
 
-    it("Summary 'Versi berikutnya': the text of each outcome", () => {
+    // ntfe-r1 s2-F1: one case per outcome, with the date of the fixture.
+    it("Summary 'Versi berikutnya': a scheduled version shows its own date", () => {
         hooks.summary = summaryOf(RULES, { kind: "date", effective_from: "2026-12-30" });
         renderPage([READ]);
 
-        expect(screen.getByText(/^Versi berikutnya mulai /)).toBeTruthy();
+        expect(screen.getByText("Versi berikutnya mulai 30/12/2026")).toBeTruthy();
+        expect(screen.queryByText("Tidak ada versi terjadwal")).toBeNull();
+        expect(screen.queryByText("Tanggal tidak dapat ditentukan")).toBeNull();
+    });
+
+    it("Summary 'Versi berikutnya': no scheduled version", () => {
+        hooks.summary = summaryOf(RULES, { kind: "none" });
+        renderPage([READ]);
+
+        expect(screen.getByText("Tidak ada versi terjadwal")).toBeTruthy();
+        expect(screen.queryByText(/^Versi berikutnya mulai /)).toBeNull();
+    });
+
+    it("Summary 'Versi berikutnya': the date cannot be determined", () => {
+        hooks.summary = summaryOf(RULES, { kind: "unknown" });
+        renderPage([READ]);
+
+        expect(screen.getByText("Tanggal tidak dapat ditentukan")).toBeTruthy();
+        expect(screen.queryByText(/^Versi berikutnya mulai /)).toBeNull();
     });
 
     it("Info Alert: the fixed text", () => {
@@ -122,8 +141,12 @@ describe("Name tidy-up page: Elements rows (ui.md)", () => {
 
         expect(screen.getByText("5 dari 200 kata")).toBeTruthy();
         expect(screen.getByText("Kata yang selalu ditulis persis seperti di daftar ini, misalnya bin, SE, atau McDonald.")).toBeTruthy();
-        expect(screen.getByText(/^Kata bertitik dan kata kapital pendek/)).toBeTruthy();
-        expect(screen.getByText(/Ahmad AL Faruq tetap AL meski daftar memuat al/)).toBeTruthy();
+        // ntfe-r1 s2-F2: the full second line of ui.md, with both examples, written here and not read from the component.
+        expect(
+            screen.getByText(
+                "Kata bertitik dan kata kapital pendek (jika ada kata lain di luar daftar yang memakai huruf kecil) tetap ditulis seperti diketik, dan menang atas daftar ini. Contoh: Ahmad AL Faruq tetap AL meski daftar memuat al. bin AL menjadi bin al, dan a PT menjadi A Pt, karena kata di luar daftar harus punya huruf kecil yang tetap kecil setelah dirapikan.",
+            ),
+        ).toBeTruthy();
         expect(document.body.textContent).not.toContain("huruf awal kata tidak dihitung");
         fireEvent.change(textbox(/Kata pengecualian/), { target: { value: "a\nb" } });
         expect(screen.getByText("2 dari 200 kata")).toBeTruthy();
@@ -135,8 +158,11 @@ describe("Name tidy-up page: Elements rows (ui.md)", () => {
         const input = textbox(/Batas huruf kapital pendek/);
         expect(input.value).toBe("3");
         expect(input.getAttribute("inputmode")).toBe("numeric");
-        expect(screen.getByText(/^Kata kapital sepanjang ini atau lebih pendek tetap kapital/)).toBeTruthy();
-        expect(screen.getByText(/Isi 0 untuk mematikan\.$/)).toBeTruthy();
+        expect(
+            screen.getByText(
+                "Kata kapital sepanjang ini atau lebih pendek tetap kapital jika ada kata di luar daftar yang punya huruf kecil yang tetap kecil setelah dirapikan, misalnya Budi PT tetap Budi PT, tetapi a PT menjadi A Pt. Isi 0 untuk mematikan.",
+            ),
+        ).toBeTruthy();
     });
 
     it("Berlaku Mulai: the default and the lower bound come from earliest_effective_from", () => {
@@ -192,6 +218,8 @@ describe("Name tidy-up page: Elements rows (ui.md)", () => {
     it.each([
         ["Viewer", [READ], false],
         ["Maker (settings:manage only)", [READ, PERMISSIONS.settings.manage], false],
+        // ntfe-r1 s2-F3: the scope key alone does not save.
+        ["Account with company:access:all but no settings:manage", [READ, PERMISSIONS.company.accessAll], false],
         ["Group maker (settings:manage and company:access:all)", GROUP_MAKER, true],
     ])("Permission matrix: %s reads the summary; saving is allowed = %s", (_, permissions, canSave) => {
         renderPage(permissions);
