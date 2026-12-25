@@ -53,15 +53,22 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("Pengaturan shell: tab bar by permission (ui.md Shell)", () => {
-    it("shows the title and the four tabs, without Data Master, to a holder of both keys (AC58)", () => {
+    it("shows the title and the five tabs, without Data Master, to a holder of both keys (AC58)", () => {
         renderShell([PERMISSIONS.settings.read, PERMISSIONS.masterData.manage]);
 
         expect(screen.getByRole("heading", { name: "Pengaturan" })).toBeTruthy();
-        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template"]);
+        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template", "Jam Tenang"]);
         expect(screen.getByTestId("outlet")).toBeTruthy();
     });
 
-    it("hides Parameter, Persetujuan, Workflow, and Template without settings:read", () => {
+    it("marks the tab Jam Tenang as selected on its own path", () => {
+        hooks.pathname = "/system-settings/quiet-hours";
+        renderShell([PERMISSIONS.settings.read]);
+
+        expect(screen.getByRole("tab", { name: "Jam Tenang" }).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("hides Parameter, Persetujuan, Workflow, Template, and Jam Tenang without settings:read", () => {
         renderShell([PERMISSIONS.masterData.manage]);
 
         expect(screen.queryAllByRole("tab")).toEqual([]);

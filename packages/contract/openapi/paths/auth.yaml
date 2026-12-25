@@ -51,6 +51,59 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/auth/link/redeem:
+  post:
+    operationId: authLinkRedeem
+    tags: [auth]
+    summary: Set a password with an account link
+    description: >-
+      Public. A person sets a password with the token of an activation or reset link (AA-BR7). It opens no session and
+      sets no cookie (AA-BR8). A token that is unknown, used, expired, voided, for the wrong purpose, or for a suspended
+      account answers one uniform 404 `LINK_INVALID` before the password policy is checked (AA-BR6). A policy failure
+      answers 422 and keeps the link. A limiter of 20 attempts per 900 s per client IP answers 429. A Redis failure
+      answers 503 and keeps the link usable. The API never logs the body of this route.
+    security: []
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestAuthLinkRedeem"
+    responses:
+      "200":
+        description: The password is set.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/auth.yaml#/ResponseAuthLinkRedeem"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "503":
+        $ref: "../components/responses.yaml#/ServiceUnavailable"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/auth/refresh:
   post:
     operationId: authRefresh

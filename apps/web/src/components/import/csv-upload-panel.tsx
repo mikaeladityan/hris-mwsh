@@ -6,7 +6,8 @@ import { CsvRulesAlert } from "./csv-rules-alert";
 import { csvFileProblem, formatImportLimit } from "./import-messages";
 import { TemplateDownloadButton } from "./template-download-button";
 
-export type CsvUploadRules = { maxBytes: number; maxRows: number; requiredHeaders: readonly string[] };
+/** `maxRows` is optional: a module page that does not know the row limit of its Settings value shows no number. */
+export type CsvUploadRules = { maxBytes: number; maxRows?: number; requiredHeaders: readonly string[] };
 
 interface Props {
   rules: CsvUploadRules;
@@ -64,7 +65,9 @@ export function CsvUploadPanel({ rules, templateHref, templateFilename, onFile, 
       <div className="flex flex-col gap-1 text-sm text-muted-foreground">
         <p>Kolom wajib: {rules.requiredHeaders.join(", ")}</p>
         <p>
-          Maksimal {formatImportLimit(rules.maxBytes)} dan {formatNumber(rules.maxRows)} baris.
+          {rules.maxRows === undefined
+            ? `Maksimal ${formatImportLimit(rules.maxBytes)}. Batas jumlah baris mengikuti pengaturan impor.`
+            : `Maksimal ${formatImportLimit(rules.maxBytes)} dan ${formatNumber(rules.maxRows)} baris.`}
         </p>
       </div>
       {uploadExtra}

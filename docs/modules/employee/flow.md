@@ -379,14 +379,14 @@ Rules: README → Name tidy-up delta, BR70 to BR82. One shared function, one rul
 
 A service that has no `hrsettings.Policy` yet receives it through its constructor, like `employee.NewService` and `me` do today (`app.go:138`, `employee/service.go:69`, `me/service.go:74`). `rbac.NewService(pool, log, policy)` gets the same argument; its three callers are `rbac/routes.go:36`, `rbac/import_job.go:326` (the worker), and `rbac/import_division_test.go:53`. The `user` module has no `Service` type: `user.Register` builds the Policy from `settings.NewReader()` and puts it in `handler` (`user/routes.go:19`). `app.go` does not change. The seed does not call the function (BR78).
 
-**The command `cmd/nametidy` (BR80 to BR82).** Environment: `DATABASE_URL`. Flags: `--out <file>` (new file, mode 0600, an existing file is refused), `--counts-only`, `--batch-size` (default 500). No write flag exists.
+**The command `cmd/nametidy` (BR80 to BR82).** Environment: `DATABASE_URL`. Flags: `--out <file name>` (a plain name, no path: the command makes a new directory with `os.MkdirTemp("/tmp", "nametidy-")`, mode 0700, opens an `os.Root` on it, and creates the file there once with `O_CREATE|O_EXCL`, mode 0600; it uses no staging file, link, or rename, and a failed run removes the file and the directory; the sticky `/tmp` and the mode 0700 stop other users from renaming the directory or changing its entries; an attacker with the operator's own OS user is out of scope, because that user can already read the process and its database credentials), `--counts-only`, `--batch-size` (default 500). No write flag exists.
 
 1. Open the pool and one transaction with `pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}`. Every read below, the rules read included, runs in it. `ReadOnly` stops a write (AC172); `RepeatableRead` gives every batch the same snapshot, so a rename that commits between two batches cannot create or hide a collision (AC171). The snapshot holds back vacuum for the run, so an operator runs it outside the busy hours.
 2. Load the rules with `NameTidyRules` in that transaction. An error prints one line and exits 1 (AC174).
 3. For each of the six columns, read keyset batches `WHERE id > $last ORDER BY id LIMIT $n` (no query per row, no full table in memory). Tidy each non-null value; count scanned and changed.
 4. For each changed row, write the line `table.column<TAB>id<TAB>%q before<TAB>%q after` to the output (`%q` quotes control characters, so a name cannot forge a report line). `--counts-only` skips these lines.
 5. For `positions.name` only, find collisions with bounded memory, in the same snapshot (AB46, AC171). The key of a position is the match key (BR72) of its tidy result, built with the rules read in step 2, and compared with the same Go function as the position-name checks (not SQL `lower`; the pair `ı` and `I` has one key). The command makes K = 64 passes, one per bucket, where the bucket of a key is its 64-bit `hash/fnv` value modulo K. Pass b reads all positions in batches of `--batch-size` ordered by id, computes the key, skips a key of another bucket, and keeps the keys of bucket b in a map from key to a count (an integer, never a list of ids). At the end of the read the keys with a count above 1 are the collision groups of the bucket. With `--counts-only` each pass only adds its number of groups to a total, and the command prints the total once after the last pass (not one line per bucket). For the full report the pass reads the bucket once more in batches, and for each row whose key has a count above 1 it writes the report line at once (`positions.name<TAB>id<TAB>%q name<TAB>group number`, group numbers from the map), so a group of any size is streamed and never held as a list. Then it frees the map. Memory is one batch plus one bucket (about 1/K of the positions, one count per key), so it does not grow with the size of one group, and it does not grow with the number of positions beyond that fraction. A map that passes 100,000 keys ends the run with exit code 1 and the bucket number; it never drops a key. Every row is read K times (up to 2 × K times in a full report, which reads each bucket again), which is acceptable for a one-time read-only run. Each group appears in one pass only, because a key has one bucket. The case where every position has a partner (all rows are candidates) uses the same memory bound (AC171). With `--counts-only` the command prints the number of collision groups and no id, no name, and no member (BR81, AC173).
-6. Print the counts per table and column, then exit 0. `slog` receives the start, the end, the counts, and the batch size only; never a value or a person id (BR81).
+6. Print the counts per table and column, and with `--out` the line `report file: <path>`, then exit 0. `slog` receives the start, the end, the counts, and the batch size only; never a value or a person id (BR81).
 
 The command is built and run by an operator: `go run ./cmd/nametidy` from `apps/api`. It has no route, no permission key, no activity line (it reads only, S02 does not apply), and no River job.
 
@@ -414,3 +414,39 @@ The command is built and run by an operator: `go run ./cmd/nametidy` from `apps/
 | `employee` (planned) | `platform/jobs` (kind constants `KindEmployeeImportPublish`, `KindEmployeeImportCleanup`, `KindEmployeePasswordDeadline`), `cmd/worker/jobs.go` | J07 |
 
 The caller passes `store.DBTX`; the shared code never opens its own transaction (A08).
+
+---
+
+# Delta 2026-12-24: create and publish without a password (implemented)
+
+The link flows (issue, redeem, bulk run, lock order) are in [`../auth/flow.md`](../auth/flow.md). This section lists only what changes in the employee flows.
+
+## EA Changes per flow
+
+| Flow | Today | After |
+|---|---|---|
+| Create by the form (`createRecords`) | Hashes `NEW_ACCOUNT_DEFAULT_PASSWORD` once per call | Takes the unusable hash from `platform/auth.UnusableHash` (moved from `employee/import_password.go`). The account has the flag and `activated_at` null. The answer holds no token |
+| Publish of an import batch | `prepareImportPasswords` makes a random password per row, hashes it, and writes an encrypted credential file in the same transaction | Calls `UnusableHash` once per publish and passes it to `createRecords`. No password per row, no worker secret, no credential file, no read of `IMPORT_CREDENTIAL_KEY` |
+| Credential download | One download per file, then the row is deleted | Unchanged, for files made before the release only (A9 step 1) |
+| Password deadline job (BR37) | Suspends a flagged ACTIVE account after the period | The rule stays. It also catches an account that waits for activation (A8): the period starts when the flagged account becomes ACTIVE, at create for an ACTIVE employee or at the start job for PRE_ONBOARDING (`default_password_since`). The query uses `LEFT JOIN employees` so an account with no employee is selected too (A11). The job calls `LockForDeadline` and does **not** void the live link: the redeem answers the uniform 404 while the account is SUSPENDED, and the link works again after BR39 if it has not expired (auth flow.md → Cross-module calls; aa-s3-F3) |
+| Reactivate (BR39) | Sets ACTIVE and starts a new period | Unchanged. HR may then issue a new link |
+| Issue or void a link for an employee (`POST` and `DELETE /employees/{id}/account-link`) | – | Under the two locks the order is: scope 404 (an unknown id and a scope miss share one body), no account 404, own account 403. The scope check comes before the own-account check, as in `POST /employees/{id}/account/email` (BR56). Full order: [`../auth/flow.md`](../auth/flow.md) |
+
+## EA Retirement in two steps (A9)
+
+| Step | Where | What |
+|---|---|---|
+| 1 | This job | The import stops making password files. The download route, the table, the key, and the cleanup of old rows stay while rows can exist |
+| 2 | A later chore, after the table is empty in every deployment | Drop the route, the table (goose migration), `IMPORT_CREDENTIAL_KEY`, and `credentials_available` |
+
+The plan of this job records step 2 as a follow-up row in `docs/prd/README.md`.
+
+## EA Cross-module calls
+
+| Caller | Callee | Purpose |
+|---|---|---|
+| `employee` | `platform/accountlink` | Issue, void, bulk issue, and read the link state for employee accounts (`employee:manage`) |
+| `employee` | `platform/auth` (`UnusableHash`) | The hash for a new account |
+| `employee` | `platform/accountadmin` (`SetStatus`) | Unchanged; the status change voids a live link through `accountlink` |
+
+`employee` calls the platform package, never `auth` or `user` (A02, A08).

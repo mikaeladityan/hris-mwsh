@@ -25,8 +25,10 @@ describe("needsStepUp (SP-BR9, SP-AC15)", () => {
     expect(needsStepUp(ago(MIN), NOW)).toBe(true);
   });
 
-  it("is true at the exact end and false before it", () => {
-    expect(needsStepUp(NOW.toISOString(), NOW)).toBe(true);
+  // SP-AC15: a password entry at 10:00:00 still counts at 10:05:00, so the exact end is valid and one ms later is not.
+  it("is false at the exact end and true one millisecond after it", () => {
+    expect(needsStepUp(NOW.toISOString(), NOW)).toBe(false);
+    expect(needsStepUp(NOW.toISOString(), new Date(NOW.getTime() + 1))).toBe(true);
     expect(needsStepUp(new Date(NOW.getTime() + 1).toISOString(), NOW)).toBe(false);
     expect(needsStepUp(new Date(NOW.getTime() + 4 * MIN).toISOString(), NOW)).toBe(false);
   });

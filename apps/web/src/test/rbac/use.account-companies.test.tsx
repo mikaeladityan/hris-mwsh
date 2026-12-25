@@ -142,17 +142,16 @@ describe("useFormAccountCompanies (FQ08)", () => {
         expect(replace()).toHaveBeenCalledTimes(1);
     });
 
-    it("sends nothing when the identity changes while a resend waits offline", async () => {
+    it("sends nothing when the identity changes after a resend tapped offline, and nothing leaves when the network returns", async () => {
         replace().mockRejectedValueOnce(LOST());
         const { result, store } = setup();
         await act(async () => { await result.current.submit(payload).catch(() => undefined); });
 
         onlineManager.setOnline(false);
-        let resend: Promise<unknown> | undefined;
-        await act(async () => { resend = result.current.resend(); await Promise.resolve(); });
+        await act(async () => { await result.current.resend().catch(() => undefined); });
         act(() => store.set(currentUserAtom, { ...store.get(currentUserAtom)!, id: "other" }));
         onlineManager.setOnline(true);
-        await act(async () => { await resend?.catch(() => undefined); });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
         expect(replace()).toHaveBeenCalledTimes(1);
     });

@@ -20,6 +20,29 @@ import (
 // 1 to 5, 7, 10, 11). A test inserts an approved batch with the fixture of import_fixture_test.go and runs the real
 // worker on the real test database. Nothing is mocked.
 
+// BR47, BR77: the publish job writes the tidy values that the preview stored. It reads no rules and tidies nothing
+// again: a rule change after the preview changes no stored spelling.
+func TestAC165_ThePublishWritesTheStoredSpellingWhenTheRulesChangeAfterThePreview(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	// The raw cell differs from the tidy result, so a worker that copies the cell stores another text. With the first
+	// value `von` is not listed, so the staged tidy name is Hans Von Braun.
+	batch := e.mustStage(ctx, e.goodRow(csvRow{"full_name": "HANS VON BRAUN"}))
+	if got := queryString(t, e.pool, `SELECT full_name_tidy FROM employee_import_rows WHERE batch_id = $1`, batch.Id); got != "Hans Von Braun" {
+		t.Fatalf("staged name = %q, want Hans Von Braun", got)
+	}
+
+	e.setSetting(nameTidyKey, `{"fixed_words":["von"],"short_capitals_max_letters":3}`)
+	e.publishStaged(batch)
+
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans Von Braun'`); n != 1 {
+		t.Fatal("the published name changed after the rules changed")
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE full_name = 'Hans von Braun'`); n != 0 {
+		t.Fatal("the publish tidied the name again")
+	}
+}
+
 // wantCancel asserts that the job ended with river.JobCancel: a business failure that no retry can fix.
 func wantCancel(t *testing.T, err error) {
 	t.Helper()
@@ -69,9 +92,9 @@ func TestAC66_AnApprovedBatchOfThreeRowsCreatesThreeEmployeesWithAccountsAndOneP
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_assignments`); n != 3 {
 		t.Fatalf("%d assignments, want one primary assignment for each of the 3 employees", n)
 	}
-	// BR53 (r2b): each account has a random password of its own, so the three hashes differ, and none is the default.
-	if n := queryInt(t, e.pool, `SELECT count(DISTINCT a.password)::int FROM accounts a JOIN employees x ON x.account_id = a.id`); n != 3 {
-		t.Fatalf("%d distinct password hashes, want 3 (one password for each account)", n)
+	// AA-BR16: the accounts of one run share one unusable hash, and none is the default.
+	if n := queryInt(t, e.pool, `SELECT count(DISTINCT a.password)::int FROM accounts a JOIN employees x ON x.account_id = a.id`); n != 1 {
+		t.Fatalf("%d distinct password hashes, want 1 shared unusable hash", n)
 	}
 	if got := queryString(t, e.pool, `SELECT a.password FROM accounts a JOIN employees x ON x.account_id = a.id LIMIT 1`); got == defaultPassword || got == "" {
 		t.Fatal("the stored password is the plain default or empty, want a hash")

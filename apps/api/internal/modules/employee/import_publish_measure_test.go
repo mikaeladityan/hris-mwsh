@@ -159,7 +159,7 @@ func TestImportPublishMeasure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(traced.Close)
-	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
+	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	svc.SetImportCredentialKey(testCredentialKey)
 	worker := employee.NewImportPublishWorker(svc)

@@ -62,6 +62,12 @@ func (h *httpEnv) accountStatus(employeeID string) string {
 	return queryString(h.t, h.pool, `SELECT COALESCE((SELECT a.status::text FROM accounts a JOIN employees e ON e.account_id = a.id WHERE e.id = $1), 'NONE')`, employeeID)
 }
 
+// accountStatusOfAccount reads the status by account id, for an account with no employee row.
+func (h *httpEnv) accountStatusOfAccount(accountID string) string {
+	h.t.Helper()
+	return queryString(h.t, h.pool, `SELECT COALESCE((SELECT status::text FROM accounts WHERE id = $1), 'NONE')`, accountID)
+}
+
 func (h *httpEnv) historyCount(id string) int {
 	h.t.Helper()
 	return queryInt(h.t, h.pool, `SELECT count(*)::int FROM employee_status_history WHERE employee_id = $1`, id)

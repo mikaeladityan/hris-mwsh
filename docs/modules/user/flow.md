@@ -102,3 +102,21 @@ count of accounts with an empty list is read from the development data in the pl
 | `user` | `platform/accountadmin` (`InsertCompanies`, new) | list insert on create |
 | `user` | `platform/activity` (`LogTxCompanies`, new) | one log row per company ([`activity-log` flow](../activity-log/flow.md)) |
 | `platform/rbac` (`FindActAsTarget`) | `platform/db` | scope predicate |
+
+## Delta 2026-12-24: links (implemented)
+
+The issue, the void, and the redeem flows are in [`auth/flow.md`](../auth/flow.md) → "Account links". The `user` part:
+
+| Caller → callee | Trigger | Lock | Notes |
+|---|---|---|---|
+| `user` handler → `platform/accountlink` (issue, void) | `POST` and `DELETE /users/{id}/access-link` | `RBAC_GRANT` is **not** taken (no role change); the account session lock (step 4). The scope, the employee owner, the own-account rule, and the protected-target rules are read **again after that lock**, as the existing reset does (`user/service.go:605`), before the link is made (aa-s3-F1) | order: key 403, limiter 429, then under the lock: own account 403, scope 404, employee-owned 409, protected target, state 409 |
+| `user` create → `platform/accountadmin` | `POST /users` | as today | passes `MustChangePassword: true` (UA-BR1); the 30-day deadline of employee BR37 counts the account |
+| deadline job → `LockForDeadline` | daily 00:30 WIB | as today | the job query now uses `LEFT JOIN employees` so it also selects an account with no employee (A11). The job takes the session lock directly for such an account (auth flow.md → Password deadline; aa2-s0-F1) |
+
+**Deadline notice (A11, aa2-s2-F5).** The recipients are the active holders of `user:update` for whom the account is visible by `user` BR1 (`README.md:149`): holders of `company:access:all` always; holders with an access list only when the target is not system or developer, does not hold `company:access:all`, and its list shares a company with theirs. An account with an empty list, or one that holds `company:access:all`, reaches the all-scope holders only. So an administrator who covers company A alone gets no notice for an account that holds `company:access:all` and lists A. The notice text holds the account id, no email and no name [Guessing on the set; the rule is BR1].
+
+**Audit on a multi-company target.** The `user` module writes one activity row per company of the target (`LogTxCompanies`, the existing writer). An issue or a void by the User menu is **one event**: one row per company of the target, all with the same link id in the text. It is not one row per action. For a target with companies A and B the rows are 2: a reader with A sees 1, a reader with B sees 1, a reader with A and B sees 2, and each list `total` matches. If the target has no company, the event is one row with no company tag (read by `company:access:all` only). The tests check these counts and that no row holds a token (aa-s3-F6, aa2-s2-F3).
+
+**Lock and the scope test (aa2-s2-F4).** For POST and DELETE, the service takes the account session lock first and reads scope, employee owner, and target protection after it. UA-AC8 proves it: the test holds the account lock in another transaction, sends the request (it waits), revokes the actor's scope and commits, then releases the lock. The route must answer 404, make no link, and void no live link.
+
+The old `resetPassword` function and its flow (typed hash, `ResetSessions`) are removed. The redeem calls `ResetSessions` through `platform/accountadmin` (`end_reason ADMIN_RESET`); the value `PASSWORD_RESET` does not exist.

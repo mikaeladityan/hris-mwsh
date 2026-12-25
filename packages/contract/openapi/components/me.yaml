@@ -103,7 +103,6 @@ ResponseMeSessionList:
   properties:
     items:
       type: array
-      maxItems: 100
       items:
         $ref: "#/ResponseMeSession"
     step_up_valid_until:

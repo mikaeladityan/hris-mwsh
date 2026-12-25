@@ -43,12 +43,24 @@ describe("ImportProgress: states (AC15)", () => {
         expect(screen.getByText("0%")).toBeTruthy();
     });
 
-    it("active: running text, percent, and rows done of total", () => {
+    it("active: running text, percent, and the total rows", () => {
         render(<ImportProgress status={status()} {...base} />);
         expect(screen.getByText("Impor sedang berjalan.")).toBeTruthy();
         expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("54");
         expect(screen.getByText("54%")).toBeTruthy();
-        expect(screen.getByText("Diproses 54 dari 100 baris.")).toBeTruthy();
+        expect(screen.getByText("Memproses 100 baris.")).toBeTruthy();
+    });
+
+    // s13-F1, s16-F1 (BR12, AC25): the percent counts chunks, not rows, so the screen never derives a row count from it.
+    // 20 rows in groups of 10, 4, and 6: after the first group the status says 33 percent, and 33 percent of 20 is not 10.
+    it.each([
+        [33, 20],
+        [50, 101],
+    ])("active at %i percent of %i rows: no derived count of rows done", (progress, total) => {
+        render(<ImportProgress status={status({ progress, total_rows: total })} {...base} />);
+        expect(screen.getByText(`${progress}%`)).toBeTruthy();
+        expect(screen.getByText(`Memproses ${total} baris.`)).toBeTruthy();
+        expect(screen.queryByText(/Diproses/)).toBeNull();
     });
 
     it("puts the state text in a polite live region (AC15)", () => {

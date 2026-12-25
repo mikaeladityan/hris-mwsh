@@ -2,7 +2,9 @@ package csvimport
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -122,8 +124,138 @@ func TestReadStopsEndlessSource(t *testing.T) {
 	lim := Limits{MaxBytes: 1024, MaxRows: 10}
 	_, err := Read(src, testSpec, lim)
 	mustFileError(t, err, 413, CodeFileTooLarge)
-	if src.n > lim.MaxBytes+64<<10 {
+	if src.n > lim.MaxBytes+1 {
 		t.Fatalf("read %d bytes from the source", src.n)
+	}
+}
+
+// BR3, BR5 (s2-F3): a comment row with a quoted first cell is skipped in the search for the header line too.
+func TestReadQuotedCommentBeforeHeader(t *testing.T) {
+	for name, src := range map[string]string{
+		"quoted":         "\"# note\"\ncode;name\nA;B\n",
+		"quoted, spaces": "\" # note\"\r\ncode;name\r\nA;B\r\n",
+		"multi line":     "\"# note\nsecond line\"\ncode;name\nA;B\n",
+		"after a blank":  "\n\"# note, with comma\"\ncode;name\nA;B\n",
+		// r1 s0-F2: Read trims every Unicode space, so a no-break space before `#` is a comment too.
+		"no-break space":       "\" \u00a0# note, comma\"\ncode;name\nA;B\n",
+		"no-break space first": "\u00a0\"# note, comma\"\ncode;name\nA;B\n",
+		"newline before the #": "\"\n# note, comma\"\ncode;name\nA;B\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			tbl, err := Read(strings.NewReader(src), testSpec, testLimits)
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if len(tbl.Headers) != 2 || tbl.Separator != ';' || len(tbl.Rows) != 1 || tbl.Rows[0].Cells[1] != "B" {
+				t.Fatalf("table = %+v", tbl)
+			}
+		})
+	}
+}
+
+// BR5 (s2-F5, decision Q4): a record of only separators is skipped whatever its cell count; a record with data and a
+// wrong cell count is still a 400 with its source line.
+func TestReadSkipsEmptyRecordWithAnyCellCount(t *testing.T) {
+	tbl, err := Read(strings.NewReader("CODE,NAME\n,\n,,,\nA,B\n"), testSpec, testLimits)
+	if err != nil || len(tbl.Rows) != 1 || tbl.Rows[0].Number != 4 {
+		t.Fatalf("table = %+v, err = %v", tbl, err)
+	}
+	_, err = Read(strings.NewReader("CODE,NAME\n,\nA\n"), testSpec, testLimits)
+	if fe := fileErrorOf(t, err, 400, CodeFileInvalid); fe.Line != 3 {
+		t.Fatalf("line = %d, want 3", fe.Line)
+	}
+}
+
+// BR2 (s2-F6): the order is size, text type, format, header. A broken quote later in the file wins over a bad header.
+func TestReadFormatErrorBeforeHeaderError(t *testing.T) {
+	_, err := Read(strings.NewReader("wrong\n\"open"), testSpec, testLimits)
+	mustFileError(t, err, 400, CodeFileInvalid)
+
+	// A bad header alone stays a header error, with its line.
+	_, err = Read(strings.NewReader("#c\nwrong\nx\n"), testSpec, testLimits)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if fe.Line != 2 {
+		t.Fatalf("line = %d, want 2", fe.Line)
+	}
+
+	// r1 s0-F3: a row of another width is a format error (BR5) and comes before the header error (BR2).
+	_, err = Read(strings.NewReader("wrong,header\nA\n"), testSpec, testLimits)
+	fe = fileErrorOf(t, err, 400, CodeFileInvalid)
+	if fe.Line != 2 {
+		t.Fatalf("line = %d, want 2", fe.Line)
+	}
+	// A comment, a blank line, and an empty record never count as a row of the wrong width.
+	_, err = Read(strings.NewReader("wrong,header\n#c\n\n,,,\nA,B\n"), testSpec, testLimits)
+	mustFileError(t, err, 400, CodeHeaderInvalid)
+
+	// A limit that comes before the header check still wins: too many cells in a row after a bad header.
+	_, err = Read(strings.NewReader("wrong\n"+strings.Repeat("a", MaxCellBytes+1)+"\n"), testSpec, testLimits)
+	mustFileError(t, err, 413, CodeFileTooLarge)
+}
+
+// AB4 (s2-F1): a line of separators must stop before the csv reader allocates one field per separator.
+func TestReadWideRecord(t *testing.T) {
+	const seps = 2 << 20
+	lim := Limits{MaxBytes: 4 << 20, MaxRows: 10}
+	for name, src := range map[string]string{
+		"header line":  "CODE" + strings.Repeat(",", seps) + "\n",
+		"data line":    "CODE,NAME\nA" + strings.Repeat(",", seps) + "\n",
+		"quoted cells": strings.Repeat(`"a",`, seps/4) + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := Read(strings.NewReader(src), Spec{AllowUnknown: true}, lim)
+			runtime.ReadMemStats(&after)
+			fe := fileErrorOf(t, err, 413, CodeFileTooLarge)
+			if fe.Detail != "too many columns" {
+				t.Fatalf("detail = %q", fe.Detail)
+			}
+			// The data copy is about 2 MiB plus the growth of ReadAll. One field per separator needs over 100 MiB.
+			if grown := after.TotalAlloc - before.TotalAlloc; grown > 24<<20 {
+				t.Fatalf("allocated %d MiB for a %d MiB input", grown>>20, len(src)>>20)
+			}
+		})
+	}
+}
+
+// r1 s0-F1: encoding/csv skips every Unicode space before a field, so the quote after a no-break space still opens a
+// quoted cell. The 100 commas inside it are text, not columns.
+func TestReadColumnCountSkipsUnicodeSpaceBeforeQuote(t *testing.T) {
+	cell := strings.Repeat(",", MaxColumns)
+	for name, lead := range map[string]string{"no-break space": "\u00a0", "ideographic space": "\u3000", "ascii": " "} {
+		t.Run(name, func(t *testing.T) {
+			src := "CODE,NAME\nA," + lead + "\"" + cell + "\"\n"
+			tbl, err := Read(strings.NewReader(src), testSpec, testLimits)
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if len(tbl.Rows) != 1 || tbl.Rows[0].Cells[1] != cell {
+				t.Fatalf("rows = %+v", tbl.Rows)
+			}
+		})
+	}
+}
+
+// r1 s3-F1 (BR2, BR5): an empty record is skipped whatever its cell count, as long as it keeps the 100 column limit.
+func TestReadEmptyRecordKeepsTheColumnLimit(t *testing.T) {
+	ok := "CODE,NAME\n" + strings.Repeat(",", MaxColumns-1) + "\nA,B\n" // 100 empty cells
+	if tbl, err := Read(strings.NewReader(ok), testSpec, testLimits); err != nil || len(tbl.Rows) != 1 {
+		t.Fatalf("100 empty cells: rows = %v, err = %v", tbl, err)
+	}
+	over := "CODE,NAME\n" + strings.Repeat(",", MaxColumns) + "\nA,B\n" // 101 empty cells
+	_, err := Read(strings.NewReader(over), testSpec, testLimits)
+	if fe := fileErrorOf(t, err, 413, CodeFileTooLarge); fe.Detail != "too many columns" || fe.Line != 2 {
+		t.Fatalf("detail = %q, line = %d", fe.Detail, fe.Line)
+	}
+}
+
+// A comment line and a quoted separator never count as columns.
+func TestReadColumnCountIgnoresCommentsAndQuotes(t *testing.T) {
+	src := "CODE,NAME\n#" + strings.Repeat(",", MaxColumns*2) + "\n\"" + strings.Repeat(",", MaxColumns*2) + "\",B\n"
+	tbl, err := Read(strings.NewReader(src), testSpec, Limits{MaxBytes: 64 << 10, MaxRows: 10})
+	if err != nil || len(tbl.Rows) != 1 {
+		t.Fatalf("rows = %v, err = %v", tbl, err)
 	}
 }
 
@@ -145,6 +277,31 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 	if _, err := Read(strings.NewReader(okCell), testSpec, Limits{MaxBytes: 64 << 10, MaxRows: 10}); err != nil {
 		t.Fatalf("a cell of MaxCellBytes must pass: %v", err)
 	}
+}
+
+// AB4, BR2: a file of 100 columns is read, and one of 101 columns answers 413. The counts are literals on purpose:
+// the test fails when the constant MaxColumns moves.
+func TestReadColumnCeilingAtTheEdge(t *testing.T) {
+	fileOf := func(columns int) string {
+		headers := make([]string, columns)
+		cells := make([]string, columns)
+		for i := range headers {
+			headers[i] = fmt.Sprintf("H%d", i)
+			cells[i] = "v"
+		}
+		return strings.Join(headers, ",") + "\n" + strings.Join(cells, ",") + "\n"
+	}
+
+	tbl, err := Read(strings.NewReader(fileOf(100)), Spec{AllowUnknown: true}, testLimits)
+	if err != nil {
+		t.Fatalf("a file of 100 columns must pass: %v", err)
+	}
+	if len(tbl.Headers) != 100 || len(tbl.Rows) != 1 {
+		t.Fatalf("headers = %d, rows = %d, want 100 headers and 1 row", len(tbl.Headers), len(tbl.Rows))
+	}
+
+	_, err = Read(strings.NewReader(fileOf(101)), Spec{AllowUnknown: true}, testLimits)
+	mustFileError(t, err, 413, CodeFileTooLarge)
 }
 
 // S22, S26: a header name comes from the file. The detail cuts it, drops control characters, and lists few names.

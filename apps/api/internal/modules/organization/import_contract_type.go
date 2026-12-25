@@ -77,7 +77,14 @@ var importSpec = csvimport.Spec{Required: []string{"name", "category"}, Optional
 type importRow struct {
 	Row   int               `json:"row"`
 	Cells map[string]string `json:"cells"`
+	// New is true when the preview saw the name as new. The job then only inserts the row, in both modes, so a name
+	// that another writer made after the preview counts as `skipped` (settings BR51). A run made before this field has
+	// no mark: the job then decides from the stored rows, as it did.
+	New *bool `json:"new,omitempty"`
 }
+
+// plannedNew reports that the preview saw the name of the row as new.
+func (r importRow) plannedNew() bool { return r.New != nil && *r.New }
 
 // importResult is the running result of a job: the contract body of a finished run, so a retry can go on from the
 // counters that the chunks done saved (SavePartialTx).
@@ -249,6 +256,7 @@ func checkImportRows(t *csvimport.Table, existing map[string]typeFacts) importRe
 		if rv.issues.ErrorRows() != before {
 			continue
 		}
+		isNew := !exists
 		if exists {
 			rv.issues.Add(csvimport.Issue{Row: row.Number, Column: "name", Code: importCodeKeyExists, Severity: csvimport.SeverityWarning})
 			rv.actions.update++
@@ -256,7 +264,7 @@ func checkImportRows(t *csvimport.Table, existing map[string]typeFacts) importRe
 		} else {
 			rv.actions.create++
 		}
-		rv.valid = append(rv.valid, importRow{Row: row.Number, Cells: cells})
+		rv.valid = append(rv.valid, importRow{Row: row.Number, Cells: cells, New: &isNew})
 	}
 	return rv
 }

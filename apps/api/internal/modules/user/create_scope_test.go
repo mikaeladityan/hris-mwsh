@@ -233,7 +233,7 @@ func TestAC19_AMutationLogsOneRowPerCompanyOfTheTargetAccount(t *testing.T) {
 
 // AC-L1 (account create part) and AC-L12 (user module row of the caller table): every mutation of the module writes
 // its log rows in the transaction of the change, with the companies of the target account: create with the list of
-// the body, and profile, role, status, reset-password, and hard delete with the list of `u-ab`.
+// the body, and profile, status, and hard delete with the list of `u-ab`.
 func TestACL1_ACL12_EveryUserMutationWritesOneRowPerCompanyOfTheTarget(t *testing.T) {
 	e := newEnv(t)
 	ids := e.seedScopeWorld("u-ab")
@@ -251,7 +251,6 @@ func TestACL1_ACL12_EveryUserMutationWritesOneRowPerCompanyOfTheTarget(t *testin
 		body                              any
 	}{
 		{"profile", http.MethodPatch, "/profile", "User profile updated: " + target, map[string]any{"first_name": "Renamed"}},
-		{"reset-password", http.MethodPost, "/reset-password", "User password reset: " + target, map[string]any{"password": strongPassword}},
 		{"status", http.MethodPatch, "/status", "User status changed: " + target + " → SUSPENDED", map[string]any{"status": "SUSPENDED"}},
 		{"hard delete", http.MethodDelete, "/hard", "User hard-deleted: " + target, nil},
 	}

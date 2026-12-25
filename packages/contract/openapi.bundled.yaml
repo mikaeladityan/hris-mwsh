@@ -92,6 +92,55 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/auth/link/redeem:
+    post:
+      operationId: authLinkRedeem
+      tags:
+        - auth
+      summary: Set a password with an account link
+      description: Public. A person sets a password with the token of an activation or reset link (AA-BR7). It opens no session and sets no cookie (AA-BR8). A token that is unknown, used, expired, voided, for the wrong purpose, or for a suspended account answers one uniform 404 `LINK_INVALID` before the password policy is checked (AA-BR6). A policy failure answers 422 and keeps the link. A limiter of 20 attempts per 900 s per client IP answers 429. A Redis failure answers 503 and keeps the link usable. The API never logs the body of this route.
+      security: []
+      x-permission: '-'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAuthLinkRedeem'
+      responses:
+        '200':
+          description: The password is set.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAuthLinkRedeem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/auth/refresh:
     post:
       operationId: authRefresh
@@ -2367,25 +2416,32 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
-  /api/app/users/{id}/reset-password:
+  /api/app/users/{id}/access-link:
     post:
-      operationId: userResetPassword
+      operationId: userAccessLinkIssue
       tags:
         - user
-      summary: Reset the password of a user
-      description: The API never logs the body of this route. It revokes the refresh tokens of the user.
+      summary: Make or replace the account link of an account with no employee
+      description: Same rules and body as the employee issue route. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`. The reply holds the token once and is `Cache-Control no-store`. The API never logs the body. It needs `user:update`, not `user:create`. During act-as it answers 403 `ACT_AS_BLOCKED`.
       x-permission: user:update
+      x-guards:
+        - forbid-act-as
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RequestUserPassword'
+              $ref: '#/components/schemas/RequestAccountLinkIssue'
       responses:
-        '200':
-          description: The password changed.
+        '201':
+          description: The link.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -2396,7 +2452,7 @@ paths:
                       - data
                     properties:
                       data:
-                        $ref: '#/components/schemas/ResponseSuccessFlag'
+                        $ref: '#/components/schemas/ResponseAccountLinkIssued'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2405,6 +2461,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -2415,6 +2473,60 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: userAccessLinkVoid
+      tags:
+        - user
+      summary: Void the live account link of an account with no employee
+      description: '`link_id` is required. No live link, an expired one included, answers 409 `LINK_NOT_LIVE`. A live link with another id answers 409 `LINK_CHANGED`. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE`.'
+      x-permission: user:update
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: link_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The link is void.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
   /api/app/users/{id}/username:
@@ -6405,6 +6517,10 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Guid'
+        - name: account_state
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmployeeAccountState'
         - name: page
           in: query
           schema:
@@ -6521,6 +6637,109 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/selection:
+    get:
+      operationId: employeeSelection
+      tags:
+        - employee
+      summary: List the ids that match the list filters
+      description: Feeds "Pilih semua hasil filter" (AA-AC19). It takes the filters and the sort of the employee list, returns only ids inside the scope of the caller, in the sort order of the list, at most 200. `total` is the number of matches and `capped` is true when `total` is above 200.
+      x-permission: employee:manage
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmployeeStatus'
+        - name: division_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: location_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: account_state
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmployeeAccountState'
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - employee_number
+              - full_name
+              - join_date
+              - status
+            x-enum-varnames:
+              - SelectionSortByEmployeeNumber
+              - SelectionSortByFullName
+              - SelectionSortByJoinDate
+              - SelectionSortByStatus
+            default: employee_number
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            x-enum-varnames:
+              - SelectionSortOrderAsc
+              - SelectionSortOrderDesc
+            default: asc
+      responses:
+        '200':
+          description: The matching ids.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: object
+                        required:
+                          - ids
+                          - total
+                          - capped
+                        properties:
+                          ids:
+                            type: array
+                            maxItems: 200
+                            items:
+                              $ref: '#/components/schemas/Guid'
+                          total:
+                            type: integer
+                            minimum: 0
+                          capped:
+                            type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/employee/employees/{id}:
     get:
       operationId: employeeGet
@@ -6600,6 +6819,222 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/account-link:
+    post:
+      operationId: employeeAccountLinkIssue
+      tags:
+        - employee
+      summary: Make or replace the account link of an employee
+      description: Makes an activation link (flag on) or a reset link (flag off). The server picks the purpose. A live link and no `replace_link_id` answers 409 `LINK_ALREADY_LIVE`. A `replace_link_id` that is not the live link answers 409 `LINK_CHANGED`. The reply holds the token once and is `Cache-Control no-store`. The API never logs the body. A scope miss or an unknown id answers 404. The own employee answers 403. During act-as it answers 403 `ACT_AS_BLOCKED`. The route shares the actor limit `link_issue` (60 per 900 s) and fails closed with 503.
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAccountLinkIssue'
+      responses:
+        '201':
+          description: The link.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAccountLinkIssued'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: employeeAccountLinkVoid
+      tags:
+        - employee
+      summary: Void the live account link of an employee
+      description: '`link_id` is required: the id of the link the caller confirmed. No live link, an expired one included, answers 409 `LINK_NOT_LIVE`. A live link with another id answers 409 `LINK_CHANGED` and nothing changes.'
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: link_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The link is void.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/account-links/bulk:
+    post:
+      operationId: employeeAccountLinkBulk
+      tags:
+        - employee
+      summary: Make account links for up to 200 employees
+      description: One synchronous run, one transaction per employee. A failure of one item marks it `FAILED` and the run goes on. An id outside the scope or unknown is an `OUT_OF_SCOPE` item with empty personal fields, never a 404 for the run (S09). The reply holds tokens and is `Cache-Control no-store`. The API never logs the body. A call counts 1 against the actor limit `link_issue`.
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAccountLinkEmployeeIds'
+      responses:
+        '200':
+          description: One item per requested id, in the request order.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAccountLinkBulk'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/account-links/preview:
+    post:
+      operationId: employeeAccountLinkPreview
+      tags:
+        - employee
+      summary: Count the employees that can get a link in a selection
+      description: 'Applies the bulk skip rules to the exact ids, reads without locks, and writes nothing. It is advisory: the bulk run decides again under the locks. An item holds only `employee_id` and `skip_reason` (S09).'
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAccountLinkEmployeeIds'
+      responses:
+        '200':
+          description: The eligible count and one item per id.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAccountLinkPreview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -7267,8 +7702,9 @@ paths:
       operationId: employeeImportDownloadCredentials
       tags:
         - employee
+      deprecated: true
       summary: Download the credential file of a published batch, one time
-      description: 'A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.'
+      description: 'Deprecated: the import no longer makes credential files (account activation). The route stays only to drain the files of batches that were published before. A later task removes it. A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.'
       x-permission: employee:import
       x-guards:
         - forbid-act-as
@@ -14481,6 +14917,38 @@ components:
         details: {}
         requestId:
           type: string
+    RequestAuthLinkRedeem:
+      type: object
+      required:
+        - token
+        - password
+      properties:
+        token:
+          type: string
+          description: The link token, 43 URL-safe characters (256 bits). The page reads it from the URL fragment.
+          minLength: 43
+          maxLength: 43
+          pattern: ^[A-Za-z0-9_-]{43}$
+        password:
+          type: string
+          description: The new password. The API checks the password policy, including the minimum and maximum length, after the link check, so a dead link answers 404 for a short or long password too (AA-BR6).
+    AccountLinkPurpose:
+      type: string
+      enum:
+        - ACTIVATE
+        - RESET
+      description: ACTIVATE sets the first password (7 days by default). RESET sets a new password (1 hour by default). The server picks it from `must_change_password` at issue.
+    ResponseAuthLinkRedeem:
+      type: object
+      required:
+        - purpose
+        - account_active
+      properties:
+        purpose:
+          $ref: '#/components/schemas/AccountLinkPurpose'
+        account_active:
+          type: boolean
+          description: False while the account waits for its start date (status PENDING). The answer holds no token and no cookie.
     RequestRefresh:
       type: object
       description: The refresh token comes from the body or from the refresh cookie.
@@ -14915,7 +15383,6 @@ components:
       properties:
         items:
           type: array
-          maxItems: 100
           items:
             $ref: '#/components/schemas/ResponseMeSession'
         step_up_valid_until:
@@ -15534,6 +16001,13 @@ components:
         acknowledged_at:
           type: string
           format: date-time
+    AccountLinkState:
+      type: string
+      enum:
+        - NONE
+        - LIVE
+        - EXPIRED
+      description: The state of the latest link of an account. A used or voided latest link is `NONE`.
     ResponseUser:
       type: object
       required:
@@ -15622,6 +16096,30 @@ components:
             - string
             - 'null'
           description: The employee number of the owning employee. It is absent or null for other accounts.
+        activated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+        link_state:
+          $ref: '#/components/schemas/AccountLinkState'
+        link_id:
+          type:
+            - string
+            - 'null'
+          description: The id of the live link, or null. The detail sends it as `replace_link_id` or `link_id`. Optional.
+        link_purpose:
+          oneOf:
+            - $ref: '#/components/schemas/AccountLinkPurpose'
+            - type: 'null'
+          description: The purpose of the live link, or null. Optional.
+        link_expires_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: The expiry of the live link, or null. Optional.
         created_at:
           type: string
           format: date-time
@@ -15740,22 +16238,34 @@ components:
       properties:
         status:
           $ref: '#/components/schemas/Status'
-    RequestUserPassword:
+    RequestAccountLinkIssue:
+      type: object
+      description: Body of the two issue routes. The body is optional.
+      properties:
+        replace_link_id:
+          $ref: '#/components/schemas/Guid'
+          description: The `link_id` of the live link that the caller saw and confirmed to replace.
+    ResponseAccountLinkIssued:
       type: object
       required:
-        - password
+        - token
+        - purpose
+        - expires_at
+        - whatsapp_number
       properties:
-        password:
-          $ref: '#/components/schemas/Password'
-    ResponseSuccessFlag:
-      type: object
-      required:
-        - success
-      properties:
-        success:
-          type: boolean
-          enum:
-            - true
+        token:
+          type: string
+          description: The link token. It is shown once and no store keeps it. The reply is `Cache-Control no-store`.
+        purpose:
+          $ref: '#/components/schemas/AccountLinkPurpose'
+        expires_at:
+          type: string
+          format: date-time
+        whatsapp_number:
+          type:
+            - string
+            - 'null'
+          description: The digits of the phone for a `wa.me` link, or null when the phone gives no valid number.
     RequestUserUsername:
       type: object
       required:
@@ -15766,6 +16276,15 @@ components:
           type: string
           pattern: ^[a-z]{3}$
           description: Same format as `RequestMeUsername` (BR58), exactly 3 lowercase letters `a-z`.
+    ResponseSuccessFlag:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
     MessageResult:
       type: object
       required:
@@ -17729,6 +18248,14 @@ components:
         - OFFBOARDING
         - INACTIVE
         - CANCELLED
+    EmployeeAccountState:
+      type: string
+      enum:
+        - NOT_ACTIVATED
+        - LINK_LIVE
+        - LINK_EXPIRED
+        - ACTIVATED
+      description: The state of the account of an employee for the list column and filter (AA-BR18). The field is optional and absent on an older reply. It is absent when the employee has no account.
     EmployeeCompanyRef:
       type: object
       required:
@@ -17799,6 +18326,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/EmployeeNamedRef'
             - type: 'null'
+        account_state:
+          $ref: '#/components/schemas/EmployeeAccountState'
     ResponseEmployeeList:
       allOf:
         - $ref: '#/components/schemas/PagedMeta'
@@ -17957,6 +18486,30 @@ components:
             - $ref: '#/components/schemas/EmployeeDate'
             - type: 'null'
           description: The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply.
+        activated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+        link_state:
+          $ref: '#/components/schemas/AccountLinkState'
+        link_id:
+          type:
+            - string
+            - 'null'
+          description: The id of the live link, or null. The dialog sends it as `replace_link_id` or `link_id`. Optional.
+        link_purpose:
+          oneOf:
+            - $ref: '#/components/schemas/AccountLinkPurpose'
+            - type: 'null'
+          description: The purpose of the live link, or null. Optional.
+        link_expires_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: The expiry of the live link, or null. Optional.
     EmployeeManagerRef:
       type: object
       required:
@@ -18192,6 +18745,141 @@ components:
             - 'null'
           maxLength: 500
           description: Needs `employee:sensitive:read` (BR44).
+    RequestAccountLinkEmployeeIds:
+      type: object
+      required:
+        - employee_ids
+      properties:
+        employee_ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+    AccountLinkSkipReason:
+      type: string
+      enum:
+        - ALREADY_ACTIVE
+        - ACCOUNT_SUSPENDED
+        - EMPLOYEE_INACTIVE
+        - RESIGN_DATE_SET
+        - OWN_ACCOUNT
+        - LINK_LIVE
+        - OUT_OF_SCOPE
+        - NO_ACCOUNT
+    ResponseAccountLinkBulkItem:
+      type: object
+      required:
+        - employee_id
+        - employee_number
+        - full_name
+        - division_name
+        - phone
+        - result
+        - skip_reason
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type:
+            - string
+            - 'null'
+          description: Null for an `OUT_OF_SCOPE` item (S09).
+        full_name:
+          type:
+            - string
+            - 'null'
+          description: Null for an `OUT_OF_SCOPE` item (S09).
+        division_name:
+          type:
+            - string
+            - 'null'
+          description: Null for an `OUT_OF_SCOPE` item (S09).
+        phone:
+          type:
+            - string
+            - 'null'
+          description: Null for an `OUT_OF_SCOPE` item (S09).
+        result:
+          type: string
+          enum:
+            - CREATED
+            - SKIPPED
+            - FAILED
+        skip_reason:
+          oneOf:
+            - $ref: '#/components/schemas/AccountLinkSkipReason'
+            - type: 'null'
+        token:
+          type: string
+          description: Present only for `CREATED`.
+        purpose:
+          $ref: '#/components/schemas/AccountLinkPurpose'
+        expires_at:
+          type: string
+          format: date-time
+        whatsapp_number:
+          type:
+            - string
+            - 'null'
+    ResponseAccountLinkBulk:
+      type: object
+      required:
+        - items
+        - counts
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseAccountLinkBulkItem'
+        counts:
+          type: object
+          required:
+            - selected
+            - created
+            - skipped
+            - failed
+          properties:
+            selected:
+              type: integer
+              minimum: 0
+            created:
+              type: integer
+              minimum: 0
+            skipped:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+    ResponseAccountLinkPreviewItem:
+      type: object
+      description: One item per id. It holds no personal data (S09).
+      required:
+        - employee_id
+        - skip_reason
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        skip_reason:
+          oneOf:
+            - $ref: '#/components/schemas/AccountLinkSkipReason'
+            - type: 'null'
+          description: Null when the id is eligible.
+    ResponseAccountLinkPreview:
+      type: object
+      required:
+        - eligible
+        - items
+      properties:
+        eligible:
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseAccountLinkPreviewItem'
     RequestEmployeeStatusChange:
       type: object
       required:
@@ -24868,6 +25556,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorBody'
+    NotFound:
+      description: The row does not exist or is out of scope (`NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    ServiceUnavailable:
+      description: A dependency that the route needs fails closed, for example the Redis limiter of the account link routes (`SERVICE_UNAVAILABLE`). The request made no change.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
     Forbidden:
       description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`, `REAUTH_REQUIRED` for the guard `step-up`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23).
       content:
@@ -24876,12 +25576,6 @@ components:
             $ref: '#/components/schemas/ErrorBody'
     Conflict:
       description: The request conflicts with the stored state (`CONFLICT` and the module codes).
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorBody'
-    NotFound:
-      description: The row does not exist or is out of scope (`NOT_FOUND`).
       content:
         application/json:
           schema:

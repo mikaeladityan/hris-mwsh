@@ -328,7 +328,7 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         expect(service).toHaveBeenCalledTimes(1);
     });
 
-    it("sends nothing when the identity changes while a resend waits offline", async () => {
+    it("sends nothing when the identity changes after a resend tapped offline, and nothing leaves when the network returns", async () => {
         const service = testCase.service();
         service.mockRejectedValueOnce(LOST());
         const { result, store } = setup(testCase.useCommand);
@@ -337,15 +337,13 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         });
 
         onlineManager.setOnline(false);
-        let resend: Promise<unknown> | undefined;
         await act(async () => {
-            resend = result.current.resend();
-            await Promise.resolve();
+            await result.current.resend().catch(() => undefined);
         });
         act(() => store.set(currentUserAtom, userWith([], "acc-b")));
         onlineManager.setOnline(true);
         await act(async () => {
-            await resend?.catch(() => undefined);
+            await new Promise((resolve) => setTimeout(resolve, 20));
         });
 
         expect(service).toHaveBeenCalledTimes(1);

@@ -165,7 +165,7 @@ func isMethod(s string) bool {
 func isRegistration(fun ast.Expr) bool {
 	switch f := fun.(type) {
 	case *ast.Ident:
-		return f.Name == "route"
+		return f.Name == "route" || f.Name == "linkRoute"
 	case *ast.SelectorExpr:
 		return f.Sel.Name == "Handle" || f.Sel.Name == "HandleFunc"
 	}

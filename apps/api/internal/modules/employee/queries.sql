@@ -97,7 +97,7 @@ SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
        COALESCE(a.status::text, '')::text AS account_status,
-       a.default_password_since AS account_password_since,
+       a.default_password_since AS account_password_since, a.activated_at AS account_activated_at,
        (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
@@ -139,9 +139,24 @@ SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(d.id, '')::text AS division_id, COALESCE(d.name, '')::text AS division_name,
        COALESCE(p.id, '')::text AS position_id, COALESCE(p.name, '')::text AS position_name,
-       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name
+       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name,
+       COALESCE(st.account_state, '')::text AS account_state
 FROM employees e
 JOIN companies c ON c.id = e.company_id
+LEFT JOIN accounts a ON a.id = e.account_id
+-- The account state (AA-BR18, data.md → State read): the latest link row of the account by created_at, read through
+-- the index (account_id, created_at DESC). It is NULL when the employee has no account. The state sits in WHERE, so
+-- the filter runs before LIMIT. ListEmployees, CountEmployees, and SelectEmployeeIds repeat this block: keep them equal.
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY l2.created_at DESC, (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -155,6 +170,7 @@ WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
   AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
   AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
   AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
   AND (sqlc.narg(name_pattern)::text IS NULL
        OR e.full_name ILIKE sqlc.narg(name_pattern)::text
        OR e.employee_number ILIKE sqlc.narg(number_pattern)::text)
@@ -173,6 +189,17 @@ LIMIT @row_limit OFFSET @row_offset;
 -- name: CountEmployees :one
 SELECT count(*)
 FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY l2.created_at DESC, (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
 LEFT JOIN employee_assignments pa ON pa.id = (
     SELECT x.id FROM employee_assignments x
     JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
@@ -183,15 +210,101 @@ WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
   AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
   AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
   AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
   AND (sqlc.narg(name_pattern)::text IS NULL
        OR e.full_name ILIKE sqlc.narg(name_pattern)::text
        OR e.employee_number ILIKE sqlc.narg(number_pattern)::text);
+
+-- name: SelectEmployeeIds :many
+-- "Pilih semua hasil filter" (AA-AC19): the ids of the list filters inside the company scope, in the list order, at
+-- most row_limit. `total` is the count of all matches, taken in the same statement by a window count, so the ids and
+-- the total come from one snapshot. The block of joins is the one of ListEmployees.
+SELECT e.id, (count(*) OVER ())::bigint AS total
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+CROSS JOIN LATERAL (SELECT CASE
+        WHEN a.id IS NULL THEN NULL
+        WHEN a.activated_at IS NOT NULL THEN 'ACTIVATED'
+        ELSE COALESCE((SELECT CASE
+                  WHEN l2.used_at IS NOT NULL OR l2.voided_at IS NOT NULL THEN 'NOT_ACTIVATED'
+                  WHEN l2.expires_at > now() THEN 'LINK_LIVE'
+                  ELSE 'LINK_EXPIRED'
+              END FROM account_links l2 WHERE l2.account_id = a.id
+              ORDER BY l2.created_at DESC, (l2.used_at IS NULL AND l2.voided_at IS NULL) DESC, l2.id DESC LIMIT 1), 'NOT_ACTIVATED')
+    END::text AS account_state) st
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text)
+  AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(account_state)::text IS NULL OR st.account_state = sqlc.narg(account_state)::text)
+  AND (sqlc.narg(name_pattern)::text IS NULL
+       OR e.full_name ILIKE sqlc.narg(name_pattern)::text
+       OR e.employee_number ILIKE sqlc.narg(number_pattern)::text)
+ORDER BY
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'desc' THEN e.status::text END DESC,
+  e.id ASC
+LIMIT @row_limit;
 
 -- ── the edit of personal data (BR21) ─────────────────────────────────────────────────────────────────
 
 -- name: LockEmployee :one
 -- Lock step 3 (D14). The company never changes (BR4), so the scope check can read it from the locked row.
 SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = @id FOR UPDATE;
+
+-- name: LockEmployeeForLink :one
+-- Lock step 3 (D14) of an account link issue or void (AA-BR10). It adds the resign date and the phone to LockEmployee.
+SELECT id, employee_number, company_id, account_id, status, resign_date, phone
+FROM employees WHERE id = @id FOR UPDATE;
+
+-- name: GetAccountForLink :one
+-- Read after the account session lock (step 4): the status decides the 409 of AA-BR10. `activated` is the
+-- ALREADY_ACTIVE fact of the bulk run (AA-BR14).
+SELECT id, status, (activated_at IS NOT NULL)::boolean AS activated FROM accounts WHERE id = @id;
+
+-- name: ListLinkPreviewFacts :many
+-- The facts of the preview (AA-AC38): one read for all ids, no lock, no write. `link_live` follows the rule of
+-- accountlink GetLinkState: the latest link row is unused, unvoided, and not expired. An employee with no account has
+-- an empty account_status.
+SELECT e.id, e.company_id, e.status, e.resign_date, e.account_id,
+       COALESCE(a.status::text, '')::text AS account_status,
+       COALESCE(a.activated_at IS NOT NULL, false)::boolean AS activated,
+       COALESCE((SELECT l.used_at IS NULL AND l.voided_at IS NULL AND l.expires_at > now()
+                 FROM account_links l WHERE l.account_id = e.account_id
+                 ORDER BY l.created_at DESC, (l.used_at IS NULL AND l.voided_at IS NULL) DESC, l.id DESC LIMIT 1), false)::boolean AS link_live
+FROM employees e
+LEFT JOIN accounts a ON a.id = e.account_id
+WHERE e.id = ANY(@ids::text[]);
+
+-- name: ListLinkRunNames :many
+-- The personal columns of the bulk items, in one read for all ids (D09). The division comes from the primary
+-- assignment in force on today, as the list does (organization BR4). The caller uses a row only for an id that
+-- the company scope of the actor allows (S09).
+SELECT e.id, e.company_id, e.employee_number, e.full_name, e.phone, COALESCE(d.name, '')::text AS division_name
+FROM employees e
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+LEFT JOIN divisions d ON d.id = pa.division_id
+WHERE e.id = ANY(@ids::text[]);
+
+-- name: ListAccountCompanyIDs :many
+-- The companies of the account access list: one audit row per company with the same link id (AA-BR11, AA-AC17).
+SELECT company_id FROM account_companies WHERE account_id = @account_id ORDER BY company_id;
 
 -- name: UpdateEmployeePersonal :exec
 -- One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
@@ -257,9 +370,13 @@ LIMIT @row_limit;
 -- The accounts that the daily deadline job looks at: ACTIVE with the flag and a period that began at or before the
 -- cutoff (now minus the deadline days). A SUSPENDED account (resign, state change, or already locked) never matches.
 -- Keyset order by account id, so a row that fails or is skipped is not read again in the same run.
-SELECT a.id AS account_id, e.id AS employee_id, e.employee_number, e.company_id
+-- LEFT JOIN: an account with no employee (User-menu create, UA-BR1, A11) is selected too. Its employee columns are
+-- null; `has_employee` tells the job which lock path to take, so a null id is never read as "employee deleted".
+SELECT a.id AS account_id, (e.id IS NOT NULL)::boolean AS has_employee,
+       COALESCE(e.id, '')::text AS employee_id, COALESCE(e.employee_number, '')::text AS employee_number,
+       COALESCE(e.company_id, '')::text AS company_id
 FROM accounts a
-JOIN employees e ON e.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.status = 'ACTIVE' AND a.must_change_password AND a.default_password_since <= @cutoff::timestamptz
   AND a.id > @after_id::text
 ORDER BY a.id
@@ -276,6 +393,36 @@ WHERE a.status = 'ACTIVE'
   AND (p.is_system OR @permission::text = ANY(r.permissions))
   AND (p.is_system OR @all_key::text = ANY(r.permissions)
        OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
+ORDER BY a.id ASC;
+
+-- name: ListUserUpdateHolders :many
+-- The notice of an account with no employee (A11, user BR1): the active accounts that hold `user:update` and see the
+-- target account. An all-scope holder (the all key, or a system Position) always sees it. A holder with a company access
+-- list sees it only when the target is not a system Position, not the developer Role, holds no all key, and its list
+-- shares a company with the holder list. An empty list on the target reaches the all-scope holders only.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR @permission::text = ANY(r.permissions))
+  AND (
+      p.is_system OR @all_key::text = ANY(r.permissions)
+      OR EXISTS (
+          SELECT 1
+          FROM accounts t
+          JOIN roles tr ON tr.id = t.role_id
+          JOIN positions tp ON tp.id = tr.position_id
+          WHERE t.id = @target_account_id::text
+            AND NOT tp.is_system
+            AND tr.slug <> 'developer'
+            AND NOT (@all_key::text = ANY(tr.permissions))
+            AND EXISTS (
+                SELECT 1 FROM account_companies hc
+                JOIN account_companies tc ON tc.company_id = hc.company_id
+                WHERE hc.account_id = a.id AND tc.account_id = t.id)
+      )
+  )
 ORDER BY a.id ASC;
 
 -- ── import: the publish worker (flow.md → Import batch; plan T9) ─────────────────────────────────────

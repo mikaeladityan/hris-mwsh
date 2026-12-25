@@ -11,7 +11,10 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { PERMISSIONS } from "@/shared/permissions";
+import { selectionFingerprint } from "../account-link-run";
 import { EMPLOYEE_LIST_TAKE, useEmployeeQuery, useEmployeeTableState } from "../use.employee";
+import { useAccountLinkSelection } from "../use.employee-account-link-selection";
+import { AccountLinkSelectionBar } from "./account-link-selection-bar";
 import { EmployeeListColumns } from "./employee-list-columns";
 import { EmployeeListFilters } from "./employee-list-filters";
 
@@ -62,8 +65,12 @@ export function EmployeeList() {
     usePageTitle("Daftar Karyawan");
     const table = useEmployeeTableState();
     const { items, total, isLoading, isFetching, isError, refetch } = useEmployeeQuery(table.queryParams);
-    const { sortBy, sortOrder, company_id, status, division_id, location_id } = table.queryParams;
-    const hasFilter = Boolean(table.search || company_id || status || division_id || location_id);
+    const { has } = usePermissions();
+    const canManage = has(PERMISSIONS.employee.manage);
+    const selection = useAccountLinkSelection(selectionFingerprint(table.queryParams));
+    const { sortBy, sortOrder, company_id, status, division_id, location_id, account_state } = table.queryParams;
+    const hasFilter = Boolean(table.search || company_id || status || division_id || location_id || account_state);
+    const onlyAccountState = Boolean(account_state) && !(table.search || company_id || status || division_id || location_id);
 
     const columns = useMemo(
         () =>
@@ -96,6 +103,8 @@ export function EmployeeList() {
                         <EmployeeListFilters table={table} />
                     </div>
 
+                    {canManage && <AccountLinkSelectionBar table={table} selection={selection} />}
+
                     <div className="border-t border-border pt-4">
                         {isError ? (
                             <TableLoadError object="karyawan" onRetry={() => void refetch()} />
@@ -104,7 +113,11 @@ export function EmployeeList() {
                         ) : !isFetching && items.length === 0 ? (
                             <div className="flex flex-col items-center gap-3 py-10 text-center">
                                 <p className="text-sm text-muted-foreground">
-                                    {hasFilter ? "Tidak ada karyawan yang cocok. Ubah pencarian atau filter." : "Belum ada karyawan."}
+                                    {onlyAccountState
+                                        ? "Tidak ada karyawan dengan status akun ini."
+                                        : hasFilter
+                                          ? "Tidak ada karyawan yang cocok. Ubah pencarian atau filter."
+                                          : "Belum ada karyawan."}
                                 </p>
                                 {!hasFilter && <AddEmployeeLink />}
                             </div>
@@ -120,6 +133,10 @@ export function EmployeeList() {
                                 pageLength={[EMPLOYEE_LIST_TAKE]}
                                 onPageChange={table.setPage}
                                 onPageSizeChange={() => undefined}
+                                enableMultiSelect={canManage}
+                                rowSelection={canManage ? selection.rowSelection : undefined}
+                                onRowSelectionChange={canManage ? selection.onRowSelectionChange : undefined}
+                                selectedCount={canManage ? selection.count : undefined}
                             />
                         )}
                         {isFetching && !isLoading ? <p className="mt-2 text-xs text-muted-foreground">Memperbarui data…</p> : null}

@@ -69,6 +69,24 @@ ResponseUser:
     employee_number:
       type: [string, "null"]
       description: The employee number of the owning employee. It is absent or null for other accounts.
+    activated_at:
+      type: [string, "null"]
+      format: date-time
+      description: The time the owner first set a password, or null while the account waits. Optional (AA-BR18).
+    link_state:
+      $ref: "./auth.yaml#/AccountLinkState"
+    link_id:
+      type: [string, "null"]
+      description: The id of the live link, or null. The detail sends it as `replace_link_id` or `link_id`. Optional.
+    link_purpose:
+      oneOf:
+        - $ref: "./auth.yaml#/AccountLinkPurpose"
+        - type: "null"
+      description: The purpose of the live link, or null. Optional.
+    link_expires_at:
+      type: [string, "null"]
+      format: date-time
+      description: The expiry of the live link, or null. Optional.
     created_at:
       type: string
       format: date-time
@@ -172,13 +190,6 @@ RequestUserStatus:
   properties:
     status:
       $ref: "./common.yaml#/Status"
-
-RequestUserPassword:
-  type: object
-  required: [password]
-  properties:
-    password:
-      $ref: "#/Password"
 
 ResponseSuccessFlag:
   type: object

@@ -104,4 +104,4 @@ apps/api/src/test/user/act-as-grant.route.test.ts | internal/modules/user: TestG
 apps/api/src/test/user/act-as-grant.service.test.ts | internal/modules/user: TestGrantCallerIsReReadInTheDatabase, TestGrantParallelSavesEndWithOneSet, TestGrantSaveWaitsForTheRowLock
 apps/api/src/test/user/user.act-as-flags.test.ts | internal/modules/user: TestListActAsFlags, TestListStatementsDoNotGrowWithThePage
 apps/api/src/test/user/user.route.test.ts | internal/modules/user: TestEveryRouteAnswers401And403, TestListUsersEnvelopeShape, TestListUsersRequiresAuthAndPermission, TestCreateUser
-apps/api/src/test/user/user.service.test.ts | internal/modules/user: TestChangeRole, TestChangeStatus, TestResetPassword, TestHardDelete, TestProtectedRoleIsRecheckedUnderTheGrantLock
+apps/api/src/test/user/user.service.test.ts | internal/modules/user: TestChangeRole, TestChangeStatus, TestHardDelete, TestProtectedRoleIsRecheckedUnderTheGrantLock
