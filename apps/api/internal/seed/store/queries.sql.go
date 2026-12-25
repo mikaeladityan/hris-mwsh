@@ -470,16 +470,19 @@ func (q *Queries) ListSeedWorkflowSteps(ctx context.Context, versionID string) (
 }
 
 const listSeedWorkflowVersions = `-- name: ListSeedWorkflowVersions :many
-SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies
+SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies,
+       effective_from, effective_to
 FROM workflow_versions
 WHERE process_key = $1::text
 ORDER BY created_at, id
 `
 
 type ListSeedWorkflowVersionsRow struct {
-	ID           string
-	Cancelled    bool
-	AllCompanies bool
+	ID            string
+	Cancelled     bool
+	AllCompanies  bool
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
 }
 
 // Every version of the process, cancelled or not: one of them stops the seed.
@@ -492,7 +495,13 @@ func (q *Queries) ListSeedWorkflowVersions(ctx context.Context, processKey strin
 	items := []ListSeedWorkflowVersionsRow{}
 	for rows.Next() {
 		var i ListSeedWorkflowVersionsRow
-		if err := rows.Scan(&i.ID, &i.Cancelled, &i.AllCompanies); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Cancelled,
+			&i.AllCompanies,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

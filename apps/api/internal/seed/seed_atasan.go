@@ -106,7 +106,7 @@ func SeedAtasan(ctx context.Context, pool *pgxpool.Pool, today time.Time) (Atasa
 			if !allows {
 				return fmt.Errorf("seed-atasan: process %q does not allow ATASAN", p.Key)
 			}
-			seeded, err := holdsOnlyTheSeededVersion(ctx, q, p)
+			seeded, err := holdsOnlyTheSeededVersion(ctx, q, p, day)
 			if err != nil {
 				return err
 			}
@@ -140,7 +140,11 @@ func SeedAtasan(ctx context.Context, pool *pgxpool.Pool, today time.Time) (Atasa
 // holdsOnlyTheSeededVersion reports true when the process holds exactly one live version for all companies with the
 // steps of this seed (an earlier run). It reports false when the process holds no version. It returns
 // ErrWorkflowVersionExists for any other version, cancelled or not.
-func holdsOnlyTheSeededVersion(ctx context.Context, q *store.Queries, p atasanProcessSeed) (bool, error) {
+//
+// The version must also be in force on the run date: it starts on or before today and has no end date. A seeded version
+// always starts on the date of the first run, so a version that starts later or has ended is the work of HR, even when
+// its steps are the same (towire-r1-s16-F1). The command then fails and the five processes stay untouched.
+func holdsOnlyTheSeededVersion(ctx context.Context, q *store.Queries, p atasanProcessSeed, today pgtype.Date) (bool, error) {
 	versions, err := q.ListSeedWorkflowVersions(ctx, p.Key)
 	if err != nil {
 		return false, fmt.Errorf("seed-atasan: list versions of %q: %w", p.Key, err)
@@ -150,6 +154,9 @@ func holdsOnlyTheSeededVersion(ctx context.Context, q *store.Queries, p atasanPr
 	}
 	refused := fmt.Errorf("%w for process %q", ErrWorkflowVersionExists, p.Key)
 	if len(versions) != 1 || versions[0].Cancelled || !versions[0].AllCompanies {
+		return false, refused
+	}
+	if versions[0].EffectiveFrom.Time.After(today.Time) || versions[0].EffectiveTo.Valid {
 		return false, refused
 	}
 	steps, err := q.ListSeedWorkflowSteps(ctx, versions[0].ID)

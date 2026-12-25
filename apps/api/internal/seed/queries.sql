@@ -137,7 +137,8 @@ SELECT allows_atasan FROM workflow_processes WHERE key = sqlc.arg(key)::text;
 
 -- name: ListSeedWorkflowVersions :many
 -- Every version of the process, cancelled or not: one of them stops the seed.
-SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies
+SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies,
+       effective_from, effective_to
 FROM workflow_versions
 WHERE process_key = sqlc.arg(process_key)::text
 ORDER BY created_at, id;

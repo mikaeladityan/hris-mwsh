@@ -31,6 +31,9 @@ func freshAtasanSeed(t *testing.T) *pgxpool.Pool {
 			t.Fatal(err)
 		}
 	}
+	// Clear before the sync, so the check after PostSync sees only what the sync and the seed wrote (towire-r1-s16-F2, N5).
+	clear()
+	t.Cleanup(clear)
 	reg, err := app.NewCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -41,8 +44,9 @@ func freshAtasanSeed(t *testing.T) *pgxpool.Pool {
 	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
 		t.Fatal(err)
 	}
-	clear()
-	t.Cleanup(clear)
+	if n := count(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key IN (`+atasanProcessList+`)`); n != 0 {
+		t.Fatalf("the default sync and the post-sync seed wrote %d versions of the five processes; want none", n)
+	}
 	return pool
 }
 
@@ -173,6 +177,31 @@ func TestSeedAtasanRefusesWhenAVersionExists(t *testing.T) {
 				t.Fatalf("a refused run changed the rows: %v to %v", before, got)
 			}
 		})
+	}
+}
+
+// towire-r1-s16-F1 (T89): a version of HR with the same steps as the seed, but effective next month, is not a seeded
+// version. The first process would not be active on the launch date, so the whole command is refused and writes nothing.
+func TestSeedAtasanRefusesAFutureVersionOfHRWithTheSameSteps(t *testing.T) {
+	pool := freshAtasanSeed(t)
+	versionID := ""
+	if err := pool.QueryRow(ctx(t), `INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+		VALUES ('permohonan.time_off', $1::date + 30, now()) RETURNING id`, seedDay).Scan(&versionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+		VALUES ($1, 1, 'ATASAN', NULL, 'company:access:all', 72), ($1, 2, 'PERMISSION', 'permohonan:hr-step:approve', 'company:access:all', 72)`, versionID); err != nil {
+		t.Fatal(err)
+	}
+	before := atasanCounts(t, pool)
+
+	_, err := seed.SeedAtasan(ctx(t), pool, seedDay)
+
+	if !errors.Is(err, seed.ErrWorkflowVersionExists) || !strings.Contains(err.Error(), "permohonan.time_off") {
+		t.Fatalf("err = %v; want ErrWorkflowVersionExists for permohonan.time_off", err)
+	}
+	if got := atasanCounts(t, pool); got != before {
+		t.Fatalf("a refused run changed the rows: %v to %v", before, got)
 	}
 }
 
