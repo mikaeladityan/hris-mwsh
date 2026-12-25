@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // kindLabel is the Indonesian name of a kind in a notice and in the activity line.
@@ -50,7 +51,17 @@ func (s *service) notifyFirstApprover(ctx context.Context, tx dbtx, header store
 			return fmt.Errorf("permohonan: read Atasan account: %w", err)
 		}
 		if row.AccountID.Valid {
-			recipients = []string{row.AccountID.String}
+			// The notice names the requester, the kind, and the reference. An Atasan outside the company access list
+			// cannot read the request (404), so the notice stays unsent (BR20, tobp2-r1-r1-s28-F1).
+			covers, err := store.New(tx).AccountCoversCompany(ctx, store.AccountCoversCompanyParams{
+				AccountID: row.AccountID.String, AllKey: rbac.CompanyAccessAll, CompanyID: header.CompanyID,
+			})
+			if err != nil {
+				return fmt.Errorf("permohonan: read Atasan company access: %w", err)
+			}
+			if covers {
+				recipients = []string{row.AccountID.String}
+			}
 		}
 	} else {
 		holders, err := approval.Holders(ctx, tx, current.ApproverPermission, []string{header.CompanyID}, "")

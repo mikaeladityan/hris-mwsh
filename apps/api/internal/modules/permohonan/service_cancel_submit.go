@@ -144,10 +144,13 @@ func (s *service) submitCancellationTx(ctx context.Context, tx pgx.Tx, in cancel
 	if err := insertSteps(ctx, q, header.ID, plan, current, s.Now()); err != nil {
 		return decidedRequest{}, err
 	}
+	// One statement for the chosen claims, inside the target lock (D09, tobp2-r1-r1-s22-F1).
+	claimIDs := make([]string, 0, len(chosen))
 	for _, c := range chosen {
-		if _, err := q.InsertCancellationDay(ctx, store.InsertCancellationDayParams{RequestID: header.ID, ClaimID: c.ID, TargetRequestID: target.ID}); err != nil {
-			return decidedRequest{}, fmt.Errorf("permohonan: insert cancellation day: %w", err)
-		}
+		claimIDs = append(claimIDs, c.ID)
+	}
+	if err := q.InsertCancellationDays(ctx, store.InsertCancellationDaysParams{RequestID: header.ID, TargetRequestID: target.ID, ClaimIds: claimIDs}); err != nil {
+		return decidedRequest{}, fmt.Errorf("permohonan: insert cancellation days: %w", err)
 	}
 
 	if err := s.notifyFirstApprover(ctx, tx, header, current, requester.FullName, []string{in.User.ID, requester.AccountID.String}); err != nil {

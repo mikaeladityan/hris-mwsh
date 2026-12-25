@@ -120,6 +120,19 @@ INSERT INTO permohonan_steps (
 )
 RETURNING *;
 
+-- name: InsertSteps :exec
+-- All steps of one request in one statement (D09, tobp2-r1-r1-s26-F1). The arrays have one element per step.
+INSERT INTO permohonan_steps (
+    request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_at, updated_at
+)
+SELECT @request_id::text, o.v, k.v::permohonan_approver_kind, NULLIF(pm.v, ''), NULLIF(e.v, ''),
+       st.v::permohonan_step_status, CASE WHEN st.v = 'SKIPPED' THEN now() END, now()
+FROM unnest(@step_orders::int[]) WITH ORDINALITY AS o(v, n)
+JOIN unnest(@approver_kinds::text[]) WITH ORDINALITY AS k(v, n) ON k.n = o.n
+JOIN unnest(@approver_permissions::text[]) WITH ORDINALITY AS pm(v, n) ON pm.n = o.n
+JOIN unnest(@resolved_approver_employee_ids::text[]) WITH ORDINALITY AS e(v, n) ON e.n = o.n
+JOIN unnest(@statuses::text[]) WITH ORDINALITY AS st(v, n) ON st.n = o.n;
+
 -- name: ListSteps :many
 SELECT * FROM permohonan_steps WHERE request_id = @request_id ORDER BY step_order;
 
@@ -162,6 +175,15 @@ INSERT INTO permohonan_day_claims (request_id, employee_id, work_date, slot)
 VALUES (@request_id, @employee_id, @work_date, @slot)
 RETURNING *;
 
+-- name: InsertDayClaims :exec
+-- All claims of one request in one statement (D09, tobp2-r1-r1-s26-F1). The exclusion constraint still refuses an overlap (23P01).
+-- A slot is the half-open range [lower, upper): full [0,2), morning [0,1), afternoon [1,2).
+INSERT INTO permohonan_day_claims (request_id, employee_id, work_date, slot)
+SELECT @request_id::text, @employee_id::text, d.v, int4range(lo.v, up.v, '[)')
+FROM unnest(@work_dates::date[]) WITH ORDINALITY AS d(v, n)
+JOIN unnest(@slot_lowers::int[]) WITH ORDINALITY AS lo(v, n) ON lo.n = d.n
+JOIN unnest(@slot_uppers::int[]) WITH ORDINALITY AS up(v, n) ON up.n = d.n;
+
 -- name: ListDayClaims :many
 SELECT * FROM permohonan_day_claims WHERE request_id = @request_id ORDER BY work_date, lower(slot);
 
@@ -185,6 +207,12 @@ INSERT INTO permohonan_cancellation_days (request_id, claim_id, target_request_i
 VALUES (@request_id, @claim_id, @target_request_id)
 RETURNING *;
 
+-- name: InsertCancellationDays :exec
+-- The chosen claims of one cancellation in one statement (D09, tobp2-r1-r1-s22-F1). The composite FKs still apply.
+INSERT INTO permohonan_cancellation_days (request_id, claim_id, target_request_id)
+SELECT @request_id::text, c, @target_request_id::text
+FROM unnest(@claim_ids::text[]) AS c;
+
 -- name: ListCancellationDays :many
 SELECT * FROM permohonan_cancellation_days WHERE request_id = @request_id ORDER BY claim_id;
 
@@ -192,6 +220,20 @@ SELECT * FROM permohonan_cancellation_days WHERE request_id = @request_id ORDER 
 INSERT INTO permohonan_attachments (request_id, position, storage_key, name, mime, size_bytes)
 VALUES (@request_id, @position, @storage_key, @name, @mime, @size_bytes)
 RETURNING *;
+
+-- name: InsertAttachments :exec
+-- All attachment rows of one request in one statement (D09, tobp2-r1-r1-s26-F1). The arrays have one element per file.
+INSERT INTO permohonan_attachments (request_id, position, storage_key, name, mime, size_bytes)
+SELECT @request_id::text, po.v, k.v, nm.v, mi.v, sz.v
+FROM unnest(@positions::smallint[]) WITH ORDINALITY AS po(v, n)
+JOIN unnest(@storage_keys::text[]) WITH ORDINALITY AS k(v, n) ON k.n = po.n
+JOIN unnest(@names::text[]) WITH ORDINALITY AS nm(v, n) ON nm.n = po.n
+JOIN unnest(@mimes::text[]) WITH ORDINALITY AS mi(v, n) ON mi.n = po.n
+JOIN unnest(@sizes::int[]) WITH ORDINALITY AS sz(v, n) ON sz.n = po.n;
+
+-- name: ListReferencedAttachmentKeys :many
+-- The keys of a set that a row points to. After an unknown commit result, an object with a row stays (tobp2-r1-r1-s25-F1).
+SELECT storage_key FROM permohonan_attachments WHERE storage_key = ANY(@storage_keys::text[]);
 
 -- name: ListAttachments :many
 SELECT * FROM permohonan_attachments WHERE request_id = @request_id ORDER BY position;
@@ -227,6 +269,20 @@ SELECT step_order, time_limit_hours FROM workflow_steps WHERE version_id = @vers
 -- name: GetEmployeeAccount :one
 -- The account and the name of an employee. account_id is null only for a CANCELLED employee.
 SELECT account_id, full_name FROM employees WHERE id = @id;
+
+-- name: AccountCoversCompany :one
+-- The same company rule as the key holders of the platform (`company:access:all`, a system position, or a row of
+-- account_companies), for one active account. A notice to a named Atasan needs it (BR20, tobp2-r1-r1-s28-F1).
+SELECT EXISTS (
+    SELECT 1
+    FROM accounts a
+    JOIN roles r ON r.id = a.role_id
+    JOIN positions p ON p.id = r.position_id
+    WHERE a.id = @account_id::text
+      AND a.status = 'ACTIVE'
+      AND (p.is_system OR @all_key::text = ANY(r.permissions)
+           OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
+) AS covers;
 
 -- name: GetEmployeeIDByAccount :one
 -- The employee of an account, for the creator of a request. An account with no employee (an admin) has no row.

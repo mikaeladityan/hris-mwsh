@@ -4,11 +4,15 @@ package permohonan
 // service_resubmit_db_test.go.
 
 import (
+	"context"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 )
 
@@ -85,6 +89,53 @@ func TestResubmitSubKey(t *testing.T) {
 	}
 	if got := formSubKey(formInput{Kind: store.PermohonanKindDAYCHANGE}); got != "" {
 		t.Fatalf("day change sub-key %q", got)
+	}
+}
+
+// BR9, AC8, flow.md rule 4: a resubmit stores no ATASAN step, not even a SKIPPED one. A flow with a key step keeps it. A
+// flow with only an ATASAN step gets the HR step. A plain submit of the same flow keeps the ATASAN step
+// (tobp2-r1-r1-s25-F2).
+func TestPlanStepsOfAResubmitDropsTheAtasanStep_AC8(t *testing.T) {
+	atasan := approval.Step{Order: 1, ApproverKind: approval.KindAtasan, TimeLimitHours: 72}
+	key := approval.Step{Order: 2, ApproverKind: approval.KindPermission, ApproverPermission: "permohonan:hr-step:approve", TimeLimitHours: 72}
+	s := &service{Managers: func(dbtx) approval.ManagerFunc {
+		return func(context.Context, string, time.Time) (string, bool, error) { return "mgr", true, nil }
+	}}
+	checked := func(previous string) checkedRequest {
+		return checkedRequest{
+			Form:     formInput{Kind: store.PermohonanKindTIMEOFF, PreviousRequestID: previous},
+			Employee: employeeFacts{ID: "emp"}, Today: cancelToday,
+		}
+	}
+	cases := []struct {
+		name      string
+		steps     []approval.Step
+		previous  string
+		wantKinds []approval.ApproverKind
+		wantOrder []int
+	}{
+		{"resubmit, atasan and key", []approval.Step{atasan, key}, "r1", []approval.ApproverKind{approval.KindPermission}, []int{2}},
+		{"resubmit, atasan only", []approval.Step{atasan}, "r1", []approval.ApproverKind{approval.KindPermission}, []int{2}},
+		{"first submit, atasan and key", []approval.Step{atasan, key}, "", []approval.ApproverKind{approval.KindAtasan, approval.KindPermission}, []int{1, 2}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			plan, err := s.planSteps(context.Background(), nil, approval.Workflow{Steps: c.steps}, checked(c.previous), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var kinds []approval.ApproverKind
+			var orders []int
+			for _, p := range plan {
+				kinds, orders = append(kinds, p.ApproverKind), append(orders, p.Order)
+			}
+			if !slices.Equal(kinds, c.wantKinds) || !slices.Equal(orders, c.wantOrder) {
+				t.Fatalf("plan kinds %v orders %v, want %v and %v", kinds, orders, c.wantKinds, c.wantOrder)
+			}
+			if plan[len(plan)-1].Status != approval.StepWaiting {
+				t.Fatalf("plan %+v, want a waiting step at the end", plan)
+			}
+		})
 	}
 }
 

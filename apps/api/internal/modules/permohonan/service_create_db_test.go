@@ -7,6 +7,7 @@ package permohonan
 import (
 	"context"
 	"errors"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,22 +31,41 @@ const (
 	stepLimitHr = 72
 )
 
-// holdLedger is a ledger whose Hold reads the available units, waits, and then writes them back. Only the employee
-// lock of the submit keeps two parallel holds from both passing (AC16).
+// lockProbe asks a second connection for the employee lock of permohonan (7_312_003) of an employee. It reports true when
+// the lock was free.
+type lockProbe interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// holdLedger is a ledger whose Hold reads the available units and writes them back. When probe is set, Hold also asks a
+// second connection for the employee lock of the submit and counts each time it was free. A submit that does not hold
+// the lock around the hold shows up there, with no wait and no timing (AC16).
 type holdLedger struct {
 	timeoffports.UnwiredLedger
 	available atomic.Int64
 	err       error
 	mu        sync.Mutex
 	holds     []timeoffports.HoldInput
+	probe     lockProbe
+	lockFree  atomic.Int64 // Hold calls that found the employee lock free
+	probed    atomic.Int64 // Hold calls that probed
 }
 
-func (l *holdLedger) Hold(_ context.Context, _ timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
+func (l *holdLedger) Hold(ctx context.Context, _ timeoffports.DBTX, in timeoffports.HoldInput) ([]timeoffports.LedgerEntry, error) {
 	if l.err != nil {
 		return nil, l.err
 	}
+	if l.probe != nil {
+		var free bool
+		if err := l.probe.QueryRow(context.WithoutCancel(ctx), `SELECT pg_try_advisory_xact_lock(7312003::int, hashtext($1::text))`, in.EmployeeID).Scan(&free); err != nil {
+			return nil, err
+		}
+		l.probed.Add(1)
+		if free {
+			l.lockFree.Add(1)
+		}
+	}
 	have := l.available.Load()
-	time.Sleep(30 * time.Millisecond)
 	if int64(in.Units) > have {
 		return nil, &httpx.AppError{Status: 422, Class: "ValidationError", Code: "INSUFFICIENT_BALANCE", Message: "Saldo cuti tidak cukup"}
 	}
@@ -68,6 +88,9 @@ type memStorage struct {
 	objects map[string][]byte
 	putErr  error
 	deleted []string
+	// failOnPut makes the put with this 1-based number fail (0: none), so an earlier put stays stored.
+	failOnPut int
+	puts      int
 }
 
 func (s *memStorage) Put(_ context.Context, key string, body []byte, _ string) error {
@@ -76,6 +99,10 @@ func (s *memStorage) Put(_ context.Context, key string, body []byte, _ string) e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.puts++
+	if s.failOnPut != 0 && s.puts == s.failOnPut {
+		return errors.New("s3 down on put " + strconv.Itoa(s.puts))
+	}
 	if s.objects == nil {
 		s.objects = map[string][]byte{}
 	}
@@ -261,6 +288,7 @@ func TestCreateTimeOff_AC1(t *testing.T) {
 func TestCreateOverdrawParallel_AC16(t *testing.T) {
 	e := newCreateEnv(t)
 	e.ledger.available.Store(2)
+	e.ledger.probe = e.pool
 	forms := []formInput{
 		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 18), time.Time{}, store.PermohonanDayPartFULL)),
 		e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 19), time.Time{}, store.PermohonanDayPartFULL)),
@@ -293,6 +321,10 @@ func TestCreateOverdrawParallel_AC16(t *testing.T) {
 	if e.ledger.available.Load() != 0 {
 		t.Fatalf("available %d, want 0, never negative", e.ledger.available.Load())
 	}
+	// The employee lock was held every time a hold ran (tobp2-r1-r1-s27-F3). No pause makes the two calls overlap.
+	if e.ledger.probed.Load() != 2 || e.ledger.lockFree.Load() != 0 {
+		t.Fatalf("%d holds probed, %d found the employee lock free, want 2 and 0", e.ledger.probed.Load(), e.ledger.lockFree.Load())
+	}
 }
 
 // AC4: no Atasan: step 1 is SKIPPED and the HR step decides. A process with only the ATASAN step gets the HR step.
@@ -309,8 +341,9 @@ func TestCreateNoAtasanSkips_AC4(t *testing.T) {
 		t.Fatalf("steps %+v current %v, want step 1 SKIPPED and step 2 current", steps, got.Request.CurrentStepOrder)
 	}
 
-	// day_change holds only the ATASAN step: the system adds the HR step (BR4).
-	change := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, time.January, 19), ChangeKind: dayChangeOff}
+	// day_change holds only the ATASAN step: the system adds the HR step (BR4). The date lies outside the 18 to 20
+	// January of the time off above: BR15 refuses a day that another request holds (tobp2-r1-r1-s27-F1).
+	change := formInput{EmployeeID: e.emp1, Kind: store.PermohonanKindDAYCHANGE, WorkDate: day(2027, time.January, 21), ChangeKind: dayChangeOff}
 	got, err = e.svc.Create(e.ctx, e.in("key-2", change))
 	if err != nil {
 		t.Fatal(err)
@@ -358,7 +391,10 @@ func TestCreateOnBehalfSubjectAtasan_S05(t *testing.T) {
 	e := newCreateEnv(t)
 	e.atasan[e.emp2] = "mgr-of-the-creator"
 	in := createInput{Form: onBehalf(e.fixedForm(annualThreeDays())), CreatorAccountID: "acc-" + e.emp2, IdempotencyKey: creatorKey}
-	got, err := e.svc.Create(e.ctx, in)
+	// The context carries the creator account. An Atasan chosen from the authenticated account would be that of emp2
+	// (tobp2-r1-r1-s27-F2).
+	ctx := auth.WithUser(context.Background(), auth.User{ID: "acc-" + e.emp2, Email: "acc-" + e.emp2 + "@example.test"})
+	got, err := e.svc.Create(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,6 +546,41 @@ func TestCreateNotifiesFirstApprover_AC2(t *testing.T) {
 	}
 }
 
+// BR20, S05: a named Atasan gets the notice only with access to the company of the request. The notice carries the name
+// of the requester and the reference, which the Atasan could not read otherwise. The step stays WAITING
+// (tobp2-r1-r1-s28-F1).
+func TestCreateNotifiesAtasanOnlyWithCompanyAccess_BR20(t *testing.T) {
+	e := newCreateEnv(t)
+	dbtest.SeedRole(t, e.pool, "role-plain", "div", "pos", []string{"permohonan:approve"})
+	for _, acc := range []string{"acc-out", "acc-listed"} {
+		dbtest.SeedAccount(t, e.pool, acc, "ACTIVE", "role-plain")
+	}
+	execSQL(t, e.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ('mgr-out', 'PMH202601011004', 'co1', 'acc-out', 'ACTIVE', 'Atasan Tanpa Akses', '2026-01-01', now()),
+		       ('mgr-listed', 'PMH202601011005', 'co1', 'acc-listed', 'ACTIVE', 'Atasan Dengan Akses', '2026-01-01', now())`)
+	execSQL(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ('acc-listed', $1)`, e.company)
+
+	e.atasan[e.emp1] = "mgr-out"
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, e.fixedForm(annualThreeDays())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := e.noticeAccounts(t); len(ids) != 0 {
+		t.Fatalf("notices to %v, want none: the Atasan has no access to the company", ids)
+	}
+	if steps := e.steps(t, got.Request.ID); steps[0].Status != store.PermohonanStepStatusWAITING || steps[0].ResolvedApproverEmployeeID.String != "mgr-out" {
+		t.Fatalf("step 1 %+v, want WAITING for mgr-out: the missing notice does not skip the step", steps[0])
+	}
+
+	e.atasan[e.emp1] = "mgr-listed"
+	if _, err := e.svc.Create(e.ctx, e.in("key-listed", e.fixedForm(timeOff(typeAnnual, day(2027, time.January, 25), time.Time{}, store.PermohonanDayPartFULL)))); err != nil {
+		t.Fatal(err)
+	}
+	if ids := e.noticeAccounts(t); len(ids) != 1 || ids[0] != "acc-listed" {
+		t.Fatalf("notices to %v, want only acc-listed, the Atasan with a company row", ids)
+	}
+}
+
 // An HR step notifies the holders of the key, never the requester.
 func TestCreateNotifiesKeyHolders(t *testing.T) {
 	e := newCreateEnv(t)
@@ -577,6 +648,54 @@ func TestCreateAttachmentStorageFailure(t *testing.T) {
 	}
 	if n := e.count(t, `SELECT count(*) FROM permohonan_requests`); n != 0 {
 		t.Fatalf("%d requests, want 0", n)
+	}
+}
+
+// S19: the first file is stored, the second put fails. The object of the first file is deleted, and no row stays
+// (tobp2-r1-r1-s28-F3).
+func TestCreateAttachmentSecondPutFailureCleansTheFirstObject(t *testing.T) {
+	e := newCreateEnv(t)
+	e.storage.failOnPut = 2
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	form.Attachments = []attachmentInput{pdfFile(), pdfFile()}
+	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, form)); err == nil {
+		t.Fatal("want an error")
+	}
+	if e.storage.puts != 2 || len(e.storage.deleted) != 1 || len(e.storage.objects) != 0 {
+		t.Fatalf("puts %d, deleted %v, left %d objects, want 2 puts, the first object deleted, none left", e.storage.puts, e.storage.deleted, len(e.storage.objects))
+	}
+	for _, table := range []string{"permohonan_requests", "permohonan_attachments", "permohonan_day_claims", "permohonan_steps"} {
+		if n := e.count(t, `SELECT count(*) FROM `+table); n != 0 {
+			t.Errorf("%s has %d rows, want 0", table, n)
+		}
+	}
+}
+
+// D03: after a failed submit whose commit result is unknown, an object that an attachment row points to stays, and an
+// object with no row goes (tobp2-r1-r1-s25-F1).
+func TestDeleteUnreferencedObjectsKeepsStoredAttachments(t *testing.T) {
+	e := newCreateEnv(t)
+	form := e.fixedForm(timeOff(typeSick, day(2027, time.January, 11), day(2027, time.January, 12), store.PermohonanDayPartFULL))
+	form.Attachments = []attachmentInput{pdfFile()}
+	got, err := e.svc.Create(e.ctx, e.in(creatorKey, form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.q.ListAttachments(context.Background(), got.Request.ID)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("attachments %+v, %v, want 1", rows, err)
+	}
+	kept := rows[0].StorageKey
+	const orphan = "permohonan/orphan/object.pdf"
+	e.storage.objects[orphan] = []byte("x")
+
+	e.svc.deleteUnreferencedObjects(e.ctx, []string{kept, orphan})
+
+	if _, ok := e.storage.objects[kept]; !ok {
+		t.Fatal("the object of a stored attachment row was deleted")
+	}
+	if _, ok := e.storage.objects[orphan]; ok {
+		t.Fatal("an object with no row stays")
 	}
 }
 

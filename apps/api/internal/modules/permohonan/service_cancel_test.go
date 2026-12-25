@@ -3,6 +3,7 @@ package permohonan
 // Pure tests of the cancel and the cancellation (plan T47). The transaction tests are in service_cancel_db_test.go.
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -34,6 +35,51 @@ func wantApp(t *testing.T, err error, status int, code string) {
 }
 
 var cancelToday = time.Date(2027, 2, 3, 0, 0, 0, 0, time.UTC)
+
+// movedOn is a zone reader whose employee moves from one zone to another on a date (the date of the new placement).
+type movedOn struct {
+	validationReads
+	date          time.Time
+	before, after *time.Location
+}
+
+func (m movedOn) WorkZone(_ context.Context, _ string, on time.Time) (*time.Location, error) {
+	if on.Before(m.date) {
+		return m.before, nil
+	}
+	return m.after, nil
+}
+
+// An employee moves from WIB to WITA on 25 December. At 24 December 16:30 UTC the clock reads 00:30 on 25 December in
+// WITA, so the business date is 25 December (BR3). A date taken from the UTC day alone picks WIB and gives 24 December,
+// and a cancellation of the day that already began passes (tobp2-r1-r1-s19-F1, AC17, AC28).
+func TestLocalTodayFollowsAPlacementThatBeginsOnTheLocalDate(t *testing.T) {
+	wib, wita := time.FixedZone("WIB", 7*3600), time.FixedZone("WITA", 8*3600)
+	move := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name string
+		now  time.Time
+		want time.Time
+	}{
+		{"just after the local midnight of the new zone", time.Date(2026, 12, 24, 16, 30, 0, 0, time.UTC), move},
+		{"before the local midnight of the new zone", time.Date(2026, 12, 24, 15, 30, 0, 0, time.UTC), time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)},
+		{"after the move", time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC), move},
+		{"before the move", time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC), time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := &service{Now: func() time.Time { return c.now }}
+			s.readsFor = func(dbtx) validationReads { return movedOn{date: move, before: wib, after: wita} }
+			got, err := s.localToday(context.Background(), nil, "emp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !got.Equal(c.want) {
+				t.Fatalf("local today = %s, want %s", got.Format(time.DateOnly), c.want.Format(time.DateOnly))
+			}
+		})
+	}
+}
 
 func full(y int, m time.Month, d int) cancellationDay {
 	return cancellationDay{Date: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Part: store.PermohonanDayPartFULL}

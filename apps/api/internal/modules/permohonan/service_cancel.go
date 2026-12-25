@@ -296,10 +296,25 @@ func ensureClaimsActive(claims []store.PermohonanDayClaim, today time.Time) erro
 	return nil
 }
 
-// localToday is the business date of the work location of an employee (BR3).
+// localToday is the business date of the work location of an employee (BR3). The placement that holds the local date
+// gives the zone. The local date is one day before, on, or one day after the UTC date, so the three dates are the
+// candidates. The latest one that agrees with its own zone wins: a placement that begins on the local date is the one
+// in force there (tobp2-r1-r1-s19-F1). With no agreeing date the zone of the UTC date decides.
 func (s *service) localToday(ctx context.Context, d dbtx, employeeID string) (time.Time, error) {
 	now := s.Now().UTC()
-	zone, err := s.reads(d).WorkZone(ctx, employeeID, dateOnly(now))
+	utcDay := dateOnly(now)
+	reads := s.reads(d)
+	for _, shift := range []int{1, 0, -1} {
+		candidate := utcDay.AddDate(0, 0, shift)
+		zone, err := reads.WorkZone(ctx, employeeID, candidate)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("permohonan: read work zone: %w", err)
+		}
+		if local := localDate(now, zone); local.Equal(candidate) {
+			return local, nil
+		}
+	}
+	zone, err := reads.WorkZone(ctx, employeeID, utcDay)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("permohonan: read work zone: %w", err)
 	}

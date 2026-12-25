@@ -38,10 +38,11 @@ func TestResubmit_AC8(t *testing.T) {
 	if !got.Request.PreviousRequestID.Valid || got.Request.PreviousRequestID.String != r1.ID {
 		t.Fatalf("request %+v, want the link to R1", got.Request)
 	}
+	// The stored steps hold no ATASAN step at all, not even a SKIPPED one (flow.md rule 4, tobp2-r1-r1-s25-F2).
 	steps := e.steps(t, got.Request.ID)
-	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusSKIPPED || steps[1].Status != store.PermohonanStepStatusWAITING ||
-		steps[1].ApproverPermission.String != hrStepKey || got.Request.CurrentStepOrder.Int32 != 2 {
-		t.Fatalf("steps %+v current %v, want the ATASAN step SKIPPED and the HR step current", steps, got.Request.CurrentStepOrder)
+	if len(steps) != 1 || steps[0].ApproverKind != store.PermohonanApproverKindKEY || steps[0].Status != store.PermohonanStepStatusWAITING ||
+		steps[0].ApproverPermission.String != hrStepKey || steps[0].StepOrder != 2 || got.Request.CurrentStepOrder.Int32 != 2 {
+		t.Fatalf("steps %+v current %v, want only the HR step, current", steps, got.Request.CurrentStepOrder)
 	}
 	if got.Request.Status != store.PermohonanStatusPENDING {
 		t.Fatalf("status %s, want PENDING", got.Request.Status)

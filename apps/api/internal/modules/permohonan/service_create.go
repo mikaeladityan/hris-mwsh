@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,16 +73,31 @@ func (s *service) Create(ctx context.Context, in createInput) (createdRequest, e
 	})
 	if err != nil {
 		// An object put before the failure has no row. Delete it (file-upload skill: no object without a row).
-		s.deleteObjects(ctx, stored)
+		s.deleteUnreferencedObjects(ctx, stored)
 		return createdRequest{}, err
 	}
 	return out, nil
 }
 
-func (s *service) deleteObjects(ctx context.Context, keys []string) {
+// deleteUnreferencedObjects deletes the objects of a failed submit that no attachment row points to. A commit whose
+// result the client never saw (a lost connection) can leave the rows in place, and a delete would break them
+// (D03, tobp2-r1-r1-s25-F1). When the read of the rows fails too, nothing is deleted: a private object without a row
+// is harmless, a row without an object is not.
+func (s *service) deleteUnreferencedObjects(ctx context.Context, keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	detached := context.WithoutCancel(ctx)
+	referenced, err := store.New(s.Pool).ListReferencedAttachmentKeys(detached, keys)
+	if err != nil {
+		return
+	}
 	for _, key := range keys {
-		// A failed delete leaves an unreferenced private object. The request has no row, so nothing points at it.
-		_ = s.Storage.Delete(context.WithoutCancel(ctx), key)
+		if slices.Contains(referenced, key) {
+			continue
+		}
+		// A failed delete leaves an unreferenced private object. Nothing points at it.
+		_ = s.Storage.Delete(detached, key)
 	}
 }
 
@@ -252,6 +268,11 @@ func (s *service) planSteps(ctx context.Context, d dbtx, wf approval.Workflow, c
 	if err != nil {
 		return nil, fmt.Errorf("permohonan: plan steps: %w", err)
 	}
+	if resubmit {
+		// BR9, flow.md rule 4: a resubmit keeps no ATASAN step, not even a skipped one. PlanSteps already added the
+		// HR step when no key step was left (tobp2-r1-r1-s25-F2).
+		plan = slices.DeleteFunc(plan, func(p approval.PlannedStep) bool { return p.ApproverKind == approval.KindAtasan })
+	}
 	for i := range plan {
 		p := &plan[i]
 		if p.ApproverKind == approval.KindAtasan && p.Status == approval.StepSkipped && p.ApproverEmployeeID == "" {
@@ -382,24 +403,25 @@ func instantValue(t *time.Time) pgtype.Timestamptz {
 
 // insertSteps writes the planned steps and opens the current one: the limit of the step gives its due time (BR21).
 func insertSteps(ctx context.Context, q *store.Queries, requestID string, plan []approval.PlannedStep, current approval.PlannedStep, now time.Time) error {
+	// One statement for all steps (D09). An empty string is a null column in the query.
+	params := store.InsertStepsParams{RequestID: requestID}
 	for _, p := range plan {
-		params := store.InsertStepParams{
-			RequestID: requestID, StepOrder: int32(p.Order), //nolint:gosec // a step order is at most 11
-			ApproverKind:               store.PermohonanApproverKindKEY,
-			ResolvedApproverEmployeeID: db.TextOrNull(p.ApproverEmployeeID),
-			Status:                     store.PermohonanStepStatusWAITING,
-		}
+		kind, permission := string(store.PermohonanApproverKindKEY), p.ApproverPermission
 		if p.ApproverKind == approval.KindAtasan {
-			params.ApproverKind = store.PermohonanApproverKindATASAN
-		} else {
-			params.ApproverPermission = db.TextOrNull(p.ApproverPermission)
+			kind, permission = string(store.PermohonanApproverKindATASAN), ""
 		}
+		status := store.PermohonanStepStatusWAITING
 		if p.Status == approval.StepSkipped {
-			params.Status = store.PermohonanStepStatusSKIPPED
+			status = store.PermohonanStepStatusSKIPPED
 		}
-		if _, err := q.InsertStep(ctx, params); err != nil {
-			return fmt.Errorf("permohonan: insert step %d: %w", p.Order, err)
-		}
+		params.StepOrders = append(params.StepOrders, int32(p.Order)) //nolint:gosec // a step order is at most 11
+		params.ApproverKinds = append(params.ApproverKinds, kind)
+		params.ApproverPermissions = append(params.ApproverPermissions, permission)
+		params.ResolvedApproverEmployeeIds = append(params.ResolvedApproverEmployeeIds, p.ApproverEmployeeID)
+		params.Statuses = append(params.Statuses, string(status))
+	}
+	if err := q.InsertSteps(ctx, params); err != nil {
+		return fmt.Errorf("permohonan: insert steps: %w", err)
 	}
 	due := now.UTC().Add(time.Duration(current.TimeLimitHours) * time.Hour)
 	if _, err := q.ActivateStep(ctx, store.ActivateStepParams{
@@ -414,17 +436,22 @@ func insertSteps(ctx context.Context, q *store.Queries, requestID string, plan [
 // insertClaims writes one claim per day. The exclusion constraint is the authority on an overlap (BR15, D13): a race
 // that the read of the validation did not see ends here with 422.
 func insertClaims(ctx context.Context, q *store.Queries, header store.PermohonanRequest, days []claimDay) error {
+	// One statement for all days (D09).
+	params := store.InsertDayClaimsParams{RequestID: header.ID, EmployeeID: header.EmployeeID}
 	for _, day := range days {
-		slot, err := daySlot(day.Part)
+		lower, upper, err := daySlotBounds(day.Part)
 		if err != nil {
 			return err
 		}
-		if _, err := q.InsertDayClaim(ctx, store.InsertDayClaimParams{RequestID: header.ID, EmployeeID: header.EmployeeID, WorkDate: pgDate(day.Date), Slot: slot}); err != nil {
-			if isDayOverlap(err) {
-				return domainError(CodeOverlap, "Tanggal ini sudah dipakai pengajuan lain")
-			}
-			return fmt.Errorf("permohonan: insert day claim: %w", err)
+		params.WorkDates = append(params.WorkDates, pgDate(day.Date))
+		params.SlotLowers = append(params.SlotLowers, lower)
+		params.SlotUppers = append(params.SlotUppers, upper)
+	}
+	if err := q.InsertDayClaims(ctx, params); err != nil {
+		if isDayOverlap(err) {
+			return domainError(CodeOverlap, "Tanggal ini sudah dipakai pengajuan lain")
 		}
+		return fmt.Errorf("permohonan: insert day claims: %w", err)
 	}
 	return nil
 }
@@ -458,18 +485,22 @@ func (s *service) storeAttachments(ctx context.Context, q *store.Queries, reques
 	if s.Storage == nil {
 		return errors.New("permohonan: no storage is wired for attachments")
 	}
+	// The objects go first, one put per file. The rows follow in one statement (D09).
+	params := store.InsertAttachmentsParams{RequestID: requestID}
 	for i, file := range files {
 		key := storage.GenerateKey("permohonan", requestID, attachmentExt(file.ContentType))
 		if err := s.Storage.Put(ctx, key, file.Data, file.ContentType); err != nil {
 			return fmt.Errorf("permohonan: store attachment: %w", err)
 		}
 		*stored = append(*stored, key)
-		if _, err := q.InsertAttachment(ctx, store.InsertAttachmentParams{
-			RequestID: requestID, Position: int16(i + 1), StorageKey: key, //nolint:gosec // at most 3 files (checkAttachments)
-			Name: cleanAttachmentName(file.Name), Mime: file.ContentType, SizeBytes: int32(len(file.Data)), //nolint:gosec // at most 5 MiB
-		}); err != nil {
-			return fmt.Errorf("permohonan: insert attachment: %w", err)
-		}
+		params.Positions = append(params.Positions, int16(i+1)) //nolint:gosec // at most 3 files (checkAttachments)
+		params.StorageKeys = append(params.StorageKeys, key)
+		params.Names = append(params.Names, cleanAttachmentName(file.Name))
+		params.Mimes = append(params.Mimes, file.ContentType)
+		params.Sizes = append(params.Sizes, int32(len(file.Data))) //nolint:gosec // at most 5 MiB
+	}
+	if err := q.InsertAttachments(ctx, params); err != nil {
+		return fmt.Errorf("permohonan: insert attachments: %w", err)
 	}
 	return nil
 }

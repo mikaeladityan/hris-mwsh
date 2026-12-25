@@ -11,6 +11,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accountCoversCompany = `-- name: AccountCoversCompany :one
+SELECT EXISTS (
+    SELECT 1
+    FROM accounts a
+    JOIN roles r ON r.id = a.role_id
+    JOIN positions p ON p.id = r.position_id
+    WHERE a.id = $1::text
+      AND a.status = 'ACTIVE'
+      AND (p.is_system OR $2::text = ANY(r.permissions)
+           OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $3::text))
+) AS covers
+`
+
+type AccountCoversCompanyParams struct {
+	AccountID string
+	AllKey    string
+	CompanyID string
+}
+
+// The same company rule as the key holders of the platform (`company:access:all`, a system position, or a row of
+// account_companies), for one active account. A notice to a named Atasan needs it (BR20, tobp2-r1-r1-s28-F1).
+func (q *Queries) AccountCoversCompany(ctx context.Context, arg AccountCoversCompanyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, accountCoversCompany, arg.AccountID, arg.AllKey, arg.CompanyID)
+	var covers bool
+	err := row.Scan(&covers)
+	return covers, err
+}
+
 const activateStep = `-- name: ActivateStep :one
 UPDATE permohonan_steps
 SET activated_at = $1::timestamptz,
@@ -807,6 +835,38 @@ func (q *Queries) InsertAttachment(ctx context.Context, arg InsertAttachmentPara
 	return i, err
 }
 
+const insertAttachments = `-- name: InsertAttachments :exec
+INSERT INTO permohonan_attachments (request_id, position, storage_key, name, mime, size_bytes)
+SELECT $1::text, po.v, k.v, nm.v, mi.v, sz.v
+FROM unnest($2::smallint[]) WITH ORDINALITY AS po(v, n)
+JOIN unnest($3::text[]) WITH ORDINALITY AS k(v, n) ON k.n = po.n
+JOIN unnest($4::text[]) WITH ORDINALITY AS nm(v, n) ON nm.n = po.n
+JOIN unnest($5::text[]) WITH ORDINALITY AS mi(v, n) ON mi.n = po.n
+JOIN unnest($6::int[]) WITH ORDINALITY AS sz(v, n) ON sz.n = po.n
+`
+
+type InsertAttachmentsParams struct {
+	RequestID   string
+	Positions   []int16
+	StorageKeys []string
+	Names       []string
+	Mimes       []string
+	Sizes       []int32
+}
+
+// All attachment rows of one request in one statement (D09, tobp2-r1-r1-s26-F1). The arrays have one element per file.
+func (q *Queries) InsertAttachments(ctx context.Context, arg InsertAttachmentsParams) error {
+	_, err := q.db.Exec(ctx, insertAttachments,
+		arg.RequestID,
+		arg.Positions,
+		arg.StorageKeys,
+		arg.Names,
+		arg.Mimes,
+		arg.Sizes,
+	)
+	return err
+}
+
 const insertAttendance = `-- name: InsertAttendance :one
 INSERT INTO permohonan_attendance (request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -870,6 +930,24 @@ func (q *Queries) InsertCancellationDay(ctx context.Context, arg InsertCancellat
 	var i PermohonanCancellationDay
 	err := row.Scan(&i.RequestID, &i.ClaimID, &i.TargetRequestID)
 	return i, err
+}
+
+const insertCancellationDays = `-- name: InsertCancellationDays :exec
+INSERT INTO permohonan_cancellation_days (request_id, claim_id, target_request_id)
+SELECT $1::text, c, $2::text
+FROM unnest($3::text[]) AS c
+`
+
+type InsertCancellationDaysParams struct {
+	RequestID       string
+	TargetRequestID string
+	ClaimIds        []string
+}
+
+// The chosen claims of one cancellation in one statement (D09, tobp2-r1-r1-s22-F1). The composite FKs still apply.
+func (q *Queries) InsertCancellationDays(ctx context.Context, arg InsertCancellationDaysParams) error {
+	_, err := q.db.Exec(ctx, insertCancellationDays, arg.RequestID, arg.TargetRequestID, arg.ClaimIds)
+	return err
 }
 
 const insertCommand = `-- name: InsertCommand :one
@@ -976,6 +1054,35 @@ func (q *Queries) InsertDayClaim(ctx context.Context, arg InsertDayClaimParams) 
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const insertDayClaims = `-- name: InsertDayClaims :exec
+INSERT INTO permohonan_day_claims (request_id, employee_id, work_date, slot)
+SELECT $1::text, $2::text, d.v, int4range(lo.v, up.v, '[)')
+FROM unnest($3::date[]) WITH ORDINALITY AS d(v, n)
+JOIN unnest($4::int[]) WITH ORDINALITY AS lo(v, n) ON lo.n = d.n
+JOIN unnest($5::int[]) WITH ORDINALITY AS up(v, n) ON up.n = d.n
+`
+
+type InsertDayClaimsParams struct {
+	RequestID  string
+	EmployeeID string
+	WorkDates  []pgtype.Date
+	SlotLowers []int32
+	SlotUppers []int32
+}
+
+// All claims of one request in one statement (D09, tobp2-r1-r1-s26-F1). The exclusion constraint still refuses an overlap (23P01).
+// A slot is the half-open range [lower, upper): full [0,2), morning [0,1), afternoon [1,2).
+func (q *Queries) InsertDayClaims(ctx context.Context, arg InsertDayClaimsParams) error {
+	_, err := q.db.Exec(ctx, insertDayClaims,
+		arg.RequestID,
+		arg.EmployeeID,
+		arg.WorkDates,
+		arg.SlotLowers,
+		arg.SlotUppers,
+	)
+	return err
 }
 
 const insertRequest = `-- name: InsertRequest :one
@@ -1115,6 +1222,41 @@ func (q *Queries) InsertStep(ctx context.Context, arg InsertStepParams) (Permoho
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertSteps = `-- name: InsertSteps :exec
+INSERT INTO permohonan_steps (
+    request_id, step_order, approver_kind, approver_permission, resolved_approver_employee_id, status, decided_at, updated_at
+)
+SELECT $1::text, o.v, k.v::permohonan_approver_kind, NULLIF(pm.v, ''), NULLIF(e.v, ''),
+       st.v::permohonan_step_status, CASE WHEN st.v = 'SKIPPED' THEN now() END, now()
+FROM unnest($2::int[]) WITH ORDINALITY AS o(v, n)
+JOIN unnest($3::text[]) WITH ORDINALITY AS k(v, n) ON k.n = o.n
+JOIN unnest($4::text[]) WITH ORDINALITY AS pm(v, n) ON pm.n = o.n
+JOIN unnest($5::text[]) WITH ORDINALITY AS e(v, n) ON e.n = o.n
+JOIN unnest($6::text[]) WITH ORDINALITY AS st(v, n) ON st.n = o.n
+`
+
+type InsertStepsParams struct {
+	RequestID                   string
+	StepOrders                  []int32
+	ApproverKinds               []string
+	ApproverPermissions         []string
+	ResolvedApproverEmployeeIds []string
+	Statuses                    []string
+}
+
+// All steps of one request in one statement (D09, tobp2-r1-r1-s26-F1). The arrays have one element per step.
+func (q *Queries) InsertSteps(ctx context.Context, arg InsertStepsParams) error {
+	_, err := q.db.Exec(ctx, insertSteps,
+		arg.RequestID,
+		arg.StepOrders,
+		arg.ApproverKinds,
+		arg.ApproverPermissions,
+		arg.ResolvedApproverEmployeeIds,
+		arg.Statuses,
+	)
+	return err
 }
 
 const insertTimeOff = `-- name: InsertTimeOff :one
@@ -1894,6 +2036,31 @@ func (q *Queries) ListOwnRequests(ctx context.Context, arg ListOwnRequestsParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReferencedAttachmentKeys = `-- name: ListReferencedAttachmentKeys :many
+SELECT storage_key FROM permohonan_attachments WHERE storage_key = ANY($1::text[])
+`
+
+// The keys of a set that a row points to. After an unknown commit result, an object with a row stays (tobp2-r1-r1-s25-F1).
+func (q *Queries) ListReferencedAttachmentKeys(ctx context.Context, storageKeys []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listReferencedAttachmentKeys, storageKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var storage_key string
+		if err := rows.Scan(&storage_key); err != nil {
+			return nil, err
+		}
+		items = append(items, storage_key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -73,19 +73,26 @@ func insertRequest(ctx context.Context, q requestInserter, p store.InsertRequest
 	return store.PermohonanRequest{}, errReferenceExhausted
 }
 
-// daySlot is the int4range of a day claim: [0,2) a full day, [0,1) the morning, [1,2) the afternoon
-// (the CHECK "permohonan_day_claims_slot_check").
-func daySlot(part store.PermohonanDayPart) (pgtype.Range[pgtype.Int4], error) {
-	var lower, upper int32
+// daySlotBounds gives the lower and the upper bound of the half-open slot of a day part: [0,2) a full day,
+// [0,1) the morning, [1,2) the afternoon (the CHECK "permohonan_day_claims_slot_check").
+func daySlotBounds(part store.PermohonanDayPart) (lower, upper int32, err error) {
 	switch part {
 	case store.PermohonanDayPartFULL:
-		lower, upper = 0, 2
+		return 0, 2, nil
 	case store.PermohonanDayPartMORNING:
-		lower, upper = 0, 1
+		return 0, 1, nil
 	case store.PermohonanDayPartAFTERNOON:
-		lower, upper = 1, 2
+		return 1, 2, nil
 	default:
-		return pgtype.Range[pgtype.Int4]{}, fmt.Errorf("permohonan: unknown day part %q", part)
+		return 0, 0, fmt.Errorf("permohonan: unknown day part %q", part)
+	}
+}
+
+// daySlot is the int4range of a day claim, built from daySlotBounds.
+func daySlot(part store.PermohonanDayPart) (pgtype.Range[pgtype.Int4], error) {
+	lower, upper, err := daySlotBounds(part)
+	if err != nil {
+		return pgtype.Range[pgtype.Int4]{}, err
 	}
 	return pgtype.Range[pgtype.Int4]{
 		Lower:     pgtype.Int4{Int32: lower, Valid: true},
