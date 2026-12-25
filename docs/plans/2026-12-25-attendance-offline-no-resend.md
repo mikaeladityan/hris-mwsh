@@ -50,11 +50,24 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| RED | T1 | claude:claude-sonnet-5-5 | 4fe4e250 → (test only, uncommitted) | `bun run --cwd apps/web test:logic src/test/hooks/use.command-outcome.test.tsx -t "offline attempt"` | 1 | 3 tests time out at 30 s: the mutation pauses after the `offline` event |
+| GREEN | T1 | claude:claude-sonnet-5-5 | 4fe4e250 → 60ecb77a | `bun run --cwd apps/web test:logic src/test/hooks` | 0 | 7 files, 85 tests pass |
+| verify | T2 | claude:claude-sonnet-5-5 | 60ecb77a → HEAD | `bun run --cwd apps/web test:logic` | 0 | 273 files, 2828 tests pass; two callers' tests (`use.account-companies`, `settings-write-outcome`) rewritten like `use.session-command` |
+| verify | T2 | claude:claude-sonnet-5-5 | 60ecb77a → HEAD | `bun run --cwd apps/web test:ui` | 0 | 191 files, 2251 tests pass |
+| verify | T2 | claude:claude-sonnet-5-5 | 60ecb77a → HEAD | `bun run --cwd apps/web typecheck:heap` | 0 | no error |
+| verify | T2 | claude:claude-sonnet-5-5 | 60ecb77a → HEAD | `bun run --cwd apps/web check:conventions` | 0 | 0 error, 0 warn |
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap targeted checks run without a database.
+Bug: An action tapped offline waits in memory and leaves by itself when the network returns, with the time of the return (issue #132, finding Q2 of PR #129).
+Root cause: `apps/web/src/hooks/use-command-outcome.ts:116` set `networkMode: 'online'`, so TanStack Query paused the mutation offline and resumed it on the `online` event — evidence: the 3 new tests time out at 30 s before the fix.
+Fix: `networkMode: 'always'` plus `assertOnline()` after `onSend()` on the first send and the resend: an offline attempt throws `ApiOutcomeUnknownError('network')`, ends `uncertain` with its key, and only Kirim Ulang sends it again (60ecb77a).
+Test: `useCommandOutcome > offline attempt (BR31)` (3 tests, fire the `offline` and `online` browser events) — failed before, pass after.
+Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap checks ran without a database: `test:logic` (2828 pass), `test:ui` (2251 pass), `typecheck:heap`, `check:conventions` (0 error). Five old tests that encoded the pause were rewritten; three more tests of other callers were rewritten for the same reason.
+Security: none — checked (Fast check, flow §2.1): no input, auth, session, CSRF, redirect, or secret is touched; the diff only stops a send. Offline now sends nothing; no new send path exists; a resend keeps the same key (idempotency kept). No evidence file needed for a hook-only change [Guessing: `check:security` runs in CI and may ask for one].
+Review: pending (run by the orchestrator, cli codex).
+Related risks: (1) About 25 callers share the hook; each now shows its uncertain state offline instead of an endless "Menyimpan...". Their texts say "unknown outcome" rather than "not sent" except the punch flow (`OFFLINE_TEXT`). (2) The punch flow reads `navigator.onLine` for that text; `onlineManager` is the source of the guard. In a browser both follow the same events. (3) PR #129 edits `apps/web/src/features/attendance/`; this change touches no file there.
 
 QA report: n/a — a Bug job; QA reports belong to PR #129.
 
-Lessons: none yet
+Lessons: none — a plan gap, not a mistake: the five tests that encoded the pause were named in the plan.
