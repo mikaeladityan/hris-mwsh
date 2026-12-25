@@ -410,6 +410,34 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	return items, nil
 }
 
+const insertNotifications = `-- name: InsertNotifications :exec
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, t.account_id, t.title, t.message, NULLIF(t.link, '')
+FROM (
+    SELECT unnest($1::text[]) AS account_id, unnest($2::text[]) AS title,
+           unnest($3::text[]) AS message, unnest($4::text[]) AS link
+) AS t
+`
+
+type InsertNotificationsParams struct {
+	AccountIds []string
+	Titles     []string
+	Messages   []string
+	Links      []string
+}
+
+// The batch form of InsertNotification (D09): one statement writes many notices, each with its own message. The arrays hold
+// one element per row. An empty link is stored as no link. The caller removes the repeated (account, message) rows.
+func (q *Queries) InsertNotifications(ctx context.Context, arg InsertNotificationsParams) error {
+	_, err := q.db.Exec(ctx, insertNotifications,
+		arg.AccountIds,
+		arg.Titles,
+		arg.Messages,
+		arg.Links,
+	)
+	return err
+}
+
 const insertPrivacyNoticeAck = `-- name: InsertPrivacyNoticeAck :one
 INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
 VALUES ($1::text, $2::text, $3::text, $4::text)

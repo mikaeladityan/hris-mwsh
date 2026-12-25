@@ -125,6 +125,16 @@ SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(
 FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a
 RETURNING id, account_id;
 
+-- name: InsertNotifications :exec
+-- The batch form of InsertNotification (D09): one statement writes many notices, each with its own message. The arrays hold
+-- one element per row. An empty link is stored as no link. The caller removes the repeated (account, message) rows.
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, t.account_id, t.title, t.message, NULLIF(t.link, '')
+FROM (
+    SELECT unnest(sqlc.arg(account_ids)::text[]) AS account_id, unnest(sqlc.arg(titles)::text[]) AS title,
+           unnest(sqlc.arg(messages)::text[]) AS message, unnest(sqlc.arg(links)::text[]) AS link
+) AS t;
+
 -- name: ReadSettingsRevision :one
 -- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
 -- The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
