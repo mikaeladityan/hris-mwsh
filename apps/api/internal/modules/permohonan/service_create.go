@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
@@ -78,13 +79,25 @@ func (s *service) Create(ctx context.Context, in createInput) (createdRequest, e
 	if err != nil {
 		// An object put before the failure has no row. Delete it only when the transaction surely rolled back
 		// (file-upload skill: no object without a row). A private object without a row is harmless; a row without
-		// an object is not, so an uncertain commit keeps the objects (tobp2-r2-r2-s9-F1).
-		if !bodyDone {
+		// an object is not, so an uncertain commit keeps the objects (tobp2-r2-r2-s9-F1). An error that
+		// PostgreSQL sent for COMMIT is certain: the transaction aborted (tobp2-r3-r3-s1-F1).
+		if transactionSurelyRolledBack(err, bodyDone) {
 			s.deleteUnreferencedObjects(ctx, stored)
 		}
 		return createdRequest{}, err
 	}
 	return out, nil
+}
+
+// transactionSurelyRolledBack reports that no row of the submit was committed. It is true when the body failed, and when
+// COMMIT got an answer from PostgreSQL that is an error or a ROLLBACK tag. A broken connection gives neither: the result
+// is unknown, and the caller keeps the objects.
+func transactionSurelyRolledBack(err error, bodyDone bool) bool {
+	if !bodyDone {
+		return true
+	}
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) || errors.Is(err, pgx.ErrTxCommitRollback)
 }
 
 // deleteUnreferencedObjects deletes the objects of a failed submit that no attachment row points to. A commit whose

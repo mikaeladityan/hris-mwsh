@@ -4,13 +4,42 @@ package permohonan
 // storage key extension (S19). The submit transaction has its own DB tests in service_create_db_test.go.
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"io"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
+
+// D03 (tobp2-r3-r3-s1-F1): the objects go only when the transaction surely rolled back. A COMMIT whose answer was lost
+// (a broken connection) is unknown, and the objects stay.
+func TestTransactionSurelyRolledBack(t *testing.T) {
+	commitErr := func(err error) error { return fmt.Errorf("db: commit: %w", err) }
+	cases := []struct {
+		name     string
+		err      error
+		bodyDone bool
+		want     bool
+	}{
+		{"the body failed", errors.New("body"), false, true},
+		{"commit refused by PostgreSQL", commitErr(&pgconn.PgError{Code: "P0001"}), true, true},
+		{"commit answered ROLLBACK", commitErr(pgx.ErrTxCommitRollback), true, true},
+		{"commit answer lost", commitErr(io.ErrUnexpectedEOF), true, false},
+		{"commit cancelled", commitErr(context.Canceled), true, false},
+	}
+	for _, c := range cases {
+		if got := transactionSurelyRolledBack(c.err, c.bodyDone); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
 
 // TestCreateTamperedBody_AB7 (L-AB1): a body that carries a field of authority gives 422 and the decoder returns no
 // form. The submit never sees such a body, so it writes no row.

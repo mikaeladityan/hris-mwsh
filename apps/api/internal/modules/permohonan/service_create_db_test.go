@@ -789,10 +789,10 @@ func TestDeleteUnreferencedObjectsKeepsStoredAttachments(t *testing.T) {
 	}
 }
 
-// D03: the transaction body succeeds and the COMMIT fails. The commit result is unknown to the caller, so the stored
-// object stays: a deferred trigger that raises at COMMIT stands for a connection that broke after COMMIT was sent
-// (tobp2-r2-r2-s9-F1).
-func TestCreateCommitFailureKeepsTheObjects(t *testing.T) {
+// D03 (tobp2-r3-r3-s1-F1): COMMIT answers with a PostgreSQL error, so the transaction surely aborted. A retry stores
+// its own object, so the first object must go. The uncertain case (a lost COMMIT answer) is the pure test
+// TestTransactionSurelyRolledBack.
+func TestCreateCommitRefusedByPostgresDeletesTheObjects(t *testing.T) {
 	e := newCreateEnv(t)
 	execSQL(t, e.pool, `CREATE FUNCTION tobp2_fail_at_commit() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'commit refused' USING ERRCODE = 'P0001'; END $$`)
@@ -808,8 +808,11 @@ func TestCreateCommitFailureKeepsTheObjects(t *testing.T) {
 	if _, err := e.svc.Create(e.ctx, e.in(creatorKey, form)); err == nil {
 		t.Fatal("want the commit error")
 	}
-	if len(e.storage.deleted) != 0 || len(e.storage.objects) != 1 {
-		t.Fatalf("deleted %v, kept %d objects, want no delete and 1 object kept after an uncertain commit", e.storage.deleted, len(e.storage.objects))
+	if len(e.storage.deleted) != 1 || len(e.storage.objects) != 0 {
+		t.Fatalf("deleted %v, kept %d objects, want the object deleted after a commit that PostgreSQL refused", e.storage.deleted, len(e.storage.objects))
+	}
+	if n := e.count(t, `SELECT count(*) FROM permohonan_attachments`); n != 0 {
+		t.Fatalf("%d attachment rows, want 0", n)
 	}
 }
 
