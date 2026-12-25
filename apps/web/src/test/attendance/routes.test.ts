@@ -135,7 +135,6 @@ describe("bottom navigation item Absensi (ui.md → Entry points)", () => {
       ["Jadwal", "/me/schedule"],
       ["Absensi", "/me/attendance"],
       ["Permohonan", "/me/permohonan"],
-      ["Pengumuman", "/me/announcements"],
       ["Akun", "/me"],
     ]);
   });
