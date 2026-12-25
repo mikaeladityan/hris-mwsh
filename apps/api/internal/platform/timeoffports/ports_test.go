@@ -69,7 +69,9 @@ func TestTypeReaderDefaultFailsClosed(t *testing.T) {
 
 // s12-F1: a reader must be able to return the policy and the three numbers in force (leave flow.md, BR12). Two
 // types with another deducts, count basis, and limits stay distinct through Get and FormOptions.
-type fakeTypeReader struct{ types map[string]timeoffports.LeaveType }
+type fakeTypeReader struct {
+	types map[string]timeoffports.LeaveType
+}
 
 func (f fakeTypeReader) Get(_ context.Context, _ timeoffports.DBTX, id string, _ time.Time) (timeoffports.LeaveType, error) {
 	return f.types[id], nil
