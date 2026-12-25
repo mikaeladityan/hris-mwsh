@@ -165,7 +165,7 @@ func fileOfSize(t testing.TB, n int, number string) string {
 		t.Fatalf("size %d is too small", n)
 	}
 	for remaining > 3000 {
-		b.WriteString("#" + strings.Repeat("x", 998) + "\r\n")
+		b.WriteString("#" + strings.Repeat("x", 997) + "\r\n") // 1 + 997 + 2 = 1000 bytes
 		remaining -= 1000
 	}
 	b.WriteString("#" + strings.Repeat("x", remaining-3) + "\r\n")
@@ -316,6 +316,7 @@ func (e *importEnv) countAll(sql string) int {
 func TestAdjustImportPreviewFormula_AC21(t *testing.T) {
 	e := newImportEnv(t)
 	a, b, c := e.employee(), e.employee(), e.employee()
+	e.grant(b, 8, "2027-12-31") // the -2 days of line 4 need 4 half-days, or the row is WOULD_GO_NEGATIVE
 	got := e.preview(
 		"=1+1,2",               // line 2: formula in the number
 		e.numberOf(a)+",=1+1",  // line 3: formula in the days
