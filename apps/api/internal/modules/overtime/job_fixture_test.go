@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -94,7 +97,6 @@ func (e *jobEnv) cleanupJobs() {
 		arg any
 	}{
 		{`DELETE FROM overtime_realizations WHERE order_id IN (SELECT id FROM overtime_orders WHERE company_id = ANY($1))`, []string{e.company, e.company2}},
-		{`DELETE FROM settings_parameter_versions WHERE id = $1`, e.prefix + "delay"},
 	}
 	for _, s := range statements {
 		if _, err := e.pool.Exec(ctx, s.sql, s.arg); err != nil {
@@ -109,13 +111,66 @@ func (e *jobEnv) delayMinutes(value string) {
 	e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
 		VALUES ($1, 'overtime', $1, 'text', '{}'::jsonb, ARRAY['global','company','position']::settings_scope_level[], now())
 		ON CONFLICT (key) DO NOTHING`, KeyRealizationDelayMinutes.String())
-	// The catalog sync seeds an open global version of this key. The no-overlap constraint refuses a second one, so the
-	// fixture replaces the seeded version. The test database is a clone, so the template stays whole.
-	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2`,
-		KeyRealizationDelayMinutes.String(), e.prefix+"%")
-	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
-		VALUES ($1, $2, 'global', $3::jsonb, '2020-01-01', now())`, e.prefix+"delay", KeyRealizationDelayMinutes.String(), value)
+	// The catalog sync seeds an open global version of this key. The no-overlap constraint refuses a second one. The fixture
+	// moves the seeded version to start at delaySeedMoved and puts its own version before it, in one transaction, so a failure
+	// leaves the seed whole. t.Cleanup removes the fixture version and moves the seed back (tobo-r5-r5-s0-F1). It deletes no
+	// seed row and no version of another fixture.
+	ctx := context.Background()
+	key := KeyRealizationDelayMinutes.String()
+	type moved struct{ id, from string }
+	var seeds []moved
+	err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, effective_from::text FROM settings_parameter_versions
+			WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2 AND effective_from < $3::date
+			ORDER BY effective_from FOR UPDATE`, key, e.prefix+"%", delaySeedMoved)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var m moved
+			if err := rows.Scan(&m.id, &m.from); err != nil {
+				rows.Close()
+				return err
+			}
+			seeds = append(seeds, m)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, m := range seeds {
+			if _, err := tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date, effective_to = NULL WHERE id = $1`,
+				m.id, delaySeedMoved); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, effective_to, updated_at)
+			VALUES ($1, $2, 'global', $3::jsonb, '2020-01-01', $4::date, now())`, e.prefix+"delay", key, value, delaySeedMoved)
+		return err
+	})
+	if err != nil {
+		e.t.Fatalf("write the delay version: %v", err)
+	}
+	e.t.Cleanup(func() {
+		err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE id = $1`, e.prefix+"delay"); err != nil {
+				return err
+			}
+			for _, m := range seeds {
+				if _, err := tx.Exec(ctx, `UPDATE settings_parameter_versions SET effective_from = $2::date WHERE id = $1`, m.id, m.from); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			e.t.Errorf("cleanup: restore the seeded delay version: %v", err)
+		}
+	})
 }
+
+// delaySeedMoved is the date to which a fixture moves the seeded delay version. It lies after every date of the tests.
+const delaySeedMoved = "2099-01-01"
 
 // jobsAt returns the job service with a clock fixed at now.
 func (e *jobEnv) jobsAt(now time.Time) *jobService {
