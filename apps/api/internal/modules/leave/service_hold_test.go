@@ -19,7 +19,12 @@ import (
 // fixedSettings answers the Settings values with fixed numbers.
 type fixedSettings struct {
 	compDays int
+	terms    AnnualTerms
 	numbers  map[string]TypeNumbers
+}
+
+func (f fixedSettings) AnnualTerms(context.Context, store.DBTX, string, time.Time) (AnnualTerms, error) {
+	return f.terms, nil
 }
 
 func (f fixedSettings) CompExpiryDays(context.Context, store.DBTX, string, time.Time) (int, error) {
@@ -40,7 +45,7 @@ type ledgerEnv struct {
 
 func newLedgerEnv(t *testing.T) *ledgerEnv {
 	t.Helper()
-	l := &ledgerEnv{storeEnv: newStoreEnv(t), now: day("2026-06-01"), settings: fixedSettings{compDays: 90}}
+	l := &ledgerEnv{storeEnv: newStoreEnv(t), now: day("2026-06-01"), settings: fixedSettings{compDays: 90, terms: AnnualTerms{PeriodMonths: 12, ExpiryMonths: 6}}}
 	l.ledger = NewLedger(l.settings, func() time.Time { return l.now }, time.UTC)
 	return l
 }

@@ -150,3 +150,36 @@ VALUES (@employee_id, @lot_id, @operation_id, @bucket, @kind, @balance_units, @h
         @reference_type, @reference_id, sqlc.narg('reference_date'), @occurred_on, sqlc.narg('actor_account_id'), sqlc.narg('reason'), sqlc.narg('transfer_id'))
 RETURNING id, employee_id, lot_id, operation_id, bucket, kind, balance_units, held_units, reference_type, reference_id,
           reference_date, occurred_on, actor_account_id, reason, transfer_id, created_at;
+
+-- The join date of the employee, the anchor of the first period (flow.md → Lot dates and the chain).
+-- name: GetEmployeeJoinDate :one
+SELECT join_date
+FROM employees
+WHERE id = @id;
+
+-- The employee of an account, for the self-adjust refusal (BR15). No row means that the account has no employee.
+-- name: GetEmployeeIDByAccount :one
+SELECT id
+FROM employees
+WHERE account_id = @account_id;
+
+-- The next due date of the latest grant mark of an employee. No row means that the grant job has not marked the employee.
+-- name: GetLatestGrantNextDue :one
+SELECT next_due_on
+FROM leave_grant_marks
+WHERE employee_id = @employee_id
+ORDER BY period_start DESC
+LIMIT 1;
+
+-- One adjustment operation adds 1 to the counter of the actor and the business date in one atomic upsert (BR18, D03).
+-- The first operation that makes the count pass the threshold sets alerted_at. Nothing is refused.
+-- name: BumpAdjustCounter :one
+INSERT INTO leave_adjust_counters (actor_account_id, day, count)
+VALUES (@actor_account_id, @day, 1)
+ON CONFLICT (actor_account_id, day) DO UPDATE
+SET count = leave_adjust_counters.count + 1,
+    alerted_at = CASE
+        WHEN leave_adjust_counters.count + 1 > @threshold::int AND leave_adjust_counters.alerted_at IS NULL THEN now()
+        ELSE leave_adjust_counters.alerted_at
+    END
+RETURNING count, alerted_at;

@@ -45,6 +45,38 @@ func (q *Queries) ApplyHead(ctx context.Context, arg ApplyHeadParams) (LeaveBala
 	return i, err
 }
 
+const bumpAdjustCounter = `-- name: BumpAdjustCounter :one
+INSERT INTO leave_adjust_counters (actor_account_id, day, count)
+VALUES ($1, $2, 1)
+ON CONFLICT (actor_account_id, day) DO UPDATE
+SET count = leave_adjust_counters.count + 1,
+    alerted_at = CASE
+        WHEN leave_adjust_counters.count + 1 > $3::int AND leave_adjust_counters.alerted_at IS NULL THEN now()
+        ELSE leave_adjust_counters.alerted_at
+    END
+RETURNING count, alerted_at
+`
+
+type BumpAdjustCounterParams struct {
+	ActorAccountID string
+	Day            pgtype.Date
+	Threshold      int32
+}
+
+type BumpAdjustCounterRow struct {
+	Count     int32
+	AlertedAt pgtype.Timestamptz
+}
+
+// One adjustment operation adds 1 to the counter of the actor and the business date in one atomic upsert (BR18, D03).
+// The first operation that makes the count pass the threshold sets alerted_at. Nothing is refused.
+func (q *Queries) BumpAdjustCounter(ctx context.Context, arg BumpAdjustCounterParams) (BumpAdjustCounterRow, error) {
+	row := q.db.QueryRow(ctx, bumpAdjustCounter, arg.ActorAccountID, arg.Day, arg.Threshold)
+	var i BumpAdjustCounterRow
+	err := row.Scan(&i.Count, &i.AlertedAt)
+	return i, err
+}
+
 const ensureHead = `-- name: EnsureHead :exec
 INSERT INTO leave_balance_heads (employee_id, bucket)
 VALUES ($1, $2)
@@ -76,6 +108,34 @@ func (q *Queries) GetEmployeeGender(ctx context.Context, id string) (string, err
 	return gender, err
 }
 
+const getEmployeeIDByAccount = `-- name: GetEmployeeIDByAccount :one
+SELECT id
+FROM employees
+WHERE account_id = $1
+`
+
+// The employee of an account, for the self-adjust refusal (BR15). No row means that the account has no employee.
+func (q *Queries) GetEmployeeIDByAccount(ctx context.Context, accountID pgtype.Text) (string, error) {
+	row := q.db.QueryRow(ctx, getEmployeeIDByAccount, accountID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getEmployeeJoinDate = `-- name: GetEmployeeJoinDate :one
+SELECT join_date
+FROM employees
+WHERE id = $1
+`
+
+// The join date of the employee, the anchor of the first period (flow.md → Lot dates and the chain).
+func (q *Queries) GetEmployeeJoinDate(ctx context.Context, id string) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getEmployeeJoinDate, id)
+	var join_date pgtype.Date
+	err := row.Scan(&join_date)
+	return join_date, err
+}
+
 const getHeadForUpdate = `-- name: GetHeadForUpdate :one
 SELECT employee_id, bucket, balance_units, held_units
 FROM leave_balance_heads
@@ -98,6 +158,22 @@ func (q *Queries) GetHeadForUpdate(ctx context.Context, arg GetHeadForUpdatePara
 		&i.HeldUnits,
 	)
 	return i, err
+}
+
+const getLatestGrantNextDue = `-- name: GetLatestGrantNextDue :one
+SELECT next_due_on
+FROM leave_grant_marks
+WHERE employee_id = $1
+ORDER BY period_start DESC
+LIMIT 1
+`
+
+// The next due date of the latest grant mark of an employee. No row means that the grant job has not marked the employee.
+func (q *Queries) GetLatestGrantNextDue(ctx context.Context, employeeID string) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, getLatestGrantNextDue, employeeID)
+	var next_due_on pgtype.Date
+	err := row.Scan(&next_due_on)
+	return next_due_on, err
 }
 
 const getLeaveType = `-- name: GetLeaveType :one

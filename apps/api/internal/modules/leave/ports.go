@@ -19,6 +19,9 @@ import (
 type Settings interface {
 	// CompExpiryDays is leave.comp.expiry_days in force for the employee on the date (BR14).
 	CompExpiryDays(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (int, error)
+	// AnnualTerms are leave.annual.period_months and leave.annual.expiry_months in force for the employee on the date.
+	// A positive annual adjustment reads them to date its lot (data rule 4).
+	AnnualTerms(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (AnnualTerms, error)
 	// TypeNumbers are the three numbers of a leave type in force on the date (BR12).
 	TypeNumbers(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (TypeNumbers, error)
 }
