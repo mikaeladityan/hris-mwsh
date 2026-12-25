@@ -115,11 +115,16 @@ type FirstStep struct {
 // Process is a workflow process that the catalog seeds (workflow_processes). FirstSteps is the first
 // workflow version for all companies. The sync writes it once, when the process has no version; an
 // administrator then changes it through a pending change (flow.md → Catalog sync).
+//
+// AllowsAtasan lets a version of the process hold an `ATASAN` step (settings/delta-time-off.md §1).
+// A process with AllowsAtasan may have no FirstSteps: the sync then writes the process row and no
+// version, and the command `migrate seed-atasan` writes the first version later (plan N5, T89).
 type Process struct {
 	Key                 string
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 	FirstSteps          []FirstStep
 }
 
@@ -234,7 +239,7 @@ const (
 )
 
 // AddProcess adds a workflow process. It refuses a bad or duplicate key and a first version that the
-// tables would refuse.
+// tables would refuse. Only a process with AllowsAtasan may have no first step.
 func (r *Registry) AddProcess(p Process) error {
 	if !keyPattern.MatchString(p.Key) {
 		return fmt.Errorf("settings: process key %q must match %s", p.Key, keyPattern)
@@ -242,7 +247,7 @@ func (r *Registry) AddProcess(p Process) error {
 	if _, ok := r.processes[p.Key]; ok {
 		return fmt.Errorf("settings: process %q is declared twice", p.Key)
 	}
-	if len(p.FirstSteps) == 0 || len(p.FirstSteps) > maxSteps {
+	if len(p.FirstSteps) > maxSteps || (len(p.FirstSteps) == 0 && !p.AllowsAtasan) {
 		return fmt.Errorf("settings: process %q needs 1 to %d first steps, got %d", p.Key, maxSteps, len(p.FirstSteps))
 	}
 	for i, s := range p.FirstSteps {

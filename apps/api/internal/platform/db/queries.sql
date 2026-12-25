@@ -198,18 +198,19 @@ DELETE FROM settings_parameters WHERE key = $1;
 
 -- name: ListCatalogProcesses :many
 -- `has_version` is true when the process has any workflow version, cancelled or not: the seed runs once.
-SELECT p.key, p.name, p.approver_permissions, p.conditions,
+SELECT p.key, p.name, p.approver_permissions, p.conditions, p.allows_atasan,
        EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
 FROM workflow_processes p
 ORDER BY p.key;
 
 -- name: UpsertCatalogProcess :exec
-INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
-VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(approver_permissions)::text[], sqlc.arg(conditions)::text[], now())
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, allows_atasan, updated_at)
+VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(approver_permissions)::text[], sqlc.arg(conditions)::text[], sqlc.arg(allows_atasan)::boolean, now())
 ON CONFLICT (key) DO UPDATE SET
     name = EXCLUDED.name,
     approver_permissions = EXCLUDED.approver_permissions,
     conditions = EXCLUDED.conditions,
+    allows_atasan = EXCLUDED.allows_atasan,
     updated_at = now();
 
 -- name: DeleteCatalogProcess :exec

@@ -725,3 +725,109 @@ func TestCatalogSyncDoesNotSeedAgainAfterACancelledVersion(t *testing.T) {
 		t.Fatalf("parameter versions = %d, want 1", n)
 	}
 }
+
+func TestProductionCatalogRegistersTheFiveTimeOffProcesses(t *testing.T) {
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string]settings.Process{}
+	for _, p := range reg.Processes() {
+		got[p.Key] = p
+	}
+
+	for _, key := range []string{"permohonan.time_off", "permohonan.day_change", "permohonan.attendance", "overtime.order", "overtime.order_rest_day"} {
+		p, ok := got[key]
+		if !ok {
+			t.Fatalf("process %q is not registered", key)
+		}
+		if !p.AllowsAtasan || len(p.FirstSteps) != 0 || len(p.ApproverPermissions) != 1 {
+			t.Fatalf("process %q = %+v, want AllowsAtasan, no first steps, and one HR key", key, p)
+		}
+	}
+	if got["settings.change_approval"].AllowsAtasan {
+		t.Fatal("a maker-checker process must not allow ATASAN")
+	}
+}
+
+// atasanProcess is a process that allows ATASAN and has no first steps (plan N5, T89).
+func atasanProcess(key string) settings.Process {
+	return settings.Process{
+		Key: key, Name: "Process " + key, ApproverPermissions: []string{"permohonan:hr-step:approve"}, AllowsAtasan: true,
+	}
+}
+
+func TestCatalogSyncWritesAnAtasanProcessWithNoVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan"), catalogProcess("test.plain")}, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Processes.Inserted != 2 || got.SeededWorkflowVersions != 1 {
+		t.Fatalf("result = %+v, want 2 processes and only the plain one seeded", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.atasan' AND allows_atasan`); n != 1 {
+		t.Fatalf("atasan process rows with allows_atasan = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.plain' AND NOT allows_atasan`); n != 1 {
+		t.Fatalf("plain process rows with allows_atasan false = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 0 {
+		t.Fatalf("atasan process versions = %d, want none", n)
+	}
+}
+
+func TestCatalogSyncOfAnAtasanProcessIsANoOpOnTheSecondRun(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan")}, nil)
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("second sync = %+v, want no change", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 0 {
+		t.Fatalf("versions = %d, want none", n)
+	}
+}
+
+// A registered process that already holds a version is never a removal candidate, with or without first steps.
+func TestCatalogSyncKeepsAnAtasanProcessThatHoldsAVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{atasanProcess("test.atasan")}, nil)
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(),
+		`INSERT INTO workflow_versions (process_key, effective_from, updated_at) VALUES ('test.atasan', '2026-12-22', now())`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("sync = %+v, want no change", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = 'test.atasan'`); n != 1 {
+		t.Fatalf("versions = %d, want the one stored version", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_processes WHERE key = 'test.atasan'`); n != 1 {
+		t.Fatalf("process rows = %d, want 1", n)
+	}
+}

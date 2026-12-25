@@ -760,7 +760,7 @@ func (q *Queries) ListCatalogParameters(ctx context.Context) ([]ListCatalogParam
 }
 
 const listCatalogProcesses = `-- name: ListCatalogProcesses :many
-SELECT p.key, p.name, p.approver_permissions, p.conditions,
+SELECT p.key, p.name, p.approver_permissions, p.conditions, p.allows_atasan,
        EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
 FROM workflow_processes p
 ORDER BY p.key
@@ -771,6 +771,7 @@ type ListCatalogProcessesRow struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 	HasVersion          bool
 }
 
@@ -789,6 +790,7 @@ func (q *Queries) ListCatalogProcesses(ctx context.Context) ([]ListCatalogProces
 			&i.Name,
 			&i.ApproverPermissions,
 			&i.Conditions,
+			&i.AllowsAtasan,
 			&i.HasVersion,
 		); err != nil {
 			return nil, err
@@ -1332,12 +1334,13 @@ func (q *Queries) UpsertCatalogParameter(ctx context.Context, arg UpsertCatalogP
 }
 
 const upsertCatalogProcess = `-- name: UpsertCatalogProcess :exec
-INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
-VALUES ($1, $2, $3::text[], $4::text[], now())
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, allows_atasan, updated_at)
+VALUES ($1, $2, $3::text[], $4::text[], $5::boolean, now())
 ON CONFLICT (key) DO UPDATE SET
     name = EXCLUDED.name,
     approver_permissions = EXCLUDED.approver_permissions,
     conditions = EXCLUDED.conditions,
+    allows_atasan = EXCLUDED.allows_atasan,
     updated_at = now()
 `
 
@@ -1346,6 +1349,7 @@ type UpsertCatalogProcessParams struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 }
 
 func (q *Queries) UpsertCatalogProcess(ctx context.Context, arg UpsertCatalogProcessParams) error {
@@ -1354,6 +1358,7 @@ func (q *Queries) UpsertCatalogProcess(ctx context.Context, arg UpsertCatalogPro
 		arg.Name,
 		arg.ApproverPermissions,
 		arg.Conditions,
+		arg.AllowsAtasan,
 	)
 	return err
 }

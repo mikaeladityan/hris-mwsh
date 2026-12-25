@@ -93,6 +93,21 @@ func TestRegistryListsParametersInKeyOrder(t *testing.T) {
 	}
 }
 
+func TestRegistryAcceptsAnAtasanProcessWithNoFirstSteps(t *testing.T) {
+	reg := settings.NewRegistry()
+	p := validProcess("test.atasan")
+	p.FirstSteps = nil
+	p.AllowsAtasan = true
+
+	if err := reg.AddProcess(p); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := reg.Processes(); len(got) != 1 || !got[0].AllowsAtasan {
+		t.Fatalf("processes = %+v", got)
+	}
+}
+
 func TestRegistryAddsProcessesAndTemplates(t *testing.T) {
 	reg := settings.NewRegistry()
 	proc := validProcess("test.approval")
@@ -145,8 +160,11 @@ func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {
 	}
 	noSteps := validProcess("test.approval")
 	noSteps.FirstSteps = nil
+	atasanTooMany := tooMany
+	atasanTooMany.AllowsAtasan = true
 	for name, p := range map[string]settings.Process{
 		"no steps":      noSteps,
+		"atasan eleven": atasanTooMany,
 		"eleven steps":  tooMany,
 		"no approver":   step(func(s *settings.FirstStep) { s.ApproverPermission = "" }),
 		"no escalation": step(func(s *settings.FirstStep) { s.EscalationPermission = "" }),
