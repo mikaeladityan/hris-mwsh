@@ -104,6 +104,11 @@ var globalSeeds = []struct{ Key, Value string }{
 	{keyOvertimeHalfDayPct, "50"},
 }
 
+// periodMonthsHeldFrom is the start of the first value of leave.annual.period_months. The key is the one value that the
+// leave ledger reads on a past date: the first annual adjustment of an employee reads the period length on the join
+// date, which is before the go-live date. The other keys are read on the business date, so they start on the go-live date.
+var periodMonthsHeldFrom = time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+
 // PostSyncResult counts the rows that one run wrote. A second run reports zero in every field.
 type PostSyncResult struct {
 	LeaveTypes, LeaveTypeAttributes, GlobalVersions, LeaveTypeVersions, Cursors int
@@ -158,8 +163,12 @@ func PostSync(ctx context.Context, pool *pgxpool.Pool, today time.Time) (PostSyn
 			result.LeaveTypeAttributes += int(n)
 		}
 		for _, g := range globalSeeds {
+			from := day
+			if g.Key == keyAnnualPeriodMonths {
+				from = pgtype.Date{Time: periodMonthsHeldFrom, Valid: true}
+			}
 			n, err := q.InsertSeedGlobalVersion(ctx, store.InsertSeedGlobalVersionParams{
-				ParameterKey: g.Key, Value: []byte(g.Value), EffectiveFrom: day,
+				ParameterKey: g.Key, Value: []byte(g.Value), EffectiveFrom: from,
 			})
 			if err != nil {
 				return fmt.Errorf("post-sync seed: global value of %s: %w", g.Key, err)

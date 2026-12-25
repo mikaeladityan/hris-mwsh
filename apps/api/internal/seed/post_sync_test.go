@@ -96,6 +96,25 @@ func TestPostSyncSeedEmptyDatabase(t *testing.T) {
 	}
 }
 
+// Found by TestSeedAtasanThenHRStepForTwoProcesses (plan T69): the first annual adjustment of an employee reads the
+// period length on the join date, which is before the go-live date. The first value of leave.annual.period_months holds
+// from a date before every join date, so that read finds a value. The other keys are read on the business date only.
+func TestPostSyncSeedPeriodMonthsHoldsOnAPastJoinDate(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
+		WHERE parameter_key = 'leave.annual.period_months' AND scope_key = 'global' AND effective_from <= DATE '2000-01-01'`); n != 1 {
+		t.Fatalf("%d versions of leave.annual.period_months hold on 2000-01-01, want 1", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM settings_parameter_versions
+		WHERE parameter_key = 'leave.annual.days' AND scope_key = 'global' AND effective_from = $1::date`, seedDay); n != 1 {
+		t.Fatalf("leave.annual.days must start on the go-live date; found %d", n)
+	}
+}
+
 func TestPostSyncSeedFailsBeforeTheCatalogSync(t *testing.T) {
 	pool := freshTimeOffSeed(t)
 	if _, err := pool.Exec(ctx(t), `DELETE FROM settings_parameters WHERE key = 'leave.annual.days'`); err != nil {
