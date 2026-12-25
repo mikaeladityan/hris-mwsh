@@ -211,11 +211,18 @@ func (s *service) rebuildChunk(ctx context.Context, ids []string, now time.Time)
 		if err != nil {
 			return err
 		}
-		shapes, err := s.dayShapes(ctx, tx, recs, claims) // once for each employee and date, before the loop
+		// Once for each employee and date, before the loop. A planned work read that fails is held by its own savepoint: the
+		// records of that pair count as failed below, and the other records of the chunk are judged (tobd-r3-r3-s0-F1).
+		shapes, shapeFailed, err := s.dayShapes(ctx, tx, recs, claims)
 		if err != nil {
 			return err
 		}
 		for _, rec := range recs {
+			if readErr := shapeFailed[pairOf(rec.EmployeeID, rec.WorkDate.Time)]; readErr != nil {
+				failed++
+				s.log.WarnContext(ctx, "attendance judgment: a record failed", "record_id", rec.ID, "error", readErr.Error())
+				continue
+			}
 			sp, err := tx.Begin(ctx) // a savepoint
 			if err != nil {
 				return fmt.Errorf("attendance: savepoint of record %s: %w", rec.ID, err)
@@ -264,8 +271,13 @@ type dayShape map[int32]time.Duration
 // the snapshot of the first punch: a later roster change must not move the half (BR5, data.md). A period with no record yet
 // takes its length from the planned work, read once for each employee and date. The records of the date are read in one
 // statement for the whole batch. A date with no half cut is not in the map.
-func (s *service) dayShapes(ctx context.Context, tx pgx.Tx, recs []store.LockRecordsForRebuildRow, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) (map[timeoffports.EmployeeDate]dayShape, error) {
+//
+// Each planned work read runs in its own savepoint (tobd-r3-r3-s0-F1). A pair whose read fails is rolled back alone and
+// returned in failed with its error, and it is not in the shapes. The caller counts only the records of that pair as failed;
+// the other pairs of the chunk keep their result (BR19). Only a failure of the batch read or of a savepoint call is an error.
+func (s *service) dayShapes(ctx context.Context, tx pgx.Tx, recs []store.LockRecordsForRebuildRow, claims map[timeoffports.EmployeeDate][]timeoffports.TimeOffClaim) (shapes map[timeoffports.EmployeeDate]dayShape, failed map[timeoffports.EmployeeDate]error, err error) {
 	out := map[timeoffports.EmployeeDate]dayShape{}
+	failed = map[timeoffports.EmployeeDate]error{}
 	var ids []string
 	var dates []pgtype.Date
 	var cutPairs []timeoffports.EmployeeDate
@@ -280,12 +292,17 @@ func (s *service) dayShapes(ctx context.Context, tx pgx.Tx, recs []store.LockRec
 		dates = append(dates, pgtype.Date{Time: pair.Date, Valid: true})
 	}
 	if len(cutPairs) == 0 {
-		return out, nil
+		return out, failed, nil
 	}
 	for _, pair := range cutPairs { // the reader fills the periods that have no record yet
-		answer, err := s.Planned.ResolveWork(ctx, tx, pair.EmployeeID, pair.Date)
+		answer, readErr, err := s.resolveInSavepoint(ctx, tx, pair)
 		if err != nil {
-			return nil, fmt.Errorf("attendance: planned work of %s: %w", pair.Date.Format(time.DateOnly), err)
+			return nil, nil, err
+		}
+		if readErr != nil {
+			failed[pair] = readErr
+			delete(out, pair)
+			continue
 		}
 		if answer.Status != plannedwork.StatusPlanned {
 			continue
@@ -302,14 +319,38 @@ func (s *service) dayShapes(ctx context.Context, tx pgx.Tx, recs []store.LockRec
 	}
 	periods, err := store.New(tx).ListPeriodsOfPairs(ctx, store.ListPeriodsOfPairsParams{EmployeeIds: ids, WorkDates: dates})
 	if err != nil {
-		return nil, fmt.Errorf("attendance: list the periods of the dates: %w", err)
+		return nil, nil, fmt.Errorf("attendance: list the periods of the dates: %w", err)
 	}
 	for _, p := range periods { // the snapshot wins over the reader
+		shape, ok := out[pairOf(p.EmployeeID, p.WorkDate.Time)]
+		if !ok { // the pair failed its planned work read
+			continue
+		}
 		if d := p.PlannedEndAt.Time.Sub(p.PlannedStartAt.Time); d > 0 {
-			out[pairOf(p.EmployeeID, p.WorkDate.Time)][p.OccurrenceNo] = d
+			shape[p.OccurrenceNo] = d
 		}
 	}
-	return out, nil
+	return out, failed, nil
+}
+
+// resolveInSavepoint reads the planned work of one pair inside a savepoint. readErr is the failure of the reader: the savepoint
+// is rolled back and the transaction stays usable. err is a failure of the savepoint itself, which ends the chunk.
+func (s *service) resolveInSavepoint(ctx context.Context, tx pgx.Tx, pair timeoffports.EmployeeDate) (answer plannedwork.Answer, readErr, err error) {
+	sp, err := tx.Begin(ctx) // a savepoint
+	if err != nil {
+		return answer, nil, fmt.Errorf("attendance: savepoint of the planned work of %s: %w", pair.Date.Format(time.DateOnly), err)
+	}
+	answer, readErr = s.Planned.ResolveWork(ctx, sp, pair.EmployeeID, pair.Date)
+	if readErr != nil {
+		if rbErr := sp.Rollback(ctx); rbErr != nil {
+			return answer, nil, fmt.Errorf("attendance: roll back the planned work read of %s: %w", pair.Date.Format(time.DateOnly), rbErr)
+		}
+		return answer, fmt.Errorf("attendance: planned work of %s: %w", pair.Date.Format(time.DateOnly), readErr), nil
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return answer, nil, fmt.Errorf("attendance: release the savepoint of the planned work of %s: %w", pair.Date.Format(time.DateOnly), err)
+	}
+	return answer, nil, nil
 }
 
 // shares gives the planned duration of the periods before the occurrence, and of all periods of the date. A half day is half of
@@ -354,8 +395,12 @@ func (s *service) judgeRecord(ctx context.Context, tx pgx.Tx, rec store.LockReco
 	effect := combineClaims(claims[pair])
 	if effect.cuts() {
 		if shapes == nil { // a live write: the one record builds its own shape
-			if shapes, err = s.dayShapes(ctx, tx, []store.LockRecordsForRebuildRow{rec}, claims); err != nil {
+			var shapeFailed map[timeoffports.EmployeeDate]error
+			if shapes, shapeFailed, err = s.dayShapes(ctx, tx, []store.LockRecordsForRebuildRow{rec}, claims); err != nil {
 				return err
+			}
+			if readErr := shapeFailed[pair]; readErr != nil {
+				return readErr
 			}
 		}
 		before, total := shapes[pair].shares(rec.OccurrenceNo, window.End.Sub(window.Start))

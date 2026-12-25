@@ -248,8 +248,8 @@ func TestNumberOrderTargetsStopsAtTheCap(t *testing.T) {
 	}
 }
 
-// to-be-deltas-r2-s0-F1: the half is read from the periods that the shape holds. A stored period wins over the reader, so the
-// shape of a judged day does not move when the roster changes.
+// shares() only: the half is read from the periods that the shape holds. That the stored period wins over the reader is proved
+// through dayShapes in TestDayShapesSnapshotAndReader (tobd-r3-r3-s0-F3).
 func TestDayShapeShares(t *testing.T) {
 	shape := dayShape{1: 4 * time.Hour, 2: 4 * time.Hour}
 	before, total := shape.shares(2, time.Hour)

@@ -2,7 +2,6 @@ package attendance_test
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sync"
 	"testing"
@@ -354,16 +353,23 @@ func TestJudgmentHalfDayUsesTheSnapshot(t *testing.T) {
 	}
 }
 
-// to-be-deltas-r2-s0-F3: a record that fails keeps the good records of its chunk. The open record fails because the planned
-// start reader fails; the complete record is judged and stored.
+// to-be-deltas-r2-s0-F3, tobd-r3-r3-s1-F2: a record that fails keeps the good records of its chunk. The failure is a SQL error
+// inside the database, so it aborts the transaction (SQLSTATE 25P02 for the next statement) unless the savepoint of the record
+// rolls it back. The failing record has the lower id, so the job meets it first and the good record comes after it. The good
+// record is judged and stored after the failure; the test fails when the rollback to the savepoint is removed.
 func TestJudgmentOneFailureKeepsTheOtherRecords(t *testing.T) {
 	e := newEnv(t)
-	good, _ := e.employee(e.company)
-	bad, _ := e.employee(e.company)
-	done := e.sqlRecord(good, e.location, workDay, 1)
-	mustExec(t, e.pool, `UPDATE attendance_records SET effective_out_at = (work_date + time '17:00') AT TIME ZONE time_zone WHERE id = $1`, done)
-	e.sqlRecord(bad, e.location, workDay, 1) // a Clock In and no Clock Out: it reads the next planned start
-	e.planned.nextErr = errors.New("planned start reader down")
+	first, _ := e.employee(e.company)
+	second, _ := e.employee(e.company)
+	recA := e.sqlRecord(first, e.location, workDay, 1)
+	recB := e.sqlRecord(second, e.location, workDay, 1)
+	// The job locks in id order. The employee of the lower id fails; the other one is the good record that comes after it.
+	bad, doneID := first, recB
+	if recB < recA {
+		bad, doneID = second, recA
+	}
+	mustExec(t, e.pool, `UPDATE attendance_records SET effective_out_at = (work_date + time '17:00') AT TIME ZONE time_zone WHERE id = $1`, doneID)
+	e.planned.nextSQLFailFor = bad // its Clock In and no Clock Out: it reads the next planned start, and the SQL fails
 	e.setNow(local(t, "2027-01-05 18:00:00"))
 
 	res, err := e.svc().RebuildStatus(context.Background())
@@ -373,8 +379,64 @@ func TestJudgmentOneFailureKeepsTheOtherRecords(t *testing.T) {
 	if res.Failed != 1 || res.Rebuilt != 1 {
 		t.Fatalf("failed %d, rebuilt %d, want 1 and 1", res.Failed, res.Rebuilt)
 	}
-	if got := e.recordStatus(done); got != "COMPLETE" {
-		t.Fatalf("good record: status %s, want COMPLETE (kept although another record failed)", got)
+	if got := e.recordStatus(doneID); got != "COMPLETE" {
+		t.Fatalf("good record: status %s, want COMPLETE (kept although a record before it failed in SQL)", got)
+	}
+}
+
+// tobd-r3-r3-s0-F1: the planned work reader fails in SQL for one employee while the job reads the shapes of the half-day pairs.
+// The failure is held by a savepoint. Only the record of that employee counts as failed; the other employee keeps the cut
+// window (a morning leave gives 0 late minutes) and the chunk is not lost.
+func TestJudgmentPlannedReadFailureFailsOnlyItsRecords(t *testing.T) {
+	e := newEnv(t)
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 09:00:00", "2027-01-05 17:00:00"})
+	bad, _ := e.employee(e.company)
+	good, _ := e.employee(e.company)
+	e.sqlRecord(bad, e.location, workDay, 1)             // 09:00 to 17:00, in at 09:05
+	goodRec := e.sqlRecord(good, e.location, workDay, 1) // the same
+	e.giveTimeOff(bad, workDay, timeoffports.SlotMorning, true)
+	e.giveTimeOff(good, workDay, timeoffports.SlotMorning, true)
+	e.planned.resolveSQLFailFor = bad
+	e.setNow(local(t, "2027-01-05 12:00:00"))
+
+	res, err := e.svc().RebuildStatus(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Failed != 1 || res.Rebuilt != 1 {
+		t.Fatalf("failed %d, rebuilt %d, want 1 and 1", res.Failed, res.Rebuilt)
+	}
+	if n := queryInt(t, e.pool, `SELECT late_minutes FROM attendance_records WHERE id = $1`, goodRec); n != 0 {
+		t.Fatalf("good record: late_minutes = %d, want 0 (the morning is excused and the record was judged)", n)
+	}
+}
+
+// tobd-r3-r3-s0-F3 (BR5, data.md): the shape of a date reads the stored window of a period that has a record, and the planned
+// work reader for a period that has none. The roster changes after the first period has its record: its current length (3 h)
+// differs from the snapshot (4 h), and the second period (2 h) has no record. The test goes through dayShapes, so it fails when
+// the snapshot stops winning over the reader or when the reader stops filling a period without a record.
+func TestDayShapesSnapshotAndReader(t *testing.T) {
+	e := newEnv(t)
+	w := e.worker()
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 12:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 17:00:00"})
+	e.setNow(local(t, "2027-01-05 10:00:00")) // only the first period is due (08:00 plus the 60 minute grace)
+	svc := e.svc()
+	if _, err := svc.RebuildStatus(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first := e.recordOfOccurrence(w.emp, 1)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM attendance_records WHERE employee_id = $1`, w.emp); n != 1 {
+		t.Fatalf("records = %d, want only the first period", n)
+	}
+	e.plan(workDay, "WFO", [2]string{"2027-01-05 08:00:00", "2027-01-05 11:00:00"}, [2]string{"2027-01-05 13:00:00", "2027-01-05 15:00:00"})
+	e.giveTimeOff(w.emp, workDay, timeoffports.SlotMorning, true)
+
+	shape, err := svc.DayShape(context.Background(), []string{first}, w.emp, workDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(shape) != 2 || shape[1] != 4*time.Hour || shape[2] != 2*time.Hour {
+		t.Fatalf("shape = %v, want {1: 4h from the snapshot, 2: 2h from the reader}", shape)
 	}
 }
 

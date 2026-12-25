@@ -56,16 +56,32 @@ type fakePlanned struct {
 	starts  []time.Time
 	// nextErr, when set, makes NextPlannedStart fail. A Clock In reads it only in the rebuild of its own record.
 	nextErr error
+	// nextSQLFailFor and resolveSQLFailFor name an employee. The reader runs a statement that fails inside the database
+	// (division by zero) on the transaction it receives, so the transaction is aborted unless a savepoint holds the failure.
+	// A Go error leaves the transaction usable and cannot prove a savepoint (tobd-r3-r3-s1-F2).
+	nextSQLFailFor, resolveSQLFailFor string
 }
 
-func (f *fakePlanned) ResolveWork(_ context.Context, _ plannedwork.DBTX, _ string, workDate time.Time) (plannedwork.Answer, error) {
+// failInSQL runs a statement that the database rejects.
+func failInSQL(ctx context.Context, tx plannedwork.DBTX) error {
+	_, err := tx.Exec(ctx, `SELECT 1/0`)
+	return err
+}
+
+func (f *fakePlanned) ResolveWork(ctx context.Context, tx plannedwork.DBTX, employeeID string, workDate time.Time) (plannedwork.Answer, error) {
+	if f.resolveSQLFailFor != "" && employeeID == f.resolveSQLFailFor {
+		return plannedwork.Answer{}, failInSQL(ctx, tx)
+	}
 	if a, ok := f.answers[workDate.Format(time.DateOnly)]; ok {
 		return a, nil
 	}
 	return plannedwork.Answer{WorkDate: workDate, Status: plannedwork.StatusNoScheduleMatch, Reason: plannedwork.ReasonNoAssignment}, nil
 }
 
-func (f *fakePlanned) NextPlannedStart(_ context.Context, _ plannedwork.DBTX, _ string, after time.Time) (time.Time, bool, error) {
+func (f *fakePlanned) NextPlannedStart(ctx context.Context, tx plannedwork.DBTX, employeeID string, after time.Time) (time.Time, bool, error) {
+	if f.nextSQLFailFor != "" && employeeID == f.nextSQLFailFor {
+		return time.Time{}, false, failInSQL(ctx, tx)
+	}
 	if f.nextErr != nil {
 		return time.Time{}, false, f.nextErr
 	}

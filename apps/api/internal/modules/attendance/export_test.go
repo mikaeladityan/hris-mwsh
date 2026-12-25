@@ -2,10 +2,16 @@ package attendance
 
 import (
 	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
 // TestService exposes the self-service use cases to the tests of package attendance_test. T13 proves the use cases
@@ -51,6 +57,37 @@ func (t *TestService) RebuildStatus(ctx context.Context) (RebuildResult, error) 
 // Rejudge runs the rejudge job once and returns what it did.
 func (t *TestService) Rejudge(ctx context.Context, args RejudgeArgs) (RebuildResult, error) {
 	return t.s.rejudge(ctx, args)
+}
+
+// DayShape builds the shape of one employee date through dayShapes, for the records that the ids name. It reads the time off
+// and locks the records as the rebuild job does, in one transaction that it rolls back.
+func (t *TestService) DayShape(ctx context.Context, recordIDs []string, employeeID, date string) (map[int32]time.Duration, error) {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return nil, err
+	}
+	var out map[int32]time.Duration
+	err = db.InTx(ctx, t.s.pool, func(tx pgx.Tx) error {
+		recs, err := store.New(tx).LockRecordsForRebuild(ctx, recordIDs)
+		if err != nil {
+			return err
+		}
+		claims, err := t.s.timeOffFor(ctx, tx, []timeoffports.EmployeeDate{pairOf(employeeID, day)})
+		if err != nil {
+			return err
+		}
+		shapes, failed, err := t.s.dayShapes(ctx, tx, recs, claims)
+		if err != nil {
+			return err
+		}
+		pair := pairOf(employeeID, day)
+		if failed[pair] != nil {
+			return failed[pair]
+		}
+		out = map[int32]time.Duration(shapes[pair])
+		return nil
+	})
+	return out, err
 }
 
 // RetainEvidence runs the retention job once.
