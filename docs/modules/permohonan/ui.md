@@ -11,7 +11,7 @@ The browser never calls the API (ADR 0033): a server function of the BFF calls e
 | Decision | Choice | Reason |
 |---|---|---|
 | Task of the employee screens | An employee asks for time off, a day off, new hours for one day, or an attendance fix, and follows the status | A few times a month, on a phone |
-| Entry (user decision, design batch 1 Q4) | A fifth bottom-nav item `Permohonan` opens `/me/permohonan` with three tabs: `Pengajuan`, `Saldo Cuti`, `Lembur`. The default tab is `Pengajuan` | One door for the time-off area. Five is the practical limit of a bottom nav |
+| Entry (user decision, design batch 1 Q4) | A bottom-nav item `Permohonan` (the fourth of five, after `Absensi`) opens `/me/permohonan` with three tabs: `Pengajuan`, `Saldo Cuti`, `Lembur`. The default tab is `Pengajuan` | One door for the time-off area. Staging added `Beranda` (employee home redesign). User decision 2026-12-25: the bottom nav has five items (`Beranda`, `Jadwal`, `Absensi`, `Permohonan`, `Akun`); `Pengumuman` leaves the nav and opens from the card on `Beranda`. The item width follows its label |
 | Floorplan `/me/permohonan` | Fiori **list report**, phone form: a title, the tabs, a status filter (chips: Semua, Menunggu, Disetujui, Ditolak), one card per request. The primary action `Buat Permohonan` sits beside the title (DS-F02). No table | DS-F01, DS-F02. Phone reads cards |
 | List loading mode (user decision 2026-12-24, Q1) | Infinite scroll, no virtualization, at most 100 rows loaded, like `Pengumuman` | `AGENTS.md` → Open decisions |
 | Floorplan `/me/permohonan/baru` | **Object page in create mode**, one column. First field "Jenis Permohonan" (radio group of up to 4: Cuti dan Izin, Ubah Hari Kerja, Perbaikan Absensi; cancellation starts from a detail page). Fields change with the kind | DS-F03, DS-O02. The kind decides the fields, so the user chooses it first |
@@ -91,7 +91,7 @@ Buat Permohonan @primary
 Chips | Semua | Menunggu | Disetujui | Ditolak
 Card | Cuti Tahunan | 11-15 Jan 2027 | Menunggu
 Card | Alasan Terlambat | 5 Jan 2027 | Disetujui
-Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -153,7 +153,7 @@ Table @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Menunggu Saya rows | `reference`, `employee_name`, `kind`, `type_name`, `start_date`, `end_date`, `submitted_at`, `due_at` | open → `/permohonan/persetujuan/$id` | `permohonan:approve` (an `ATASAN` step) or `permohonan:hr-step:approve` (an HR step) | AC2, AC3 |
-| Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take` | `permohonan:approve` | AC20 |
+| Tim Saya rows | same plus `status`, `level` (direct or indirect) | filter → `GET /api/app/permohonan/inbox?tab=team&status&kind&employee_id&from&to&page&take`. The filters are Status, Jenis, Karyawan, and Periode. The employee picker reads `GET /api/app/permohonan/lookups/employees`, which needs `permohonan:create:onbehalf`: a holder of `permohonan:approve` alone sees no `Karyawan` filter until the contract has a lookup for approvers (open point for ARC) | `permohonan:approve` | AC20 |
 | Tab counts | `waiting_count` (`null` whenever `partial = true`, for any failed source operation: the tab shows no number until `Coba lagi` succeeds), `team_count` | from the `GET /api/app/permohonan/inbox` response (one call; counts only the sources the caller may see) | any queue key | AC2, AC34 |
 | Overtime order rows | `reference`, `employee_name`, `kind` = `OVERTIME_ORDER`, window, `due_at` | open → `/permohonan/persetujuan/lembur/$id` (`GET /api/app/permohonan/inbox/overtime-orders/{id}`) | `overtime:order:approve` or `overtime:hr-step:approve` | overtime AC5 |
 
@@ -182,7 +182,7 @@ Floorplan: list report, paged. Filter dialog: Status, Jenis, Karyawan, Periode. 
 
 ### HR create `/permohonan/buat`
 
-Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. After the employee is chosen, the form loads the options of that employee with `GET /api/app/permohonan/form-options?employee_id` and previews with `POST /api/app/permohonan/requests/preview`, so types, limits, and the balance hint are those of the chosen employee, not of the HR account. Submit: `POST /api/app/permohonan/requests` (multipart). AC11.
+Same fields as the employee form plus `employee_id` (combobox, `GET /api/app/permohonan/lookups/employees?search`, one lookup per module like `attendance` and `schedule`) and `on_behalf_reason`. After the employee is chosen, the form loads the options of that employee with `GET /api/app/permohonan/form-options?employee_id` and previews with `POST /api/app/permohonan/requests/preview`, so types, limits, and the balance hint are those of the chosen employee, not of the HR account. Submit: `POST /api/app/permohonan/requests`. A request with no file goes as JSON through the server function `createOnBehalf`. A request with files goes as multipart through the server route `/api/permohonan/requests` of this app. The attachment field follows the preview like the own form (BR13): shown when `attachment_allowed` or `attachment_required`, and the create waits for the preview of the values on screen. A file never goes from the browser to the API. A lost answer keeps `Kirim Ulang` open even when the next preview finds a clash. An account with `permohonan:create:onbehalf` and without `permohonan:read` goes home after the success toast, because the detail page needs `permohonan:read`. AC11.
 
 ## Permission matrix
 

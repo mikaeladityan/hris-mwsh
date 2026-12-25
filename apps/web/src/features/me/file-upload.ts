@@ -17,18 +17,31 @@ export type FileRouteData = {
     "/api/files/signature": Wire<SuccessData<"/api/app/me/signature", "post">>;
 };
 
+/** Words of the errors that the browser itself makes (no BFF body): a proxy answer, or a body that is too large. */
+export interface MultipartMessages {
+    tooLarge: string;
+    failed: (status: number) => string;
+}
+
+/**
+ * Posts a multipart `form` to a file route of this app and returns the `data` of the answer as `Json`.
+ * The one transport of every upload (FA02): the cookie, the boundary, and the `BffResult` unwrap live here. The caller checks the shape of
+ * the data (a success without the expected data is a lost answer, FS12).
+ */
+export async function postMultipart(path: string, form: FormData, messages: MultipartMessages): Promise<Json> {
+    // No manual Content-Type: `fetch` sets the multipart boundary.
+    const response = await fetch(path, { method: "POST", body: form, credentials: "same-origin" });
+    const payload: unknown = await response.json().catch(() => null);
+    if (isBffResult(payload)) return unwrapBff(payload);
+    // A proxy or the CSRF check answered with text or HTML: there is no BFF body to read.
+    throw new ApiClientError(response.status, response.status === 413 ? messages.tooLarge : messages.failed(response.status));
+}
+
 /** Posts `file` as the multipart field `file` and returns the `data` of the answer. */
 export async function postFile<P extends FileRoutePath>(path: P, file: File): Promise<FileRouteData[P]> {
     const form = new FormData();
     form.append("file", file);
-    // No manual Content-Type: `fetch` sets the multipart boundary.
-    const response = await fetch(path, { method: "POST", body: form, credentials: "same-origin" });
-    const payload: unknown = await response.json().catch(() => null);
-    // reason: `response.json()` is untyped at the fetch boundary; the server route of `path` answers with the success data of `FileRouteData[P]`.
-    if (isBffResult(payload)) return unwrapBff(payload) as FileRouteData[P];
-    // A proxy or the CSRF check answered with text or HTML: there is no BFF body to read.
-    throw new ApiClientError(
-        response.status,
-        response.status === 413 ? TOO_LARGE_MESSAGE : `Upload gagal (${response.status})`,
-    );
+    const data = await postMultipart(path, form, { tooLarge: TOO_LARGE_MESSAGE, failed: (status) => `Upload gagal (${status})` });
+    // reason: the server route of `path` answers with the success data of `FileRouteData[P]`.
+    return data as FileRouteData[P];
 }

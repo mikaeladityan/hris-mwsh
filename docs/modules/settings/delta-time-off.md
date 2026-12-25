@@ -57,7 +57,7 @@ The items are written by the `leave` endpoints (`POST /api/app/leave/types`), be
 
 Risk: a refactor of working code in `settings`. Mitigation: the move is a separate plan task with the existing tests as the guard. Reversible: yes. If the DESIGN review rejects it, option C of the `leave` flow is the fall back.
 
-The generic Data Master screen for the list kind `leave_type` is hidden: the list has no generic edit screen, because its attributes need the leave screen (`/data-master/jenis-cuti`). The generic list engine skips a kind that carries the flag `managed_by_module` (new column on `reference_list_kinds`, default false). [Likely] The generic Settings write routes (create, update, activate, deactivate of a list item) refuse a `managed_by_module` kind with 409 `MANAGED_BY_MODULE` (to-s9-F4). Only the module that owns the kind writes it, through `platform/referencelist`. A test calls each generic write route with kind `leave_type` and expects 409.
+The generic Data Master screen for the list kind `leave_type` is hidden: the list has no generic edit screen, because its attributes need the leave screen (`/master-data/jenis-cuti`). The generic list engine skips a kind that carries the flag `managed_by_module` (new column on `reference_list_kinds`, default false). [Likely] The generic Settings write routes (create, update, activate, deactivate of a list item) refuse a `managed_by_module` kind with 409 `MANAGED_BY_MODULE` (to-s9-F4). Only the module that owns the kind writes it, through `platform/referencelist`. A test calls each generic write route with kind `leave_type` and expects 409.
 
 ## 4. Catalog additions
 

@@ -15,7 +15,7 @@ import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { newAttemptKey } from "../attempt-key";
 import { ATTENDANCE_EXISTS_MESSAGE, attendanceCellsOf, errorCodeOf } from "../roster-board.errors";
-import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows, toEntryInputs, type PaletteValue } from "../roster-board.cells";
+import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows, timeOffLinesByCell, toEntryInputs, type PaletteValue } from "../roster-board.cells";
 import { ROSTER_STATUS_LABELS } from "../schedule.labels";
 import { hasBoardFilter, type RosterBoardFilters } from "../roster-board.search";
 import { useScheduleBoard, useScheduleCycle, useScheduleCycles } from "../use.schedule";
@@ -86,6 +86,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
         board.employees.forEach((employee) => employee.division && map.set(employee.division.id, employee.division.name));
         return [...map];
     }, [board.employees]);
+    const timeOff = useMemo(() => timeOffLinesByCell(board.time_off ?? []), [board.time_off]);
     const readOnly = board.status !== null && board.status !== "DRAFT";
     const dirty = state.history.length > 0;
     const guard = useLeaveGuard({ dirty, uncertain: false, saving: save.isPending });
@@ -252,6 +253,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                     shifts={board.shifts}
                     areas={board.wfa_areas}
                     readOnly={readOnly}
+                    timeOff={timeOff}
                     onSetCell={(key, periods) => dispatch({ type: "setCell", key, periods })}
                 />
             ) : (
@@ -263,6 +265,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                     areas={board.wfa_areas}
                     calendarDays={board.calendar_days}
                     findings={board.findings}
+                    timeOff={timeOff}
                     attendanceKeys={attendanceKeys}
                     palette={palette}
                     readOnly={readOnly}

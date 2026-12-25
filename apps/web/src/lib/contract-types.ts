@@ -340,6 +340,7 @@ export type ScheduleCellValueDTO = Schema<"ScheduleCellValue">;
 export type ScheduleEntryInputDTO = Schema<"ScheduleEntryInput">;
 export type ScheduleEntryDTO = Schema<"ScheduleEntry">;
 export type ScheduleFindingDTO = Schema<"ScheduleFinding">;
+export type ScheduleTimeOffClaimDTO = Schema<"ScheduleTimeOffClaim">;
 export type ScheduleWarnReasonDTO = Schema<"ScheduleWarnReason">;
 export type ScheduleCalendarDayDTO = Schema<"ScheduleCalendarDay">;
 export type ScheduleRevisionItemDTO = Schema<"ScheduleRevisionItem">;
@@ -551,6 +552,7 @@ export type QueryPermohonanMeListDTO = OperationQuery<"/api/app/permohonan/me/re
 export type QueryPermohonanInboxListDTO = OperationQuery<"/api/app/permohonan/inbox", "get">;
 export type QueryPermohonanListDTO = OperationQuery<"/api/app/permohonan/requests", "get">;
 export type QueryPermohonanFormOptionsDTO = OperationQuery<"/api/app/permohonan/form-options", "get">;
+export type QueryPermohonanMeFormOptionsDTO = OperationQuery<"/api/app/permohonan/me/form-options", "get">;
 export type QueryPermohonanLookupEmployeesDTO = OperationQuery<"/api/app/permohonan/lookups/employees", "get">;
 // ── Leave ──
 export type LeaveAdjustmentIssueCodeDTO = Schema<"LeaveAdjustmentIssueCode">;

@@ -1,3 +1,4 @@
+import { LIST_TAKE_DEFAULT, withListWindow, zListTake, zQueryNumber } from "@hris/shared/lib/boundary";
 import { z } from "zod";
 
 export interface ListSearchOptions {
@@ -41,4 +42,45 @@ export function parseListSearch<T extends z.ZodType>(schema: T, search: Record<s
         if (invalid.size === 0) return fallbackFromDefaults(schema, defaults, known);
         candidate = Object.fromEntries(Object.entries(candidate).filter(([key]) => !invalid.has(key)));
     }
+}
+
+const PERIOD_MAX_DAYS = 366;
+const DAY_MS = 86_400_000;
+const DATE_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The time of a calendar date at 00:00 UTC, or null when the text is not a real date (30 February is not). */
+function dateTime(value: unknown): number | null {
+    if (typeof value !== "string" || !DATE_TEXT.test(value)) return null;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value ? null : time;
+}
+
+/**
+ * The `from` and `to` of a period filter. An end that is not a real date drops. With both ends, a reversed period or a period
+ * above 366 days drops both ends (the API refuses it with 422). One rule for every list with a period (FD04).
+ */
+export function readPeriodSearch(search: Record<string, unknown>): { from?: string; to?: string } {
+    const from = dateTime(search.from);
+    const to = dateTime(search.to);
+    if (from !== null && to !== null && (from > to || (to - from) / DAY_MS + 1 > PERIOD_MAX_DAYS)) return {};
+    return {
+        ...(from !== null ? { from: search.from as string } : {}),
+        ...(to !== null ? { to: search.to as string } : {}),
+    };
+}
+
+const PageSearchSchema = withListWindow(
+    z.object({
+        page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+        take: zListTake,
+    }),
+);
+
+/**
+ * The `page` and `take` of a hand-written validator. A value that does not fit (an array, an object, text, zero) drops to its
+ * default and never throws (FD04). A `take` equal to the default is left out, so the URL stays short.
+ */
+export function readPageSearch(search: Record<string, unknown>): { page: number; take?: number } {
+    const { page, take } = parseListSearch(PageSearchSchema, search);
+    return take === LIST_TAKE_DEFAULT ? { page } : { page, take };
 }

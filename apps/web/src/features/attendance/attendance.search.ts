@@ -6,7 +6,7 @@ import type {
   AttendanceExceptionStatusDTO,
   QueryAttendanceRecordListDTO,
 } from "@/lib/contract-types";
-import { parseIsoDate } from "./calendar-date";
+import { parseIsoDate } from "@/lib/calendar-date";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -21,6 +21,7 @@ const ANOMALY_KINDS: readonly AttendanceAnomalyKindDTO[] = [
   "BREAK_OVER",
   "BREAK_OPEN",
   "ABSENT",
+  "PUNCH_ON_EXCUSED_DAY",
 ];
 const EXCEPTION_STATUSES: readonly AttendanceExceptionStatusDTO[] = ["UPCOMING", "ACTIVE", "ENDED", "CANCELLED"];
 

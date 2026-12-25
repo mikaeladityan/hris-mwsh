@@ -1,7 +1,7 @@
 # Leave — UI
 
 Design rules: `docs/DESIGN.md` (DS-W01 to DS-W11 and the Glossary apply). Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). Flows: [flow.md](flow.md).
-Feature code: `apps/web/src/features/leave/`. Routes: `apps/web/src/app/(employee)/me/permohonan/saldo` (employee shell, tab of the `Permohonan` page, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/cuti/` plus `apps/web/src/app/(application)/data-master/jenis-cuti` (backoffice shell, mobile-first per DS-L02).
+Feature code: `apps/web/src/features/leave/`. Routes: `apps/web/src/app/(employee)/me/permohonan/saldo` (employee shell, tab of the `Permohonan` page, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)) and `apps/web/src/app/(application)/cuti/` plus `apps/web/src/app/(application)/master-data/jenis-cuti` (backoffice shell, mobile-first per DS-L02).
 QA report (black box per AC): `docs/qa/<date>-time-off.md`, written by the QA group of the plan. Every item below is `planned ([plan](../../plans/2026-12-24-time-off.md))`.
 
 The browser never calls the API (ADR 0033): a server function of the BFF calls each endpoint. The employee tab `Saldo Cuti` lives in the shell page that [`permohonan` ui.md](../permohonan/ui.md) owns.
@@ -22,7 +22,7 @@ The browser never calls the API (ADR 0033): a server function of the BFF calls e
 | Adjust refusal for own balance | The button is hidden when the viewer is the employee. The API still refuses with 403 | BR15, AC19 |
 | Upload page `/cuti/penyesuaian/unggah` | Fiori **wizard** in three steps: `Pilih Berkas` (file and the one reason), `Tinjau` (the preview with the row issues), `Ringkasan` (a read-only summary of counts and the reason). The submit `Jalankan Penyesuaian` is on the summary step (DS-F05). Primary action changes per step: `Lanjut`, `Lanjut`, `Jalankan Penyesuaian`. After submit the user goes to the status page `/cuti/penyesuaian/$importId` that shows the progress | DS-F03, follows the import platform wizard |
 | Upload history `/cuti/penyesuaian` | List report, **paged**, columns: `Waktu`, `Diunggah Oleh`, `Alasan`, `Baris Berhasil`, `Baris Dilewati`, `Status`. Primary action `Unggah Penyesuaian` | DS-F02, DS-G01 |
-| Leave types `/data-master/jenis-cuti` | List report, **paged**, one row per type. Create and edit on an **object page** `/data-master/jenis-cuti/baru` and `/data-master/jenis-cuti/$id` (about 10 fields in three groups: DS-F04). Deactivate by a row action, not delete | user decision 2026-12-24, Q5, Q1; D11 |
+| Leave types `/master-data/jenis-cuti` | List report, **paged**, one row per type. Create and edit on an **object page** `/master-data/jenis-cuti/baru` and `/master-data/jenis-cuti/$id` (about 10 fields in three groups: DS-F04). Deactivate by a row action, not delete | user decision 2026-12-24, Q5, Q1; D11 |
 | Numbers per type | The type page shows the current Settings values as read-only lines with a link `Atur di Pengaturan` (the values are versioned with maker-checker in Settings, not edited here) | user decision 2026-12-24, Q3 |
 | Messages | Success: toast ("Saldo disesuaikan", "Penyesuaian dijalankan", "Jenis cuti disimpan"). Field problem: at the field. Page state: `Alert` (for example a running upload). Lost answer: DS-M07 with the same idempotency key | DS-M01, DS-M07, DS-W11 |
 | Empty states | Employee history: "Belum ada riwayat saldo". Balance list with filter: "Tidak ada karyawan untuk filter ini" with `Reset Filter`. Upload history: "Belum ada unggahan" | DS-G06, DS-W05 |
@@ -56,7 +56,7 @@ flowchart LR
   hist["/cuti/penyesuaian"] -->|"Unggah Penyesuaian"| up
   up -->|"Jalankan Penyesuaian"| st["/cuti/penyesuaian/$importId"]
   st --> hist
-  types["/data-master/jenis-cuti"] -->|"Tambah or row"| typePage["/data-master/jenis-cuti/$id"]
+  types["/master-data/jenis-cuti"] -->|"Tambah or row"| typePage["/master-data/jenis-cuti/$id"]
 ```
 
 Entry points: an employee opens the bottom nav `Permohonan`, then the tab `Saldo Cuti`. HR opens the sidebar group "Cuti dan Lembur", items `Saldo Cuti` and `Riwayat Unggah`. A Data Master manager opens `Data Master`, item `Jenis Cuti/Izin`.
@@ -71,8 +71,8 @@ Entry points: an employee opens the bottom nav `Permohonan`, then the tab `Saldo
 | `/cuti/penyesuaian` | History of uploads | `leave:balance:adjust` | upload | planned |
 | `/cuti/penyesuaian/unggah` | Upload wizard | `leave:balance:adjust` | preview, execute | planned |
 | `/cuti/penyesuaian/$importId` | Progress and result of one upload (own uploads only) | `leave:balance:adjust` | none | planned |
-| `/data-master/jenis-cuti` | List the leave types | `master-data:manage` | create, deactivate (`master-data:manage` and all-company access) | planned |
-| `/data-master/jenis-cuti/baru`, `/data-master/jenis-cuti/$id` | Create and edit one type | `master-data:manage` | save (`master-data:manage` and all-company access) | planned |
+| `/master-data/jenis-cuti` | List the leave types | `master-data:manage` | create, deactivate (`master-data:manage` and all-company access) | planned |
+| `/master-data/jenis-cuti/baru`, `/master-data/jenis-cuti/$id` | Create and edit one type | `master-data:manage` | save (`master-data:manage` and all-company access) | planned |
 
 ## Elements
 
@@ -89,7 +89,7 @@ Card | Cuti Pengganti | 1 hari tersedia
 Heading | Riwayat
 Row | 10 Mar 2026 | Pemberian | +12 hari
 Row | 11 Jan 2027 | Ditahan | -3 hari
-Bottom nav | Jadwal | Absensi | Permohonan @primary | Pengumuman | Akun
+Bottom nav | Beranda | Jadwal | Absensi | Permohonan @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -161,7 +161,7 @@ Bar | Batal | Lanjut @primary
 | Step 3 `Jalankan Penyesuaian` | `import_id` | `POST /api/app/leave/adjustment-imports/execute` | `leave:balance:adjust` | AC20, AC23, AC27 |
 | Status page | `state`, `progress`, `result` | poll → `GET /api/app/leave/adjustment-imports/{import_id}/status` every 1 s | `leave:balance:adjust` | AC23 |
 
-Step 3 `Jalankan Penyesuaian` is disabled when `valid_rows` is 0. A row with an issue shows in a table with the issue text, never as a toast. The issue texts are in Indonesian per code: `UNKNOWN_NUMBER` "Nomor karyawan tidak ditemukan" (the same code and text for a number that does not exist and for an employee outside the access list of the actor, S05), `NOT_ACTIVE` "Karyawan tidak aktif", `DUPLICATE` "Nomor muncul lebih dari sekali", `DAYS_STEP` "Hari harus kelipatan 0,5", `DAYS_ZERO` "Hari tidak boleh 0", `WOULD_GO_NEGATIVE` "Saldo akan kurang dari 0", `SELF_ADJUST` "Tidak dapat menyesuaikan nomor sendiri".
+Step 3 `Jalankan Penyesuaian` is disabled when `valid_rows` is 0. A row with an issue shows in a table with the issue text, never as a toast. The issue texts are in Indonesian per code: `REQUIRED_MISSING` "Kolom wajib masih kosong", `EMPLOYEE_NOT_FOUND` "Nomor karyawan tidak ditemukan" (the same code and text for a number that does not exist and for an employee outside the access list of the actor, S05), `EMPLOYEE_INACTIVE` "Karyawan tidak aktif", `DUPLICATE_EMPLOYEE` "Nomor muncul lebih dari sekali", `DAYS_INVALID` "Hari harus berupa angka", `DAYS_STEP` "Hari harus kelipatan 0,5", `DAYS_ZERO` "Hari tidak boleh 0", `WOULD_GO_NEGATIVE` "Saldo akan kurang dari 0", `SELF_ADJUST` "Tidak dapat menyesuaikan nomor sendiri".
 
 ### Upload history `/cuti/penyesuaian`
 
@@ -174,7 +174,7 @@ Floorplan: list report, paged.
 
 A run shows only to the account that made it, for every role including Admin (BR18). The run record is removed after 7 days (import platform). The history reads the summary from `leave_adjustment_runs` ([data.md](data.md)), not from the run record.
 
-### Leave types `/data-master/jenis-cuti`
+### Leave types `/master-data/jenis-cuti`
 
 Floorplan: list report, paged. Create and edit open the object page of the type.
 
@@ -222,7 +222,7 @@ Form schemas live in `packages/shared/src/leave/`. The adjustment form holds day
 | `/cuti/saldo` | `page`, `take` (25), `search`, `company_id`, `division_id`, `status` |
 | `/cuti/saldo/$employeeId` | `page`, `take` (25) for the ledger |
 | `/cuti/penyesuaian` | `page`, `take` (25) |
-| `/data-master/jenis-cuti` | `page`, `take` (25), `active` |
+| `/master-data/jenis-cuti` | `page`, `take` (25), `active` |
 | `/cuti/penyesuaian/$importId` | none |
 | `/me/permohonan/saldo` | none (infinite scroll state is not in the URL) |
 
@@ -231,7 +231,7 @@ Form schemas live in `packages/shared/src/leave/`. The adjustment form holds day
 | Screen | Mode | Decided |
 |---|---|---|
 | `/me/permohonan/saldo` history | Infinite scroll, no virtualization, max 100 rows | user, 2026-12-24, Q1 |
-| `/cuti/saldo`, ledger of `/cuti/saldo/$employeeId`, `/cuti/penyesuaian`, `/data-master/jenis-cuti` | Paged, take 25, in the URL | user, 2026-12-24, Q1 |
+| `/cuti/saldo`, ledger of `/cuti/saldo/$employeeId`, `/cuti/penyesuaian`, `/master-data/jenis-cuti` | Paged, take 25, in the URL | user, 2026-12-24, Q1 |
 
 ## States
 

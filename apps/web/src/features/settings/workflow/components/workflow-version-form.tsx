@@ -185,6 +185,12 @@ function FormBody({ workflowKey, detail, slot }: { workflowKey: string; detail: 
                             errors={errors}
                             approverPermissions={detail.approver_permissions}
                             conditions={detail.conditions}
+                            allowsAtasan={detail.allows_atasan === true}
+                            onKindChange={(index, kind) => {
+                                // A row that becomes `Atasan Langsung` drops its key, and the old key error with it.
+                                if (kind === "ATASAN") form.setValue(`steps.${index}.approver_permission`, "");
+                                form.clearErrors(`steps.${index}.approver_permission`);
+                            }}
                         />
                     </section>
                 </fieldset>

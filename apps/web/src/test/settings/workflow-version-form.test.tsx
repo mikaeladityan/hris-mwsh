@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -193,6 +193,7 @@ describe("Workflow version form: steps line items (AC28)", () => {
                 reason: "Tambah langkah kedua",
                 steps: [
                     {
+                        approver_kind: "PERMISSION",
                         approver_permission: "settings:approve",
                         condition: null,
                         time_limit_hours: 24,
@@ -354,5 +355,69 @@ describe("Workflow version form: states (DS-G06)", () => {
 
         expect(screen.getByText("Workflow gagal dimuat.")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Coba Lagi" })).toBeTruthy();
+    });
+});
+
+describe("Workflow version form: step kind (settings delta-time-off §1, A3)", () => {
+    const withAtasan = (allows: boolean) => ({ ...DETAIL, allows_atasan: allows });
+
+    it("StepEditorAtasanVisible: a process that allows Atasan offers the kind `Atasan Langsung` and `Pemegang Izin`", () => {
+        hooks.detail = { data: withAtasan(true), isLoading: false, isError: false, refetch: vi.fn() };
+        renderForm(GROUP_MAKER);
+
+        fireEvent.click(screen.getByRole("combobox", { name: /Jenis Penyetuju/ }));
+
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Pemegang Izin", "Atasan Langsung"]);
+    });
+
+    it("StepEditorAtasanHidden: a process that does not allow Atasan shows no kind selector, for `false` and for an absent flag", () => {
+        for (const data of [withAtasan(false), DETAIL]) {
+            hooks.detail = { data, isLoading: false, isError: false, refetch: vi.fn() };
+            renderForm(GROUP_MAKER);
+
+            expect(screen.queryByRole("combobox", { name: /Jenis Penyetuju/ })).toBeNull();
+            expect(screen.getAllByRole("combobox", { name: /Penyetuju/ })).toHaveLength(1);
+            cleanup();
+        }
+    });
+
+    it("hides the key select of an ATASAN step and shows what the step means", () => {
+        hooks.detail = { data: withAtasan(true), isLoading: false, isError: false, refetch: vi.fn() };
+        renderForm(GROUP_MAKER);
+
+        pick(/Jenis Penyetuju/, "Atasan Langsung");
+
+        expect(screen.queryByRole("combobox", { name: /^Penyetuju/ })).toBeNull();
+        expect(screen.getByText("Penyetuju adalah atasan langsung karyawan pemohon.")).toBeTruthy();
+    });
+
+    it("StepEditorNullApproverPermission: an ATASAN step renders without a key and saves with the kind and a null key", async () => {
+        hooks.detail = { data: withAtasan(true), isLoading: false, isError: false, refetch: vi.fn() };
+        createVersion().mockResolvedValue({ id: CHANGE_ID } as never);
+        renderForm(GROUP_MAKER);
+
+        pick(/Berlaku Untuk/, "Semua perusahaan");
+        pick(/Jenis Penyetuju/, "Atasan Langsung");
+        pick(/Eskalasi Ke/, "system:account:assign");
+        fillReason("Atasan langsung sebagai langkah pertama");
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(1));
+        expect(createVersion().mock.calls[0]![1].steps).toEqual([
+            { approver_kind: "ATASAN", approver_permission: null, condition: null, time_limit_hours: 24, escalation_permission: "system:account:assign" },
+        ]);
+    });
+
+    it("keeps `Penyetuju wajib dipilih` for a PERMISSION step without a key", async () => {
+        hooks.detail = { data: withAtasan(true), isLoading: false, isError: false, refetch: vi.fn() };
+        renderForm(GROUP_MAKER);
+
+        pick(/Berlaku Untuk/, "Semua perusahaan");
+        pick(/Eskalasi Ke/, "system:account:assign");
+        fillReason("Tanpa penyetuju");
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+
+        expect(await screen.findByText("Penyetuju wajib dipilih")).toBeTruthy();
+        expect(createVersion()).not.toHaveBeenCalled();
     });
 });

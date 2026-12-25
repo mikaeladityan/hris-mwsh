@@ -73,7 +73,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         expect(titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true))).has("Pengumuman")).toBe(true);
     });
 
-    it("puts Data Master with its five submenus above Pengaturan (BR38, BR39, AC52)", () => {
+    it("puts Data Master with its five groups and the leave types above Pengaturan (BR38, BR39, AC52)", () => {
         const items = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).find((group) => group.label === "Administrasi")?.items ?? [];
         const index = items.findIndex((item) => item.title === "Data Master");
         expect(items[index + 1]?.title).toBe("Pengaturan");
@@ -83,12 +83,13 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             ["Kontrak & Status", "/master-data/contract-types"],
             ["Kalender & Jadwal", "/master-data/day-types"],
             ["Privasi", "/master-data/privacy-change-categories"],
+            ["Jenis Cuti/Izin", "/master-data/jenis-cuti"],
         ]);
     });
 
     it("shows the Jadwal Kerja group between Karyawan and Administrasi for schedule:read (AC49)", () => {
         const all = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)).map((group) => group.label);
-        expect(all).toEqual([undefined, "Karyawan", "Kalender", "Privasi", "Jadwal Kerja", "Absensi", "Administrasi"]);
+        expect(all).toEqual([undefined, "Karyawan", "Kalender", "Privasi", "Jadwal Kerja", "Absensi", "Cuti dan Lembur", "Administrasi"]);
         const reader = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.schedule.read]));
         expect(reader.map((group) => group.label)).toEqual([undefined, "Jadwal Kerja"]);
         expect(reader[1]?.items.map((item) => [item.title, item.url])).toEqual([

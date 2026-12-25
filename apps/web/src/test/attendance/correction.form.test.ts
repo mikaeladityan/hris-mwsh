@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { instantToLocal, localToInstant } from "@/features/attendance/local-time";
+import { instantToLocal, localToInstant } from "@/lib/local-time";
 import { CorrectionFormSchema, toCorrectionCommand, type CorrectionFormValues } from "@/features/attendance/correction-form.schema";
 
 const BREAK_ID = "22222222-2222-4222-8222-222222222222";
