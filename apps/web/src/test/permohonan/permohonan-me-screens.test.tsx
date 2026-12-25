@@ -31,7 +31,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         createElement("a", { href: params ? to.replace("$id", params.id) : to, "data-testid": testId }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/components/ui/table/use-load-more-sentinel", () => ({ useLoadMoreSentinel: vi.fn() }));
 vi.mock("@/features/permohonan/use.permohonan", () => ({
     useMyPermohonanRequests: () => mocks.list,
     useMyPermohonanRequest: () => mocks.detail,
@@ -62,12 +61,39 @@ const row = (over: Record<string, unknown> = {}) => ({
 });
 const pages = (items: unknown[]) => ({ pages: [{ items, page: 1, take: 25, total: items.length }] });
 
+// The real sentinel hook runs. The fake observer records what the list passes to `observe`, and `intersect` reports only those
+// elements, so a list that never observes its sentinel loads nothing (tofe-r1-s56-F2).
+type FakeObserver = { callback: (entries: { isIntersecting: boolean; target: Element }[]) => void; observed: Element[] };
+let observers: FakeObserver[] = [];
+const observedElements = () => observers.flatMap((observer) => observer.observed);
+const intersect = () => {
+    for (const observer of observers) observer.callback(observer.observed.map((target) => ({ isIntersecting: true, target })));
+};
+
 beforeEach(() => {
+    observers = [];
+    vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+            private readonly record: FakeObserver;
+            constructor(callback: FakeObserver["callback"]) {
+                this.record = { callback, observed: [] };
+                observers.push(this.record);
+            }
+            observe(target: Element) {
+                this.record.observed.push(target);
+            }
+            disconnect() {
+                this.record.observed = [];
+            }
+        },
+    );
     Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, hasNextPage: false, hasPreviousPage: false });
     Object.assign(mocks.detail, { data: undefined, error: null, isLoading: false });
 });
 afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
 
@@ -135,6 +161,24 @@ describe("PermohonanMeList", () => {
         render(<PermohonanMeList status={undefined} />);
         fireEvent.click(screen.getByRole("button", { name: "Muat Lagi" }));
         expect(mocks.list.fetchNextPage).toHaveBeenCalled();
+    });
+
+    it("loads the next page when the sentinel enters the view, without a click, and watches nothing after the last page (tofe-r1-s56-F2)", () => {
+        mocks.list.hasNextPage = true;
+        const { unmount } = render(<PermohonanMeList status={undefined} />);
+        expect(observedElements()).toHaveLength(1);
+        expect(document.body.contains(observedElements()[0] as Element)).toBe(true);
+        intersect();
+        expect(mocks.list.fetchNextPage).toHaveBeenCalledTimes(1);
+        unmount();
+
+        observers = [];
+        mocks.list.fetchNextPage.mockClear();
+        mocks.list.hasNextPage = false;
+        render(<PermohonanMeList status={undefined} />);
+        expect(observedElements()).toHaveLength(0);
+        intersect();
+        expect(mocks.list.fetchNextPage).not.toHaveBeenCalled();
     });
 });
 

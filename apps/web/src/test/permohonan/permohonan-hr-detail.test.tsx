@@ -2,7 +2,7 @@
 // AC20, AC37 (permohonan ui.md → HR detail): the real read-only detail; fakes only for the data hook, the router, and the page
 // title. The page has no action: no decision pair and no own-request action, whatever the flags of the server say. The
 // moments of another employee show in the zone of the DTO.
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
@@ -11,6 +11,8 @@ import type { ResponsePermohonanRequestDTO } from "@/lib/contract-types";
 const mocks = vi.hoisted(() => ({
     request: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
     attachmentScope: [] as string[],
+    attachmentRequestIds: [] as string[],
+    openUrl: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -20,9 +22,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/permohonan/use.permohonan", () => ({
     usePermohonanRequest: () => mocks.request,
-    useActionPermohonanAttachmentUrl: (_id: string, scope: string) => {
+    useActionPermohonanAttachmentUrl: (id: string, scope: string) => {
+        mocks.attachmentRequestIds.push(id);
         mocks.attachmentScope.push(scope);
-        return { mutate: vi.fn(), isPending: false, isError: false };
+        return { mutate: mocks.openUrl, isPending: false, isError: false };
     },
 }));
 
@@ -61,8 +64,13 @@ beforeEach(() => {
     mocks.request.isLoading = false;
     mocks.request.refetch.mockReset();
     mocks.attachmentScope.length = 0;
+    mocks.attachmentRequestIds.length = 0;
+    mocks.openUrl.mockReset();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 describe("HrDetailReadOnly", () => {
     it("shows the reference, the employee, the key facts, the reason, the steps, and the attachment", () => {
@@ -87,6 +95,17 @@ describe("HrDetailReadOnly", () => {
         render(<PermohonanHrDetail id={ID} />);
         expect(mocks.attachmentScope).toContain("approver");
         expect(mocks.attachmentScope).not.toContain("me");
+    });
+
+    it("asks for one attachment on the click: the request id and the approver scope go to the hook, the attachment id and the popup to the mutation (tofe-r1-s55-F1)", () => {
+        const popup = { location: { href: "" }, close: vi.fn() };
+        vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+        render(<PermohonanHrDetail id={ID} />);
+        expect(mocks.openUrl).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: /surat-dokter\.pdf/ }));
+        expect(mocks.attachmentRequestIds.at(-1)).toBe(ID);
+        expect(mocks.attachmentScope.at(-1)).toBe("approver");
+        expect(mocks.openUrl.mock.calls).toEqual([[{ attachmentId: "33333333-3333-4333-8333-333333333333", popup }]]);
     });
 
     it("shows the proposed punches of the employee in `attendance.time_zone`, not the browser zone", () => {
