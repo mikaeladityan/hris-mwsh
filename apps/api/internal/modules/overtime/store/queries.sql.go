@@ -590,6 +590,36 @@ func (q *Queries) EmployeeAccounts(ctx context.Context, employeeIds []string) ([
 	return items, nil
 }
 
+const employeeCompanies = `-- name: EmployeeCompanies :many
+SELECT id AS employee_id, company_id FROM employees WHERE id = ANY ($1::text[])
+`
+
+type EmployeeCompaniesRow struct {
+	EmployeeID string
+	CompanyID  string
+}
+
+// The company of each employee, in one read (D09). The holiday work notice counts the records for each company with it.
+func (q *Queries) EmployeeCompanies(ctx context.Context, employeeIds []string) ([]EmployeeCompaniesRow, error) {
+	rows, err := q.db.Query(ctx, employeeCompanies, employeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmployeeCompaniesRow{}
+	for rows.Next() {
+		var i EmployeeCompaniesRow
+		if err := rows.Scan(&i.EmployeeID, &i.CompanyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const employeeNames = `-- name: EmployeeNames :many
 SELECT id, employee_number, full_name FROM employees WHERE id = ANY ($1::text[]) ORDER BY full_name, id
 `
@@ -1283,6 +1313,64 @@ func (q *Queries) InsertHolidayWork(ctx context.Context, arg InsertHolidayWorkPa
 	return i, err
 }
 
+const insertHolidayWorkBatch = `-- name: InsertHolidayWorkBatch :many
+INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
+SELECT t.employee_id, t.work_date, $1::text, t.reference_minutes, t.worked_minutes, t.proposed_units, $2::timestamptz
+FROM (
+    SELECT unnest($3::text[]) AS employee_id, unnest($4::date[]) AS work_date,
+           unnest($5::int[]) AS reference_minutes, unnest($6::int[]) AS worked_minutes,
+           unnest($7::int[]) AS proposed_units
+) AS t
+ON CONFLICT (employee_id, work_date) DO NOTHING
+RETURNING id, employee_id, work_date
+`
+
+type InsertHolidayWorkBatchParams struct {
+	Source           string
+	Now              pgtype.Timestamptz
+	EmployeeIds      []string
+	WorkDates        []pgtype.Date
+	ReferenceMinutes []int32
+	WorkedMinutes    []int32
+	ProposedUnits    []int32
+}
+
+type InsertHolidayWorkBatchRow struct {
+	ID         string
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// The batch form of InsertHolidayWork (D09). The arrays have one entry for each record and the same length. A record that
+// exists is left alone and is not returned: the caller reads that as "another run made it first".
+func (q *Queries) InsertHolidayWorkBatch(ctx context.Context, arg InsertHolidayWorkBatchParams) ([]InsertHolidayWorkBatchRow, error) {
+	rows, err := q.db.Query(ctx, insertHolidayWorkBatch,
+		arg.Source,
+		arg.Now,
+		arg.EmployeeIds,
+		arg.WorkDates,
+		arg.ReferenceMinutes,
+		arg.WorkedMinutes,
+		arg.ProposedUnits,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InsertHolidayWorkBatchRow{}
+	for rows.Next() {
+		var i InsertHolidayWorkBatchRow
+		if err := rows.Scan(&i.ID, &i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertHolidayWorkLink = `-- name: InsertHolidayWorkLink :exec
 INSERT INTO overtime_holiday_work_orders (holiday_work_id, order_id, employee_id, work_date)
 VALUES ($1::text, $2::text, $3::text, $4::date)
@@ -1302,6 +1390,33 @@ func (q *Queries) InsertHolidayWorkLink(ctx context.Context, arg InsertHolidayWo
 		arg.OrderID,
 		arg.EmployeeID,
 		arg.WorkDate,
+	)
+	return err
+}
+
+const insertHolidayWorkLinks = `-- name: InsertHolidayWorkLinks :exec
+INSERT INTO overtime_holiday_work_orders (holiday_work_id, order_id, employee_id, work_date)
+SELECT t.holiday_work_id, t.order_id, t.employee_id, t.work_date
+FROM (
+    SELECT unnest($1::text[]) AS holiday_work_id, unnest($2::text[]) AS order_id,
+           unnest($3::text[]) AS employee_id, unnest($4::date[]) AS work_date
+) AS t
+`
+
+type InsertHolidayWorkLinksParams struct {
+	HolidayWorkIds []string
+	OrderIds       []string
+	EmployeeIds    []string
+	WorkDates      []pgtype.Date
+}
+
+// The batch form of InsertHolidayWorkLink (D09). The arrays have one entry for each link and the same length.
+func (q *Queries) InsertHolidayWorkLinks(ctx context.Context, arg InsertHolidayWorkLinksParams) error {
+	_, err := q.db.Exec(ctx, insertHolidayWorkLinks,
+		arg.HolidayWorkIds,
+		arg.OrderIds,
+		arg.EmployeeIds,
+		arg.WorkDates,
 	)
 	return err
 }
@@ -2937,6 +3052,53 @@ func (q *Queries) RejectOrder(ctx context.Context, arg RejectOrderParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const rosterWorkAmong = `-- name: RosterWorkAmong :many
+SELECT DISTINCT e.employee_id
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+WHERE e.work_date = $1::date
+  AND NOT e.is_day_off
+  AND e.employee_id = ANY ($2::text[])
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+ORDER BY e.employee_id
+`
+
+type RosterWorkAmongParams struct {
+	WorkDate    pgtype.Date
+	EmployeeIds []string
+}
+
+// Which of the employees have a roster work entry on one date. The entry visibility is the one of RosterWorkEmployees. It
+// does not leave out the employees that have a record: the order source asks it to see which pairs the roster source owns.
+func (q *Queries) RosterWorkAmong(ctx context.Context, arg RosterWorkAmongParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, rosterWorkAmong, arg.WorkDate, arg.EmployeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var employee_id string
+		if err := rows.Scan(&employee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const rosterWorkEmployees = `-- name: RosterWorkEmployees :many

@@ -508,6 +508,28 @@ RETURNING *;
 INSERT INTO overtime_holiday_work_orders (holiday_work_id, order_id, employee_id, work_date)
 VALUES (sqlc.arg(holiday_work_id)::text, sqlc.arg(order_id)::text, sqlc.arg(employee_id)::text, sqlc.arg(work_date)::date);
 
+-- name: InsertHolidayWorkBatch :many
+-- The batch form of InsertHolidayWork (D09). The arrays have one entry for each record and the same length. A record that
+-- exists is left alone and is not returned: the caller reads that as "another run made it first".
+INSERT INTO overtime_holiday_work (employee_id, work_date, source, reference_minutes, worked_minutes, proposed_units, updated_at)
+SELECT t.employee_id, t.work_date, sqlc.arg(source)::text, t.reference_minutes, t.worked_minutes, t.proposed_units, sqlc.arg(now)::timestamptz
+FROM (
+    SELECT unnest(sqlc.arg(employee_ids)::text[]) AS employee_id, unnest(sqlc.arg(work_dates)::date[]) AS work_date,
+           unnest(sqlc.arg(reference_minutes)::int[]) AS reference_minutes, unnest(sqlc.arg(worked_minutes)::int[]) AS worked_minutes,
+           unnest(sqlc.arg(proposed_units)::int[]) AS proposed_units
+) AS t
+ON CONFLICT (employee_id, work_date) DO NOTHING
+RETURNING id, employee_id, work_date;
+
+-- name: InsertHolidayWorkLinks :exec
+-- The batch form of InsertHolidayWorkLink (D09). The arrays have one entry for each link and the same length.
+INSERT INTO overtime_holiday_work_orders (holiday_work_id, order_id, employee_id, work_date)
+SELECT t.holiday_work_id, t.order_id, t.employee_id, t.work_date
+FROM (
+    SELECT unnest(sqlc.arg(holiday_work_ids)::text[]) AS holiday_work_id, unnest(sqlc.arg(order_ids)::text[]) AS order_id,
+           unnest(sqlc.arg(employee_ids)::text[]) AS employee_id, unnest(sqlc.arg(work_dates)::date[]) AS work_date
+) AS t;
+
 -- name: ListHolidayWorkOrderIDs :many
 SELECT order_id FROM overtime_holiday_work_orders WHERE holiday_work_id = sqlc.arg(holiday_work_id)::text ORDER BY order_id;
 
@@ -613,6 +635,31 @@ WHERE e.work_date = sqlc.arg(work_date)::date
   )
 ORDER BY e.employee_id
 LIMIT sqlc.arg(batch_size)::int;
+
+-- name: RosterWorkAmong :many
+-- Which of the employees have a roster work entry on one date. The entry visibility is the one of RosterWorkEmployees. It
+-- does not leave out the employees that have a record: the order source asks it to see which pairs the roster source owns.
+SELECT DISTINCT e.employee_id
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+WHERE e.work_date = sqlc.arg(work_date)::date
+  AND NOT e.is_day_off
+  AND e.employee_id = ANY (sqlc.arg(employee_ids)::text[])
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+ORDER BY e.employee_id;
+
+-- name: EmployeeCompanies :many
+-- The company of each employee, in one read (D09). The holiday work notice counts the records for each company with it.
+SELECT id AS employee_id, company_id FROM employees WHERE id = ANY (sqlc.arg(employee_ids)::text[]);
 
 -- ===== Reads of the routes (plan T61) =====
 

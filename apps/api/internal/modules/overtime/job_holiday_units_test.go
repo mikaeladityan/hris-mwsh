@@ -88,3 +88,52 @@ func TestHolidayWindowsMinutes(t *testing.T) {
 		t.Fatalf("reference minutes of no window = %d, want 0", got)
 	}
 }
+
+// BR12, tobo-r1-s24-F2: a shift 22:00 to 02:00 has pairs under the roster day and under the day after it, and the job asks
+// attendance for both.
+func TestHolidayRosterPairDates(t *testing.T) {
+	date, _ := time.Parse(time.DateOnly, "2027-03-13")
+	day := func(offset int) time.Time { return date.AddDate(0, 0, offset) }
+	cases := []struct {
+		name    string
+		windows []HolidayWindow
+		want    []time.Time
+	}{
+		{"day shift", []HolidayWindow{{Start: jakartaTime("2027-03-13", "09:00"), End: jakartaTime("2027-03-13", "17:00")}}, []time.Time{day(-1), day(0)}},
+		{"night shift past midnight", []HolidayWindow{{Start: jakartaTime("2027-03-13", "22:00"), End: jakartaTime("2027-03-14", "02:00")}}, []time.Time{day(-1), day(0), day(1)}},
+		{"shift that ends at midnight", []HolidayWindow{{Start: jakartaTime("2027-03-13", "16:00"), End: jakartaTime("2027-03-14", "00:00")}}, []time.Time{day(-1), day(0)}},
+		{"two windows, the second past midnight", []HolidayWindow{
+			{Start: jakartaTime("2027-03-13", "09:00"), End: jakartaTime("2027-03-13", "12:00")},
+			{Start: jakartaTime("2027-03-13", "22:00"), End: jakartaTime("2027-03-14", "02:00")},
+		}, []time.Time{day(-1), day(0), day(1)}},
+		{"no window", nil, []time.Time{day(-1), day(0)}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := rosterPairDates(c.windows, date, wib)
+			if len(got) != len(c.want) {
+				t.Fatalf("dates = %v, want %v", got, c.want)
+			}
+			for i := range got {
+				if !got[i].Equal(c.want[i]) {
+					t.Fatalf("dates = %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// tobo-r1-s24-F3: the job leaves a day whose last window has not ended, so windowsEnd is the latest end.
+func TestHolidayWindowsEnd(t *testing.T) {
+	windows := []HolidayWindow{
+		{Start: jakartaTime("2027-03-13", "22:00"), End: jakartaTime("2027-03-14", "06:00")},
+		{Start: jakartaTime("2027-03-13", "09:00"), End: jakartaTime("2027-03-13", "12:00")},
+		{Start: jakartaTime("2027-03-13", "13:00"), End: jakartaTime("2027-03-13", "13:00")}, // no length
+	}
+	if got, want := windowsEnd(windows), jakartaTime("2027-03-14", "06:00"); !got.Equal(want) {
+		t.Fatalf("windowsEnd = %v, want %v", got, want)
+	}
+	if got := windowsEnd(nil); !got.IsZero() {
+		t.Fatalf("windowsEnd of no window = %v, want zero", got)
+	}
+}

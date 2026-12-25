@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -22,18 +23,42 @@ import (
 // holidayDate is a Saturday: the order fixture planner treats it as a weekly rest day.
 const holidayDate = "2027-03-13"
 
-// fakeRoster answers the roster work days that a test sets, in one page, for every date alike.
+// fakeRoster answers the roster work days that a test sets, in one page. A day belongs to the local date (WIB) of the start
+// of its first window, as in the real roster; a day with no window belongs to every date. The job reads two dates for each
+// run, so a day must not show under the other one.
 type fakeRoster struct {
 	mu    sync.Mutex
 	days  []HolidayWorkDay
 	calls int
 }
 
-func (r *fakeRoster) HolidayWorkDays(_ context.Context, _ plannedwork.DBTX, _ time.Time, _ string, _ int) ([]HolidayWorkDay, string, error) {
+func (r *fakeRoster) daysOf(date time.Time) []HolidayWorkDay {
+	var out []HolidayWorkDay
+	for _, d := range r.days {
+		if len(d.Windows) == 0 || d.Windows[0].Start.In(wib).Format(time.DateOnly) == date.Format(time.DateOnly) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (r *fakeRoster) HolidayWorkDays(_ context.Context, _ plannedwork.DBTX, date time.Time, _ string, _ int) ([]HolidayWorkDay, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
-	return append([]HolidayWorkDay(nil), r.days...), "", nil
+	return r.daysOf(date), "", nil
+}
+
+func (r *fakeRoster) HolidayWorkAmong(_ context.Context, _ plannedwork.DBTX, date time.Time, employeeIDs []string) ([]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, d := range r.daysOf(date) {
+		if len(d.Windows) > 0 && slices.Contains(employeeIDs, d.EmployeeID) {
+			out = append(out, d.EmployeeID)
+		}
+	}
+	return out, nil
 }
 
 func (r *fakeRoster) set(days ...HolidayWorkDay) {

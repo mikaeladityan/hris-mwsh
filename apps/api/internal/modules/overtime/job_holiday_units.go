@@ -43,6 +43,41 @@ func windowsMinutes(windows []HolidayWindow) int {
 	return int(total / time.Minute)
 }
 
+// windowsEnd is the latest end of the planned windows. It is the zero time when no window has a length.
+func windowsEnd(windows []HolidayWindow) time.Time {
+	var last time.Time
+	for _, w := range windows {
+		if w.End.After(w.Start) && w.End.After(last) {
+			last = w.End
+		}
+	}
+	return last
+}
+
+// rosterPairDates lists the local dates that the job asks attendance for: the day before the roster day, the roster day,
+// and every date up to the local date of the last minute of the last window. A pair is stored under the date of its Clock
+// In, so a shift 22:00 to 02:00 has pairs under the roster day and under the day after it (BR12, tobo-r1-s24-F2).
+func rosterPairDates(windows []HolidayWindow, date time.Time, zone *time.Location) []time.Time {
+	from, to := date.AddDate(0, 0, -1), date
+	for _, w := range windows {
+		if !w.End.After(w.Start) {
+			continue
+		}
+		f, t := touchedRange(w.Start, w.End, zone)
+		if f.Before(from) {
+			from = f
+		}
+		if t.After(to) {
+			to = t
+		}
+	}
+	var dates []time.Time
+	for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
+		dates = append(dates, d)
+	}
+	return dates
+}
+
 // workedInWindows is the worked minutes of a roster day: the pairs that attendance returned, clipped to each planned
 // window (BR12). A gap between two pairs and an open pair add nothing (clipMinutes).
 func workedInWindows(windows []HolidayWindow, pairs []attendanceports.WorkedInterval) int {
