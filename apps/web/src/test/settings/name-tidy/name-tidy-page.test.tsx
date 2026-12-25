@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { isRedirect } from "@tanstack/react-router";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -218,7 +218,9 @@ describe("Name tidy page: field errors before the call (AC176)", () => {
         expect(document.querySelector('label[for="fixed_words"]')?.textContent).toContain("Kata pengecualian");
         expect(field.id).toBe("fixed_words");
         expect(field.hasAttribute("maxlength")).toBe(false);
-        expect(document.body.textContent).not.toMatch(/\d+\/1000/);
+        // ntfe-r3 s0-F1: scope the no-counter check to the wrapper of this field; another field may show a counter.
+        const fieldGroup = within(field.closest("div.space-y-1\\.5") as HTMLElement);
+        expect(fieldGroup.queryByText(/^\d+\/\d+$/)).toBeNull();
 
         fill(/Kata pengecualian/, "ok\ndua kata");
         fill(/Alasan/, "Uji label");
