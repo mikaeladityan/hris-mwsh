@@ -20,9 +20,11 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         createElement("a", { href: params?.id ? to.replace("$id", params.id) : to }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/features/leave/use.leave", () => ({ useLeaveTypeList: () => mocks.query }));
+vi.mock("@/features/leave/use.leave", () => ({ useLeaveTypeList: () => mocks.query, useLeaveTypeToggleSlot: () => ({}) }));
 vi.mock("@/features/leave/components/leave-type-toggle", () => ({
     LeaveTypeToggle: ({ type }: { type: LeaveTypeDTO }) => createElement("span", null, type.active ? "toggle-off" : "toggle-on"),
+    LeaveTypeResendNotice: () => createElement("span", null, "resend-notice"),
+    LeaveTypeToggleSlotContext: { Provider: ({ children }: { children: ReactNode }) => createElement("div", null, children) },
 }));
 vi.mock("@/components/ui/dropdown-menu", () => ({
     DropdownMenu: ({ children }: { children: ReactNode }) => createElement("div", null, children),
@@ -108,6 +110,19 @@ describe("LeaveTypeList", () => {
         mocks.query.data = { items: [], total: 0, page: 1, take: 25 };
         renderList();
         expect(screen.getByText("Belum ada jenis cuti")).toBeTruthy();
+    });
+
+    it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s8-F2)", () => {
+        mocks.query.data = { items: [], total: 25, page: 2, take: 25 };
+        const { onSearch } = renderList(MANAGER, { page: 2, active: true } as Parameters<typeof LeaveTypeList>[0]["search"]);
+        expect(screen.queryByText("Belum ada jenis cuti")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, active: true });
+    });
+
+    it("shows the resend notice outside the table (tofe-r1-s8-F1)", () => {
+        mocks.query.data = { items: [], total: 0, page: 1, take: 25 };
+        renderList();
+        expect(screen.getByText("resend-notice")).toBeTruthy();
     });
 
     it("shows `Coba Lagi` on an error", () => {

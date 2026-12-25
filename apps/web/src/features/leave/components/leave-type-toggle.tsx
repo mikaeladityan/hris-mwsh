@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useSetAtom } from "jotai";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
@@ -8,32 +9,45 @@ import type { LeaveTypeDTO, ResponseLeaveTypeDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { SESSION_CHANGED_MESSAGE } from "@/hooks/use-submit-flow";
-import { useActionLeaveTypeToggle, useLeaveTypeToggleSlot } from "../use.leave";
+import { useActionLeaveTypeToggle, useLeaveTypeToggleSlot, type LeaveTypeToggleSlot } from "../use.leave";
 
 const FAILED_MESSAGE = "Status jenis cuti belum berubah. Coba lagi.";
 
 /**
- * The row action of a type (leave ui.md → Leave types): `Nonaktifkan` asks first, `Aktifkan` does not. The attempt slot lives in
- * this row. A lost answer shows `Kirim Ulang`, which sends the stored attempt again with the same key (FS12, DS-M07). The caller
- * mounts it only for a user with `master-data:manage` and all-company access; the API stays the authority (FS01).
+ * The slot of the whole list. One slot lives above the table, so an attempt with a lost answer survives a change of the filter
+ * or the page that removes its row (FS12, DS-M07). Without a provider each row keeps its own slot.
  */
-export function LeaveTypeToggle({ type }: { type: LeaveTypeDTO }) {
-    const slot = useLeaveTypeToggleSlot();
-    const write = useActionLeaveTypeToggle(slot, type.id);
-    const setErr = useSetAtom(errorAtom);
-    const [asking, setAsking] = useState(false);
+export const LeaveTypeToggleSlotContext = createContext<LeaveTypeToggleSlot | null>(null);
 
-    const run = async (send: () => Promise<CommandOutcomeResult<ResponseLeaveTypeDTO>>) => {
+type ToggleWrite = ReturnType<typeof useActionLeaveTypeToggle>;
+
+/** Runs one send or resend and shows the failure: a lost answer keeps the attempt, a confirmed failure lets it go. */
+function useToggleRunner(write: ToggleWrite) {
+    const setErr = useSetAtom(errorAtom);
+    return async (send: () => Promise<CommandOutcomeResult<ResponseLeaveTypeDTO>>) => {
         try {
             await send();
         } catch (error) {
             if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return setErr({ message: SESSION_CHANGED_MESSAGE });
-            // An uncertain outcome keeps the attempt: the row now shows `Kirim Ulang`.
+            // An uncertain outcome keeps the attempt: `Kirim Ulang` shows.
             if (classifyMutationOutcome(error) === "uncertain") return;
             write.settle();
             setErr({ message: error instanceof Error && error.message ? error.message : FAILED_MESSAGE });
         }
     };
+}
+
+/**
+ * The row action of a type (leave ui.md → Leave types): `Nonaktifkan` asks first, `Aktifkan` does not. A lost answer shows
+ * `Kirim Ulang`, which sends the stored attempt again with the same key (FS12, DS-M07). The caller mounts it only for a user
+ * with `master-data:manage` and all-company access; the API stays the authority (FS01).
+ */
+export function LeaveTypeToggle({ type }: { type: LeaveTypeDTO }) {
+    const sharedSlot = useContext(LeaveTypeToggleSlotContext);
+    const ownSlot = useLeaveTypeToggleSlot();
+    const write = useActionLeaveTypeToggle(sharedSlot ?? ownSlot, type.id);
+    const run = useToggleRunner(write);
+    const [asking, setAsking] = useState(false);
     const send = (active: boolean) => run(() => write.submit({ id: type.id, active }));
 
     if (write.uncertain) {
@@ -71,4 +85,26 @@ export function LeaveTypeToggle({ type }: { type: LeaveTypeDTO }) {
             />
         </>
     );
+}
+
+function ResendBar({ slot, typeId }: { slot: LeaveTypeToggleSlot; typeId: string }) {
+    const write = useActionLeaveTypeToggle(slot, typeId);
+    const run = useToggleRunner(write);
+    return (
+        <Alert>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                Hasil perubahan status jenis cuti belum pasti. Kirim ulang permintaan yang sama.
+                <Button type="button" variant="outline" size="sm" disabled={write.isSaving} onClick={() => void run(write.resend)}>
+                    {write.isSaving ? "Menyimpan..." : "Kirim Ulang"}
+                </Button>
+            </AlertDescription>
+        </Alert>
+    );
+}
+
+/** The `Kirim Ulang` of a lost answer, outside the table: the row can be gone after a filter or page change (FS12, DS-M07). */
+export function LeaveTypeResendNotice({ slot }: { slot: LeaveTypeToggleSlot }) {
+    const held = slot.attempt;
+    if (!held || held.phase !== "uncertain") return null;
+    return <ResendBar slot={slot} typeId={held.target.id} />;
 }

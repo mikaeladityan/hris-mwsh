@@ -11,11 +11,12 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import type { LeaveTypeDTO } from "@/lib/contract-types";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { PERMISSIONS } from "@/shared/permissions";
 import { LEAVE_ADMIN_TAKE, toTypeListQuery, type TypeListSearch } from "../leave-list.search";
 import { DEDUCTS_LABELS, DOCUMENT_RULE_LABELS } from "../leave.labels";
-import { useLeaveTypeList } from "../use.leave";
-import { LeaveTypeToggle } from "./leave-type-toggle";
+import { useLeaveTypeList, useLeaveTypeToggleSlot } from "../use.leave";
+import { LeaveTypeResendNotice, LeaveTypeToggle, LeaveTypeToggleSlotContext } from "./leave-type-toggle";
 
 const plainHeader = (label: string) => <span className="text-[9px] font-black uppercase">{label}</span>;
 const ACTIVE_STYLES = {
@@ -90,8 +91,19 @@ export function LeaveTypeList({ search, onSearch }: Props) {
     usePageTitle("Jenis Cuti/Izin");
     const types = useLeaveTypeList(toTypeListQuery(search));
     const items = types.data?.items ?? [];
+    // One slot for every row: a lost answer stays reachable when a filter or page change removes its row (FS12, DS-M07).
+    const toggleSlot = useLeaveTypeToggleSlot();
+    // A page behind the last page keeps its pager and moves to the last page, with the same filter (DS-F02).
+    useReturnToLastPage({
+        page: search.page,
+        total: types.data?.total,
+        take: LEAVE_ADMIN_TAKE,
+        settled: !types.isFetching,
+        onPage: (page) => onSearch({ ...search, page }),
+    });
 
     return (
+        <LeaveTypeToggleSlotContext.Provider value={toggleSlot}>
         <div className="flex w-full flex-col gap-6">
             <div className="flex items-center justify-between gap-2">
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Jenis Cuti/Izin</h1>
@@ -105,6 +117,7 @@ export function LeaveTypeList({ search, onSearch }: Props) {
             </div>
             <Card className="rounded-md border-border shadow-none">
                 <CardContent className="space-y-4 p-4 md:p-6">
+                    <LeaveTypeResendNotice slot={toggleSlot} />
                     <div className="flex flex-wrap items-center gap-2">
                         <SelectFilter
                             aria-label="Status"
@@ -120,7 +133,7 @@ export function LeaveTypeList({ search, onSearch }: Props) {
                             <TableLoadError object="jenis cuti" onRetry={() => void types.refetch()} />
                         ) : types.isLoading ? (
                             <TableSkeleton />
-                        ) : !types.isFetching && items.length === 0 ? (
+                        ) : !types.isFetching && types.data?.total === 0 ? (
                             <p className="py-10 text-center text-sm text-muted-foreground">Belum ada jenis cuti</p>
                         ) : (
                             <DataTable
@@ -140,5 +153,6 @@ export function LeaveTypeList({ search, onSearch }: Props) {
                 </CardContent>
             </Card>
         </div>
+        </LeaveTypeToggleSlotContext.Provider>
     );
 }

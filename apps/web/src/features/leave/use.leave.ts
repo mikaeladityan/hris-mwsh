@@ -204,6 +204,8 @@ export function useActionLeaveTypeToggle(slot: LeaveTypeToggleSlot, id: string) 
     return useSessionCommand<LeaveTypeToggleCommand, ResponseLeaveTypeDTO, LeaveTypeToggleTarget>({
         slot,
         target: { kind: "leave-type-toggle", id },
+        // The list holds one slot for every row: a row owns only its own attempt (tofe-r1-s8-F1).
+        ownsAttempt: (attempt) => attempt.target.id === id,
         execute: ({ id: typeId, active }, idempotency_key) =>
             active ? leaveService.activateType(typeId, { idempotency_key }) : leaveService.deactivateType(typeId, { idempotency_key }),
         postReplayCodes: LEAVE_POST_REPLAY_CODES,

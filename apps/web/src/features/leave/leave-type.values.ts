@@ -1,13 +1,7 @@
 // The form of the leave type page (leave ui.md → Leave types, Forms; BR11, BR12). The order is text in the form and a number on
 // the wire. The gender is `ALL` or `FEMALE` in the form: `ALL` is a missing key on create and `null` on update. No `z.coerce` (FF04).
-import {
-    LeaveCountBasisSchema,
-    LeaveDeductsSchema,
-    LeaveDocumentRuleSchema,
-    LeaveTypeCodeSchema,
-    LeaveTypeNameSchema,
-    LeaveTypeSortOrderSchema,
-} from "@hris/shared/leave/common.schema";
+import { LeaveTypeSortOrderSchema } from "@hris/shared/leave/common.schema";
+import { RequestLeaveTypeCreateSchema } from "@hris/shared/leave/leave.schema";
 import { z } from "zod";
 import type { LeaveTypeDTO } from "@/lib/contract-types";
 import type { LeaveTypeCreateCommand, LeaveTypeUpdateCommand } from "./use.leave";
@@ -22,16 +16,10 @@ const SortOrderTextSchema = z
         if (!checked.success) for (const issue of checked.error.issues) ctx.addIssue({ code: "custom", message: issue.message });
     });
 
-export const LeaveTypeFormSchema = z.object({
-    code: LeaveTypeCodeSchema,
-    name: LeaveTypeNameSchema,
+// Built from the shared create schema (FF02): a bound or a message that changes there changes here. Only the two fields
+// that the screen shows in another form are replaced, and the key that the command layer adds is left out.
+export const LeaveTypeFormSchema = RequestLeaveTypeCreateSchema.omit({ idempotency_key: true }).extend({
     sort_order: SortOrderTextSchema,
-    deducts: LeaveDeductsSchema,
-    paid: z.boolean(),
-    document_rule: LeaveDocumentRuleSchema,
-    count_basis: LeaveCountBasisSchema,
-    allows_half_day: z.boolean(),
-    excuses_attendance: z.boolean(),
     eligible_gender: z.enum(["ALL", "FEMALE"], { message: "Khusus gender tidak valid" }),
 });
 export type LeaveTypeFormValues = z.input<typeof LeaveTypeFormSchema>;
