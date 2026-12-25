@@ -217,3 +217,14 @@ Re-review: the `backend-integration` job of C1 failed in two tests. The fix chan
 2. **The removed-key test stays an invalid-key test.** `TestRolePermissionsRejectsInvalidKeys` uses `legacy:module:removed`, a key that never existed. `leave:balance:read` is a valid key since T14. The 422 and the unchanged role keep the meaning of AC17. Result: pass.
 3. **Gates.** `go test -race ./internal/parity/` and `./internal/modules/rbac/` (exit 0), `go vet ./...` and `go build ./...` (exit 0), and `golangci-lint` on the two packages (0 issues) ran before this entry.
 Status: PASS
+
+## T14 Re-review r7: amendment A1, `time_zone` on the approver and HR responses (be and fe)
+
+Re-review: the amendment adds one required, read-only string `time_zone` (IANA zone name) to `OvertimeOrderRow`, `ResponseOvertimeOrder`, `OvertimeRealizationRow`, `ResponseOvertimeRealization`, `PermohonanAttendanceDetail`, and `ResponsePermohonanInboxOvertimeOrder`. No route, handler, permission key, migration, or request field changed.
+
+1. **No new access and no new data class.** Each response already carries the instants of the employee to the same callers, and the scope checks (`RequirePerm`, company access list, 404 out of scope) are unchanged. The zone is the name of a work location zone. `ResponseOvertimeEmployeeLookup` already gives it to the same callers. Result: pass.
+2. **The field is server computed and not an input.** It is in no request schema, so a client cannot set it (S10). The handlers read it from the work location of the employee on the work date. Result: pass.
+3. **Scope of the amendment.** The own routes (`/me/orders`) and `OvertimeHolidayWorkRow` stay unchanged. Plan Amendment A1 lists the decision for each schema. Result: pass.
+4. **Frontend.** The page shows the times in this zone. A client input cannot set the zone name. The FE builder must pass the value to the formatter without a fallback to the browser zone. Result: pass, with this note for the FE track.
+5. **Gates.** `bun run --cwd packages/contract gate`, `go build ./...`, `bun scripts/check-parity.ts`, `bun run --cwd apps/web typecheck:heap`, and `bun run check:security -- --base fa0847e5 --head HEAD` ran after the commit of the contract files.
+Status: PASS
