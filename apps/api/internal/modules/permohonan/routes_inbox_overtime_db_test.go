@@ -18,23 +18,27 @@ import (
 
 const overtimeItemID = "00000000-0000-4000-8000-0000000000a1"
 
-// detailOvertime is a source of the kind OVERTIME_ORDER with a fixed detail. It records the last decision.
+// detailOvertime is a source of the kind OVERTIME_ORDER. Get returns detail. Decide returns decidedDetail, so a handler that
+// answers a decision with the old detail fails the body check. Both record the id that they received and the last caller.
 type detailOvertime struct {
 	fakeOvertime
-	detail  approvalinbox.Detail
-	err     error
-	caller  approvalinbox.Caller
-	decided *approvalinbox.Decision
+	detail        approvalinbox.Detail
+	decidedDetail approvalinbox.Detail
+	err           error
+	caller        approvalinbox.Caller
+	decided       *approvalinbox.Decision
+	gotID         string
+	decidedID     string
 }
 
-func (d *detailOvertime) Get(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, _ string) (approvalinbox.Detail, error) {
-	d.caller = c
+func (d *detailOvertime) Get(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, id string) (approvalinbox.Detail, error) {
+	d.caller, d.gotID = c, id
 	return d.detail, d.err
 }
 
-func (d *detailOvertime) Decide(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, _ string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
-	d.caller, d.decided = c, &in
-	return d.detail, d.err
+func (d *detailOvertime) Decide(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller, id string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
+	d.caller, d.decided, d.decidedID = c, &in, id
+	return d.decidedDetail, d.err
 }
 
 func overtimeDetail() approvalinbox.Detail {
@@ -80,7 +84,9 @@ func TestPermohonanInboxOvertimeRoutes(t *testing.T) {
 	wantHTTP(t, e.do("GET", itemPath, approver, nil), http.StatusNotFound, CodeNotFound)
 	wantHTTP(t, e.do("POST", decidePath, approver, decision), http.StatusNotFound, CodeNotFound)
 
-	src := &detailOvertime{detail: overtimeDetail()}
+	rejected := overtimeDetail()
+	rejected.Order.Status, rejected.Order.CanDecide, rejected.Order.CurrentStepOrder = "REJECTED", false, nil
+	src := &detailOvertime{detail: overtimeDetail(), decidedDetail: rejected}
 	if err := e.svc.Inbox.Register(src); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +103,9 @@ func TestPermohonanInboxOvertimeRoutes(t *testing.T) {
 		len(got.Steps) != 1 || got.Steps[0].DueAt == nil || got.Steps[0].ApproverName == nil || *got.Steps[0].ApproverName != "Dimas" {
 		t.Fatalf("body = %+v", got)
 	}
+	if src.gotID != overtimeItemID {
+		t.Fatalf("Get received the id %q, want the id of the URL %q", src.gotID, overtimeItemID)
+	}
 	// The caller comes from the token, never from the request (S10): the key holder is the account of the token.
 	if src.caller.AccountID != "acc-otapprover" || src.caller.AllCompanies || !slices.Contains(src.caller.Permissions, rbac.OvertimeOrderApprove) {
 		t.Fatalf("caller = %+v", src.caller)
@@ -105,7 +114,16 @@ func TestPermohonanInboxOvertimeRoutes(t *testing.T) {
 	// The decision carries the body to the source and returns the item after the decision.
 	body := decisionRequest("AAAAAAAA-0000-4000-8000-000000000001", 1, "REJECT")
 	body["note"] = "Tidak perlu lembur"
-	wantHTTP(t, e.do("POST", decidePath, hr, body), http.StatusOK, "")
+	rec = e.do("POST", decidePath, hr, body)
+	wantHTTP(t, rec, http.StatusOK, "")
+	var after contract.ResponsePermohonanInboxOvertimeOrder
+	decodeData(t, rec, &after)
+	if after.Status != "REJECTED" || after.CanDecide {
+		t.Fatalf("decision response = %s, can_decide %v; want the detail after the decision: REJECTED and false", after.Status, after.CanDecide)
+	}
+	if src.decidedID != overtimeItemID {
+		t.Fatalf("Decide received the id %q, want the id of the URL %q", src.decidedID, overtimeItemID)
+	}
 	if src.decided == nil || src.decided.Approve || src.decided.StepOrder != 1 || src.decided.Reason != "Tidak perlu lembur" ||
 		src.decided.IdempotencyKey != "aaaaaaaa-0000-4000-8000-000000000001" {
 		t.Fatalf("decision = %+v", src.decided)

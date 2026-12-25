@@ -331,6 +331,7 @@ func TestHolidayNeedsSettingsValues(t *testing.T) {
 	e.roster.set(e.rosterDay())
 	e.punches.put(e.emp, wib, pairJakarta(holidayDate, "09:00", "17:00"))
 	e.exec(`DELETE FROM settings_parameter_versions WHERE id LIKE $1`, e.prefix+"hp%")
+	e.withoutGlobalPercents() // no scope answers the key now; the seed rows come back after the test
 
 	if _, err := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00")).proposeHoliday(context.Background(), time.Time{}); err == nil {
 		t.Fatal("the job ran with no percent value")
@@ -348,9 +349,12 @@ func TestHolidayBadPercentOfTheTargetDateWritesNothing(t *testing.T) {
 	dayBefore := "2027-03-12"
 	e.roster.set(HolidayWorkDay{EmployeeID: e.emp, Windows: []HolidayWindow{{Start: jakartaTime(dayBefore, "09:00"), End: jakartaTime(dayBefore, "17:00")}}})
 	e.punches.put(e.emp, wib, pairJakarta(dayBefore, "09:00", "17:00"))
-	e.exec(`UPDATE settings_parameter_versions SET effective_to = $2::date WHERE id = $1`, e.prefix+"hpa", holidayDate)
-	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
-		VALUES ($1, $2, 'global', '150'::jsonb, $3::date, now())`, e.prefix+"hpbad", KeyHolidayFullDayMinPercent.String(), holidayDate)
+	// The roster check reads the global scope: this test sets the global versions itself, and the seed rows come back after it.
+	e.withoutGlobalPercents()
+	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, effective_to, updated_at)
+		VALUES ($1, $2, 'global', '100'::jsonb, '2020-01-01', $3::date, now()), ($4, $2, 'global', '150'::jsonb, $3::date, NULL, now()),
+		       ($5, $6, 'global', '50'::jsonb, '2020-01-01', NULL, now())`,
+		e.prefix+"hpga", KeyHolidayFullDayMinPercent.String(), holidayDate, e.prefix+"hpbad", e.prefix+"hpgb", KeyHolidayHalfDayMinPercent.String())
 
 	if _, err := e.holidayJobsAt(jakartaTime("2027-03-14", "03:00")).proposeHoliday(context.Background(), time.Time{}); err == nil {
 		t.Fatal("the job ran with a value that is not a percent")

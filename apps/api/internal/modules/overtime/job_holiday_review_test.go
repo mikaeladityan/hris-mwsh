@@ -21,10 +21,10 @@ func TestHolidayOrderSourceUsesThePercentOfTheWorkDate(t *testing.T) {
 	e := newHolidayEnv(t)
 	order := e.restOrder(holidayDate, "08:00", "16:00") // 480 minutes
 	e.realize(order, 360)                               // 75 percent
-	// The global version of the first percent ends where the new one starts: two live versions of one scope never overlap (BR8).
-	e.exec(`UPDATE settings_parameter_versions SET effective_to = '2027-03-14' WHERE id = $1`, e.prefix+"hpa")
-	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
-		VALUES ($1, $2, 'global', '75'::jsonb, '2027-03-14', now())`, e.prefix+"hpz", KeyHolidayFullDayMinPercent.String())
+	// The company version of the first percent ends where the new one starts: two live versions of one scope never overlap (BR8).
+	e.exec(`UPDATE settings_parameter_versions SET effective_to = '2027-03-14' WHERE id = $1`, e.prefix+"hpa0")
+	e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, company_id, value, effective_from, updated_at)
+		VALUES ($1, $2, 'company', $3, '75'::jsonb, '2027-03-14', now())`, e.prefix+"hpz", KeyHolidayFullDayMinPercent.String(), e.company)
 
 	if _, err := e.holidayJobsAt(jakartaTime("2027-03-16", "03:00")).proposeHoliday(context.Background(), time.Time{}); err != nil { // Tuesday 03:00
 		t.Fatalf("propose holiday work: %v", err)

@@ -99,7 +99,9 @@ func (e *holidayEnv) cleanupHoliday() {
 	}
 }
 
-// percents writes the global versions of the two holiday work percents.
+// percents writes the company versions of the two holiday work percents for both fixture companies. A company version
+// beats the global one (BR5), so the global versions of the post-sync seed (T68) and of the other tests stay as they are
+// (towire-r1-s9-F1, T06). The cleanup removes the rows by their id prefix.
 func (e *holidayEnv) percents(full, half string) {
 	e.t.Helper()
 	for i, kv := range []struct {
@@ -109,13 +111,61 @@ func (e *holidayEnv) percents(full, half string) {
 		e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
 			VALUES ($1, 'overtime', $1, 'text', '{}'::jsonb, ARRAY['global','company','position']::settings_scope_level[], now())
 			ON CONFLICT (key) DO NOTHING`, kv.key.String())
-		// The post-sync seed of cmd/migrate (T68) holds an open global version of each percent in the test database. A live
-		// version of one scope never overlaps another (BR8), so this fixture starts without it. The clone resets per package.
-		e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global' AND id NOT LIKE $2`,
-			kv.key.String(), e.prefix+"%")
+		for j, company := range []string{e.company, e.company2} {
+			e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, company_id, value, effective_from, updated_at)
+				VALUES ($1, $2, 'company', $3, $4::jsonb, '2020-01-01', now())`,
+				e.prefix+"hp"+string(rune('a'+i))+string(rune('0'+j)), kv.key.String(), company, kv.value)
+		}
+		// A database without the post-sync seed has no global version, and the roster path reads the global scope: give it
+		// one that the cleanup removes. Where the seed exists, the seed row stays untouched.
 		e.exec(`INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, updated_at)
-			VALUES ($1, $2, 'global', $3::jsonb, '2020-01-01', now())`, e.prefix+"hp"+string(rune('a'+i)), kv.key.String(), kv.value)
+			SELECT $1::text, $2::text, 'global', $3::jsonb, '2020-01-01', now()
+			WHERE NOT EXISTS (SELECT 1 FROM settings_parameter_versions WHERE parameter_key = $2::text AND scope_level = 'global' AND cancelled_at IS NULL)`,
+			e.prefix+"hp"+string(rune('a'+i))+"g", kv.key.String(), kv.value)
 	}
+}
+
+// withoutGlobalPercents removes the global versions of the two percents (the post-sync seed of T68 holds them) for this test
+// only, and puts the same rows back when the test ends. The test then controls every scope that answers the key
+// (towire-r1-s9-F1, T06). It sets no value of its own.
+func (e *holidayEnv) withoutGlobalPercents() {
+	e.t.Helper()
+	keys := []string{KeyHolidayFullDayMinPercent.String(), KeyHolidayHalfDayMinPercent.String()}
+	const where = `parameter_key = ANY($1) AND scope_level = 'global' AND id NOT LIKE $2`
+	rows, err := e.pool.Query(context.Background(), `SELECT id, parameter_key, value::text, effective_from::text, effective_to::text, cancelled_at
+		FROM settings_parameter_versions WHERE `+where, keys, e.prefix+"%")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	type saved struct {
+		id, key, value, from string
+		to                   *string
+		cancelled            *time.Time
+	}
+	var kept []saved
+	for rows.Next() {
+		var s saved
+		if err := rows.Scan(&s.id, &s.key, &s.value, &s.from, &s.to, &s.cancelled); err != nil {
+			e.t.Fatal(err)
+		}
+		kept = append(kept, s)
+	}
+	rows.Close()
+	e.exec(`DELETE FROM settings_parameter_versions WHERE `+where, keys, e.prefix+"%")
+	e.t.Cleanup(func() {
+		// The global versions of the test come out first: a seed row must not overlap them.
+		if _, err := e.pool.Exec(context.Background(), `DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1) AND scope_level = 'global' AND id LIKE $2`,
+			keys, e.prefix+"%"); err != nil {
+			e.t.Errorf("remove the global percents of the test: %v", err)
+		}
+		for _, s := range kept {
+			_, err := e.pool.Exec(context.Background(), `INSERT INTO settings_parameter_versions (id, parameter_key, scope_level, value, effective_from, effective_to, cancelled_at, updated_at)
+				VALUES ($1, $2, 'global', $3::jsonb, $4::date, $5::date, $6, now())`, s.id, s.key, s.value, s.from, s.to, s.cancelled)
+			if err != nil {
+				e.t.Errorf("restore the global percent %s: %v", s.id, err)
+			}
+		}
+	})
 }
 
 // holidayJobsAt returns the job service with a clock fixed at now and the business zone WIB. The target date of a run is the
