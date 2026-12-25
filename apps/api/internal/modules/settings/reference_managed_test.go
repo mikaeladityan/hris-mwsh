@@ -92,6 +92,45 @@ func TestReferenceItemDeleteManaged409(t *testing.T) {
 	}
 }
 
+// QA BB105 (settings delta §3): every generic write of the managed kind answers 409 in one run, a PATCH that mixes
+// fields included, and none of them changes the stored row or writes the activity log. The control below it shows
+// the same bodies succeed for a generic kind, so the refusal comes from the managed flag and nothing else.
+func TestReferenceManagedKindRefusesEveryWrite_BB105(t *testing.T) {
+	e := newEnv(t)
+	id := e.managedLeaveTypeItem()
+	actor := e.staff(rbac.MasterDataManage)
+	path := base + "/reference-lists/leave_type/items"
+	snapshot := func() string {
+		return queryString(t, e.pool, `SELECT code || '|' || name || '|' || sort_order || '|' || active || '|' || updated_at::text FROM reference_list_items WHERE id = $1`, id)
+	}
+	before := snapshot()
+
+	cases := []struct {
+		name, method, url string
+		body              map[string]any
+	}{
+		{"create", "POST", path, map[string]any{"code": "BARU", "name": "Baru", "sort_order": 1, "idempotency_key": e.newKey()}},
+		{"update name", "PATCH", path + "/" + id, map[string]any{"name": "Diubah"}},
+		{"update sort order", "PATCH", path + "/" + id, map[string]any{"sort_order": 9}},
+		{"deactivate", "PATCH", path + "/" + id, map[string]any{"active": false}},
+		{"activate", "PATCH", path + "/" + id, map[string]any{"active": true}},
+		{"update and deactivate", "PATCH", path + "/" + id, map[string]any{"name": "Diubah", "active": false}},
+		{"delete", "DELETE", path + "/" + id, nil},
+	}
+	for _, c := range cases {
+		wantError(t, e.do(c.method, c.url, actor.Token, c.body), http.StatusConflict, managedCode)
+		if got := snapshot(); got != before {
+			t.Fatalf("%s changed the row: %q, want %q", c.name, got, before)
+		}
+	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM reference_list_items WHERE kind = 'leave_type'`); n != 1 {
+		t.Fatalf("leave_type items = %d, want the one seeded item", n)
+	}
+	if log := e.activityLog(); len(log) != 0 {
+		t.Fatalf("activity log = %v, want none", log)
+	}
+}
+
 // A kind that no module owns keeps all four routes, 401 without a token, and 403 without the key.
 func TestReferenceItemGenericKindUnchanged(t *testing.T) {
 	e := newEnv(t)
