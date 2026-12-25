@@ -126,6 +126,27 @@ func TestSickChainReadsMoreRangesUntilTheNumber_BR13(t *testing.T) {
 	}
 }
 
+// BR13 (tobp2-r2-r2-s14-F1): a request of 2 work days, and an approved day 749 calendar days before the first one. Every
+// day in between is not a work day, so the chain is 3. A read that stops after a fixed span of days (744) would miss it.
+func TestSickChainReachesTheOutermostApprovedDay_BR13(t *testing.T) {
+	requested := []time.Time{day(2027, time.March, 22), day(2027, time.March, 29)} // two Mondays
+	approvedDay := requested[0].AddDate(0, 0, -749)                                 // a Monday, 107 weeks earlier
+	off := map[time.Time]bool{}
+	for d := approvedDay.AddDate(0, 0, 7); d.Before(requested[0]); d = d.AddDate(0, 0, 7) {
+		off[d] = true // a Monday that is a day off, so the schedule has no work day between the two
+	}
+	e := newEnv(t)
+	e.svc.Work = fakeWork{kind: plannedwork.KindFixed, weekdays: map[time.Weekday]bool{time.Monday: true}, off: off}
+	e.reads.approved = []time.Time{approvedDay}
+	got, err := e.svc.attachmentNeededAtApproval(context.Background(), nil, e.svc.reads(nil), typeSnapshot{AttachmentFromDay: 3}, "emp", typeSick, requested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got {
+		t.Fatal("the chain of 3 over a long run of days off needs a file, got none")
+	}
+}
+
 // With no work day at all the walk has no break. It must stop at the bound of the read and answer no.
 func TestSickChainEndsWithNoWorkDay_BR13(t *testing.T) {
 	e := newEnv(t)

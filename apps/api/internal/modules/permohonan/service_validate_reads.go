@@ -133,4 +133,15 @@ func (r *sqlReads) ApprovedDates(ctx context.Context, employeeID, leaveTypeID st
 	return out, nil
 }
 
+func (r *sqlReads) ApprovedBounds(ctx context.Context, employeeID, leaveTypeID string) (time.Time, time.Time, bool, error) {
+	row, err := r.q.GetApprovedClaimBoundsOfType(ctx, store.GetApprovedClaimBoundsOfTypeParams{EmployeeID: employeeID, LeaveTypeID: leaveTypeID})
+	if err != nil {
+		return time.Time{}, time.Time{}, false, err
+	}
+	if !row.FirstDate.Valid || !row.LastDate.Valid {
+		return time.Time{}, time.Time{}, false, nil
+	}
+	return dateOnly(row.FirstDate.Time), dateOnly(row.LastDate.Time), true, nil
+}
+
 var _ validationReads = (*sqlReads)(nil)

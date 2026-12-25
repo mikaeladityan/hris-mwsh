@@ -134,6 +134,22 @@ func (f fakeReads) ApprovedDates(_ context.Context, _, _ string, from, to time.T
 	return out, nil
 }
 
+func (f fakeReads) ApprovedBounds(context.Context, string, string) (time.Time, time.Time, bool, error) {
+	if len(f.approved) == 0 {
+		return time.Time{}, time.Time{}, false, nil
+	}
+	first, last := f.approved[0], f.approved[0]
+	for _, d := range f.approved {
+		if d.Before(first) {
+			first = d
+		}
+		if d.After(last) {
+			last = d
+		}
+	}
+	return first, last, true, nil
+}
+
 type fakeLedger struct {
 	timeoffports.UnwiredLedger
 	balances []timeoffports.Balance

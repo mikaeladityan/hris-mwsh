@@ -141,6 +141,15 @@ func TestValidationReadsApprovedDates(t *testing.T) {
 	if err != nil || len(none) != 0 {
 		t.Fatalf("another type: %v, %v, want none", none, err)
 	}
+	// tobp2-r2-r2-s14-F1: the bounds are the first and the last approved date. A pending claim is no bound.
+	first, last, found, err := newReads(f).ApprovedBounds(context.Background(), f.emp1, readsLeaveType)
+	want := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	if err != nil || !found || !first.Equal(want) || !last.Equal(want) {
+		t.Fatalf("bounds %v %v found %v, %v, want 2026-12-28 twice", first, last, found, err)
+	}
+	if _, _, found, err := newReads(f).ApprovedBounds(context.Background(), f.emp1, "other-type"); err != nil || found {
+		t.Fatalf("another type: found %v, %v, want none", found, err)
+	}
 }
 
 // settingsReads is the production reader on a fixture: a real settings.Reader and no placement, so the global value

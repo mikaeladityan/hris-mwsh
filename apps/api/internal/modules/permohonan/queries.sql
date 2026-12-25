@@ -319,6 +319,19 @@ WHERE c.employee_id = @employee_id
   AND c.work_date BETWEEN @from_date AND @to_date
 ORDER BY c.work_date;
 
+-- name: GetApprovedClaimBoundsOfType :one
+-- BR13: the first and the last approved date of one leave type of an employee. Both are null with no such claim. The
+-- chain walk stops at these dates, so no fixed number of days can cut a chain short (tobp2-r2-r2-s14-F1).
+SELECT min(c.work_date)::date AS first_date, max(c.work_date)::date AS last_date
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+WHERE c.employee_id = @employee_id
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND t.leave_type_id = @leave_type_id
+  AND c.released_at IS NULL;
+
 -- The queue of the approver (plan T48; flow.md → queue merge). Both tabs read one source: the requests of this
 -- module. Every list statement has a LIMIT and the order submitted_at DESC, id ASC, so the merge in the service is
 -- a merge of sorted lists (S22). The parameter "tie" says how rows of the same instant compare with the cursor after

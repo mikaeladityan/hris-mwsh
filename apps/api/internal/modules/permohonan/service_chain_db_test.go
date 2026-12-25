@@ -29,6 +29,10 @@ func (r dbApprovedReads) ApprovedDates(ctx context.Context, employeeID, typeID s
 	return newSQLReads(r.d, nil, nil).ApprovedDates(ctx, employeeID, typeID, from, to)
 }
 
+func (r dbApprovedReads) ApprovedBounds(ctx context.Context, employeeID, typeID string) (time.Time, time.Time, bool, error) {
+	return newSQLReads(r.d, nil, nil).ApprovedBounds(ctx, employeeID, typeID)
+}
+
 func newChainEnv(t *testing.T) *decideEnv {
 	t.Helper()
 	e := newDecideEnv(t)

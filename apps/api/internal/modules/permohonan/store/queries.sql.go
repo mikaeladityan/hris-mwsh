@@ -429,6 +429,37 @@ func (q *Queries) GetAccountEmployeeName(ctx context.Context, accountID pgtype.T
 	return full_name, err
 }
 
+const getApprovedClaimBoundsOfType = `-- name: GetApprovedClaimBoundsOfType :one
+SELECT min(c.work_date)::date AS first_date, max(c.work_date)::date AS last_date
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+WHERE c.employee_id = $1
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND t.leave_type_id = $2
+  AND c.released_at IS NULL
+`
+
+type GetApprovedClaimBoundsOfTypeParams struct {
+	EmployeeID  string
+	LeaveTypeID string
+}
+
+type GetApprovedClaimBoundsOfTypeRow struct {
+	FirstDate pgtype.Date
+	LastDate  pgtype.Date
+}
+
+// BR13: the first and the last approved date of one leave type of an employee. Both are null with no such claim. The
+// chain walk stops at these dates, so no fixed number of days can cut a chain short (tobp2-r2-r2-s14-F1).
+func (q *Queries) GetApprovedClaimBoundsOfType(ctx context.Context, arg GetApprovedClaimBoundsOfTypeParams) (GetApprovedClaimBoundsOfTypeRow, error) {
+	row := q.db.QueryRow(ctx, getApprovedClaimBoundsOfType, arg.EmployeeID, arg.LeaveTypeID)
+	var i GetApprovedClaimBoundsOfTypeRow
+	err := row.Scan(&i.FirstDate, &i.LastDate)
+	return i, err
+}
+
 const getAttachmentOfRequest = `-- name: GetAttachmentOfRequest :one
 SELECT id, request_id, position, storage_key, name, mime, size_bytes, created_at FROM permohonan_attachments WHERE id = $1 AND request_id = $2
 `

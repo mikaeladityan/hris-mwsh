@@ -15,12 +15,9 @@ const (
 
 	// chainReadDays is the size of one read range of the approved days around a request for the chain of BR13. It is a
 	// bound of the read, not a business value. The chain reads more ranges, one side at a time, until it reaches the
-	// Settings number or a work day without an approved claim (tobp2-r1 s47-F2).
+	// Settings number, a work day without an approved claim, or the outermost approved date (tobp2-r1 s47-F2,
+	// tobp2-r2-r2-s14-F1).
 	chainReadDays = 62
-
-	// maxChainReadDays stops the walk on each side when no work day breaks the chain (for example a long run of days
-	// off). It equals the longest range that plannedwork reads.
-	maxChainReadDays = 732
 
 	// maxRequestDates is the longest range of one TIME_OFF request. plannedwork refuses a longer range (its bound is
 	// 732 dates); a request is capped by the Settings key of the type well before that.

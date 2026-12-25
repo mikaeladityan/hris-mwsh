@@ -74,6 +74,8 @@ type validationReads interface {
 	LiveClaims(ctx context.Context, employeeID string, from, to time.Time) ([]liveClaim, error)
 	OpenAttendance(ctx context.Context, employeeID string, workDate time.Time, kind attendanceports.RequestKind) (bool, error)
 	ApprovedDates(ctx context.Context, employeeID, leaveTypeID string, from, to time.Time) ([]time.Time, error)
+	// ApprovedBounds is the first and the last approved date of the type for the employee. found is false with none.
+	ApprovedBounds(ctx context.Context, employeeID, leaveTypeID string) (first, last time.Time, found bool, err error)
 }
 
 // service holds the dependencies of the module services. The create, decide, and cancel tasks add their own fields.
@@ -401,13 +403,21 @@ func (s *service) applyAttachmentRule(ctx context.Context, d dbtx, reads validat
 // consecutiveDays measures the chain of BR13: the requested days plus the approved days of the same type that touch
 // them before the first day and after the last day. A day that is not a work day does not break the chain. The read
 // goes one range of chainReadDays at a time on each side that is still open, and stops when the chain reaches need
-// (the Settings number), at a work day without an approved claim, or at maxChainReadDays. The result is exact up to
-// need: a result at or above need means the chain is long enough.
+// (the Settings number), at a work day without an approved claim, or when the read passed the first or the last approved
+// date of the type (the claim bounds). No fixed span cuts a chain short: a chain over a long run of days off is still
+// counted (tobp2-r2-r2-s14-F1). The result is exact up to need: a result at or above need means the chain is long enough.
 func (s *service) consecutiveDays(ctx context.Context, d dbtx, reads validationReads, employeeID, typeID string, dates []time.Time, need int) (int, error) {
 	if len(dates) >= need {
 		return len(dates), nil
 	}
 	first, last := dates[0], dates[len(dates)-1]
+	earliest, latest, found, err := reads.ApprovedBounds(ctx, employeeID, typeID)
+	if err != nil {
+		return 0, fmt.Errorf("permohonan: read approved bounds: %w", err)
+	}
+	if !found {
+		return len(dates), nil
+	}
 	approved := map[time.Time]bool{}
 	works := map[time.Time]bool{}
 	readRange := func(from, to time.Time) error {
@@ -433,7 +443,9 @@ func (s *service) consecutiveDays(ctx context.Context, d dbtx, reads validationR
 	for {
 		// A bound of 0 walks no day, so the first pass reports both sides open.
 		n, openBefore, openAfter := chainLength(dates, approved, isWork, before, after)
-		openBefore, openAfter = openBefore && before < maxChainReadDays, openAfter && after < maxChainReadDays
+		// A side is open only while an approved date lies beyond what the read covered on that side.
+		openBefore = openBefore && !earliest.After(first.AddDate(0, 0, -before-1))
+		openAfter = openAfter && !latest.Before(last.AddDate(0, 0, after+1))
 		if n >= need || (!openBefore && !openAfter) {
 			return n, nil
 		}
