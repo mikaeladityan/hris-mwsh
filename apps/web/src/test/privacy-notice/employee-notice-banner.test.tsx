@@ -53,6 +53,9 @@ describe("P-AC40: the banner follows compliant", () => {
     });
 
     describe("with an exit animation", () => {
+        // jsdom has no AnimationEvent: a plain event carries the animation name, as the browser event does.
+        const send = (target: HTMLElement, type: "animationend" | "animationcancel", animationName: string) =>
+            fireEvent(target, Object.assign(new Event(type, { bubbles: true }), { animationName }));
         let spy: ReturnType<typeof vi.spyOn>;
         beforeEach(() => {
             const real = window.getComputedStyle.bind(window);
@@ -70,7 +73,7 @@ describe("P-AC40: the banner follows compliant", () => {
             fireEvent.click(within(alert).getByLabelText("Tutup"));
             expect(alert.getAttribute("data-state")).toBe("closed");
             expect(alert.isConnected).toBe(true);
-            fireEvent.animationEnd(alert, { animationName: "shell-alert-out" });
+            send(alert, "animationend", "shell-alert-out");
             expect(alert.isConnected).toBe(false);
         });
 
@@ -80,7 +83,18 @@ describe("P-AC40: the banner follows compliant", () => {
             const alert = screen.getByTestId("privacy-notice-banner");
             fireEvent.click(within(alert).getByLabelText("Tutup"));
             expect(alert.isConnected).toBe(true);
-            fireEvent(alert, new Event("animationcancel", { bubbles: true }));
+            send(alert, "animationcancel", "shell-alert-out");
+            expect(alert.isConnected).toBe(false);
+        });
+
+        // pr129d-r2-s0-F1: a cancelled entry animation is not the end of the exit.
+        it("AC167: a cancelled entry animation after 'Tutup' keeps the alert until the exit animation ends", () => {
+            render(<EmployeeNoticeBanner />);
+            const alert = screen.getByTestId("privacy-notice-banner");
+            fireEvent.click(within(alert).getByLabelText("Tutup"));
+            send(alert, "animationcancel", "shell-alert-in");
+            expect(alert.isConnected).toBe(true);
+            send(alert, "animationcancel", "shell-alert-out");
             expect(alert.isConnected).toBe(false);
         });
 
@@ -92,7 +106,7 @@ describe("P-AC40: the banner follows compliant", () => {
             state.mine = answer({ required_version_id: "B" });
             rerender(<EmployeeNoticeBanner />);
             const alert = screen.getByTestId("privacy-notice-banner");
-            fireEvent.animationEnd(alert, { animationName: "shell-alert-out" });
+            send(alert, "animationend", "shell-alert-out");
             expect(screen.getByTestId("privacy-notice-banner").getAttribute("data-state")).toBe("open");
             expect(screen.getByRole("alert")).toBeTruthy();
         });

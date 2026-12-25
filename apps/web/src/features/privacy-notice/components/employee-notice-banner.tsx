@@ -7,6 +7,7 @@ import { isNoticePending } from "../notice-pending";
 import { useMePrivacyNotice } from "../use.privacy-notice";
 
 const NOTICE_PATH = "/me/privacy-notice";
+const EXIT_ANIMATION = "shell-alert-out";
 
 /**
  * The alert that floats over the pages of the employee shell (privacy-notice ui.md → Employee shell banner, BR31, P-AC40). It
@@ -36,7 +37,8 @@ export function EmployeeNoticeBanner() {
         const animation = getComputedStyle(alert).animationName;
         if (!animation || animation === "none") return finish();
         const onEnd = (event: AnimationEvent) => {
-            if (event.target === alert) finish();
+            // Only the exit animation ends the close: a cancelled entry animation must not remove the alert early.
+            if (event.target === alert && event.animationName === EXIT_ANIMATION) finish();
         };
         alert.addEventListener("animationend", onEnd);
         alert.addEventListener("animationcancel", onEnd);
