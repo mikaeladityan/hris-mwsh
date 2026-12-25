@@ -71,29 +71,34 @@ func (r *sqlReads) WorkZone(ctx context.Context, employeeID string, on time.Time
 // DeadlineDays reads attendance.request.deadline_days through the Settings reader for the employee on the date. A
 // missing value is an error: no first value lives in code (BR23).
 func (r *sqlReads) DeadlineDays(ctx context.Context, employeeID string, on time.Time) (int, error) {
+	return r.integer(ctx, hrsettings.KeyAttendanceRequestDeadlineDays, employeeID, on)
+}
+
+// keyExpireAfterDays is permohonan.expire_after_days. The Settings module declares it in its time off catalog (plan
+// T23, BR35), so the archtest settings-key-declared finds the literal there. A module never imports another module.
+var keyExpireAfterDays = settings.NewKey("permohonan.expire_after_days")
+
+// ExpireAfterDays reads permohonan.expire_after_days for the employee on the date: the review window of a back-dated
+// request (BR18). A missing value is an error, so the expire job fails closed and River retries (BR23).
+func (r *sqlReads) ExpireAfterDays(ctx context.Context, employeeID string, on time.Time) (int, error) {
+	return r.integer(ctx, keyExpireAfterDays, employeeID, on)
+}
+
+// integer resolves an integer Settings key for the employee on the date.
+func (r *sqlReads) integer(ctx context.Context, key settings.Key, employeeID string, on time.Time) (int, error) {
 	subject, err := settings.SubjectOf(ctx, r.d, r.placement, employeeID, on)
 	if err != nil {
 		return 0, err
 	}
-	res, err := r.settings.Resolve(ctx, r.d, hrsettings.KeyAttendanceRequestDeadlineDays, subject, on)
+	res, err := r.settings.Resolve(ctx, r.d, key, subject, on)
 	if err != nil {
-		return 0, fmt.Errorf("read %s: %w", hrsettings.KeyAttendanceRequestDeadlineDays, err)
+		return 0, fmt.Errorf("read %s: %w", key, err)
 	}
 	var days int
 	if err := json.Unmarshal(res.Value, &days); err != nil {
-		return 0, fmt.Errorf("value of %s: %w", hrsettings.KeyAttendanceRequestDeadlineDays, err)
+		return 0, fmt.Errorf("value of %s: %w", key, err)
 	}
 	return days, nil
-}
-
-// errExpireWindowNotWired means that no Settings key backs the review window yet. The catalog entry of
-// permohonan.expire_after_days belongs to the be-deltas track (plan T23), and the archtest settings-key-declared refuses a
-// settings.NewKey literal that no catalog declares. Plan task T66 declares the key here and reads it like DeadlineDays.
-// Until then a back-dated request fails the expire job closed: it stays PENDING, the run fails, and River retries (BR23).
-var errExpireWindowNotWired = errors.New("permohonan.expire_after_days is not wired to the Settings catalog yet")
-
-func (r *sqlReads) ExpireAfterDays(context.Context, string, time.Time) (int, error) {
-	return 0, errExpireWindowNotWired
 }
 
 func (r *sqlReads) LiveClaims(ctx context.Context, employeeID string, from, to time.Time) ([]liveClaim, error) {

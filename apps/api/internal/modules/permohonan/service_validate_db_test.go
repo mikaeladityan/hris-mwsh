@@ -11,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 const readsLeaveType = "lt-reads-test"
@@ -139,5 +140,40 @@ func TestValidationReadsApprovedDates(t *testing.T) {
 	none, err := newReads(f).ApprovedDates(context.Background(), f.emp1, "other-type", from, to)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("another type: %v, %v, want none", none, err)
+	}
+}
+
+// settingsReads is the production reader on a fixture: a real settings.Reader and no placement, so the global value
+// answers.
+func settingsReads(f *fixture) *sqlReads { return newSQLReads(f.pool, noPlacement{}, settings.NewReader()) }
+
+// writeExpireWindow replaces the global versions of permohonan.expire_after_days with one value (nil removes them all).
+func writeExpireWindow(t *testing.T, f *fixture, value *string) {
+	t.Helper()
+	execSQL(t, f.pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'permohonan.expire_after_days'`)
+	if value != nil {
+		execSQL(t, f.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+			VALUES ('permohonan.expire_after_days', 'global', $1::jsonb, '2026-01-01', now())`, *value)
+	}
+}
+
+// BR18, AC18 (tobp2-r1 s47-F1): the review window comes from Settings through the production reader, never a code value.
+func TestExpireAfterDaysReadsSettings_AC18(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	on := time.Date(2027, 1, 13, 0, 0, 0, 0, time.UTC)
+
+	// A value that differs from the first value 7 proves that the read does not use a default of the code.
+	eleven := "11"
+	writeExpireWindow(t, f, &eleven)
+	got, err := settingsReads(f).ExpireAfterDays(ctx, f.emp1, on)
+	if err != nil || got != 11 {
+		t.Fatalf("window %d, %v, want 11 from Settings", got, err)
+	}
+
+	// No value in force is an error: the expire job fails closed and River retries (BR23).
+	writeExpireWindow(t, f, nil)
+	if got, err := settingsReads(f).ExpireAfterDays(ctx, f.emp1, on); err == nil {
+		t.Fatalf("window %d without a Settings value, want an error", got)
 	}
 }
