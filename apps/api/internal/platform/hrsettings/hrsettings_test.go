@@ -802,7 +802,16 @@ var nameTidyOn = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 
 // BR71, AC154, AC155, AC156: the loader builds the rules of the first value that the catalog sync wrote.
 func TestNameTidyRulesLoadTheSeededFirstValue(t *testing.T) { // AC154, AC155, AC156
-	_, pool := policyFixture(t)
+	// The template holds a first value that cmd/migrate wrote on the day of the migration, which is after nameTidyOn.
+	// The fixture removes it; the sync below writes the first value from 2026-01-01 on, as the test name says.
+	pool := nameTidyFixture(t)
+	reg, err := app.NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SyncCatalog(context.Background(), pool, reg, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
 	rules, err := hrsettings.NewPolicy(settings.NewReader()).NameTidyRules(context.Background(), pool, nameTidyOn)
 	if err != nil {
 		t.Fatal(err)
