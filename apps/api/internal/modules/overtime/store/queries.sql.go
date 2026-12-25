@@ -2099,6 +2099,59 @@ func (q *Queries) RejectOrder(ctx context.Context, arg RejectOrderParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const rosterWorkEmployees = `-- name: RosterWorkEmployees :many
+SELECT DISTINCT e.employee_id
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+WHERE e.work_date = $1::date
+  AND NOT e.is_day_off
+  AND e.employee_id > $2::text
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM overtime_holiday_work h WHERE h.employee_id = e.employee_id AND h.work_date = e.work_date
+  )
+ORDER BY e.employee_id
+LIMIT $3::int
+`
+
+type RosterWorkEmployeesParams struct {
+	WorkDate  pgtype.Date
+	AfterID   string
+	BatchSize int32
+}
+
+// The employees with a roster work entry on one date and no holiday work record for it yet, after a cursor, in id order
+// (flow.md section 6, rule 1). Same entry visibility as the planned-work reader: a current LOCKED revision, or an APPROVED
+// revision of a chain with no current row. The planned-work reader then says which of them work a calendar OFF date.
+func (q *Queries) RosterWorkEmployees(ctx context.Context, arg RosterWorkEmployeesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, rosterWorkEmployees, arg.WorkDate, arg.AfterID, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var employee_id string
+		if err := rows.Scan(&employee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setOrderCurrentStep = `-- name: SetOrderCurrentStep :execrows
 UPDATE overtime_orders
 SET current_step_order = $1::int, updated_at = $2::timestamptz
@@ -2178,4 +2231,17 @@ func (q *Queries) SkipStep(ctx context.Context, arg SkipStepParams) (int64, erro
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const tryLockHolidayPropose = `-- name: TryLockHolidayPropose :one
+SELECT pg_try_advisory_xact_lock(7312005, 0)::boolean AS locked
+`
+
+// The cluster lock of the daily holiday work proposal (flow.md section 8). A run that does not get it leaves the work to the
+// run that holds it. Namespace 7_312_005 "overtime holiday propose" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
+func (q *Queries) TryLockHolidayPropose(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockHolidayPropose)
+	var locked bool
+	err := row.Scan(&locked)
+	return locked, err
 }

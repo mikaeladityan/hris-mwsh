@@ -46,7 +46,9 @@ type JobConfig struct {
 	Settings *settings.Reader
 	// Punches is the attendance reader (platform port). The default of platform/attendanceports answers no punch.
 	Punches attendanceports.EffectivePunchReader
-	Logger  *slog.Logger
+	// Roster lists the roster work days on calendar OFF dates (holiday work, plan T59). A nil Roster skips the roster source.
+	Roster HolidayRoster
+	Logger *slog.Logger
 	// Zone is the business time zone. It dates the Settings read of a run. A nil Zone takes UTC.
 	Zone *time.Location
 }
@@ -55,6 +57,7 @@ type JobConfig struct {
 type jobService struct {
 	*Service
 	punches attendanceports.EffectivePunchReader
+	roster  HolidayRoster
 	log     *slog.Logger
 	zone    *time.Location
 }
@@ -70,6 +73,6 @@ func newJobService(c JobConfig) *jobService {
 	}
 	return &jobService{
 		Service: NewService(ServiceConfig{Pool: c.Pool, Now: c.Now, Settings: c.Settings}),
-		punches: c.Punches, log: log, zone: zone,
+		punches: c.Punches, roster: c.Roster, log: log, zone: zone,
 	}
 }

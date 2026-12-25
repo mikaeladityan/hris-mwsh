@@ -12,6 +12,10 @@ var (
 	KeyMaxMinutesPerDay = settings.NewKey("overtime.max_minutes_per_day")
 	// KeyMaxMinutesPerWeek is the week cap of BR5 (catalog maximum 1,080).
 	KeyMaxMinutesPerWeek = settings.NewKey("overtime.max_minutes_per_week")
+	// KeyHolidayFullDayMinPercent is the share of the reference window that gives 2 units (BR12, first value 100).
+	KeyHolidayFullDayMinPercent = settings.NewKey("overtime.holiday_work.full_day_min_percent")
+	// KeyHolidayHalfDayMinPercent is the share of the reference window that gives 1 unit (BR12, first value 50).
+	KeyHolidayHalfDayMinPercent = settings.NewKey("overtime.holiday_work.half_day_min_percent")
 )
 
 // The workflow processes of BR2. A workday order follows ProcessOrder. A weekly rest or public holiday order follows

@@ -496,3 +496,34 @@ GROUP BY o.employee_id, o.work_date, h.id, h.source, h.status
 HAVING h.id IS NULL OR (h.source = 'ORDER' AND h.status = 'PROPOSED' AND bool_or(l.order_id IS NULL))
 ORDER BY o.work_date, o.employee_id
 LIMIT sqlc.arg(batch_size)::int;
+
+-- name: TryLockHolidayPropose :one
+-- The cluster lock of the daily holiday work proposal (flow.md section 8). A run that does not get it leaves the work to the
+-- run that holds it. Namespace 7_312_005 "overtime holiday propose" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
+SELECT pg_try_advisory_xact_lock(7312005, 0)::boolean AS locked;
+
+-- name: RosterWorkEmployees :many
+-- The employees with a roster work entry on one date and no holiday work record for it yet, after a cursor, in id order
+-- (flow.md section 6, rule 1). Same entry visibility as the planned-work reader: a current LOCKED revision, or an APPROVED
+-- revision of a chain with no current row. The planned-work reader then says which of them work a calendar OFF date.
+SELECT DISTINCT e.employee_id
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+WHERE e.work_date = sqlc.arg(work_date)::date
+  AND NOT e.is_day_off
+  AND e.employee_id > sqlc.arg(after_id)::text
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM overtime_holiday_work h WHERE h.employee_id = e.employee_id AND h.work_date = e.work_date
+  )
+ORDER BY e.employee_id
+LIMIT sqlc.arg(batch_size)::int;

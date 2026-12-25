@@ -76,6 +76,8 @@ const (
 	KindOvertimeOrderExpire = "overtime_order_expire"
 	// KindOvertimeRealization writes the realization proposal of the ACTIVE overtime orders whose window ended, every 15 minutes (overtime BR8).
 	KindOvertimeRealization = "overtime_realization"
+	// KindOvertimeHolidayPropose proposes the holiday work records and their compensatory units, every day at 03:00 (overtime BR11, BR12).
+	KindOvertimeHolidayPropose = "overtime_holiday_propose"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the
