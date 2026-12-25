@@ -73,7 +73,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  menu(["Home card, bell, Web Push"]) --> mine["/me/announcements"]
+  menu(["Home card"]) --> mine["/me/announcements"]
+  notice(["Bell, Web Push"]) --> one
   card(["Home card on /me/home"]) -->|"row"| one
   card -->|"Lihat semua"| mine
   mine -->|"row"| one["/me/announcements/$id"]
@@ -212,7 +213,7 @@ Judul pengumuman | Diterbitkan 7 Mar 2027 | Sudah Dikonfirmasi | > @table
 Bottom nav | Beranda @primary | Jadwal | Absensi | Permohonan | Akun
 ```
 
-The bottom nav has no item for this page (user decision 2026-12-25). The pages under `/me/announcements` mark `Beranda`, and the back link goes to `/me/home`.
+The bottom nav has no item for this page (user decision 2026-12-25). The pages under `/me/announcements` mark `Beranda`. The back link opens the page before it (AC161): the list for a detail opened from the list, and `/me/home` for a page opened from the card. A page opened first, with no history, goes to `/me/home`.
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
