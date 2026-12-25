@@ -85,17 +85,12 @@ describe("overtimeQueries keys (FD05, FS02)", () => {
     });
 
     it("reads the holiday work list with the tab, and the row carries its own revision", async () => {
-        // The response type comes from the service (the contract DTO). The row keeps only the fields under test (reason: a full row repeats the DTO).
-        const response: Awaited<ReturnType<typeof overtimeService.listHolidayWork>> = {
-            items: [{ id: ID, proposal_revision: 2, ready: false } as Awaited<ReturnType<typeof overtimeService.listHolidayWork>>["items"][number]],
-            total: 1,
-            page: 1,
-            take: 25,
-        };
-        vi.mocked(overtimeService.listHolidayWork).mockResolvedValue(response);
+        vi.mocked(overtimeService.listHolidayWork).mockResolvedValue({ items: [{ id: ID, proposal_revision: 2, ready: false }] } as never);
         const options = overtimeQueries.holidayWork("a1", { tab: "pending", page: 1, take: 25 });
-        const page = await new QueryClient().fetchQuery(options);
-        expect(page.items[0]).toMatchObject({ proposal_revision: 2, ready: false });
+        // The page type is inferred from the query options (the contract DTO), so a rename of a field fails the type check (FT02).
+        const page = await new QueryClient().query(options);
+        expect(page.items[0]?.proposal_revision).toBe(2);
+        expect(page.items[0]?.ready).toBe(false);
         expect(vi.mocked(overtimeService.listHolidayWork).mock.calls).toEqual([[{ tab: "pending", page: 1, take: 25 }]]);
     });
 });

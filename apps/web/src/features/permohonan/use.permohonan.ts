@@ -160,7 +160,7 @@ export function usePermohonanEmployeeLookup(params: QueryPermohonanLookupEmploye
 
 // ── ACTION: open an attachment ────────────────────────────────────────────────
 /** The attachment to open and the window that the click opened before the URL arrived (`null` when a popup blocker stopped it). */
-export type PermohonanAttachmentOpen = { attachmentId: string; popup: Pick<Window, "location" | "close"> | null };
+export type PermohonanAttachmentOpen = { attachmentId: string; popup: { location: { href: string }; close: () => void } | null };
 
 /**
  * Open one attachment through its 60-second URL (BR13). The URL goes to the window inside the action and the mutation returns
