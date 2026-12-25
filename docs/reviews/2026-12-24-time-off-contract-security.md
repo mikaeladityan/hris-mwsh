@@ -189,3 +189,13 @@ Re-review: the CODE review r1 of `df4d283e..300aa2eb` (codex, 20 slices) gave 24
 5. **Go code.** Only test files changed in Go (`internal/contract`, `internal/modules/settings`). `go build ./...` exited 0. The two touched packages ran: `go test -race ./internal/contract/ -run TestTimeOff` and the settings H06 test passed.
 6. **Gates.** `bun run --cwd packages/contract gate` (69 tests), `bun run --cwd packages/shared gate` (388 tests), `bun scripts/check-parity.ts` (`0 error, 3 warn`, the same three warnings), `bun run --cwd apps/web typecheck:heap` (exit 0), and `bun run check:security -- --base fa0847e5 --head HEAD` (`security-quality: PASS (121 changed files, 2 security scope(s))`) ran before this entry.
 Status: PASS
+
+## T14 Re-review r2: the fixes of the CODE review r2 of the lock (be and fe)
+
+Re-review: CODE review r2 of `7ee9747f..d3f477f2` gave 2 medium and 1 low finding. The fixes change only a form helper and two tests; no spec, route, migration, handler, or permission key changed.
+
+1. **A silent time shift is closed (`tolock-r2-r2-s2-F1`).** `zInstant` accepted a fraction of any length, and `toUtcInstant` goes through `Date`, which keeps milliseconds only. An overtime window with `.123456` would reach the API 456 microseconds off. The schema now refuses a fraction longer than 3 digits, so the mapper never shifts a value. The form check stays a UX help; the API repeats the `date-time` format. Tests: microseconds refused in preview and create; `.123+07:00` becomes `.123Z`. Result: pass.
+2. **N5 test runs the production handler (`tolock-r2-r2-s0-F1`).** `workflow-step-null-permission.test.ts` now calls `workflowVersionDetailFn` itself (its validator and handler), the real session call, and the real API client over a fake `fetch`. Only the session middleware is replaced by a middleware that gives the handler a session context. Result: pass.
+3. **Serialized body check (`tolock-r2-r2-s3-F1`).** The comment is corrected and the test also checks the JSON text of the Permohonan create mapper. Result: pass.
+4. **Gates.** `bun run --cwd packages/shared gate` (389 tests), `bun run --cwd packages/contract gate` (69 tests), `bun scripts/check-parity.ts` (`0 error, 3 warn`), `bun run --cwd apps/web typecheck:heap` (exit 0), `bun run --cwd apps/web test:logic src/test/settings` (308 tests), and `go build ./...` (exit 0) ran before this entry.
+Status: PASS

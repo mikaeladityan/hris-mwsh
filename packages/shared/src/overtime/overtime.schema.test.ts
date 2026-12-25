@@ -38,6 +38,16 @@ test("a window with an offset is sent in UTC: 18:00:00+07:00 becomes 11:00:00Z (
   expect(toRequestOvertimeOrderCreate(RequestOvertimeOrderCreateSchema.parse({ ...create, ...local }))).toEqual(create);
 });
 
+// tolock-r2-r2-s2-F1: a fraction longer than milliseconds would shift through `Date`, so the schema refuses it.
+test("a window instant with microseconds is refused in preview and create; milliseconds convert without a shift", () => {
+  const micro = { window_start: "2027-01-05T18:00:00.123456+07:00", window_end: "2027-01-05T20:00:00+07:00" };
+  expect(RequestOvertimePreviewSchema.safeParse({ employee_id: id, ...micro }).success).toBe(false);
+  expect(RequestOvertimeOrderCreateSchema.safeParse({ ...create, ...micro }).success).toBe(false);
+  const milli = { window_start: "2027-01-05T18:00:00.123+07:00", window_end: "2027-01-05T20:00:00+07:00" };
+  expect(toRequestOvertimePreview(RequestOvertimePreviewSchema.parse({ employee_id: id, ...milli })).window_start).toBe("2027-01-05T11:00:00.123Z");
+  expect(toRequestOvertimeOrderCreate(RequestOvertimeOrderCreateSchema.parse({ ...create, ...milli })).window_start).toBe("2027-01-05T11:00:00.123Z");
+});
+
 test("a window instant without seconds is refused; one with a fraction is kept valid", () => {
   expect(RequestOvertimePreviewSchema.safeParse({ employee_id: id, window_start: "2027-01-05T11:00Z", window_end: "2027-01-05T13:00:00Z" }).success).toBe(false);
   expect(RequestOvertimePreviewSchema.safeParse({ employee_id: id, window_start: "2027-01-05T11:00:00.500Z", window_end: "2027-01-05T13:00:00Z" }).success).toBe(true);

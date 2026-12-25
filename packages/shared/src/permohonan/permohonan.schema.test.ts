@@ -15,9 +15,11 @@ const id = "6f2504e0-4f89-41d3-9a0c-0305e82c3302";
 
 test("create TIME_OFF: needs the type and the start date, and drops empty optional keys", () => {
   const ok = RequestPermohonanCreateSchema.parse({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
-  // `toStrictEqual`: a key with the value `undefined` would still be a key on the wire (`toEqual` ignores it).
+  // `toStrictEqual` tells an absent key from a key with the value `undefined` in the mapper result (`toEqual` does not).
+  // `JSON.stringify` drops `undefined`, so the serialized body is checked too: it is what the wire carries.
   expect(toRequestPermohonanCreate(ok)).toStrictEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
   expect(Object.hasOwn(toRequestPermohonanCreate(ok), "end_date")).toBe(false);
+  expect(JSON.parse(JSON.stringify(toRequestPermohonanCreate(ok)))).toStrictEqual({ kind: "TIME_OFF", leave_type_id: id, start_date: "2027-01-05", idempotency_key: key });
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "TIME_OFF", start_date: "2027-01-05", idempotency_key: key }).success).toBe(false);
   expect(RequestPermohonanCreateSchema.safeParse({ kind: "TIME_OFF", leave_type_id: id, idempotency_key: key }).success).toBe(false);
 });
