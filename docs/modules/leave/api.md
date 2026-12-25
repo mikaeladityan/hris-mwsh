@@ -64,7 +64,7 @@ The own ledger uses `cursor` (opaque) and `limit` (1–100, default 30).
 | `SELF_ADJUST` | 403 | An adjustment of the own balance (BR15) |
 | `IDEMPOTENCY_CONFLICT` | 409 | The same `idempotency_key` with a different payload hash (S11) |
 | `NOT_PREVIEWED` | 409 | Execute before preview, or a second execute (import platform) |
-| `LEDGER_CONFLICT` | 409 | `Release` for a request already used (AC10) |
+| `LEDGER_CONFLICT` | 409 | `Release` for a request already used (AC10). Internal: it never reaches a client. The leave service resolves it or maps it to another code, so the spec lists no operation for it (amendment A6) |
 | `TYPE_CODE_TAKEN` | 409 | A duplicate `code` on create |
 
 A type in use is deactivated without a block, because a pending request keeps its snapshot (BR12). Activate on an active type and deactivate on an inactive type give 409.

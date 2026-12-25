@@ -17,12 +17,15 @@ import { RequestAddressSchema as RequestCreateAddressSchema } from "@hris/shared
 import type { RequestAddressFormValues as RequestCreateAddressDTO } from "@hris/shared/me/address/address.schema";
 import type { AddressDTO } from "../address.schema";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { employeeCards } from "@/features/me/components/account-page";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { FieldValues, UseFormSetError } from "react-hook-form";
 
-export function MeAddressListPage() {
+/** `compact` is the employee shell (BR65): its page head shows the title, and the cards take the look of its screens. */
+export function MeAddressListPage({ compact = false }: { compact?: boolean } = {}) {
     usePageTitle("Alamat");
     const { data, isLoading } = useMeAddress();
     const { remove, setDefault } = useFormMeAddress();
@@ -39,18 +42,20 @@ export function MeAddressListPage() {
         );
 
     return (
-        <div className="flex w-full flex-col gap-6">
-            <div className="flex justify-between items-center">
-                <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
-                    Daftar Alamat
-                </h1>
+        <div className={cn("flex w-full flex-col gap-6", compact && employeeCards)}>
+            <div className={cn("flex items-center", compact ? "justify-end" : "justify-between")}>
+                {!compact && (
+                    <h1 className="text-2xl md:text-[28px] font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+                        Daftar Alamat
+                    </h1>
+                )}
                 <Button
                     size="sm"
                     onClick={() => {
                         setEditingAddress(null);
                         setDialogOpen(true);
                     }}
-                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                    className={cn("font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none", compact && "h-12 w-full text-base")}
                 >
                     <Plus className="w-4 h-4 mr-2" /> Tambah Alamat
                 </Button>
@@ -61,7 +66,7 @@ export function MeAddressListPage() {
                     <Card className="border-border rounded-md shadow-none">
                         <CardContent className="flex flex-col items-center justify-center p-12 text-muted-foreground">
                             <MapPin className="w-12 h-12 mb-4 opacity-20" />
-                            <p>Belum ada alamat yang terdaftar</p>
+                            <p className="text-center">Belum ada alamat yang terdaftar</p>
                         </CardContent>
                     </Card>
                 ) : (
@@ -105,6 +110,7 @@ export function MeAddressListPage() {
                                                     variant="outline"
                                                     size="sm"
                                                     className="h-8 w-8 p-0 border-warning/25 text-warning hover:bg-warning/10"
+                                                    aria-label="Jadikan alamat utama"
                                                     disabled={setDefault.isPending}
                                                     onClick={() => setDefault.mutate(address.id)}
                                                 >
@@ -118,6 +124,7 @@ export function MeAddressListPage() {
                                         variant="outline"
                                         size="sm"
                                         className="h-8 w-8 p-0 border-info/25 text-info hover:bg-info/10"
+                                        aria-label="Ubah alamat"
                                         onClick={() => {
                                             setEditingAddress(address);
                                             setDialogOpen(true);
@@ -131,6 +138,7 @@ export function MeAddressListPage() {
                                                 variant="outline"
                                                 size="sm"
                                                 className="h-8 w-8 p-0 border-destructive/25 text-destructive hover:bg-destructive/10"
+                                                aria-label="Hapus alamat"
                                                 disabled={remove.isPending}
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -154,6 +162,7 @@ export function MeAddressListPage() {
                 open={dialogOpen}
                 onOpenChange={setDialogOpen}
                 address={editingAddress}
+                compact={compact}
             />
         </div>
     );
@@ -163,10 +172,12 @@ function AddressDialog({
     open,
     onOpenChange,
     address,
+    compact,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     address: AddressDTO | null;
+    compact: boolean;
 }) {
     const setErr = useSetAtom(errorAtom);
     const { create, update } = useFormMeAddress();
@@ -268,7 +279,7 @@ function AddressDialog({
                             size="sm"
                             type="button"
                             onClick={() => onOpenChange(false)}
-                            className="w-1/4 font-bold text-muted-foreground"
+                            className={compact ? "h-12 text-base text-muted-foreground" : "w-1/4 font-bold text-muted-foreground"}
                         >
                             Batal
                         </Button>
@@ -276,7 +287,7 @@ function AddressDialog({
                             size="sm"
                             type="submit"
                             disabled={create.isPending || update.isPending}
-                            className="w-1/2 font-bold bg-success hover:bg-success text-success-foreground"
+                            className={compact ? "h-12 flex-1 text-base" : "w-1/2 font-bold bg-success hover:bg-success text-success-foreground"}
                         >
                             {create.isPending || update.isPending ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

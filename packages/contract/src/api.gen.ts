@@ -1837,7 +1837,7 @@ export interface paths {
         put?: never;
         /**
          * Create an item of a reference list
-         * @description A duplicate code in the list kind answers 409 (BR30).
+         * @description A duplicate code in the list kind answers 409 (BR30). A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         post: operations["settingsCreateReferenceItem"];
         delete?: never;
@@ -1858,14 +1858,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an unused item of a reference list
-         * @description An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+         * @description An item that a location or a version uses answers 409 (BR31); deactivate it instead. A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         delete: operations["settingsDeleteReferenceItem"];
         options?: never;
         head?: never;
         /**
          * Edit an item of a reference list
-         * @description Only `name`, `sort_order`, and `active` change. The `code` never changes.
+         * @description Only `name`, `sort_order`, and `active` change. The `code` never changes. This route also activates and deactivates an item. A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         patch: operations["settingsUpdateReferenceItem"];
         trace?: never;
@@ -4822,7 +4822,7 @@ export interface paths {
         put?: never;
         /**
          * Create an own request
-         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
+         * @description Creates a `TIME_OFF`, `DAY_CHANGE`, or `ATTENDANCE` request for the employee of the token. The body is `multipart/form-data` (the part `payload` and up to 3 parts `files`) or plain JSON when there is no file. For `previous_request_id` the server first looks the parent up inside the own rows: a parent of another employee and an unknown id give the same 422 `RESUBMIT_INVALID`. Only for an own parent the chain is checked: a parent that already has a parent gives 422 `RESUBMIT_LIMIT`; an own parent that is not `REJECTED` or not of the same kind, type, and sub-kind gives 422 `RESUBMIT_INVALID` (to3-s2-F8, BR9). A `TIME_OFF` that deducts `ANNUAL` or `COMPENSATORY` holds the balance (422 `INSUFFICIENT_BALANCE`). A file above 5 MiB gives 413 `FILE_TOO_LARGE`. A request that needs a document (BR13) and has no file gives 422 `ATTACHMENT_REQUIRED`. A file that fails the document rule (type, count, or content check) gives 422 `ATTACHMENT_INVALID`. Both codes also apply to a resubmit with `previous_request_id`. The replay of the same key and hash returns the first result with 200. Consumer: the create form.
          */
         post: operations["permohonanMeCreate"];
         delete?: never;
@@ -4986,7 +4986,7 @@ export interface paths {
         put?: never;
         /**
          * Create a request for an employee
-         * @description HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own account (403). Consumer: `/permohonan/buat`.
+         * @description HR creates a request for an employee with `employee_id` and `on_behalf_reason` (BR11). The body is multipart as `POST /me/requests`. An employee outside the company access list gives 404. HR cannot create a request for the own account (403). The attachment rule (BR13) is the same as `POST /me/requests`: 422 `ATTACHMENT_REQUIRED` for a missing document and 422 `ATTACHMENT_INVALID` for a file that fails the rule. Consumer: `/permohonan/buat`.
          */
         post: operations["permohonanCreate"];
         delete?: never;
@@ -5066,7 +5066,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the current step
-         * @description Decides the current step with `APPROVE` or `REJECT`. The route checks access and looks up the stored command first: a replay (same key, target, and hash) returns the stored result with 200, also after the request is no longer `PENDING`. A new command takes the header lock of a `PENDING` request, then requires `step_order` to equal the current step (409 `STALE_STEP` otherwise, nothing changes). It re-checks the attachment rule (BR13) and runs the applier in the same transaction on the last approval. A key holder who decides a step that is not theirs, the requester, the creator on behalf, and an act-as token get 403. The key `permohonan:approve` decides an `ATASAN` step; `permohonan:hr-step:approve` decides an HR step; the service checks which one the step needs. A failed applier rolls the approval back (500 `INTERNAL_ERROR`, BR8). Consumer: the decision dialog.
+         * @description Decides the current step with `APPROVE` or `REJECT`. The route checks access and looks up the stored command first: a replay (same key, target, and hash) returns the stored result with 200, also after the request is no longer `PENDING`. A new command takes the header lock of a `PENDING` request, then requires `step_order` to equal the current step (409 `STALE_STEP` otherwise, nothing changes). It re-checks the attachment rule (BR13): a request that needs a document and has none gives 422 `ATTACHMENT_REQUIRED`, and nothing changes. It runs the applier in the same transaction on the last approval. A key holder who decides a step that is not theirs, the requester, the creator on behalf, and an act-as token get 403. The key `permohonan:approve` decides an `ATASAN` step; `permohonan:hr-step:approve` decides an HR step; the service checks which one the step needs. A failed applier rolls the approval back (500 `INTERNAL_ERROR`, BR8). Consumer: the decision dialog.
          */
         post: operations["permohonanDecide"];
         delete?: never;
@@ -8116,10 +8116,10 @@ export interface components {
             wfa_area_name?: string | null;
         };
         /**
-         * @description The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.
+         * @description The four members before the last (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason. EMPLOYEE_ON_TIME_OFF (the last member, time off delta, amendment A4) is WARN: the employee has approved time off on the date of an entry. It can hold a reason.
          * @enum {string}
          */
-        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE";
+        ScheduleRuleCode: "EMPTY_SHIFT" | "DOUBLE_ASSIGNMENT" | "OVERLAP" | "INACTIVE_EMPLOYEE" | "WEEKLY_OFF_COUNT" | "MIN_REST" | "TIME_ZONE" | "PLACEMENT_MISMATCH" | "MODE_WITHOUT_HOURS" | "MODE_ON_DAY_OFF" | "MODE_ARRANGEMENT_MISMATCH" | "EMPTY_WORK_MODE" | "EMPLOYEE_ON_TIME_OFF";
         /** @enum {string} */
         ScheduleSeverity: "BLOCK" | "WARN";
         /** @description A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then `week_start` is the first day of the counted week. */
@@ -14880,6 +14880,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];

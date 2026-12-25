@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breakLabel, calendarBadges, dayHeading, timeLabel, workTimeLabel, zoneLabel } from "@/features/schedule/my-schedule.format";
+import { breakLabel, calendarBadges, dayHeading, daySummary, timeLabel, zoneLabel } from "@/features/schedule/my-schedule.format";
 import { dayOf } from "./my-schedule.fixtures";
 
 describe("my-schedule.format (AC39, ui.md → Jadwal Saya)", () => {
@@ -20,16 +20,27 @@ describe("my-schedule.format (AC39, ui.md → Jadwal Saya)", () => {
         expect(dayHeading("2026-03-08", true)).toBe("Hari ini, Minggu 8 Mar");
     });
 
-    it("writes the work time with the zone label, or null without a start and end", () => {
-        expect(workTimeLabel(dayOf({ local_start: "10:00:00", local_end: "19:00:00", time_zone: "Asia/Makassar" }))).toBe("10.00 - 19.00 WITA");
-        expect(workTimeLabel(dayOf({ local_start: "10:00:00", local_end: "19:00:00", time_zone: null }))).toBe("10.00 - 19.00");
-        expect(workTimeLabel(dayOf({ local_start: null, local_end: null }))).toBeNull();
+    it("writes the hours with the zone label, or null without a start and end", () => {
+        const hours = (planned: Parameters<typeof dayOf>[0]) => { const { range, zone } = daySummary(dayOf(planned)); return [range, zone]; };
+        expect(hours({ local_start: "10:00:00", local_end: "19:00:00", time_zone: "Asia/Makassar" })).toEqual(["10:00 - 19:00", "WITA"]);
+        expect(hours({ local_start: "10:00:00", local_end: "19:00:00", time_zone: null })).toEqual(["10:00 - 19:00", null]);
+        expect(hours({ local_start: null, local_end: null })).toEqual([null, "WIB"]);
+    });
+
+    it("counts only the planned periods, and falls back to the first answer without occurrences", () => {
+        const first = dayOf({ local_start: "07:00:00", local_end: "11:00:00" }).planned;
+        const off = dayOf({ status: "DAY_OFF", local_start: null, local_end: null }).planned;
+        const last = dayOf({ local_start: "22:00:00", local_end: "02:00:00" }).planned;
+        const split = daySummary({ ...dayOf(), planned: first, occurrences: [first, off, last] });
+        expect([split.range, split.periods.length]).toEqual(["07:00 - 02:00", 2]);
+        expect(daySummary({ ...dayOf(), planned: first }).periods).toEqual([first]);
+        expect(daySummary({ ...dayOf(), planned: off, occurrences: [off] }).periods).toEqual([]);
     });
 
     it("writes the break minutes, or null without a break", () => {
-        expect(breakLabel(dayOf({ break_minutes: 60 }))).toBe("Istirahat 60 menit");
-        expect(breakLabel(dayOf({ break_minutes: 0 }))).toBeNull();
-        expect(breakLabel(dayOf({ break_minutes: null }))).toBeNull();
+        expect(breakLabel(dayOf({ break_minutes: 60 }).planned)).toBe("Istirahat 60 menit");
+        expect(breakLabel(dayOf({ break_minutes: 0 }).planned)).toBeNull();
+        expect(breakLabel(dayOf({ break_minutes: null }).planned)).toBeNull();
     });
 
     it("writes one badge per calendar day with its effect", () => {

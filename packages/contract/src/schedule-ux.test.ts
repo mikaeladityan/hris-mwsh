@@ -6,6 +6,8 @@ import { listOperations, loadCatalog, readSpec } from "../scripts/lib.ts";
 const ROOT = join(import.meta.dir, "..");
 const MIGRATION = join(ROOT, "..", "..", "apps", "api", "migrations", "00024_schedule_work_mode_cycles.sql");
 
+const TIME_OFF_MIGRATION = join(ROOT, "..", "..", "apps", "api", "migrations", "00049_schedule_rule_code_time_off.sql");
+
 type Schema = {
   type?: string | string[];
   enum?: string[];
@@ -22,6 +24,7 @@ describe("schedule UX delta contract (T56)", async () => {
   const schedule = operations.filter((op) => op.path.startsWith("/api/app/schedule/"));
   const catalog = await loadCatalog(join(ROOT, "permissions.yaml"));
   const migration = readFileSync(MIGRATION, "utf8");
+  const timeOffMigration = readFileSync(TIME_OFF_MIGRATION, "utf8");
 
   test("the entry schemas hold work_mode and wfa_area_id, and neither is required (BR46, BR49)", () => {
     for (const name of ["ScheduleEntryInput", "ScheduleEntry", "ScheduleCellValue"]) {
@@ -41,13 +44,23 @@ describe("schedule UX delta contract (T56)", async () => {
   test("the four new rule codes are in the spec enum and in the migration (BR51)", () => {
     const added = ["MODE_WITHOUT_HOURS", "MODE_ON_DAY_OFF", "MODE_ARRANGEMENT_MISMATCH", "EMPTY_WORK_MODE"];
     expect(schemas.ScheduleRuleCode!.enum).toEqual(expect.arrayContaining(added));
-    expect(schemas.ScheduleRuleCode!.enum).toHaveLength(12);
-    // The parity check reads the last literal CREATE TYPE of the file: it must hold all twelve members.
+    // Amendment A4 added the thirteenth member EMPLOYEE_ON_TIME_OFF (migration 00049).
+    expect(schemas.ScheduleRuleCode!.enum).toHaveLength(13);
+    // Migration 00024 holds the first twelve members in one literal CREATE TYPE.
     const created = [...migration.matchAll(/CREATE\s+TYPE\s+"schedule_rule_code"\s+AS\s+ENUM\s*\(([^)]*)\)/g)];
     expect(created).toHaveLength(1);
     const members = [...created[0]![1]!.matchAll(/'([A-Z_]+)'/g)].map((match) => match[1]);
-    expect(members).toEqual(schemas.ScheduleRuleCode!.enum!);
+    expect(members).toEqual(schemas.ScheduleRuleCode!.enum!.slice(0, 12));
     for (const code of added) expect(members, code).toContain(code);
+  });
+
+  test("EMPLOYEE_ON_TIME_OFF is the last spec member and the last database member (amendment A4)", () => {
+    expect(schemas.ScheduleRuleCode!.enum!.at(-1)).toBe("EMPLOYEE_ON_TIME_OFF");
+    // The parity check reads the last literal CREATE TYPE of all migrations: it must hold all thirteen members.
+    const created = [...timeOffMigration.matchAll(/CREATE\s+TYPE\s+"schedule_rule_code"\s+AS\s+ENUM\s*\(([^)]*)\)/g)];
+    expect(created).toHaveLength(1);
+    const members = [...created[0]![1]!.matchAll(/'([A-Z_]+)'/g)].map((match) => match[1]);
+    expect(members).toEqual(schemas.ScheduleRuleCode!.enum!);
   });
 
   test("the plan reason enum gains NO_HOURS_FOR_MODE and the planned work holds the work place (BR47)", () => {
