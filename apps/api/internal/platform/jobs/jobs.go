@@ -80,6 +80,10 @@ const (
 	KindLeaveLotExpiry = "leave_lot_expiry"
 	// KindLeaveAdjustmentImport writes the valid rows of a previewed adjustment upload, one ADJUST per row (leave BR16, BR18).
 	KindLeaveAdjustmentImport = "leave_adjustment_import"
+	// KindPermohonanExpire expires the PENDING time off and day change requests whose first date or review window passed, daily (permohonan BR18).
+	KindPermohonanExpire = "permohonan_expire"
+	// KindPermohonanEscalate notifies the escalation key holders of a current step past its time limit, every 15 minutes (permohonan BR21).
+	KindPermohonanEscalate = "permohonan_escalate"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

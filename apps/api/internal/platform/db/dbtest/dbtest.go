@@ -28,6 +28,7 @@
 //	18       modules/privacynotice (16 schedule and 17 announcement belong to other tracks)
 //	24       modules/attendance (15 calendar, 16 and 19 schedule, 17 announcement; reserved by the attendance plan)
 //	25       platform/accountlink (the limiter test; account activation plan T10)
+//	26       modules/permohonan (the act-as guard and the limiter of the route tests; time off plan T50)
 //
 // A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
 // two packages use one slot or a slot is missing from this list. The test Redis runs with
