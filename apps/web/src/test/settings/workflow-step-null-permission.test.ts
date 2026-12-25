@@ -15,7 +15,7 @@ const steps: ResponseSettingsWorkflowVersionDetailDTO["steps"] = [
 ];
 
 const fetchFake = vi.hoisted(() => vi.fn());
-const answers = vi.hoisted((): unknown[] => []);
+const handlerReturns = vi.hoisted((): unknown[] => []);
 
 async function buildSessionContext() {
   const { createSessionStore } = await import("@/lib/session.server");
@@ -36,7 +36,13 @@ vi.mock("@/lib/session.middleware", async () => {
   const { createMiddleware } = await import("@tanstack/react-start");
   const { context } = await buildSessionContext();
   return {
-    requireSessionMiddleware: createMiddleware({ type: "function" }).client(({ next }) => next({ sendContext: context })),
+    // Without the Start compiler the client chain does not return the handler value, but the context that `next()`
+    // gives back is the handler's return value merged in. It is read here, after the handler has returned.
+    requireSessionMiddleware: createMiddleware({ type: "function" }).client(async ({ next }) => {
+      const afterHandler = await next({ sendContext: context });
+      handlerReturns.push(afterHandler);
+      return afterHandler;
+    }),
   };
 });
 
@@ -52,12 +58,7 @@ vi.mock("@/lib/session-context.server", async () => {
     now: () => NOW,
   };
   return {
-    // The test keeps the answer: without the Start compiler the client chain does not return the handler value.
-    bffCall: async (ctx: never, path: never, method: never, options?: never) => {
-      const answer = await callAsSession(deps as never, ctx, path, method, options);
-      answers.push(answer);
-      return answer;
-    },
+    bffCall: (ctx: never, path: never, method: never, options?: never) => callAsSession(deps as never, ctx, path, method, options),
   };
 });
 
@@ -88,10 +89,11 @@ describe("workflowVersionDetailFn with a null approver_permission", () => {
     // A handler that refuses the step throws here or never reaches the API.
     await runInServerRuntime(() => workflowVersionDetailFn({ data: { params: { key: "permohonan.time_off", versionId: VERSION_ID } } }));
 
+    // The value checked is what the handler returned, so a handler that drops the ATASAN step fails below.
     expect(fetchFake).toHaveBeenCalledTimes(1);
-    expect(answers).toHaveLength(1);
-    expect(answers[0]).toMatchObject({ ok: true });
-    const detail = (answers[0] as unknown as { data: Pick<ResponseSettingsWorkflowVersionDetailDTO, "steps"> }).data;
+    expect(handlerReturns).toHaveLength(1);
+    expect(handlerReturns[0]).toMatchObject({ ok: true });
+    const detail = (handlerReturns[0] as unknown as { data: Pick<ResponseSettingsWorkflowVersionDetailDTO, "steps"> }).data;
     expect(detail.steps.map((step) => step.approver_permission)).toEqual([null, "permohonan:hr-step:approve"]);
     expect(detail.steps.map((step) => step.approver_kind)).toEqual(["ATASAN", "PERMISSION"]);
   });
