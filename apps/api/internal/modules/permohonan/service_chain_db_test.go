@@ -88,6 +88,43 @@ func TestSickChainApprovalBothOrders_AC30(t *testing.T) {
 	}
 }
 
+// BR13, AC30: the file check runs at every approval, not only at the last one. With the flow Atasan then HR, the second
+// sick day has no file and the chain is 2. The approval of the Atasan answers 422 ATTACHMENT_REQUIRED, step 1 stays
+// WAITING, and the HR step has not started (tobp2-r1-r1-s24-F1).
+func TestSickChainChecksTheAtasanApproval_BR13(t *testing.T) {
+	e := newChainEnv(t)
+	e.atasan[e.emp1] = "mgr" // newChainEnv removed the Atasan; this test needs the flow Atasan, then HR
+	d1 := e.submitSick(t, "k-d1", jan18, false)
+	d2 := e.submitSick(t, "k-d2", jan19, false)
+
+	// Day 1: the chain is 1 while day 2 waits, so both steps pass.
+	if _, err := e.decideAs(e.mgr, d1.ID, 1, approval.DecisionApprove, "k-d1-atasan"); err != nil {
+		t.Fatalf("day 1 Atasan approval: %v", err)
+	}
+	if _, err := e.decideAs(e.hr, d1.ID, 2, approval.DecisionApprove, "k-d1-hr"); err != nil {
+		t.Fatalf("day 1 HR approval: %v", err)
+	}
+	if e.request(t, d1.ID).Status != store.PermohonanStatusAPPROVED {
+		t.Fatal("day 1 must be APPROVED")
+	}
+
+	// Day 2: the Atasan approval is refused. Nothing moves on.
+	commands, activities := e.commands(t), e.activities(t)
+	_, err := e.decideAs(e.mgr, d2.ID, 1, approval.DecisionApprove, "k-d2-atasan")
+	appError(t, err, 422, CodeAttachmentRequired)
+	row := e.request(t, d2.ID)
+	if row.Status != store.PermohonanStatusPENDING || !row.CurrentStepOrder.Valid || row.CurrentStepOrder.Int32 != 1 {
+		t.Fatalf("request %+v, want PENDING on step 1", row)
+	}
+	steps := e.steps(t, d2.ID)
+	if len(steps) != 2 || steps[0].Status != store.PermohonanStepStatusWAITING || steps[1].Status != store.PermohonanStepStatusWAITING || steps[1].ActivatedAt.Valid {
+		t.Fatalf("steps %+v, want step 1 WAITING and step 2 not activated", steps)
+	}
+	if e.commands(t) != commands || e.activities(t) != activities {
+		t.Fatal("a refused approval stores no command and no activity line")
+	}
+}
+
 // AC30: the later request has its file, so the re-check passes after the earlier request is approved.
 func TestSickChainLaterHasFilePasses_AC30(t *testing.T) {
 	e := newChainEnv(t)

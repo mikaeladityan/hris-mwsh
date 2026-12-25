@@ -45,14 +45,18 @@ func (l *cancelLedger) reverseCount() int {
 	return len(l.reverses)
 }
 
-// removingDayChange records the removal of a day exception.
+// removingDayChange records the removal of a day exception with the request id and the actor account of the call.
 type removingDayChange struct {
 	fakeDayChangeApplier
-	removed [][]time.Time
+	removed    [][]time.Time
+	requestIDs []string
+	actors     []string
 }
 
-func (f *removingDayChange) Remove(_ context.Context, _ timeoffports.DBTX, _ string, dates []time.Time, _ string) error {
+func (f *removingDayChange) Remove(_ context.Context, _ timeoffports.DBTX, requestID string, dates []time.Time, actorAccountID string) error {
 	f.removed = append(f.removed, dates)
+	f.requestIDs = append(f.requestIDs, requestID)
+	f.actors = append(f.actors, actorAccountID)
 	return nil
 }
 
@@ -192,6 +196,15 @@ func TestCancellation_AC17(t *testing.T) {
 	if e.liveClaims(t, target.ID) != 2 {
 		t.Fatalf("%d live claims of the target, want 2: only the named day is released", e.liveClaims(t, target.ID))
 	}
+	// The claim of the named day is the one that is released, not another one (tobp2-r1-r1-s21-F2).
+	for _, c := range []struct {
+		date     time.Time
+		released bool
+	}{{day(2027, time.January, 13), false}, {day(2027, time.January, 14), false}, {day(2027, time.January, 15), true}} {
+		if n := e.count(t, `SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND work_date = $2::date AND (released_at IS NOT NULL) = $3`, target.ID, c.date, c.released); n != 1 {
+			t.Fatalf("claim of %s: want released=%v, found %d matching rows", c.date.Format(time.DateOnly), c.released, n)
+		}
+	}
 	if e.ledger4.reverseCount() != 1 {
 		t.Fatalf("%d reverses, want 1", e.ledger4.reverseCount())
 	}
@@ -219,6 +232,11 @@ func TestCancellationDayChange_AC17(t *testing.T) {
 	e.approveAtasan(t, c.Request.ID, "k-cancel-d1")
 	if len(e.dayChange2.removed) != 1 || len(e.dayChange2.removed[0]) != 1 || !e.dayChange2.removed[0][0].Equal(day(2027, time.January, 19)) {
 		t.Fatalf("removed %v, want the exception of 2027-01-19", e.dayChange2.removed)
+	}
+	// The exception is stored under the id of the DAY_CHANGE, not under the id of the cancellation, and the actor is
+	// the approver who closed the cancellation (tobp2-r1-r1-s21-F3).
+	if e.dayChange2.requestIDs[0] != got.Request.ID || e.dayChange2.requestIDs[0] == c.Request.ID || e.dayChange2.actors[0] != "acc-mgr" {
+		t.Fatalf("Remove got request %q and actor %q, want the DAY_CHANGE %q and acc-mgr", e.dayChange2.requestIDs[0], e.dayChange2.actors[0], got.Request.ID)
 	}
 	if e.ledger4.reverseCount() != 0 {
 		t.Fatal("a day change makes no ledger call")
@@ -323,6 +341,10 @@ func TestCancellationLockOrder(t *testing.T) {
 	if _, err := holder.Exec(ctx, `SELECT id FROM permohonan_requests WHERE id = $1 FOR UPDATE`, target.ID); err != nil {
 		t.Fatal(err)
 	}
+	var holderPID int
+	if err := holder.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
 
 	done := make(chan error, 1)
 	go func() {
@@ -347,12 +369,24 @@ func TestCancellationLockOrder(t *testing.T) {
 		t.Fatalf("probe: %v", err)
 		return false
 	}
+	// Wait until the approval is blocked by the holder of the target header. It has passed the cancellation header
+	// lock by then, and a claim lock taken before the target would show as held (tobp2-r1-r1-s21-F1).
 	deadline := time.Now().Add(10 * time.Second)
-	for !locked(`SELECT id FROM permohonan_requests WHERE id = $1 FOR UPDATE NOWAIT`, c.Request.ID) {
+	for {
+		var waiting int
+		if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, holderPID).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting > 0 {
+			break
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("the approval never took the cancellation header lock")
+			t.Fatal("the approval never waited for the target header")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	if !locked(`SELECT id FROM permohonan_requests WHERE id = $1 FOR UPDATE NOWAIT`, c.Request.ID) {
+		t.Fatal("the approval waits for the target header but does not hold the cancellation header")
 	}
 	if locked(`SELECT id FROM permohonan_day_claims WHERE request_id = $1 FOR UPDATE NOWAIT`, target.ID) {
 		t.Fatal("the claims were locked before the target header: the lock order is cancellation, target, claims")

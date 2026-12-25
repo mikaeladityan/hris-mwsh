@@ -171,4 +171,12 @@ func TestCancellationHash_AC29(t *testing.T) {
 	if cancelHash("req-1") == cancelHash("req-2") {
 		t.Fatal("another target must change the cancel hash")
 	}
+
+	// The day part is part of the choice: the morning and the afternoon of one date differ (tobp2-r1-r1-s23-F1).
+	part := func(p store.PermohonanDayPart) string {
+		return cancellationHash("req-1", []cancellationDay{{Date: full(2027, 2, 4).Date, Part: p}}, "Rencana batal")
+	}
+	if part(store.PermohonanDayPartMORNING) == part(store.PermohonanDayPartAFTERNOON) {
+		t.Fatal("the morning and the afternoon of the same date must give two hashes")
+	}
 }

@@ -466,6 +466,47 @@ func TestCancelUnknownField422_AC29(t *testing.T) {
 	}
 }
 
+// AB7, T84: a create body with one field of authority gives 422 through the route, and nothing is written: no request,
+// claim, step, command, activity row, or hold. The same key then creates the request, so the refusals stored nothing
+// (tobp2-r1-r1-s29-F1).
+func TestCreateTamperedPayloadWritesNothing_AB7(t *testing.T) {
+	e := newRouteEnv(t, "test")
+	own := e.token("acc-emp1", nil)
+	payload := func(extra map[string]any) string {
+		body := map[string]any{"kind": "TIME_OFF", "leave_type_id": typeAnnual, "start_date": "2027-01-18", "idempotency_key": routeKey1}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return payloadJSON(t, body)
+	}
+	written := func() int {
+		return e.count(t, `SELECT (SELECT count(*) FROM permohonan_requests) + (SELECT count(*) FROM permohonan_day_claims) +
+			(SELECT count(*) FROM permohonan_steps) + (SELECT count(*) FROM logging_activities) + (SELECT count(*) FROM notifications)`)
+	}
+	rowsBefore, holdsBefore := written(), e.ledger.holdCount()
+	for name, extra := range map[string]map[string]any{
+		"status":      {"status": "APPROVED"},
+		"units":       {"units": 99},
+		"bucket":      {"bucket": "ANNUAL"},
+		"approver":    {"approver": "emp1"},
+		"steps":       {"steps": []any{map[string]any{"step_order": 1}}},
+		"employee_id": {"employee_id": "emp2"},
+	} {
+		rec := e.multipartCreate(own, func(w *multipart.Writer) { _ = w.WriteField("payload", payload(extra)) })
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("body with %s: status %d (%s), want 422", name, rec.Code, rec.Body.String())
+		}
+	}
+	if got := written(); got != rowsBefore {
+		t.Fatalf("%d rows after the refused bodies, want %d", got, rowsBefore)
+	}
+	if got := e.ledger.holdCount(); got != holdsBefore {
+		t.Fatalf("%d holds after the refused bodies, want %d", got, holdsBefore)
+	}
+	rec := e.multipartCreate(own, func(w *multipart.Writer) { _ = w.WriteField("payload", payload(nil)) })
+	wantHTTP(t, rec, http.StatusCreated, "")
+}
+
 // A cancellation body repeats the same rule: an unknown field gives 422 before anything is read of the target.
 func TestCancellationUnknownField422(t *testing.T) {
 	e := newRouteEnv(t, "test")

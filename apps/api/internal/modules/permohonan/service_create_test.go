@@ -82,6 +82,14 @@ func TestCreateRequestHashChangesWithEveryField(t *testing.T) {
 			t.Errorf("a change of %s kept the hash", name)
 		}
 	}
+	// The reason of an on-behalf request counts alone: the same flag with another reason is another request
+	// (tobp2-r1-r1-s29-F2).
+	behalfA, behalfB := baseForm(), baseForm()
+	behalfA.OnBehalf, behalfA.OnBehalfReason = true, "Karyawan sedang sakit"
+	behalfB.OnBehalf, behalfB.OnBehalfReason = true, "Karyawan sedang cuti melahirkan"
+	if requestHash(behalfA) == requestHash(behalfB) {
+		t.Error("two on-behalf reasons gave one hash")
+	}
 	// The content of a file counts, not only its name.
 	one, two := baseForm(), baseForm()
 	one.Attachments = []attachmentInput{{Name: "a.pdf", ContentType: "application/pdf", Data: []byte("x")}}

@@ -71,9 +71,10 @@ func newDecideEnv(t *testing.T) *decideEnv {
 	e.svc.Ledger = e.ledger2
 	e.svc.Applier = e.applier
 
-	// The Atasan holds the queue key only, so an HR notice never reaches the Atasan (AC2).
+	// The Atasan holds the queue key only (and the all-companies key, as the token below), so an HR notice never reaches
+	// the Atasan (AC2). The notice to a named Atasan needs company access in the database (tobp2-r1-r1-s28-F1).
 	dbtest.SeedPosition(t, e.pool, "pos-atasan", nil, false)
-	dbtest.SeedRole(t, e.pool, "role-atasan", "div", "pos-atasan", []string{rbac.PermohonanApprove})
+	dbtest.SeedRole(t, e.pool, "role-atasan", "div", "pos-atasan", []string{rbac.PermohonanApprove, rbac.CompanyAccessAll})
 	execSQL(t, e.pool, `UPDATE accounts SET role_id = 'role-atasan' WHERE id = 'acc-mgr'`)
 	dbtest.SeedAccount(t, e.pool, "acc-hr2", "ACTIVE", "role-hr")
 
