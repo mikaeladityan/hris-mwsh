@@ -189,6 +189,9 @@ describe("LeaveBalanceList", () => {
         Object.assign(mocks.lookupResult, { isError: true });
         renderList();
         expect(screen.queryByText("Daftar karyawan tidak dapat dimuat.")).toBeNull();
+        // The earlier options stay pickable (tofe-r3-r3-s1-F2).
+        fireEvent.click(screen.getByRole("combobox", { name: "Cari Karyawan" }));
+        expect(screen.getByRole("option", { name: "EMP-0001 · Budi" })).toBeTruthy();
     });
 
     it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s5-F3)", () => {

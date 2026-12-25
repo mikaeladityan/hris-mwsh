@@ -90,7 +90,8 @@ describe("a lost answer of the leave type row action", () => {
 
         // The filter changes while the answer is pending: the row leaves the table.
         rerender({ page: 1, active: false });
-        await waitFor(() => expect(screen.queryByRole("button", { name: "Nonaktifkan" })).toBeNull());
+        await waitFor(() => expect(screen.queryByRole("row", { name: /Cuti Tahunan/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Nonaktifkan" })).toBeNull();
         lose(new Error("network"));
 
         // The notice names the type and the change, because the row is gone (tofe-r2-r2-s2-F1).

@@ -125,6 +125,10 @@ describe("infinite scroll", () => {
         expect(rows).not.toContain(sentinel);
         expect(sentinel.getAttribute("aria-hidden")).toBe("true");
         expect(sentinel.textContent).toBe("");
+        // The sentinel is in the document, follows the last row, and is not inside it (tofe-r3-r3-s1-F3).
+        const last = rows[rows.length - 1] as Element;
+        expect(document.body.contains(sentinel)).toBe(true);
+        expect(last.contains(sentinel)).toBe(false);
         expect(rows.every((item) => item.compareDocumentPosition(sentinel) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         intersect();
         expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
