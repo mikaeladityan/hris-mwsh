@@ -416,7 +416,7 @@ func (q *Queries) DueEscalation(ctx context.Context, arg DueEscalationParams) ([
 }
 
 const dueExpiry = `-- name: DueExpiry :many
-SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders
 WHERE status IN ('PENDING', 'APPROVED') AND window_start <= $1::timestamptz
 ORDER BY window_start, id
 LIMIT $2::int
@@ -465,6 +465,7 @@ func (q *Queries) DueExpiry(ctx context.Context, arg DueExpiryParams) ([]Overtim
 			&i.ExpiredAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeclineNote,
 		); err != nil {
 			return nil, err
 		}
@@ -478,7 +479,7 @@ func (q *Queries) DueExpiry(ctx context.Context, arg DueExpiryParams) ([]Overtim
 
 const dueRealization = `-- name: DueRealization :many
 
-SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at FROM overtime_orders o
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note FROM overtime_orders o
 WHERE o.status = 'ACTIVE'
   AND o.window_start <= $1::timestamptz
   AND o.window_end + ($2::int * interval '1 minute') <= $1::timestamptz
@@ -533,6 +534,7 @@ func (q *Queries) DueRealization(ctx context.Context, arg DueRealizationParams) 
 			&i.ExpiredAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeclineNote,
 		); err != nil {
 			return nil, err
 		}
@@ -758,7 +760,7 @@ func (q *Queries) GetHolidayWorkView(ctx context.Context, id string) (GetHoliday
 }
 
 const getOrder = `-- name: GetOrder :one
-SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders WHERE id = $1::text
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders WHERE id = $1::text
 `
 
 func (q *Queries) GetOrder(ctx context.Context, id string) (OvertimeOrder, error) {
@@ -791,12 +793,13 @@ func (q *Queries) GetOrder(ctx context.Context, id string) (OvertimeOrder, error
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeclineNote,
 	)
 	return i, err
 }
 
 const getOrderByCreateKey = `-- name: GetOrderByCreateKey :one
-SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders
 WHERE created_by_account_id = $1::text AND idempotency_key = $2::text
 `
 
@@ -836,12 +839,13 @@ func (q *Queries) GetOrderByCreateKey(ctx context.Context, arg GetOrderByCreateK
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeclineNote,
 	)
 	return i, err
 }
 
 const getOrderView = `-- name: GetOrderView :one
-SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, e.full_name AS employee_name, e.employee_number AS employee_number, c.full_name AS created_by_name
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note, e.full_name AS employee_name, e.employee_number AS employee_number, c.full_name AS created_by_name
 FROM overtime_orders o
 JOIN employees e ON e.id = o.employee_id
 JOIN employees c ON c.id = o.created_by_employee_id
@@ -875,6 +879,7 @@ type GetOrderViewRow struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 	EmployeeName        string
 	EmployeeNumber      string
 	CreatedByName       string
@@ -911,6 +916,7 @@ func (q *Queries) GetOrderView(ctx context.Context, id string) (GetOrderViewRow,
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeclineNote,
 		&i.EmployeeName,
 		&i.EmployeeNumber,
 		&i.CreatedByName,
@@ -1249,7 +1255,7 @@ INSERT INTO overtime_orders (
     $9::text, $10::text, $11::text, 'PENDING', $12::int,
     $13::text, $14::text, $15::text, $16::timestamptz
 )
-RETURNING id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at
+RETURNING id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note
 `
 
 type InsertOrderParams struct {
@@ -1321,6 +1327,7 @@ func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (Overt
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeclineNote,
 	)
 	return i, err
 }
@@ -1665,7 +1672,7 @@ visible AS (
     WHERE (s.approver_employee_id = $16::text OR s.permission_key = ANY ($17::text[]))
       AND ($14::boolean OR o.company_id = ANY ($15::text[]))
 )
-SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note, e.full_name AS employee_name, e.employee_number AS employee_number, (count(*) OVER ())::bigint AS total
 FROM visible v
 JOIN overtime_orders o ON o.id = v.id
 JOIN employees e ON e.id = o.employee_id
@@ -1733,6 +1740,7 @@ type ListOrdersRow struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 	EmployeeName        string
 	EmployeeNumber      string
 	Total               int64
@@ -1799,6 +1807,7 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 			&i.ExpiredAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeclineNote,
 			&i.EmployeeName,
 			&i.EmployeeNumber,
 			&i.Total,
@@ -1815,11 +1824,11 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]ListO
 
 const listOwnOrders = `-- name: ListOwnOrders :many
 WITH own AS (
-    SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, (CASE WHEN o.status = 'APPROVED' AND o.window_start > $2::timestamptz THEN 0 ELSE 1 END)::int AS sort_rank
+    SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note, (CASE WHEN o.status = 'APPROVED' AND o.window_start > $2::timestamptz THEN 0 ELSE 1 END)::int AS sort_rank
     FROM overtime_orders o
     WHERE o.employee_id = $7::text
 )
-SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, sort_rank
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note, sort_rank
 FROM own
 WHERE (CASE $1::text
         WHEN 'to_accept' THEN status = 'APPROVED' AND window_start > $2::timestamptz
@@ -1873,6 +1882,7 @@ type ListOwnOrdersRow struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 	SortRank            int32
 }
 
@@ -1923,6 +1933,7 @@ func (q *Queries) ListOwnOrders(ctx context.Context, arg ListOwnOrdersParams) ([
 			&i.ExpiredAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeclineNote,
 			&i.SortRank,
 		); err != nil {
 			return nil, err
@@ -2230,7 +2241,7 @@ func (q *Queries) ListVerifications(ctx context.Context, realizationID string) (
 }
 
 const listWaitingForCaller = `-- name: ListWaitingForCaller :many
-SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, s.due_at AS step_due_at
+SELECT o.id, o.reference, o.employee_id, o.company_id, o.created_by_employee_id, o.created_by_account_id, o.work_date, o.window_start, o.window_end, o.window_minutes, o.day_type, o.compensation, o.reason, o.status, o.current_step_order, o.workflow_version_id, o.row_version, o.idempotency_key, o.request_hash, o.accepted_at, o.accepted_by_account_id, o.decided_at, o.cancelled_at, o.expired_at, o.created_at, o.updated_at, o.decline_note, s.due_at AS step_due_at
 FROM overtime_orders o
 JOIN overtime_order_steps s ON s.order_id = o.id AND s.step_order = o.current_step_order AND s.status = 'PENDING'
 WHERE o.status = 'PENDING'
@@ -2285,6 +2296,7 @@ type ListWaitingForCallerRow struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 	StepDueAt           pgtype.Timestamptz
 }
 
@@ -2338,6 +2350,7 @@ func (q *Queries) ListWaitingForCaller(ctx context.Context, arg ListWaitingForCa
 			&i.ExpiredAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DeclineNote,
 			&i.StepDueAt,
 		); err != nil {
 			return nil, err
@@ -2407,7 +2420,7 @@ func (q *Queries) LockHolidayWork(ctx context.Context, id string) (OvertimeHolid
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at FROM overtime_orders WHERE id = $1::text FOR UPDATE
+SELECT id, reference, employee_id, company_id, created_by_employee_id, created_by_account_id, work_date, window_start, window_end, window_minutes, day_type, compensation, reason, status, current_step_order, workflow_version_id, row_version, idempotency_key, request_hash, accepted_at, accepted_by_account_id, decided_at, cancelled_at, expired_at, created_at, updated_at, decline_note FROM overtime_orders WHERE id = $1::text FOR UPDATE
 `
 
 func (q *Queries) LockOrder(ctx context.Context, id string) (OvertimeOrder, error) {
@@ -2440,6 +2453,7 @@ func (q *Queries) LockOrder(ctx context.Context, id string) (OvertimeOrder, erro
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeclineNote,
 	)
 	return i, err
 }
