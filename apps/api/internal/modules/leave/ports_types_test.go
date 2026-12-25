@@ -2,9 +2,12 @@ package leave
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
@@ -168,6 +171,9 @@ func TestLeaveTypeReaderGet(t *testing.T) {
 		if err == nil {
 			t.Fatalf("Get(%s) must fail", id)
 		}
-		wantAppError(t, err, 404, "LEAVE_TYPE_NOT_FOUND")
+		// The port never leaks a store error or an HTTP error: the caller maps the sentinel.
+		if !errors.Is(err, timeoffports.ErrLeaveTypeNotFound) || errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("Get(%s) error = %v, want timeoffports.ErrLeaveTypeNotFound", id, err)
+		}
 	}
 }

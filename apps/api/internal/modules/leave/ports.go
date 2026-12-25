@@ -213,11 +213,12 @@ func (r typeRow) build(numbers TypeNumbers) timeoffports.LeaveType {
 	}
 }
 
-// Get returns one active type with the numbers in force on asOf. A missing or inactive type is 404.
+// Get returns one active type with the numbers in force on asOf. A missing or inactive type returns
+// timeoffports.ErrLeaveTypeNotFound, never a store error: the caller maps it.
 func (t *Types) Get(ctx context.Context, d timeoffports.DBTX, typeID string, asOf time.Time) (timeoffports.LeaveType, error) {
 	row, err := store.New(d).GetLeaveType(ctx, typeID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !row.Active) {
-		return timeoffports.LeaveType{}, typeNotFound()
+		return timeoffports.LeaveType{}, timeoffports.ErrLeaveTypeNotFound
 	}
 	if err != nil {
 		return timeoffports.LeaveType{}, fmt.Errorf("leave: get leave type: %w", err)
