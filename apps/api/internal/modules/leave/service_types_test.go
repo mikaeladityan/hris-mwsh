@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -337,6 +340,41 @@ func TestLeaveTypeListReadsOneSnapshot(t *testing.T) {
 		t.Fatalf("the list began %d repeatable-read transactions, want 1", n)
 	}
 	tr.requireInTx(t, "FROM reference_list_items i")
+}
+
+// s3-F1 (D03): a page with types reads the numbers of those types on the connection of the page transaction, not on the pool.
+// The recording settings keep the DBTX that TypeNumbersFor gets. It must be a transaction, and its backend must be the
+// backend that ran the page statement.
+func TestLeaveTypeListReadsTheNumbersInsideItsSnapshot(t *testing.T) {
+	e := newTypeEnv(t)
+	if _, err := e.admin.Create(e.allCompanies(), newType(keyA, "SNAPNUM")); err != nil {
+		t.Fatal(err)
+	}
+	pool, tr := e.tracedPool()
+	settings := &dbtxSettings{fixedSettings: e.settings}
+	admin := NewTypeAdmin(pool, settings, nil, func() time.Time { return e.now }, time.UTC)
+
+	page, err := admin.List(e.allCompanies(), ListTypesInput{Page: 1, Take: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) == 0 {
+		t.Fatal("the page holds no type, so the numbers are not read")
+	}
+	if len(settings.batchDB) != 1 {
+		t.Fatalf("TypeNumbersFor ran %d times, want 1", len(settings.batchDB))
+	}
+	got := settings.batchDB[0]
+	if _, isPool := got.(*pgxpool.Pool); isPool {
+		t.Fatal("TypeNumbersFor got the pool, want the transaction of the page")
+	}
+	tx, ok := got.(pgx.Tx)
+	if !ok {
+		t.Fatalf("TypeNumbersFor got %T, want a pgx.Tx", got)
+	}
+	if pid, want := tx.Conn().PgConn().PID(), tr.pidOf(t, "FROM reference_list_items i"); pid != want {
+		t.Fatalf("TypeNumbersFor ran on backend %d, the page ran on backend %d", pid, want)
+	}
 }
 
 // BR12, AC15: a request keeps the copy of its type from the submit date. The reader returns a value, so a later

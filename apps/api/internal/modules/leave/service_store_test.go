@@ -301,29 +301,47 @@ func assertLowestKeyFirst(t *testing.T, e *storeEnv, ids []string) {
 	if _, err := control.Exec(ctx, `SELECT pg_advisory_xact_lock(7312001, $1)`, high); err != nil {
 		t.Fatal(err)
 	}
+	// The worker reads its own backend PID before it locks. The test then looks at the locks of that PID only, so a test of
+	// another database in the same cluster cannot give a PID (s3-F2).
 	done := make(chan error, 1)
+	workerPID := make(chan int, 1)
 	go func() {
-		done <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error { return lockEmployeesLedger(ctx, tx, ids) })
+		done <- db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			var pid int
+			if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+				return err
+			}
+			workerPID <- pid
+			return lockEmployeesLedger(ctx, tx, ids)
+		})
 	}()
+	var waiter int
+	select {
+	case waiter = <-workerPID:
+	case err := <-done:
+		t.Fatalf("the chunk %v ended before it read its backend PID: %v", ids, err)
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the chunk %v never started", ids)
+	}
 
 	// pg_locks shows a two-int advisory key as classid and objid; objid is the unsigned form of the second int.
 	const keyOf = `(($1::bigint) + 4294967296) % 4294967296`
-	var waiter int
 	blocked := false
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
-		err := e.pool.QueryRow(ctx, `SELECT COALESCE(max(pid), 0) FROM pg_locks
-			WHERE locktype = 'advisory' AND classid = 7312001 AND objid::bigint = `+keyOf+` AND NOT granted`, high).Scan(&waiter)
+		err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+			WHERE locktype = 'advisory' AND classid = 7312001 AND objid::bigint = `+keyOf+` AND NOT granted AND pid = $2
+			  AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`, high, waiter).Scan(&blocked)
 		if err != nil {
 			t.Fatal(err)
 		}
-		blocked = waiter != 0
 	}
 	if !blocked {
 		t.Fatalf("the chunk %v never waited for the highest key", ids)
 	}
 	var holdsLow bool
 	if err := e.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND classid = 7312001
-		AND objid::bigint = `+keyOf+` AND granted AND pid = $2)`, low, waiter).Scan(&holdsLow); err != nil {
+		AND objid::bigint = `+keyOf+` AND granted AND pid = $2
+		AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`, low, waiter).Scan(&holdsLow); err != nil {
 		t.Fatal(err)
 	}
 	if !holdsLow {

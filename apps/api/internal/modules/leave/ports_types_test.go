@@ -27,6 +27,18 @@ func (c *countingSettings) TypeNumbersFor(ctx context.Context, d store.DBTX, typ
 	return c.fixedSettings.TypeNumbersFor(ctx, d, typeIDs, asOf)
 }
 
+// dbtxSettings records the DBTX of each batch read of the type numbers, so that a test can prove which connection the
+// read used (s3-F1).
+type dbtxSettings struct {
+	fixedSettings
+	batchDB []store.DBTX
+}
+
+func (d *dbtxSettings) TypeNumbersFor(ctx context.Context, db store.DBTX, typeIDs []string, asOf time.Time) (map[string]TypeNumbers, error) {
+	d.batchDB = append(d.batchDB, db)
+	return d.fixedSettings.TypeNumbersFor(ctx, db, typeIDs, asOf)
+}
+
 // seedType inserts a list item of the kind leave_type and its attributes row.
 func (e *storeEnv) seedType(code, name string, sortOrder int, active bool, deducts, rule, basis string, gender any) string {
 	e.t.Helper()
