@@ -238,6 +238,62 @@ func TestAC164_TwoRowsWithOneMatchKeyAreDuplicates(t *testing.T) {
 	}
 }
 
+// AC164 wording (ntqa-r1-s0-F1): the literal rows `ı` and `I`. The lone dotless letter holds no ASCII letter or digit,
+// so the name check answers NAME_NO_LETTER_OR_DIGIT for row 2 before the duplicate check; row 3 (`I`) is valid and is
+// not a duplicate of a rejected row. The duplicate case with an equal match key is the `ı.x` and `I.x` pair above.
+func TestAC164_ALoneDotlessLetterAnswersNoLetterOrDigitBeforeTheDuplicateCheck(t *testing.T) {
+	f := newImportFixture(t)
+
+	pv := f.mustPreview("positions", posHeader+"ı,\r\nI,\r\n")
+
+	if it := issueOf(pv, 2, "name"); it == nil || it.Code != "NAME_NO_LETTER_OR_DIGIT" {
+		t.Fatalf("row 2 = %+v, want NAME_NO_LETTER_OR_DIGIT", it)
+	}
+	if it := issueOf(pv, 3, "name"); it != nil {
+		t.Fatalf("row 3 = %+v, want no issue: the first row is rejected, so it holds no key", it)
+	}
+}
+
+// AC181 (ntqa-r1-s0-F3): the existing-name check and the duplicate check give the same answer at the lower limit (3) and
+// at the upper limit (4), because the key does not depend on the rules. A stored name with the spelling of the other
+// limit still gives KEY_EXISTS, and the duplicate rows still give DUPLICATE_KEY after the limit changes.
+func TestAC181_TheKeyChecksAreEqualAtTheLowerAndTheUpperLimit(t *testing.T) {
+	for _, tc := range []struct{ name, previewRules, jobRules, existing string }{
+		{"preview limit 3, job limit 4", nameTidyFirstValue, nameTidyLimit4, "Budi Bpjs"},
+		{"preview limit 4, job limit 3", nameTidyLimit4, nameTidyFirstValue, "Budi BPJS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newImportFixture(t)
+			setNameTidyRules(t, f.pool, tc.previewRules)
+			rank := 1
+			f.position(tc.existing, "budi-bpjs-stored", &rank, false)
+
+			pv := f.mustPreview("positions", posHeader+"BUDI bpjs,\r\nBudi BPJS,\r\nbudi  Bpjs,\r\n")
+
+			if it := issueOf(pv, 2, "name"); it == nil || it.Code != "KEY_EXISTS" {
+				t.Fatalf("row 2 = %+v, want KEY_EXISTS at preview limit", it)
+			}
+			// The rows 3 and 4 repeat the key of row 2: the duplicate check answers for them.
+			for _, row := range []int{3, 4} {
+				if it := issueOf(pv, row, "name"); it == nil || it.Code != "DUPLICATE_KEY" {
+					t.Fatalf("row %d = %+v, want DUPLICATE_KEY", row, it)
+				}
+			}
+
+			// The same rows without the stored name: the duplicate check answers the same under the other limit.
+			mustExec(t, f.pool, `DELETE FROM positions WHERE slug = 'budi-bpjs-stored'`)
+			setNameTidyRules(t, f.pool, tc.jobRules)
+			pv2 := f.mustPreview("positions", posHeader+"BUDI bpjs,\r\nBudi BPJS,\r\n")
+			if it := issueOf(pv2, 2, "name"); it != nil {
+				t.Fatalf("row 2 = %+v, want no issue", it)
+			}
+			if it := issueOf(pv2, 3, "name"); it == nil || it.Code != "DUPLICATE_KEY" {
+				t.Fatalf("row 3 = %+v, want DUPLICATE_KEY under the job limit", it)
+			}
+		})
+	}
+}
+
 func TestAC181_TheJobTidiesWithTheRulesThatItReadsAtItsStart(t *testing.T) {
 	for _, tc := range []struct{ name, rules, want string }{
 		{"limit raised to 4", nameTidyLimit4, "Budi BPJS"},
