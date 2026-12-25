@@ -21,9 +21,11 @@ WHERE kind = sqlc.arg(kind)::text AND id = sqlc.arg(id)::text
 RETURNING id, kind, code, name, sort_order, active, created_at, updated_at, updated_by;
 
 -- name: SetItemActive :one
+-- Idempotent (S10): a call that finds the wanted state keeps updated_at and updated_by of the call that set it.
+-- RETURNING still returns the row, so a repeat succeeds.
 UPDATE reference_list_items
 SET active = sqlc.arg(active)::boolean,
-    updated_at = now(),
-    updated_by = sqlc.narg(updated_by)::text
+    updated_at = CASE WHEN active = sqlc.arg(active)::boolean THEN updated_at ELSE now() END,
+    updated_by = CASE WHEN active = sqlc.arg(active)::boolean THEN updated_by ELSE sqlc.narg(updated_by)::text END
 WHERE kind = sqlc.arg(kind)::text AND id = sqlc.arg(id)::text
 RETURNING id, kind, code, name, sort_order, active, created_at, updated_at, updated_by;

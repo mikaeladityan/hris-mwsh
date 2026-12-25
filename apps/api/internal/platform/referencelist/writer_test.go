@@ -47,6 +47,55 @@ func cleanup(t *testing.T, pool *pgxpool.Pool, ids ...*string) {
 	})
 }
 
+// s10-F1: a repeat of Deactivate or Activate in a later transaction by another actor succeeds and keeps the
+// updated_at and updated_by of the call that changed the state (S10).
+func TestReferenceListWriterRepeatKeepsTheAudit(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	seedKinds(t, pool, "leave_type")
+
+	var id string
+	cleanup(t, pool, &id)
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		created, err := referencelist.Create(ctx, tx, referencelist.NewItem{Kind: "leave_type", Code: uniqueCode("RP"), Name: "Repeat"}, actor)
+		id = created.ID
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, op := range []struct {
+		name string
+		call func(tx pgx.Tx, by string) (referencelist.Item, error)
+	}{
+		{"Deactivate", func(tx pgx.Tx, by string) (referencelist.Item, error) {
+			return referencelist.Deactivate(ctx, tx, "leave_type", id, by)
+		}},
+		{"Activate", func(tx pgx.Tx, by string) (referencelist.Item, error) {
+			return referencelist.Activate(ctx, tx, "leave_type", id, by)
+		}},
+	} {
+		audit := func() (at time.Time, by string) {
+			t.Helper()
+			if err := pool.QueryRow(ctx, `SELECT updated_at, updated_by FROM reference_list_items WHERE id = $1`, id).Scan(&at, &by); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		if err := db.InTx(ctx, pool, func(tx pgx.Tx) error { _, err := op.call(tx, "a@example.test"); return err }); err != nil {
+			t.Fatalf("%s first: %v", op.name, err)
+		}
+		firstAt, firstBy := audit()
+		if err := db.InTx(ctx, pool, func(tx pgx.Tx) error { _, err := op.call(tx, "b@example.test"); return err }); err != nil {
+			t.Fatalf("%s repeat: %v", op.name, err)
+		}
+		if at, by := audit(); !at.Equal(firstAt) || by != firstBy || by != "a@example.test" {
+			t.Errorf("%s repeat changed the audit: first (%v, %s), repeat (%v, %s)", op.name, firstAt, firstBy, at, by)
+		}
+	}
+}
+
 func TestReferenceListWriterLeaveType(t *testing.T) {
 	ctx := context.Background()
 	pool := dbtest.Pool(t)
@@ -91,6 +140,18 @@ func TestReferenceListWriterLeaveType(t *testing.T) {
 		if off.Active {
 			t.Error("deactivate left the item active")
 		}
+		// s11-F1: Activate under another kind finds nothing, and the item stays inactive.
+		if _, err := referencelist.Activate(ctx, tx, "employee_type", id, actor); !errors.Is(err, referencelist.ErrNotFound) {
+			t.Errorf("activate under another kind: got %v, want ErrNotFound", err)
+		}
+		var stillActive bool
+		if err := tx.QueryRow(ctx, `SELECT active FROM reference_list_items WHERE kind = 'leave_type' AND id = $1`, id).Scan(&stillActive); err != nil {
+			return err
+		}
+		if stillActive {
+			t.Error("a cross-kind Activate changed the item")
+		}
+
 		on, err := referencelist.Activate(ctx, tx, "leave_type", id, actor)
 		if err != nil {
 			return err

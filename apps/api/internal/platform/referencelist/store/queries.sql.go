@@ -58,8 +58,8 @@ func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (Referen
 const setItemActive = `-- name: SetItemActive :one
 UPDATE reference_list_items
 SET active = $1::boolean,
-    updated_at = now(),
-    updated_by = $2::text
+    updated_at = CASE WHEN active = $1::boolean THEN updated_at ELSE now() END,
+    updated_by = CASE WHEN active = $1::boolean THEN updated_by ELSE $2::text END
 WHERE kind = $3::text AND id = $4::text
 RETURNING id, kind, code, name, sort_order, active, created_at, updated_at, updated_by
 `
@@ -71,6 +71,8 @@ type SetItemActiveParams struct {
 	ID        string
 }
 
+// Idempotent (S10): a call that finds the wanted state keeps updated_at and updated_by of the call that set it.
+// RETURNING still returns the row, so a repeat succeeds.
 func (q *Queries) SetItemActive(ctx context.Context, arg SetItemActiveParams) (ReferenceListItem, error) {
 	row := q.db.QueryRow(ctx, setItemActive,
 		arg.Active,
