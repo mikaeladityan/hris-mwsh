@@ -695,7 +695,7 @@ The job registers one parameter in `platform/hrsettings` (new file `hrsettings_n
 | ID | Rule | Source | Status |
 |---|---|---|---|
 | BR-NT1 | The Settings shell has a tab "Perapian Nama" at `/system-settings/name-tidy` with the guard `settings:read`. The page saves through the existing version route; Settings gets no new endpoint, key, or table. A save needs `settings:manage` and `company:access:all` (BR27) | employee BR71, DQ1 | implemented |
-| BR-NT2 | The Settings reader resolves `name_tidy.rules` for the five write paths and the two import jobs of the employee delta; the parameter appears in the generic list like any other, with its Indonesian name and description | employee BR71, BR74 | implemented |
+| BR-NT2 | The Settings reader resolves `name_tidy.rules` for the five write paths and the two imports of the employee delta. The employee import reads the rules once at upload (`employee/import_stage.go:327`), and its publish job uses the staged value. The position import reads them at the preview (`rbac/import_job.go:185`) and again when the execute job starts (`rbac/import_job.go:372`); the parameter appears in the generic list like any other, with its Indonesian name and description | employee BR71, BR74 | implemented |
 
 Screen: [`employee/ui.md`](../employee/ui.md) → Name tidy-up page. The tab row of the shell: `ui.md` → Delta "Tab Perapian Nama". AC: AC169, AC175, AC176 of the employee README.
 

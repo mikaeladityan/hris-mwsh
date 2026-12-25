@@ -363,7 +363,7 @@ Rules: README → Name tidy-up delta, BR70 to BR82. One shared function, one rul
 **The write paths (BR74).** Each service does the same three steps:
 
 1. Only when the request sends at least one BR70 field (`present` names it, or the create always has `full_name`), and before it opens its transaction, it calls `NameTidyRules` once with the pool and the business date (today in `Config.BusinessTimeZone`). A request with no BR70 field does not read the rules, so a PATCH of `phone` cannot fail on a missing parameter (BR75, AC178). Decision D2: the read stays outside the write transaction and takes no `FOR SHARE`. The rules decide a spelling only; a stale read cannot break an invariant, so the mode-gate rule of L356 does not apply.
-2. It tidies each BR70 field that the request sends, after the trim and before the required check, the length check, the unique-name check, and the store.
+2. It tidies each BR70 field that the request sends, after the trim and before the required check, the unique-name check, and the store. The length limit is checked earlier, on the raw request, by the route validator (BR74).
 3. It stores and returns the tidy value.
 
 | Path | Where the call goes | Note |
