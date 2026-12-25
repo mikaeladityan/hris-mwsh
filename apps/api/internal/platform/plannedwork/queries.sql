@@ -47,15 +47,31 @@ WHERE e.employee_id = sqlc.arg(employee_id)::text
 ORDER BY e.period_no, r.period_start, r.revision_no, e.id;
 
 -- name: ListEffectiveRosterEntriesRange :many
--- The usable entries of one employee over a range of dates, for NextPlannedStart (same visibility rule as above).
+-- The usable entries of one employee over a range of dates, for NextPlannedStart and for the range reads of T78
+-- (same visibility rule and same columns as above, plus work_date).
 SELECT e.work_date,
-       e.period_no::int AS period_no,
+       e.id AS entry_id,
+       e.roster_id,
+       r.revision_no,
+       r.pattern_version_id,
        e.is_day_off,
+       e.period_no::int AS period_no,
        (e.shift_id IS NOT NULL)::boolean AS has_shift,
-       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start
+       COALESCE(e.work_mode::text, '')::text AS work_mode,
+       COALESCE(e.wfa_area_id, '')::text AS wfa_area_id,
+       COALESCE(ai.name, '')::text AS wfa_area_name,
+       COALESCE(s.ends_next_day, false)::boolean AS ends_next_day,
+       COALESCE(s.code, '')::text AS shift_code,
+       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(s.end_time, 'HH24:MI'), '')::text AS local_end,
+       COALESCE((EXTRACT(EPOCH FROM (s.end_time - s.start_time))::int / 60)
+                + CASE WHEN s.ends_next_day THEN 1440 ELSE 0 END, 0)::int AS planned_minutes,
+       COALESCE(s.break_minutes, 0)::int AS break_minutes,
+       COALESCE(s.break_paid, false)::boolean AS break_paid
 FROM schedule_roster_entries e
 JOIN schedule_rosters r ON r.id = e.roster_id
 LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+LEFT JOIN reference_list_items ai ON ai.id = e.wfa_area_id
 WHERE e.employee_id = sqlc.arg(employee_id)::text
   AND e.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
   AND (
@@ -68,7 +84,7 @@ WHERE e.employee_id = sqlc.arg(employee_id)::text
           )
       )
   )
-ORDER BY e.work_date, e.period_no;
+ORDER BY e.work_date, e.period_no, r.period_start, r.revision_no, e.id;
 
 -- ── assignment by level (BR4, BR6) ────────────────────────────────────────────
 
@@ -111,6 +127,8 @@ ORDER BY a.id;
 SELECT v.id,
        v.pattern_id,
        v.pattern_type::text AS pattern_type,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start_local,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local,
        v.cycle_weeks::int AS cycle_weeks,
        v.cycle_anchor,
        COALESCE(lower(v.period), '0001-01-01'::date)::date AS valid_from,
@@ -316,3 +334,56 @@ ORDER BY d.version_id, d.week_no, d.weekday, d.period_no;
 
 -- name: ListWorkArrangementCodes :many
 SELECT id, code FROM reference_list_items WHERE kind = 'work_arrangement' AND id = ANY(sqlc.arg(ids)::text[]);
+
+-- ── day exception (T78, docs/modules/schedule/delta-time-off.md §1) ───────────
+
+-- name: GetLiveDayException :one
+-- The live day exception of one employee on one date: one day off, or custom hours (local times, no zone). The
+-- partial unique key allows at most one live row for the pair (D03). A cancelled row is never read.
+SELECT x.id,
+       x.kind::text AS kind,
+       x.source::text AS source,
+       COALESCE(to_char(x.custom_start, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(x.custom_end, 'HH24:MI'), '')::text AS local_end
+FROM schedule_day_exceptions x
+WHERE x.employee_id = sqlc.arg(employee_id)::text
+  AND x.work_date = sqlc.arg(work_date)::date
+  AND x.cancelled_at IS NULL;
+
+-- name: ListLiveDayExceptionsRange :many
+-- GetLiveDayException for a range of dates of one employee, in one read (no query per day).
+SELECT x.work_date,
+       x.id,
+       x.kind::text AS kind,
+       x.source::text AS source,
+       COALESCE(to_char(x.custom_start, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(x.custom_end, 'HH24:MI'), '')::text AS local_end
+FROM schedule_day_exceptions x
+WHERE x.employee_id = sqlc.arg(employee_id)::text
+  AND x.work_date BETWEEN sqlc.arg(from_date)::date AND sqlc.arg(to_date)::date
+  AND x.cancelled_at IS NULL
+ORDER BY x.work_date;
+
+-- ── pattern day rows of many versions (T78) ───────────────────────────────────
+
+-- name: ListPatternDayRowsOfVersions :many
+-- Every row of ListPatternDay for the versions, a day off included, with the version, the week, and the weekday.
+-- The range reads cut the rows in memory, so a range of any length costs one read.
+SELECT d.version_id,
+       d.week_no::int AS week_no,
+       d.weekday::int AS weekday,
+       d.period_no::int AS period_no,
+       d.is_day_off,
+       COALESCE(to_char(d.start_time, 'HH24:MI'), '')::text AS start_local,
+       COALESCE(to_char(d.end_time, 'HH24:MI'), '')::text AS end_local,
+       COALESCE(to_char(d.earliest_start, 'HH24:MI'), '')::text AS earliest_start_local,
+       COALESCE(to_char(d.latest_start, 'HH24:MI'), '')::text AS latest_start_local,
+       COALESCE(to_char(d.core_start, 'HH24:MI'), '')::text AS core_start_local,
+       COALESCE(to_char(d.core_end, 'HH24:MI'), '')::text AS core_end_local,
+       COALESCE(d.min_work_minutes, 0)::int AS min_work_minutes,
+       COALESCE((EXTRACT(EPOCH FROM (d.end_time - d.start_time))::int / 60), 0)::int AS fixed_minutes,
+       d.break_minutes::int AS break_minutes,
+       d.break_paid
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY(sqlc.arg(version_ids)::text[])
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no;

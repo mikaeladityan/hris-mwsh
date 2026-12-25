@@ -1057,7 +1057,9 @@
     operationId: settingsCreateReferenceItem
     tags: [settings]
     summary: Create an item of a reference list
-    description: A duplicate code in the list kind answers 409 (BR30).
+    description: >-
+      A duplicate code in the list kind answers 409 (BR30). A kind that another module manages
+      (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
     x-permission: "master-data:manage"
     parameters:
       - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
@@ -1095,7 +1097,10 @@
     operationId: settingsUpdateReferenceItem
     tags: [settings]
     summary: Edit an item of a reference list
-    description: Only `name`, `sort_order`, and `active` change. The `code` never changes.
+    description: >-
+      Only `name`, `sort_order`, and `active` change. The `code` never changes. This route also activates and
+      deactivates an item. A kind that another module manages (`reference_list_kinds.managed_by_module`, for
+      example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
     x-permission: "master-data:manage"
     parameters:
       - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
@@ -1121,6 +1126,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
       "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
       "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
@@ -1131,7 +1137,10 @@
     operationId: settingsDeleteReferenceItem
     tags: [settings]
     summary: Delete an unused item of a reference list
-    description: An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+    description: >-
+      An item that a location or a version uses answers 409 (BR31); deactivate it instead. A kind that another
+      module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409
+      `MANAGED_BY_MODULE`.
     x-permission: "master-data:manage"
     parameters:
       - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }

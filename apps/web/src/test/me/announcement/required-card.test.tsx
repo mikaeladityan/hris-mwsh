@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T45, AC54 (BR29): the home card "Pengumuman Wajib Dibaca" in the card slot of /me/schedule.
+// T45, AC54 (BR29): the home card "Pengumuman Wajib Dibaca" in the card slot of /me/home.
 import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -85,6 +85,17 @@ describe("AC54: the rows and the title badge", () => {
         expect(screen.getByRole("link", { name: "Lihat semua" }).getAttribute("href")).toBe("/me/announcements");
     });
 
+    it("lets the header and the title group wrap, so a wide title never covers 'Lihat semua' at 360 px and 200% text", () => {
+        state.result = answer(rows(5), "cursor-6");
+        render(<RequiredCard />);
+        const title = screen.getByRole("heading", { name: "Pengumuman Wajib Dibaca" });
+        const titleGroup = title.parentElement!;
+        const header = titleGroup.parentElement!;
+        expect(titleGroup.classList.contains("flex-wrap")).toBe(true);
+        expect(header.classList.contains("flex-wrap")).toBe(true);
+        expect(within(header).getByRole("link", { name: "Lihat semua" }).classList.contains("shrink-0")).toBe(true);
+    });
+
     it("shows no body text, and no cursor in any link", () => {
         state.result = answer(rows(5), "secret-cursor");
         const { container } = render(<RequiredCard />);
@@ -93,17 +104,22 @@ describe("AC54: the rows and the title badge", () => {
     });
 });
 
-describe("AC54: hidden states", () => {
-    it("renders no card when nothing is pending", () => {
+describe("AC58: the card always shows", () => {
+    it("shows a placeholder and 'Lihat semua', with no badge and no row, when nothing is pending", () => {
         state.result = answer([], null);
-        const { container } = render(<RequiredCard />);
-        expect(container.firstChild).toBeNull();
+        render(<RequiredCard />);
+        const card = within(screen.getByRole("region", { name: "Pengumuman" }));
+        expect(card.getByText("Tidak ada pengumuman yang perlu dikonfirmasi.")).toBeTruthy();
+        expect(card.getByRole("link", { name: "Lihat semua" }).getAttribute("href")).toBe("/me/announcements");
+        expect(card.queryByTestId("required-card-badge")).toBeNull();
+        expect(card.queryAllByRole("listitem")).toHaveLength(0);
     });
 
-    it("renders no card and no error when the fetch failed", () => {
+    it("says that the read failed, and never that nothing is pending", () => {
         state.result = { data: undefined, isLoading: false, isError: true };
-        const { container } = render(<RequiredCard />);
-        expect(container.firstChild).toBeNull();
+        render(<RequiredCard />);
+        expect(screen.getByText("Pengumuman gagal dimuat.")).toBeTruthy();
+        expect(screen.queryByText("Tidak ada pengumuman yang perlu dikonfirmasi.")).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
@@ -113,14 +129,13 @@ describe("AC54: hidden states", () => {
         expect(screen.getByTestId("required-card-skeleton")).toBeTruthy();
     });
 
-    it("keeps the slot empty (hidden) when the card renders nothing", () => {
+    it("fills the slot of Beranda when nothing is pending", () => {
         state.result = answer([], null);
         render(
             <EmployeeCardSlot>
                 <RequiredCard />
             </EmployeeCardSlot>,
         );
-        expect(screen.getByTestId("employee-card-slot").className).toContain("empty:hidden");
-        expect(screen.getByTestId("employee-card-slot").childElementCount).toBe(0);
+        expect(screen.getByTestId("employee-card-slot").childElementCount).toBe(1);
     });
 });

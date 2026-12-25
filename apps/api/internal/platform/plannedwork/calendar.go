@@ -14,6 +14,9 @@ type calendarInput struct {
 	days []CalendarDay
 	// fromEntry is true when a roster entry gave the answer. An entry stands on a WORK day (BR9 is about a pattern).
 	fromEntry bool
+	// exception is true when a day exception gave the answer. A WORK entry never turns an exception day off into a
+	// substitute day: the day off was asked for.
+	exception bool
 	// substituteStart and substituteEnd are the substitute day hours of the pattern version (BR9), or empty.
 	substituteStart, substituteEnd string
 	subject                        settings.Subject
@@ -85,7 +88,7 @@ func (r *Reader) applyCalendar(ctx context.Context, d DBTX, occ []Answer, in cal
 	case work:
 		// BR9: a working day on a weekly day off of the pattern uses the substitute day hours.
 		a := first
-		if in.fromEntry || a.Status != StatusDayOff {
+		if in.fromEntry || in.exception || a.Status != StatusDayOff {
 			return occ, nil
 		}
 		start, okStart := minutesOf(in.substituteStart)

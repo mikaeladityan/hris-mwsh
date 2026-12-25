@@ -53,10 +53,37 @@ const ATTENDANCE_SELF_SERVICE: readonly string[] = [
     "GET /api/app/attendance/me/history",
     "GET /api/app/attendance/me/punches/{id}/evidence",
 ];
+// Time off self-service routes (plan time-off N12): 14 exact method and path pairs, no prefix and no wildcard. Each
+// handler reads the employee from the token and has an own-row test (T02). A new `/me/` route needs a change of this
+// list, which a reviewer of another model family approves. The list is the same as the S01 catalog in
+// `.agents/skills/backend-dev-flow/references/rules/security.md`.
+const PERMOHONAN_SELF_SERVICE: readonly string[] = [
+    "GET /api/app/permohonan/me/form-options",
+    "POST /api/app/permohonan/me/requests/preview",
+    "POST /api/app/permohonan/me/requests",
+    "GET /api/app/permohonan/me/requests",
+    "GET /api/app/permohonan/me/requests/{id}",
+    "POST /api/app/permohonan/me/requests/{id}/cancel",
+    "POST /api/app/permohonan/me/requests/{id}/cancellations",
+    "GET /api/app/permohonan/me/requests/{id}/attachments/{aid}",
+];
+const LEAVE_SELF_SERVICE: readonly string[] = [
+    "GET /api/app/leave/me/balances",
+    "GET /api/app/leave/me/ledger",
+];
+const OVERTIME_SELF_SERVICE: readonly string[] = [
+    "GET /api/app/overtime/me/orders",
+    "GET /api/app/overtime/me/orders/{id}",
+    "POST /api/app/overtime/me/orders/{id}/accept",
+    "POST /api/app/overtime/me/orders/{id}/decline",
+];
 const NAMED_LOOKUPS: readonly { file: RegExp; prefix?: string; methods?: readonly string[]; routes?: readonly string[] }[] = [
     { file: /^apps\/api\/internal\/modules\/settings\/routes\.go$/, prefix: "/api/app/settings/lookups/", methods: ["GET"] },
     { file: /^apps\/api\/internal\/modules\/organization\/[^/]*routes\.go$/, prefix: "/api/app/organization/lookups/", methods: ["GET"] },
     { file: /^apps\/api\/internal\/modules\/attendance\/[^/]*routes\.go$/, routes: ATTENDANCE_SELF_SERVICE },
+    { file: /^apps\/api\/internal\/modules\/permohonan\/[^/]*routes\.go$/, routes: PERMOHONAN_SELF_SERVICE },
+    { file: /^apps\/api\/internal\/modules\/leave\/[^/]*routes\.go$/, routes: LEAVE_SELF_SERVICE },
+    { file: /^apps\/api\/internal\/modules\/overtime\/[^/]*routes\.go$/, routes: OVERTIME_SELF_SERVICE },
 ];
 const isNamedLookupException = (file: string, registration: string): boolean =>
     NAMED_LOOKUPS.some(({ file: pattern, prefix, methods, routes }) => {

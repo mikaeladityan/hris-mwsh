@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect, useMatch } from "@tanstack/react-router";
 import { useHydrateAtoms } from "jotai/utils";
 import { EmployeeBell } from "@/components/employee-shell/bell";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
@@ -27,9 +27,12 @@ function EmployeeLayout() {
   const { user } = useAuthQuery();
   useHydrateAtoms(new Map<typeof currentUserAtom, AuthUser>(user ? [[currentUserAtom, user]] : []), { store: jotaiStore });
 
+  // Beranda starts with a dark panel, and the head of the shell lies on it (AC161).
+  const isHome = useMatch({ from: "/(employee)/me/home", shouldThrow: false }) !== undefined;
+
   // The bell opens `/me/notifications` (BR35). The privacy notice banner (BR31) fills the banner slot.
   return (
-    <EmployeeShell bell={<EmployeeBell />} banner={<EmployeeNoticeBanner />}>
+    <EmployeeShell overlayHead={isHome} bell={<EmployeeBell />} banner={<EmployeeNoticeBanner />}>
       <Outlet />
     </EmployeeShell>
   );

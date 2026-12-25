@@ -10,7 +10,7 @@ interface Props {
 }
 
 /**
- * The install card of `/me/schedule` (BR63; ui.md → Kartu Pasang Aplikasi): an info message strip that the employee can close.
+ * The install card of Beranda (`/me/home`) (BR63; ui.md → Kartu Pasang Aplikasi): an info message strip that the employee can close.
  * Chrome and Edge with the event get the button, iOS Safari gets the steps, a Chromium browser without the event (Android or
  * computer) gets the manual hint after 3 seconds. It renders nothing on the server, inside the installed app, and while it is closed.
  */
@@ -32,11 +32,12 @@ export function InstallCard({ blocked = false }: Props) {
                 {mode === "manual" && <p>{MANUAL_HINT}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                     {mode === "prompt" && (
-                        <Button type="button" size="sm" onClick={() => void install()}>
+                        // The punch link of Beranda is the only primary action of the page (DS-B01).
+                        <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => void install()}>
                             Pasang Aplikasi
                         </Button>
                     )}
-                    <Button type="button" size="sm" variant="ghost" onClick={close}>
+                    <Button type="button" size="sm" variant="ghost" className="min-h-11" onClick={close}>
                         <X aria-hidden className="size-4" /> Tutup
                     </Button>
                 </div>

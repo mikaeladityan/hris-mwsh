@@ -245,6 +245,31 @@ func (q *Queries) GetManager(ctx context.Context, id string) (GetManagerRow, err
 	return i, err
 }
 
+const getManagerOfOnDate = `-- name: GetManagerOfOnDate :one
+SELECT manager_id
+FROM employee_assignments
+WHERE employee_id = $1::text
+  AND cancelled_at IS NULL
+  AND period @> $2::date
+ORDER BY priority DESC, lower(period) DESC
+LIMIT 1
+`
+
+type GetManagerOfOnDateParams struct {
+	EmployeeID   string
+	BusinessDate pgtype.Date
+}
+
+// T18: the manager of the effective assignment on the date. The rule is the one of GetEffectivePlacement: the highest
+// priority wins, the latest start breaks a tie, a cancelled row never applies. The effective row decides even when
+// its manager is empty. One statement; no row means that no assignment applies on the date.
+func (q *Queries) GetManagerOfOnDate(ctx context.Context, arg GetManagerOfOnDateParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getManagerOfOnDate, arg.EmployeeID, arg.BusinessDate)
+	var manager_id pgtype.Text
+	err := row.Scan(&manager_id)
+	return manager_id, err
+}
+
 const getPosition = `-- name: GetPosition :one
 SELECT id FROM positions WHERE id = $1::text
 `
@@ -509,4 +534,79 @@ func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const subordinateTree = `-- name: SubordinateTree :many
+WITH RECURSIVE tree(employee_id, depth, path, is_cycle) AS (
+    SELECT c.employee_id, 1, ARRAY[$1::text, c.employee_id], c.employee_id = $1::text
+    FROM employee_assignments c
+    WHERE c.manager_id = $1::text
+      AND c.cancelled_at IS NULL
+      AND c.period @> $2::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $2::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
+    UNION ALL
+    SELECT c.employee_id, t.depth + 1, t.path || c.employee_id, c.employee_id = ANY(t.path)
+    FROM tree t
+    JOIN employee_assignments c ON c.manager_id = t.employee_id
+    WHERE NOT t.is_cycle
+      AND c.cancelled_at IS NULL
+      AND c.period @> $2::date
+      AND NOT EXISTS (
+          SELECT 1 FROM employee_assignments o
+          WHERE o.employee_id = c.employee_id
+            AND o.cancelled_at IS NULL
+            AND o.period @> $2::date
+            AND (o.priority, lower(o.period)) > (c.priority, lower(c.period))
+      )
+)
+SELECT employee_id::text AS employee_id, depth::int AS depth, is_cycle::bool AS is_cycle
+FROM tree
+ORDER BY depth, employee_id
+`
+
+type SubordinateTreeParams struct {
+	ManagerID    string
+	BusinessDate pgtype.Date
+}
+
+type SubordinateTreeRow struct {
+	EmployeeID string
+	Depth      int32
+	IsCycle    bool
+}
+
+// T18: every direct and indirect report of the manager on the date, to the leaf. The effective row of each employee
+// on the date gives its manager (the rule of GetManagerOfOnDate). There is no depth cap of any kind (user decision
+// Q12): the path check ends a cycle in old data, and each level adds an employee that is not on the path yet, so the
+// recursion ends. The root is on its own path, so it never appears in its own tree. A module copies this CTE
+// (sqlc has no shared fragment) and joins `tree` to its own tables.
+// O8: each level reads only the candidates of the manager being walked, through the partial index
+// (manager_id, employee_id) WHERE cancelled_at IS NULL. A candidate row counts only when no other live row of the same
+// employee outranks it on the date (the rule of GetManagerOfOnDate; the no-overlap constraint makes priority unique
+// on a date, so the order is total). A row whose employee is already on the path is the closing edge of a cycle: it
+// is returned with is_cycle = true and the walk stops there. The caller logs it and drops it from the tree.
+func (q *Queries) SubordinateTree(ctx context.Context, arg SubordinateTreeParams) ([]SubordinateTreeRow, error) {
+	rows, err := q.db.Query(ctx, subordinateTree, arg.ManagerID, arg.BusinessDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubordinateTreeRow{}
+	for rows.Next() {
+		var i SubordinateTreeRow
+		if err := rows.Scan(&i.EmployeeID, &i.Depth, &i.IsCycle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

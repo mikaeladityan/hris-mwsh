@@ -591,7 +591,7 @@ func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKe
 }
 
 const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
 FROM workflow_steps
 WHERE version_id = $1
 ORDER BY step_order ASC
@@ -599,6 +599,7 @@ ORDER BY step_order ASC
 
 type ListApprovalWorkflowStepsRow struct {
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	TimeLimitHours       int32
@@ -615,6 +616,7 @@ func (q *Queries) ListApprovalWorkflowSteps(ctx context.Context, versionID strin
 		var i ListApprovalWorkflowStepsRow
 		if err := rows.Scan(
 			&i.StepOrder,
+			&i.ApproverKind,
 			&i.ApproverPermission,
 			&i.EscalationPermission,
 			&i.TimeLimitHours,

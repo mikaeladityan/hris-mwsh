@@ -97,7 +97,7 @@ Design: branch `feature/announcement`.
 |---|---|---|---|
 | Scheduled and expired states, all audiences, and a snapshot stay | Legacy PRD §14; legacy decision COM-01 (publish directly, manual archive) | Kept new, against the legacy | 2026-12-23 |
 | A Markdown subset, never HTML | Legacy PRD §14 (plain text with fixed rendering rules) | Kept new | 2026-12-23 |
-| An unread required announcement shows as a card on `/me/schedule` | Legacy PRD §14 (the home page shows it) | Followed in part | 2026-12-23 |
+| An unread required announcement shows as a card on `/me/home` | Legacy PRD §14 (the home page shows it) | Followed in part | 2026-12-23 |
 | Limits are announcement Settings parameters | None | Kept new (no hardcoded value) | 2026-12-23 |
 
 ## Attendance and HR rules in the backlog

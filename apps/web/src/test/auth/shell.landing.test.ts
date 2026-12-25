@@ -55,9 +55,9 @@ describe("landingPathFor (BR26)", () => {
     expect(landingPathFor(user({ permissions: [PERMISSIONS.employee.read], employee_id: EMPLOYEE_ID }))).toBe("/");
   });
 
-  it("AC50: an account with no backoffice destination and an employee_id lands on /me/schedule", () => {
+  it("AC50: an account with no backoffice destination and an employee_id lands on /me/home", () => {
     expect(landingPathFor(user({ employee_id: EMPLOYEE_ID }))).toBe(EMPLOYEE_LANDING_PATH);
-    expect(EMPLOYEE_LANDING_PATH).toBe("/me/schedule");
+    expect(EMPLOYEE_LANDING_PATH).toBe("/me/home");
   });
 
   it("AC51: an account with neither lands on / as today, for null and a missing field", () => {
@@ -74,7 +74,7 @@ describe("landingPathFor (BR26)", () => {
   });
 
   it("no permission key selects the employee shell: only employee_id and the destinations decide", () => {
-    expect(landingPathFor(user({ permissions: ["unknown:key"], employee_id: EMPLOYEE_ID }))).toBe("/me/schedule");
+    expect(landingPathFor(user({ permissions: ["unknown:key"], employee_id: EMPLOYEE_ID }))).toBe("/me/home");
   });
 });
 
@@ -171,8 +171,8 @@ describe("resolveShell applies the shell rule", () => {
 });
 
 describe("shellRedirect for the new outcomes", () => {
-  it("sends the employee landing to /me/schedule and copies no request path", () => {
-    expect(shellRedirect("employee-landing", "/?next=/employee")).toEqual({ to: "/me/schedule" });
+  it("sends the employee landing to /me/home and copies no request path", () => {
+    expect(shellRedirect("employee-landing", "/?next=/employee")).toEqual({ to: "/me/home" });
   });
 
   it("sends the backoffice change-password outcome to the fixed account path (FS04)", () => {

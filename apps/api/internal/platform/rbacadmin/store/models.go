@@ -2002,6 +2002,7 @@ const (
 	ScheduleRuleCodeMODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
 	ScheduleRuleCodeMODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
 	ScheduleRuleCodeEMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
+	ScheduleRuleCodeEMPLOYEEONTIMEOFF       ScheduleRuleCode = "EMPLOYEE_ON_TIME_OFF"
 )
 
 func (e *ScheduleRuleCode) Scan(src interface{}) error {
@@ -2749,6 +2750,7 @@ type AttendanceRecord struct {
 	RowVersion          int32
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	OvertimeOrderID     pgtype.Text
 }
 
 type AuthSession struct {
@@ -3392,6 +3394,7 @@ type OvertimeOrder struct {
 	ExpiredAt           pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz
 	UpdatedAt           pgtype.Timestamptz
+	DeclineNote         pgtype.Text
 }
 
 type OvertimeOrderStep struct {

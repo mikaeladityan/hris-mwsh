@@ -32,7 +32,9 @@ const cycle = "aaaaaaaa-0000-0000-0000-000000000006";
 const hash = "a".repeat(64);
 
 test("the rule codes hold the four mode codes; three of them are WARN with a reason (BR51)", () => {
-  expect(ScheduleRuleCodes).toHaveLength(12);
+  expect(ScheduleRuleCodes).toHaveLength(13);
+  // Amendment A4: the time off WARN of decision 6 can hold a reason.
+  expect(ScheduleWarnRuleCodes).toContain("EMPLOYEE_ON_TIME_OFF");
   expect(ScheduleWarnRuleCodes).toContain("MODE_ON_DAY_OFF");
   expect(ScheduleWarnRuleCodes).toContain("MODE_ARRANGEMENT_MISMATCH");
   expect(ScheduleWarnRuleCodes).toContain("EMPTY_WORK_MODE");

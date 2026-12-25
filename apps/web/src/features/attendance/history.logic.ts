@@ -47,6 +47,13 @@ export function dayHeading(workDate: string): string {
     .replace(",", "");
 }
 
+/** The date of a row as two short parts: the day of the month and the short weekday. */
+export function dayBadge(workDate: string): { day: string; weekday: string } {
+  const date = new Date(`${workDate}T00:00:00Z`);
+  const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("id-ID", { ...options, timeZone: "UTC" }).format(date);
+  return { day: format({ day: "numeric" }), weekday: format({ weekday: "short" }) };
+}
+
 export const statusText = (period: AttendanceMyHistoryPeriodDTO): string => DAILY_STATUS_LABELS[period.daily_status];
 
 function statusLine(period: AttendanceMyHistoryPeriodDTO): string {
@@ -57,7 +64,31 @@ function statusLine(period: AttendanceMyHistoryPeriodDTO): string {
   return late ?? statusText(period);
 }
 
-export type DayLine = { prefix: string | null; status: string; times: string; /** The label of the zone of the day: WIB, WITA, or WIT. */ zone: string };
+export type LineTone = "neutral" | "active" | "warning" | "negative";
+
+function lineTone(period: AttendanceMyHistoryPeriodDTO): LineTone {
+  if (period.daily_status === "MISSING_CLOCK_OUT" || period.daily_status === "ABSENT") return "negative";
+  if (period.late_minutes > 0 || period.early_leave_minutes > 0) return "warning";
+  return period.daily_status === "IN_PROGRESS" ? "active" : "neutral";
+}
+
+/** `in - out`, or the one time that exists with its name, or `null` without a time. */
+function lineTimes(period: AttendanceMyHistoryPeriodDTO, zone: string | undefined): string | null {
+  const clockIn = period.effective_in_at ? formatClock(period.effective_in_at, zone) : null;
+  const clockOut = period.effective_out_at ? formatClock(period.effective_out_at, zone) : null;
+  if (clockIn && clockOut) return `${clockIn} - ${clockOut}`;
+  if (clockIn) return `Masuk ${clockIn}`;
+  return clockOut ? `Pulang ${clockOut}` : null;
+}
+
+export type DayLine = {
+  prefix: string | null;
+  status: string;
+  times: string | null;
+  /** The label of the zone of the day: WIB, WITA, or WIT. */
+  zone: string;
+  tone: LineTone;
+};
 
 /** One line for each period. A date with one period has no period prefix (AC84). */
 export function dayLines(day: AttendanceMyHistoryDayDTO): DayLine[] {
@@ -67,8 +98,9 @@ export function dayLines(day: AttendanceMyHistoryDayDTO): DayLine[] {
   return day.periods.map((period) => ({
     prefix: split ? `P${period.occurrence_no}` : null,
     status: statusLine(period),
-    times: `${formatClock(period.effective_in_at, zone)} - ${formatClock(period.effective_out_at, zone)}`,
+    times: lineTimes(period, zone),
     zone: zoneLabel(zone, period.effective_in_at ?? period.effective_out_at),
+    tone: lineTone(period),
   }));
 }
 
@@ -80,6 +112,18 @@ const EMPLOYEE_ANOMALY_NAMES: Partial<Record<AttendanceAnomalyKindDTO, string>> 
 /** Only these two kinds show to the employee (api.md, ui.md → Day row). Every other kind stays with HR. */
 export function employeeAnomalyNames(period: AttendanceMyHistoryPeriodDTO): string[] {
   return period.anomalies.flatMap((kind) => EMPLOYEE_ANOMALY_NAMES[kind] ?? []);
+}
+
+export type MonthCounts = { complete: number; late: number; missingClockOut: number };
+
+/** Days of the month, not periods. A late day that is complete counts in both. */
+export function monthCounts(days: AttendanceMyHistoryDayDTO[]): MonthCounts {
+  const count = (matches: (day: AttendanceMyHistoryDayDTO) => boolean) => days.filter(matches).length;
+  return {
+    complete: count((day) => day.periods.length > 0 && day.periods.every((period) => period.daily_status === "COMPLETE")),
+    late: count((day) => day.periods.some((period) => period.late_minutes > 0)),
+    missingClockOut: count((day) => day.periods.some((period) => period.daily_status === "MISSING_CLOCK_OUT")),
+  };
 }
 
 export function monthSummary(days: AttendanceMyHistoryDayDTO[]): string | null {

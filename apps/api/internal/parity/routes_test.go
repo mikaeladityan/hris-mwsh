@@ -42,8 +42,8 @@ func TestEveryOperationNeedsTheBFFCredential(t *testing.T) {
 func TestEveryOperationAnswers401WithoutAToken(t *testing.T) {
 	r := newRig(t)
 	for _, op := range operations(t) {
-		if isTimeOffPending(op) {
-			continue // no route yet: the build task registers it and removes it from timeOffPendingOperations
+		if skipsRuntimeWalk(op) {
+			continue // no route yet, or the module is not mounted yet (timeOffPendingOperations, timeOffUnmountedPrefixes)
 		}
 		t.Run(op.String(), func(t *testing.T) {
 			rec := r.send(op.Method, op.concrete(), testSecret, "")
@@ -82,7 +82,7 @@ func TestEveryPermissionKeyIsEnforced(t *testing.T) {
 	r := newRig(t)
 	checked := 0
 	for _, op := range operations(t) {
-		if len(op.Perms) == 0 || isTimeOffPending(op) {
+		if len(op.Perms) == 0 || skipsRuntimeWalk(op) {
 			continue
 		}
 		checked++
@@ -132,7 +132,7 @@ func TestGuards(t *testing.T) {
 	r := newRig(t)
 	seen := map[string]int{}
 	for _, op := range operations(t) {
-		if isTimeOffPending(op) {
+		if skipsRuntimeWalk(op) {
 			continue
 		}
 		for _, guard := range op.Guards {

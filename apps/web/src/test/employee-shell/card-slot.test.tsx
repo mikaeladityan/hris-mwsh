@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T36 (ui.md → Employee shell): the card slot above the day cards of Jadwal Saya.
+// T36 (ui.md → Employee shell): the card slot of Beranda.
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { CARD_SLOT_MAX_ROWS, EmployeeCardSlot } from "@/components/employee-shell/card-slot";
