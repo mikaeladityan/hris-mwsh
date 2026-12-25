@@ -351,6 +351,23 @@ func TestAdjustImportPreviewFormulaRefusesTheValidRow_AC21(t *testing.T) {
 	}
 }
 
+// s10-F1 (BR17, AC21): one formula row and one row that takes more than the balance. The preview lists both issue codes,
+// counts no valid row, and stores no payload.
+func TestAdjustImportPreviewFormulaKeepsTheBalanceIssue_AC21(t *testing.T) {
+	e := newImportEnv(t)
+	a, b := e.employee(), e.employee()
+	got := e.preview(e.numberOf(a)+",=1+1", e.numberOf(b)+",-2") // b has no balance
+	wantImportCounts(t, got, 2, 0, 2)
+	for row, want := range map[int]string{2: "FORMULA_CHARACTER", 3: "WOULD_GO_NEGATIVE"} {
+		if code := issueCodeAt(t, got, row); code != want {
+			t.Errorf("row %d issue = %q, want %q", row, code, want)
+		}
+	}
+	if _, payload := e.storedPayload(got.ImportId, e.actor); len(payload.Items) != 0 {
+		t.Fatalf("a file with a formula stored %d rows for execute", len(payload.Items))
+	}
+}
+
 // AC21: "10.3" gives DAYS_STEP.
 func TestAdjustImportDaysStep_AC21(t *testing.T) {
 	e := newImportEnv(t)

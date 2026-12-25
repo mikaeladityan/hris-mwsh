@@ -139,12 +139,13 @@ func (a *AdjustImporter) Preview(ctx context.Context, table *csvimport.Table, re
 		}
 	}
 
-	if formulaFound {
-		candidates = nil
-	}
+	// The balance check runs on every row, so the preview shows the balance issues next to the formula issue (s10-F1).
 	accepted, err := a.checkBalances(ctx, q, candidates, issues)
 	if err != nil {
 		return none, err
+	}
+	if formulaFound {
+		accepted = nil
 	}
 	return a.storePreview(ctx, user.ID, table, reason, accepted, issues)
 }
