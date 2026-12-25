@@ -5443,6 +5443,290 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/overtime/me/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Own orders
+         * @description The orders of the employee of the token, by keyset. `chip` filters the list (default `all`); the server sorts the orders that wait for the employee first. `limit` is 1 to 100 (default 30). Send the `next_cursor` of the previous response as `cursor`. A bad `cursor` gives 422. Consumer: `/me/permohonan/lembur` (infinite scroll).
+         */
+        get: operations["overtimeMeOrderList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/me/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One own order
+         * @description One own order with its steps and `row_version`. The `row_version` is the version that accept and decline send as `expected_version`. The order of another employee and a missing order give the same 404 body. Consumer: `/me/permohonan/lembur/$id`.
+         */
+        get: operations["overtimeMeOrderGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/me/orders/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an own order
+         * @description Accept an own `APPROVED` order before the window start. The order becomes `ACTIVE`; the server stores the time and the account. An order that is not `APPROVED` gives 409 `ORDER_NOT_APPROVED`; a start that has passed gives 409 `ORDER_STARTED`; a stale `expected_version` gives 409 `STALE_VERSION`. An act-as token gives 403 `ACT_AS_BLOCKED`. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. The order of another employee gives 404. Consumer: the accept dialog.
+         */
+        post: operations["overtimeMeOrderAccept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/me/orders/{id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline an own order
+         * @description Decline an own `APPROVED` order before the window start, with an optional `note`. The order becomes `DECLINED`. The errors and the replay rule are the same as for the accept. Consumer: the decline dialog.
+         */
+        post: operations["overtimeMeOrderDecline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order list
+         * @description Paged. The scope is the union of the rights of the keys of the caller, each branch cut by the company access list and merged without duplicates before the count and the paging (BR15). `search` is 2 to 100 characters of the employee name or number, applied before the paging. `from` must not be after `to`, and the range is at most 366 days. The list always answers 200 and never reveals a hidden row. Consumer: `/lembur/perintah`.
+         */
+        get: operations["overtimeOrderList"];
+        put?: never;
+        /**
+         * Create an order
+         * @description Create an order for a direct report of the caller on the date of the window start. It starts the workflow and notifies the approver. An employee who is not a direct report gives 403 `NOT_DIRECT_REPORT`; an act-as token gives 403 `ACT_AS_BLOCKED`. The rule refusals are 422 (`WORK_DATE_MISMATCH`, `PAST_DATE`, `NOT_ELIGIBLE`, `INSIDE_SCHEDULE`, `OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `OVERLAP`). A race on the same window gives 409. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. An employee outside the scope and a missing employee give the same 404 body. Consumer: the create panel.
+         */
+        post: operations["overtimeOrderCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/orders/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an order
+         * @description Derive the work date, the day type, and the minutes of a window, check the schedule overlap, the eligibility, the daily and weekly sums, and the overlap with other orders, and return the day and week totals. It writes nothing and uses the same range check as the create call. The refusals are the same 422 codes as the create call. Consumer: the create panel.
+         */
+        post: operations["overtimeOrderPreview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One order
+         * @description One order with its steps, `row_version`, and realization. The `row_version` is the version that cancel sends as `expected_version`. An order outside the scope and a missing order give the same 404 body. Consumer: `/lembur/perintah/$id`.
+         */
+        get: operations["overtimeOrderGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an order
+         * @description Cancel an order before the window start, from `PENDING`, `APPROVED`, or `ACTIVE`. The creator only: another caller gives 403 `FORBIDDEN`, and an act-as token gives 403 `ACT_AS_BLOCKED`. A start that has passed gives 409 `ORDER_STARTED`; a stale `expected_version` gives 409 `STALE_VERSION`. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: `/lembur/perintah/$id`.
+         */
+        post: operations["overtimeOrderCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/lookups/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Direct reports on a date
+         * @description The direct reports of the caller on `work_date` (required): `id`, `employee_number`, `name`, and the `time_zone` of the work location on that date. The list changes when the date changes. It is not a global lookup. Consumer: the create panel.
+         */
+        get: operations["overtimeLookupEmployees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/realizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * HR list of realizations
+         * @description Paged. `tab` is `pending` (`PROPOSED`) or `done` (`VERIFIED`); the default is `pending`. The scope is the company access list of the caller. Consumer: `/lembur/verifikasi`.
+         */
+        get: operations["overtimeRealizationList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/realizations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One realization
+         * @description One realization with `worked_intervals` (every attendance pair that the proposal used), `proposed_minutes`, the current `revision_no`, and the verification history. A realization outside the scope and a missing realization give the same 404 body. Consumer: `/lembur/verifikasi/$id`.
+         */
+        get: operations["overtimeRealizationGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/realizations/{id}/verifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify a realization
+         * @description Add one verification row (append-only). HR and Admin cannot verify an own realization: 403 `SELF_DECISION`. An act-as token gives 403 `ACT_AS_BLOCKED`. A stale `expected_revision` gives 409 `STALE_VERSION`. A value above the proposal gives 422 `VERIFY_ABOVE_PROPOSAL`; a missing required `reason` gives 422. The same key and body replay the first result with 200, also after the revision moved on; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the verify form.
+         */
+        post: operations["overtimeRealizationVerify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/holiday-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * HR list of holiday work
+         * @description Paged. `tab` is `pending` (`PROPOSED`) or `done` (`APPROVED` and `REFUSED`); the default is `pending`. Every row carries `proposal_revision` and `ready`; the decision dialog uses the row (the catalog has no detail route). The scope is the company access list of the caller, through the employee. Consumer: `/lembur/hari-libur`.
+         */
+        get: operations["overtimeHolidayWorkList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/overtime/holiday-work/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide a holiday work record
+         * @description `APPROVE` writes the credit through the port in the same transaction; `REFUSE` needs a `note`. After the row lock the record must be `PROPOSED` (409 `ALREADY_DECIDED` otherwise). A record that waits for a realization of another qualifying order gives 409 `REALIZATION_PENDING`, for both decisions. Another `expected_proposal_revision` gives 409 `STALE_PROPOSAL` with the current units. A failed credit gives 409 `CREDIT_FAILED` and the record stays `PROPOSED`. HR cannot decide an own record (403 `SELF_DECISION`); Admin may. An act-as token gives 403 `ACT_AS_BLOCKED`. The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. Consumer: the holiday work dialog.
+         */
+        post: operations["overtimeHolidayWorkDecide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9943,6 +10227,280 @@ export interface components {
         /** @description Activate or deactivate a type. The replay of the same key returns the stored result with 200. */
         RequestLeaveTypeToggle: {
             idempotency_key: components["schemas"]["Guid"];
+        };
+        /**
+         * @description The chip of the own list (ui.md). `to_accept`: `APPROVED` and the window not started. `active`: `ACTIVE` and the window not ended. `done`: every other order, also a `PENDING` or `APPROVED` order whose window start has passed. The server tests the time. `to_accept` sorts first inside `all`.
+         * @enum {string}
+         */
+        OvertimeOwnChip: "all" | "to_accept" | "active" | "done";
+        /** @description An opaque position in the own list order. Send the `next_cursor` of the previous response, unchanged. A bad `cursor` gives 422. */
+        OvertimeCursor: string;
+        /** @enum {string} */
+        OvertimeDayType: "WORKDAY" | "WEEKLY_REST" | "PUBLIC_HOLIDAY";
+        /** @enum {string} */
+        OvertimeOrderStatus: "PENDING" | "APPROVED" | "ACTIVE" | "REJECTED" | "DECLINED" | "CANCELLED" | "EXPIRED";
+        /** @description A card of the own list. */
+        OvertimeMyOrderRow: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            status: components["schemas"]["OvertimeOrderStatus"];
+        };
+        /** @description One keyset page of the own orders. `next_cursor` is null on the last page. */
+        ResponseOvertimeMyOrderList: {
+            items: components["schemas"]["OvertimeMyOrderRow"][];
+            next_cursor: components["schemas"]["OvertimeCursor"] | null;
+        };
+        /** @description A count of whole minutes, at most one day. */
+        OvertimeMinutes: number;
+        /** @enum {string} */
+        OvertimeCompensation: "PAY" | "COMP_LEAVE";
+        /**
+         * @description `PENDING` is the step that decides now. `WAITING` is a later step. The step of an order has `PENDING`; the step of a `permohonan` request does not.
+         * @enum {string}
+         */
+        OvertimeStepStatus: "WAITING" | "PENDING" | "APPROVED" | "REJECTED" | "SKIPPED";
+        /** @description One step of the decision trail of an order. `approver_name` is the stored Atasan of an `ATASAN` step, or the account that decided a `KEY` step; it is null for a `KEY` step that waits. `due_at` is set only for the `PENDING` step. */
+        OvertimeStep: {
+            step_order: number;
+            approver_kind: components["schemas"]["PermohonanApproverKind"];
+            approver_name: string | null;
+            status: components["schemas"]["OvertimeStepStatus"];
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+            note: string | null;
+            due_at: components["schemas"]["PermohonanInstant"] | null;
+        };
+        /** @description The version of an order row. It grows by 1 on every status change. Accept, decline, and cancel send it back. */
+        OvertimeRowVersion: number;
+        /** @description One own order with its steps. `row_version` is the version that accept and decline send as `expected_version`. `window_minutes` is the length of the window. */
+        ResponseOvertimeMyOrder: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            status: components["schemas"]["OvertimeOrderStatus"];
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            window_minutes: components["schemas"]["OvertimeMinutes"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            compensation: components["schemas"]["OvertimeCompensation"];
+            reason: string;
+            steps: components["schemas"]["OvertimeStep"][];
+            row_version: components["schemas"]["OvertimeRowVersion"];
+        };
+        /** @description Accept an own `APPROVED` order before the window start. `expected_version` is the `row_version` that the caller saw. A replay of the same key and body returns the stored result with 200. */
+        RequestOvertimeAccept: {
+            idempotency_key: components["schemas"]["Guid"];
+            expected_version: components["schemas"]["OvertimeRowVersion"];
+        };
+        /** @description Decline an own `APPROVED` order before the window start. The optional `note` is 1 to 500 characters; `""` gives 422. A replay of the same key and body returns the stored result with 200. */
+        RequestOvertimeDecline: {
+            idempotency_key: components["schemas"]["Guid"];
+            expected_version: components["schemas"]["OvertimeRowVersion"];
+            note?: components["schemas"]["PermohonanNote"];
+        };
+        /**
+         * @description Sort keys of the order list. The tie-break is `id` (D05).
+         * @enum {string}
+         */
+        OvertimeOrderSort: "work_date" | "created_at";
+        /** @description A row of the order list. */
+        OvertimeOrderRow: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            window_minutes: components["schemas"]["OvertimeMinutes"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            compensation: components["schemas"]["OvertimeCompensation"];
+            status: components["schemas"]["OvertimeOrderStatus"];
+        };
+        ResponseOvertimeOrderList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["OvertimeOrderRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The reason of an order, 10 to 1,000 characters (BR1). `""` gives 422. */
+        OvertimeReason: string;
+        /** @description Create an order for a direct report. The server derives `work_date` (the local date of `window_start` in the zone of the work location). A `work_date` in the body must equal it, else 422 `WORK_DATE_MISMATCH`. A workday order has `compensation` `PAY`. The creator, the status, the day type, and the steps come from the server (AB8). The same key and body replay the first result with 200; the same key with another body gives 409 `IDEMPOTENCY_CONFLICT`. */
+        RequestOvertimeOrderCreate: {
+            idempotency_key: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            work_date?: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            reason: components["schemas"]["OvertimeReason"];
+            compensation: components["schemas"]["OvertimeCompensation"];
+        };
+        /** @enum {string} */
+        OvertimeRealizationStatus: "PROPOSED" | "VERIFIED";
+        /** @description The realization of an order, when it exists. `verified_minutes` is the value of the newest verification and is null before the first one. */
+        OvertimeOrderRealization: {
+            id: components["schemas"]["Guid"];
+            status: components["schemas"]["OvertimeRealizationStatus"];
+            proposed_minutes: components["schemas"]["OvertimeMinutes"];
+            verified_minutes: components["schemas"]["OvertimeMinutes"] | null;
+            revision_no: number;
+        };
+        /** @description One order with its steps and its realization. `row_version` is the version that cancel sends as `expected_version`. `current_step_order` is the step that decides now and is null when the order is not `PENDING`. `my_step_order` is the `PENDING` step that waits for the caller and is null when no step waits for the caller; the page shows the link to the Antrean Persetujuan only then. An order outside the scope and a missing order give the same 404 body. */
+        ResponseOvertimeOrder: {
+            id: components["schemas"]["Guid"];
+            reference: string;
+            status: components["schemas"]["OvertimeOrderStatus"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            created_by_name: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            window_minutes: components["schemas"]["OvertimeMinutes"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            compensation: components["schemas"]["OvertimeCompensation"];
+            reason: string;
+            current_step_order: number | null;
+            my_step_order: number | null;
+            steps: components["schemas"]["OvertimeStep"][];
+            realization: components["schemas"]["OvertimeOrderRealization"] | null;
+            accepted_at: components["schemas"]["PermohonanInstant"] | null;
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+            cancelled_at: components["schemas"]["PermohonanInstant"] | null;
+            created_at: components["schemas"]["PermohonanInstant"];
+            row_version: components["schemas"]["OvertimeRowVersion"];
+        };
+        /** @description The window of a new order, in UTC, whole minutes. The server derives the work date and the day type, and writes nothing. The form sends the same `window_start` and `window_end` to the preview and to the create call. */
+        RequestOvertimePreview: {
+            employee_id: components["schemas"]["Guid"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+        };
+        /** @description The checks of the server for a window. `day_minutes_*` and `week_minutes_*` count the `PENDING`, `APPROVED`, and `ACTIVE` orders of day type `WORKDAY` without this window. A rest day or a holiday adds to no cap, so the four cap fields are null for it (BR5, BR6). `week_minutes_used` and `day_minutes_used` do not include `window_minutes`. `time_zone` is the zone of the work location on `work_date`. A refused window answers 422 with the code of the rule (`OVERTIME_DAILY_LIMIT`, `OVERTIME_WEEKLY_LIMIT`, `NOT_ELIGIBLE`, `OVERLAP`, `PAST_DATE`, `INSIDE_SCHEDULE`). */
+        ResponseOvertimePreview: {
+            work_date: components["schemas"]["PermohonanDate"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            window_minutes: components["schemas"]["OvertimeMinutes"];
+            /** @description An IANA zone name. */
+            time_zone: string;
+            day_minutes_used: number | null;
+            day_minutes_max: number | null;
+            week_minutes_used: number | null;
+            week_minutes_max: number | null;
+        };
+        /** @description Cancel an order before the window start. The creator only. `expected_version` is the `row_version` that the caller saw. A replay of the same key and body returns the stored result with 200. */
+        RequestOvertimeOrderCancel: {
+            idempotency_key: components["schemas"]["Guid"];
+            expected_version: components["schemas"]["OvertimeRowVersion"];
+        };
+        /** @description The direct reports of the caller on `work_date`. `time_zone` is the zone of the work location of the employee on that date; the form converts the local clock times with it. */
+        ResponseOvertimeEmployeeLookup: {
+            items: {
+                id: components["schemas"]["Guid"];
+                employee_number: string;
+                name: string;
+                /** @description An IANA zone name. */
+                time_zone: string;
+            }[];
+        };
+        /**
+         * @description The tab of the realization list and of the holiday work list.
+         * @enum {string}
+         */
+        OvertimeListTab: "pending" | "done";
+        /** @description A row of the HR list of realizations. `verified_minutes` is null before the first verification. */
+        OvertimeRealizationRow: {
+            id: components["schemas"]["Guid"];
+            order_id: components["schemas"]["Guid"];
+            order_reference: string;
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            proposed_minutes: components["schemas"]["OvertimeMinutes"];
+            verified_minutes: components["schemas"]["OvertimeMinutes"] | null;
+            status: components["schemas"]["OvertimeRealizationStatus"];
+        };
+        ResponseOvertimeRealizationList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["OvertimeRealizationRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description One effective attendance pair that the proposal used, as a snapshot. */
+        OvertimeWorkedInterval: {
+            in: components["schemas"]["PermohonanInstant"];
+            out: components["schemas"]["PermohonanInstant"];
+        };
+        /** @description One verification row. The row with the largest `revision_no` is the current value (S13). */
+        OvertimeVerification: {
+            revision_no: number;
+            verified_minutes: components["schemas"]["OvertimeMinutes"];
+            reason: string;
+            verified_by_name: string;
+            created_at: components["schemas"]["PermohonanInstant"];
+        };
+        /** @description One realization. `worked_intervals` holds every attendance pair that the proposal used, so HR sees the breaks. It is empty when no complete pair exists. `revision_no` is the current revision (0 before the first verification); the form sends it as `expected_revision`. `verifications` is the history, oldest first. */
+        ResponseOvertimeRealization: {
+            id: components["schemas"]["Guid"];
+            order_id: components["schemas"]["Guid"];
+            order_reference: string;
+            employee_id: components["schemas"]["Guid"];
+            employee_name: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            window_start: components["schemas"]["PermohonanInstant"];
+            window_end: components["schemas"]["PermohonanInstant"];
+            day_type: components["schemas"]["OvertimeDayType"];
+            compensation: components["schemas"]["OvertimeCompensation"];
+            status: components["schemas"]["OvertimeRealizationStatus"];
+            proposed_minutes: components["schemas"]["OvertimeMinutes"];
+            worked_intervals: components["schemas"]["OvertimeWorkedInterval"][];
+            revision_no: number;
+            verified_minutes: components["schemas"]["OvertimeMinutes"] | null;
+            verifications: components["schemas"]["OvertimeVerification"][];
+        };
+        /** @description One verification. `verified_minutes` is 0 up to `proposed_minutes`; a larger value gives 422 `VERIFY_ABOVE_PROPOSAL`. `reason` (10 to 1,000 characters) is required when the value differs from the proposal and when `expected_revision` is above 0, also for a value that returns to the proposal; otherwise 422. For the first verification with the value of the proposal the server stores the text "Sesuai usulan". `expected_revision` is the `revision_no` that the caller loaded (0 for the first verification); another value gives 409 `STALE_VERSION`. */
+        RequestOvertimeVerification: {
+            idempotency_key: components["schemas"]["Guid"];
+            verified_minutes: components["schemas"]["OvertimeMinutes"];
+            reason?: components["schemas"]["OvertimeReason"];
+            expected_revision: number;
+        };
+        /** @enum {string} */
+        OvertimeHolidaySource: "ROSTER" | "ORDER";
+        /** @enum {string} */
+        OvertimeHolidayStatus: "PROPOSED" | "APPROVED" | "REFUSED";
+        /** @description A holiday work record. `proposal_revision` and `ready` come with every row; the decision dialog uses them (the catalog has no detail route). `ready` is false while a qualifying order of the same date has no realization or no link, and a `ROSTER` record is always ready. `decision_note` and `decided_at` are null while `PROPOSED`. `proposed_units` is a count of half days, 0 to 2. */
+        OvertimeHolidayWorkRow: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            employee_name: string;
+            work_date: components["schemas"]["PermohonanDate"];
+            source: components["schemas"]["OvertimeHolidaySource"];
+            reference_minutes: number;
+            worked_minutes: components["schemas"]["OvertimeMinutes"];
+            proposed_units: number;
+            status: components["schemas"]["OvertimeHolidayStatus"];
+            proposal_revision: number;
+            ready: boolean;
+            decision_note: string | null;
+            decided_at: components["schemas"]["PermohonanInstant"] | null;
+        };
+        ResponseOvertimeHolidayWorkList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["OvertimeHolidayWorkRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @enum {string} */
+        OvertimeHolidayDecision: "APPROVE" | "REFUSE";
+        /** @description `APPROVE` writes the credit through the port in the same transaction. `REFUSE` needs a `note` of 10 to 500 characters; a missing or short note gives 422. `expected_proposal_revision` is the `proposal_revision` that the row showed; another value gives 409 `STALE_PROPOSAL`. A record that is not `ready` gives 409 `REALIZATION_PENDING` for both decisions. The same key and body replay the first result with 200. */
+        RequestOvertimeHolidayDecision: {
+            idempotency_key: components["schemas"]["Guid"];
+            decision: components["schemas"]["OvertimeHolidayDecision"];
+            expected_proposal_revision: number;
+            note?: string;
         };
         /** @description One change request that the job made. */
         EntryImportRequest: {
@@ -21492,6 +22050,562 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessEnvelope"] & {
                         data: components["schemas"]["ResponseLeaveType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeMeOrderList: {
+        parameters: {
+            query?: {
+                chip?: components["schemas"]["OvertimeOwnChip"];
+                cursor?: components["schemas"]["OvertimeCursor"];
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the own orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeMyOrderList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeMeOrderGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeMyOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeMeOrderAccept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeAccept"];
+            };
+        };
+        responses: {
+            /** @description The order after the accept, or the replay of the same key (the first stored result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeMyOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeMeOrderDecline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeDecline"];
+            };
+        };
+        responses: {
+            /** @description The order after the decline, or the replay of the same key (the first stored result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeMyOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeOrderList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+                search?: string;
+                status?: components["schemas"]["OvertimeOrderStatus"];
+                employee_id?: components["schemas"]["Guid"];
+                from?: components["schemas"]["PermohonanDate"];
+                to?: components["schemas"]["PermohonanDate"];
+                day_type?: components["schemas"]["OvertimeDayType"];
+                sortBy?: components["schemas"]["OvertimeOrderSort"];
+                sortOrder?: components["schemas"]["PermohonanSortOrder"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of orders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeOrderList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeOrderCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeOrderCreate"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeOrder"];
+                    };
+                };
+            };
+            /** @description The stored order. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeOrderPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimePreview"];
+            };
+        };
+        responses: {
+            /** @description The checks and the totals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimePreview"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeOrderGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeOrderCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeOrderCancel"];
+            };
+        };
+        responses: {
+            /** @description The order after the cancel, or the replay of the same key (the first stored result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeOrder"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeLookupEmployees: {
+        parameters: {
+            query: {
+                work_date: components["schemas"]["PermohonanDate"];
+                search?: string;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeEmployeeLookup"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeRealizationList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+                tab?: components["schemas"]["OvertimeListTab"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of realizations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeRealizationList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeRealizationGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The realization. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeRealization"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeRealizationVerify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeVerification"];
+            };
+        };
+        responses: {
+            /** @description The replay of the same key; the first stored result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeRealization"];
+                    };
+                };
+            };
+            /** @description The realization after the verification. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeRealization"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeHolidayWorkList: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+                tab?: components["schemas"]["OvertimeListTab"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of holiday work records. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOvertimeHolidayWorkList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    overtimeHolidayWorkDecide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestOvertimeHolidayDecision"];
+            };
+        };
+        responses: {
+            /** @description The record after the decision, or the replay of the same key (the first stored result). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["OvertimeHolidayWorkRow"];
                     };
                 };
             };

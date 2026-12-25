@@ -58,6 +58,8 @@ tags:
     description: Time off, day change, and attendance requests, their approval queue, and the cancellation of an approved request.
   - name: leave
     description: Leave balances, the ledger, manual and uploaded adjustments, and the leave types.
+  - name: overtime
+    description: Overtime orders, the own accept and decline, the realizations and their verification, and holiday work.
 security:
   - bearerAuth: []
 paths:
@@ -593,6 +595,34 @@ paths:
     $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1deactivate"
   "/api/app/leave/types/{id}/activate":
     $ref: "./paths/leave.yaml#/~1api~1app~1leave~1types~1{id}~1activate"
+  "/api/app/overtime/me/orders":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders"
+  "/api/app/overtime/me/orders/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}"
+  "/api/app/overtime/me/orders/{id}/accept":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}~1accept"
+  "/api/app/overtime/me/orders/{id}/decline":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1me~1orders~1{id}~1decline"
+  "/api/app/overtime/orders":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders"
+  "/api/app/overtime/orders/preview":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1preview"
+  "/api/app/overtime/orders/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1{id}"
+  "/api/app/overtime/orders/{id}/cancel":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1orders~1{id}~1cancel"
+  "/api/app/overtime/lookups/employees":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1lookups~1employees"
+  "/api/app/overtime/realizations":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations"
+  "/api/app/overtime/realizations/{id}":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations~1{id}"
+  "/api/app/overtime/realizations/{id}/verifications":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1realizations~1{id}~1verifications"
+  "/api/app/overtime/holiday-work":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1holiday-work"
+  "/api/app/overtime/holiday-work/{id}/decisions":
+    $ref: "./paths/overtime.yaml#/~1api~1app~1overtime~1holiday-work~1{id}~1decisions"
 components:
   schemas:
     ImportIssueSeverity:
