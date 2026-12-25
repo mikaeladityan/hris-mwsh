@@ -2,12 +2,13 @@ package permohonan
 
 // The applier of an approved request (plan T46; flow.md → Applier per kind, BR8). It runs once, in the transaction of the
 // last approval, and chooses the effect by kind:
+//   - CANCELLATION: release of the named claims and Ledger.Reverse or DayChange.Remove (plan T47, service_cancel_apply.go).
 //
 //   - TIME_OFF: Ledger.Use, only for a type that deducts a balance. A type that deducts nothing makes no ledger call.
 //   - DAY_CHANGE: timeoffports.DayChangeApplier.Apply (schedule writes the day exception).
 //   - ATTENDANCE: attendanceports.AttendanceRequestApplier.ApplyRequest, then the correction id goes on the detail row.
 //
-// A failure of any effect returns an error, so the decision rolls back as a whole. CANCELLATION is added by plan T47.
+// A failure of any effect returns an error, so the decision rolls back as a whole.
 
 import (
 	"context"
@@ -29,6 +30,9 @@ type kindApplier struct {
 	Ledger     timeoffports.Ledger
 	DayChange  timeoffports.DayChangeApplier
 	Attendance attendanceports.AttendanceRequestApplier
+	// Today is the business date of the work location of an employee. The approval of a CANCELLATION needs it to check
+	// that each named day is still in the future (plan T47). nil fails closed.
+	Today func(ctx context.Context, d dbtx, employeeID string) (time.Time, error)
 }
 
 var _ requestApplier = kindApplier{}
@@ -42,24 +46,26 @@ func (s *service) withKindApplier(dayChange timeoffports.DayChangeApplier, atten
 	if attendance == nil {
 		attendance = attendanceports.UnwiredApplier{}
 	}
-	s.Applier = kindApplier{Ledger: s.Ledger, DayChange: dayChange, Attendance: attendance}
+	s.Applier = kindApplier{Ledger: s.Ledger, DayChange: dayChange, Attendance: attendance, Today: s.localToday}
 }
 
 // Apply runs the effect of the kind. It returns an *httpx.AppError of a port unchanged.
 func (a kindApplier) Apply(ctx context.Context, tx dbtx, header store.PermohonanRequest, actorAccountID string) error {
 	switch header.Kind {
 	case store.PermohonanKindTIMEOFF:
-		return a.applyTimeOff(ctx, tx, header)
+		return a.applyTimeOff(ctx, tx, header, actorAccountID)
 	case store.PermohonanKindDAYCHANGE:
 		return a.applyDayChange(ctx, tx, header, actorAccountID)
 	case store.PermohonanKindATTENDANCE:
 		return a.applyAttendance(ctx, tx, header, actorAccountID)
+	case store.PermohonanKindCANCELLATION:
+		return a.applyCancellation(ctx, tx, header, actorAccountID)
 	default:
 		return fmt.Errorf("permohonan: no applier for kind %q", header.Kind)
 	}
 }
 
-func (a kindApplier) applyTimeOff(ctx context.Context, tx dbtx, header store.PermohonanRequest) error {
+func (a kindApplier) applyTimeOff(ctx context.Context, tx dbtx, header store.PermohonanRequest, actorAccountID string) error {
 	q := store.New(tx)
 	detail, err := q.GetTimeOff(ctx, header.ID)
 	if err != nil {
@@ -76,16 +82,16 @@ func (a kindApplier) applyTimeOff(ctx context.Context, tx dbtx, header store.Per
 	if err != nil {
 		return fmt.Errorf("permohonan: list day claims: %w", err)
 	}
-	return useLedger(ctx, tx, a.Ledger, header.ID, useDays(claims))
+	return useLedger(ctx, tx, a.Ledger, header.ID, useDays(claims), actorAccountID)
 }
 
 // useLedger converts the hold of the request into usage. The call site of the port amendment (ActorAccountID on
 // UseInput) is here.
-func useLedger(ctx context.Context, tx dbtx, ledger timeoffports.Ledger, requestID string, days []time.Time) error {
+func useLedger(ctx context.Context, tx dbtx, ledger timeoffports.Ledger, requestID string, days []time.Time, actorAccountID string) error {
 	if ledger == nil {
 		return errors.New("permohonan: no ledger is wired for an approval")
 	}
-	_, err := ledger.Use(ctx, tx, timeoffports.UseInput{RequestID: requestID, Days: days})
+	_, err := ledger.Use(ctx, tx, timeoffports.UseInput{RequestID: requestID, Days: days, ActorAccountID: actorAccountID})
 	return wrapPortError("use units", err)
 }
 

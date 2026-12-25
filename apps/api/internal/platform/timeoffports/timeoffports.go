@@ -47,12 +47,16 @@ type HoldInput struct {
 	Units      int
 	// AsOf is the business date of the work location. It decides which lots are usable.
 	AsOf time.Time
+	// ActorAccountID is the account that causes the entry. A user action always has one (leave data.md BR1).
+	ActorAccountID string
 }
 
 // UseInput converts the hold of a request into usage for the given days.
 type UseInput struct {
 	RequestID string
 	Days      []time.Time
+	// ActorAccountID is the approver account.
+	ActorAccountID string
 }
 
 // ReverseInput gives units back for days of an approved request that is cancelled.
@@ -63,6 +67,8 @@ type ReverseInput struct {
 	// second cancellation of the same source request on other days is a new operation (S11).
 	CancellationID string
 	Days           []time.Time
+	// ActorAccountID is the approver account of the cancellation.
+	ActorAccountID string
 }
 
 // Balance is the balance of one bucket.
@@ -122,6 +128,8 @@ type CreditInput struct {
 	// idempotency reference: a second call with the same pair creates no second lot.
 	Source   string
 	RecordID string
+	// ActorAccountID is the account that causes the credit (the HR verifier).
+	ActorAccountID string
 }
 
 // CompCreditor credits compensation leave. overtime calls it, leave implements it (BR13).

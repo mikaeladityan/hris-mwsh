@@ -437,6 +437,7 @@ func (s *service) hold(ctx context.Context, tx dbtx, header store.PermohonanRequ
 	}
 	_, err := s.Ledger.Hold(ctx, tx, timeoffports.HoldInput{
 		RequestID: header.ID, EmployeeID: header.EmployeeID, Bucket: string(c.Type.Deducts), Units: c.Units, AsOf: c.Today,
+		ActorAccountID: header.CreatedByAccountID,
 	})
 	var app *httpx.AppError
 	if errors.As(err, &app) {

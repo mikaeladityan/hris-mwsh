@@ -90,12 +90,16 @@ func (l *ledgerCalls) Use(_ context.Context, _ timeoffports.DBTX, in timeoffport
 	return nil, l.err
 }
 
-// AB12: the applier of a kind that has no effect yet fails closed, so no approval skips its effect.
+// AB12: an unknown kind, and a CANCELLATION whose applier is not wired, fail closed, so no approval skips its effect.
 func TestApplierPerKind(t *testing.T) {
 	a := kindApplier{Ledger: &ledgerCalls{}}
-	err := a.Apply(context.Background(), nil, store.PermohonanRequest{Kind: store.PermohonanKindCANCELLATION}, "acc")
+	err := a.Apply(context.Background(), nil, store.PermohonanRequest{Kind: store.PermohonanKind("OTHER")}, "acc")
 	if err == nil {
 		t.Fatal("a kind with no applier must fail")
+	}
+	err = a.Apply(context.Background(), nil, store.PermohonanRequest{Kind: store.PermohonanKindCANCELLATION}, "acc")
+	if err == nil {
+		t.Fatal("a CANCELLATION with no date reader must fail closed")
 	}
 }
 
@@ -103,12 +107,12 @@ func TestApplierPerKind(t *testing.T) {
 func TestApplyLedgerAppErrorPassesThrough(t *testing.T) {
 	want := domainError(CodeInsufficientBalance, "Saldo tidak cukup")
 	ledger := &ledgerCalls{err: want}
-	err := useLedger(context.Background(), nil, ledger, "req", []time.Time{time.Date(2027, 3, 10, 0, 0, 0, 0, time.UTC)})
+	err := useLedger(context.Background(), nil, ledger, "req", []time.Time{time.Date(2027, 3, 10, 0, 0, 0, 0, time.UTC)}, "acc-approver")
 	var app *httpx.AppError
 	if !errors.As(err, &app) || app.Code != CodeInsufficientBalance {
 		t.Fatalf("error %v, want INSUFFICIENT_BALANCE", err)
 	}
-	if len(ledger.uses) != 1 || ledger.uses[0].RequestID != "req" {
+	if len(ledger.uses) != 1 || ledger.uses[0].RequestID != "req" || ledger.uses[0].ActorAccountID != "acc-approver" {
 		t.Fatalf("calls %+v", ledger.uses)
 	}
 }
