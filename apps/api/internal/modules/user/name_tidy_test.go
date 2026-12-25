@@ -190,8 +190,14 @@ func TestACS05_AProfileUpdateOutsideTheScopeAnswersLikeAMissingIdAndChangesNoNam
 	missing := e.do(http.MethodPatch, base+"/"+gid(9999)+"/profile", token, body)
 
 	wantError(t, outside, 404, "NotFoundError", "NOT_FOUND", "")
-	// The request id differs for each request, so the two answers are compared without it.
+	// The request id differs for each request, so the values are not compared. Both answers must carry one (ntci-r1 F2):
+	// a client could tell the two answers apart when only one has it.
 	outsideBody, missingBody := decodeMap(t, outside), decodeMap(t, missing)
+	for name, body := range map[string]map[string]any{"out of scope": outsideBody, "missing id": missingBody} {
+		if id, ok := body["requestId"].(string); !ok || id == "" {
+			t.Fatalf("%s answer has no requestId: %v", name, body)
+		}
+	}
 	delete(outsideBody, "requestId")
 	delete(missingBody, "requestId")
 	if outside.Code != missing.Code || !reflect.DeepEqual(outsideBody, missingBody) {

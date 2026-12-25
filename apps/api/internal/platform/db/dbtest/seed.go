@@ -36,13 +36,30 @@ func ResetAccessData(t testing.TB, pool *pgxpool.Pool) {
 // The value and the key repeat the first value of apps/api/internal/platform/hrsettings/hrsettings_name_tidy.go.
 func SeedNameTidyRules(t testing.TB, pool *pgxpool.Pool) {
 	t.Helper()
-	exec(t, pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-		VALUES ('name_tidy.rules', 'settings', 'Aturan perapian nama', 'object', '{"type":"object"}'::jsonb,
-		        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`)
-	exec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`)
-	exec(t, pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-		VALUES ('name_tidy.rules', 'global', '{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}'::jsonb,
-		        '2020-01-01', now())`)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// One transaction: a failed write leaves no partial fixture (ntci-r1 F3).
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("dbtest seed: %v", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, stmt := range []string{
+		`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
+			VALUES ('name_tidy.rules', 'settings', 'Aturan perapian nama', 'object', '{"type":"object"}'::jsonb,
+			        ARRAY['global']::settings_scope_level[], now()) ON CONFLICT (key) DO NOTHING`,
+		`DELETE FROM settings_parameter_versions WHERE parameter_key = 'name_tidy.rules'`,
+		`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+			VALUES ('name_tidy.rules', 'global', '{"fixed_words":["bin","binti","van","de","al"],"short_capitals_max_letters":3}'::jsonb,
+			        '2020-01-01', now())`,
+	} {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			t.Fatalf("dbtest seed: %v", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatalf("dbtest seed: %v", err)
+	}
 }
 
 // SeedDivision inserts a Division. parentID "" means a root.

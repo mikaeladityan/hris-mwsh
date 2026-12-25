@@ -223,13 +223,15 @@ func TestAC164_TheJobStoresTheTidyName(t *testing.T) {
 	}
 }
 
-// Both rows have the match key of `ix`, although their SQL lower values differ. The name check of the import
+// Both rows have the match key of `i.x`, but their tidy results differ: a word with a dot stays as typed (BR72 step
+// 3(b)), so `ı.x` and `I.x` stay apart and only the match key joins them (ntci-r1 F1). A plain string compare of the
+// tidy results finds no duplicate, so the test fails without the match key. The name check of the import
 // (`letterOrDigit`) accepts ASCII letters and digits only, so the dotless letter comes with an ASCII letter: the row
 // `ı` alone would answer NAME_NO_LETTER_OR_DIGIT before the duplicate check.
 func TestAC164_TwoRowsWithOneMatchKeyAreDuplicates(t *testing.T) {
 	f := newImportFixture(t)
 
-	pv := f.mustPreview("positions", posHeader+"ıx,\r\nIx,\r\n")
+	pv := f.mustPreview("positions", posHeader+"ı.x,\r\nI.x,\r\n")
 
 	if it := issueOf(pv, 3, "name"); it == nil || it.Code != "DUPLICATE_KEY" {
 		t.Fatalf("row 3 = %+v, want DUPLICATE_KEY", it)
