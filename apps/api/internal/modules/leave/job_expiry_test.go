@@ -140,6 +140,10 @@ func (e *expiryEnv) adjustLotFor(employee string, units int32, periodStart, expi
 	return lotID
 }
 
+// madeToday is true for the creation day of a lot that a test makes now. The lots table is append-only, so a test cannot
+// move created_at; an old ADJUST lot with no period dates its carry target from that day (s2-F1).
+func madeToday(on time.Time) bool { return !on.After(time.Now()) }
+
 // grantPeriod makes a GRANT lot for a period of 12 months that starts on periodStart.
 func (e *expiryEnv) grantPeriod(employee string, units int32, periodStart, expires string) string {
 	e.t.Helper()
@@ -398,7 +402,8 @@ func TestCarryLimitTwoLots_AC32(t *testing.T) {
 		if !on.Before(day("2027-09-15")) {
 			terms.CarryOverUnits = 2
 		}
-		if on.Equal(day("2027-10-10")) {
+		// The old lot L2 was made with 7 expiry months (s2-F1: the target follows the months of the day it was made).
+		if madeToday(on) {
 			terms.ExpiryMonths = 7
 		}
 		return terms
@@ -470,7 +475,10 @@ func TestExpiryHeldLotApprovalUsesLotA_AC30(t *testing.T) {
 	emp := e.employee()
 	a, _ := e.grant(emp, 4, "2027-09-10")
 	b, _ := e.grant(emp, 4, "2028-09-10")
-	ledger := NewLedger(fixedSettings{terms: AnnualTerms{PeriodMonths: 12, ExpiryMonths: 6}}, func() time.Time { return day("2027-09-01") }, time.UTC)
+	// The ledger clock moves past the lapse date of A before the approval, so an approval that refuses a lapsed lot by the
+	// clock fails this test (s2-F2).
+	ledgerNow := day("2027-09-01")
+	ledger := NewLedger(fixedSettings{terms: AnnualTerms{PeriodMonths: 12, ExpiryMonths: 6}}, func() time.Time { return ledgerNow }, time.UTC)
 	ctx := context.Background()
 	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
 		_, err := ledger.Hold(ctx, tx, timeoffports.HoldInput{
@@ -486,6 +494,7 @@ func TestExpiryHeldLotApprovalUsesLotA_AC30(t *testing.T) {
 	if e.left(a) != 4 || e.left(b) != 4 {
 		t.Fatalf("after the runs: A left %d, B left %d, want 4 and 4", e.left(a), e.left(b))
 	}
+	ledgerNow = day("2027-09-14")
 	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
 		_, err := ledger.Use(ctx, tx, timeoffports.UseInput{
 			RequestID: "ac30-request", Days: []time.Time{day("2027-09-14"), day("2027-09-15")}, ActorAccountID: e.actor,
@@ -530,6 +539,36 @@ func TestCarryAdjustLotKeepsItsTarget(t *testing.T) {
 	}
 	if e.balance(emp) != 4 {
 		t.Fatalf("balance = %d, want 4 (the limit)", e.balance(emp))
+	}
+	e.replayMatchesHead(emp)
+}
+
+// s2-F1 (BR5, AC32): an old ADJUST lot has no period start. Its target follows the expiry months of the day the lot was
+// made (6), not the months in force on its lapse date (3). The January transfer already reached the limit of 4 units, so
+// the old lot carries nothing.
+func TestCarryOldAdjustLotUsesTheExpiryMonthsOfItsDay(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	e.terms = func(_ string, on time.Time) ExpiryTerms {
+		terms := ExpiryTerms{CarryOverUnits: 4, PeriodMonths: 12, ExpiryMonths: 6}
+		if !madeToday(on) && !on.Before(day("2027-07-01")) {
+			terms.ExpiryMonths = 3
+		}
+		return terms
+	}
+	emp := e.employee()
+	january := e.adjustLotFor(emp, 4, "2027-01-01", "2027-01-15")
+	old := e.adjustLot(emp, 4, "2027-07-01")
+	e.run("2027-01-15")
+	if e.sum(january, kindCarry) != -4 {
+		t.Fatalf("the January lot carried %d, want -4", e.sum(january, kindCarry))
+	}
+
+	e.run("2027-07-01")
+	if e.sum(old, kindCarry) != 0 || e.sum(old, kindExpire) != -4 {
+		t.Fatalf("old lot carry %d, expire %d; want 0 and -4", e.sum(old, kindCarry), e.sum(old, kindExpire))
+	}
+	if carry := e.carryLots(emp); len(carry) != 1 || carry[0].Units != 4 {
+		t.Fatalf("carry lots = %+v, want one lot of 4 units", carry)
 	}
 	e.replayMatchesHead(emp)
 }

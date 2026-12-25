@@ -277,7 +277,7 @@ func readLotExpiryState(ctx context.Context, tx pgx.Tx, lotID string) (lotExpiry
 	}
 	s := lotExpiryState{
 		ID: row.ID, EmployeeID: row.EmployeeID, Bucket: row.Bucket, Source: row.Source, ExpiresOn: row.ExpiresOn.Time,
-		UnitsLeft: row.UnitsLeft, HeldInLot: row.HeldInLot, Returned: row.ReturnedUnits, Expired: row.ExpiredUnits,
+		CreatedAt: row.CreatedAt.Time, UnitsLeft: row.UnitsLeft, HeldInLot: row.HeldInLot, Returned: row.ReturnedUnits, Expired: row.ExpiredUnits,
 	}
 	if row.PeriodStart.Valid {
 		start := row.PeriodStart.Time
@@ -313,7 +313,21 @@ func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (e
 	if terms.CarryOverUnits == 0 {
 		return planExpiry(s, 0), carryTarget{}, nil
 	}
-	start := carryTargetStart(s, terms.ExpiryMonths)
+	// A lot with neither date was dated with the expiry months of its creation day, so the target follows that value and
+	// not the value in force on expires_on (s2-F1).
+	expiryMonths := terms.ExpiryMonths
+	if s.PeriodEnd == nil && s.PeriodStart == nil {
+		y, m, d := s.CreatedAt.In(j.loc).Date()
+		created, err := j.settings.ExpiryTerms(ctx, tx, s.EmployeeID, time.Date(y, m, d, 0, 0, 0, 0, time.UTC))
+		if err != nil {
+			return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: read the expiry terms of the lot day: %w", err)
+		}
+		if err := created.validate(); err != nil {
+			return expiryPlan{}, carryTarget{}, err
+		}
+		expiryMonths = created.ExpiryMonths
+	}
+	start := carryTargetStart(s, expiryMonths)
 	stored, err := store.New(tx).SumCarryStored(ctx, store.SumCarryStoredParams{EmployeeID: s.EmployeeID, TargetStart: dateValue(start)})
 	if err != nil {
 		return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: sum the stored carry: %w", err)
