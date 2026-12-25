@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,7 +101,7 @@ func newOrderEnv(t *testing.T) *orderEnv {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	n := nextSeq()
-	e := &orderEnv{t: t, pool: pool, plan: &fakePlanner{calendarOff: map[string]bool{}}, note: &fakeNotifier{}, prefix: fmt.Sprintf("ot55x%d", n)}
+	e := &orderEnv{t: t, pool: pool, plan: &fakePlanner{calendarOff: map[string]bool{}}, note: &fakeNotifier{}, prefix: fmt.Sprintf("ot55x%d-", n)}
 	t.Cleanup(e.cleanup)
 
 	e.company = e.str(`INSERT INTO companies (code, legal_name, updated_at) VALUES ($1, $1, now()) RETURNING id`, fmt.Sprintf("OT5A%d", n))
@@ -189,11 +190,11 @@ func jakartaTime(date, clock string) time.Time {
 	return v.Add(-7 * time.Hour) // the zone of the fixture is UTC+7
 }
 
-var keySeq int
+var keySeq atomic.Uint64
 
+// newKey returns a new idempotency key. The counter is atomic, so parallel goroutines never get the same key.
 func newKey() string {
-	keySeq++
-	return fmt.Sprintf("00000000-0000-4000-8000-%012d", keySeq)
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", keySeq.Add(1))
 }
 
 // create runs CreateOrder as Ragel with a new key.
@@ -209,6 +210,29 @@ func (e *orderEnv) mustCreate(req orderRequest) CreatedOrder {
 		e.t.Fatalf("create %v..%v: %v", req.WindowStart, req.WindowEnd, err)
 	}
 	return out
+}
+
+// waitForLockWaiters waits until n sessions wait for the employee lock of Reffy (pg_locks, advisory lock, not granted). It
+// fails the test when they do not show within the limit. A create that never takes the lock never shows as a waiter.
+func (e *orderEnv) waitForLockWaiters(n int) {
+	e.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var waiting int
+		if err := e.pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND NOT granted AND objsubid = 2
+			AND classid::bigint = $1 AND objid::bigint = (hashtext($2::text)::bigint & 4294967295)`,
+			int64(LockNamespaceEmployeeOrders), e.emp).Scan(&waiting); err != nil {
+			e.t.Fatalf("read pg_locks: %v", err)
+		}
+		if waiting >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			e.t.Fatalf("%d session(s) wait for the employee lock, want %d: the create does not take the lock", waiting, n)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // orderCount counts the order rows of Reffy.

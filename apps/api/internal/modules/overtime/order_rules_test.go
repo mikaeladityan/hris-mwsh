@@ -3,6 +3,7 @@ package overtime
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -260,7 +261,8 @@ func TestValidateReasonAndCompensation(t *testing.T) {
 	}
 }
 
-// S11: the same body gives the same hash. Another window gives another hash. A client work date is not part of it.
+// S11: the same body gives the same hash. A change of any field the client chooses gives another hash, the optional client
+// work date included (tobo-r1-s12-F1). The space around the reason does not count.
 func TestOrderRequestHash(t *testing.T) {
 	a := orderRequest{EmployeeID: "e1", WindowStart: mustTime(t, "2027-03-02T11:00:00Z"), WindowEnd: mustTime(t, "2027-03-02T13:00:00Z"),
 		Compensation: CompensationPay, Reason: "Pekerjaan mendesak akhir bulan"}
@@ -268,9 +270,27 @@ func TestOrderRequestHash(t *testing.T) {
 	if a.hash() != b.hash() {
 		t.Fatal("the same request must give the same hash")
 	}
-	b.WindowEnd = b.WindowEnd.Add(time.Minute)
-	if a.hash() == b.hash() {
-		t.Fatal("another window must give another hash")
+	day1, day2 := mustTime(t, "2027-03-02T00:00:00Z"), mustTime(t, "2027-03-03T00:00:00Z")
+	withDate := func(d *time.Time) orderRequest { r := a; r.ClientWorkDate = d; return r }
+	changes := map[string]orderRequest{
+		"employee":     func() orderRequest { r := a; r.EmployeeID = "e2"; return r }(),
+		"window start": func() orderRequest { r := a; r.WindowStart = r.WindowStart.Add(time.Minute); return r }(),
+		"window end":   func() orderRequest { r := a; r.WindowEnd = r.WindowEnd.Add(time.Minute); return r }(),
+		"compensation": func() orderRequest { r := a; r.Compensation = CompensationCompLeave; return r }(),
+		"reason":       func() orderRequest { r := a; r.Reason = "Pekerjaan mendesak akhir pekan"; return r }(),
+		"client date":  withDate(&day1),
+	}
+	for name, changed := range changes {
+		if a.hash() == changed.hash() {
+			t.Errorf("a change of the %s must give another hash", name)
+		}
+	}
+	if withDate(&day1).hash() == withDate(&day2).hash() {
+		t.Error("another client work date must give another hash")
+	}
+	sameDay := day1
+	if withDate(&day1).hash() != withDate(&sameDay).hash() {
+		t.Error("the same client work date must give the same hash")
 	}
 	c := a
 	c.Reason = "  Pekerjaan mendesak akhir bulan  "
@@ -279,17 +299,19 @@ func TestOrderRequestHash(t *testing.T) {
 	}
 }
 
+var referenceShape = regexp.MustCompile(`^LMB-[0-9A-F]{8}$`)
+
+// data.md: the reference is "LMB-" and eight hexadecimal digits. The format test does not compare two random values.
 func TestNewOrderReferenceShape(t *testing.T) {
 	ref, err := newOrderReference()
 	if err != nil {
 		t.Fatalf("reference: %v", err)
 	}
-	if len(ref) != 12 || !strings.HasPrefix(ref, "LMB-") {
-		t.Fatalf("reference = %q, want LMB- and 8 hex digits", ref)
+	if !referenceShape.MatchString(ref) {
+		t.Fatalf("reference = %q, want LMB- and 8 hexadecimal digits", ref)
 	}
-	other, _ := newOrderReference()
-	if ref == other {
-		t.Fatal("two references must differ")
+	if referenceShape.MatchString("LMB-zzzzzzzz") {
+		t.Fatal("the shape check must refuse non-hexadecimal digits")
 	}
 }
 

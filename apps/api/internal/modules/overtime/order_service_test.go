@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -53,33 +54,58 @@ func TestOrderCreate_AC1(t *testing.T) {
 	appError(t, err, http.StatusUnprocessableEntity, CodeDailyLimit)
 }
 
-// AC2, BR5: 1,000 live minutes in the week, then 80 minutes give 201 (1,080). 90 minutes give OVERTIME_WEEKLY_LIMIT.
-func TestOrderCaps_AC2(t *testing.T) {
-	e := newOrderEnv(t)
-	for _, day := range []string{mon, tue, wed, thu} {
-		e.mustCreate(e.request(day, "18:00", "22:00", "")) // 4 x 240 = 960
-	}
-	e.mustCreate(e.request(fri, "18:00", "18:40", "")) // 1,000
+// liveStatuses are the statuses whose minutes count against the caps (BR5).
+var liveStatuses = []string{"PENDING", "APPROVED", "ACTIVE"}
 
-	_, err := e.create(e.request(fri, "19:00", "20:30", "")) // 90 minutes: 1,090
-	appError(t, err, http.StatusUnprocessableEntity, CodeWeeklyLimit)
-
-	if _, err := e.create(e.request(fri, "19:00", "20:20", "")); err != nil { // 80 minutes: 1,080
-		t.Fatalf("80 minutes up to the cap: %v", err)
+// orderInStatus creates a workday order for Reffy and moves it to a live status through the real lifecycle.
+func (e *lifeEnv) orderInStatus(status, date, from, to string) store.OvertimeOrder {
+	e.t.Helper()
+	switch status {
+	case "APPROVED":
+		return e.approvedOrder(date, from, to)
+	case "ACTIVE":
+		return e.activeOrder(date, from, to)
+	default:
+		return e.mustCreate(e.request(date, from, to, "")).Order
 	}
 }
 
-// BR5: only a live order (PENDING, APPROVED, ACTIVE) counts. A cancelled order frees its minutes.
+// AC2, BR5: 1,000 live minutes in the week, then 80 minutes give 201 (1,080). 90 minutes give OVERTIME_WEEKLY_LIMIT. The
+// 1,000 minutes sit in an order of each live status, so a query that sums only PENDING orders fails the test.
+func TestOrderCaps_AC2(t *testing.T) {
+	for _, status := range liveStatuses {
+		t.Run(status, func(t *testing.T) {
+			e := newLifeEnv(t)
+			for _, day := range []string{mon, tue, wed, thu} {
+				e.orderInStatus(status, day, "18:00", "22:00") // 4 x 240 = 960
+			}
+			e.orderInStatus(status, fri, "18:00", "18:40") // 1,000
+
+			_, err := e.create(e.request(fri, "19:00", "20:30", "")) // 90 minutes: 1,090
+			appError(t, err, http.StatusUnprocessableEntity, CodeWeeklyLimit)
+
+			if _, err := e.create(e.request(fri, "19:00", "20:20", "")); err != nil { // 80 minutes: 1,080
+				t.Fatalf("80 minutes up to the cap: %v", err)
+			}
+		})
+	}
+}
+
+// BR5, AC2: the day cap counts a live order of every status. A cancelled order frees its minutes.
 func TestOrderCaps_BR5(t *testing.T) {
-	e := newOrderEnv(t)
-	first := e.mustCreate(e.request(tue, "18:00", "22:00", ""))
+	for _, status := range liveStatuses {
+		t.Run(status, func(t *testing.T) {
+			e := newLifeEnv(t)
+			first := e.orderInStatus(status, tue, "18:00", "22:00")
 
-	_, err := e.create(e.request(tue, "22:00", "22:30", "")) // 270 on the date
-	appError(t, err, http.StatusUnprocessableEntity, CodeDailyLimit)
+			_, err := e.create(e.request(tue, "22:00", "22:30", "")) // 270 on the date
+			appError(t, err, http.StatusUnprocessableEntity, CodeDailyLimit)
 
-	e.exec(`UPDATE overtime_orders SET status = 'CANCELLED', current_step_order = NULL, cancelled_at = now(), row_version = row_version + 1 WHERE id = $1`, first.Order.ID)
-	if _, err := e.create(e.request(tue, "22:00", "22:30", "")); err != nil {
-		t.Fatalf("after the cancel: %v", err)
+			e.exec(`UPDATE overtime_orders SET status = 'CANCELLED', current_step_order = NULL, cancelled_at = now(), row_version = row_version + 1 WHERE id = $1`, first.ID)
+			if _, err := e.create(e.request(tue, "22:00", "22:30", "")); err != nil {
+				t.Fatalf("after the cancel: %v", err)
+			}
+		})
 	}
 }
 
@@ -137,6 +163,18 @@ func TestOrderTwoOrdersSameDate_AC21(t *testing.T) {
 	appError(t, err, http.StatusUnprocessableEntity, CodeDailyLimit)
 
 	// Parallel: two distinct windows of 180 minutes on Wednesday, both pass the check before any insert without the lock.
+	// A holder takes the employee lock first. The test waits until both creates wait for that lock, then releases it. With
+	// no lock in the create, neither would wait and the test fails at the wait. With the lock, the second create reads the
+	// minutes of the first one after it, so exactly one create wins (tobo-r1-s17-F3).
+	ctx := context.Background()
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2::text))`, LockNamespaceEmployeeOrders, e.emp); err != nil {
+		t.Fatalf("take lock: %v", err)
+	}
 	var wg sync.WaitGroup
 	results := make([]error, 2)
 	for i, win := range [][2]string{{"18:00", "21:00"}, {"21:00", "00:00"}} {
@@ -145,6 +183,10 @@ func TestOrderTwoOrdersSameDate_AC21(t *testing.T) {
 			defer wg.Done()
 			_, results[i] = e.svc.CreateOrder(e.ctx, e.ragel(), newKey(), e.request(wed, win[0], win[1], ""))
 		}()
+	}
+	e.waitForLockWaiters(2)
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatalf("release: %v", err)
 	}
 	wg.Wait()
 	wins := 0
@@ -177,8 +219,9 @@ func TestOrderEligibility_AC8(t *testing.T) {
 // in Go, so the exclusion constraint raises it and the service maps it. An order 20:00 to 21:00 is accepted. The preview
 // reports the same overlap.
 func TestOrderOverlap422_AC9(t *testing.T) {
-	e := newOrderEnv(t)
-	first := e.mustCreate(e.request(tue, "18:00", "20:00", ""))
+	e := newLifeEnv(t)
+	// The first order is ACTIVE: a check that ignores ACTIVE orders must fail this test (BR7).
+	first := e.orderInStatus("ACTIVE", tue, "18:00", "20:00")
 
 	_, err := e.create(e.request(tue, "19:30", "21:00", ""))
 	appError(t, err, http.StatusUnprocessableEntity, CodeOverlap)
@@ -188,7 +231,7 @@ func TestOrderOverlap422_AC9(t *testing.T) {
 	if _, err := e.create(e.request(tue, "20:00", "21:00", "")); err != nil {
 		t.Fatalf("an order that touches the first one: %v", err)
 	}
-	e.exec(`UPDATE overtime_orders SET status = 'CANCELLED', current_step_order = NULL, cancelled_at = now() WHERE id = $1`, first.Order.ID)
+	e.exec(`UPDATE overtime_orders SET status = 'CANCELLED', current_step_order = NULL, cancelled_at = now() WHERE id = $1`, first.ID)
 	if _, err := e.create(e.request(tue, "18:00", "19:00", "")); err != nil {
 		t.Fatalf("a cancelled order frees its window: %v", err)
 	}
@@ -429,10 +472,13 @@ func TestOrderCapsLockHeld(t *testing.T) {
 		_, err := e.svc.CreateOrder(e.ctx, e.ragel(), newKey(), e.request(tue, "18:00", "20:00", ""))
 		done <- err
 	}()
+	// The create must show as a waiter of the employee lock. A create that skips the lock never shows, and the wait fails
+	// the test (tobo-r1-s18-F1).
+	e.waitForLockWaiters(1)
 	select {
 	case err := <-done:
 		t.Fatalf("the create finished while the lock was held: %v", err)
-	case <-time.After(500 * time.Millisecond):
+	default:
 	}
 	if n := e.orderCount(); n != 0 {
 		t.Fatalf("rows while blocked = %d, want 0", n)

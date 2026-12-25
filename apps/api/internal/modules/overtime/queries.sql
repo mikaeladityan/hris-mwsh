@@ -224,6 +224,23 @@ INSERT INTO overtime_order_steps (
 )
 RETURNING *;
 
+-- name: InsertOrderSteps :many
+-- The batch form of InsertOrderStep (D09): every step of one order in one statement. The arrays hold one element per step.
+-- An empty text means NULL (a text array cannot hold NULL in the generated type). The rows come back in no fixed order.
+INSERT INTO overtime_order_steps (
+    order_id, step_order, approver_kind, approver_employee_id, permission_key, status, due_at, activated_at, decided_at, updated_at
+)
+SELECT t.order_id, t.step_order, t.approver_kind, NULLIF(t.approver_employee_id, ''), NULLIF(t.permission_key, ''),
+       t.status, t.due_at, t.activated_at, t.decided_at, t.updated_at
+FROM (
+    SELECT sqlc.arg(order_id)::text AS order_id, sqlc.arg(now)::timestamptz AS updated_at,
+           unnest(sqlc.arg(step_orders)::int[]) AS step_order, unnest(sqlc.arg(approver_kinds)::text[]) AS approver_kind,
+           unnest(sqlc.arg(approver_employee_ids)::text[]) AS approver_employee_id, unnest(sqlc.arg(permission_keys)::text[]) AS permission_key,
+           unnest(sqlc.arg(statuses)::text[]) AS status, unnest(sqlc.arg(due_ats)::timestamptz[]) AS due_at,
+           unnest(sqlc.arg(activated_ats)::timestamptz[]) AS activated_at, unnest(sqlc.arg(decided_ats)::timestamptz[]) AS decided_at
+) AS t
+RETURNING *;
+
 -- name: ListOrderSteps :many
 SELECT * FROM overtime_order_steps WHERE order_id = sqlc.arg(order_id)::text ORDER BY step_order;
 

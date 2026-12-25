@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -175,7 +176,7 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, key string, req 
 		return CreatedOrder{}, err
 	}
 	hash := req.hash()
-	if first, found, err := s.replay(ctx, s.pool, actor.AccountID, key, hash); err != nil || found {
+	if first, found, err := s.replay(ctx, s.pool, actor, key, hash); err != nil || found {
 		return first, err
 	}
 
@@ -195,7 +196,7 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, key string, req 
 			return fmt.Errorf("overtime: lock employee orders: %w", err)
 		}
 		// A parallel create with the same key finished while this one waited for the lock: replay it.
-		if first, found, err := s.replay(ctx, tx, actor.AccountID, key, hash); err != nil || found {
+		if first, found, err := s.replay(ctx, tx, actor, key, hash); err != nil || found {
 			out = first
 			return err
 		}
@@ -211,7 +212,7 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, key string, req 
 	})
 	if errors.Is(err, ErrCreateKeyTaken) {
 		// The same key came in for another employee in parallel. The first one won: answer its replay or the conflict.
-		first, found, rerr := s.replay(ctx, s.pool, actor.AccountID, key, hash)
+		first, found, rerr := s.replay(ctx, s.pool, actor, key, hash)
 		if rerr != nil {
 			return CreatedOrder{}, rerr
 		}
@@ -223,14 +224,19 @@ func (s *Service) CreateOrder(ctx context.Context, actor Actor, key string, req 
 }
 
 // replay reads the order that the key created. found is false when the key is new. Another body gives 409 (S11).
-func (s *Service) replay(ctx context.Context, d dbstore.DBTX, accountID, key, hash string) (CreatedOrder, bool, error) {
+// An order outside the company list of the actor is a 404, before the hash and the steps are read (BR15, S05): a replay
+// after the access was revoked must not return the order.
+func (s *Service) replay(ctx context.Context, d dbstore.DBTX, actor Actor, key, hash string) (CreatedOrder, bool, error) {
 	q := store.New(d)
-	order, err := q.GetOrderByCreateKey(ctx, store.GetOrderByCreateKeyParams{CreatedByAccountID: accountID, IdempotencyKey: key})
+	order, err := q.GetOrderByCreateKey(ctx, store.GetOrderByCreateKeyParams{CreatedByAccountID: actor.AccountID, IdempotencyKey: key})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CreatedOrder{}, false, nil
 	}
 	if err != nil {
 		return CreatedOrder{}, false, fmt.Errorf("overtime: read create key: %w", err)
+	}
+	if !actor.Scope.Allows(order.CompanyID) {
+		return CreatedOrder{}, false, httpx.NotFound("Karyawan tidak ditemukan", "")
 	}
 	if order.RequestHash != hash {
 		return CreatedOrder{}, false, httpx.Conflict("Kunci permintaan sudah dipakai untuk isi yang berbeda", CodeIdempotencyConflict, nil)
@@ -287,12 +293,13 @@ func (s *Service) plan(ctx context.Context, d dbstore.DBTX, actor Actor, req ord
 	if err != nil {
 		return orderPlan{}, err
 	}
-	if req.ClientWorkDate != nil && !sameDate(*req.ClientWorkDate, workDate) {
-		return orderPlan{}, ruleError(CodeWorkDateMismatch, "Tanggal kerja tidak sama dengan tanggal lokal waktu mulai")
-	}
-	// An employee outside the company list of the caller is a 404, like a missing one (BR15, S05).
+	// An employee outside the company list of the caller is a 404, like a missing one (BR15, S05). The check runs before
+	// the client date check, so a wrong date never shows whether an out-of-scope employee exists.
 	if !actor.Scope.Allows(place.CompanyID) {
 		return orderPlan{}, httpx.NotFound("Karyawan tidak ditemukan", "")
+	}
+	if req.ClientWorkDate != nil && !sameDate(*req.ClientWorkDate, workDate) {
+		return orderPlan{}, ruleError(CodeWorkDateMismatch, "Tanggal kerja tidak sama dengan tanggal lokal waktu mulai")
 	}
 	direct, err := placement.IsDirectReport(ctx, d, actor.EmployeeID, req.EmployeeID, workDate)
 	if err != nil {
@@ -351,28 +358,34 @@ func (s *Service) plan(ctx context.Context, d dbstore.DBTX, actor Actor, req ord
 }
 
 // workDateOf derives the work date: the local date of the window start in the zone of the work location (data rule 1a).
-// The placement of the date decides the location, and the date decides the placement, so the read runs twice when the
-// UTC date and the local date differ.
+// The placement of the date decides the location, and the date decides the placement. A local date is at most one day
+// from the UTC date, so the read tries the UTC date and its two neighbors. It accepts a candidate only when the zone of the
+// placement of that candidate gives that same date. An employee with no placement on any candidate is a 404; a start whose
+// candidates disagree (a zone change around midnight) is a 422.
 func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, req orderRequest) (settings.Placement, *time.Location, string, time.Time, error) {
-	date := localDate(req.WindowStart, time.UTC)
-	for pass := 0; ; pass++ {
+	utc := localDate(req.WindowStart, time.UTC)
+	foundAny := false
+	for _, date := range []time.Time{utc, utc.AddDate(0, 0, 1), utc.AddDate(0, 0, -1)} {
 		place, found, err := s.placements.EffectivePlacement(ctx, d, req.EmployeeID, date)
 		if err != nil {
 			return settings.Placement{}, nil, "", time.Time{}, fmt.Errorf("overtime: %w", err)
 		}
 		if !found {
-			return settings.Placement{}, nil, "", time.Time{}, httpx.NotFound("Karyawan tidak ditemukan", "")
+			continue
 		}
+		foundAny = true
 		zone, name, err := s.zoneOfLocation(ctx, d, place.LocationID)
 		if err != nil {
 			return settings.Placement{}, nil, "", time.Time{}, err
 		}
-		local := localDate(req.WindowStart, zone)
-		if sameDate(local, date) || pass == 1 {
+		if local := localDate(req.WindowStart, zone); sameDate(local, date) {
 			return place, zone, name, local, nil
 		}
-		date = local
 	}
+	if !foundAny {
+		return settings.Placement{}, nil, "", time.Time{}, httpx.NotFound("Karyawan tidak ditemukan", "")
+	}
+	return settings.Placement{}, nil, "", time.Time{}, ruleError(CodeWorkDateMismatch, "Tanggal kerja tidak dapat ditentukan dari penempatan karyawan")
 }
 
 // checkCapsOf reads the used minutes of the live WORKDAY orders and applies BR5. The create call runs it under the lock.
@@ -459,17 +472,17 @@ func (s *Service) insertOrder(ctx context.Context, tx pgx.Tx, actor Actor, key, 
 		break
 	}
 
-	rows := make([]store.OvertimeOrderStep, 0, len(steps))
+	// One statement writes every step (D09). The rows come back in no fixed order, so sort them by the step order.
+	rows, err := q.InsertOrderSteps(ctx, batchStepParams(order.ID, steps, current, now))
+	if err != nil {
+		return CreatedOrder{}, fmt.Errorf("overtime: insert steps: %w", err)
+	}
+	sort.Slice(rows, func(a, b int) bool { return rows[a].StepOrder < rows[b].StepOrder })
 	var first store.OvertimeOrderStep
-	for _, st := range steps {
-		row, err := q.InsertOrderStep(ctx, stepParams(order.ID, st, st.Order == current, now))
-		if err != nil {
-			return CreatedOrder{}, fmt.Errorf("overtime: insert step %d: %w", st.Order, err)
-		}
-		if st.Order == current {
+	for _, row := range rows {
+		if int(row.StepOrder) == current {
 			first = row
 		}
-		rows = append(rows, row)
 	}
 
 	if err := s.activity.LogTxCompanies(ctx, tx, []string{order.CompanyID}, activity.Create,
@@ -522,6 +535,24 @@ func stepParams(orderID string, st approval.PlannedStep, current bool, now time.
 		p.ActivatedAt, p.DueAt = pgTime(now), pgTime(dueAt(now, st.TimeLimitHours))
 	}
 	return p
+}
+
+// batchStepParams builds the arrays of InsertOrderSteps from the rows of stepParams, so both forms give the same row. An
+// absent text is "" and an absent time is an invalid value: the query turns both into NULL.
+func batchStepParams(orderID string, steps []approval.PlannedStep, current int, now time.Time) store.InsertOrderStepsParams {
+	out := store.InsertOrderStepsParams{OrderID: orderID, Now: pgTime(now)}
+	for _, st := range steps {
+		p := stepParams(orderID, st, st.Order == current, now)
+		out.StepOrders = append(out.StepOrders, p.StepOrder)
+		out.ApproverKinds = append(out.ApproverKinds, p.ApproverKind)
+		out.ApproverEmployeeIds = append(out.ApproverEmployeeIds, p.ApproverEmployeeID.String)
+		out.PermissionKeys = append(out.PermissionKeys, p.PermissionKey.String)
+		out.Statuses = append(out.Statuses, p.Status)
+		out.DueAts = append(out.DueAts, p.DueAt)
+		out.ActivatedAts = append(out.ActivatedAts, p.ActivatedAt)
+		out.DecidedAts = append(out.DecidedAts, p.DecidedAt)
+	}
+	return out
 }
 
 // readInt and readBool read a Settings value for the employee on the date. A missing value is an error: the code holds none (D01).

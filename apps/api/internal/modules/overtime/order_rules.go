@@ -161,10 +161,16 @@ type orderRequest struct {
 }
 
 // hash is the request hash of the idempotency check (S11). It holds what the client chooses, not what the server derives.
+// The optional client work date is part of it: the check runs before the date check, so a changed date under the same key
+// must give 409, not the first result. A date that the client did not send is the marker "-".
 func (r orderRequest) hash() string {
+	clientDate := "-"
+	if r.ClientWorkDate != nil {
+		clientDate = r.ClientWorkDate.Format(time.DateOnly)
+	}
 	sum := sha256.Sum256([]byte(strings.Join([]string{
 		r.EmployeeID, r.WindowStart.UTC().Format(time.RFC3339), r.WindowEnd.UTC().Format(time.RFC3339),
-		r.Compensation, strings.TrimSpace(r.Reason),
+		r.Compensation, strings.TrimSpace(r.Reason), clientDate,
 	}, "\x1f")))
 	return hex.EncodeToString(sum[:])
 }

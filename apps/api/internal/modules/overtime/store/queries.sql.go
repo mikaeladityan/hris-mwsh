@@ -1402,6 +1402,84 @@ func (q *Queries) InsertOrderStep(ctx context.Context, arg InsertOrderStepParams
 	return i, err
 }
 
+const insertOrderSteps = `-- name: InsertOrderSteps :many
+INSERT INTO overtime_order_steps (
+    order_id, step_order, approver_kind, approver_employee_id, permission_key, status, due_at, activated_at, decided_at, updated_at
+)
+SELECT t.order_id, t.step_order, t.approver_kind, NULLIF(t.approver_employee_id, ''), NULLIF(t.permission_key, ''),
+       t.status, t.due_at, t.activated_at, t.decided_at, t.updated_at
+FROM (
+    SELECT $1::text AS order_id, $2::timestamptz AS updated_at,
+           unnest($3::int[]) AS step_order, unnest($4::text[]) AS approver_kind,
+           unnest($5::text[]) AS approver_employee_id, unnest($6::text[]) AS permission_key,
+           unnest($7::text[]) AS status, unnest($8::timestamptz[]) AS due_at,
+           unnest($9::timestamptz[]) AS activated_at, unnest($10::timestamptz[]) AS decided_at
+) AS t
+RETURNING id, order_id, step_order, approver_kind, approver_employee_id, permission_key, status, decided_by_account_id, decided_at, note, due_at, activated_at, escalated_at, created_at, updated_at
+`
+
+type InsertOrderStepsParams struct {
+	OrderID             string
+	Now                 pgtype.Timestamptz
+	StepOrders          []int32
+	ApproverKinds       []string
+	ApproverEmployeeIds []string
+	PermissionKeys      []string
+	Statuses            []string
+	DueAts              []pgtype.Timestamptz
+	ActivatedAts        []pgtype.Timestamptz
+	DecidedAts          []pgtype.Timestamptz
+}
+
+// The batch form of InsertOrderStep (D09): every step of one order in one statement. The arrays hold one element per step.
+// An empty text means NULL (a text array cannot hold NULL in the generated type). The rows come back in no fixed order.
+func (q *Queries) InsertOrderSteps(ctx context.Context, arg InsertOrderStepsParams) ([]OvertimeOrderStep, error) {
+	rows, err := q.db.Query(ctx, insertOrderSteps,
+		arg.OrderID,
+		arg.Now,
+		arg.StepOrders,
+		arg.ApproverKinds,
+		arg.ApproverEmployeeIds,
+		arg.PermissionKeys,
+		arg.Statuses,
+		arg.DueAts,
+		arg.ActivatedAts,
+		arg.DecidedAts,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeOrderStep{}
+	for rows.Next() {
+		var i OvertimeOrderStep
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverEmployeeID,
+			&i.PermissionKey,
+			&i.Status,
+			&i.DecidedByAccountID,
+			&i.DecidedAt,
+			&i.Note,
+			&i.DueAt,
+			&i.ActivatedAt,
+			&i.EscalatedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertRealization = `-- name: InsertRealization :one
 INSERT INTO overtime_realizations (order_id, proposed_minutes, worked_intervals, updated_at)
 VALUES ($1::text, $2::int, $3::jsonb, $4::timestamptz)
