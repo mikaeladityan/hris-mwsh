@@ -1837,7 +1837,7 @@ export interface paths {
         put?: never;
         /**
          * Create an item of a reference list
-         * @description A duplicate code in the list kind answers 409 (BR30).
+         * @description A duplicate code in the list kind answers 409 (BR30). A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         post: operations["settingsCreateReferenceItem"];
         delete?: never;
@@ -1858,14 +1858,14 @@ export interface paths {
         post?: never;
         /**
          * Delete an unused item of a reference list
-         * @description An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+         * @description An item that a location or a version uses answers 409 (BR31); deactivate it instead. A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         delete: operations["settingsDeleteReferenceItem"];
         options?: never;
         head?: never;
         /**
          * Edit an item of a reference list
-         * @description Only `name`, `sort_order`, and `active` change. The `code` never changes.
+         * @description Only `name`, `sort_order`, and `active` change. The `code` never changes. This route also activates and deactivates an item. A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE`.
          */
         patch: operations["settingsUpdateReferenceItem"];
         trace?: never;
@@ -14880,6 +14880,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
