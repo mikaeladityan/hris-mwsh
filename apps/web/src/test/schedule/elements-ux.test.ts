@@ -93,6 +93,8 @@ const SCREENS: Record<string, { heading: string; rows: Record<string, Entry> }> 
         heading: "### Jadwal Saya `/me/schedule` (employee shell)",
         rows: {
             "Day card": covered("my-schedule.page.test.tsx", "shows the Tempat Kerja badge and the Area WFA name of a WFA day"),
+            "Date strip": covered("my-schedule.page.test.tsx", "has a strip of the first seven days; a tap moves the focus to the card of that day"),
+            "Periods of a split day": covered("my-schedule.page.test.tsx", "shows every period of a split day, with its break and its area"),
             "Empty state": covered("my-schedule.page.test.tsx", "shows the message for an account without an employee (empty days)"),
         },
     },

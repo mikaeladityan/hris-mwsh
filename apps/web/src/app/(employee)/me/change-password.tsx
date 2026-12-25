@@ -6,5 +6,5 @@ import { redirectAccountWithoutEmployee } from "@/features/me/profile-route";
 // An account without an `employee_id` changes its password at `/account/change-password` (BR26, BR30).
 export const Route = createFileRoute("/(employee)/me/change-password")({
     beforeLoad: ({ context }) => redirectAccountWithoutEmployee(context.store, "/account/change-password"),
-    component: ChangePasswordPage,
+    component: () => <ChangePasswordPage compact />,
 });

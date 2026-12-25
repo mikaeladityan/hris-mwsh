@@ -76,12 +76,13 @@ describe("the month list (AC22, AC84)", () => {
     });
     expect(screen.getByTestId("month-label").textContent).toBe("Januari 2027");
     expect(screen.getByTestId("month-summary").textContent).toBe("2 hari tercatat | Terlambat 12 menit | Istirahat 30 menit");
+    expect(screen.getByTestId("month-counts").textContent).toBe("Lengkap2Terlambat1Lupa Pulang0");
     const rows = screen.getAllByTestId("history-row");
     expect(rows).toHaveLength(2);
     expect(rows[0]?.textContent).toContain("Selasa 5 Jan");
     // Each day shows its times in the zone that the API names for it, with the label of that zone (never the browser zone).
-    expect(rows[0]?.textContent).toContain("Terlambat 12 menit | 09:12 - 17:35 WIB");
-    expect(rows[1]?.textContent).toContain("Lengkap | 10:12 - 18:35 WITA");
+    expect(rows[0]?.textContent).toContain("09:12 - 17:35 WIB Terlambat 12 menit");
+    expect(rows[1]?.textContent).toContain("10:12 - 18:35 WITA Lengkap");
   });
 
   it("shows one row for a split date with one line for each period (AC84)", () => {
@@ -98,7 +99,7 @@ describe("the month list (AC22, AC84)", () => {
     });
     expect(screen.getAllByTestId("history-row")).toHaveLength(1);
     const lines = screen.getAllByTestId("history-line").map((line) => line.textContent);
-    expect(lines).toEqual(["P1Lengkap | 08:00 - 10:00 WIB", "P2Sedang Bekerja | 14:00 - - WIB"]);
+    expect(lines).toEqual(["P1 08:00 - 10:00 WIB Lengkap", "P2 Masuk 14:00 WIB Sedang Bekerja"]);
   });
 
   it("shows the break and missing Clock Out names, and hides a flag-like kind (AC17, AC22)", () => {
@@ -108,6 +109,15 @@ describe("the month list (AC22, AC84)", () => {
     const row = screen.getByTestId("history-row").textContent ?? "";
     expect(row).toContain("Istirahat Lebih, Lupa Absen Pulang");
     expect(row).not.toMatch(/titik absen|OUT_OF_ZONE|zona/i);
+  });
+
+  it("says Lupa Absen Pulang once when the status line already says it", () => {
+    show({
+      data: history([
+        { work_date: "2027-01-05", periods: [period({ daily_status: "MISSING_CLOCK_OUT", effective_out_at: null, anomalies: ["MISSING_CLOCK_OUT"] })] },
+      ]),
+    });
+    expect(screen.getByTestId("history-row").textContent?.match(/Lupa Absen Pulang/g)).toHaveLength(1);
   });
 
   it("says so when the month is empty, with no table", () => {

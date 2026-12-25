@@ -12,6 +12,7 @@ import {
   periodLine,
   punchRefusalText,
   scheduleSummary,
+  showsStoredPunch,
 } from "@/features/attendance/today.logic";
 
 const TZ = "Asia/Jakarta";
@@ -68,11 +69,11 @@ describe("periods of the day (AC84, A11)", () => {
   });
 
   it("summarizes one period as the plan and a split day as the first start to the last end with the count", () => {
-    expect(scheduleSummary(today(), TZ)).toBe("Jadwal 08:00 - 10:00");
+    expect(scheduleSummary(today(), TZ)).toEqual({ range: "08:00 - 10:00", periods: 1 });
     const split = today({
       periods: [period(), period({ occurrence_no: 2, planned_start_at: "2027-01-05T07:00:00Z", planned_end_at: "2027-01-05T10:00:00Z" })],
     });
-    expect(scheduleSummary(split, TZ)).toBe("Jadwal 08:00 - 17:00 | 2 periode");
+    expect(scheduleSummary(split, TZ)).toEqual({ range: "08:00 - 17:00", periods: 2 });
     expect(scheduleSummary(today({ periods: [] }), TZ)).toBeNull();
   });
 });
@@ -88,6 +89,12 @@ describe("the status header (ui.md → Status header)", () => {
   it("shows the Area WFA name and 'Bebas lokasi' for a WFA day", () => {
     const wfa = headerLines(today({ work_mode: "WFA", wfa_area_name: "Area Bandung", zone_state: "FREE" }));
     expect(wfa).toMatchObject({ mode: "WFA", place: "Area Bandung", zone: "Bebas lokasi" });
+  });
+
+  it("marks only a ready or matched titik absen as positive", () => {
+    const positive = (zone_state: ResponseAttendanceTodayDTO["zone_state"]) => headerLines(today({ zone_state })).zoneOk;
+    expect([positive("READY"), positive("IN_ZONE")]).toEqual([true, true]);
+    expect([positive("NOT_CONFIGURED"), positive("OUT_OF_ZONE"), positive("FREE"), positive(null)]).toEqual([false, false, false, false]);
   });
 
   it("has no zone line without a zone state", () => {
@@ -219,5 +226,21 @@ describe("the note step and the refusals never name a flag (BR48, AC70, AC71)", 
       ...(["MISSING_CLOCK_OUT"] as const).map(() => messageStrip(today({ periods: [period({ state: "MISSING_CLOCK_OUT" })] }))?.text ?? ""),
     ];
     for (const text of texts) expect(text).not.toMatch(/potongan|denda|sanksi|fraud|curang|palsu/i);
+  });
+});
+
+describe("showsStoredPunch (schedule AC167): the punch just stored marks its own period and time only", () => {
+  const stored = (kind: "CLOCK_IN" | "CLOCK_OUT", occurrence_no: 1 | 2 = 1) => ({ kind, occurrence_no }) as Parameters<typeof showsStoredPunch>[1];
+  const working = period({ effective_in_at: "2027-01-05T01:00:00Z" });
+
+  it("is off without a punch and for another period", () => {
+    expect(showsStoredPunch(working, null)).toBe(false);
+    expect(showsStoredPunch(working, stored("CLOCK_IN", 2))).toBe(false);
+  });
+
+  it("waits for the new time: a Clock Out does not mark the Clock In that is already there", () => {
+    expect(showsStoredPunch(working, stored("CLOCK_IN"))).toBe(true);
+    expect(showsStoredPunch(working, stored("CLOCK_OUT"))).toBe(false);
+    expect(showsStoredPunch({ ...working, effective_out_at: "2027-01-05T03:00:00Z" }, stored("CLOCK_OUT"))).toBe(true);
   });
 });

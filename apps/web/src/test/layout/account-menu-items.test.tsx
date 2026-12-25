@@ -56,7 +56,7 @@ describe("account menu items", () => {
         expect(screen.getByRole("menuitem", { name: "Profil Saya" }).getAttribute("href")).toBe("/me");
         expect(screen.getByRole("menuitem", { name: "Daftar Alamat" }).getAttribute("href")).toBe("/me/address");
         expect(screen.getByRole("menuitem", { name: "Jadwal Saya" }).getAttribute("href")).toBe("/me/schedule");
-        expect(screen.getByRole("menuitem", { name: "Buka Aplikasi Karyawan" }).getAttribute("href")).toBe("/me/schedule");
+        expect(screen.getByRole("menuitem", { name: "Buka Aplikasi Karyawan" }).getAttribute("href")).toBe("/me/home");
     });
 
     it("adds Struktur Organisasi for a holder of a system management key", () => {
