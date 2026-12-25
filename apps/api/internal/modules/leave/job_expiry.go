@@ -1,0 +1,297 @@
+package leave
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+)
+
+const (
+	opExpire = "EXPIRE"
+	opCarry  = "CARRY"
+
+	// lotSourceCarry is the source of the lot that a carry-over makes.
+	lotSourceCarry = "CARRY"
+
+	// expiryBatchSize is the number of lapsed lots that one page reads (flow.md §3).
+	expiryBatchSize = 200
+)
+
+// ExpirySettings is the read of the Settings values of the expiry job. internal/app binds the real reader (plan T65), and
+// a test binds fixed numbers. The values are those in force for the employee on the date.
+type ExpirySettings interface {
+	ExpiryTerms(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (ExpiryTerms, error)
+}
+
+// ExpiryResult counts what one run did.
+type ExpiryResult struct {
+	// Lots is the number of lots that the run changed.
+	Lots int
+	// Expired is the number of units that the run expired.
+	Expired int32
+	// Carried is the number of units that the run moved into carry lots.
+	Carried int32
+	// Held is the number of lots that the run left whole because a hold protects all their units. The next run tries again.
+	Held int
+	// Raced is the number of lots that another worker settled first.
+	Raced int
+	// Failed is the number of lots that stopped with an error. The next run tries them again.
+	Failed int
+}
+
+// ExpiryJob expires the lapsed lots and carries the allowed days (BR4, BR5, flow.md §3). It is idempotent per lot and
+// run date (J03): the operation (SYSTEM, <lot id>:<run date>, EXPIRE) is unique, and a lot with no free units is skipped.
+type ExpiryJob struct {
+	pool     *pgxpool.Pool
+	settings ExpirySettings
+	now      func() time.Time
+	loc      *time.Location
+	log      *slog.Logger
+}
+
+// NewExpiryJob returns the job. now is the clock and loc is the business time zone of the deployment. A nil clock reads
+// the system time, a nil location is UTC, and a nil logger is the default logger.
+func NewExpiryJob(pool *pgxpool.Pool, settings ExpirySettings, now func() time.Time, loc *time.Location, log *slog.Logger) *ExpiryJob {
+	if now == nil {
+		now = time.Now
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &ExpiryJob{pool: pool, settings: settings, now: now, loc: loc, log: log}
+}
+
+func (j *ExpiryJob) businessDate() time.Time {
+	y, m, d := j.now().In(j.loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// Run settles every lapsed lot, one transaction per lot. The lots come in pages by the keyset (expires_on, id). The run
+// keeps its last key, so 200 held lots never block a later lot of the same run (J03). A failed lot does not stop the
+// others: the run returns an error at the end, and River tries again.
+func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
+	var res ExpiryResult
+	today := j.businessDate()
+	afterOn, afterID := time.Time{}, ""
+	for {
+		lots, err := store.New(j.pool).DueExpiryLots(ctx, store.DueExpiryLotsParams{
+			Today: dateValue(today), AfterExpiresOn: dateValue(afterOn), AfterID: afterID, Take: expiryBatchSize,
+		})
+		if err != nil {
+			return res, fmt.Errorf("leave: list the lapsed lots: %w", err)
+		}
+		for _, lot := range lots {
+			if err := ctx.Err(); err != nil {
+				return res, err
+			}
+			out, err := j.expireLot(ctx, lot.ID, today)
+			switch {
+			case isGrantRace(err):
+				res.Raced++
+			case err != nil:
+				res.Failed++
+				j.log.WarnContext(ctx, "leave expiry job: a lot failed", "lot_id", lot.ID, "employee_id", lot.EmployeeID, "error", err.Error())
+			case out.Held:
+				res.Held++
+			case out.Expired > 0 || out.Carried > 0:
+				res.Lots++
+				res.Expired += out.Expired
+				res.Carried += out.Carried
+			}
+		}
+		if len(lots) < expiryBatchSize {
+			break
+		}
+		last := lots[len(lots)-1]
+		afterOn, afterID = last.ExpiresOn.Time, last.ID
+	}
+	j.log.InfoContext(ctx, "leave expiry job run", "date", today.Format(time.DateOnly), "lots", res.Lots, "expired", res.Expired,
+		"carried", res.Carried, "held", res.Held, "raced", res.Raced, "failed", res.Failed)
+	if res.Failed > 0 {
+		return res, fmt.Errorf("leave: the expiry run failed for %d lots", res.Failed)
+	}
+	return res, nil
+}
+
+// lotOutcome is what one lot got in one run.
+type lotOutcome struct {
+	Expired int32
+	Carried int32
+	// Held is true when units are left in the lot and a hold protects all of them.
+	Held bool
+}
+
+// expireLot settles one lot in one transaction. It takes the employee lock first and reads the lot under it, so a second
+// worker that waited on the lock finds the lot settled and writes nothing.
+func (j *ExpiryJob) expireLot(ctx context.Context, lotID string, today time.Time) (lotOutcome, error) {
+	var out lotOutcome
+	err := db.InTx(ctx, j.pool, func(tx pgx.Tx) error {
+		out = lotOutcome{}
+		first, err := store.New(tx).GetLot(ctx, lotID)
+		if err != nil {
+			return fmt.Errorf("leave: get the lot: %w", err)
+		}
+		if err := lockEmployeeLedger(ctx, tx, first.EmployeeID); err != nil {
+			return err
+		}
+		state, err := readLotExpiryState(ctx, tx, lotID)
+		if err != nil {
+			return err
+		}
+		if state.UnitsLeft <= 0 || state.ExpiresOn.After(today) {
+			return nil
+		}
+		if state.UnitsLeft-state.HeldInLot <= 0 {
+			out.Held = state.HeldInLot > 0
+			return nil
+		}
+		refID := lotID + ":" + today.Format(time.DateOnly)
+		// A run of the same day already settled units of this lot. A later hold release is handled the next day.
+		for _, kind := range []string{opExpire, opCarry} {
+			_, err := store.New(tx).GetOperation(ctx, store.GetOperationParams{ReferenceType: refSystem, ReferenceID: refID, OperationKind: kind})
+			if err == nil {
+				return nil
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("leave: get the %s operation: %w", kind, err)
+			}
+		}
+		plan, target, err := j.planLot(ctx, tx, state)
+		if err != nil {
+			return err
+		}
+		if plan.Carry > 0 {
+			if err := j.carry(ctx, tx, state, plan.Carry, target, refID, today); err != nil {
+				return err
+			}
+			out.Carried = plan.Carry
+		}
+		if plan.Expire > 0 {
+			if err := j.expire(ctx, tx, state, plan.Expire, refID, today); err != nil {
+				return err
+			}
+			out.Expired = plan.Expire
+		}
+		return nil
+	})
+	return out, err
+}
+
+// readLotExpiryState reads the lot and the sums of the formula.
+func readLotExpiryState(ctx context.Context, tx pgx.Tx, lotID string) (lotExpiryState, error) {
+	row, err := store.New(tx).GetLotExpiryState(ctx, lotID)
+	if err != nil {
+		return lotExpiryState{}, fmt.Errorf("leave: get the lot state: %w", err)
+	}
+	s := lotExpiryState{
+		ID: row.ID, EmployeeID: row.EmployeeID, Bucket: row.Bucket, Source: row.Source, ExpiresOn: row.ExpiresOn.Time,
+		UnitsLeft: row.UnitsLeft, HeldInLot: row.HeldInLot, Returned: row.ReturnedUnits, Expired: row.ExpiredUnits,
+	}
+	if row.PeriodEnd.Valid {
+		end := row.PeriodEnd.Time
+		s.PeriodEnd = &end
+	}
+	return s, nil
+}
+
+// carryTarget is the carry lot of one transfer: the start and the lapse date of the target period.
+type carryTarget struct {
+	Start     time.Time
+	End       time.Time
+	ExpiresOn time.Time
+}
+
+// planLot applies the formula to one lot. Only the annual bucket carries (BR14). The limit is read on the expires_on
+// date of the lot, and the limit left is the limit minus the carry stored for the target period (AC32).
+func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (expiryPlan, carryTarget, error) {
+	if s.Bucket != bucketAnnual {
+		return planExpiry(s, 0), carryTarget{}, nil
+	}
+	terms, err := j.settings.ExpiryTerms(ctx, tx, s.EmployeeID, s.ExpiresOn)
+	if err != nil {
+		return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: read the expiry terms: %w", err)
+	}
+	if err := terms.validate(); err != nil {
+		return expiryPlan{}, carryTarget{}, err
+	}
+	if terms.CarryOverUnits == 0 {
+		return planExpiry(s, 0), carryTarget{}, nil
+	}
+	start := carryTargetStart(s, terms.ExpiryMonths)
+	stored, err := store.New(tx).SumCarryStored(ctx, store.SumCarryStoredParams{EmployeeID: s.EmployeeID, TargetStart: dateValue(start)})
+	if err != nil {
+		return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: sum the stored carry: %w", err)
+	}
+	plan := planExpiry(s, carryLimitLeft(terms.CarryOverUnits, stored))
+	if plan.Carry == 0 {
+		return plan, carryTarget{}, nil
+	}
+	// The carry lot dates come from the terms of the target period, as the grant lot of that period would read them.
+	targetTerms, err := j.settings.ExpiryTerms(ctx, tx, s.EmployeeID, start)
+	if err != nil {
+		return expiryPlan{}, carryTarget{}, fmt.Errorf("leave: read the expiry terms of the target period: %w", err)
+	}
+	if err := targetTerms.validate(); err != nil {
+		return expiryPlan{}, carryTarget{}, err
+	}
+	end := start.AddDate(0, int(targetTerms.PeriodMonths), 0)
+	return plan, carryTarget{Start: start, End: end.AddDate(0, 0, -1), ExpiresOn: carryLotExpiresOn(start, targetTerms)}, nil
+}
+
+// carry moves units from the source lot into a new carry lot: one CARRY entry out and one in with the same transfer id.
+// The pair changes the balance by zero (BR5, data rule 1).
+func (j *ExpiryJob) carry(ctx context.Context, tx pgx.Tx, s lotExpiryState, units int32, target carryTarget, refID string, today time.Time) error {
+	op, err := newOperation(ctx, tx, store.InsertOperationParams{
+		OperationKind: opCarry, EmployeeID: s.EmployeeID, ReferenceType: refSystem, ReferenceID: refID, AsOf: dateValue(today),
+	})
+	if err != nil {
+		return err
+	}
+	lot, err := store.New(tx).InsertLot(ctx, store.InsertLotParams{
+		EmployeeID: s.EmployeeID, Bucket: bucketAnnual, Source: lotSourceCarry, GrantedUnits: units,
+		PeriodStart: dateValue(target.Start), PeriodEnd: dateValue(target.End), ExpiresOn: dateValue(target.ExpiresOn),
+		PeriodNo: pgtype.Int4{},
+	})
+	if err != nil {
+		return fmt.Errorf("leave: insert the carry lot: %w", err)
+	}
+	for _, leg := range []struct {
+		lotID string
+		units int32
+	}{{s.ID, -units}, {lot.ID, units}} {
+		if _, err := appendOrConflict(ctx, tx, entryInput{
+			EmployeeID: s.EmployeeID, LotID: leg.lotID, OperationID: op.ID, Bucket: bucketAnnual, Kind: kindCarry,
+			BalanceUnits: leg.units, ReferenceType: refSystem, ReferenceID: refID, OccurredOn: today, TransferID: refID,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// expire writes the EXPIRE entry of the free units that lapse.
+func (j *ExpiryJob) expire(ctx context.Context, tx pgx.Tx, s lotExpiryState, units int32, refID string, today time.Time) error {
+	op, err := newOperation(ctx, tx, store.InsertOperationParams{
+		OperationKind: opExpire, EmployeeID: s.EmployeeID, ReferenceType: refSystem, ReferenceID: refID, AsOf: dateValue(today),
+	})
+	if err != nil {
+		return err
+	}
+	_, err = appendOrConflict(ctx, tx, entryInput{
+		EmployeeID: s.EmployeeID, LotID: s.ID, OperationID: op.ID, Bucket: s.Bucket, Kind: kindExpire,
+		BalanceUnits: -units, ReferenceType: refSystem, ReferenceID: refID, OccurredOn: today,
+	})
+	return err
+}

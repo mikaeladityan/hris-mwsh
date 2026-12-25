@@ -216,6 +216,50 @@ WHERE employee_id = @employee_id
 ORDER BY period_start DESC
 LIMIT 1;
 
+-- The lots that lapsed (expires_on is today or earlier) and still have units left, by keyset (expires_on, id) after the last
+-- lot of this run (J03). A fully held lot is listed too: the service skips it, and the run moves on without a second visit.
+-- name: DueExpiryLots :many
+SELECT l.id, l.employee_id, l.bucket, l.expires_on
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.expires_on <= @today::date
+  AND (l.expires_on, l.id) > (@after_expires_on::date, @after_id::text)
+  AND e.units_left > 0
+ORDER BY l.expires_on, l.id
+LIMIT @take::int;
+
+-- One lot with the sums of the expiry formula, read under the employee lock (data rule 5a). returned_units is R: the
+-- REVERSAL units with occurred_on on or after expires_on. expired_units is E: the EXPIRE units as a positive magnitude.
+-- name: GetLotExpiryState :one
+SELECT l.id, l.employee_id, l.bucket, l.source, l.period_end, l.expires_on,
+       e.units_left::int AS units_left,
+       e.held_in_lot::int AS held_in_lot,
+       e.returned_units::int AS returned_units,
+       e.expired_units::int AS expired_units
+FROM leave_lots l
+JOIN LATERAL (
+    SELECT COALESCE(SUM(x.balance_units), 0) AS units_left,
+           COALESCE(SUM(x.held_units), 0) AS held_in_lot,
+           COALESCE(SUM(x.balance_units) FILTER (WHERE x.kind = 'REVERSAL' AND x.occurred_on >= l.expires_on), 0) AS returned_units,
+           COALESCE(-SUM(x.balance_units) FILTER (WHERE x.kind = 'EXPIRE'), 0) AS expired_units
+    FROM leave_ledger_entries x
+    WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+) e ON true
+WHERE l.id = @id;
+
+-- The carry already stored for a target period: the sum of the CARRY entries into the carry lots that start on the target
+-- date (data rule 5a). It is a sum of transfers, not a run counter.
+-- name: SumCarryStored :one
+SELECT COALESCE(SUM(x.balance_units), 0)::int AS carried_units
+FROM leave_ledger_entries x
+JOIN leave_lots l ON l.id = x.lot_id AND l.employee_id = x.employee_id AND l.bucket = x.bucket
+WHERE x.employee_id = @employee_id AND x.kind = 'CARRY' AND x.balance_units > 0
+  AND l.source = 'CARRY' AND l.period_start = @target_start::date;
+
 -- A mark settles one period. lot_id is null for a zero or skipped grant. The key (employee, period start) is the second
 -- guard against a second grant of one period (BR3, AB9, D03).
 -- name: InsertGrantMark :exec

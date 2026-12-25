@@ -1,0 +1,87 @@
+package leave
+
+import (
+	"fmt"
+	"time"
+)
+
+// ExpiryTerms are the Settings values that the expiry job reads for one employee on one date (BR4, BR5, BR21).
+type ExpiryTerms struct {
+	// CarryOverUnits is leave.annual.carry_over_max_days in half days. The Settings reader converts the days with
+	// unitsFromDays. The job reads it on the expires_on date of the lapsing lot (data rule 5a).
+	CarryOverUnits int32
+	// PeriodMonths is leave.annual.period_months. The job reads it on the start date of the target period.
+	PeriodMonths int32
+	// ExpiryMonths is leave.annual.expiry_months.
+	ExpiryMonths int
+}
+
+// validate refuses a value that would give a wrong date or a negative limit.
+func (t ExpiryTerms) validate() error {
+	if t.PeriodMonths <= 0 || t.PeriodMonths > maxPeriodMonths {
+		return fmt.Errorf("leave: leave.annual.period_months is %d", t.PeriodMonths)
+	}
+	if t.ExpiryMonths < 0 {
+		return fmt.Errorf("leave: leave.annual.expiry_months is %d", t.ExpiryMonths)
+	}
+	if t.CarryOverUnits < 0 {
+		return fmt.Errorf("leave: leave.annual.carry_over_max_days gives %d units", t.CarryOverUnits)
+	}
+	return nil
+}
+
+// lotExpiryState is one lapsing lot as the ledger shows it under the employee lock (data rule 5a).
+type lotExpiryState struct {
+	ID         string
+	EmployeeID string
+	Bucket     string
+	Source     string
+	// PeriodEnd is set for a GRANT lot only.
+	PeriodEnd *time.Time
+	ExpiresOn time.Time
+	// UnitsLeft is the sum of the entries of the lot.
+	UnitsLeft int32
+	// HeldInLot is the sum of the held units of the entries of the lot.
+	HeldInLot int32
+	// Returned is R: the sum of REVERSAL units with occurred_on on or after expires_on (positive).
+	Returned int32
+	// Expired is E: the units that EXPIRE entries of the lot already took (positive magnitude).
+	Expired int32
+}
+
+// expiryPlan is the split of the free units of one lot: Carry moves to a carry lot, Expire lapses.
+type expiryPlan struct {
+	Carry  int32
+	Expire int32
+}
+
+// planExpiry applies the formula of BR5 and data rule 5a. limitLeft is the carry limit left for the target period; it is
+// zero for a bucket with no carry-over. Units under a hold stay in the lot. Units that a cancellation returned after
+// expires_on and that no run has expired yet lapse first and never carry (AC28, AC33).
+func planExpiry(s lotExpiryState, limitLeft int32) expiryPlan {
+	expirable := max(0, s.UnitsLeft-s.HeldInLot)
+	returnedLeft := max(0, s.Returned-s.Expired)
+	eligibleFree := max(0, expirable-returnedLeft)
+	carry := max(0, min(limitLeft, eligibleFree))
+	return expiryPlan{Carry: carry, Expire: expirable - carry}
+}
+
+// carryLimitLeft is the limit minus the carry already stored for the target period. It is never negative, so a limit that
+// fell between two runs never gives a negative carry (AC32).
+func carryLimitLeft(limitUnits, stored int32) int32 { return max(0, limitUnits-stored) }
+
+// carryTargetStart is the start date of the period that a carry from the lot moves into. A GRANT lot knows the end of its
+// period, so the target starts the day after. A lot with no period (an adjustment or a carry lot) was dated from the next
+// anniversary plus the expiry months, so the target is expires_on minus the expiry months.
+func carryTargetStart(s lotExpiryState, expiryMonths int) time.Time {
+	if s.PeriodEnd != nil {
+		return s.PeriodEnd.AddDate(0, 0, 1)
+	}
+	return s.ExpiresOn.AddDate(0, -expiryMonths, 0)
+}
+
+// carryLotExpiresOn is the expires_on that the grant lot of the target period has or would have: the next anniversary plus
+// the expiry months. The job does not read the grant lot (data rule 5a).
+func carryLotExpiresOn(targetStart time.Time, terms ExpiryTerms) time.Time {
+	return targetStart.AddDate(0, int(terms.PeriodMonths), 0).AddDate(0, terms.ExpiryMonths, 0)
+}

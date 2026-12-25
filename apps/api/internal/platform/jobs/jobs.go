@@ -74,6 +74,8 @@ const (
 	KindScheduleAssignmentImport = "schedule_assignment_import"
 	// KindLeaveAnnualGrant grants the annual leave of each employee on the work anniversary, daily at 01:00 (leave BR3).
 	KindLeaveAnnualGrant = "leave_annual_grant"
+	// KindLeaveLotExpiry expires the free units of the lapsed leave lots and carries the allowed days, daily at 01:30 (leave BR4, BR5).
+	KindLeaveLotExpiry = "leave_lot_expiry"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the
