@@ -30,6 +30,12 @@ type platformBindings struct {
 	Ledger       timeoffports.Ledger
 	CompCreditor timeoffports.CompCreditor
 	TypeReader   timeoffports.TypeReader
+	// TimeOff, RequestOpener, and OpenRequests are the permohonan implementations (T66). TimeOff serves attendance and the
+	// schedule board; the overtime consumer takes it in T67.
+	TimeOff           timeoffports.TimeOffReader
+	RequestOpener     attendanceports.RequestOpener
+	OpenRequests      attendanceports.OpenRequestReader
+	AttendanceApplier attendanceports.AttendanceRequestApplier
 }
 
 // newPlatformBindings builds the bindings from the process dependencies. The schedule service is a second instance

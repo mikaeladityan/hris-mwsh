@@ -18,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
@@ -64,8 +65,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 19 {
-		t.Fatalf("periodic jobs = %d, want 19 (leave annual grant, leave lot expiry, refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup, attendance status rebuild, attendance evidence retention, attendance attempts cleanup)", len(periodic))
+	if len(periodic) != 21 {
+		t.Fatalf("periodic jobs = %d, want 21 (permohonan expire, permohonan escalate, leave annual grant, leave lot expiry,refresh token cleanup, activity log retention, settings expiry, employee start, employee import cleanup, employee password deadline, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync, import run cleanup, attendance status rebuild, attendance evidence retention, attendance attempts cleanup)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {
@@ -110,6 +111,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"leave annual grant", leave.GrantArgs{RunDate: "2027-01-05"}, false},
 		{"leave lot expiry", leave.ExpiryArgs{RunDate: "2027-01-05"}, false},
 		{"leave adjustment import", leave.AdjustImportArgs{ImportID: "i1", OwnerAccountID: "a1"}, false},
+		{"permohonan expire", permohonan.ExpireArgs{}, false},
+		{"permohonan escalate", permohonan.EscalateArgs{}, false},
 		{"a kind nobody registered", strangerArgs{}, true},
 	} {
 		sp, err := tx.Begin(ctx)

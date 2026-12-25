@@ -173,7 +173,7 @@ func newRig(t *testing.T) *rig {
 			AccessTokenTTLSec: 900, RefreshTokenTTLSec: 2592000, RefreshCookieName: "REFRESH-TOKEN",
 			RefreshTokenRetentionDays: 30, S3PresignedTTLSec: 3600,
 		},
-		Pool: pool, Redis: rdb, Jobs: jobClient, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Pool: pool, Redis: rdb, Jobs: jobClient, Storage: dbtest.NopStorage{}, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Started: time.Now(),
 	})
 	if err != nil {

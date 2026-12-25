@@ -150,7 +150,6 @@ func isTimeOffPending(op operation) bool {
 // overtime). The checkpoint of T67 asserts that len(timeOffUnmountedPrefixes) == 0.
 var timeOffUnmountedPrefixes = []string{
 	"/api/app/overtime/",
-	"/api/app/permohonan/",
 }
 
 // skipsRuntimeWalk reports whether the runtime walks (BFF credential excepted) skip the operation: no route

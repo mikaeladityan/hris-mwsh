@@ -167,11 +167,11 @@ func TestHRRoutesNameKeys(t *testing.T) {
 	routes := []string{
 		`"GET "+basePath+"/inbox", h.inboxList, inboxKeys`,
 		`"GET "+basePath+"/requests", h.hrList, read`,
-		`"POST "+basePath+"/requests", h.hrCreate, chain(onBehalf, self)`,
+		`"POST "+basePath+"/requests", h.hrCreate, chain(self, onBehalf)`,
 		`"POST "+basePath+"/requests/preview", h.hrPreview, onBehalf`,
 		`"GET "+basePath+"/requests/{id}", h.hrGet, readKeys`,
 		`"GET "+basePath+"/requests/{id}/attachments/{aid}", h.hrAttachmentURL, readKeys`,
-		`"POST "+basePath+"/requests/{id}/decisions", h.decide, chain(decideKeys, self)`,
+		`"POST "+basePath+"/requests/{id}/decisions", h.decide, chain(self, decideKeys)`,
 		`"GET "+basePath+"/form-options", h.hrFormOptions, onBehalf`,
 		`"GET "+basePath+"/lookups/employees", h.hrLookupEmployees, onBehalf`,
 	}

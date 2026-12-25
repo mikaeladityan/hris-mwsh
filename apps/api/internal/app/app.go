@@ -26,6 +26,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
@@ -80,6 +81,7 @@ var uploadPaths = slices.Concat(
 	schedule.UploadPaths(),
 	attendance.UploadPaths(),
 	leave.UploadPaths(),
+	permohonan.UploadPaths(),
 	masterDataImportUploadPaths,
 )
 
@@ -154,7 +156,6 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	calendar.Register(router, d)
 	privacynotice.Register(router, d)
 	employee.Register(router, d)
-	schedule.Register(router, d, schedule.WithAttendancePort(attendance.NewPort()))
 	activitylog.Register(router, d)
 	announcement.Register(router, d, settingsReader)
 	// The planned-work reader and the privacy reader are the real ones (ARC decision D8: no default for the privacy
@@ -169,7 +170,15 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	leaveWiring := newLeaveBindings(p, settingsReader, businessZone)
 	leave.Register(router, d, leaveWiring.Services)
 	bindings.Ledger, bindings.CompCreditor, bindings.TypeReader = leaveWiring.Ledger, leaveWiring.Ledger, leaveWiring.Types
-	attendance.Register(router, d, attendance.Services{
+	// permohonan (T66): the ports that attendance and the schedule board take. NewPorts builds its own service for the zone
+	// review opener, so the applier of attendance (built below) is not needed here.
+	permohonanServices := newPermohonanServices(bindings.Ledger, bindings.TypeReader, settingsReader, bindings.Inbox, bindings.DayChange)
+	permohonanPorts := permohonan.NewPorts(d, permohonanServices)
+	bindings.TimeOff, bindings.RequestOpener, bindings.OpenRequests = permohonanPorts.TimeOff, permohonanPorts.Opener, permohonanPorts.OpenRequests
+	// The board of the schedule reads the approved time off, so this instance (not the second one of the bindings, which
+	// only applies day changes) gets the reader.
+	schedule.Register(router, d, schedule.WithAttendancePort(attendance.NewPort()), schedule.WithTimeOffPort(permohonanPorts.TimeOff))
+	attendanceServices := attendance.Services{
 		Settings: settingsReader,
 		Planned:  plannedwork.NewReader(plannedwork.WithSettings(settingsReader)),
 		Privacy:  platformprivacynotice.New(settingsReader, businessZone),
@@ -179,10 +188,16 @@ func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 			Overtime: attendanceports.NoOvertimeOrders{},
 			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
 			OvertimeWindows: attendanceports.NoOvertimeWindows{},
-			OpenRequests:    attendanceports.NoOpenRequests{},
-			Opener:          attendanceports.NoRequestOpener{},
+			OpenRequests:    permohonanPorts.OpenRequests,
+			Opener:          permohonanPorts.Opener,
 		},
-	})
+		TimeOff: permohonanPorts.TimeOff,
+	}
+	attendance.Register(router, d, attendanceServices)
+	// The approval of an ATTENDANCE request applies its correction through the attendance applier (BR23).
+	bindings.AttendanceApplier = attendance.NewApplier(d, attendanceServices)
+	permohonanServices.Attendance = bindings.AttendanceApplier
+	permohonan.Register(router, d, permohonanServices)
 
 	root := http.NewServeMux()
 	root.Handle("GET /health", health.Handler(health.Options{

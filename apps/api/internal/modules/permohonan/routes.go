@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
@@ -44,6 +46,13 @@ type Services struct {
 	// Placement gives the location and the Settings subject of an employee on a date. platform/placement implements it.
 	Placement settings.PlacementSource
 	Settings  *settings.Reader
+	// Inbox holds the sources of the approval queue that other modules own. nil means the queue shows only the
+	// requests of this module.
+	Inbox *approvalinbox.Registry
+	// DayChange and Attendance run the effect of an approved DAY_CHANGE and ATTENDANCE request. internal/app binds the
+	// schedule and attendance implementations (plan T66); a nil port keeps its fail-closed default.
+	DayChange  timeoffports.DayChangeApplier
+	Attendance attendanceports.AttendanceRequestApplier
 }
 
 func (s Services) validate() error {
@@ -85,10 +94,12 @@ func Register(mux *http.ServeMux, d deps.Deps, services Services) {
 
 // newService builds the service of the routes. NewPorts builds the same one for the zone review opener.
 func newService(d deps.Deps, services Services) *service {
-	return &service{
+	svc := &service{
 		Types: services.Types, Ledger: services.Ledger, Work: services.Work, Placement: services.Placement, Settings: services.Settings,
-		Now: d.Now, Pool: d.Pool, Storage: d.Storage, Activity: activity.New(d.Pool, d.Logger),
+		Now: d.Now, Pool: d.Pool, Storage: d.Storage, Activity: activity.New(d.Pool, d.Logger), Inbox: services.Inbox,
 	}
+	svc.withKindApplier(services.DayChange, services.Attendance)
+	return svc
 }
 
 // mount registers the routes over a built service. Register checks the wiring first; a test passes a service with fakes.
@@ -123,7 +134,7 @@ func mount(mux *http.ServeMux, d deps.Deps, svc *service) {
 
 	// The HR and approver routes. Each one has its own key list (S01, api.md). A route with several keys uses
 	// RequireAnyPerm: the service then cuts the rows or checks the step by the key that the data needs (BR20, AC37).
-	// A write route also refuses an act-as token, after the key check. The routes of the overtime order items arrive
+	// A write route also refuses an act-as token, before the key check (internal/parity TestGuards). The routes of the overtime order items arrive
 	// when the port approvalinbox carries the order fields (the report of T51).
 	read := middleware.RequirePerm(rbac.PermohonanRead)
 	onBehalf := middleware.RequirePerm(rbac.PermohonanCreateOnbehalf)
@@ -138,11 +149,11 @@ func mount(mux *http.ServeMux, d deps.Deps, svc *service) {
 
 	route("GET "+basePath+"/inbox", h.inboxList, inboxKeys)
 	route("GET "+basePath+"/requests", h.hrList, read)
-	route("POST "+basePath+"/requests", h.hrCreate, chain(onBehalf, self), rate, createLimit)
+	route("POST "+basePath+"/requests", h.hrCreate, chain(self, onBehalf), rate, createLimit)
 	route("POST "+basePath+"/requests/preview", h.hrPreview, onBehalf, rate, limit)
 	route("GET "+basePath+"/requests/{id}", h.hrGet, readKeys)
 	route("GET "+basePath+"/requests/{id}/attachments/{aid}", h.hrAttachmentURL, readKeys)
-	route("POST "+basePath+"/requests/{id}/decisions", h.decide, chain(decideKeys, self), rate, limit)
+	route("POST "+basePath+"/requests/{id}/decisions", h.decide, chain(self, decideKeys), rate, limit)
 	route("GET "+basePath+"/form-options", h.hrFormOptions, onBehalf)
 	route("GET "+basePath+"/lookups/employees", h.hrLookupEmployees, onBehalf)
 }

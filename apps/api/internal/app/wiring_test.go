@@ -30,7 +30,7 @@ func wiringBindings(t *testing.T) (platformBindings, ProcessDeps) {
 			AccessTokenTTLSec: 900, RefreshTokenTTLSec: 2592000, RefreshCookieName: "REFRESH-TOKEN",
 			RefreshTokenRetentionDays: 30, S3PresignedTTLSec: 3600,
 		},
-		Pool: pool, Redis: dbtest.Redis(t, redisSlot), Jobs: jobClient,
+		Pool: pool, Redis: dbtest.Redis(t, redisSlot), Jobs: jobClient, Storage: dbtest.NopStorage{},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Started: time.Now(),
 	}
 	_, bindings, err := buildHandler(p)

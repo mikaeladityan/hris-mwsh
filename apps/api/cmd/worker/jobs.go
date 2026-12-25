@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
@@ -93,16 +94,19 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 		businessZone = time.UTC
 	}
 	settingsReader := platformsettings.NewReader()
+	// permohonan (T66): the retention job skips punches with an open request, and the daily judgment reads the time off.
+	permohonanPorts, permohonanJobPorts := app.WorkerPermohonanPorts(pool, d, settingsReader, businessZone)
 	attendancePeriodic, err := attendance.RegisterJobs(workers, d, attendance.Services{
 		Settings:  settingsReader,
 		Planned:   plannedwork.NewReader(plannedwork.WithSettings(settingsReader)),
 		Privacy:   platformprivacynotice.New(settingsReader, businessZone),
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
-			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: attendanceports.NoOpenRequests{}, Opener: attendanceports.NoRequestOpener{},
+			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: permohonanPorts.OpenRequests, Opener: permohonanPorts.Opener,
 			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
 			OvertimeWindows: attendanceports.NoOvertimeWindows{},
 		},
+		TimeOff: permohonanPorts.TimeOff,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -116,8 +120,14 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
+	// permohonan (T66): the daily expiry and the escalation every 15 minutes.
+	permohonanPeriodic, err := permohonan.RegisterJobs(workers, d, permohonanJobPorts)
+	if err != nil {
+		return nil, nil, err
+	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
 	periodic = append(periodic, leavePeriodic...)
+	periodic = append(periodic, permohonanPeriodic...)
 	periodic = append(periodic, attendancePeriodic...)
 	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)
