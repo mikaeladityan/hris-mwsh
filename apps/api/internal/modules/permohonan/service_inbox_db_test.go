@@ -6,6 +6,8 @@ package permohonan
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -22,6 +24,8 @@ import (
 type fakeOvertime struct {
 	items []approvalinbox.Item
 	calls int
+	// countErr, when set, fails CountWaiting.
+	countErr error
 }
 
 func (f *fakeOvertime) Kind() string { return kindOvertimeOrder }
@@ -54,6 +58,9 @@ func (f *fakeOvertime) ListWaiting(_ context.Context, _ approvalinbox.DBTX, c ap
 }
 
 func (f *fakeOvertime) CountWaiting(_ context.Context, _ approvalinbox.DBTX, c approvalinbox.Caller) (int, error) {
+	if f.countErr != nil {
+		return 0, f.countErr
+	}
 	if !f.allowed(c) {
 		return 0, nil
 	}
@@ -152,13 +159,27 @@ func TestInboxOvertimeKeyOnly_AC34(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	dimas := auth.User{ID: "acc-dimas", Perms: []string{rbac.OvertimeOrderApprove, rbac.CompanyAccessAll}}
-	got := e.inbox(t, dimas, inboxInput{})
-	if len(got.Rows) != 2 || got.Rows[0].Item.Kind != kindOvertimeOrder || !intIs(got.WaitingCount, 2) || got.TeamCount != nil {
-		t.Fatalf("rows %v, waiting %v, team %v: want the 2 overtime items only", rowIDs(got), got.WaitingCount, got.TeamCount)
+	// The account is the Atasan named on the step (acc-mgr), so only the missing permohonan:approve hides the request.
+	overtimeOnly := auth.User{ID: e.mgr.ID, Email: e.mgr.Email, Perms: []string{rbac.OvertimeOrderApprove, rbac.CompanyAccessAll}}
+	got := e.inbox(t, overtimeOnly, inboxInput{})
+	wantOvertime := []string{"ot-1", "ot-2"}
+	if ids := rowIDs(got); !slices.Equal(ids, wantOvertime) || got.Rows[0].Item.Kind != kindOvertimeOrder || !intIs(got.WaitingCount, 2) || got.TeamCount != nil {
+		t.Fatalf("rows %v, waiting %v, team %v: want the 2 overtime items only, not %s", ids, got.WaitingCount, got.TeamCount, req.ID)
 	}
-	if got.Rows[0].EmployeeName == "" {
-		t.Fatal("an overtime row has no employee name")
+	var wantName string
+	if err := e.pool.QueryRow(context.Background(), `SELECT full_name FROM employees WHERE id = $1`, e.emp1).Scan(&wantName); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range got.Rows {
+		if wantName == "" || r.EmployeeName != wantName {
+			t.Fatalf("overtime row %s has the employee name %q, want %q (T48, ui.md employee_name)", r.Item.ID, r.EmployeeName, wantName)
+		}
+	}
+
+	// The same account with permohonan:approve sees the request next to the overtime items.
+	both := auth.User{ID: e.mgr.ID, Email: e.mgr.Email, Perms: []string{rbac.PermohonanApprove, rbac.OvertimeOrderApprove, rbac.CompanyAccessAll}}
+	if ids := rowIDs(e.inbox(t, both, inboxInput{})); !slices.Contains(ids, req.ID) || len(ids) != 3 {
+		t.Fatalf("with permohonan:approve the rows are %v, want the request %s and the 2 overtime items", ids, req.ID)
 	}
 
 	ot.calls = 0
@@ -199,8 +220,37 @@ func TestInboxAtasanTree_AC20(t *testing.T) {
 	}
 	// Company Y: a request of a company outside the list does not show.
 	noAccess := auth.User{ID: "acc-hr2", Perms: []string{rbac.PermohonanApprove}}
-	if got := e.inbox(t, noAccess, inboxInput{Tab: tabTeam}); len(got.Rows) != 0 {
-		t.Fatalf("without company access: %d rows, want 0", len(got.Rows))
+	got = e.inbox(t, noAccess, inboxInput{Tab: tabTeam})
+	if len(got.Rows) != 0 || !intIs(got.TeamCount, 0) || !intIs(got.Total, 0) {
+		t.Fatalf("without company access: %d rows, team count %v, total %v, want 0, 0, 0", len(got.Rows), got.TeamCount, got.Total)
+	}
+}
+
+// T48, AC36: the team page loads, then CountWaiting of the overtime source fails. The response is partial: waiting_count
+// is nil, the failed source is named, there is no next cursor, and the team rows stay.
+func TestInboxTeamWaitingCountFails_AC36(t *testing.T) {
+	e := newDecideEnv(t)
+	execSQL(t, e.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+		VALUES ('ragel', 'PMH202601011004', 'co1', 'acc-hr2', 'ACTIVE', 'Ragel', '2026-01-01', now())`)
+	e.tree("ragel", placement.Subordinate{EmployeeID: "mgr", Depth: 1}, placement.Subordinate{EmployeeID: e.emp1, Depth: 2})
+	e.fixture.request(t, e.q, "mgr", store.PermohonanKindTIMEOFF, "")
+	e.fixture.request(t, e.q, e.emp1, store.PermohonanKindTIMEOFF, "")
+	ot := &fakeOvertime{countErr: errors.New("overtime count down")}
+	e.svc.Inbox = approvalinbox.NewRegistry()
+	if err := e.svc.Inbox.Register(ot); err != nil {
+		t.Fatal(err)
+	}
+
+	ragel := auth.User{ID: "acc-hr2", Perms: []string{rbac.PermohonanApprove, rbac.OvertimeOrderApprove, rbac.CompanyAccessAll}}
+	got := e.inbox(t, ragel, inboxInput{Tab: tabTeam, Take: 1})
+	if len(got.Rows) != 1 || got.WaitingCount != nil || !got.Partial || got.NextCursor != "" {
+		t.Fatalf("rows %d, waiting %v, partial %v, next %q: want 1, nil, true, empty", len(got.Rows), got.WaitingCount, got.Partial, got.NextCursor)
+	}
+	if !slices.Equal(got.Failed, []string{"overtime"}) {
+		t.Fatalf("failed sources %v, want [overtime]", got.Failed)
+	}
+	if !intIs(got.TeamCount, 2) {
+		t.Fatalf("team count %v, want 2", got.TeamCount)
 	}
 }
 

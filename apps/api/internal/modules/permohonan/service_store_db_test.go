@@ -20,7 +20,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 )
 
-const testProcess = "permohonan_store_test"
+// testProcess must match workflow_processes_key_format_check: lower case words joined by at least one dot.
+const testProcess = "permohonan.store_test"
+
+// fixtureLeaveTypes are the leave type ids that the DB tests file requests for.
+var fixtureLeaveTypes = []string{typeAnnual, typeSick, typeHaid, typeLong}
 
 type fixture struct {
 	pool     *pgxpool.Pool
@@ -48,11 +52,22 @@ func newFixture(t *testing.T) *fixture {
 	clean := func() {
 		dbtest.ResetAccessData(t, pool)
 		dbtest.TruncateCascade(t, pool, `TRUNCATE employees, companies CASCADE`)
+		// The activity lines of an earlier test must not count in the next one (BR22 counts the lines of a read).
+		execSQL(t, pool, `DELETE FROM logging_activities`)
 		execSQL(t, pool, `DELETE FROM workflow_versions WHERE process_key = $1`, testProcess)
 		execSQL(t, pool, `DELETE FROM workflow_processes WHERE key = $1`, testProcess)
+		execSQL(t, pool, `DELETE FROM reference_list_items WHERE kind = 'leave_type' AND id = ANY($1)`, fixtureLeaveTypes)
 	}
 	clean()
 	t.Cleanup(clean)
+
+	// permohonan_time_off.leave_type_id is a foreign key to the reference list: the types of the tests must exist.
+	execSQL(t, pool, `INSERT INTO reference_list_kinds (kind) VALUES ('leave_type') ON CONFLICT DO NOTHING`)
+	for i, id := range fixtureLeaveTypes {
+		execSQL(t, pool, `INSERT INTO reference_list_items (id, kind, code, name, updated_at) VALUES ($1, 'leave_type', $2, $1::text, now())`, id, "FXT"+strconv.Itoa(i))
+		execSQL(t, pool, `INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance, updated_at)
+			VALUES ($1, 'NONE', true, 'NEVER', 'WORK_DAYS', true, false, now())`, id)
+	}
 
 	execSQL(t, pool, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ('co1', 'CO1', 'Company One', now())`)
 	execSQL(t, pool, `INSERT INTO workflow_processes (key, name, approver_permissions, updated_at) VALUES ($1, 'Test', '{a:b}', now())`, testProcess)
@@ -65,6 +80,15 @@ func newFixture(t *testing.T) *fixture {
 			VALUES ($1, $2, 'co1', $3, 'ACTIVE', 'Employee', '2026-01-01', now())`, id, "PMH20260101"+strconv.Itoa(1000+i), "acc-"+id)
 	}
 	return &fixture{pool: pool, q: store.New(pool), company: "co1", version: "wf1", account: "acc", emp1: "emp1", emp2: "emp2"}
+}
+
+// seedRoleOf inserts a role of its own position in the base division. The table roles holds one role for each
+// pair of division and position (roles_division_id_position_id_key), and SeedBase already took ("div", "pos").
+func seedRoleOf(t *testing.T, pool *pgxpool.Pool, id string, perms []string) {
+	t.Helper()
+	rank := 10
+	dbtest.SeedPosition(t, pool, "pos-"+id, &rank, false)
+	dbtest.SeedRole(t, pool, id, "div", "pos-"+id, perms)
 }
 
 func txt(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

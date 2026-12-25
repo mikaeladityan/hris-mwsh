@@ -21,6 +21,9 @@ func seedLeaveType(t *testing.T, f *fixture) {
 	t.Helper()
 	execSQL(t, f.pool, `INSERT INTO reference_list_kinds (kind) VALUES ('leave_type') ON CONFLICT DO NOTHING`)
 	execSQL(t, f.pool, `INSERT INTO reference_list_items (id, kind, code, name, updated_at) VALUES ($1, 'leave_type', 'READS', 'Reads', now())`, readsLeaveType)
+	// permohonan_time_off has a second foreign key to the attributes row (leave_types.item_id).
+	execSQL(t, f.pool, `INSERT INTO leave_types (item_id, deducts, paid, document_rule, count_basis, allows_half_day, excuses_attendance, updated_at)
+		VALUES ($1, 'NONE', true, 'NEVER', 'WORK_DAYS', true, false, now())`, readsLeaveType)
 	t.Cleanup(func() {
 		dbtest.TruncateCascade(t, f.pool, `TRUNCATE employees, companies CASCADE`)
 		execSQL(t, f.pool, `DELETE FROM reference_list_items WHERE id = $1`, readsLeaveType)

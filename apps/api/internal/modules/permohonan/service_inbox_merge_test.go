@@ -7,11 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
 var errSourceDown = errors.New("source down")
@@ -139,9 +141,30 @@ func TestInboxPageTooDeep_AC36(t *testing.T) {
 	if err != nil || q.Page != 10 || q.Take != 100 {
 		t.Fatalf("page 10 take 100: %+v, %v", q, err)
 	}
-	// The sources are not called by the validation: it has no source argument. A cursor with a page is 422 too.
-	if _, err := newInboxQuery(inboxInput{Page: 2, Take: 25, Cursor: "x"}); err == nil {
-		t.Fatal("cursor with page passed")
+	// A page near the limit of int must not overflow page × take into a value below the window (tobp2-r1 s37).
+	for _, in := range []inboxInput{
+		{Page: math.MaxInt, Take: 2}, {Page: math.MaxInt/2 + 1, Take: 2}, {Page: math.MaxInt, Take: 100}, {Page: 1001, Take: 1},
+	} {
+		_, err := newInboxQuery(in)
+		if err == nil {
+			t.Fatalf("page %d take %d passed", in.Page, in.Take)
+		}
+		appError(t, err, 422, CodePageTooDeep)
+	}
+	if q, err := newInboxQuery(inboxInput{Page: 1000, Take: 1}); err != nil || q.Page != 1000 {
+		t.Fatalf("page 1000 take 1: %+v, %v", q, err)
+	}
+	// The sources are not called by the validation: it has no source argument. A valid cursor is accepted alone and
+	// gives 422 CURSOR_AND_PAGE with a page; a broken cursor is another code (tobp2-r1 s38).
+	cursor := encodeCursor(approvalinbox.Position{SubmittedAt: queueNow, Source: sourcePermohonan, ID: "id-1"})
+	if q, err := newInboxQuery(inboxInput{Take: 25, Cursor: cursor}); err != nil || q.Cursor == nil || q.Page != 0 {
+		t.Fatalf("a valid cursor alone: %+v, %v", q, err)
+	}
+	_, err = newInboxQuery(inboxInput{Page: 2, Take: 25, Cursor: cursor})
+	appError(t, err, 422, "")
+	var combined *httpx.AppError
+	if !errors.As(err, &combined) || !hasIssue(combined, "CURSOR_AND_PAGE") {
+		t.Fatalf("a cursor with a page gave %v, want the issue CURSOR_AND_PAGE", err)
 	}
 	if _, err := newInboxQuery(inboxInput{Take: 101}); err == nil {
 		t.Fatal("take 101 passed")
@@ -164,12 +187,18 @@ func TestInboxCursor1001st_AC36(t *testing.T) {
 	if err != nil || len(got.Rows) != 100 || got.Next == nil || got.Rows[99].Item.ID != "PERMOHONAN-00999" {
 		t.Fatalf("page 10: %d rows, next %v, %v", len(got.Rows), got.Next, err)
 	}
+	// Page 10 with take 100 reads exactly the window and no more (S22).
+	if own.maxLimit != inboxWindow {
+		t.Fatalf("the page read gave the source limit %d, want %d", own.maxLimit, inboxWindow)
+	}
+	own.maxLimit = 0
 	next, err := mergeQueue(context.Background(), []queueSource{own}, queueRequest{Take: 100, Cursor: got.Next})
 	if err != nil || len(next.Rows) != 1 || next.Rows[0].Item.ID != "PERMOHONAN-01000" || next.Next != nil || next.Page != nil {
 		t.Fatalf("cursor page: %v, %v", ids(next.Rows), err)
 	}
-	if own.maxLimit > inboxWindow {
-		t.Fatalf("a source got limit %d, want at most %d", own.maxLimit, inboxWindow)
+	// A cursor read asks each source for take + 1 rows (api.md → /inbox): the extra row detects the last page.
+	if own.maxLimit != 101 {
+		t.Fatalf("the cursor read gave the source limit %d, want 101", own.maxLimit)
 	}
 	// The last page of a page-mode read has no cursor.
 	last, err := mergeQueue(context.Background(), []queueSource{&fakeQueueSource{name: sourcePermohonan, own: true, rows: rowsAt(sourcePermohonan, 50, queueNow)}}, pageReq(2, 25))
@@ -205,8 +234,30 @@ func TestInboxOnlyListWaitingFails_AC36(t *testing.T) {
 	// Only the count fails: also partial.
 	ot.failList, ot.failCount = false, true
 	got, err = mergeQueue(context.Background(), []queueSource{own, ot}, pageReq(1, 25))
-	if err != nil || !got.Partial || got.Total != nil {
-		t.Fatalf("count failure: %+v, %v", got, err)
+	if err != nil || !got.Partial || got.Total != nil || got.Next != nil {
+		t.Fatalf("count failure: %+v, %v: want partial, no total, no cursor", got, err)
+	}
+}
+
+// AC36: the page boundary sits inside a group of one instant. One source holds two ids of that instant, another source
+// holds one. Following the cursor returns every item once, in the total order. A filter on the time alone would skip one.
+func TestInboxCursorInsideTieGroup_AC36(t *testing.T) {
+	row := func(source, id string, at time.Time) queueRow {
+		return queueRow{Source: source, Item: approvalinbox.Item{Kind: source, ID: id, SubmittedAt: at}}
+	}
+	own := &fakeQueueSource{name: sourcePermohonan, own: true, rows: []queueRow{
+		row(sourcePermohonan, "P1", queueNow), row(sourcePermohonan, "P2", queueNow), row(sourcePermohonan, "P3", queueNow.Add(-time.Minute)),
+	}}
+	ot := &fakeQueueSource{name: "OVERTIME_ORDER", rows: []queueRow{row("OVERTIME_ORDER", "O1", queueNow)}}
+	sources := []queueSource{own, ot}
+
+	first, err := mergeQueue(context.Background(), sources, pageReq(1, 2))
+	if err != nil || first.Next == nil || fmt.Sprint(ids(first.Rows)) != "[O1 P1]" {
+		t.Fatalf("first page %v next %v, %v: want [O1 P1] and a cursor inside the group", ids(first.Rows), first.Next, err)
+	}
+	second, err := mergeQueue(context.Background(), sources, queueRequest{Take: 2, Cursor: first.Next})
+	if err != nil || fmt.Sprint(ids(second.Rows)) != "[P2 P3]" || second.Next != nil {
+		t.Fatalf("second page %v next %v, %v: want [P2 P3] and no cursor", ids(second.Rows), second.Next, err)
 	}
 }
 

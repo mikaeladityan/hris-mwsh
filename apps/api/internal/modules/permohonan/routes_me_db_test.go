@@ -84,7 +84,12 @@ func newRouteEnv(t *testing.T, envName string) *routeEnv {
 	e.storage = &memStorage{}
 	e.svc.Storage = signedStorage{e.storage}
 	inner := e.svc.readsFor
-	e.svc.readsFor = func(d timeoffports.DBTX) validationReads { return transferReads{inner(d)} }
+	e.svc.readsFor = func(d timeoffports.DBTX) validationReads { return guidReads{transferReads{inner(d)}} }
+	// The response schema types employee_id as a GUID, so the two fixture employees get GUID ids.
+	execSQL(t, e.pool, `UPDATE employees SET id = $2 WHERE id = $1`, e.emp1, emp1ID)
+	execSQL(t, e.pool, `UPDATE employees SET id = $2 WHERE id = $1`, e.emp2, emp2ID)
+	e.emp1, e.emp2 = emp1ID, emp2ID
+	e.atasan = map[string]string{emp1ID: "mgr"}
 
 	tk, err := auth.NewTokens("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 15*time.Minute, 30*24*time.Hour)
 	if err != nil {
@@ -116,9 +121,21 @@ func (e *routeEnv) token(account string, act *auth.ActClaim) string {
 	e.tb.Helper()
 	e.issued++
 	family := "fam-route-" + strconv.Itoa(e.issued)
-	dbtest.SeedRefreshToken(e.tb, e.pool, "rt-route-"+strconv.Itoa(e.issued), account, family, time.Hour, false)
+	// The Guard reads the session state of the actor of an act-as token, so the refresh token family belongs to the actor.
+	owner := account
+	if act != nil {
+		owner = act.Sub
+	}
+	dbtest.SeedRefreshToken(e.tb, e.pool, "rt-route-"+strconv.Itoa(e.issued), owner, family, time.Hour, false)
+	// The Guard takes the keys from the token, so the token carries the keys of the role of the account.
+	var role string
+	var perms []string
+	if err := e.pool.QueryRow(context.Background(),
+		`SELECT r.id, r.permissions FROM accounts a JOIN roles r ON r.id = a.role_id WHERE a.id = $1`, account).Scan(&role, &perms); err != nil {
+		e.tb.Fatalf("role of %s: %v", account, err)
+	}
 	tok, err := e.tokens.EncryptAccess(
-		auth.AccessClaims{Sub: account, Role: "role", Email: account + "@example.test", Fid: family, Act: act},
+		auth.AccessClaims{Sub: account, Role: role, Perms: perms, Email: account + "@example.test", Fid: family, Act: act},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
 	)
 	if err != nil {
@@ -492,7 +509,7 @@ func TestCreateTamperedPayloadWritesNothing_AB7(t *testing.T) {
 		"steps":       {"steps": []any{map[string]any{"step_order": 1}}},
 		"employee_id": {"employee_id": "emp2"},
 	} {
-		rec := e.multipartCreate(own, func(w *multipart.Writer) { _ = w.WriteField("payload", payload(extra)) })
+		rec := e.multipartCreate(own, func(w *multipart.Writer) { addPayload(w, payload(extra)) })
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("body with %s: status %d (%s), want 422", name, rec.Code, rec.Body.String())
 		}
@@ -503,7 +520,7 @@ func TestCreateTamperedPayloadWritesNothing_AB7(t *testing.T) {
 	if got := e.ledger.holdCount(); got != holdsBefore {
 		t.Fatalf("%d holds after the refused bodies, want %d", got, holdsBefore)
 	}
-	rec := e.multipartCreate(own, func(w *multipart.Writer) { _ = w.WriteField("payload", payload(nil)) })
+	rec := e.multipartCreate(own, func(w *multipart.Writer) { addPayload(w, payload(nil)) })
 	wantHTTP(t, rec, http.StatusCreated, "")
 }
 
@@ -536,6 +553,16 @@ func addFile(w *multipart.Writer, name, contentType string, data []byte) {
 	_, _ = part.Write(data)
 }
 
+// addPayload writes the part "payload" with the content type application/json that the spec names for it
+// (the request validator refuses a plain text part).
+func addPayload(w *multipart.Writer, payload string) {
+	h := textproto.MIMEHeader{}
+	h.Set("Content-Disposition", `form-data; name="payload"`)
+	h.Set("Content-Type", "application/json")
+	part, _ := w.CreatePart(h)
+	_, _ = part.Write([]byte(payload))
+}
+
 func payloadJSON(t *testing.T, body map[string]any) string {
 	t.Helper()
 	raw, err := json.Marshal(body)
@@ -563,25 +590,27 @@ func TestAttachmentUploadAbuse_AB8(t *testing.T) {
 		code   string
 	}{
 		{"text bytes named png", func(w *multipart.Writer) {
-			_ = w.WriteField("payload", sick(routeKey1))
+			addPayload(w, sick(routeKey1))
 			addFile(w, "x.png", "image/png", []byte("MZ this is an executable"))
 		}, http.StatusUnprocessableEntity, CodeAttachmentInvalid},
 		{"declared type differs", func(w *multipart.Writer) {
-			_ = w.WriteField("payload", sick(routeKey2))
+			addPayload(w, sick(routeKey2))
 			addFile(w, "x.pdf", "application/pdf", png)
 		}, http.StatusUnprocessableEntity, CodeAttachmentInvalid},
+		// The spec caps files at maxItems 3, so the request validator answers before the service (the service keeps its
+		// own cap for a caller that bypasses the validator).
 		{"four files", func(w *multipart.Writer) {
-			_ = w.WriteField("payload", sick(routeKey3))
+			addPayload(w, sick(routeKey3))
 			for range 4 {
 				addFile(w, "x.png", "image/png", png)
 			}
-		}, http.StatusUnprocessableEntity, CodeAttachmentInvalid},
+		}, http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 		{"extra part", func(w *multipart.Writer) {
-			_ = w.WriteField("payload", sick(routeKey4))
+			addPayload(w, sick(routeKey4))
 			_ = w.WriteField("employee_id", "emp2")
 		}, http.StatusUnprocessableEntity, "VALIDATION_ERROR"},
 		{"above 5 MiB", func(w *multipart.Writer) {
-			_ = w.WriteField("payload", sick(routeKey5))
+			addPayload(w, sick(routeKey5))
 			addFile(w, "x.png", "image/png", append(append([]byte{}, png...), make([]byte, maxAttachmentBytes)...))
 		}, http.StatusRequestEntityTooLarge, CodeFileTooLarge},
 	}
@@ -599,7 +628,7 @@ func TestAttachmentUploadAbuse_AB8(t *testing.T) {
 	}
 
 	rec := e.multipartCreate(own, func(w *multipart.Writer) {
-		_ = w.WriteField("payload", sick("66666666-6666-4666-8666-666666666666"))
+		addPayload(w, sick("66666666-6666-4666-8666-666666666666"))
 		addFile(w, "../../surat dokter.png", "image/png", png)
 	})
 	wantHTTP(t, rec, http.StatusCreated, "")

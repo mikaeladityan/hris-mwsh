@@ -138,10 +138,11 @@ type env struct {
 }
 
 const (
-	typeAnnual = "type-annual"
-	typeSick   = "type-sick"
-	typeHaid   = "type-haid"
-	typeLong   = "type-melahirkan"
+	// The ids are GUIDs: the request validator checks the format of leave_type_id on the route tests.
+	typeAnnual = "a1000000-0000-4000-8000-000000000001"
+	typeSick   = "a1000000-0000-4000-8000-000000000002"
+	typeHaid   = "a1000000-0000-4000-8000-000000000003"
+	typeLong   = "a1000000-0000-4000-8000-000000000004"
 )
 
 func newEnv(t *testing.T) *env {

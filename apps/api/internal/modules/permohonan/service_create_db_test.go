@@ -76,6 +76,18 @@ func (l *holdLedger) Hold(ctx context.Context, _ timeoffports.DBTX, in timeoffpo
 	return []timeoffports.LedgerEntry{{Kind: "HOLD", Bucket: in.Bucket, Units: in.Units}}, nil
 }
 
+// Balances answers the ANNUAL bucket with the available units of the ledger: the detail and the preview read it.
+// UnwiredLedger would fail the read with ErrNotWired.
+func (l *holdLedger) Balances(context.Context, timeoffports.DBTX, string, time.Time) ([]timeoffports.Balance, error) {
+	have := int(l.available.Load())
+	return []timeoffports.Balance{{Bucket: string(timeoffports.DeductsAnnual), Balance: have, Available: have}}, nil
+}
+
+// Release accepts a release: a reject or a cancel through a route test frees a hold. releaseLedger records the calls.
+func (l *holdLedger) Release(context.Context, timeoffports.DBTX, string) ([]timeoffports.LedgerEntry, error) {
+	return nil, nil
+}
+
 func (l *holdLedger) holdCount() int {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -132,6 +144,10 @@ type createEnv struct {
 	ctx    context.Context
 }
 
+// escalationKey is the escalation key of every test step. Only the HR holders have it. The Atasan holds the all-companies
+// key for the company access of its notices, so that key cannot be the escalation key (BR21, AC21).
+const escalationKey = hrStepKey
+
 type wfStep struct {
 	kind  string
 	perm  string
@@ -154,7 +170,7 @@ func (e *createEnv) workflow(t *testing.T, process, from string, to any, steps .
 			perm = s.perm
 		}
 		execSQL(t, e.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
-			VALUES ($1, $2, $3, $4, 'company:access:all', $5)`, id, i+1, s.kind, perm, s.hours)
+			VALUES ($1, $2, $3, $4, $5, $6)`, id, i+1, s.kind, perm, escalationKey, s.hours)
 	}
 	return id
 }
@@ -166,7 +182,7 @@ func newCreateEnv(t *testing.T) *createEnv {
 	base.reads.employee = employeeFacts{ID: f.emp1, CompanyID: f.company, Active: true, Gender: "FEMALE"}
 
 	// The HR holders and the Atasan (an employee with an account).
-	dbtest.SeedRole(t, f.pool, "role-hr", "div", "pos", []string{hrStepKey, "company:access:all"})
+	seedRoleOf(t, f.pool, "role-hr", []string{hrStepKey, "company:access:all"})
 	dbtest.SeedAccount(t, f.pool, "acc-hr", "ACTIVE", "role-hr")
 	dbtest.SeedAccount(t, f.pool, "acc-mgr", "ACTIVE", "role-hr")
 	execSQL(t, f.pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
@@ -551,7 +567,7 @@ func TestCreateNotifiesFirstApprover_AC2(t *testing.T) {
 // (tobp2-r1-r1-s28-F1).
 func TestCreateNotifiesAtasanOnlyWithCompanyAccess_BR20(t *testing.T) {
 	e := newCreateEnv(t)
-	dbtest.SeedRole(t, e.pool, "role-plain", "div", "pos", []string{"permohonan:approve"})
+	seedRoleOf(t, e.pool, "role-plain", []string{"permohonan:approve"})
 	for _, acc := range []string{"acc-out", "acc-listed"} {
 		dbtest.SeedAccount(t, e.pool, acc, "ACTIVE", "role-plain")
 	}

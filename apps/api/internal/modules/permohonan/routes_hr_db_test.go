@@ -38,20 +38,13 @@ func (g guidReads) Employee(ctx context.Context, id string) (employeeFacts, erro
 
 func newHRRouteEnv(t *testing.T) *routeEnv {
 	t.Helper()
-	e := newRouteEnv(t, "test")
-	inner := e.svc.readsFor
-	e.svc.readsFor = func(d timeoffports.DBTX) validationReads { return guidReads{inner(d)} }
-	execSQL(t, e.pool, `UPDATE employees SET id = $2 WHERE id = $1`, e.emp1, emp1ID)
-	execSQL(t, e.pool, `UPDATE employees SET id = $2 WHERE id = $1`, e.emp2, emp2ID)
-	e.emp1, e.emp2 = emp1ID, emp2ID
-	e.atasan = map[string]string{emp1ID: "mgr"}
-	return e
+	return newRouteEnv(t, "test")
 }
 
 // holder seeds an account with one role of the keys and returns its token. It has no employee.
 func (e *routeEnv) holder(t *testing.T, name string, keys ...string) string {
 	t.Helper()
-	dbtest.SeedRole(t, e.pool, "role-"+name, "div", "pos", keys)
+	seedRoleOf(t, e.pool, "role-"+name, keys)
 	dbtest.SeedAccount(t, e.pool, "acc-"+name, "ACTIVE", "role-"+name)
 	return e.token("acc-"+name, nil)
 }
@@ -72,7 +65,7 @@ func (e *routeEnv) sickWithFile(t *testing.T, token, key, date string) contract.
 	t.Helper()
 	payload := payloadJSON(t, map[string]any{"kind": "TIME_OFF", "leave_type_id": typeSick, "start_date": date, "idempotency_key": key})
 	rec := e.multipartCreate(token, func(w *multipart.Writer) {
-		_ = w.WriteField("payload", payload)
+		addPayload(w, payload)
 		addFile(w, "surat dokter.png", "image/png", pngBytes)
 	})
 	wantHTTP(t, rec, http.StatusCreated, "")
@@ -316,7 +309,7 @@ func TestInboxRoutesAnyOfFourKeys(t *testing.T) {
 func TestRequestDetailHRStepScope_AC37(t *testing.T) {
 	e := newHRRouteEnv(t)
 	hrOnly := e.holder(t, "hrstep", rbac.PermohonanHrStepApprove, allCompanies)
-	dbtest.SeedRole(t, e.pool, "role-approve", "div", "pos", []string{rbac.PermohonanApprove, allCompanies})
+	seedRoleOf(t, e.pool, "role-approve", []string{rbac.PermohonanApprove, allCompanies})
 	execSQL(t, e.pool, `UPDATE accounts SET role_id = 'role-approve' WHERE id = 'acc-mgr'`)
 	atasan := e.token("acc-mgr", nil)
 	own := e.token("acc-emp1", nil)
@@ -448,14 +441,26 @@ func TestAttachmentPeekLogged_AB15(t *testing.T) {
 }
 
 // BR22: the owner who also holds a read key opens the own attachment through the HR route with no line, and the line of
-// a reader names the reference of the request.
+// a reader names the reference of the request and the id of the attachment. Two attachments of one request give two
+// different lines (tobp2-r1 s34).
 func TestAttachmentAudit_BR22(t *testing.T) {
 	e := newHRRouteEnv(t)
 	own := e.token("acc-emp1", nil)
-	created := e.sickWithFile(t, own, routeKey1, "2027-01-18")
+	payload := payloadJSON(t, map[string]any{"kind": "TIME_OFF", "leave_type_id": typeSick, "start_date": "2027-01-18", "idempotency_key": routeKey1})
+	rec := e.multipartCreate(own, func(w *multipart.Writer) {
+		addPayload(w, payload)
+		addFile(w, "surat dokter.png", "image/png", pngBytes)
+		addFile(w, "resep.png", "image/png", pngBytes)
+	})
+	wantHTTP(t, rec, http.StatusCreated, "")
+	var created contract.ResponsePermohonanRequest
+	decodeData(t, rec, &created)
+	if len(created.Attachments) != 2 {
+		t.Fatalf("attachments = %+v, want 2", created.Attachments)
+	}
 	path := basePath + "/requests/" + created.Id + "/attachments/" + created.Attachments[0].Id
 
-	dbtest.SeedRole(t, e.pool, "role-owner-reader", "div", "pos", []string{rbac.PermohonanRead, allCompanies})
+	seedRoleOf(t, e.pool, "role-owner-reader", []string{rbac.PermohonanRead, allCompanies})
 	execSQL(t, e.pool, `UPDATE accounts SET role_id = 'role-owner-reader' WHERE id = 'acc-emp1'`)
 	wantHTTP(t, e.do(http.MethodGet, path, e.token("acc-emp1", nil), nil), http.StatusOK, "")
 	if n := e.activityRows(t); n != 0 {
@@ -464,7 +469,12 @@ func TestAttachmentAudit_BR22(t *testing.T) {
 
 	reader := e.holder(t, "reader", rbac.PermohonanRead, allCompanies)
 	wantHTTP(t, e.do(http.MethodGet, path, reader, nil), http.StatusOK, "")
-	if n := e.count(t, `SELECT count(*) FROM logging_activities WHERE description LIKE $1`, "Membuka lampiran pengajuan "+created.Reference+"%"); n != 1 {
-		t.Fatalf("%d lines name the reference %s, want 1", n, created.Reference)
+	secondPath := basePath + "/requests/" + created.Id + "/attachments/" + created.Attachments[1].Id
+	wantHTTP(t, e.do(http.MethodGet, secondPath, reader, nil), http.StatusOK, "")
+	for _, a := range created.Attachments {
+		if n := e.count(t, `SELECT count(*) FROM logging_activities WHERE description LIKE $1`,
+			"Membuka lampiran "+a.Id+" pengajuan "+created.Reference+"%"); n != 1 {
+			t.Fatalf("%d lines name the attachment %s of %s, want 1", n, a.Id, created.Reference)
+		}
 	}
 }

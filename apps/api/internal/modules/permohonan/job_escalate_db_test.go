@@ -2,8 +2,8 @@ package permohonan
 
 // DB tests of the escalation job (plan T49, CI probe C5; README BR21, AC21; flow.md → Jobs). The first workflow step
 // has a 72-hour limit. A request filed on "today" (2027-01-13, 10:00 UTC) gets due_at 2027-01-16 10:00 UTC. The
-// escalation key of the test workflows is company:access:all; its holders are acc-hr and acc-hr2 (the Atasan and the
-// requester do not hold it).
+// escalation key of the test workflows is the HR step key (escalationKey); its holders are acc-hr and acc-hr2 (the Atasan
+// and the requester do not hold it).
 
 import (
 	"context"
