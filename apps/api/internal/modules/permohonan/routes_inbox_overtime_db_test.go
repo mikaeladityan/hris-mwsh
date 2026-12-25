@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -145,5 +146,51 @@ func TestPermohonanInboxOvertimeRoutes(t *testing.T) {
 	wantHTTP(t, e.do("POST", decidePath, approver, empty), http.StatusUnprocessableEntity, "")
 	if src.decided != nil {
 		t.Fatalf("the source decided a refused body: %+v", src.decided)
+	}
+}
+
+// snapshotOvertime is a source whose Get reads the snapshot id twice through the connection that it receives. The hook
+// runs between the two reads.
+type snapshotOvertime struct {
+	detailOvertime
+	hook          func()
+	first, second string
+}
+
+func (s *snapshotOvertime) Get(ctx context.Context, d approvalinbox.DBTX, _ approvalinbox.Caller, _ string) (approvalinbox.Detail, error) {
+	if err := d.QueryRow(ctx, `SELECT pg_current_snapshot()::text`).Scan(&s.first); err != nil {
+		return approvalinbox.Detail{}, err
+	}
+	s.hook()
+	if err := d.QueryRow(ctx, `SELECT pg_current_snapshot()::text`).Scan(&s.second); err != nil {
+		return approvalinbox.Detail{}, err
+	}
+	return overtimeDetail(), nil
+}
+
+// towire-r2-s2-F1 (D03): InboxOvertimeOrder gives the source one read-only snapshot. Two reads of the source see the same
+// snapshot, also when another connection commits between them. The service that passed the pool to the source would give a
+// new snapshot to each read, so the status and the step of one answer could come from two states.
+func TestInboxOvertimeOrderReadsOneSnapshot(t *testing.T) {
+	e := newHRRouteEnv(t)
+	src := &snapshotOvertime{hook: func() {
+		// A transaction id is assigned on another connection and committed: the next autocommit snapshot differs.
+		var xid int64
+		if err := e.pool.QueryRow(context.Background(), `SELECT txid_current()`).Scan(&xid); err != nil {
+			t.Error(err)
+		}
+	}}
+	e.svc.Inbox = approvalinbox.NewRegistry()
+	if err := e.svc.Inbox.Register(src); err != nil {
+		t.Fatal(err)
+	}
+
+	user := auth.User{ID: "acc-snapshot", Perms: []string{rbac.OvertimeOrderApprove, rbac.CompanyAccessAll}}
+	if _, err := e.svc.InboxOvertimeOrder(context.Background(), user, overtimeItemID); err != nil {
+		t.Fatal(err)
+	}
+
+	if src.first == "" || src.first != src.second {
+		t.Fatalf("snapshot of the first read = %q, of the second = %q; want one snapshot for both reads", src.first, src.second)
 	}
 }

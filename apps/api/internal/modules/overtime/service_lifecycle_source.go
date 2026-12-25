@@ -140,8 +140,11 @@ func orderSteps(rows []store.ListStepViewsRow) []approvalinbox.OrderStep {
 // after the decision. The first call stores that answer with its command. A replay of the same key and body returns the
 // stored answer, also after the order moved on, for example to ACTIVE when the employee accepted (S11, towire-r1-s10-F2).
 func (i *InboxSource) Decide(ctx context.Context, tx approvalinbox.DBTX, caller approvalinbox.Caller, id string, in approvalinbox.Decision) (approvalinbox.Detail, error) {
-	var stored string
-	if err := i.svc.decide(ctx, tx, caller, id, in, &stored); err != nil {
+	var (
+		replayed bool
+		stored   string
+	)
+	if err := i.svc.decide(ctx, tx, caller, id, in, &replayed, &stored); err != nil {
 		return approvalinbox.Detail{}, err
 	}
 	if stored != "" {
@@ -154,6 +157,11 @@ func (i *InboxSource) Decide(ctx context.Context, tx approvalinbox.DBTX, caller 
 	detail, err := i.Get(ctx, tx, caller, id)
 	if err != nil {
 		return approvalinbox.Detail{}, err
+	}
+	if replayed {
+		// A command from before the answer was stored: answer the current state and store nothing. A later state must
+		// never become the first answer of the key (towire-r2-s2-F2, S11).
+		return detail, nil
 	}
 	raw, err := json.Marshal(detail)
 	if err != nil {

@@ -116,6 +116,39 @@ func TestSourceDecideReplayReturnsTheFirstAnswerAfterTheOrderMovedOn(t *testing.
 	}
 }
 
+// towire-r2-s2-F2 (S11): a replay of a command that holds no stored answer (a command from before the answer was stored)
+// answers the current state. It never stores that later state as the first answer of the key.
+func TestSourceDecideReplayWithoutStoredAnswerStoresNothing(t *testing.T) {
+	e := newLifeEnv(t)
+	created := e.mustCreate(e.request(tue, "18:00", "22:00", ""))
+	id := created.Order.ID
+	key := newKey()
+	if _, err := e.decideDetail(e.src, e.dimasCaller(), id, true, 1, key); err != nil {
+		t.Fatal(err)
+	}
+	// The command of the first decision loses its stored answer, as a command of an older version has none.
+	if _, err := e.pool.Exec(e.ctx, `UPDATE overtime_commands SET result_ref = NULL WHERE idempotency_key = $1`, key); err != nil {
+		t.Fatal(err)
+	}
+	approved := e.order(id)
+	if _, err := e.svc.AcceptOrder(e.ctx, e.reffy(), CommandInput{OrderID: id, ExpectedVersion: approved.RowVersion, Key: newKey()}); err != nil {
+		t.Fatal(err)
+	}
+
+	replay, err := e.decideDetail(e.src, e.dimasCaller(), id, true, 1, key)
+
+	if err != nil || replay.Order == nil || replay.Order.Status != "ACTIVE" {
+		t.Fatalf("replay = %+v, %v; want the current state ACTIVE", replay, err)
+	}
+	var stored *string
+	if err := e.pool.QueryRow(e.ctx, `SELECT result_ref FROM overtime_commands WHERE idempotency_key = $1`, key).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != nil {
+		t.Fatalf("the replay stored an answer: %s", *stored)
+	}
+}
+
 // Decide returns the order after the decision, inside the same transaction. A rest-day order moves to the HR step: Dimas
 // then sees can_decide = false and Sinta sees true. A replay of the key returns the current item.
 func TestSourceDecideReturnsDetail(t *testing.T) {
