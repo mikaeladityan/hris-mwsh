@@ -1,0 +1,108 @@
+/** @vitest-environment jsdom */
+// AC17, BR17 (permohonan ui.md → Own detail, Forms): the sheet of a cancellation request. The real form and submit flow; fakes only
+// for the write hook and the router. Each claim of the server is a checkbox; the reason is optional.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api-error";
+import type { PermohonanCancellationClaimDTO } from "@/lib/contract-types";
+
+const mocks = vi.hoisted(() => ({
+    write: {
+        submit: vi.fn(),
+        resend: vi.fn(),
+        settle: vi.fn(() => true),
+        periksaData: vi.fn(),
+        uncertain: false,
+        lockedByOther: false,
+        isSaving: false,
+    },
+}));
+vi.mock("@/features/permohonan/use.permohonan", () => ({
+    usePermohonanCancellationSlot: () => ({}),
+    useFormPermohonanCancellation: () => mocks.write,
+}));
+
+import { CancellationSheet } from "@/features/permohonan/components/cancellation-sheet";
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const DAYS: PermohonanCancellationClaimDTO[] = [
+    { work_date: "2027-01-14", day_part: "FULL", active: true },
+    { work_date: "2027-01-15", day_part: "MORNING", active: true },
+];
+
+const renderSheet = (onOpenChange = vi.fn()) => {
+    render(
+        <JotaiProvider store={createStore()}>
+            <CancellationSheet requestId={ID} days={DAYS} open onOpenChange={onOpenChange} />
+        </JotaiProvider>,
+    );
+    return onOpenChange;
+};
+
+beforeEach(() => {
+    mocks.write.submit.mockResolvedValue({ sent: true, response: {} });
+    Object.assign(mocks.write, { uncertain: false, lockedByOther: false, isSaving: false });
+});
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+describe("CancellationSheet", () => {
+    it("lists each future day with its part as a checkbox, none chosen at first", () => {
+        renderSheet();
+        expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+        expect(screen.getByRole("checkbox", { name: /14 Jan 2027.*Penuh/ })).toBeTruthy();
+        expect(screen.getByRole("checkbox", { name: /15 Jan 2027.*Pagi/ })).toBeTruthy();
+    });
+
+    it("refuses to send without a chosen day and says so at the list", async () => {
+        renderSheet();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        expect(await screen.findByText("Pilih minimal satu tanggal")).toBeTruthy();
+        expect(mocks.write.submit).not.toHaveBeenCalled();
+    });
+
+    it("sends the chosen days and the reason, and closes the sheet after the save", async () => {
+        const onOpenChange = renderSheet();
+        fireEvent.click(screen.getByRole("checkbox", { name: /15 Jan 2027/ }));
+        fireEvent.change(screen.getByLabelText(/^Alasan/), { target: { value: "Rencana berubah" } });
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.write.submit).toHaveBeenCalledWith({ id: ID, body: { days: [{ work_date: "2027-01-15", day_part: "MORNING" }], reason: "Rencana berubah" } });
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
+    it("omits an empty reason", async () => {
+        renderSheet();
+        fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.write.submit).toHaveBeenCalledWith({ id: ID, body: { days: [{ work_date: "2027-01-14", day_part: "FULL" }] } });
+    });
+
+    it("shows the `DAY_PASSED` answer at the day list and keeps the sheet open (AC17)", async () => {
+        mocks.write.submit.mockRejectedValue(
+            new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: "days", message: "Tanggal sudah lewat" }] }),
+        );
+        const onOpenChange = renderSheet();
+        fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
+        expect(await screen.findByText("Tanggal sudah lewat")).toBeTruthy();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it("locks the days and offers `Kirim Ulang` after a lost answer (DS-M07)", () => {
+        mocks.write.uncertain = true;
+        renderSheet();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+});

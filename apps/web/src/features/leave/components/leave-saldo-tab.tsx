@@ -1,3 +1,4 @@
+import { PermohonanTabs } from "@/components/employee-shell/permohonan-tabs";
 import { usePageTitle } from "@/components/providers/page-title";
 import { LeaveEmployeeBalance } from "./leave-employee-balance";
 import { LeaveHistoryInfiniteScroll } from "./leave-history-infinite-scroll";
@@ -10,6 +11,7 @@ export function LeaveSaldoTab() {
     usePageTitle("Saldo Cuti");
     return (
         <div className="flex w-full flex-col gap-5">
+            <PermohonanTabs />
             <LeaveEmployeeBalance />
             <LeaveHistoryInfiniteScroll />
         </div>

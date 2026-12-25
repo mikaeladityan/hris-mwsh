@@ -9,6 +9,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/permohonan/permohonan.service", () => ({
   meFormOptions: vi.fn(),
   meCreate: vi.fn(),
+  meCreateWithFiles: vi.fn(),
+  mePreview: vi.fn(),
+  meAttachmentUrl: vi.fn(),
   meList: vi.fn(),
   meDetail: vi.fn(),
   meCancel: vi.fn(),
@@ -30,8 +33,12 @@ import { PERMOHONAN_KEY } from "@/features/permohonan/permohonan.queries";
 import * as permohonanService from "@/features/permohonan/permohonan.service";
 import {
   useFormPermohonanCancel,
+  useFormPermohonanCreate,
+  usePermohonanCreateSlot,
   useFormPermohonanDecision,
   useFormPermohonanOvertimeDecision,
+  useActionPermohonanAttachmentUrl,
+  useMyPermohonanPreview,
   useMyPermohonanRequests,
   usePermohonanCancelSlot,
   usePermohonanDecisionSlot,
@@ -200,5 +207,56 @@ describe("cancel write", () => {
       await result.current.submit({ id: ID });
     });
     expect(vi.mocked(permohonanService.meCancel).mock.calls).toEqual([[ID, { idempotency_key: expect.stringMatching(UUID) }]]);
+  });
+});
+
+describe("own create write (AC13, AC30)", () => {
+  const command = { kind: "TIME_OFF", leave_type_id: ID, start_date: "2027-01-11" } as const;
+
+  it("sends JSON when the form holds no file", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meCreate).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormPermohonanCreate(usePermohonanCreateSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...command, files: [] });
+    });
+    expect(vi.mocked(permohonanService.meCreate).mock.calls).toEqual([[{ ...command, idempotency_key: expect.stringMatching(UUID) }]]);
+    expect(vi.mocked(permohonanService.meCreateWithFiles)).not.toHaveBeenCalled();
+  });
+
+  it("sends the files through the file route, and the body holds no `files` key", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meCreateWithFiles).mockResolvedValue({ id: ID } as never);
+    const file = new File([new Uint8Array(4)], "surat.pdf", { type: "application/pdf" });
+    const { result } = renderHook(() => useFormPermohonanCreate(usePermohonanCreateSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...command, files: [file] });
+    });
+    expect(vi.mocked(permohonanService.meCreateWithFiles).mock.calls).toEqual([[{ ...command, idempotency_key: expect.stringMatching(UUID) }, [file]]]);
+    expect(vi.mocked(permohonanService.meCreate)).not.toHaveBeenCalled();
+  });
+});
+
+describe("own preview and attachment URL (BR13, BR16)", () => {
+  it("waits while the body is null and previews once the form is valid", async () => {
+    const { wrapper } = setup();
+    const { rerender } = renderHook(({ body }) => useMyPermohonanPreview(body), {
+      wrapper,
+      initialProps: { body: null as { kind: "TIME_OFF" } | null },
+    });
+    expect(vi.mocked(permohonanService.mePreview)).not.toHaveBeenCalled();
+    vi.mocked(permohonanService.mePreview).mockResolvedValue({ units: 2 } as never);
+    rerender({ body: { kind: "TIME_OFF" } });
+    await waitFor(() => expect(vi.mocked(permohonanService.mePreview).mock.calls).toEqual([[{ kind: "TIME_OFF" }]]));
+  });
+
+  it("asks for the URL of one attachment of the request", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meAttachmentUrl).mockResolvedValue({ url: "https://files.example.test/a", expires_at: "2027-01-05T02:00:00Z" });
+    const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
+    await act(async () => {
+      await result.current.mutateAsync("aid-1");
+    });
+    expect(vi.mocked(permohonanService.meAttachmentUrl).mock.calls).toEqual([[ID, "aid-1"]]);
   });
 });

@@ -133,6 +133,7 @@ describe("bottom navigation item Absensi (ui.md → Entry points)", () => {
     expect(EMPLOYEE_NAV_ITEMS.map((item) => [item.label, String(item.to)])).toEqual([
       ["Jadwal", "/me/schedule"],
       ["Absensi", "/me/attendance"],
+      ["Permohonan", "/me/permohonan"],
       ["Pengumuman", "/me/announcements"],
       ["Akun", "/me"],
     ]);

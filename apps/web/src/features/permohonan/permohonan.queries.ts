@@ -5,6 +5,7 @@ import type {
     QueryPermohonanInboxListDTO,
     QueryPermohonanListDTO,
     QueryPermohonanLookupEmployeesDTO,
+    RequestPermohonanPreviewDTO,
 } from "@/lib/contract-types";
 import * as permohonanService from "./permohonan.service";
 
@@ -31,6 +32,14 @@ export const permohonanQueries = {
             queryKey: [...PERMOHONAN_KEY, accountScope, "me-form-options"] as const,
             queryFn: () => permohonanService.meFormOptions(),
             staleTime: PERMOHONAN_LIST_STALE_TIME,
+        }),
+    // The preview is a POST that writes nothing. A 422 is a rule answer (`BACKDATE_LIMIT`), so it never retries and never stays stale.
+    mePreview: (accountScope: string, body: RequestPermohonanPreviewDTO) =>
+        queryOptions({
+            queryKey: [...PERMOHONAN_KEY, accountScope, "me-preview", body] as const,
+            queryFn: () => permohonanService.mePreview(body),
+            staleTime: 0,
+            retry: false,
         }),
     meRequests: (accountScope: string, params: { status?: PermohonanStatusDTO }) =>
         infiniteQueryOptions({

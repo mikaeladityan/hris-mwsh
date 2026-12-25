@@ -1,9 +1,10 @@
-import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { skipToken, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
+import type { ApiClientError } from "@/lib/api-error";
 import type {
     PermohonanStatusDTO,
     QueryPermohonanFormOptionsDTO,
@@ -15,6 +16,8 @@ import type {
     RequestPermohonanCreateDTO,
     RequestPermohonanCreateOnBehalfDTO,
     RequestPermohonanDecisionDTO,
+    RequestPermohonanPreviewDTO,
+    ResponsePermohonanAttachmentUrlDTO,
     ResponsePermohonanInboxOvertimeOrderDTO,
     ResponsePermohonanRequestDTO,
 } from "@/lib/contract-types";
@@ -59,6 +62,13 @@ export function useMyPermohonanFormOptions() {
     const { accountScope, signedIn } = usePermohonanAccess();
     const options = permohonanQueries.meFormOptions(accountScope);
     return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken });
+}
+
+/** The server count and checks of the form. Waits while the body is null (the form is not valid yet). */
+export function useMyPermohonanPreview(body: RequestPermohonanPreviewDTO | null) {
+    const { accountScope, signedIn } = usePermohonanAccess();
+    const options = permohonanQueries.mePreview(accountScope, body ?? { kind: "TIME_OFF" });
+    return useQuery({ ...options, queryFn: signedIn && body ? options.queryFn : skipToken });
 }
 
 /** The own list: infinite scroll by page number, at most 100 rows loaded (`permohonan/ui.md`). */
@@ -113,6 +123,14 @@ export function usePermohonanEmployeeLookup(params: QueryPermohonanLookupEmploye
     const { accountScope, canCreateOnBehalf } = usePermohonanAccess();
     const options = permohonanQueries.employeeLookup(accountScope, params);
     return useQuery({ ...options, queryFn: canCreateOnBehalf ? options.queryFn : skipToken });
+}
+
+// ── ACTION: open an attachment ────────────────────────────────────────────────
+/** The 60-second URL of an own attachment. It is never cached or stored: the caller opens it at once (BR13). */
+export function useActionPermohonanAttachmentUrl(requestId: string) {
+    return useMutation<ResponsePermohonanAttachmentUrlDTO, ApiClientError, string>({
+        mutationFn: (attachmentId) => permohonanService.meAttachmentUrl(requestId, attachmentId),
+    });
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
@@ -208,8 +226,8 @@ export function useFormPermohonanCancellation(slot: PermohonanCancellationSlot, 
     });
 }
 
-/** The own create request without its key, for a request with no file (JSON). A file goes through the file route. */
-export type PermohonanCreateCommand = Omit<RequestPermohonanCreateDTO, "idempotency_key">;
+/** The own create request without its key. With `files` it goes through the file route (multipart); without, as JSON. */
+export type PermohonanCreateCommand = Omit<RequestPermohonanCreateDTO, "idempotency_key"> & { files?: readonly File[] };
 type PermohonanCreateTarget = { kind: "permohonan-create" };
 export type PermohonanCreateSlot = SessionCommandSlot<PermohonanCreateCommand, PermohonanCreateTarget>;
 
@@ -220,11 +238,15 @@ export function useFormPermohonanCreate(slot: PermohonanCreateSlot) {
     return useSessionCommand<PermohonanCreateCommand, ResponsePermohonanRequestDTO, PermohonanCreateTarget>({
         slot,
         target: { kind: "permohonan-create" },
-        execute: (command, idempotency_key) => permohonanService.meCreate({ ...command, idempotency_key } as RequestPermohonanCreateDTO),
+        execute: (command, idempotency_key) => {
+            const { files, ...fields } = command;
+            const body = { ...fields, idempotency_key } as RequestPermohonanCreateDTO;
+            return files && files.length > 0 ? permohonanService.meCreateWithFiles(body, files) : permohonanService.meCreate(body);
+        },
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
         dependents: [PERMOHONAN_KEY],
-        successToast: () => ({ title: "Buat Permohonan", message: "Permohonan dikirim." }),
+        successToast: () => ({ title: "Buat Permohonan", message: "Permohonan diajukan." }),
     });
 }
 

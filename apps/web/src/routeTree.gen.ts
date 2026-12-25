@@ -109,7 +109,11 @@ import { Route as employeeMeAnnouncementsIndexRouteImport } from './app/(employe
 import { Route as employeeMeAnnouncementsIdRouteImport } from './app/(employee)/me/announcements/$id'
 import { Route as employeeMeAttendanceIndexRouteImport } from './app/(employee)/me/attendance/index'
 import { Route as employeeMeAttendanceHistoryRouteImport } from './app/(employee)/me/attendance/history'
+import { Route as employeeMePermohonanIndexRouteImport } from './app/(employee)/me/permohonan/index'
+import { Route as employeeMePermohonanIdRouteImport } from './app/(employee)/me/permohonan/$id'
+import { Route as employeeMePermohonanBaruRouteImport } from './app/(employee)/me/permohonan/baru'
 import { Route as employeeMePermohonanSaldoRouteImport } from './app/(employee)/me/permohonan/saldo'
+import { Route as ApiPermohonanMeRequestsRouteImport } from './app/api/permohonan/me/requests'
 import { Route as applicationAttendanceGeofencesLocationIdIndexRouteImport } from './app/(application)/attendance/geofences/$locationId/index'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
 import { Route as applicationEmployeeImportBatchesIndexRouteImport } from './app/(application)/employee/import/batches/index'
@@ -701,12 +705,34 @@ const employeeMeAttendanceHistoryRoute =
     path: '/me/attendance/history',
     getParentRoute: () => employeeRouteRoute,
   } as any)
+const employeeMePermohonanIndexRoute =
+  employeeMePermohonanIndexRouteImport.update({
+    id: '/me/permohonan/',
+    path: '/me/permohonan/',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
+const employeeMePermohonanIdRoute = employeeMePermohonanIdRouteImport.update({
+  id: '/me/permohonan/$id',
+  path: '/me/permohonan/$id',
+  getParentRoute: () => employeeRouteRoute,
+} as any)
+const employeeMePermohonanBaruRoute =
+  employeeMePermohonanBaruRouteImport.update({
+    id: '/me/permohonan/baru',
+    path: '/me/permohonan/baru',
+    getParentRoute: () => employeeRouteRoute,
+  } as any)
 const employeeMePermohonanSaldoRoute =
   employeeMePermohonanSaldoRouteImport.update({
     id: '/me/permohonan/saldo',
     path: '/me/permohonan/saldo',
     getParentRoute: () => employeeRouteRoute,
   } as any)
+const ApiPermohonanMeRequestsRoute = ApiPermohonanMeRequestsRouteImport.update({
+  id: '/api/permohonan/me/requests',
+  path: '/api/permohonan/me/requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const applicationAttendanceGeofencesLocationIdIndexRoute =
   applicationAttendanceGeofencesLocationIdIndexRouteImport.update({
     id: '/attendance/geofences/$locationId/',
@@ -869,7 +895,10 @@ export interface FileRoutesByFullPath {
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
+  '/me/permohonan/$id': typeof employeeMePermohonanIdRoute
+  '/me/permohonan/baru': typeof employeeMePermohonanBaruRoute
   '/me/permohonan/saldo': typeof employeeMePermohonanSaldoRoute
+  '/api/permohonan/me/requests': typeof ApiPermohonanMeRequestsRoute
   '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/attendance/anomalies/': typeof applicationAttendanceAnomaliesIndexRoute
   '/attendance/export/': typeof applicationAttendanceExportIndexRoute
@@ -894,6 +923,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/me/attendance/': typeof employeeMeAttendanceIndexRoute
+  '/me/permohonan/': typeof employeeMePermohonanIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
   '/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
@@ -983,7 +1013,10 @@ export interface FileRoutesByTo {
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
+  '/me/permohonan/$id': typeof employeeMePermohonanIdRoute
+  '/me/permohonan/baru': typeof employeeMePermohonanBaruRoute
   '/me/permohonan/saldo': typeof employeeMePermohonanSaldoRoute
+  '/api/permohonan/me/requests': typeof ApiPermohonanMeRequestsRoute
   '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/attendance/anomalies': typeof applicationAttendanceAnomaliesIndexRoute
   '/attendance/export': typeof applicationAttendanceExportIndexRoute
@@ -1008,6 +1041,7 @@ export interface FileRoutesByTo {
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/me/announcements': typeof employeeMeAnnouncementsIndexRoute
   '/me/attendance': typeof employeeMeAttendanceIndexRoute
+  '/me/permohonan': typeof employeeMePermohonanIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
   '/attendance/geofences/$locationId': typeof applicationAttendanceGeofencesLocationIdIndexRoute
@@ -1101,7 +1135,10 @@ export interface FileRoutesById {
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(employee)/me/announcements/$id': typeof employeeMeAnnouncementsIdRoute
   '/(employee)/me/attendance/history': typeof employeeMeAttendanceHistoryRoute
+  '/(employee)/me/permohonan/$id': typeof employeeMePermohonanIdRoute
+  '/(employee)/me/permohonan/baru': typeof employeeMePermohonanBaruRoute
   '/(employee)/me/permohonan/saldo': typeof employeeMePermohonanSaldoRoute
+  '/api/permohonan/me/requests': typeof ApiPermohonanMeRequestsRoute
   '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/attendance/anomalies/': typeof applicationAttendanceAnomaliesIndexRoute
   '/(application)/attendance/export/': typeof applicationAttendanceExportIndexRoute
@@ -1126,6 +1163,7 @@ export interface FileRoutesById {
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(employee)/me/announcements/': typeof employeeMeAnnouncementsIndexRoute
   '/(employee)/me/attendance/': typeof employeeMeAttendanceIndexRoute
+  '/(employee)/me/permohonan/': typeof employeeMePermohonanIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
   '/(application)/employee/import/batches/$id': typeof applicationEmployeeImportBatchesIdRoute
   '/(application)/attendance/geofences/$locationId/': typeof applicationAttendanceGeofencesLocationIdIndexRoute
@@ -1218,7 +1256,10 @@ export interface FileRouteTypes {
     | '/system-settings/approvals/$changeId'
     | '/me/announcements/$id'
     | '/me/attendance/history'
+    | '/me/permohonan/$id'
+    | '/me/permohonan/baru'
     | '/me/permohonan/saldo'
+    | '/api/permohonan/me/requests'
     | '/announcement/$id/'
     | '/attendance/anomalies/'
     | '/attendance/export/'
@@ -1243,6 +1284,7 @@ export interface FileRouteTypes {
     | '/system-settings/workflows/'
     | '/me/announcements/'
     | '/me/attendance/'
+    | '/me/permohonan/'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
     | '/attendance/geofences/$locationId/'
@@ -1332,7 +1374,10 @@ export interface FileRouteTypes {
     | '/system-settings/approvals/$changeId'
     | '/me/announcements/$id'
     | '/me/attendance/history'
+    | '/me/permohonan/$id'
+    | '/me/permohonan/baru'
     | '/me/permohonan/saldo'
+    | '/api/permohonan/me/requests'
     | '/announcement/$id'
     | '/attendance/anomalies'
     | '/attendance/export'
@@ -1357,6 +1402,7 @@ export interface FileRouteTypes {
     | '/system-settings/workflows'
     | '/me/announcements'
     | '/me/attendance'
+    | '/me/permohonan'
     | '/employee/$id/assignments/new'
     | '/employee/import/batches/$id'
     | '/attendance/geofences/$locationId'
@@ -1449,7 +1495,10 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/approvals/$changeId'
     | '/(employee)/me/announcements/$id'
     | '/(employee)/me/attendance/history'
+    | '/(employee)/me/permohonan/$id'
+    | '/(employee)/me/permohonan/baru'
     | '/(employee)/me/permohonan/saldo'
+    | '/api/permohonan/me/requests'
     | '/(application)/announcement/$id/'
     | '/(application)/attendance/anomalies/'
     | '/(application)/attendance/export/'
@@ -1474,6 +1523,7 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/workflows/'
     | '/(employee)/me/announcements/'
     | '/(employee)/me/attendance/'
+    | '/(employee)/me/permohonan/'
     | '/(application)/employee/$id/assignments/new'
     | '/(application)/employee/import/batches/$id'
     | '/(application)/attendance/geofences/$locationId/'
@@ -1514,6 +1564,7 @@ export interface RootRouteChildren {
   ApiFilesScheduleAssignmentImportTemplateRoute: typeof ApiFilesScheduleAssignmentImportTemplateRoute
   ApiFilesSettingsMasterDataImportRoute: typeof ApiFilesSettingsMasterDataImportRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
+  ApiPermohonanMeRequestsRoute: typeof ApiPermohonanMeRequestsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -2218,12 +2269,40 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof employeeMeAttendanceHistoryRouteImport
       parentRoute: typeof employeeRouteRoute
     }
+    '/(employee)/me/permohonan/': {
+      id: '/(employee)/me/permohonan/'
+      path: '/me/permohonan'
+      fullPath: '/me/permohonan/'
+      preLoaderRoute: typeof employeeMePermohonanIndexRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/permohonan/$id': {
+      id: '/(employee)/me/permohonan/$id'
+      path: '/me/permohonan/$id'
+      fullPath: '/me/permohonan/$id'
+      preLoaderRoute: typeof employeeMePermohonanIdRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
+    '/(employee)/me/permohonan/baru': {
+      id: '/(employee)/me/permohonan/baru'
+      path: '/me/permohonan/baru'
+      fullPath: '/me/permohonan/baru'
+      preLoaderRoute: typeof employeeMePermohonanBaruRouteImport
+      parentRoute: typeof employeeRouteRoute
+    }
     '/(employee)/me/permohonan/saldo': {
       id: '/(employee)/me/permohonan/saldo'
       path: '/me/permohonan/saldo'
       fullPath: '/me/permohonan/saldo'
       preLoaderRoute: typeof employeeMePermohonanSaldoRouteImport
       parentRoute: typeof employeeRouteRoute
+    }
+    '/api/permohonan/me/requests': {
+      id: '/api/permohonan/me/requests'
+      path: '/api/permohonan/me/requests'
+      fullPath: '/api/permohonan/me/requests'
+      preLoaderRoute: typeof ApiPermohonanMeRequestsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/(application)/attendance/geofences/$locationId/': {
       id: '/(application)/attendance/geofences/$locationId/'
@@ -2553,9 +2632,12 @@ interface employeeRouteRouteChildren {
   employeeMeIndexRoute: typeof employeeMeIndexRoute
   employeeMeAnnouncementsIdRoute: typeof employeeMeAnnouncementsIdRoute
   employeeMeAttendanceHistoryRoute: typeof employeeMeAttendanceHistoryRoute
+  employeeMePermohonanIdRoute: typeof employeeMePermohonanIdRoute
+  employeeMePermohonanBaruRoute: typeof employeeMePermohonanBaruRoute
   employeeMePermohonanSaldoRoute: typeof employeeMePermohonanSaldoRoute
   employeeMeAnnouncementsIndexRoute: typeof employeeMeAnnouncementsIndexRoute
   employeeMeAttendanceIndexRoute: typeof employeeMeAttendanceIndexRoute
+  employeeMePermohonanIndexRoute: typeof employeeMePermohonanIndexRoute
 }
 
 const employeeRouteRouteChildren: employeeRouteRouteChildren = {
@@ -2567,9 +2649,12 @@ const employeeRouteRouteChildren: employeeRouteRouteChildren = {
   employeeMeIndexRoute: employeeMeIndexRoute,
   employeeMeAnnouncementsIdRoute: employeeMeAnnouncementsIdRoute,
   employeeMeAttendanceHistoryRoute: employeeMeAttendanceHistoryRoute,
+  employeeMePermohonanIdRoute: employeeMePermohonanIdRoute,
+  employeeMePermohonanBaruRoute: employeeMePermohonanBaruRoute,
   employeeMePermohonanSaldoRoute: employeeMePermohonanSaldoRoute,
   employeeMeAnnouncementsIndexRoute: employeeMeAnnouncementsIndexRoute,
   employeeMeAttendanceIndexRoute: employeeMeAttendanceIndexRoute,
+  employeeMePermohonanIndexRoute: employeeMePermohonanIndexRoute,
 }
 
 const employeeRouteRouteWithChildren = employeeRouteRoute._addFileChildren(
@@ -2604,6 +2689,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiFilesScheduleAssignmentImportTemplateRoute,
   ApiFilesSettingsMasterDataImportRoute: ApiFilesSettingsMasterDataImportRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
+  ApiPermohonanMeRequestsRoute: ApiPermohonanMeRequestsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

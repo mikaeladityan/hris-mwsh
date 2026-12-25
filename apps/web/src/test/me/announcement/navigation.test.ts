@@ -11,8 +11,8 @@ describe("bottom navigation", () => {
         expect(String(item?.to)).toBe("/me/announcements");
     });
 
-    it("keeps the order Jadwal, Absensi, Pengumuman, Akun", () => {
-        expect(EMPLOYEE_NAV_ITEMS.map((entry) => entry.label)).toEqual(["Jadwal", "Absensi", "Pengumuman", "Akun"]);
+    it("keeps the order Jadwal, Absensi, Permohonan, Pengumuman, Akun", () => {
+        expect(EMPLOYEE_NAV_ITEMS.map((entry) => entry.label)).toEqual(["Jadwal", "Absensi", "Permohonan", "Pengumuman", "Akun"]);
     });
 });
 

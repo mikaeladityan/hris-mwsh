@@ -42,6 +42,7 @@ import {
     permohonanMePreviewFn,
     permohonanPreviewFn,
 } from "./permohonan.functions";
+import { postCreateWithFiles } from "./permohonan-upload.service";
 
 // ── Employee, own rows ────────────────────────────────────────────────────────
 export const meFormOptions = async (): Promise<ResponsePermohonanFormOptionsDTO> =>
@@ -51,6 +52,9 @@ export const mePreview = async (body: RequestPermohonanPreviewDTO): Promise<Resp
 /** A request without a file, as JSON. A request with a file goes through the file route of the create form. */
 export const meCreate = async (body: RequestPermohonanCreateDTO): Promise<ResponsePermohonanRequestDTO> =>
     unwrapBff(await permohonanMeCreateFn({ data: { body } }));
+/** A request with files goes through the create route of this app (multipart, `permohonan-upload.service.ts`). */
+export const meCreateWithFiles = async (body: RequestPermohonanCreateDTO, files: readonly File[]): Promise<ResponsePermohonanRequestDTO> =>
+    postCreateWithFiles(body, files);
 export const meList = async (query: QueryPermohonanMeListDTO = {}): Promise<ResponsePermohonanRequestListDTO> =>
     unwrapBff(await permohonanMeListFn({ data: { query } }));
 export const meDetail = async (id: string): Promise<ResponsePermohonanRequestDTO> =>
