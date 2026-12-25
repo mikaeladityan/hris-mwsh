@@ -118,13 +118,17 @@ describe("SettingsScopePickerLeaveType", () => {
     it("lists the level in the filter of the version table and shows the Target filter for it", () => {
         // reason: a detail DTO with only the fields that the table reads.
         const detail = { key: "leave.annual.quota", unit: null, scope_levels: ["global", "leave_type"] } as unknown as ResponseSettingsParameterDetailDTO;
+        const onSearchChange = vi.fn();
         function Table({ level }: { level?: "leave_type" }) {
             const slot = useCancelVersionSlot();
-            return <VersionTable detail={detail} search={{ ...(level ? { scope_level: level } : {}), take: 50 } as never} onSearchChange={vi.fn()} cancelSlot={slot} />;
+            return <VersionTable detail={detail} search={{ ...(level ? { scope_level: level } : {}), take: 50 } as never} onSearchChange={onSearchChange} cancelSlot={slot} />;
         }
         const { unmount } = renderWith(<Table />);
         fireEvent.click(screen.getByRole("combobox", { name: "Level" }));
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Semua Level", "Global", "Jenis Cuti/Izin"]);
+        // Choosing the level updates the filter of the URL (tofe-r1-s62-F1); the URL then gives the search back as `level`.
+        fireEvent.click(screen.getByRole("option", { name: "Jenis Cuti/Izin" }));
+        expect(onSearchChange).toHaveBeenCalledWith(expect.objectContaining({ scope_level: "leave_type" }));
         unmount();
         renderWith(<Table level="leave_type" />);
         expect(screen.getByRole("combobox", { name: "Target" })).toBeTruthy();

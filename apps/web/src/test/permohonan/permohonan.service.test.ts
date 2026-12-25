@@ -25,6 +25,7 @@ vi.mock("@/features/permohonan/permohonan.functions", () => ({
 import * as fns from "@/features/permohonan/permohonan.functions";
 import * as permohonanService from "@/features/permohonan/permohonan.service";
 import { ApiClientError } from "@/lib/api-error";
+import type { ResponsePermohonanPreviewDTO } from "@/lib/contract-types";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const AID = "33333333-3333-4333-8333-333333333333";
@@ -36,11 +37,13 @@ afterEach(() => vi.resetAllMocks());
 describe("permohonan.service own rows (/me/, FQ01, FQ07)", () => {
     it("reads the form options and previews with the body of the form", async () => {
         vi.mocked(fns.permohonanMeFormOptionsFn).mockResolvedValue(ok({ types: [] }) as never);
-        vi.mocked(fns.permohonanMePreviewFn).mockResolvedValue(ok({ days: 1 }) as never);
+        const preview: ResponsePermohonanPreviewDTO = { units: 2, available_units: 36, hold_ok: true, attachment_required: false, attachment_allowed: false };
+        vi.mocked(fns.permohonanMePreviewFn).mockResolvedValue(ok(preview));
         const body = { kind: "TIME_OFF", leave_type_id: ID, start_date: "2026-12-30" } as never;
         await expect(permohonanService.meFormOptions({})).resolves.toEqual({ types: [] });
         await permohonanService.meFormOptions({ work_date: "2027-01-05" });
-        await permohonanService.mePreview(body);
+        // The service returns the answer of the server: the `units` of ui.md (tofe-r1-s60-F2).
+        await expect(permohonanService.mePreview(body)).resolves.toEqual(preview);
         expect(vi.mocked(fns.permohonanMeFormOptionsFn).mock.calls).toEqual([[{ data: { query: {} } }], [{ data: { query: { work_date: "2027-01-05" } } }]]);
         expect(vi.mocked(fns.permohonanMePreviewFn).mock.calls).toEqual([[{ data: { body } }]]);
     });

@@ -74,6 +74,10 @@ describe("permohonanQueries.previewOnBehalf", () => {
         expect(options.queryKey.slice(0, 3)).toEqual(["permohonan", "u1", "preview-onbehalf"]);
         expect(JSON.stringify(options.queryKey)).not.toContain(BODY.employee_id);
         expect(permohonanQueries.previewOnBehalf("u1", BODY).queryKey).toEqual(options.queryKey);
+        // The id follows the input: another employee or another date gives another key (tofe-r1-s60-F1).
+        expect(permohonanQueries.previewOnBehalf("u1", { ...BODY, employee_id: "22222222-2222-4222-8222-222222222222" }).queryKey).not.toEqual(options.queryKey);
+        expect(permohonanQueries.previewOnBehalf("u1", { ...BODY, work_date: "2027-02-02" }).queryKey).not.toEqual(options.queryKey);
+        expect(JSON.stringify(options.queryKey)).not.toContain(BODY.work_date);
         expect(options.staleTime).toBe(0);
         expect(options.retry).toBe(false);
     });

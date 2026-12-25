@@ -178,12 +178,12 @@ describe("decision write (idempotency, S11)", () => {
 
   it("does not turn a confirmed 409 STALE_STEP into an uncertain state", async () => {
     const { wrapper } = setup();
-    vi.mocked(permohonanService.decide).mockRejectedValueOnce(
-      new ApiClientError(409, "Langkah berubah", { success: false, code: "STALE_STEP", message: "Langkah berubah" }),
-    );
+    const stale = new ApiClientError(409, "Langkah berubah", { success: false, code: "STALE_STEP", message: "Langkah berubah" });
+    vi.mocked(permohonanService.decide).mockRejectedValueOnce(stale);
     const { result } = renderHook(() => useFormPermohonanDecision(usePermohonanDecisionSlot(), ID), { wrapper });
+    // The hook rejects with the server error itself: a hook that treated it as a success would resolve (tofe-r1-s61-F1).
     await act(async () => {
-      await result.current.submit({ id: ID, body }).catch(() => undefined);
+      await expect(result.current.submit({ id: ID, body })).rejects.toBe(stale);
     });
     expect(result.current.uncertain).toBe(false);
   });
