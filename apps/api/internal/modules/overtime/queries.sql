@@ -827,6 +827,15 @@ SELECT EXISTS (
       AND lower(a.period) > sqlc.arg(after_date)::date
 ) AS later_placement;
 
+-- name: HasAssignmentOn :one
+-- Whether a live assignment covers the date, with or without a location (tobo-r4-r4-s0-F1). The placement read answers for
+-- every employee that exists, so it cannot tell an assignment with no location from a date that no assignment covers.
+SELECT EXISTS (
+    SELECT 1 FROM employee_assignments a
+    WHERE a.employee_id = sqlc.arg(employee_id)::text AND a.cancelled_at IS NULL
+      AND a.period @> sqlc.arg(on_date)::date
+) AS covered;
+
 -- name: GetHolidayWorkView :one
 -- One holiday work record with its employee, for the answer of a decision.
 SELECT h.*, e.company_id AS company_id, e.full_name AS employee_name, e.employee_number AS employee_number
