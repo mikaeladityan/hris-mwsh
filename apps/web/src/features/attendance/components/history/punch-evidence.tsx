@@ -17,12 +17,12 @@ export function PunchEvidence({ punchId, label }: PunchEvidenceProps) {
 
   if (!open) {
     return (
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="outline" className="h-11 rounded-md" onClick={() => setOpen(true)}>
         {label}
       </Button>
     );
   }
-  if (evidence.isLoading) return <Skeleton className="h-24 w-full" />;
+  if (evidence.isLoading) return <Skeleton className="h-24 w-full rounded-md" />;
   if (evidence.isError) {
     const gone = evidence.error instanceof ApiClientError && evidence.error.status === 404;
     return (
@@ -40,7 +40,7 @@ export function PunchEvidence({ punchId, label }: PunchEvidenceProps) {
       {items.map((item) => (
         <li key={item.punch_id} className="flex flex-col gap-1.5">
           {isSafeImageUrl(item.selfie_url, window.location.protocol) ? (
-            <img src={item.selfie_url} alt={label} className="w-full rounded-md border border-border" referrerPolicy="no-referrer" />
+            <img src={item.selfie_url} alt={label} className="w-full rounded-md" referrerPolicy="no-referrer" />
           ) : (
             <p className="text-sm text-muted-foreground">Foto tidak dapat ditampilkan.</p>
           )}

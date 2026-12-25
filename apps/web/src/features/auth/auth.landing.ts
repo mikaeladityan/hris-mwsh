@@ -13,8 +13,8 @@ import { isSuperAdminUser } from "./auth.store";
 export const CHANGE_PASSWORD_PATH = "/me/change-password";
 /** The change-password page of the backoffice layout, for an account without an `employee_id` (BR30). */
 export const ACCOUNT_CHANGE_PASSWORD_PATH: string = "/account/change-password";
-/** The landing page of the employee shell (BR26). */
-export const EMPLOYEE_LANDING_PATH: string = "/me/schedule";
+/** The landing page of the employee shell: Beranda (BR26, BR64). */
+export const EMPLOYEE_LANDING_PATH: string = "/me/home";
 
 /** True for a non-empty `employee_id`. Null, a missing field, and an empty string mean no employee. */
 export function hasEmployeeId(user: Pick<AuthUser, "employee_id"> | null): boolean {

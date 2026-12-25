@@ -1,6 +1,6 @@
 # Announcement — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
+Design rules: `docs/DESIGN.md`; for the employee pages (`/me/announcements`) also the [employee app design](../attendance/DESIGN.md). Feature code: `apps/web/src/features/announcement/` (HR) and `apps/web/src/features/me/announcement/` (employee: it pairs with `modules/me` by the parity rule; see the plan, N10). The Markdown renderer is shared by both: `apps/web/src/lib/markdown-lite` (BR28). Routes:
 `apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/(employee)/me/announcements/` (employee). The group `(employee)` is the employee shell route group of ADR 0039 (`feature/schedule`, `docs/architecture/0039-employee-shell-minimal.md`; not yet on staging). The final name comes from ADR 0039 when it lands; the plan task T34 confirms it. [changed 2026-12-23: was a placeholder]
 The HR screens use the backoffice shell. The two employee screens use the employee shell and are mobile-only: one column, no desktop layout
 (user decision 2026-12-23; README Q5 and Clarifications). The `schedule` pipeline owns the shell (see Dependency below). QA report (black box per AC):
@@ -22,7 +22,7 @@ The employee page lives under `/me/announcements` (user decision Q5).
 | Expire and archive dialogs | A publisher ends or archives a version; rare | Dialog (a confirmation, no field) | Dialog | Akhiri Sekarang, Arsipkan | DS-B02, DS-M |
 | My announcements `/me/announcements` | An employee reads what HR sent and sees what still needs an acknowledgement; several times a week | List report, infinite scroll (Q3), pending first | – | none; the row opens the announcement | DS-F02 |
 | My announcement `/me/announcements/$id` | An employee reads one announcement and acknowledges it; once per announcement | Object page, display | – | Saya Sudah Membaca (acknowledgement required and pending) | DS-F03, DS-B01 |
-| Home card "Pengumuman Wajib Dibaca" (on `/me/schedule`) [new 2026-12-23] | An employee sees at a glance the required announcements that it has not acknowledged; every day | A card in the card slot of the landing page of the employee shell (mobile, one column) | – | none; each row opens the announcement, and "Lihat semua" opens the list | DS-F03 |
+| Home card "Pengumuman Wajib Dibaca" (on `/me/home`) [new 2026-12-23, moved 2026-12-25] | An employee sees at a glance the required announcements that it has not acknowledged; every day | A card in the card slot of the landing page of the employee shell (mobile, one column) | – | none; each row opens the announcement, and "Lihat semua" opens the list | DS-F03 |
 
 Recommendation: the create and edit form is one page, not a wizard and not a panel. The reason: it holds three groups (the text of up to
 20,000 characters, an audience with up to five filters or a list of employees, and the acknowledgement rule). One panel would be too narrow
@@ -54,7 +54,7 @@ Continuation (design review a2-F1):
 
 ## Screen flow
 
-Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the home card on `/me/schedule`, the notification bell, or Web Push.
+Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the home card on `/me/home`, the notification bell, or Web Push.
 
 ```mermaid
 flowchart LR
@@ -74,7 +74,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   menu(["Bottom nav: Pengumuman, bell, Web Push"]) --> mine["/me/announcements"]
-  card(["Home card on /me/schedule"]) -->|"row"| one
+  card(["Home card on /me/home"]) -->|"row"| one
   card -->|"Lihat semua"| mine
   mine -->|"row"| one["/me/announcements/$id"]
   one -->|"Saya Sudah Membaca"| one
@@ -88,7 +88,7 @@ flowchart LR
 | `/announcement/new` | Create form | `announcement:manage` | Buat Draf (`announcement:manage`) | planned |
 | `/announcement/$id` | Detail | `announcement:read` | Ubah, Buat Koreksi, Hapus Draf (`announcement:manage`); Terbitkan, Batalkan Jadwal, Akhiri Sekarang, Arsipkan (`announcement:publish`) | planned |
 | `/announcement/$id/edit` | Edit form of the draft version | `announcement:manage` | Simpan (`announcement:manage`) | planned |
-| `/me/schedule` (card slot of the landing page; the page is owned by `schedule`) | Home card of unread required announcements [new 2026-12-23] | any signed-in account | rows open `/me/announcements/$id`; "Lihat semua" opens `/me/announcements` | planned |
+| `/me/home` (card slot of the landing page; the page is owned by `schedule`) | Home card of unread required announcements [new 2026-12-23] | any signed-in account | rows open `/me/announcements/$id`; "Lihat semua" opens `/me/announcements` | planned |
 | `/me/announcements` (route group `(employee)`, feature `me/announcement`) | Own list | any signed-in account | – | planned |
 | `/me/announcements/$id` | Own announcement | any signed-in account | Saya Sudah Membaca (own recipient row) | planned |
 
@@ -200,19 +200,21 @@ acknowledge. The second says that employees no longer see it and HR still reads 
 
 ### My announcements `/me/announcements`
 
-Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the top bar and the bottom navigation. Each row is a card, not a table row.
+Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the page head and the bottom navigation. Two groups, "Perlu Konfirmasi" and "Lainnya", are one card each, not a table [changed 2026-12-25]. The look follows the [employee app design](../attendance/DESIGN.md) → Grouped list.
 
 ```wireframe
 Top bar | Pengumuman Saya @primary
-Judul pengumuman | Perlu Konfirmasi (badge) @table
-Diterbitkan 15 Mar 2027 | Tenggat 20 Mar 2027 @muted
+Perlu Konfirmasi | 2 (badge)
+Judul pengumuman | Diterbitkan 15 Mar 2027 | Tenggat 20/03/2027 | > @table
+Lainnya
+Judul pengumuman | Diterbitkan 7 Mar 2027 | Sudah Dikonfirmasi | > @table
 (sentinel: memuat saat terlihat) @muted
 Bottom nav | Jadwal | Pengumuman @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row | `title`, `published_at`, `ack_required`, `acknowledged` (badge "Perlu Konfirmasi" or "Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50 |
+| Row | `title`, `published_at`, `ack_required`, `pending` (the group "Perlu Konfirmasi" with its count), `acknowledged` ("Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50, AC57 |
 
 The list shows the pending acknowledgements first, then the rest newest first. It shows no draft, scheduled, or archived version.
 
@@ -237,18 +239,18 @@ Bottom nav | Jadwal | Pengumuman @primary | Akun
 The button shows only when the version requires acknowledgement, is PUBLISHED, and the row is pending. In an act-as session the page shows the text and
 no button (BR17).
 
-### Home card `Pengumuman Wajib Dibaca` (on `/me/schedule`) [new 2026-12-23]
+### Home card `Pengumuman Wajib Dibaca` (on `/me/home`) [new 2026-12-23, moved 2026-12-25]
 
 Floorplan: a card in the card slot of the landing page of the employee shell, one column, mobile-only. The `schedule` pipeline provides the slot; this module provides the component `apps/web/src/features/me/announcement/components/required-card.tsx` and the slot mounts it (README BR29, Dependency below).
 
 ```wireframe
-Top bar | Jadwal Saya @primary
+Top bar | Beranda @primary
 Card: Pengumuman Wajib Dibaca (badge 3) @table
 Judul pengumuman | Tenggat 20 Mar 2027 | Lewat Tenggat (badge) @muted
 Judul pengumuman | Tenggat 22 Mar 2027 @muted
 Lihat semua @muted
-(isi jadwal) @muted
-Bottom nav | Jadwal @primary | Pengumuman | Akun
+(isi Beranda) @muted
+Bottom nav | Beranda @primary | Jadwal | Absensi | Pengumuman | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -256,13 +258,13 @@ Bottom nav | Jadwal @primary | Pengumuman | Akun
 | Card rows | at most 5 rows: `title`, `due_date`, `overdue` (a badge "Lewat Tenggat"); the badge on the card title shows the number of rows that the fetch returned, and "5+" when `next_cursor` is not `null` ("5+" means at least 6; the badge never shows the total; the source is the number of returned rows and `next_cursor` of the one fetch, no extra count call) | `GET /api/app/me/announcements?filter=pending&take=5`; a row opens `/me/announcements/$id` | none: self-service | AC54 |
 | Lihat semua | – | → `/me/announcements` | none | AC54 |
 
-States: no card when the fetch returns no row (nothing to do); skeleton while it loads; on an error the card is hidden and does not block the landing page (the page of `schedule` must stay usable). After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
+States [changed 2026-12-25: the card was hidden without a row and on an error]: without a row the title is "Pengumuman" and the card shows "Tidak ada pengumuman yang perlu dikonfirmasi." (AC58). The text names the pending rows only, because the list can hold other announcements. Skeleton while it loads. On an error the card shows "Pengumuman gagal dimuat.", and the rest of the landing page stays usable. After an acknowledgement the screen invalidates the card query and the feed query. The card shows no body text. The card query has `staleTime` 30 s and no paging (one fetch of `take` 5, no infinite scroll).
 
 ## Dependency: the employee shell
 
 The `schedule` pipeline owns the employee shell: the route group `(employee)`, the layout (top bar and bottom navigation), the landing rule, and the web app manifest (ADR 0039, `docs/architecture/0039-employee-shell-minimal.md` on `feature/schedule`) [changed 2026-12-23: was "ADR 0037 amendment"].
 The shell holds Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya. The URL `/me/announcements` does not change, because a route group is not part of the URL.
-The card of BR29 needs one more thing from `schedule`: a card slot on the landing page `/me/schedule`. `schedule` documents it. Until it does, the card task stops.
+The card of BR29 needs one more thing from `schedule`: a card slot on the landing page `/me/home` (schedule BR64). `schedule` documents it. Until it does, the card task stops.
 The frontend part B of this module (the two employee pages, the bottom navigation item, and the card) depends on ADR 0039 and the shell being on staging. The plan states this. The backend and contract tracks and the HR screens do not depend on it.
 There is no service worker and no offline cache now; they come with attendance (#54). The screens must not rely on them.
 
@@ -290,7 +292,7 @@ employee who also holds an HR key gets the cells of that key column too.
 | `/announcement` | `status`, `company_id`, `page`, `take`, `sortBy`, `sortOrder` | selects, paging | all, 1, 25, `updated_at`, `desc` |
 | `/announcement/$id` | `version`, `ack_status`, `ack_page`, `ack_take` | version select, the filter "Belum konfirmasi", paging | current, all, 1, 25 |
 | `/me/announcements` | none (infinite: no filter, no sort; the cursor is never in the URL) | – | – |
-| `/me/schedule` (home card) | none (the card state is not in the URL) | – | – |
+| `/me/home` (home card) | none (the card state is not in the URL) | – | – |
 
 No personal data is in a URL (FS11): the params hold ids, filters, and paging only.
 

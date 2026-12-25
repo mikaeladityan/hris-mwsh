@@ -9,8 +9,8 @@ interface EmployeeCardSlotProps {
 }
 
 /**
- * The card slot above the day cards of "Jadwal Saya". It renders at most five rows and nothing at all while it is
- * empty, so an empty slot takes no space (ui.md → Jadwal Saya).
+ * The card slot of Beranda (`/me/home`). It renders at most five rows and nothing at all while it is
+ * empty, so an empty slot takes no space (ui.md → Beranda).
  */
 export function EmployeeCardSlot({ children }: EmployeeCardSlotProps) {
     const rows = Children.toArray(children).slice(0, CARD_SLOT_MAX_ROWS);

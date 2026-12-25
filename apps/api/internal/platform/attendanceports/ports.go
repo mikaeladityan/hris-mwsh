@@ -110,6 +110,10 @@ func (NoRequestOpener) OpenRequest(context.Context, DBTX, OpenRequestInput) (str
 
 // OvertimeOrder is the window of an approved overtime order on a day off (BR18, AC76). Both are UTC instants.
 type OvertimeOrder struct {
+	// OrderID is the id of the overtime order. OvertimeWindowReader fills it, and attendance stores it on the
+	// occurrence record to match a later punch to the same order, not to an identical cancelled one (amendment A7).
+	// The old OvertimeOrderReader leaves it empty.
+	OrderID          string
 	StartsAt, EndsAt time.Time
 }
 
@@ -182,7 +186,8 @@ func (NoEffectivePunches) EffectivePunches(context.Context, DBTX, []EmployeeDate
 // OvertimeWindowReader lists the windows of all ACTIVE overtime orders of an employee on a local date. Several orders
 // can share one date. It replaces the single-window OvertimeOrderReader, which T93 removes.
 type OvertimeWindowReader interface {
-	// ActiveOrderWindows returns the windows ordered by start. An empty list means that no order is active.
+	// ActiveOrderWindows returns the windows ordered by start, each with the OrderID of its order. An empty list means
+	// that no order is active.
 	ActiveOrderWindows(ctx context.Context, d DBTX, employeeID string, day time.Time) ([]OvertimeOrder, error)
 }
 

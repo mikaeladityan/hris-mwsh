@@ -1,4 +1,4 @@
-import { AlertTriangle, ShieldCheck, UserX } from "lucide-react";
+import { AlertTriangle, CircleCheck, ShieldCheck, UserX } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,18 +13,28 @@ type NoticeVersion = NonNullable<ResponseMePrivacyNoticeDTO["version"]>;
 // `grace_ends_on` is a calendar day (`YYYY-MM-DD`): shown without a time zone shift.
 const dueDateLabel = (date: string): string => formatCalendarDate(new Date(date));
 
-const NOTHING_REQUIRED ="Tidak ada pemberitahuan baru yang perlu Anda baca.";
+const NOTHING_REQUIRED = "Tidak ada pemberitahuan baru yang perlu Anda baca.";
 
 // The text is plain: React escapes it, and `whitespace-pre-wrap` keeps the line breaks (P-AC31).
-function NoticeText({ version }: { version: NoticeVersion }) {
+function NoticeText({ version, acknowledgedAt }: { version: NoticeVersion; acknowledgedAt: string | null }) {
     return (
-        <section className="flex flex-col gap-2">
-            <h2 className="text-base font-semibold text-foreground">{version.title}</h2>
-            <p className="text-xs text-muted-foreground">
-                Versi {version.version_no} | Diterbitkan {ParseDate(version.published_at)}
-            </p>
-            <p className="whitespace-pre-wrap break-words text-sm text-foreground">{version.body}</p>
-        </section>
+        <>
+            <header className="flex flex-col gap-2 rounded-md bg-card p-4 shadow-card">
+                <h2 className="text-lg leading-snug font-semibold break-words">{version.title}</h2>
+                <p className="text-xs text-muted-foreground">
+                    Versi {version.version_no} | Diterbitkan {ParseDate(version.published_at)}
+                </p>
+                {acknowledgedAt !== null && (
+                    <p className="flex items-start gap-1.5 text-sm font-medium text-success">
+                        <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">
+                            Pemberitahuan versi {version.version_no} sudah Anda akui pada {ParseDate(acknowledgedAt)}.
+                        </span>
+                    </p>
+                )}
+            </header>
+            <p className="rounded-md bg-card p-4 text-sm break-words whitespace-pre-wrap shadow-card">{version.body}</p>
+        </>
     );
 }
 
@@ -40,7 +50,7 @@ export function EmployeeNoticePage() {
 
     if (isLoading) {
         return (
-            <div data-testid="employee-notice-skeleton" className="flex flex-col gap-3">
+            <div data-testid="employee-notice-skeleton" className="attendance-surface flex flex-col gap-3 rounded-md bg-card p-4 shadow-card">
                 <Skeleton className="h-6 w-2/3" />
                 <Skeleton className="h-4 w-1/2" />
                 <Skeleton className="h-40 w-full" />
@@ -85,7 +95,7 @@ export function EmployeeNoticePage() {
     const inGrace = data.required && data.compliant && data.acknowledged_at === null && graceEndsOn !== null && !justDone;
 
     return (
-        <div className="flex min-h-full flex-col gap-4">
+        <div className="attendance-surface flex min-h-full flex-col gap-4">
             {stale && (
                 <Alert variant="warning" role="alert">
                     <AlertTriangle aria-hidden="true" />
@@ -100,12 +110,6 @@ export function EmployeeNoticePage() {
                 </Alert>
             )}
 
-            {!justDone && !mustAcknowledge && data.acknowledged_at !== null && version !== null && (
-                <p className="text-sm text-muted-foreground">
-                    Pemberitahuan versi {version.version_no} sudah Anda akui pada {ParseDate(data.acknowledged_at)}.
-                </p>
-            )}
-
             {inGrace && version !== null && graceEndsOn !== null && (
                 <Alert role="status">
                     <AlertTriangle aria-hidden="true" />
@@ -115,15 +119,23 @@ export function EmployeeNoticePage() {
                 </Alert>
             )}
 
-            {!data.required && data.acknowledged_at === null && <p className="text-sm text-muted-foreground">{NOTHING_REQUIRED}</p>}
+            {!data.required && data.acknowledged_at === null && version !== null && (
+                <p className="text-sm text-muted-foreground">{NOTHING_REQUIRED}</p>
+            )}
+            {!data.required && data.acknowledged_at === null && version === null && (
+                <div className="flex flex-col items-center gap-2 py-10 text-center">
+                    <ShieldCheck className="size-6 text-muted-foreground" aria-hidden="true" />
+                    <p className="text-sm text-muted-foreground">{NOTHING_REQUIRED}</p>
+                </div>
+            )}
 
-            {version !== null && <NoticeText version={version} />}
+            {version !== null && <NoticeText version={version} acknowledgedAt={justDone || mustAcknowledge ? null : data.acknowledged_at} />}
 
             {mustAcknowledge && version !== null && !justDone && (
-                <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t border-border bg-background px-4 py-3">
+                <div className="sticky -bottom-4 -mx-4 -mb-4 mt-auto border-t border-border bg-background p-4">
                     <Button
                         type="button"
-                        className="w-full"
+                        className="h-auto min-h-12 w-full rounded-md py-2 text-base whitespace-normal"
                         disabled={acknowledge.isPending}
                         onClick={() => acknowledge.mutate({ version_id: version.id, content_hash: version.content_hash })}
                     >
