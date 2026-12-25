@@ -1,0 +1,214 @@
+import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAtomValue, useSetAtom } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
+import type { ApiClientError } from "@/lib/api-error";
+import type {
+    ImportEnqueuedDTO,
+    QueryLeaveAdjustmentImportListDTO,
+    QueryLeaveBalanceLedgerDTO,
+    QueryLeaveBalanceListDTO,
+    QueryLeaveLookupEmployeesDTO,
+    QueryLeaveTypeListDTO,
+    RequestLeaveAdjustmentDTO,
+    RequestLeaveTypeCreateDTO,
+    RequestLeaveTypeUpdateDTO,
+    ResponseLeaveAdjustmentDTO,
+    ResponseLeaveTypeDTO,
+} from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
+import { LEAVE_KEY, leaveQueries } from "./leave.queries";
+import * as leaveService from "./leave.service";
+
+// The API answers 409 with this code when an idempotency key meets another body (`leave/api.md` → Error cases, S11).
+const LEAVE_RELEASE_CODES = ["IDEMPOTENCY_CONFLICT"] as const;
+
+// Resend codes (FS12): none. No code is proven to come only after the replay check, so a rejected resend stays uncertain.
+const LEAVE_POST_REPLAY_CODES: readonly string[] = [];
+
+// The `API RequirePerm` stays the authority. The hooks only avoid a call that would answer 403 (FS01). The own-row reads
+// (`/me/...`) need no key: they wait for the signed-in account only.
+function useLeaveAccess() {
+    const user = useAtomValue(currentUserAtom);
+    const { has } = usePermissions();
+    const signedIn = Boolean(user);
+    return {
+        accountScope: user?.id ?? "",
+        signedIn,
+        canReadBalance: signedIn && has(PERMISSIONS.leave.balanceRead),
+        canAdjust: signedIn && has(PERMISSIONS.leave.balanceAdjust),
+        canManageTypes: signedIn && has(PERMISSIONS.masterData.manage),
+    };
+}
+
+// ── READ: employee, own rows ──────────────────────────────────────────────────
+export function useMyLeaveBalances() {
+    const { accountScope, signedIn } = useLeaveAccess();
+    const options = leaveQueries.myBalances(accountScope);
+    return useQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken });
+}
+
+/** The own history: infinite scroll by keyset cursor, at most 100 rows loaded (`leave/ui.md`). */
+export function useMyLeaveLedger() {
+    const { accountScope, signedIn } = useLeaveAccess();
+    const options = leaveQueries.myLedger(accountScope);
+    return useInfiniteQuery({ ...options, queryFn: signedIn ? options.queryFn : skipToken });
+}
+
+// ── READ: HR balances (`leave:balance:read`) ──────────────────────────────────
+export function useLeaveBalanceList(params: QueryLeaveBalanceListDTO) {
+    const { accountScope, canReadBalance } = useLeaveAccess();
+    const options = leaveQueries.balances(accountScope, params);
+    return useQuery({ ...options, queryFn: canReadBalance ? options.queryFn : skipToken });
+}
+
+export function useLeaveBalanceDetail(employeeId: string | undefined) {
+    const { accountScope, canReadBalance } = useLeaveAccess();
+    const options = leaveQueries.balance(accountScope, employeeId ?? "");
+    return useQuery({ ...options, queryFn: canReadBalance && employeeId ? options.queryFn : skipToken });
+}
+
+export function useLeaveBalanceLedger(employeeId: string | undefined, params: QueryLeaveBalanceLedgerDTO) {
+    const { accountScope, canReadBalance } = useLeaveAccess();
+    const options = leaveQueries.balanceLedger(accountScope, employeeId ?? "", params);
+    return useQuery({ ...options, queryFn: canReadBalance && employeeId ? options.queryFn : skipToken });
+}
+
+export function useLeaveEmployeeLookup(params: QueryLeaveLookupEmployeesDTO) {
+    const { accountScope, canReadBalance } = useLeaveAccess();
+    const options = leaveQueries.employeeLookup(accountScope, params);
+    return useQuery({ ...options, queryFn: canReadBalance ? options.queryFn : skipToken });
+}
+
+// ── READ: adjustment import (`leave:balance:adjust`) ──────────────────────────
+export function useLeaveImportList(params: QueryLeaveAdjustmentImportListDTO) {
+    const { accountScope, canAdjust } = useLeaveAccess();
+    const options = leaveQueries.imports(accountScope, params);
+    return useQuery({ ...options, queryFn: canAdjust ? options.queryFn : skipToken });
+}
+
+/** Polls while the run is queued or active and stops at `completed`, `failed`, and on 401, 403, and 429. */
+export function useLeaveImportStatus(importId: string | null | undefined) {
+    const { accountScope, canAdjust } = useLeaveAccess();
+    const options = leaveQueries.importStatus(accountScope, importId ?? "");
+    return useQuery({ ...options, queryFn: canAdjust && importId ? options.queryFn : skipToken });
+}
+
+// ── READ: leave types (`master-data:manage`) ──────────────────────────────────
+export function useLeaveTypeList(params: QueryLeaveTypeListDTO) {
+    const { accountScope, canManageTypes } = useLeaveAccess();
+    const options = leaveQueries.types(accountScope, params);
+    return useQuery({ ...options, queryFn: canManageTypes ? options.queryFn : skipToken });
+}
+
+export function useLeaveType(id: string | undefined) {
+    const { accountScope, canManageTypes } = useLeaveAccess();
+    const options = leaveQueries.type(accountScope, id ?? "");
+    return useQuery({ ...options, queryFn: canManageTypes && id ? options.queryFn : skipToken });
+}
+
+// ── WRITE ─────────────────────────────────────────────────────────────────────
+/** The adjustment request without its key: the outcome layer adds one `idempotency_key` per attempt (FS10, FS12). */
+export type LeaveAdjustmentCommand = Omit<RequestLeaveAdjustmentDTO, "idempotency_key">;
+/** The attempt names its employee, so a late answer never settles the attempt of another employee. */
+export type LeaveAdjustmentPayload = { employeeId: string; body: LeaveAdjustmentCommand };
+type LeaveAdjustmentTarget = { kind: "leave-adjustment" };
+export type LeaveAdjustmentSlot = SessionCommandSlot<LeaveAdjustmentPayload, LeaveAdjustmentTarget>;
+
+/** The slot of the adjust side panel. Call it in the component that stays mounted while the panel closes (FS12). */
+export const useLeaveAdjustmentSlot = (): LeaveAdjustmentSlot =>
+    useCommandAttemptSlot<LeaveAdjustmentPayload, SessionCommandIdentity, LeaveAdjustmentTarget>();
+
+/** One manual adjustment. The body holds `days`, never `units` (AC18). */
+export function useFormLeaveAdjustment(slot: LeaveAdjustmentSlot) {
+    return useSessionCommand<LeaveAdjustmentPayload, ResponseLeaveAdjustmentDTO, LeaveAdjustmentTarget>({
+        slot,
+        target: { kind: "leave-adjustment" },
+        execute: (payload, idempotency_key) => leaveService.adjust(payload.employeeId, { ...payload.body, idempotency_key }),
+        postReplayCodes: LEAVE_POST_REPLAY_CODES,
+        releaseCodes: LEAVE_RELEASE_CODES,
+        dependents: [LEAVE_KEY],
+        successToast: () => ({ title: "Penyesuaian Saldo", message: "Penyesuaian saldo dicatat." }),
+    });
+}
+
+/** The type create request without its key (FS10, FS12). */
+export type LeaveTypeCreateCommand = Omit<RequestLeaveTypeCreateDTO, "idempotency_key">;
+type LeaveTypeCreateTarget = { kind: "leave-type-create" };
+export type LeaveTypeCreateSlot = SessionCommandSlot<LeaveTypeCreateCommand, LeaveTypeCreateTarget>;
+
+export const useLeaveTypeCreateSlot = (): LeaveTypeCreateSlot =>
+    useCommandAttemptSlot<LeaveTypeCreateCommand, SessionCommandIdentity, LeaveTypeCreateTarget>();
+
+export function useFormLeaveTypeCreate(slot: LeaveTypeCreateSlot) {
+    return useSessionCommand<LeaveTypeCreateCommand, ResponseLeaveTypeDTO, LeaveTypeCreateTarget>({
+        slot,
+        target: { kind: "leave-type-create" },
+        execute: (command, idempotency_key) => leaveService.createType({ ...command, idempotency_key }),
+        postReplayCodes: LEAVE_POST_REPLAY_CODES,
+        releaseCodes: LEAVE_RELEASE_CODES,
+        dependents: [LEAVE_KEY],
+        successToast: () => ({ title: "Tambah Jenis Cuti", message: "Jenis cuti dibuat." }),
+    });
+}
+
+/** The type update request without its key. The attempt names its type (FS12). */
+export type LeaveTypeUpdateCommand = Omit<RequestLeaveTypeUpdateDTO, "idempotency_key">;
+export type LeaveTypeUpdatePayload = { id: string; body: LeaveTypeUpdateCommand };
+type LeaveTypeUpdateTarget = { kind: "leave-type-update"; id: string };
+export type LeaveTypeUpdateSlot = SessionCommandSlot<LeaveTypeUpdatePayload, LeaveTypeUpdateTarget>;
+
+export const useLeaveTypeUpdateSlot = (): LeaveTypeUpdateSlot =>
+    useCommandAttemptSlot<LeaveTypeUpdatePayload, SessionCommandIdentity, LeaveTypeUpdateTarget>();
+
+export function useFormLeaveTypeUpdate(slot: LeaveTypeUpdateSlot, id: string) {
+    return useSessionCommand<LeaveTypeUpdatePayload, ResponseLeaveTypeDTO, LeaveTypeUpdateTarget>({
+        slot,
+        target: { kind: "leave-type-update", id },
+        execute: (payload, idempotency_key) => leaveService.updateType(payload.id, { ...payload.body, idempotency_key }),
+        postReplayCodes: LEAVE_POST_REPLAY_CODES,
+        releaseCodes: LEAVE_RELEASE_CODES,
+        dependents: [LEAVE_KEY],
+        successToast: () => ({ title: "Ubah Jenis Cuti", message: "Jenis cuti diperbarui." }),
+    });
+}
+
+// ── ACTION ────────────────────────────────────────────────────────────────────
+/** The row action of a type: `activate` or `deactivate`. The attempt names its type and its direction (FS12). */
+export type LeaveTypeToggleCommand = { id: string; active: boolean };
+type LeaveTypeToggleTarget = { kind: "leave-type-toggle"; id: string };
+export type LeaveTypeToggleSlot = SessionCommandSlot<LeaveTypeToggleCommand, LeaveTypeToggleTarget>;
+
+export const useLeaveTypeToggleSlot = (): LeaveTypeToggleSlot =>
+    useCommandAttemptSlot<LeaveTypeToggleCommand, SessionCommandIdentity, LeaveTypeToggleTarget>();
+
+/** Activate or deactivate a type. A request in flight keeps its snapshot (BR12), so there is no block. */
+export function useActionLeaveTypeToggle(slot: LeaveTypeToggleSlot, id: string) {
+    return useSessionCommand<LeaveTypeToggleCommand, ResponseLeaveTypeDTO, LeaveTypeToggleTarget>({
+        slot,
+        target: { kind: "leave-type-toggle", id },
+        execute: ({ id: typeId, active }, idempotency_key) =>
+            active ? leaveService.activateType(typeId, { idempotency_key }) : leaveService.deactivateType(typeId, { idempotency_key }),
+        postReplayCodes: LEAVE_POST_REPLAY_CODES,
+        releaseCodes: LEAVE_RELEASE_CODES,
+        dependents: [LEAVE_KEY],
+        successToast: (_response, command) =>
+            command.active
+                ? { title: "Aktifkan Jenis Cuti", message: "Jenis cuti diaktifkan." }
+                : { title: "Nonaktifkan Jenis Cuti", message: "Jenis cuti dinonaktifkan." },
+    });
+}
+
+/** "Jalankan Penyesuaian": the body is the `import_id` only, so the request has no idempotency key. A second execute answers 409. */
+export function useActionLeaveImportExecute() {
+    const setErr = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    return useMutation<ImportEnqueuedDTO, ApiClientError, string>({
+        mutationFn: (importId) => leaveService.executeImport(importId),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: LEAVE_KEY, type: "all" }),
+        onError: (err) => setErr({ message: err.message || "Gagal menjalankan penyesuaian" }),
+    });
+}
