@@ -73,9 +73,10 @@ func clockText(t pgtype.Time) *string {
 }
 
 // listWindow turns the optional page and take of a list into the page, the take, and the row offset. The offset goes to
-// a 32-bit SQL parameter, so it stops at math.MaxInt32: a page that far out has no rows, and the multiplication cannot
-// overflow or wrap into the first page.
-func listWindow(page, take *int) (int, int, int) {
+// a 32-bit SQL parameter. When the page lies beyond that range, beyond is true and the caller answers an empty page with
+// the page metadata and runs no list query: the clamped offset would show the last row of a list that is that long
+// (tobp2-r2-r2-s12-F1). The multiplication cannot overflow or wrap into the first page.
+func listWindow(page, take *int) (pageNo, pageTake, offset int, beyond bool) {
 	p, n := 1, defaultListTake
 	if page != nil && *page > 1 {
 		p = *page
@@ -83,11 +84,10 @@ func listWindow(page, take *int) (int, int, int) {
 	if take != nil && *take > 0 {
 		n = min(*take, maxListTake)
 	}
-	offset := math.MaxInt32
-	if p-1 <= math.MaxInt32/n {
-		offset = (p - 1) * n
+	if p-1 > math.MaxInt32/n {
+		return p, n, math.MaxInt32, true
 	}
-	return p, n, offset
+	return p, n, (p - 1) * n, false
 }
 
 // cancellableDay is true for a day after today: a day of today or of the past cannot be cancelled (BR17).
@@ -195,17 +195,20 @@ func (s *service) ListOwn(ctx context.Context, d dbtx, accountID string, status 
 	if err != nil {
 		return contract.ResponsePermohonanRequestList{}, err
 	}
-	pageNo, pageTake, offset := listWindow(page, take)
+	pageNo, pageTake, offset, beyond := listWindow(page, take)
 	var filter store.NullPermohonanStatus
 	if status != nil {
 		filter = store.NullPermohonanStatus{PermohonanStatus: store.PermohonanStatus(*status), Valid: true}
 	}
-	rows, err := q.ListOwnRequests(ctx, store.ListOwnRequestsParams{
-		EmployeeID: employeeID, Status: filter,
-		RowLimit: int32(pageTake), RowOffset: int32(offset), //nolint:gosec // both are capped at 100 and at a page count
-	})
-	if err != nil {
-		return contract.ResponsePermohonanRequestList{}, fmt.Errorf("permohonan: list own requests: %w", err)
+	var rows []store.ListOwnRequestsRow
+	if !beyond {
+		rows, err = q.ListOwnRequests(ctx, store.ListOwnRequestsParams{
+			EmployeeID: employeeID, Status: filter,
+			RowLimit: int32(pageTake), RowOffset: int32(offset), //nolint:gosec // both are capped at 100 and at a page count
+		})
+		if err != nil {
+			return contract.ResponsePermohonanRequestList{}, fmt.Errorf("permohonan: list own requests: %w", err)
+		}
 	}
 	total, err := q.CountOwnRequests(ctx, store.CountOwnRequestsParams{EmployeeID: employeeID, Status: filter})
 	if err != nil {

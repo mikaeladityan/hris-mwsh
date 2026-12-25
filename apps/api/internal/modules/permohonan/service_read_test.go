@@ -71,35 +71,36 @@ func TestClockText(t *testing.T) {
 }
 
 func TestListWindow(t *testing.T) {
-	page, take, offset := listWindow(nil, nil)
-	if page != 1 || take != 25 || offset != 0 {
-		t.Fatalf("defaults = %d %d %d", page, take, offset)
+	page, take, offset, beyond := listWindow(nil, nil)
+	if page != 1 || take != 25 || offset != 0 || beyond {
+		t.Fatalf("defaults = %d %d %d %v", page, take, offset, beyond)
 	}
 	p, n := 3, 40
-	page, take, offset = listWindow(&p, &n)
-	if page != 3 || take != 40 || offset != 80 {
-		t.Fatalf("window = %d %d %d", page, take, offset)
+	page, take, offset, beyond = listWindow(&p, &n)
+	if page != 3 || take != 40 || offset != 80 || beyond {
+		t.Fatalf("window = %d %d %d %v", page, take, offset, beyond)
 	}
 	big := 500
-	if _, take, _ = listWindow(nil, &big); take != 100 {
+	if _, take, _, _ = listWindow(nil, &big); take != 100 {
 		t.Fatalf("take = %d, want the cap 100", take)
 	}
 }
 
 // The offset goes to a 32-bit SQL parameter. page 67108865 with take 64 gives 2^32: it must not wrap to 0, which would
-// answer the first page (tobp2-r1 s40). A page beyond the 32-bit range gives the largest offset, an empty page.
+// answer the first page (tobp2-r1 s40). A page beyond the 32-bit range sets beyond: the caller answers an empty page
+// (tobp2-r2-r2-s12-F1). The cases fit a 32-bit int, so the package compiles on a 32-bit target (tobp2-r2-r2-s12-F2).
 func TestListWindowOffsetDoesNotWrap(t *testing.T) {
-	for _, tc := range []struct{ page, take int }{{67108865, 64}, {math.MaxInt, 100}, {math.MaxInt32, 2}, {1 << 40, 1}} {
+	for _, tc := range []struct{ page, take int }{{67108865, 64}, {math.MaxInt, 100}, {math.MaxInt32, 2}} {
 		page, take := tc.page, tc.take
-		gotPage, _, offset := listWindow(&page, &take)
-		if gotPage != tc.page || offset != math.MaxInt32 {
-			t.Fatalf("page %d take %d: page %d offset %d, want the page back and the offset %d", tc.page, tc.take, gotPage, offset, math.MaxInt32)
+		gotPage, _, offset, beyond := listWindow(&page, &take)
+		if gotPage != tc.page || offset != math.MaxInt32 || !beyond {
+			t.Fatalf("page %d take %d: page %d offset %d beyond %v, want the page back, the offset %d, and beyond", tc.page, tc.take, gotPage, offset, beyond, math.MaxInt32)
 		}
 	}
 	// A page inside the range keeps the exact offset.
 	p, n := 1000, 100
-	if _, _, offset := listWindow(&p, &n); offset != 99900 {
-		t.Fatalf("offset = %d, want 99900", offset)
+	if _, _, offset, beyond := listWindow(&p, &n); offset != 99900 || beyond {
+		t.Fatalf("offset = %d beyond %v, want 99900 and false", offset, beyond)
 	}
 }
 

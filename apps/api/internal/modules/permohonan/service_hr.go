@@ -139,7 +139,7 @@ func (s *service) ListHR(ctx context.Context, user auth.User, in hrListInput) (c
 	if err != nil {
 		return contract.ResponsePermohonanRequestList{}, err
 	}
-	pageNo, pageTake, offset := listWindow(in.Page, in.Take)
+	pageNo, pageTake, offset, beyond := listWindow(in.Page, in.Take)
 
 	q := store.New(s.Pool)
 	filter := store.ListRequestsHRParams{
@@ -166,9 +166,12 @@ func (s *service) ListHR(ctx context.Context, user auth.User, in hrListInput) (c
 	}
 	filter.SortBy, filter.SortOrder = sortBy, sortOrder
 	filter.RowLimit, filter.RowOffset = int32(pageTake), int32(offset) //nolint:gosec // both are capped at 100 and at a page count
-	rows, err := q.ListRequestsHR(ctx, filter)
-	if err != nil {
-		return contract.ResponsePermohonanRequestList{}, fmt.Errorf("permohonan: list requests: %w", err)
+	var rows []store.ListRequestsHRRow
+	if !beyond {
+		rows, err = q.ListRequestsHR(ctx, filter)
+		if err != nil {
+			return contract.ResponsePermohonanRequestList{}, fmt.Errorf("permohonan: list requests: %w", err)
+		}
 	}
 	out := contract.ResponsePermohonanRequestList{
 		Items: make([]contract.PermohonanRequestRow, len(rows)), Page: pageNo, Take: pageTake, Total: int(total),
