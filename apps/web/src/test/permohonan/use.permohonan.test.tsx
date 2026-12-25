@@ -45,6 +45,7 @@ import {
   useMyPermohonanFormOptions,
   useMyPermohonanPreview,
   useMyPermohonanRequests,
+  usePermohonanEmployeeLookup,
   usePermohonanFormOptions,
   usePermohonanCancelSlot,
   usePermohonanDecisionSlot,
@@ -129,6 +130,17 @@ describe("permission-gated reads (skipToken)", () => {
     const approver = setup(user(["permohonan:approve"]));
     renderHook(() => usePermohonanInbox({ tab: "team" }), { wrapper: approver.wrapper });
     await waitFor(() => expect(vi.mocked(permohonanService.inbox).mock.calls).toEqual([[{ tab: "team" }]]));
+  });
+
+  it("runs the employee lookup for `permohonan:create:onbehalf` only, never for a reader (FS01, tofe-r3-r3-s3-F2)", async () => {
+    const reader = setup(user(["permohonan:read"]));
+    renderHook(() => usePermohonanEmployeeLookup({ take: 20 }), { wrapper: reader.wrapper });
+    expect(vi.mocked(permohonanService.lookupEmployees)).not.toHaveBeenCalled();
+
+    vi.mocked(permohonanService.lookupEmployees).mockResolvedValue({ items: [] } as never);
+    const holder = setup(user(["permohonan:create:onbehalf"]));
+    renderHook(() => usePermohonanEmployeeLookup({ take: 20 }), { wrapper: holder.wrapper });
+    await waitFor(() => expect(vi.mocked(permohonanService.lookupEmployees).mock.calls).toEqual([[{ take: 20 }]]));
   });
 
   it("gates the HR list on permohonan:read", async () => {
@@ -298,7 +310,7 @@ describe("own preview and attachment URL (BR13, BR16)", () => {
     // The window that holds the URL is not a variable of the mutation either: the cache keeps the attachment id only (tofe-r2-r2-s22-F1).
     const cached = qc.getMutationCache().getAll();
     expect(cached).toHaveLength(1);
-    expect(cached[0]?.state.variables).toEqual({ attachmentId: "aid-1" });
+    expect(cached[0]?.state.variables).toEqual({ attachmentId: "aid-1", call: expect.any(Number) });
     expect(Object.values((cached[0]?.state.variables ?? {}) as Record<string, unknown>)).not.toContain(popup);
   });
 
@@ -311,10 +323,48 @@ describe("own preview and attachment URL (BR13, BR16)", () => {
       await result.current.mutateAsync({ attachmentId: "aid-3", popup }).catch(() => undefined);
     });
     expect(popup.close).toHaveBeenCalledTimes(1);
-    expect(qc.getMutationCache().getAll()[0]?.state.variables).toEqual({ attachmentId: "aid-3" });
+    expect(qc.getMutationCache().getAll()[0]?.state.variables).toEqual({ attachmentId: "aid-3", call: expect.any(Number) });
   });
 
-  it("assigns the URL to the window of a `mutate` call, and to the page when a blocker gave no window", async () => {
+  it("keeps each window with its own call when two calls overlap (tofe-r3-r3-s1-F1)", async () => {
+    const { wrapper } = setup();
+    const resolvers: Array<(value: { url: string; expires_at: string }) => void> = [];
+    vi.mocked(permohonanService.meAttachmentUrl).mockImplementation(
+      () => new Promise((resolve) => resolvers.push(resolve)),
+    );
+    const popupA = { location: { href: "" }, close: vi.fn() };
+    const popupB = { location: { href: "" }, close: vi.fn() };
+    const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
+    // B starts before the first call has read its window.
+    act(() => {
+      result.current.mutate({ attachmentId: "aid-a", popup: popupA });
+      result.current.mutate({ attachmentId: "aid-b", popup: popupB });
+    });
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    await act(async () => {
+      resolvers[0]?.({ url: "https://files.example.test/a", expires_at: "2027-01-05T02:00:00Z" });
+      resolvers[1]?.({ url: "https://files.example.test/b", expires_at: "2027-01-05T02:00:00Z" });
+    });
+    expect(vi.mocked(permohonanService.meAttachmentUrl).mock.calls).toEqual([[ID, "aid-a"], [ID, "aid-b"]]);
+    expect(popupA.location.href).toBe("https://files.example.test/a");
+    expect(popupB.location.href).toBe("https://files.example.test/b");
+  });
+
+  it("sends the page to the URL when a blocker gave no window (tofe-r3-r3-s4-F1)", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.meAttachmentUrl).mockResolvedValue({ url: "https://files.example.test/c", expires_at: "2027-01-05T02:00:00Z" });
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign });
+    try {
+      const { result } = renderHook(() => useActionPermohonanAttachmentUrl(ID), { wrapper });
+      act(() => result.current.mutate({ attachmentId: "aid-5", popup: null }));
+      await waitFor(() => expect(assign.mock.calls).toEqual([["https://files.example.test/c"]]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("assigns the URL to the window of a `mutate` call", async () => {
     const { wrapper } = setup();
     vi.mocked(permohonanService.meAttachmentUrl).mockResolvedValue({ url: "https://files.example.test/b", expires_at: "2027-01-05T02:00:00Z" });
     const popup = { location: { href: "" }, close: vi.fn() };

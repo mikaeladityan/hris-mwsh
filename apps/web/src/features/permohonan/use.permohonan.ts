@@ -169,13 +169,15 @@ export type PermohonanAttachmentOpen = { attachmentId: string; popup: { location
  * or HR step holder, which the server limits to its scope (AC37).
  */
 export function useActionPermohonanAttachmentUrl(requestId: string, scope: "me" | "approver" = "me") {
-    // The window of the click stays in a ref, not in the variables: `MutationCache` keeps the variables, and the window holds the
-    // signed URL after the assignment (tofe-r2-r2-s22-F1). The caller disables the button while a call runs, so one window is in flight.
-    const popupRef = useRef<PermohonanAttachmentOpen["popup"]>(null);
-    const mutation = useMutation<void, ApiClientError, { attachmentId: string }>({
-        mutationFn: async ({ attachmentId }) => {
-            const popup = popupRef.current;
-            popupRef.current = null;
+    // The window of each click stays in a map, not in the variables: `MutationCache` keeps the variables, and the window holds the
+    // signed URL after the assignment (tofe-r2-r2-s22-F1). The variables carry a call number, so two calls that overlap never swap
+    // windows (tofe-r3-r3-s1-F1).
+    const popups = useRef(new Map<number, PermohonanAttachmentOpen["popup"]>());
+    const nextCall = useRef(0);
+    const mutation = useMutation<void, ApiClientError, { attachmentId: string; call: number }>({
+        mutationFn: async ({ attachmentId, call }) => {
+            const popup = popups.current.get(call) ?? null;
+            popups.current.delete(call);
             try {
                 const { url } = await (scope === "approver"
                     ? permohonanService.attachmentUrl(requestId, attachmentId)
@@ -189,8 +191,9 @@ export function useActionPermohonanAttachmentUrl(requestId: string, scope: "me" 
         },
     });
     const take = ({ attachmentId, popup }: PermohonanAttachmentOpen) => {
-        popupRef.current = popup;
-        return { attachmentId };
+        const call = nextCall.current++;
+        popups.current.set(call, popup);
+        return { attachmentId, call };
     };
     return {
         ...mutation,
