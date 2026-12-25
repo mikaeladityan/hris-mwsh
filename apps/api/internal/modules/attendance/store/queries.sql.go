@@ -1328,6 +1328,31 @@ func (q *Queries) LastPunchPoint(ctx context.Context, employeeID string) (LastPu
 	return i, err
 }
 
+const lastZoneResultOfEmployeeOnDate = `-- name: LastZoneResultOfEmployeeOnDate :one
+SELECT p.zone_result::text AS zone_result
+FROM attendance_punches p
+WHERE p.employee_id = $1 AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+  AND p.server_at >= $2::timestamptz AND p.server_at < $3::timestamptz
+ORDER BY p.server_at DESC, p.created_at DESC, p.id DESC
+LIMIT 1
+`
+
+type LastZoneResultOfEmployeeOnDateParams struct {
+	EmployeeID string
+	FromAt     pgtype.Timestamptz
+	UntilAt    pgtype.Timestamptz
+}
+
+// The zone result of the last Clock In or Clock Out of an employee inside one local date: the zone line of the card.
+// The date is the local date of the punch time, not the work date of its record: a night shift Clock Out after midnight
+// belongs to the next local date (AC20). The caller gives the start of the date and the start of the next date.
+func (q *Queries) LastZoneResultOfEmployeeOnDate(ctx context.Context, arg LastZoneResultOfEmployeeOnDateParams) (string, error) {
+	row := q.db.QueryRow(ctx, lastZoneResultOfEmployeeOnDate, arg.EmployeeID, arg.FromAt, arg.UntilAt)
+	var zone_result string
+	err := row.Scan(&zone_result)
+	return zone_result, err
+}
+
 const listAccountsWithPermission = `-- name: ListAccountsWithPermission :many
 SELECT a.id FROM accounts a JOIN roles r ON r.id = a.role_id
 WHERE a.status = 'ACTIVE' AND $1::text = ANY(r.permissions) ORDER BY a.id

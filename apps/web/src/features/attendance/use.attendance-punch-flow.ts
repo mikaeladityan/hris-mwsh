@@ -29,10 +29,11 @@ type UsePunchFlowOptions = {
   onDone: (punch: ResponseAttendancePunchDTO) => void;
 };
 
-/** `zone_result` of an error body, kept only for OUT_OF_ZONE: the note step names no other case (BR48, AC70). */
+/** `details.zone_result` of an error body, kept only for OUT_OF_ZONE: the note step names no other case (BR48, AC70). */
 function outOfZone(error: ApiClientError): AttendanceZoneResultDTO | undefined {
   const body = error.body;
-  const zone = typeof body === "object" && body !== null && "zone_result" in body ? body.zone_result : undefined;
+  const details = typeof body === "object" && body !== null && "details" in body ? body.details : undefined;
+  const zone = typeof details === "object" && details !== null && "zone_result" in details ? details.zone_result : undefined;
   return zone === "OUT_OF_ZONE" ? "OUT_OF_ZONE" : undefined;
 }
 
