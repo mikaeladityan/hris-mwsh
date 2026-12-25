@@ -213,7 +213,12 @@ describe("toPermohonanResubmitValues (AC8)", () => {
         cancellation: null,
     } as unknown as ResponsePermohonanRequestDTO;
 
-    it("fills the form from the rejected request and never copies the files", () => {
+    it("fills the form from the rejected request and never copies the files, even when it holds an attachment (tofe-r1-s53-F2)", () => {
+        const withFile = {
+            ...rejected,
+            attachments: [{ id: "55555555-5555-4555-8555-555555555555", name: "surat.pdf", mime: "application/pdf", size_bytes: 1024 }],
+        } as unknown as ResponsePermohonanRequestDTO;
+        expect(toPermohonanResubmitValues(withFile)).toMatchObject({ kind: "TIME_OFF", files: [] });
         expect(toPermohonanResubmitValues(rejected)).toMatchObject({ kind: "TIME_OFF", leave_type_id: TYPE_ID, start_date: "2027-01-11", end_date: "2027-01-12", day_part: "FULL", reason: "Sakit", files: [] });
     });
 

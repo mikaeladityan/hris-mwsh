@@ -135,6 +135,11 @@ describe("PermohonanDetailActions", () => {
         expect(link?.getAttribute("data-ulang")).toBe(ID);
     });
 
+    it("hides `Ajukan Ulang` for a rejected request when the server says `can_resubmit` is false (BR9, tofe-r1-s53-F1)", () => {
+        renderActions(request({ status: "REJECTED", can_resubmit: false }));
+        expect(screen.queryByRole("link", { name: "Ajukan Ulang" })).toBeNull();
+    });
+
     it("shows `Kirim Ulang` after a lost answer of the cancel", () => {
         mocks.cancel.uncertain = true;
         renderActions(request({ can_cancel: true }));

@@ -123,8 +123,10 @@ afterEach(() => {
 
 describe("PermohonanCreateForm", () => {
     it("shows the balance hint from the server count and never counts days itself (BR16)", () => {
+        // The range spans 11 to 13 January (three days) and the resubmitted request holds six units. Only the preview says four units.
+        mocks.preview.data = PREVIEW({ units: 4 });
         renderForm(REJECTED);
-        expect(screen.getByText("Sisa saldo 18 hari. Pengajuan ini memakai 3 hari.")).toBeTruthy();
+        expect(screen.getByText("Sisa saldo 18 hari. Pengajuan ini memakai 2 hari.")).toBeTruthy();
     });
 
     it("hides the file field when the preview asks for no file and allows none (AC30)", () => {
@@ -239,15 +241,32 @@ describe("PermohonanCreateForm", () => {
 
     it("blocks an attendance time while the zone of the chosen date still loads and says why", async () => {
         Object.assign(mocks.options, { data: { ...OPTIONS, attendance_kinds: ["FORGOT_CLOCK_IN"] }, isPlaceholderData: true });
-        renderForm(REJECTED_ATTENDANCE);
+        const view = renderForm(REJECTED_ATTENDANCE);
         expect(screen.getByText(/Zona waktu lokasi kerja pada tanggal ini sedang dimuat/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText(/Jam Masuk/), { target: { value: "08:30" } });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
-        await waitFor(() => expect(mocks.create.submit).not.toHaveBeenCalled());
+        // The validation answers at the time field: a send cannot pass later (tofe-r1-s52-F1).
+        expect(await screen.findByText("Zona waktu lokasi kerja belum diketahui")).toBeTruthy();
+        expect(mocks.create.submit).not.toHaveBeenCalled();
+        // The zone of the date arrives: the same click sends the time as an instant of that zone.
+        Object.assign(mocks.options, { isPlaceholderData: false });
+        view.rerender(
+            <JotaiProvider store={createStore()}>
+                <PermohonanCreateForm previousRequest={REJECTED_ATTENDANCE} />
+            </JotaiProvider>,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        await waitFor(() => expect(mocks.create.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit.mock.calls[0][0]).toMatchObject({ proposed_in: "2027-01-05T01:30:00.000Z" });
     });
 
-    it("locks the form and offers `Kirim Ulang` after a lost answer (DS-M07)", () => {
+    it("locks the form after a lost answer, and `Kirim Ulang` resends the stored attempt without a new request (DS-M07, tofe-r1-s52-F2)", async () => {
         mocks.create.uncertain = true;
+        mocks.create.resend.mockResolvedValue({ sent: true, response: REJECTED });
         renderForm(REJECTED);
-        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(screen.getByLabelText(/Alasan/).matches(":disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mocks.create.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit).not.toHaveBeenCalled();
     });
 });
