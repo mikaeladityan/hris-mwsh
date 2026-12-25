@@ -22,7 +22,8 @@ type UploadOptions struct {
 // ReadUpload reads the multipart field `file` (exactly one) with Read. It also returns the
 // trimmed values of the text fields that opt declares. A field that opt does not declare, a
 // repeated field, a value over MaxFieldBytes, a missing file, or a second file gives 400
-// IMPORT_FILE_INVALID. A file over MaxBytes gives 413 IMPORT_FILE_TOO_LARGE.
+// IMPORT_FILE_INVALID. A MaxFieldBytes above DefaultMaxFieldBytes counts as DefaultMaxFieldBytes. A body that ends
+// before the final boundary gives 400 too. A file over MaxBytes gives 413 IMPORT_FILE_TOO_LARGE.
 //
 // It streams the body, so the file never lands in a temporary file. The route chain adds
 // middleware.BodyLimit before it (S06, S19).
@@ -31,7 +32,8 @@ func ReadUpload(r *http.Request, spec Spec, lim Limits, opt UploadOptions) (*Tab
 		return nil, nil, err
 	}
 	maxField := opt.MaxFieldBytes
-	if maxField <= 0 {
+	// A module may lower the limit; none may raise it above the platform value (BR25, AC27).
+	if maxField <= 0 || maxField > DefaultMaxFieldBytes {
 		maxField = DefaultMaxFieldBytes
 	}
 	allowed := make(map[string]bool, len(opt.Fields))
@@ -48,7 +50,9 @@ func ReadUpload(r *http.Request, spec Spec, lim Limits, opt UploadOptions) (*Tab
 	fields := map[string]string{}
 	for {
 		part, err := mr.NextPart()
-		if errors.Is(err, io.EOF) {
+		// Only a bare io.EOF is the final boundary. multipart wraps io.EOF in another error when the body ends
+		// before the final boundary: that upload is cut off.
+		if err == io.EOF { //nolint:errorlint // a wrapped EOF is a cut-off body, not the end
 			break
 		}
 		if err != nil {

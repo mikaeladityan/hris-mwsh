@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
@@ -131,6 +132,32 @@ func TestHandleWorkErrorShutdownKeepsTheRunActive(t *testing.T) {
 	}
 	if got := stateOf(t, s, run.ID); got.State != importrun.StateActive {
 		t.Fatalf("state = %s", got.State)
+	}
+}
+
+// s11-F2 (BR14): a worker that ran out of time on the last attempt is a failure. River discards the job, so the
+// run must not stay active. Before the last attempt, the same deadline keeps the run active for the retry.
+func TestHandleWorkErrorLastAttemptDeadlineFails(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	early := activeRun(t, s, 2, 1)
+	if out := importrun.HandleWorkError(ctx, s, early.ID, 2, 3, context.DeadlineExceeded); !errors.Is(out, context.DeadlineExceeded) {
+		t.Fatalf("early out = %v", out)
+	}
+	if got := stateOf(t, s, early.ID); got.State != importrun.StateActive {
+		t.Fatalf("attempt 2 of 3: state = %s, want active", got.State)
+	}
+
+	last := activeRun(t, s, 2, 1)
+	out := importrun.HandleWorkError(ctx, s, last.ID, 3, 3, context.DeadlineExceeded)
+	if !errors.Is(out, context.DeadlineExceeded) || isCancel(out) {
+		t.Fatalf("out = %v, want the plain deadline error", out)
+	}
+	if got := stateOf(t, s, last.ID); got.State != importrun.StateFailed || got.FailedCode != importrun.FailedInternal {
+		t.Fatalf("attempt 3 of 3: run = %+v, want failed INTERNAL", got)
 	}
 }
 
