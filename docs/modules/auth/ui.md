@@ -369,6 +369,11 @@ After a confirmed refusal (404 with no earlier lost send) the page drops the tok
 
 No date, email, or name shows (the page is public; the same rule as the session notices). The two values join `LOGIN_NOTICES` in `apps/web/src/features/auth/login-notice.ts`.
 
+### `/login` form (touched, LF-BR1, LF-BR2)
+
+- Field error on "Email, nomor karyawan, atau username": "Email, nomor karyawan, atau username tidak boleh berisi spasi" when white space is inside the value. Edge white space is trimmed and gives no error.
+- The button "Masuk ke Sistem" is disabled in the server HTML and enabled once the page is ready. The form has `method="post"`, so a native submit never puts a value in the URL.
+
 ### `/employee` list (touched)
 
 Floorplan: list report, paged. The wireframe shows the added parts only.

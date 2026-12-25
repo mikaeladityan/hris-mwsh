@@ -66,11 +66,32 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| RED | T1 | claude:claude-sonnet-5-5 | 6baa02e2 → 6baa02e2 | `bun test packages/shared/src/auth/auth.schema.test.ts` | 1 | LF-AC1 failed: `success` true for an identifier with a space |
+| GREEN | T1 | claude:claude-sonnet-5-5 | 6baa02e2 → 37d001d3 | `bun test packages/shared/src/auth/auth.schema.test.ts` | 0 | 12 pass |
+| RED | T2 | claude:claude-sonnet-5-5 | 6baa02e2 → 6baa02e2 | `bun run --cwd apps/web test:ui src/test/auth/login-identifier.test.tsx src/test/auth/login-prehydration.test.tsx` | 1 | 2 failed: form `method` null, submit not disabled |
+| GREEN | T2 | claude:claude-sonnet-5-5 | 6baa02e2 → 37d001d3 | `bun run --cwd apps/web test:ui src/test/auth` | 0 | 74 pass |
+| check | T1, T2 | claude:claude-sonnet-5-5 | 37d001d3 | `test:logic src/test/auth`, `typecheck:heap`, `check:conventions`, `check:arch`, `verify-greps --base f398ccbd` | 0 | 245 pass; no error; 22 pass; no hit |
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed 2026-12-24). Cheap targeted checks run locally; the full gates run in CI.
+Bug 1 (#133): the sign-in form sends a native GET before hydration, so the typed values go in the URL.
+Root cause: `apps/web/src/features/auth/components/login-form.tsx:63` had no `method`, and the submit button was enabled in the server HTML (`:111`) — evidence: `login-prehydration.test.tsx` failed before (form `method` null, button not disabled).
+Fix: `Form` takes `method`; `LoginForm` sets `method="post"` and disables the submit button until `useEffect` ran (`37d001d3`).
+Test: `login-prehydration.test.tsx` (LF-AC3, LF-AC4) — failed before (2 of 3), passes after.
 
-QA report: n/a — solo mode, a two-line form fix with unit and component tests.
+Bug 2 (#122): an identifier with white space inside passes the form and gets the generic 401 text.
+Root cause: `packages/shared/src/auth/auth.schema.ts:7-12` had no white space rule — evidence: the LF-AC1 shared test failed before (`success` was true).
+Fix: `.refine` after `.max(100)` with the message "Email, nomor karyawan, atau username tidak boleh berisi spasi" (`37d001d3`). Edge white space stays trimmed (BR57).
+Test: `auth.schema.test.ts` LF-AC1 and LF-AC2 (shared), `login-identifier.test.tsx` LF-AC1 UI — LF-AC1 failed before, passes after.
 
-Lessons: none yet
+Verification: CI only (user decision 2026-12-23, temporary deviation, re-confirmed 2026-12-24). Cheap targeted checks ran locally and passed: `bun test packages/shared/src/auth/auth.schema.test.ts`, `test:ui src/test/auth`, `test:logic src/test/auth`, `typecheck:heap`, `check:conventions`, `check:arch`, `verify-greps --base f398ccbd`. The full gates and `check:security` run in CI.
+
+Security: none — checked: credential exposure in the URL (closed by this fix), CSRF and session code (unchanged), XSS (constant text), information leak (none). Evidence file: `docs/reviews/2026-12-25-login-form-fixes-security.md`.
+
+Review: PENDING (the orchestrator runs the CODE review with cli codex gpt-6.2-astra).
+
+Related risks: a script-less client that posts to `/login` on purpose gets a router error page; no value is in the URL. The user action of #133 (check the access logs, change a found password) stays open.
+
+QA report: n/a — solo mode, a small form fix with unit and component tests.
+
+Lessons: none — no incident: one environment step (`bun install --frozen-lockfile` for a missing node_modules) and no gate failure.
