@@ -7,7 +7,7 @@ Scope: (apps/api) internal/app (wiring, mounts, catalog sync), cmd/worker (job r
 Skill: backend-security-review
 Findings: no high and no medium finding. 4 low findings, all accepted with an owner: L1 (the import job of leave does not read the key `leave:balance:adjust` again; deferred from the be-leave evidence; no code change), L2 (the queue caller of the two overtime routes reads the company access list before the transaction of the decision), L3 (the post-sync seed and `seed-atasan` write Settings versions and workflow versions with no activity line), L4 (the first-approver notice is a code default text). Details are below.
 Remediation: L1 is decided here: accepted with a follow-up for the next job that touches the leave import. L2 is fixed by CODE review r1 (`towire-r1-s12-F1`): the decision now reads the company access list inside its transaction. L3 and L4 need no change.
-Re-review: security-quality: PASS (481 changed files, 2 security scope(s))
+Re-review: security-quality: PASS (730 changed files, 2 security scope(s)) after CODE review r1 fixes
 Status: PASS
 
 ## Entry points reviewed
@@ -124,6 +124,6 @@ This track adds two mutating routes, the worker bindings, and two commands. The 
 ## Observations
 
 - O1: The plan row T70 requires `SECURITY QUALITY` green in W3 on the head that holds this file. The orchestrator pushes after this commit and records the SHA.
-- O2: `bun run check:security` ran on the committed range before this file existed (480 changed files, PASS) and after its commit (481 changed files, PASS). The Re-review line holds the second result.
+- O2: `bun run check:security` ran on the committed range before this file existed (480 changed files, PASS) and after its commit (481 changed files, PASS). After CODE review r1 the check ran again on the range `origin/staging` merge base to HEAD (730 changed files, PASS). The Re-review line holds that result.
 
 Status: PASS
