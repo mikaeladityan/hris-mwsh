@@ -53,8 +53,12 @@ type UseInput struct {
 
 // ReverseInput gives units back for days of an approved request that is cancelled.
 type ReverseInput struct {
-	RequestID string
-	Days      []time.Time
+	// SourceRequestID is the approved request that holds the USE entries of the days.
+	SourceRequestID string
+	// CancellationID is the CANCELLATION request. It is the idempotency reference of the REVERSE operation, so a
+	// second cancellation of the same source request on other days is a new operation (S11).
+	CancellationID string
+	Days           []time.Time
 }
 
 // Balance is the balance of one bucket.
@@ -205,7 +209,34 @@ type LeaveType struct {
 	Gender             string
 	AttachmentRequired bool
 	AttachmentAllowed  bool
+	// Deducts names the balance bucket that the type uses. DeductsNone means no ledger call.
+	Deducts Deducts
+	// CountBasis decides whether days are counted from the work calendar or the plain calendar.
+	CountBasis CountBasis
+	// The three numbers in force on the AsOf date (BR12). The snapshot of a request copies them.
+	MaxDaysPerRequest   int
+	BackdateMaxWorkDays int
+	AttachmentFromDay   int
 }
+
+// Deducts is the balance bucket that a leave type uses.
+type Deducts string
+
+// The values of Deducts. They match leave_types.deducts.
+const (
+	DeductsNone         Deducts = "NONE"
+	DeductsAnnual       Deducts = "ANNUAL"
+	DeductsCompensatory Deducts = "COMPENSATORY"
+)
+
+// CountBasis is how the days of a leave request are counted.
+type CountBasis string
+
+// The values of CountBasis. They match leave_types.count_basis.
+const (
+	CountWorkDays     CountBasis = "WORK_DAYS"
+	CountCalendarDays CountBasis = "CALENDAR_DAYS"
+)
 
 // FormOptionsInput selects the leave types for a request form.
 type FormOptionsInput struct {
