@@ -181,7 +181,10 @@ other holders in a code comment.
 | `7_312_001` | `modules/leave` | Leave employee ledger: every write of entries of one employee (hold, use, release, reverse, adjust, credit, grant, expiry). A multi-employee write locks the ids in ascending order (D12, D14). It comes after the idempotency row of `permohonan` and before any `plannedwork` lock | employee id |
 | `7_312_002` | `modules/settings` | Settings threshold pair: a write of `overtime.holiday_work.full_day_min_percent` or `half_day_min_percent` takes it after the scope lock, so `half <= full` holds at every boundary date | constant text |
 | `7_312_003` | `modules/permohonan` | Employee request lock: a submit takes it before its checks, so two submits of one employee run in turn (overlap BR15, hold BR16, sick chain BR13; the approval re-uses it for BR13). Taken before the employee lock of `leave` (`7_312_001`) that the ledger port takes | employee id |
+| `7_312_004` | `modules/overtime` | Employee orders: the daily sum, the weekly sum, and the insert of an order (flow.md section 2, rule 5) | employee id |
 | `7_312_005` | `modules/permohonan` | Command-key lock: a decision takes it first, before any read of the request, so two identical first attempts run in turn and the second replays the stored command (S11, AC29). Taken before the header lock | account id, scope, and idempotency key |
+| `7_312_006` | `modules/overtime` | Holiday work job: the cluster lock of the daily propose run, taken with `pg_try_advisory_xact_lock` (flow.md section 8) | none |
+
 
 
 `7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`; `7_312_001` is reserved for `modules/leave`; `modules/settings` takes `7_312_002` (threshold pair); `7_312_003` is reserved for `modules/permohonan` and `7_312_004` for `modules/overtime`. The next free namespace is `7_312_005`. Grep `*.go` and `queries.sql` for `730` before you take one.

@@ -84,6 +84,14 @@ const (
 	KindPermohonanExpire = "permohonan_expire"
 	// KindPermohonanEscalate notifies the escalation key holders of a current step past its time limit, every 15 minutes (permohonan BR21).
 	KindPermohonanEscalate = "permohonan_escalate"
+	// KindOvertimeOrderExpire sets EXPIRED on the PENDING and APPROVED overtime orders whose window started, every 15 minutes (overtime BR4).
+	KindOvertimeOrderExpire = "overtime_order_expire"
+	// KindOvertimeOrderEscalate tells the holders of the escalation key about the overtime approval steps that passed their due time, every 15 minutes (overtime flow section 4).
+	KindOvertimeOrderEscalate = "overtime_order_escalate"
+	// KindOvertimeRealization writes the realization proposal of the ACTIVE overtime orders whose window ended, every 15 minutes (overtime BR8).
+	KindOvertimeRealization = "overtime_realization"
+	// KindOvertimeHolidayPropose proposes the holiday work records and their compensatory units, every day at 03:00 (overtime BR11, BR12).
+	KindOvertimeHolidayPropose = "overtime_holiday_propose"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

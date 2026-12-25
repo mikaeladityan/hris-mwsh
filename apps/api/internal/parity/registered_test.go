@@ -124,22 +124,7 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 // lacks (a typo). The list must be empty when the be-wire track ends: the checkpoint of T67 (W2) asserts that
 // len(timeOffPendingOperations) == 0 (plan amendment 9), so no operation stays unregistered.
 var timeOffPendingOperations = []string{
-	"GET /api/app/overtime/holiday-work",
-	"GET /api/app/overtime/lookups/employees",
-	"GET /api/app/overtime/me/orders",
-	"GET /api/app/overtime/me/orders/{id}",
-	"GET /api/app/overtime/orders",
-	"GET /api/app/overtime/orders/{id}",
-	"GET /api/app/overtime/realizations",
-	"GET /api/app/overtime/realizations/{id}",
 	"GET /api/app/permohonan/inbox/overtime-orders/{id}",
-	"POST /api/app/overtime/holiday-work/{id}/decisions",
-	"POST /api/app/overtime/me/orders/{id}/accept",
-	"POST /api/app/overtime/me/orders/{id}/decline",
-	"POST /api/app/overtime/orders",
-	"POST /api/app/overtime/orders/preview",
-	"POST /api/app/overtime/orders/{id}/cancel",
-	"POST /api/app/overtime/realizations/{id}/verifications",
 	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
 }
 
