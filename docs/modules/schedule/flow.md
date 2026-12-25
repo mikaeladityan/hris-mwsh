@@ -233,7 +233,7 @@ flowchart TD
   M -->|no| D{"backoffice destination"}
   D -->|yes| BO["/"]
   D -->|no| E{"employee_id"}
-  E -->|yes| ME["/me/schedule"]
+  E -->|yes| ME["/me/home"]
   E -->|no| BO
 ```
 

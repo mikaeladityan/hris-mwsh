@@ -73,13 +73,21 @@ const todayOf = (overrides: Partial<ResponseAttendanceTodayDTO> = {}): ResponseA
 const show = (today: ResponseAttendanceTodayDTO) => {
   state.result = { data: today, isLoading: false, isError: false, refetch: vi.fn() };
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
-    <Provider store={createStore()}>
+  const store = createStore();
+  const tree = () => (
+    <Provider store={store}>
       <QueryClientProvider client={qc}>
         <AttendanceTodayPage />
       </QueryClientProvider>
-    </Provider>,
+    </Provider>
   );
+  const view = render(tree());
+  /** Shows new day data in the same mounted screen, as a refetch does. A new element forces the render. */
+  const update = (next: ResponseAttendanceTodayDTO) => {
+    state.result = { data: next, isLoading: false, isError: false, refetch: vi.fn() };
+    view.rerender(tree());
+  };
+  return { ...view, update };
 };
 
 const photo = new File([new Uint8Array(10)], "selfie.jpg", { type: "image/jpeg" });
@@ -117,10 +125,10 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
   it("shows the date, the work mode, the location, the zone state, and the plan", () => {
     show(todayOf());
     expect(screen.getByText("Selasa 5 Jan 2027")).toBeTruthy();
-    expect(within(screen.getByTestId("work-place")).getByText("WFO")).toBeTruthy();
+    expect(screen.getByTestId("work-mode").textContent).toBe("WFO");
     expect(within(screen.getByTestId("work-place")).getByText("Office 1")).toBeTruthy();
     expect(screen.getByTestId("zone-state").textContent).toBe("Titik absen siap");
-    expect(screen.getByText("Jadwal 09:00 - 17:30")).toBeTruthy();
+    expect(screen.getByTestId("schedule-summary").textContent).toBe("Jadwal 09:00 - 17:30");
   });
 
   it("lists every period of a split day with its state, and shows no period number picker (AC84)", () => {
@@ -137,7 +145,7 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
     expect(lines.map((line) => line.getAttribute("data-state"))).toEqual(["DONE", "NOT_OPEN"]);
     expect(within(lines[0]!).getByText("Selesai")).toBeTruthy();
     expect(within(lines[1]!).getByText("Belum dibuka")).toBeTruthy();
-    expect(screen.getByText("Jadwal 09:00 - 17:30 | 2 periode")).toBeTruthy();
+    expect(screen.getByTestId("schedule-summary").textContent).toBe("Jadwal 09:00 - 17:302 periode");
     expect(screen.getByTestId("action-reason").textContent).toBe("Periode 2 dibuka pukul 13:00");
     expect(screen.getByRole("button", { name: "Absen Masuk" }).hasAttribute("disabled")).toBe(true);
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -151,9 +159,9 @@ describe("the status header and the sections (AC1, AC2, AC84)", () => {
         break: { open: false, total_minutes: 30, allowance_minutes: 60, over_minutes: 0 },
       }),
     );
-    expect(screen.getByTestId("time-row").textContent).toContain("Masuk 09:12 | Pulang -");
+    expect(screen.getByTestId("time-row").textContent).toContain("Masuk09:12Pulang-");
     expect(screen.getByTestId("time-row").textContent).toContain("Terlambat 12 menit");
-    expect(screen.getByTestId("break-summary").textContent).toContain("Istirahat 30 menit");
+    expect(screen.getByTestId("break-summary").textContent).toBe("Istirahat30 menitdari 60 menit");
   });
 
   it("shows a skeleton while it loads and Muat Ulang when the read fails", () => {
@@ -197,6 +205,10 @@ describe("the sticky button and its reason (AC1, AC2, AC14, AC36)", () => {
     const strip = within(screen.getByTestId("message-strip"));
     expect(strip.getByText("Baca pemberitahuan privasi dulu")).toBeTruthy();
     expect(strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" }).getAttribute("href")).toBe("/me/privacy-notice");
+    // DESIGN.md → Touch: 44 px. The primary color fails the contrast on the warning surface (QA Q5).
+    const privacyLink = strip.getByRole("link", { name: "Buka Pemberitahuan Privasi" });
+    expect(privacyLink.classList.contains("min-h-11")).toBe(true);
+    expect(privacyLink.classList.contains("text-warning")).toBe(true);
     expect(screen.getByRole("button", { name: "Absen Masuk" }).hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("action-reason").textContent).toBe("Baca pemberitahuan privasi dulu.");
   });
@@ -243,6 +255,18 @@ describe("breaks (A12): the key only", () => {
     show(working());
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await screen.findByText("Istirahat belum terkirim. Periksa jaringan lalu coba lagi.");
+    fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
+    await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;
+    expect(second?.[0]).toBe(first?.[0]);
+  });
+
+  it("keeps the break button for a resend when the day data turns empty while the answer is lost (FS12)", async () => {
+    vi.mocked(attendanceService.startBreak).mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce({} as never);
+    const view = show(working());
+    fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
+    await screen.findByText("Istirahat belum terkirim. Periksa jaringan lalu coba lagi.");
+    view.update(todayOf({ periods: [], break: undefined, next_action: { kind: "NONE", reason: "DAY_COMPLETE" } }));
     fireEvent.click(screen.getByRole("button", { name: "Mulai Istirahat" }));
     await waitFor(() => expect(attendanceService.startBreak).toHaveBeenCalledTimes(2));
     const [first, second] = vi.mocked(attendanceService.startBreak).mock.calls;
@@ -340,10 +364,103 @@ describe("the punch flow (ui.md → Punch steps)", () => {
     await waitFor(() => expect(screen.queryByText(/Langkah 1 dari 3/)).toBeNull());
     expect(attendanceService.clockIn).not.toHaveBeenCalled();
   });
+
+  // pr129d-r1-s0-F1: the sheet has no trigger, so the page gives the focus back after the panel leaves.
+  it("Escape gives the focus back to the action button that opened the flow", async () => {
+    show(todayOf());
+    const button = screen.getByRole("button", { name: "Absen Masuk" });
+    button.focus();
+    fireEvent.click(button);
+    await screen.findByText(/Akurasi 12 m/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText(/Langkah 1 dari 3/)).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("gives the focus to the page heading when the action button is off after the flow", async () => {
+    const heading = document.createElement("h1");
+    heading.textContent = "Absensi";
+    document.body.prepend(heading);
+    const view = show(todayOf());
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Akurasi 12 m/);
+    view.update(todayOf({ next_action: { kind: "CLOCK_IN", occurrence_no: 1, reason: "DAY_OFF" } }));
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    heading.remove();
+  });
+});
+
+describe("motion (schedule AC167, DESIGN.md → Motion)", () => {
+  const split = (second: Partial<AttendancePeriodDTO>) =>
+    todayOf({
+      periods: [period({ state: "DONE", effective_in_at: "2027-01-05T02:00:00Z", effective_out_at: "2027-01-05T03:00:00Z" }), period({ occurrence_no: 2, ...second })],
+      next_action: { kind: "CLOCK_IN", occurrence_no: 2, reason: null },
+    });
+  const freshMarks = () => [...document.querySelectorAll("[data-fresh]")].map((mark) => mark.closest("li, [data-testid=time-row]"));
+
+  it("a page load marks no record as fresh, so nothing moves", () => {
+    show(split({ effective_in_at: "2027-01-05T04:00:00Z" }));
+    expect(freshMarks()).toEqual([]);
+  });
+
+  it("after a punch only the period and the time of that punch are fresh", async () => {
+    vi.mocked(attendanceService.clockIn).mockImplementation(async () => {
+      state.result = { ...state.result, data: split({ state: "IN_PROGRESS", effective_in_at: "2027-01-05T04:00:00Z" }) };
+      return { punch_id: "p2", kind: "CLOCK_IN", occurrence_no: 2 } as never;
+    });
+    show(split({}));
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen" }));
+    await waitFor(() => expect(document.querySelectorAll("[data-fresh]")).toHaveLength(2));
+    expect(freshMarks()).toEqual([screen.getAllByTestId("period-line")[1], screen.getAllByTestId("time-row")[1]]);
+    expect(document.querySelector("dd[data-fresh]")?.textContent).toBe("11:00");
+  });
+
+  it("the steps know their direction, and the first step has none", async () => {
+    show(todayOf());
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Akurasi 12 m/);
+    const direction = () => screen.getByTestId("punch-steps").getAttribute("data-direction");
+    expect(direction()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    expect(direction()).toBe("forward");
+    fireEvent.click(screen.getByRole("button", { name: "Kembali" }));
+    expect(direction()).toBe("back");
+  });
+
+  it("a closed flow keeps nothing: the next one starts at Lokasi with a new challenge and no photo", async () => {
+    show(todayOf());
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Langkah 1 dari 3/);
+    await waitFor(() => expect(createChallengeCalls()).toBe(2));
+    await screen.findByText(/Akurasi 12 m/);
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    expect(await screen.findByRole("button", { name: "Ambil Foto" })).toBeTruthy();
+  });
 });
 
 describe("the note step (AC11, AC68, AC69, AC70)", () => {
   const noteRequired = new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED" });
+
+  it("puts Kembali left of Kirim Absen in one row and Kembali returns to Konfirmasi (DESIGN.md → Punch flow)", async () => {
+    vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(noteRequired);
+    show(todayOf());
+    await walkToConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Absen" }));
+    await screen.findByText("Tulis catatan sebelum absen dikirim.");
+    const back = screen.getByRole("button", { name: "Kembali" });
+    const send = screen.getByRole("button", { name: "Kirim Absen" });
+    expect(back.parentElement).toBe(send.parentElement);
+    expect(back.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Kembali" })).toHaveLength(1);
+    fireEvent.click(back);
+    await screen.findByText("Waktu absen dicatat dari jam server.");
+  });
 
   it("opens the fourth step after NOTE_REQUIRED, names no flag, and resends with the note (AC11, AC68)", async () => {
     vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(noteRequired).mockResolvedValueOnce(stored);

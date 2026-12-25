@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // T37: `/me/change-password` (employee/ui.md; E-AC36, E-AC37, E-AC38). Real hook and component; fakes only below them.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
@@ -46,9 +46,9 @@ const ME: ResponseAuthMeDTO = {
     },
 };
 
-function renderPage() {
+function renderPage(page = <ChangePasswordPage />, user = FLAGGED) {
     const store = createStore();
-    store.set(currentUserAtom, FLAGGED);
+    store.set(currentUserAtom, user);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     qc.setQueryData(authQueries.me(null).queryKey, ME);
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -56,7 +56,7 @@ function renderPage() {
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
         </JotaiProvider>
     );
-    render(<ChangePasswordPage />, { wrapper });
+    render(page, { wrapper });
     return { store, qc };
 }
 
@@ -101,6 +101,16 @@ describe("ChangePasswordFormSchema and converter (FF01, FF02)", () => {
 });
 
 describe("ChangePasswordPage (E-AC36 UI side)", () => {
+    it("in the employee shell it leaves the title to the page head, and offers Keluar only to a locked account", () => {
+        renderPage(<ChangePasswordPage compact />);
+        expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+        expect(screen.getByRole("button", { name: "Keluar" })).toBeTruthy();
+        cleanup();
+        renderPage(<ChangePasswordPage compact />, { ...FLAGGED, must_change_password: false });
+        expect(screen.queryByRole("button", { name: "Keluar" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
+    });
+
     it("shows one h1, the three fields, Simpan as the primary action, and Keluar", () => {
         renderPage();
         expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Ganti Kata Sandi"]);

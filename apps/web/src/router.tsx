@@ -1,3 +1,4 @@
+import { EMPLOYEE_SCROLL_ID } from '@/components/employee-shell/employee-shell'
 import { createRouter as createTanStackRouter, Link } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { requestCspNonce } from './lib/csp-nonce'
@@ -37,6 +38,8 @@ export function getRouter() {
     // The nonce of the CSP (X6): the inline scripts of Start carry it. The browser reads it from the meta tag.
     ssr: { nonce: requestCspNonce() },
     scrollRestoration: true,
+    // The employee shell scrolls its own element, so a new page starts at its head (schedule AC161).
+    scrollToTopSelectors: [`#${EMPLOYEE_SCROLL_ID}`],
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     defaultNotFoundComponent: NotFound,

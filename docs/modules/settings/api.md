@@ -80,10 +80,12 @@ the account id; AB9). Its numbers come from the process environment with the oth
 | DELETE | `/api/app/settings/locations/{id}` | Delete an unused location (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409, 422 |
 | GET | `/api/app/settings/reference-lists/{kind}/items` | Items of one kind; `search`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/reference-lists/{kind}/items` | Create an item (BR30) | `master-data:manage` | 201 | 401, 403, 404, 409, 422 |
-| PATCH | `/api/app/settings/reference-lists/{kind}/items/{id}` | Edit `name`, `sort_order`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
+| PATCH | `/api/app/settings/reference-lists/{kind}/items/{id}` | Edit `name`, `sort_order`, `active` (this also activates and deactivates) | `master-data:manage` | 200 | 401, 403, 404, 409, 422 |
 | DELETE | `/api/app/settings/reference-lists/{kind}/items/{id}` | Delete an unused item (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409, 422 |
 
 A `code` is not editable after create: a version, a location, or an import may name it.
+
+A kind that another module manages (`reference_list_kinds.managed_by_module`, for example `leave_type`) answers 409 `MANAGED_BY_MODULE` on the create, edit (including activate and deactivate), and delete routes above. Only the owner module writes that kind, through `platform/referencelist` (amendment A5).
 
 ### Scope targets and lookups
 
@@ -131,6 +133,7 @@ version. The client reads the status code, not a flag, to choose the next screen
 | 409 | `CONFLICT` | Change to a version whose start date began (BR11, AC17); a second decision (BR17, AC24); a pending change already open for the same target and scope; a delete of an item in use (BR31, AC37); a duplicate code (BR30, AC36) |
 | 409 | `CHANGE_EXPIRED` | Approve after the start date began; the change becomes `expired` (BR18, AC25) |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | Same key, other body (S11) |
+| 409 | `MANAGED_BY_MODULE` | Create, edit, activate, deactivate, or delete of an item of a kind with `managed_by_module` (for example `leave_type`; amendment A5) |
 | 422 | `VALIDATION_ERROR` | Value outside its schema (BR3, AC3, AC4); scope level not allowed (BR4, AC5); start date already begun at an active location (BR9, AC14); no reason (BR19, AC26); unknown placeholder (BR24, AC30); location without time zone or with an unknown zone (BR29, AC35) |
 | 429 | `TOO_MANY_REQUESTS` | Approval password limiter (AB9) |
 

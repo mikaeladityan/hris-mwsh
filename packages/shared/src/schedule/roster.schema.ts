@@ -25,9 +25,10 @@ export const ScheduleRuleCodes = [
   "MODE_ON_DAY_OFF",
   "MODE_ARRANGEMENT_MISMATCH",
   "EMPTY_WORK_MODE",
+  "EMPLOYEE_ON_TIME_OFF",
 ] as const satisfies readonly ContractSchema<"ScheduleRuleCode">[];
 
-/** The eight rules that are fixed WARN (BR14, BR51). Only these can hold a reason at submit (BR15). */
+/** The nine rules that are fixed WARN (BR14, BR51, time off decision 6). Only these can hold a reason at submit (BR15). */
 export const ScheduleWarnRuleCodes = [
   "EMPTY_SHIFT",
   "WEEKLY_OFF_COUNT",
@@ -37,6 +38,7 @@ export const ScheduleWarnRuleCodes = [
   "MODE_ON_DAY_OFF",
   "MODE_ARRANGEMENT_MISMATCH",
   "EMPTY_WORK_MODE",
+  "EMPLOYEE_ON_TIME_OFF",
 ] as const satisfies readonly ContractSchema<"ScheduleRuleCode">[];
 
 export const ScheduleCellKinds = ["SHIFT", "DAY_OFF", "FOLLOW_PATTERN", "WORK_MODE"] as const satisfies readonly ContractSchema<"ScheduleCellKind">[];

@@ -38,7 +38,7 @@ describe("web app manifest (AC53, AC151)", () => {
     });
 
     it("starts at the employee shell and runs standalone", () => {
-        expect(manifest.start_url).toBe("/me");
+        expect(manifest.start_url).toBe("/me/home");
         expect(manifest.display).toBe("standalone");
         expect(manifest.scope).toBe("/");
     });
