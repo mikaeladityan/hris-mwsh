@@ -63,8 +63,9 @@ func (h handler) acceptOwnOrder(w http.ResponseWriter, r *http.Request) error {
 	return h.writeOwnOrder(w, r, actor, order.ID)
 }
 
-// declineOwnOrder answers 200. The optional note is checked by the request validator (1 to 500 characters). The order
-// has no column for it: the decline row of overtime_commands records the time and the account (data.md → gap note 2).
+// declineOwnOrder answers 200. The optional note is checked by the request validator (1 to 500 characters). The service
+// stores it in overtime_orders.decline_note with the status (amendment A8). The decline row of overtime_commands records
+// the time and the account (data.md → gap note 2).
 func (h handler) declineOwnOrder(w http.ResponseWriter, r *http.Request) error {
 	_, actor, err := h.caller(r)
 	if err != nil {
@@ -74,9 +75,13 @@ func (h handler) declineOwnOrder(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
-	order, err := h.svc.DeclineOrder(r.Context(), actor, DeclineInput{CommandInput: CommandInput{
+	in := DeclineInput{CommandInput: CommandInput{
 		OrderID: r.PathValue("id"), ExpectedVersion: int32(body.ExpectedVersion), Key: commandKey(body.IdempotencyKey), //nolint:gosec // the spec bounds it
-	}})
+	}}
+	if body.Note != nil {
+		in.Note = *body.Note
+	}
+	order, err := h.svc.DeclineOrder(r.Context(), actor, in)
 	if err != nil {
 		return err
 	}

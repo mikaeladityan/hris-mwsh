@@ -122,6 +122,33 @@ func TestOvertimeMeListOwnRows(t *testing.T) {
 	}
 }
 
+// A8: the decline route stores the note on the order. A decline without a note stores NULL. The empty note is 422.
+func TestOvertimeMeDeclineStoresNote_A8(t *testing.T) {
+	e := newRouteEnv(t)
+	reffy := e.tokenOf(e.empAcc)
+
+	withNote := e.approvedOrder("2027-03-09", "18:00", "20:00")
+	body := map[string]any{"expected_version": withNote.RowVersion, "idempotency_key": newKey(), "note": "Ada acara keluarga"}
+	wantStatus(t, e.do("POST", "/me/orders/"+withNote.ID+"/decline", reffy, body), http.StatusOK, "")
+	if got := e.order(withNote.ID); got.Status != "DECLINED" || !got.DeclineNote.Valid || got.DeclineNote.String != "Ada acara keluarga" {
+		t.Fatalf("declined order = %s, note %+v", got.Status, got.DeclineNote)
+	}
+
+	noNote := e.approvedOrder("2027-03-10", "18:00", "20:00")
+	body = map[string]any{"expected_version": noNote.RowVersion, "idempotency_key": newKey()}
+	wantStatus(t, e.do("POST", "/me/orders/"+noNote.ID+"/decline", reffy, body), http.StatusOK, "")
+	if got := e.order(noNote.ID); got.Status != "DECLINED" || got.DeclineNote.Valid {
+		t.Fatalf("declined order = %s, note %+v", got.Status, got.DeclineNote)
+	}
+
+	empty := e.approvedOrder("2027-03-11", "18:00", "20:00")
+	body = map[string]any{"expected_version": empty.RowVersion, "idempotency_key": newKey(), "note": ""}
+	wantStatus(t, e.do("POST", "/me/orders/"+empty.ID+"/decline", reffy, body), http.StatusUnprocessableEntity, "")
+	if got := e.order(empty.ID); got.Status != "APPROVED" || got.DeclineNote.Valid {
+		t.Fatalf("an empty note changed the order: %s, %+v", got.Status, got.DeclineNote)
+	}
+}
+
 func TestOvertimeMeForeignOrder404(t *testing.T) {
 	e := newRouteEnv(t)
 	o := e.approvedOrder("2027-03-09", "18:00", "20:00")
