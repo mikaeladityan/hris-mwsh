@@ -56,6 +56,6 @@ func RegisterJobs(workers *river.Workers, d deps.Deps, services JobServices) ([]
 		river.NewPeriodicJob(river.PeriodicInterval(jobEvery),
 			func() (river.JobArgs, *river.InsertOpts) { return RealizationArgs{}, nil }, &river.PeriodicJobOpts{ID: realizationJobID}),
 		river.NewPeriodicJob(holidayProposeSchedule{zone: zone},
-			func() (river.JobArgs, *river.InsertOpts) { return ProposeHolidayArgs{}, nil }, &river.PeriodicJobOpts{ID: holidayProposeJobID}),
+			func() (river.JobArgs, *river.InsertOpts) { return holidayScheduledArgs(svc.now(), zone), nil }, &river.PeriodicJobOpts{ID: holidayProposeJobID}),
 	}, nil
 }

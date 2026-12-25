@@ -152,6 +152,10 @@ func (e *jobEnv) stepStatuses(orderID string) []string {
 		}
 		out = append(out, s)
 	}
+	// A failed iteration must not give a partial list that hides an extra step (tobo-r1-s6-F2).
+	if err := rows.Err(); err != nil {
+		e.t.Fatalf("read steps: %v", err)
+	}
 	return out
 }
 

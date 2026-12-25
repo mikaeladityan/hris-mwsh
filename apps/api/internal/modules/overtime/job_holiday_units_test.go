@@ -24,8 +24,10 @@ func TestHolidayUnits_AC14_AC25(t *testing.T) {
 		{"half day exactly", 240, 480, 100, 50, 1},
 		{"one minute short of half", 239, 480, 100, 50, 0},
 		{"nothing worked", 0, 480, 100, 50, 0},
-		{"odd reference, half boundary", 225, 450, 100, 50, 1},
-		{"odd reference, below half boundary", 224, 450, 100, 50, 0},
+		// 451 x 50% is 225.5: 225 minutes is below the share and 226 reaches it. An implementation that rounds the threshold
+		// down to 225 gives 1 unit for 225 and fails here (tobo-r1-s9-F3).
+		{"odd reference, one below the fractional half", 225, 451, 100, 50, 0},
+		{"odd reference, first minute above the fractional half", 226, 451, 100, 50, 1},
 		{"a lower full percent", 432, 480, 90, 50, 2},
 		{"a lower full percent, one short", 431, 480, 90, 50, 1},
 		{"AC30 order one, 240 of 240", 240, 240, 100, 50, 2},

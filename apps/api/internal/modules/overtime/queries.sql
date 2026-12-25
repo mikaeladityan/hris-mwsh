@@ -94,6 +94,32 @@ SET status = 'EXPIRED', current_step_order = NULL, expired_at = sqlc.arg(now)::t
     row_version = row_version + 1, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::text AND status IN ('PENDING', 'APPROVED') AND window_start <= sqlc.arg(now)::timestamptz;
 
+-- name: ExpireOrders :many
+-- The batch form of ExpireOrder (D09): one conditional UPDATE for the whole batch. It returns only the rows that moved, so
+-- the steps and the notices follow those rows alone.
+UPDATE overtime_orders
+SET status = 'EXPIRED', current_step_order = NULL, expired_at = sqlc.arg(now)::timestamptz,
+    row_version = row_version + 1, updated_at = sqlc.arg(now)::timestamptz
+WHERE id = ANY (sqlc.arg(ids)::text[]) AND status IN ('PENDING', 'APPROVED') AND window_start <= sqlc.arg(now)::timestamptz
+RETURNING id, reference, employee_id, created_by_account_id;
+
+-- name: PlacementLocations :many
+-- The work location of each (employee, date) pair in one read (D09). The rule is the one of GetEffectivePlacement in
+-- platform/placement: the live assignment with the highest priority wins, the latest start breaks a tie. The location is
+-- an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up.
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id
+FROM (
+    SELECT unnest(sqlc.arg(employee_ids)::text[]) AS employee_id, unnest(sqlc.arg(work_dates)::date[]) AS work_date
+) AS p
+JOIN employees e ON e.id = p.employee_id
+LEFT JOIN LATERAL (
+    SELECT location_id
+    FROM employee_assignments
+    WHERE employee_id = p.employee_id AND cancelled_at IS NULL AND period @> p.work_date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true;
+
 -- name: DueExpiry :many
 -- PENDING and APPROVED orders whose window has started. A batch, locked with SKIP LOCKED (J01 to J03).
 SELECT * FROM overtime_orders
@@ -274,6 +300,12 @@ UPDATE overtime_order_steps
 SET status = 'SKIPPED', decided_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
 WHERE order_id = sqlc.arg(order_id)::text AND status IN ('WAITING', 'PENDING');
 
+-- name: SkipOpenStepsOfOrders :execrows
+-- The batch form of SkipOpenSteps (D09): the open steps of many orders in one statement.
+UPDATE overtime_order_steps
+SET status = 'SKIPPED', decided_at = sqlc.arg(now)::timestamptz, updated_at = sqlc.arg(now)::timestamptz
+WHERE order_id = ANY (sqlc.arg(order_ids)::text[]) AND status IN ('WAITING', 'PENDING');
+
 -- name: DueEscalation :many
 -- PENDING steps whose due time has passed and that were not escalated (job overtime_order_escalate). A batch with SKIP LOCKED.
 SELECT s.* FROM overtime_order_steps s
@@ -356,6 +388,18 @@ FOR UPDATE OF o SKIP LOCKED;
 -- One per order. A second run finds the row and gets pgx.ErrNoRows, which is a no-op (flow.md section 10).
 INSERT INTO overtime_realizations (order_id, proposed_minutes, worked_intervals, updated_at)
 VALUES (sqlc.arg(order_id)::text, sqlc.arg(proposed_minutes)::int, sqlc.arg(worked_intervals)::jsonb, sqlc.arg(now)::timestamptz)
+ON CONFLICT (order_id) DO NOTHING
+RETURNING *;
+
+-- name: InsertRealizations :many
+-- The batch form of InsertRealization (D09): one statement for the batch. A row that exists is not returned, so only the
+-- orders that this run made get a notice. The arrays line up, one element per order.
+INSERT INTO overtime_realizations (order_id, proposed_minutes, worked_intervals, updated_at)
+SELECT t.order_id, t.proposed_minutes, t.worked_intervals::jsonb, sqlc.arg(now)::timestamptz
+FROM (
+    SELECT unnest(sqlc.arg(order_ids)::text[]) AS order_id, unnest(sqlc.arg(proposed_minutes)::int[]) AS proposed_minutes,
+           unnest(sqlc.arg(worked_intervals)::text[]) AS worked_intervals
+) AS t
 ON CONFLICT (order_id) DO NOTHING
 RETURNING *;
 

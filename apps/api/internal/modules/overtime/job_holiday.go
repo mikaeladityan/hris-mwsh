@@ -25,7 +25,7 @@ const (
 )
 
 // ProposeHolidayArgs is the payload of the job. TargetDate is a local date "2027-03-13": the roster day to propose. An empty
-// value means the local date before the run. The order source never uses it (AC25).
+// value (an older schedule) means the local date before the creation of the job. The order source never uses it (AC25).
 type ProposeHolidayArgs struct {
 	TargetDate string `json:"target_date,omitempty"`
 }
@@ -47,15 +47,26 @@ type ProposeHolidayWorker struct {
 	svc *jobService
 }
 
+// holidayScheduledArgs are the args that the schedule inserts: the roster day is the local date before the run, written into
+// the job now, so a retry after midnight proposes the same day (J03). The date also keeps one unique run for each day.
+func holidayScheduledArgs(now time.Time, zone *time.Location) ProposeHolidayArgs {
+	return ProposeHolidayArgs{TargetDate: localDate(now, zone).AddDate(0, 0, -1).Format(targetDateLayout)}
+}
+
+// holidayTargetDate is the roster day of a run. An explicit date wins. An empty date (a job that an older schedule
+// inserted) is the local date before the creation of the job, not before the run: a retry never moves to another day.
+func holidayTargetDate(arg string, createdAt time.Time, zone *time.Location) (time.Time, error) {
+	if arg == "" {
+		return localDate(createdAt, zone).AddDate(0, 0, -1), nil
+	}
+	return time.Parse(targetDateLayout, arg)
+}
+
 // Work validates the args, then proposes. A bad date can never succeed on a retry, so it cancels the job (J06).
 func (w *ProposeHolidayWorker) Work(ctx context.Context, job *river.Job[ProposeHolidayArgs]) error {
-	var target time.Time
-	if job.Args.TargetDate != "" {
-		parsed, err := time.Parse(targetDateLayout, job.Args.TargetDate)
-		if err != nil {
-			return river.JobCancel(fmt.Errorf("overtime: holiday propose target date %q: %w", job.Args.TargetDate, err))
-		}
-		target = parsed
+	target, err := holidayTargetDate(job.Args.TargetDate, job.CreatedAt, w.svc.zone)
+	if err != nil {
+		return river.JobCancel(fmt.Errorf("overtime: holiday propose target date %q: %w", job.Args.TargetDate, err))
 	}
 	res, err := w.svc.proposeHoliday(ctx, target)
 	if err != nil {

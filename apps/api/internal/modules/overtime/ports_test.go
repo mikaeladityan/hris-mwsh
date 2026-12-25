@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // The production OvertimeWindowReader (plan T60, BR10, BR14). Every test here uses the reader of this module on the test
@@ -15,15 +16,52 @@ var _ attendanceports.OvertimeWindowReader = windowReader{}
 
 func (e *lifeEnv) windows(date string) []attendanceports.OvertimeOrder {
 	e.t.Helper()
+	return e.windowsOf(e.emp, date)
+}
+
+func (e *lifeEnv) windowsOf(employeeID, date string) []attendanceports.OvertimeOrder {
+	e.t.Helper()
 	d, err := time.Parse(time.DateOnly, date)
 	if err != nil {
 		e.t.Fatalf("date: %v", err)
 	}
-	got, err := NewWindowReader().ActiveOrderWindows(context.Background(), e.pool, e.emp, d)
+	got, err := NewWindowReader().ActiveOrderWindows(context.Background(), e.pool, employeeID, d)
 	if err != nil {
 		e.t.Fatalf("ActiveOrderWindows: %v", err)
 	}
 	return got
+}
+
+// BR10, T60, tobo-r1-s18-F2: the reader answers the windows of the employee that it is asked for. A second employee has an
+// ACTIVE order on the same date with the same window. Each reader call holds only the order of its own employee, so a reader
+// that drops the employee filter fails here.
+func TestActiveOrderWindowsAreOfOneEmployee(t *testing.T) {
+	e := newLifeEnv(t)
+	reffyOrder := e.activeOrder(tue, "18:00", "19:00")
+
+	// Dimas orders his direct report Ragel. Dimas has no Atasan, so the HR step decides (BR2).
+	req := e.request(tue, "18:00", "19:00", "")
+	req.EmployeeID = e.lead
+	created, err := e.svc.CreateOrder(e.ctx, e.dimas(), newKey(), req)
+	if err != nil {
+		t.Fatalf("create for Ragel: %v", err)
+	}
+	e.approve(e.sintaCaller(), created.Order.ID, 2)
+	approved := e.order(created.Order.ID)
+	ragelActor := Actor{AccountID: e.leadAcc, EmployeeID: e.lead, Scope: rbac.Scope{All: true}}
+	ragelOrder, err := e.svc.AcceptOrder(e.ctx, ragelActor, CommandInput{OrderID: approved.ID, ExpectedVersion: approved.RowVersion, Key: newKey()})
+	if err != nil {
+		t.Fatalf("accept by Ragel: %v", err)
+	}
+
+	forReffy := e.windowsOf(e.emp, tue)
+	if len(forReffy) != 1 || forReffy[0].OrderID != reffyOrder.ID {
+		t.Fatalf("windows of Reffy = %+v, want only %s", forReffy, reffyOrder.ID)
+	}
+	forRagel := e.windowsOf(e.lead, tue)
+	if len(forRagel) != 1 || forRagel[0].OrderID != ragelOrder.ID {
+		t.Fatalf("windows of Ragel = %+v, want only %s", forRagel, ragelOrder.ID)
+	}
 }
 
 // AC13, BR10: an ACTIVE order opens the window of its date. The instants are the stored window.

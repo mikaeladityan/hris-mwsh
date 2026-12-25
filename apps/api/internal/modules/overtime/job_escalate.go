@@ -108,6 +108,7 @@ func (j *jobService) escalateBatch(ctx context.Context) (due, escalated int, err
 			orderOf[o.ID] = o
 		}
 		keys := newEscalationKeys(tx)
+		var notices []notify.Notice
 		for _, s := range steps {
 			if !movedSet[s.ID] {
 				continue
@@ -117,12 +118,12 @@ func (j *jobService) escalateBatch(ctx context.Context) (due, escalated int, err
 			if err != nil {
 				return err
 			}
-			if err := notify.Insert(ctx, tx, recipients, titleStepEscalated, fmt.Sprintf(messageStepEscalated, o.Reference), noticeLink+o.ID); err != nil {
-				return err
-			}
+			notices = append(notices, notify.Notice{
+				AccountIDs: recipients, Title: titleStepEscalated, Message: fmt.Sprintf(messageStepEscalated, o.Reference), Link: noticeLink + o.ID,
+			})
 			escalated++
 		}
-		return nil
+		return notify.InsertMany(ctx, tx, notices)
 	})
 	return due, escalated, err
 }

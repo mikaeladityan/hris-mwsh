@@ -657,6 +657,53 @@ func (q *Queries) ExpireOrder(ctx context.Context, arg ExpireOrderParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const expireOrders = `-- name: ExpireOrders :many
+UPDATE overtime_orders
+SET status = 'EXPIRED', current_step_order = NULL, expired_at = $1::timestamptz,
+    row_version = row_version + 1, updated_at = $1::timestamptz
+WHERE id = ANY ($2::text[]) AND status IN ('PENDING', 'APPROVED') AND window_start <= $1::timestamptz
+RETURNING id, reference, employee_id, created_by_account_id
+`
+
+type ExpireOrdersParams struct {
+	Now pgtype.Timestamptz
+	Ids []string
+}
+
+type ExpireOrdersRow struct {
+	ID                 string
+	Reference          string
+	EmployeeID         string
+	CreatedByAccountID string
+}
+
+// The batch form of ExpireOrder (D09): one conditional UPDATE for the whole batch. It returns only the rows that moved, so
+// the steps and the notices follow those rows alone.
+func (q *Queries) ExpireOrders(ctx context.Context, arg ExpireOrdersParams) ([]ExpireOrdersRow, error) {
+	rows, err := q.db.Query(ctx, expireOrders, arg.Now, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpireOrdersRow{}
+	for rows.Next() {
+		var i ExpireOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.CreatedByAccountID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCommand = `-- name: GetCommand :one
 
 SELECT id, actor_account_id, operation, idempotency_key, request_hash, target_id, result_ref, created_at FROM overtime_commands
@@ -1513,6 +1560,59 @@ func (q *Queries) InsertRealization(ctx context.Context, arg InsertRealizationPa
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertRealizations = `-- name: InsertRealizations :many
+INSERT INTO overtime_realizations (order_id, proposed_minutes, worked_intervals, updated_at)
+SELECT t.order_id, t.proposed_minutes, t.worked_intervals::jsonb, $1::timestamptz
+FROM (
+    SELECT unnest($2::text[]) AS order_id, unnest($3::int[]) AS proposed_minutes,
+           unnest($4::text[]) AS worked_intervals
+) AS t
+ON CONFLICT (order_id) DO NOTHING
+RETURNING id, order_id, proposed_minutes, worked_intervals, status, created_at, updated_at
+`
+
+type InsertRealizationsParams struct {
+	Now             pgtype.Timestamptz
+	OrderIds        []string
+	ProposedMinutes []int32
+	WorkedIntervals []string
+}
+
+// The batch form of InsertRealization (D09): one statement for the batch. A row that exists is not returned, so only the
+// orders that this run made get a notice. The arrays line up, one element per order.
+func (q *Queries) InsertRealizations(ctx context.Context, arg InsertRealizationsParams) ([]OvertimeRealization, error) {
+	rows, err := q.db.Query(ctx, insertRealizations,
+		arg.Now,
+		arg.OrderIds,
+		arg.ProposedMinutes,
+		arg.WorkedIntervals,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OvertimeRealization{}
+	for rows.Next() {
+		var i OvertimeRealization
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.ProposedMinutes,
+			&i.WorkedIntervals,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertVerification = `-- name: InsertVerification :one
@@ -2729,6 +2829,55 @@ func (q *Queries) OrdersByIDs(ctx context.Context, ids []string) ([]OvertimeOrde
 	return items, nil
 }
 
+const placementLocations = `-- name: PlacementLocations :many
+SELECT p.employee_id::text AS employee_id, p.work_date::date AS work_date, COALESCE(a.location_id, '')::text AS location_id
+FROM (
+    SELECT unnest($1::text[]) AS employee_id, unnest($2::date[]) AS work_date
+) AS p
+JOIN employees e ON e.id = p.employee_id
+LEFT JOIN LATERAL (
+    SELECT location_id
+    FROM employee_assignments
+    WHERE employee_id = p.employee_id AND cancelled_at IS NULL AND period @> p.work_date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+`
+
+type PlacementLocationsParams struct {
+	EmployeeIds []string
+	WorkDates   []pgtype.Date
+}
+
+type PlacementLocationsRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+	LocationID string
+}
+
+// The work location of each (employee, date) pair in one read (D09). The rule is the one of GetEffectivePlacement in
+// platform/placement: the live assignment with the highest priority wins, the latest start breaks a tie. The location is
+// an empty string when no assignment applies on the date. An unknown employee has no row. The two arrays line up.
+func (q *Queries) PlacementLocations(ctx context.Context, arg PlacementLocationsParams) ([]PlacementLocationsRow, error) {
+	rows, err := q.db.Query(ctx, placementLocations, arg.EmployeeIds, arg.WorkDates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlacementLocationsRow{}
+	for rows.Next() {
+		var i PlacementLocationsRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.LocationID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recomputeHolidayWork = `-- name: RecomputeHolidayWork :execrows
 UPDATE overtime_holiday_work
 SET reference_minutes = $1::int, worked_minutes = $2::int,
@@ -2889,6 +3038,26 @@ type SkipOpenStepsParams struct {
 // A cancel, a decline, or an expiry closes every step that still waits (flow.md sections 3 and 4).
 func (q *Queries) SkipOpenSteps(ctx context.Context, arg SkipOpenStepsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, skipOpenSteps, arg.Now, arg.OrderID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const skipOpenStepsOfOrders = `-- name: SkipOpenStepsOfOrders :execrows
+UPDATE overtime_order_steps
+SET status = 'SKIPPED', decided_at = $1::timestamptz, updated_at = $1::timestamptz
+WHERE order_id = ANY ($2::text[]) AND status IN ('WAITING', 'PENDING')
+`
+
+type SkipOpenStepsOfOrdersParams struct {
+	Now      pgtype.Timestamptz
+	OrderIds []string
+}
+
+// The batch form of SkipOpenSteps (D09): the open steps of many orders in one statement.
+func (q *Queries) SkipOpenStepsOfOrders(ctx context.Context, arg SkipOpenStepsOfOrdersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, skipOpenStepsOfOrders, arg.Now, arg.OrderIds)
 	if err != nil {
 		return 0, err
 	}

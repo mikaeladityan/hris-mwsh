@@ -3,12 +3,12 @@ package overtime
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
@@ -119,16 +119,18 @@ func (j *jobService) realizationBatch(ctx context.Context, delay int32) (due, cr
 			return nil
 		}
 
+		// One read gives the work location of every (employee, work date) pair. The zone of a location is read once.
+		zones, err := j.orderZones(ctx, tx, q, orders)
+		if err != nil {
+			return err
+		}
+
 		// One batch call asks for every date of every order, the day before each window start included.
 		dates := make(map[string][]attendanceports.EmployeeDate, due)
 		var pairs []attendanceports.EmployeeDate
 		asked := map[attendanceports.EmployeeDate]bool{}
-		zones := map[string]*time.Location{}
 		for _, o := range orders {
-			zone, err := j.orderZone(ctx, tx, zones, o)
-			if err != nil {
-				return err
-			}
+			zone := zones[o.ID]
 			for _, d := range realizationDates(o.WindowStart.Time, o.WindowEnd.Time, zone) {
 				key := attendanceports.NewEmployeeDate(o.EmployeeID, d)
 				dates[o.ID] = append(dates[o.ID], key)
@@ -143,7 +145,9 @@ func (j *jobService) realizationBatch(ctx context.Context, delay int32) (due, cr
 			return fmt.Errorf("overtime: read effective punches: %w", err)
 		}
 
-		holders := map[string][]string{}
+		// One statement writes the realizations of the batch. A row that exists is not returned: only the orders that this run
+		// made get a notice (flow.md section 10, D09).
+		insert := store.InsertRealizationsParams{Now: pgTime(now)}
 		for _, o := range orders {
 			var worked []attendanceports.WorkedInterval
 			for _, key := range dates[o.ID] {
@@ -154,57 +158,75 @@ func (j *jobService) realizationBatch(ctx context.Context, delay int32) (due, cr
 			if err != nil {
 				return err
 			}
-			row, err := q.InsertRealization(ctx, store.InsertRealizationParams{
-				OrderID: o.ID, ProposedMinutes: int32(minutes), WorkedIntervals: raw, Now: pgTime(now), //nolint:gosec // at most 1,440
-			})
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue // another run made it first (flow.md section 10)
-			}
-			if err != nil {
-				return fmt.Errorf("overtime: insert realization: %w", err)
-			}
-			if err := j.notifyHR(ctx, tx, holders, o, row.ID); err != nil {
-				return err
-			}
-			created++
+			insert.OrderIds = append(insert.OrderIds, o.ID)
+			insert.ProposedMinutes = append(insert.ProposedMinutes, int32(minutes)) //nolint:gosec // at most 1,440
+			insert.WorkedIntervals = append(insert.WorkedIntervals, string(raw))
 		}
-		return nil
+		rows, err := q.InsertRealizations(ctx, insert)
+		if err != nil {
+			return fmt.Errorf("overtime: insert realizations: %w", err)
+		}
+		created = len(rows)
+		return j.notifyHR(ctx, tx, orders, rows)
 	})
 	return due, created, err
 }
 
-// orderZone returns the zone of the work location of the employee on the work date. The zones of one batch are cached by
-// location, so a location is read once.
-func (j *jobService) orderZone(ctx context.Context, tx pgx.Tx, cache map[string]*time.Location, o store.OvertimeOrder) (*time.Location, error) {
-	place, found, err := j.placements.EffectivePlacement(ctx, tx, o.EmployeeID, o.WorkDate.Time)
+// orderZones returns the zone of the work location of each order on its work date, by order id. The placements of the batch
+// come from one query, and the zone of a location is read once.
+func (j *jobService) orderZones(ctx context.Context, tx pgx.Tx, q *store.Queries, orders []store.OvertimeOrder) (map[string]*time.Location, error) {
+	employeeIDs := make([]string, len(orders))
+	workDates := make([]pgtype.Date, len(orders))
+	for n, o := range orders {
+		employeeIDs[n], workDates[n] = o.EmployeeID, o.WorkDate
+	}
+	found, err := q.PlacementLocations(ctx, store.PlacementLocationsParams{EmployeeIds: employeeIDs, WorkDates: workDates})
 	if err != nil {
-		return nil, fmt.Errorf("overtime: %w", err)
+		return nil, fmt.Errorf("overtime: read placements of the orders: %w", err)
 	}
-	locationID := ""
-	if found {
-		locationID = place.LocationID
+	locationOf := make(map[attendanceports.EmployeeDate]string, len(found))
+	for _, f := range found {
+		locationOf[attendanceports.NewEmployeeDate(f.EmployeeID, f.WorkDate.Time)] = f.LocationID
 	}
-	if zone, ok := cache[locationID]; ok {
-		return zone, nil
+	byLocation := map[string]*time.Location{}
+	out := make(map[string]*time.Location, len(orders))
+	for _, o := range orders {
+		locationID := locationOf[attendanceports.NewEmployeeDate(o.EmployeeID, o.WorkDate.Time)] // "" when nothing applies: UTC
+		zone, ok := byLocation[locationID]
+		if !ok {
+			var err error
+			if zone, _, err = j.zoneOfLocation(ctx, tx, locationID); err != nil {
+				return nil, err
+			}
+			byLocation[locationID] = zone
+		}
+		out[o.ID] = zone
 	}
-	zone, _, err := j.zoneOfLocation(ctx, tx, locationID)
-	if err != nil {
-		return nil, err
-	}
-	cache[locationID] = zone
-	return zone, nil
+	return out, nil
 }
 
-// notifyHR tells the holders of overtime:verify inside the company of the order that a realization waits (AC20, BR17). The
-// holders of one company are read once for each batch.
-func (j *jobService) notifyHR(ctx context.Context, tx pgx.Tx, cache map[string][]string, o store.OvertimeOrder, realizationID string) error {
-	recipients, ok := cache[o.CompanyID]
-	if !ok {
-		var err error
-		if recipients, err = approval.Holders(ctx, tx, permissionVerify, []string{o.CompanyID}, ""); err != nil {
-			return err
-		}
-		cache[o.CompanyID] = recipients
+// notifyHR tells the holders of overtime:verify inside the company of each order that a realization waits (AC20, BR17). The
+// holders of one company are read once for each batch. Only the realizations that this run made are in made.
+func (j *jobService) notifyHR(ctx context.Context, tx pgx.Tx, orders []store.OvertimeOrder, made []store.OvertimeRealization) error {
+	orderOf := make(map[string]store.OvertimeOrder, len(orders))
+	for _, o := range orders {
+		orderOf[o.ID] = o
 	}
-	return notify.Insert(ctx, tx, recipients, titleRealizationWaiting, fmt.Sprintf(messageRealizationWaiting, o.Reference), realizationLink+realizationID)
+	holders := map[string][]string{}
+	notices := make([]notify.Notice, 0, len(made))
+	for _, row := range made {
+		o := orderOf[row.OrderID]
+		recipients, ok := holders[o.CompanyID]
+		if !ok {
+			var err error
+			if recipients, err = approval.Holders(ctx, tx, permissionVerify, []string{o.CompanyID}, ""); err != nil {
+				return err
+			}
+			holders[o.CompanyID] = recipients
+		}
+		notices = append(notices, notify.Notice{
+			AccountIDs: recipients, Title: titleRealizationWaiting, Message: fmt.Sprintf(messageRealizationWaiting, o.Reference), Link: realizationLink + row.ID,
+		})
+	}
+	return notify.InsertMany(ctx, tx, notices)
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 )
 
@@ -65,6 +66,44 @@ func TestRealizationJobProposesTheOverlap_AC10(t *testing.T) {
 	}
 	if !asked[time.Date(2027, 3, 8, 0, 0, 0, 0, time.UTC)] || !asked[time.Date(2027, 3, 9, 0, 0, 0, 0, time.UTC)] {
 		t.Fatalf("pairs asked = %v, want the day before (Mon) and the work date (Tue)", e.punches.calls[0])
+	}
+}
+
+// D09, tobo-r1-s11-F2: two orders due in one run, one of them across midnight, give one attendance call that holds every
+// (employee, date) pair of both orders. A read once for each order gives two calls and fails here.
+func TestRealizationJobAsksAttendanceOnceForTwoOrders(t *testing.T) {
+	e := newJobEnv(t)
+	first := e.activeOrder("2027-03-09", "18:00", "20:00")
+	second := e.activeOrder("2027-03-10", "23:00", "01:00") // ends on Thursday 01:00
+	e.punches.clear()
+
+	got, err := e.jobsAt(jakartaTime("2027-03-11", "12:00")).buildRealizations(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Created != 2 {
+		t.Fatalf("created = %d, want 2", got.Created)
+	}
+	if len(e.punches.calls) != 1 {
+		t.Fatalf("reader calls = %d, want 1 call for both orders", len(e.punches.calls))
+	}
+	want := map[attendanceports.EmployeeDate]bool{}
+	for _, o := range []store.OvertimeOrder{e.order(first.ID), e.order(second.ID)} {
+		for _, d := range realizationDates(o.WindowStart.Time, o.WindowEnd.Time, wib) {
+			want[attendanceports.NewEmployeeDate(o.EmployeeID, d)] = true
+		}
+	}
+	asked := map[attendanceports.EmployeeDate]bool{}
+	for _, p := range e.punches.calls[0] {
+		asked[p] = true
+	}
+	for pair := range want {
+		if !asked[pair] {
+			t.Errorf("the call misses the pair %v; asked %v", pair, e.punches.calls[0])
+		}
+	}
+	if len(want) < 4 {
+		t.Fatalf("the expected pairs = %d: the test needs the day before and the midnight date of each order", len(want))
 	}
 }
 

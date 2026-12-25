@@ -2,6 +2,8 @@ package overtime
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -68,37 +70,45 @@ func TestHolidayTwoCandidatesOnce_AC15(t *testing.T) {
 // AC30, BR11, BR12: two ACTIVE rest-day COMP_LEAVE orders of one date. The proposal is the same in either arrival order.
 // 240 minutes first gives 2 units, then both give 1 unit. 100 minutes first gives 0 units, then both give 1 unit.
 func TestHolidayTwoOrdersBothArrivals_AC30(t *testing.T) {
+	// The 08:00 order always has 240 minutes and the 13:00 order 100. The cases change the order of arrival, so a regression
+	// that depends on the 08:00 order arriving last is caught (tobo-r1-s8-F2).
 	cases := []struct {
-		name         string
-		firstMinutes int32 // of the order that arrives first
-		secondMinute int32
-		unitsFirst   int
-		wantWorked   int
+		name        string
+		morningLast bool // the 08:00 order arrives after the 13:00 order
+		unitsFirst  int
+		firstMin    int
 	}{
-		{"240 first", 240, 100, 2, 340},
-		{"100 first", 100, 240, 0, 340},
+		{"08:00 order first", false, 2, 240},
+		{"13:00 order first", true, 0, 100},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			e := newHolidayEnv(t)
-			first := e.restOrder(holidayDate, "08:00", "12:00")
-			second := e.restOrder(holidayDate, "13:00", "17:00")
+			morning := e.restOrder(holidayDate, "08:00", "12:00")
+			afternoon := e.restOrder(holidayDate, "13:00", "17:00")
+			arrive := []struct {
+				order   store.OvertimeOrder
+				minutes int32
+			}{{morning, 240}, {afternoon, 100}}
+			if c.morningLast {
+				arrive[0], arrive[1] = arrive[1], arrive[0]
+			}
 
-			e.realize(first, c.firstMinutes)
+			e.realize(arrive[0].order, arrive[0].minutes)
 			e.run()
 			row, ok := e.record(holidayDate)
 			if !ok {
 				t.Fatal("no record after the first realization")
 			}
-			if row.Units != c.unitsFirst || row.Reference != 240 || row.Worked != int(c.firstMinutes) || row.Revision != 1 || row.Links != 1 {
-				t.Fatalf("after the first arrival: %+v, want %d units, reference 240, worked %d, revision 1, 1 link", row, c.unitsFirst, c.firstMinutes)
+			if row.Units != c.unitsFirst || row.Reference != 240 || row.Worked != c.firstMin || row.Revision != 1 || row.Links != 1 {
+				t.Fatalf("after the first arrival: %+v, want %d units, reference 240, worked %d, revision 1, 1 link", row, c.unitsFirst, c.firstMin)
 			}
 
-			e.realize(second, c.secondMinute)
+			e.realize(arrive[1].order, arrive[1].minutes)
 			e.run()
 			row, _ = e.record(holidayDate)
-			if row.Units != 1 || row.Reference != 480 || row.Worked != c.wantWorked || row.Revision != 2 || row.Links != 2 {
-				t.Fatalf("after both arrivals: %+v, want 1 unit, reference 480, worked %d, revision 2, 2 links", row, c.wantWorked)
+			if row.Units != 1 || row.Reference != 480 || row.Worked != 340 || row.Revision != 2 || row.Links != 2 {
+				t.Fatalf("after both arrivals: %+v, want 1 unit, reference 480, worked 340, revision 2, 2 links", row)
 			}
 		})
 	}
@@ -173,17 +183,20 @@ func TestHolidayRosterNeverRecomputed(t *testing.T) {
 	}
 }
 
-// AC25: a realization that appears after the first run is picked up by a later run, whatever its date.
+// AC25: a realization that appears after the first run is picked up by a later run, whatever its date. The later run is two
+// days after the first, so its roster day (the day before it) is not the date of the order: only the order source finds it.
 func TestHolidayLateRealizationIsPickedUp_AC25(t *testing.T) {
 	e := newHolidayEnv(t)
 	order := e.restOrder(holidayDate, "08:00", "12:00")
-	e.run()
+	e.run() // Sunday 03:00: the roster day is Saturday, the date of the order
 	if n := e.recordCount(); n != 0 {
 		t.Fatalf("records before the realization = %d, want 0", n)
 	}
 
 	e.realize(order, 240)
-	e.run()
+	if _, err := e.holidayJobsAt(jakartaTime("2027-03-16", "03:00")).proposeHoliday(context.Background(), time.Time{}); err != nil { // Tuesday 03:00
+		t.Fatalf("propose holiday work: %v", err)
+	}
 
 	row, ok := e.record(holidayDate)
 	if !ok || row.Source != "ORDER" || row.Units != 2 || row.Links != 1 {
@@ -233,25 +246,44 @@ func TestHolidayProposeHeldLockSkips(t *testing.T) {
 	e := newHolidayEnv(t)
 	e.roster.set(e.rosterDay())
 	e.punches.put(e.emp, wib, pairJakarta(holidayDate, "09:00", "17:00"))
-	held := make(chan struct{})
+	// The holder reports on `held` once: nil when it owns the lock, an error when the transaction or the lock fails. The
+	// release is registered before the run, so a failed run never leaves the holder waiting (tobo-r1-s8-F4).
+	held := make(chan error, 1)
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	stop := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(stop)
 	done := make(chan error, 1)
 	go func() {
 		done <- db.InTx(context.Background(), e.pool, func(tx pgx.Tx) error {
 			ok, err := store.New(tx).TryLockHolidayPropose(context.Background())
-			if err != nil || !ok {
-				close(held)
+			if err != nil {
+				held <- err
 				return err
 			}
-			close(held)
+			if !ok {
+				err := errors.New("the holder did not get the lock")
+				held <- err
+				return err
+			}
+			held <- nil
 			<-release
 			return nil
 		})
 	}()
-	<-held
+	select {
+	case err := <-held:
+		if err != nil {
+			t.Fatalf("lock holder: %v", err)
+		}
+	case err := <-done:
+		t.Fatalf("the holder transaction ended before it owned the lock: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the holder did not report the lock")
+	}
 
 	got := e.run()
-	close(release)
+	stop()
 	if err := <-done; err != nil {
 		t.Fatalf("lock holder: %v", err)
 	}
@@ -292,14 +324,35 @@ func TestHolidayRosterDayWithoutWindowIsNotProposed(t *testing.T) {
 	}
 }
 
-// The reader asks attendance once for a run, for the target date and the day before it.
+// The job asks attendance once for a run: one call holds the target date and the day before it for every employee of the
+// page (D09). Two employees show a call for each employee, and a missing day before shows too (tobo-r1-s8-F3).
 func TestHolidayRosterAsksAttendanceInOneBatch(t *testing.T) {
 	e := newHolidayEnv(t)
-	e.roster.set(e.rosterDay())
+	second := e.rosterDay()
+	second.EmployeeID = e.lead
+	e.roster.set(e.rosterDay(), second)
 
 	e.run()
 
 	if len(e.punches.calls) != 1 {
 		t.Fatalf("reader calls = %d, want 1", len(e.punches.calls))
+	}
+	target, _ := time.Parse(time.DateOnly, holidayDate)
+	want := map[attendanceports.EmployeeDate]bool{}
+	for _, id := range []string{e.emp, e.lead} {
+		want[attendanceports.NewEmployeeDate(id, target)] = true
+		want[attendanceports.NewEmployeeDate(id, target.AddDate(0, 0, -1))] = true
+	}
+	got := map[attendanceports.EmployeeDate]bool{}
+	for _, pair := range e.punches.calls[0] {
+		got[pair] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("the call holds %d pairs, want %d: %v", len(got), len(want), e.punches.calls[0])
+	}
+	for pair := range want {
+		if !got[pair] {
+			t.Errorf("the call misses the pair %v", pair)
+		}
 	}
 }

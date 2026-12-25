@@ -86,32 +86,39 @@ func (j *jobService) expireBatch(ctx context.Context) (due, expired int, err err
 		if due == 0 {
 			return nil
 		}
-		employeeIDs := make([]string, len(rows))
+		ids := make([]string, len(rows))
 		for n, o := range rows {
-			employeeIDs[n] = o.EmployeeID
+			ids[n] = o.ID
+		}
+		// One conditional UPDATE moves the batch. Only the rows that it returns get their steps closed and their notices (D09).
+		moved, err := q.ExpireOrders(ctx, store.ExpireOrdersParams{Ids: ids, Now: pgTime(now)})
+		if err != nil {
+			return fmt.Errorf("overtime: expire orders: %w", err)
+		}
+		expired = len(moved)
+		if expired == 0 {
+			return nil
+		}
+		movedIDs := make([]string, len(moved))
+		employeeIDs := make([]string, len(moved))
+		for n, o := range moved {
+			movedIDs[n], employeeIDs[n] = o.ID, o.EmployeeID
+		}
+		if _, err := q.SkipOpenStepsOfOrders(ctx, store.SkipOpenStepsOfOrdersParams{OrderIds: movedIDs, Now: pgTime(now)}); err != nil {
+			return fmt.Errorf("overtime: close steps: %w", err)
 		}
 		accounts, err := employeeAccountsOf(ctx, q, employeeIDs)
 		if err != nil {
 			return err
 		}
-		for _, o := range rows {
-			moved, err := q.ExpireOrder(ctx, store.ExpireOrderParams{ID: o.ID, Now: pgTime(now)})
-			if err != nil {
-				return fmt.Errorf("overtime: expire order: %w", err)
-			}
-			if moved == 0 {
-				continue
-			}
-			if _, err := q.SkipOpenSteps(ctx, store.SkipOpenStepsParams{OrderID: o.ID, Now: pgTime(now)}); err != nil {
-				return fmt.Errorf("overtime: close steps: %w", err)
-			}
-			recipients := append([]string{o.CreatedByAccountID}, accounts[o.EmployeeID]...)
-			if err := notify.Insert(ctx, tx, recipients, titleOrderExpired, fmt.Sprintf(messageOrderExpired, o.Reference), noticeLink+o.ID); err != nil {
-				return err
-			}
-			expired++
+		notices := make([]notify.Notice, 0, len(moved))
+		for _, o := range moved {
+			notices = append(notices, notify.Notice{
+				AccountIDs: append([]string{o.CreatedByAccountID}, accounts[o.EmployeeID]...),
+				Title:      titleOrderExpired, Message: fmt.Sprintf(messageOrderExpired, o.Reference), Link: noticeLink + o.ID,
+			})
 		}
-		return nil
+		return notify.InsertMany(ctx, tx, notices)
 	})
 	return due, expired, err
 }
