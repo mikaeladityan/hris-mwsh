@@ -681,6 +681,127 @@ test("the settings prefix is not an exception for the organization module, and t
     ]);
 });
 
+// Plan time-off T80 (N12): the 14 exact method and path pairs of the time off self-service routes. No prefix.
+const TIME_OFF_PAIRS: readonly (readonly [module: string, method: string, path: string])[] = [
+    ["permohonan", "GET", "/api/app/permohonan/me/form-options"],
+    ["permohonan", "POST", "/api/app/permohonan/me/requests/preview"],
+    ["permohonan", "POST", "/api/app/permohonan/me/requests"],
+    ["permohonan", "GET", "/api/app/permohonan/me/requests"],
+    ["permohonan", "GET", "/api/app/permohonan/me/requests/{id}"],
+    ["permohonan", "POST", "/api/app/permohonan/me/requests/{id}/cancel"],
+    ["permohonan", "POST", "/api/app/permohonan/me/requests/{id}/cancellations"],
+    ["permohonan", "GET", "/api/app/permohonan/me/requests/{id}/attachments/{aid}"],
+    ["leave", "GET", "/api/app/leave/me/balances"],
+    ["leave", "GET", "/api/app/leave/me/ledger"],
+    ["overtime", "GET", "/api/app/overtime/me/orders"],
+    ["overtime", "GET", "/api/app/overtime/me/orders/{id}"],
+    ["overtime", "POST", "/api/app/overtime/me/orders/{id}/accept"],
+    ["overtime", "POST", "/api/app/overtime/me/orders/{id}/decline"],
+];
+const timeOffRoute = (module: string): string => `apps/api/internal/modules/${module}/routes.go`;
+const selfRegistration = (method: string, path: string): string =>
+    `\tmux.Handle("${method} ${path}", httpx.Chain(httpx.Handler(h.x),\n` +
+    "\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n";
+const timeOffFile = (registrations: string): string =>
+    "func Register(mux *http.ServeMux, d deps.Deps) {\n" + registrations +
+    "\n\t_ = middleware.RequirePerm(rbac.EmployeeRead)\n}\n";
+
+test("the 14 time off self-service pairs pass without RequirePerm", async () => {
+    expect(TIME_OFF_PAIRS).toHaveLength(14);
+    for (const [module, method, path] of TIME_OFF_PAIRS) {
+        const root = await fixture({ [timeOffRoute(module)]: timeOffFile(selfRegistration(method, path)) });
+        expect(scanChangedFiles(root, [timeOffRoute(module)])).toEqual([]);
+    }
+});
+
+test("a time off self-service pair in the wrong module still needs RequirePerm", async () => {
+    const root = await fixture({
+        [timeOffRoute("leave")]: timeOffFile(selfRegistration("GET", "/api/app/overtime/me/orders")),
+    });
+    expect(scanChangedFiles(root, [timeOffRoute("leave")])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("each of the eight attendance self-service pairs still passes (positive control)", async () => {
+    const pairs: readonly [string, string][] = [
+        ["GET", "/api/app/attendance/me/today"],
+        ["POST", "/api/app/attendance/me/challenges"],
+        ["POST", "/api/app/attendance/me/clock-in"],
+        ["POST", "/api/app/attendance/me/clock-out"],
+        ["POST", "/api/app/attendance/me/breaks/start"],
+        ["POST", "/api/app/attendance/me/breaks/end"],
+        ["GET", "/api/app/attendance/me/history"],
+        ["GET", "/api/app/attendance/me/punches/{id}/evidence"],
+    ];
+    for (const [method, path] of pairs) {
+        const root = await fixture({ [ATTENDANCE_ROUTE]: timeOffFile(selfRegistration(method, path)) });
+        expect(scanChangedFiles(root, [ATTENDANCE_ROUTE])).toEqual([]);
+    }
+});
+
+test("a time off route outside the 14 pairs fails without RequirePerm", async () => {
+    const cases: readonly (readonly [string, string, string])[] = [
+        ["leave", "POST", "/api/app/leave/me/balances"], // another method on a listed path
+        ["leave", "DELETE", "/api/app/leave/me/ledger"], // another method on a listed path
+        ["leave", "GET", "/api/app/leave/me/adjustments"], // a new path inside a listed prefix
+        ["permohonan", "GET", "/api/app/permohonan/me/requests/{id}/steps"], // a new path inside a listed prefix
+        ["overtime", "PATCH", "/api/app/overtime/me/orders/{id}"], // another method on a listed path
+        ["permohonan", "GET", "/api/app/permohonan/inbox"],
+        ["leave", "GET", "/api/app/leave/balances"],
+        ["overtime", "GET", "/api/app/overtime/orders"],
+    ];
+    for (const [module, method, path] of cases) {
+        const root = await fixture({ [timeOffRoute(module)]: timeOffFile(selfRegistration(method, path)) });
+        expect(scanChangedFiles(root, [timeOffRoute(module)])).toEqual([
+            expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        ]);
+    }
+});
+
+test("a time off self-service pair must still authenticate and require an active account", async () => {
+    const root = await fixture({
+        [timeOffRoute("leave")]: timeOffFile(
+            '\tmux.Handle("GET /api/app/leave/me/balances", httpx.Chain(httpx.Handler(h.x), d.Validate))\n',
+        ),
+    });
+    expect(scanChangedFiles(root, [timeOffRoute("leave")])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("the same time off route with RequirePerm passes (positive control)", async () => {
+    const root = await fixture({
+        [timeOffRoute("leave")]: timeOffFile(
+            '\tmux.Handle("POST /api/app/leave/me/balances", httpx.Chain(httpx.Handler(h.x),\n' +
+            "\t\td.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.EmployeeRead), d.Validate))\n",
+        ),
+    });
+    expect(scanChangedFiles(root, [timeOffRoute("leave")])).toEqual([]);
+});
+
+// Plan time-off top3-s0-F2: evidence that names only the backend does not satisfy a diff that changes apps/web/src.
+test("rejects evidence whose scope lists only the backend for a diff that changes the frontend", async () => {
+    const files = ["apps/api/internal/modules/leave/routes.go", "apps/web/src/features/leave/leave.service.ts"];
+    const evidence = (scope: string, skills: string[]): string =>
+        [...skills, `Scope: ${scope}`, "Findings: none", "Remediation: none", "Re-review: completed", "Status: PASS"].join("\n");
+    const path = "docs/reviews/2026-12-24-time-off-contract-security.md";
+    const required = classifyChangedFiles(files);
+    expect(required).toEqual(new Set(["backend", "frontend"]));
+
+    const backendOnly = await fixture({ [path]: evidence("apps/api", ["backend-security-review"]) });
+    const rejected = await validateEvidence(backendOnly, [path], required);
+    expect(rejected.errors).toEqual(["Evidence is missing frontend-security-review"]);
+    expect(rejected.scopes).toEqual(new Set(["backend"]));
+
+    const complete = await fixture({
+        [path]: evidence("apps/api and apps/web", ["backend-security-review", "frontend-security-review"]),
+    });
+    const accepted = await validateEvidence(complete, [path], required);
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.scopes).toEqual(new Set(["backend", "frontend"]));
+});
+
 test("a lookup prefix in another module still needs RequirePerm", async () => {
     const root = await fixture({
         [USER_ROUTE]:
