@@ -51,11 +51,21 @@ Format: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:claude-sonnet-5-5 | 6c0943cb → 0390faca | `go -C apps/api vet ./internal/modules/attendance/`; `gofmt -l` | 0 | RED: CI only (`TestOutOfZoneNeedsANoteAC11AC68` asserts `details.zone_result`; the old code sent no details) |
+| build | T2 | claude:claude-sonnet-5-5 | 0390faca → 5ecc4e0d | `go tool sqlc generate`, `sqlc diff`, `golangci-lint run ./internal/modules/attendance/...`, `go vet` | 0 | RED: CI only (`TestTodayZoneStateFollowsTheLastPunch`) |
+| build | T3 | claude:claude-sonnet-5-5 | 5ecc4e0d → bb3caa49 | `bun run --cwd apps/web test:logic src/test/attendance/use.attendance-punch-flow.test.tsx` | 1 → 0 | RED: `expected undefined to be 'OUT_OF_ZONE'`; GREEN 23 passed. `test:ui` today page 37 passed, `typecheck:heap` 0, `check:conventions` 0 error |
 
 ## Record
 
-Verification: CI only (user decision 2026-12-23, temporary deviation)
+Bug: the employee never sees IN_ZONE or OUT_OF_ZONE for a punch (issue #134).
+Root cause: `punch.go:238` sent `NOTE_REQUIRED` with no details, and the web hook read a top-level `zone_result` that the API never sends; `today.go:189` set `zone_state` to READY or NOT_CONFIGURED and never read a punch.
+Fix: `details.zone_result` for OUT_OF_ZONE only (0390faca); query `LastZoneResultOfEmployeeOnDate` and `zone_state` from it (5ecc4e0d); the hook reads `details.zone_result` (bb3caa49).
+Test: `TestOutOfZoneNeedsANoteAC11AC68`, `TestTodayZoneStateFollowsTheLastPunch`, `TestStaleLocationFlagAC48` (no details), the punch flow hook test. Go tests: RED and GREEN are CI only. The hook test failed before and passes after.
+Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap checks run: `go vet`, `gofmt`, `sqlc diff`, `golangci-lint` on the attendance module, web logic and UI tests, `typecheck:heap`, `check:conventions`.
+Security: none — checked: no auth, permission, or route change; `/me/today` still reads the token employee; the new query is parameterized and scoped by `employee_id`; the error details hold the zone result for OUT_OF_ZONE only and name no flag (AC70). Fast security check only; `check:security` is CI only.
+Review: pending (the orchestrator runs it).
+Related risks: the card reads the last punch of the local date only; a night shift record of yesterday that is still open keeps the zone line of today's date. `zone_state` of a WFO day with no geofence shows the last zone result if a punch exists.
 
 QA report: n/a — Bug tier; the finding comes from the QA report of PR #129.
 
-Lessons: none yet
+Lessons: none — one-step slips only (the wrong body field was a design gap, fixed in the same task)
