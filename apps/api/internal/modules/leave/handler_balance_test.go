@@ -177,7 +177,7 @@ func bodyWithoutRequestID(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return string(out)
 }
 
-const adjustKey1 ="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const adjustKey1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 func adjustBody(key, bucket string, days float64, reason string) map[string]any {
 	return map[string]any{"idempotency_key": key, "bucket": bucket, "days": days, "reason": reason}
