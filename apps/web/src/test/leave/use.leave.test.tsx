@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 
 vi.mock("@/features/leave/leave.service", () => ({
   myBalances: vi.fn(),
@@ -29,7 +29,9 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { LEAVE_KEY } from "@/features/leave/leave.queries";
 import * as leaveService from "@/features/leave/leave.service";
+import { notificationAtom } from "@/shared/store";
 import {
+  type LeaveTypeCreateCommand,
   useActionLeaveImportExecute,
   useActionLeaveTypeToggle,
   useFormLeaveAdjustment,
@@ -68,7 +70,7 @@ function setup(account: AuthUser | null = user([])) {
       <JotaiProvider store={store}>{children}</JotaiProvider>
     </QueryClientProvider>
   );
-  return { qc, wrapper };
+  return { qc, wrapper, store };
 }
 
 afterEach(() => vi.resetAllMocks());
@@ -241,6 +243,126 @@ describe("type writes", () => {
   });
 });
 
+// The outcome layer of every leave write (FS12, FQ08): a lost answer keeps the attempt, the resend sends the same call, and the
+// refresh runs after the commit without changing the outcome (tofe-r1-s42-F1).
+interface Mounted {
+  submit: () => Promise<unknown>;
+  resend: () => Promise<{ sent: boolean }>;
+  uncertain: () => boolean;
+  service: Mock;
+}
+const WRITES: Array<[string, (wrapper: (props: { children: ReactNode }) => ReactNode) => Mounted]> = [
+  [
+    "adjustment",
+    (wrapper) => {
+      const { result } = renderHook(() => useFormLeaveAdjustment(useLeaveAdjustmentSlot()), { wrapper });
+      const payload = { employeeId: ID, body: { bucket: "ANNUAL", days: 1, reason: "Koreksi saldo awal tahun" } } as const;
+      // reason: `vi.mocked` types a service by its own signature; the shared table needs one loose mock type.
+      return { submit: () => result.current.submit(payload), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.adjust) as unknown as Mock };
+    },
+  ],
+  [
+    "type create",
+    (wrapper) => {
+      const { result } = renderHook(() => useFormLeaveTypeCreate(useLeaveTypeCreateSlot()), { wrapper });
+      const command: LeaveTypeCreateCommand = {
+        code: "CUTI_X",
+        name: "Cuti X",
+        deducts: "ANNUAL",
+        paid: true,
+        document_rule: "NEVER",
+        count_basis: "WORK_DAYS",
+        allows_half_day: false,
+        excuses_attendance: true,
+      };
+      // reason: see the first row.
+      return { submit: () => result.current.submit(command), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.createType) as unknown as Mock };
+    },
+  ],
+  [
+    "type update",
+    (wrapper) => {
+      const { result } = renderHook(() => useFormLeaveTypeUpdate(useLeaveTypeUpdateSlot(), ID), { wrapper });
+      // reason: see the first row.
+      return { submit: () => result.current.submit({ id: ID, body: { name: "Baru" } }), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.updateType) as unknown as Mock };
+    },
+  ],
+  [
+    "type toggle",
+    (wrapper) => {
+      const { result } = renderHook(() => useActionLeaveTypeToggle(useLeaveTypeToggleSlot(), ID), { wrapper });
+      // reason: see the first row.
+      return { submit: () => result.current.submit({ id: ID, active: false }), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.deactivateType) as unknown as Mock };
+    },
+  ],
+];
+
+describe.each(WRITES)("outcome of the %s write (FS12, FQ08, tofe-r1-s42-F1)", (_name, mount) => {
+  it("resends the whole call of the lost answer, then the form opens again", async () => {
+    const { wrapper } = setup();
+    const write = mount(wrapper);
+    write.service.mockRejectedValueOnce(new Error("network")).mockResolvedValue({ id: ID });
+    await act(async () => {
+      await write.submit().catch(() => undefined);
+    });
+    await waitFor(() => expect(write.uncertain()).toBe(true));
+    let resent: { sent: boolean } | undefined;
+    await act(async () => {
+      resent = await write.resend();
+    });
+    expect(write.service.mock.calls).toHaveLength(2);
+    expect(write.service.mock.calls[1]).toEqual(write.service.mock.calls[0]);
+    expect(resent?.sent).toBe(true);
+    await waitFor(() => expect(write.uncertain()).toBe(false));
+  });
+
+  it("stays uncertain when the resend is lost again", async () => {
+    const { wrapper } = setup();
+    const write = mount(wrapper);
+    write.service.mockRejectedValue(new Error("network"));
+    await act(async () => {
+      await write.submit().catch(() => undefined);
+    });
+    await waitFor(() => expect(write.uncertain()).toBe(true));
+    await act(async () => {
+      await write.resend().catch(() => undefined);
+    });
+    expect(write.service.mock.calls).toHaveLength(2);
+    expect(write.uncertain()).toBe(true);
+  });
+
+  it("sends nothing on a resend after the account changed", async () => {
+    const { wrapper, store } = setup();
+    const write = mount(wrapper);
+    write.service.mockRejectedValueOnce(new Error("network")).mockResolvedValue({ id: ID });
+    await act(async () => {
+      await write.submit().catch(() => undefined);
+    });
+    await waitFor(() => expect(write.uncertain()).toBe(true));
+    act(() => store.set(currentUserAtom, { ...user([]), id: "u2" }));
+    await act(async () => {
+      await write.resend().catch(() => undefined);
+    });
+    expect(write.service.mock.calls).toHaveLength(1);
+  });
+
+  it("keeps the success and tells that the data is stale when the refresh after the commit fails", async () => {
+    const { wrapper, store } = setup();
+    vi.mocked(leaveService.myBalances).mockResolvedValueOnce({ balances: [], next_expiry: null } as never);
+    const balances = renderHook(() => useMyLeaveBalances(), { wrapper });
+    await waitFor(() => expect(balances.result.current.isSuccess).toBe(true));
+    vi.mocked(leaveService.myBalances).mockRejectedValue(new Error("offline"));
+    const write = mount(wrapper);
+    write.service.mockResolvedValue({ id: ID });
+    let sent: unknown;
+    await act(async () => {
+      sent = await write.submit();
+    });
+    expect(sent).toMatchObject({ sent: true });
+    await waitFor(() => expect(store.get(notificationAtom)).toMatchObject({ title: "Data Belum Terbarui" }));
+  });
+});
+
 describe("import execute", () => {
   it("sends the import_id only and exposes a 409 to the page", async () => {
     const { wrapper } = setup();
@@ -251,5 +373,6 @@ describe("import execute", () => {
     });
     expect(vi.mocked(leaveService.executeImport).mock.calls).toEqual([[ID]]);
     await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiClientError));
+    expect(result.current.error).toMatchObject({ status: 409 });
   });
 });
