@@ -163,6 +163,8 @@ describe("OvertimeEmployeeOrders", () => {
         const view = renderWith(<OvertimeMeList chip={undefined} />);
         expect(observedElements()).toHaveLength(1);
         expect(screen.getAllByTestId("overtime-card").map((card) => card as Element)).not.toContain(observedElements()[0]);
+        // The watched sentinel is still in the document (tofe-r3-r3-s3-F1).
+        expect(document.body.contains(observedElements()[0] as Element)).toBe(true);
         intersect();
         expect(mocks.list.fetchNextPage).toHaveBeenCalledTimes(1);
 
