@@ -128,10 +128,34 @@ func (NoOvertimeOrders) ApprovedOrder(context.Context, DBTX, string, time.Time) 
 	return OvertimeOrder{}, false, nil
 }
 
-// EmployeeDate is an employee and a local date.
+// CalendarDate is a local calendar day: year, month, and day only. It has no clock time and no zone, so two
+// forms of the same local day are one map key.
+type CalendarDate struct {
+	Year  int
+	Month time.Month
+	Day   int
+}
+
+// DateOf returns the calendar day of t in the zone of t. The caller passes the local day of the work location.
+func DateOf(t time.Time) CalendarDate {
+	y, m, d := t.Date()
+	return CalendarDate{Year: y, Month: m, Day: d}
+}
+
+// Time returns midnight UTC of the day.
+func (c CalendarDate) Time() time.Time {
+	return time.Date(c.Year, c.Month, c.Day, 0, 0, 0, 0, time.UTC)
+}
+
+// EmployeeDate is an employee and a local date. It is a map key (s2-F1).
 type EmployeeDate struct {
 	EmployeeID string
-	Date       time.Time
+	Date       CalendarDate
+}
+
+// NewEmployeeDate builds the key from the local day of t.
+func NewEmployeeDate(employeeID string, t time.Time) EmployeeDate {
+	return EmployeeDate{EmployeeID: employeeID, Date: DateOf(t)}
 }
 
 // WorkedInterval is one effective Clock In and Clock Out pair. In and Out are UTC instants. An open Clock In has a
