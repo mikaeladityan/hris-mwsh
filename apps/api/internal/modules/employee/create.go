@@ -477,11 +477,15 @@ func (s *Service) nameTidyRules(ctx context.Context, on time.Time) (nametidy.Rul
 }
 
 // tidyOptional tidies a sent optional name. A nil pointer stays nil (the field was not sent or is cleared).
+// A value that tidies to empty also gives nil, so the column stores null and never an empty string (AC161).
 func tidyOptional(p *string, rules nametidy.Rules) *string {
 	if p == nil {
 		return nil
 	}
 	v := nametidy.Tidy(*p, rules)
+	if v == "" {
+		return nil
+	}
 	return &v
 }
 
