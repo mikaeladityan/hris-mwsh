@@ -114,8 +114,9 @@ func TestValidationReadsApprovedDates(t *testing.T) {
 	f := newFixture(t)
 	seedLeaveType(t, f)
 	approved := f.request(t, f.q, f.emp1, store.PermohonanKindTIMEOFF, "")
+	laterApproved := f.request(t, f.q, f.emp1, store.PermohonanKindTIMEOFF, "")
 	pending := f.request(t, f.q, f.emp1, store.PermohonanKindTIMEOFF, "")
-	for _, req := range []store.PermohonanRequest{approved, pending} {
+	for _, req := range []store.PermohonanRequest{approved, laterApproved, pending} {
 		if _, err := f.q.InsertTimeOff(context.Background(), store.InsertTimeOffParams{
 			RequestID: req.ID, LeaveTypeID: readsLeaveType, TypeSnapshot: []byte(`{}`),
 			StartDate: date(2026, 12, 28), EndDate: date(2026, 12, 28), DayPart: store.PermohonanDayPartFULL, Units: 2,
@@ -126,26 +127,35 @@ func TestValidationReadsApprovedDates(t *testing.T) {
 	if _, err := f.claim(t, f.q, approved, 28, store.PermohonanDayPartFULL); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.claim(t, f.q, pending, 29, store.PermohonanDayPartFULL); err != nil {
+	if _, err := f.claim(t, f.q, laterApproved, 30, store.PermohonanDayPartFULL); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.q.FinishRequest(context.Background(), store.FinishRequestParams{ID: approved.ID, Status: store.PermohonanStatusAPPROVED}); err != nil {
-		t.Fatal(err)
+	// The pending request has one claim before the first approved date and one after the last (tobp2-r3-r3-s3-F1).
+	for _, d := range []int{27, 31} {
+		if _, err := f.claim(t, f.q, pending, d, store.PermohonanDayPartFULL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, req := range []store.PermohonanRequest{approved, laterApproved} {
+		if _, err := f.q.FinishRequest(context.Background(), store.FinishRequestParams{ID: req.ID, Status: store.PermohonanStatusAPPROVED}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	from, to := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
 	got, err := newReads(f).ApprovedDates(context.Background(), f.emp1, readsLeaveType, from, to)
-	if err != nil || len(got) != 1 || !got[0].Equal(time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)) {
-		t.Fatalf("approved dates %v, %v, want only 2026-12-28 (a pending request does not count)", got, err)
+	if err != nil || len(got) != 2 || !got[0].Equal(time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)) || !got[1].Equal(time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("approved dates %v, %v, want 2026-12-28 and 2026-12-30 (a pending request does not count)", got, err)
 	}
 	none, err := newReads(f).ApprovedDates(context.Background(), f.emp1, "other-type", from, to)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("another type: %v, %v, want none", none, err)
 	}
-	// tobp2-r2-r2-s14-F1: the bounds are the first and the last approved date. A pending claim is no bound.
+	// tobp2-r2-r2-s14-F1, tobp2-r3-r3-s3-F1: the bounds are the first and the last approved date, checked one by one.
+	// A pending claim before the first and after the last is no bound.
 	first, last, found, err := newReads(f).ApprovedBounds(context.Background(), f.emp1, readsLeaveType)
-	want := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
-	if err != nil || !found || !first.Equal(want) || !last.Equal(want) {
-		t.Fatalf("bounds %v %v found %v, %v, want 2026-12-28 twice", first, last, found, err)
+	wantFirst, wantLast := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	if err != nil || !found || !first.Equal(wantFirst) || !last.Equal(wantLast) {
+		t.Fatalf("bounds %v %v found %v, %v, want 2026-12-28 and 2026-12-30", first, last, found, err)
 	}
 	if _, _, found, err := newReads(f).ApprovedBounds(context.Background(), f.emp1, "other-type"); err != nil || found {
 		t.Fatalf("another type: found %v, %v, want none", found, err)
