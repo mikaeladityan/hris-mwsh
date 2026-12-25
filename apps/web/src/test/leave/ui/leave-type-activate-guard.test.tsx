@@ -73,13 +73,13 @@ describe("LeaveTypeActivateGuard", () => {
         renderToggle(true);
         fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
         fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Nonaktifkan" }));
-        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: false }));
+        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: false, name: "Cuti Tahunan" }));
     });
 
     it("activates at once, without a question", async () => {
         renderToggle(false);
         fireEvent.click(screen.getByRole("button", { name: "Aktifkan" }));
-        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: true }));
+        await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: true, name: "Cuti Tahunan" }));
     });
 
     it("settles the attempt and shows no `Kirim Ulang` after a refusal", async () => {

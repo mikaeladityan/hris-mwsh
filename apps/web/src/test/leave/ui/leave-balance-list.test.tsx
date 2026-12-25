@@ -13,6 +13,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 const mocks = vi.hoisted(() => ({
     query: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
     lookup: vi.fn(),
+    lookupResult: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
     listArgs: vi.fn(),
 }));
 
@@ -29,7 +30,7 @@ vi.mock("@/features/leave/use.leave", () => ({
     },
     useLeaveEmployeeLookup: (params: unknown) => {
         mocks.lookup(params);
-        return { data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi" }] }, isLoading: false };
+        return mocks.lookupResult;
     },
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
@@ -47,6 +48,14 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
 }));
 
 import { LeaveBalanceList } from "@/features/leave/components/leave-balance-list";
+
+// The combobox (cmdk) needs a layout engine: jsdom has none.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+Element.prototype.scrollIntoView ??= () => undefined;
 
 const BUDI_ID = "11111111-1111-4111-8111-111111111111";
 
@@ -86,6 +95,9 @@ beforeEach(() => {
     Object.assign(mocks.query, { data: { items: [row()], total: 60, page: 1, take: 25 }, isLoading: false, isFetching: false, isError: false });
     mocks.query.refetch.mockReset();
     mocks.listArgs.mockReset();
+    mocks.lookup.mockReset();
+    mocks.lookupResult.refetch.mockReset();
+    Object.assign(mocks.lookupResult, { data: { items: [{ id: "e1", employee_number: "EMP-0001", name: "Budi" }] }, isLoading: false, isError: false });
 });
 afterEach(() => {
     cleanup();
@@ -155,6 +167,28 @@ describe("LeaveBalanceList", () => {
         renderList({ page: 1, search: "EMP-0001" });
         expect(screen.getByLabelText("Cari Karyawan").textContent).toContain("EMP-0001");
         expect(mocks.lookup).toHaveBeenCalledWith({ take: 20 });
+    });
+
+    it("picks Budi from page 3 with the status filter: the URL gets page 1, his number, and the status (AC24, tofe-r2-r2-s12-F1)", () => {
+        const { onSearch } = renderList({ page: 3, status: "ACTIVE" });
+        fireEvent.click(screen.getByRole("combobox", { name: "Cari Karyawan" }));
+        fireEvent.click(screen.getByRole("option", { name: "EMP-0001 · Budi" }));
+        expect(onSearch).toHaveBeenCalledTimes(1);
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, status: "ACTIVE", search: "EMP-0001" });
+    });
+
+    it("shows the cause and `Coba Lagi` when the first employee lookup fails, and retries it (FU04, tofe-r2-r2-s1-F2)", () => {
+        Object.assign(mocks.lookupResult, { data: undefined, isError: true });
+        renderList();
+        expect(screen.getByText("Daftar karyawan tidak dapat dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.lookupResult.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the options and shows no lookup error when a later answer fails (FU04, tofe-r2-r2-s1-F2)", () => {
+        Object.assign(mocks.lookupResult, { isError: true });
+        renderList();
+        expect(screen.queryByText("Daftar karyawan tidak dapat dimuat.")).toBeNull();
     });
 
     it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s5-F3)", () => {

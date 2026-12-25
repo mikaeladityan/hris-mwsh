@@ -14,7 +14,13 @@ describe("opaqueKey", () => {
 
     it("never hands an old id to a new input after many inputs", () => {
         const first = opaqueKey("t", "first-input");
-        for (let i = 0; i < 600; i++) opaqueKey("t", `filler-${i}`);
+        const seen = new Set([first]);
+        for (let i = 0; i < 600; i++) {
+            const id = opaqueKey("t", `filler-${i}`);
+            // No new input receives an id that an earlier input holds, `first` included (tofe-r2-r2-s14-F2).
+            expect(seen.has(id)).toBe(false);
+            seen.add(id);
+        }
         expect(opaqueKey("t", "first-input")).not.toBe(first);
     });
 });

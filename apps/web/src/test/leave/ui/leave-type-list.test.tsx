@@ -112,14 +112,14 @@ describe("LeaveTypeList", () => {
         const dialog = await screen.findByRole("dialog");
         expect(mocks.toggle.submit).not.toHaveBeenCalled();
         fireEvent.click(within(dialog).getByRole("button", { name: "Nonaktifkan" }));
-        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: false }));
+        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: false, name: "Cuti Tahunan" }));
     });
 
     it("`Aktifkan` of an inactive type sends the change at once, for all-company access only", async () => {
         mocks.query.data = { items: [row({ active: false })], total: 1, page: 1, take: 25 };
         renderList();
         fireEvent.click(screen.getByRole("button", { name: "Aktifkan" }));
-        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: true }));
+        await waitFor(() => expect(mocks.toggle.submit).toHaveBeenCalledWith({ id: TYPE_ID, active: true, name: "Cuti Tahunan" }));
         cleanup();
         renderList([PERMISSIONS.masterData.manage]);
         expect(screen.queryByRole("button", { name: "Aktifkan" })).toBeNull();
@@ -140,9 +140,9 @@ describe("LeaveTypeList", () => {
 
     it("shows the resend notice outside the table (tofe-r1-s8-F1)", () => {
         mocks.query.data = { items: [], total: 0, page: 1, take: 25 };
-        mocks.slot = { attempt: { phase: "uncertain", target: { id: TYPE_ID } } };
+        mocks.slot = { attempt: { phase: "uncertain", target: { id: TYPE_ID }, payload: { id: TYPE_ID, active: false, name: "Cuti Tahunan" } } };
         renderList();
-        expect(screen.getByText(/Hasil perubahan status jenis cuti belum pasti/)).toBeTruthy();
+        expect(screen.getByText(/Hasil perubahan status jenis cuti "Cuti Tahunan" \(Nonaktifkan\) belum pasti/)).toBeTruthy();
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 

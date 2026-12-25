@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SelectFilter, type Option } from "@/components/ui/form/select";
@@ -65,6 +66,17 @@ export function LeaveBalanceFilters({ search, onSearch }: Props) {
                     selectedLabel={search.search}
                     placeholder="Cari nomor atau nama"
                 />
+                {/* A failed first lookup is not "no employee found": the picker shows the cause and a retry (DS-M01, FU04). */}
+                {employees.isError && !employees.data && (
+                    <Alert variant="destructive" className="mt-2">
+                        <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                            <span>Daftar karyawan tidak dapat dimuat.</span>
+                            <Button type="button" variant="outline" size="sm" onClick={() => void employees.refetch()}>
+                                Coba Lagi
+                            </Button>
+                        </AlertDescription>
+                    </Alert>
+                )}
             </div>
             <Button type="button" variant="outline" className="h-9" onClick={() => setOpen(true)}>
                 <SlidersHorizontal aria-hidden className="size-4" /> Filter{active > 0 ? ` (${active})` : ""}

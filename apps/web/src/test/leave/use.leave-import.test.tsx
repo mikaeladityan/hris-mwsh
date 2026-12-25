@@ -79,13 +79,35 @@ describe("useActionLeaveImportExecute (tofe-r1-s11-F2)", () => {
     });
   });
 
-  it("keeps the error when the status shows no run, or the status read fails", async () => {
+  it("treats a lost answer as accepted when the status shows a failed run: it may keep saved adjustments (AC23, tofe-r2-r2-s3-F1)", async () => {
     const { wrapper } = setup();
     vi.mocked(leaveService.executeImport).mockRejectedValue(lost());
+    vi.mocked(leaveService.importStatus).mockResolvedValue(runOf("failed"));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).resolves.toEqual({ import_id: IMPORT_ID, state: "failed" });
+    });
+  });
+
+  it("passes on the first error, not the status error, when a previewed run gives 404 (tofe-r2-r2-s14-F1)", async () => {
+    const { wrapper } = setup();
+    const first = lost();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(first);
     vi.mocked(leaveService.importStatus).mockRejectedValue(new ApiClientError(404, "x", { code: "NOT_FOUND" }));
     const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
     await act(async () => {
-      await expect(result.current.mutateAsync(IMPORT_ID)).rejects.toBeInstanceOf(ApiClientError);
+      await expect(result.current.mutateAsync(IMPORT_ID)).rejects.toBe(first);
+    });
+  });
+
+  it("passes on the first error when the status read fails for another reason (tofe-r2-r2-s14-F1)", async () => {
+    const { wrapper } = setup();
+    const first = conflict();
+    vi.mocked(leaveService.executeImport).mockRejectedValue(first);
+    vi.mocked(leaveService.importStatus).mockRejectedValue(new ApiClientError(504, "gateway"));
+    const { result } = renderHook(() => useActionLeaveImportExecute(), { wrapper });
+    await act(async () => {
+      await expect(result.current.mutateAsync(IMPORT_ID)).rejects.toBe(first);
     });
   });
 

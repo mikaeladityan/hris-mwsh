@@ -134,8 +134,16 @@ describe("AdjustUploadWizard: step 1, Pilih Berkas", () => {
         chooseFile(csv());
         typeReason(REASON);
         next();
+        // Each message sits at its own field: the reason message is the description of the reason field, the file message is the
+        // alert of the file field. A swap would fail both checks (tofe-r2-r2-s12-F2).
         expect(await screen.findByText("Alasan memuat karakter terlarang")).toBeTruthy();
-        expect(screen.getByText("Berkas kosong")).toBeTruthy();
+        const reason = screen.getByLabelText(/^Alasan untuk semua baris/);
+        const describedBy = (reason.getAttribute("aria-describedby") ?? "").split(" ");
+        expect(describedBy.map((id) => document.getElementById(id)?.textContent)).toContain("Alasan memuat karakter terlarang");
+        expect(describedBy.map((id) => document.getElementById(id)?.textContent)).not.toContain("Berkas kosong");
+        const fileAlert = screen.getByRole("alert");
+        expect(fileAlert.id).toBe("leave-file-error");
+        expect(fileAlert.textContent).toBe("Berkas kosong");
         expect(screen.queryByText("Validasi gagal")).toBeNull();
     });
 

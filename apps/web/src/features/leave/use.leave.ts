@@ -199,8 +199,11 @@ export function useFormLeaveTypeUpdate(slot: LeaveTypeUpdateSlot, id: string) {
 }
 
 // ── ACTION ────────────────────────────────────────────────────────────────────
-/** The row action of a type: `activate` or `deactivate`. The attempt names its type and its direction (FS12). */
-export type LeaveTypeToggleCommand = { id: string; active: boolean };
+/**
+ * The row action of a type: `activate` or `deactivate`. The attempt names its type and its direction (FS12). The `name` is for
+ * the resend notice: the row can be gone after a filter change, and the notice still says which type it sends again (DS-M07).
+ */
+export type LeaveTypeToggleCommand = { id: string; active: boolean; name: string };
 type LeaveTypeToggleTarget = { kind: "leave-type-toggle"; id: string };
 export type LeaveTypeToggleSlot = SessionCommandSlot<LeaveTypeToggleCommand, LeaveTypeToggleTarget>;
 
@@ -233,15 +236,17 @@ export function useFormLeaveAdjustmentPreview() {
     });
 }
 
-const TAKEN_RUN_STATES: readonly ImportEnqueuedDTO["state"][] = ["queued", "active", "completed"];
-
-/** The state of a run the server took, or `null` when the error is a plain rejection or the status does not show a taken run. */
+/**
+ * The state of a run the server took, or `null` when the error is a plain rejection or the status cannot be read. Every state
+ * the status endpoint returns shows a taken run, `failed` included: a failed run may keep adjustments it already saved. A run
+ * that was only previewed gives 404 (leave api.md → status), so it stays an error (tofe-r2-r2-s3-F1).
+ */
 async function takenRunState(importId: string, error: unknown): Promise<ImportEnqueuedDTO["state"] | null> {
     const unsure = classifyMutationOutcome(error) === "uncertain" || (error instanceof ApiClientError && error.status === 409);
     if (!unsure) return null;
     try {
         const { state } = await leaveService.importStatus(importId);
-        return TAKEN_RUN_STATES.includes(state) ? state : null;
+        return state;
     } catch {
         return null;
     }

@@ -9,7 +9,7 @@ import type { LeaveTypeDTO, ResponseLeaveTypeDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 import { errorAtom } from "@/shared/store";
 import { SESSION_CHANGED_MESSAGE } from "@/hooks/use-submit-flow";
-import { useActionLeaveTypeToggle, useLeaveTypeToggleSlot, type LeaveTypeToggleSlot } from "../use.leave";
+import { useActionLeaveTypeToggle, useLeaveTypeToggleSlot, type LeaveTypeToggleCommand, type LeaveTypeToggleSlot } from "../use.leave";
 
 const FAILED_MESSAGE = "Status jenis cuti belum berubah. Coba lagi.";
 
@@ -48,7 +48,7 @@ export function LeaveTypeToggle({ type }: { type: LeaveTypeDTO }) {
     const write = useActionLeaveTypeToggle(sharedSlot ?? ownSlot, type.id);
     const run = useToggleRunner(write);
     const [asking, setAsking] = useState(false);
-    const send = (active: boolean) => run(() => write.submit({ id: type.id, active }));
+    const send = (active: boolean) => run(() => write.submit({ id: type.id, active, name: type.name }));
 
     if (write.uncertain) {
         return (
@@ -87,13 +87,19 @@ export function LeaveTypeToggle({ type }: { type: LeaveTypeDTO }) {
     );
 }
 
-function ResendBar({ slot, typeId }: { slot: LeaveTypeToggleSlot; typeId: string }) {
-    const write = useActionLeaveTypeToggle(slot, typeId);
+interface ResendBarProps {
+    slot: LeaveTypeToggleSlot;
+    command: LeaveTypeToggleCommand;
+}
+
+function ResendBar({ slot, command }: ResendBarProps) {
+    const write = useActionLeaveTypeToggle(slot, command.id);
     const run = useToggleRunner(write);
     return (
         <Alert>
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-                Hasil perubahan status jenis cuti belum pasti. Kirim ulang permintaan yang sama.
+                Hasil perubahan status jenis cuti "{command.name}" ({command.active ? "Aktifkan" : "Nonaktifkan"}) belum pasti. Kirim ulang
+                permintaan yang sama.
                 <Button type="button" variant="outline" size="sm" disabled={write.isSaving} onClick={() => void run(write.resend)}>
                     {write.isSaving ? "Menyimpan..." : "Kirim Ulang"}
                 </Button>
@@ -106,5 +112,5 @@ function ResendBar({ slot, typeId }: { slot: LeaveTypeToggleSlot; typeId: string
 export function LeaveTypeResendNotice({ slot }: { slot: LeaveTypeToggleSlot }) {
     const held = slot.attempt;
     if (!held || held.phase !== "uncertain") return null;
-    return <ResendBar slot={slot} typeId={held.target.id} />;
+    return <ResendBar slot={slot} command={held.payload} />;
 }

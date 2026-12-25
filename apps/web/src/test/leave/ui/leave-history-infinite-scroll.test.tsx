@@ -119,7 +119,13 @@ describe("infinite scroll", () => {
         render(<LeaveHistoryInfiniteScroll />);
         const observed = observers.flatMap((observer) => observer.observed);
         expect(observed).toHaveLength(1);
-        expect(document.body.contains(observed[0] as Element)).toBe(true);
+        // The sentinel is the hidden marker after the last row, not a row (tofe-r2-r2-s13-F2).
+        const sentinel = observed[0] as Element;
+        const rows = screen.getAllByTestId("leave-history-row");
+        expect(rows).not.toContain(sentinel);
+        expect(sentinel.getAttribute("aria-hidden")).toBe("true");
+        expect(sentinel.textContent).toBe("");
+        expect(rows.every((item) => item.compareDocumentPosition(sentinel) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
         intersect();
         expect(state.fetchNextPage).toHaveBeenCalledTimes(1);
     });

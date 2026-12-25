@@ -222,7 +222,7 @@ describe("type writes", () => {
     vi.mocked(leaveService.deactivateType).mockResolvedValue({ id: ID } as never);
     const { result } = renderHook(() => useActionLeaveTypeToggle(useLeaveTypeToggleSlot(), ID), { wrapper });
     await act(async () => {
-      await result.current.submit({ id: ID, active: false });
+      await result.current.submit({ id: ID, active: false, name: "Cuti Tahunan" });
     });
     expect(spy).toHaveBeenCalledWith({ queryKey: ["permohonan"], type: "all", refetchType: "none" });
   });
@@ -233,10 +233,10 @@ describe("type writes", () => {
     vi.mocked(leaveService.deactivateType).mockResolvedValue({ id: ID } as never);
     const { result } = renderHook(() => useActionLeaveTypeToggle(useLeaveTypeToggleSlot(), ID), { wrapper });
     await act(async () => {
-      await result.current.submit({ id: ID, active: false });
+      await result.current.submit({ id: ID, active: false, name: "Cuti Tahunan" });
     });
     await act(async () => {
-      await result.current.submit({ id: ID, active: true });
+      await result.current.submit({ id: ID, active: true, name: "Cuti Tahunan" });
     });
     expect(vi.mocked(leaveService.deactivateType).mock.calls).toEqual([[ID, { idempotency_key: expect.stringMatching(UUID) }]]);
     expect(vi.mocked(leaveService.activateType).mock.calls).toEqual([[ID, { idempotency_key: expect.stringMatching(UUID) }]]);
@@ -292,7 +292,7 @@ const WRITES: Array<[string, (wrapper: (props: { children: ReactNode }) => React
     (wrapper) => {
       const { result } = renderHook(() => useActionLeaveTypeToggle(useLeaveTypeToggleSlot(), ID), { wrapper });
       // reason: see the first row.
-      return { submit: () => result.current.submit({ id: ID, active: false }), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.deactivateType) as unknown as Mock };
+      return { submit: () => result.current.submit({ id: ID, active: false, name: "Cuti Tahunan" }), resend: () => result.current.resend(), uncertain: () => result.current.uncertain, service: vi.mocked(leaveService.deactivateType) as unknown as Mock };
     },
   ],
 ];
