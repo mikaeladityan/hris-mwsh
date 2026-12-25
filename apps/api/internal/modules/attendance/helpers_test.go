@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
 
@@ -69,7 +70,9 @@ func failInSQL(ctx context.Context, tx plannedwork.DBTX) error {
 }
 
 func (f *fakePlanned) ResolveWork(ctx context.Context, tx plannedwork.DBTX, employeeID string, workDate time.Time) (plannedwork.Answer, error) {
-	if f.resolveSQLFailFor != "" && employeeID == f.resolveSQLFailFor {
+	// The failure fires only inside a transaction, which is the savepoint of the judgment job. The record creation step of the
+	// job reads the pool; a failure there counts the employee as failed once more and hides what the test proves (tobd-c3).
+	if _, inTx := tx.(pgx.Tx); inTx && f.resolveSQLFailFor != "" && employeeID == f.resolveSQLFailFor {
 		return plannedwork.Answer{}, failInSQL(ctx, tx)
 	}
 	if a, ok := f.answers[workDate.Format(time.DateOnly)]; ok {
