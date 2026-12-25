@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api-error";
+import { ApiClientError, apiErrorCode } from "@/lib/api-error";
 import { postCreateOnBehalfWithFiles, postCreateWithFiles } from "@/features/permohonan/permohonan-upload.service";
 import type { RequestPermohonanCreateDTO, RequestPermohonanCreateOnBehalfDTO } from "@/lib/contract-types";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
@@ -58,6 +58,8 @@ describe("postCreateWithFiles (browser side of the create route, AC13, AC30)", (
         const error = await postCreateWithFiles(body, [pdf()]).catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ApiClientError);
         expect((error as ApiClientError).status).toBe(422);
+        expect((error as ApiClientError).message).toBe("Lampiran wajib");
+        expect(apiErrorCode(error)).toBe("ATTACHMENT_REQUIRED");
     });
 
     it("throws a 413 message when a proxy answers with text", async () => {

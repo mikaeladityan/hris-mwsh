@@ -156,6 +156,13 @@ describe("attendance fix with proposed times in the zone of the employee (A2)", 
         expect(toOnBehalfCreateCommand(parsed, WIB)).not.toHaveProperty("proposed_out");
     });
 
+    it("uses the zone it gets: 08:30 in Makassar is 00:30Z in both bodies (tofe-r1-s57-F1)", () => {
+        const WITA = "Asia/Makassar";
+        expect(toOnBehalfPreviewBody(forgotIn(), WITA)).toMatchObject({ proposed_in: "2027-01-05T00:30:00.000Z" });
+        const parsed = onBehalfFormSchemaFor(WITA).parse(forgotIn());
+        expect(toOnBehalfCreateCommand(parsed, WITA)).toMatchObject({ proposed_in: "2027-01-05T00:30:00.000Z" });
+    });
+
     it("refuses a typed time while the zone is not known, and waits with the preview", () => {
         const result = onBehalfFormSchemaFor(null).safeParse(forgotIn());
         expect(result.success).toBe(false);

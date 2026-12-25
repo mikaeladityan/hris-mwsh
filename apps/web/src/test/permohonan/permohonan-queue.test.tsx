@@ -95,6 +95,8 @@ describe("PermohonanQueue", () => {
         render(<PermohonanQueue search={{ tab: "team", page: 1 }} onSearch={vi.fn()} />);
         expect(screen.queryByRole("tab", { name: /Tim Saya/ })).toBeNull();
         expect(screen.getByRole("tab", { name: /Menunggu Saya/ })).toBeTruthy();
+        // `every` is true for an empty list: the screen must ask for the waiting tab at least once (tofe-r1-s58-F4).
+        expect(mocks.inboxCalls.length).toBeGreaterThan(0);
         expect(mocks.inboxCalls.every((query) => (query as { tab: string }).tab === "waiting")).toBe(true);
     });
 

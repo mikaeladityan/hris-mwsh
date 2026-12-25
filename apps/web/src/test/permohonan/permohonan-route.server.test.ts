@@ -18,11 +18,15 @@ const session: SessionData = {
 };
 const context: SessionCallContext = { sessionId: "a".repeat(64), session, clientIp: "203.0.113.7" };
 
-function setup(options: { session?: boolean } = {}) {
+function setup(options: { session?: boolean; actAs?: boolean } = {}) {
     const call = vi.fn(async (..._args: unknown[]) => ({ id: "r1" }));
+    const actAsContext: SessionCallContext = {
+        ...context,
+        session: { ...session, actAs: { accessToken: "act-as-token", accessExpiresAt: Date.now() + 600_000, targetAccountId: "44444444-4444-4444-8444-444444444444" } },
+    };
     const resolveContext = vi.fn(async () => {
         if (options.session === false) throw new SessionError(401);
-        return context;
+        return options.actAs ? actAsContext : context;
     });
     const deps: FileRouteDeps = {
         allowedOrigin: ORIGIN,
@@ -139,8 +143,27 @@ describe("handlePermohonanCreateUpload: the forward", () => {
         const response = await handlePermohonanCreateUpload(deps, await createRequest());
         expect(response.status).toBe(200);
         expect(call).toHaveBeenCalledTimes(1);
-        const body = (await response.json()) as { ok: boolean };
+        const body = (await response.json()) as { ok: boolean; data: { id: string } };
         expect(body.ok).toBe(true);
+        expect(body.data).toEqual({ id: "r1" });
+
+        // The call: the contract path, POST, the own token (never the act-as token), the client IP, the JSON payload, and the file (tofe-r1-s58-F1).
+        const [path, method, options] = call.mock.calls[0] as [string, string, { accessToken: string; clientIp: string; formData: FormData }];
+        expect(path).toBe(PERMOHONAN_UPLOAD_RULES.apiPath);
+        expect(method).toBe("post");
+        expect(options.accessToken).toBe("own-token");
+        expect(options.clientIp).toBe("203.0.113.7");
+        expect(await (options.formData.get("payload") as Blob).text()).toBe(PAYLOAD);
+        const files = options.formData.getAll("files") as File[];
+        expect(files.map((item) => [item.name, item.type, item.size])).toEqual([["surat.pdf", "application/pdf", 100]]);
+        expect([...new Set(options.formData.keys())].sort()).toEqual(["files", "payload"]);
+    });
+
+    it("uses the own token even when the session acts as another account (A1, tofe-r1-s58-F1)", async () => {
+        const { deps, call } = setup({ actAs: true });
+        const response = await handlePermohonanCreateUpload(deps, await createRequest());
+        expect(response.status).toBe(200);
+        expect((call.mock.calls[0]![2] as { accessToken: string }).accessToken).toBe("own-token");
     });
 
     it("forwards the HR create to the HR operation, with the same checks (tofe-r1-s31-F1)", async () => {
@@ -160,5 +183,8 @@ describe("handlePermohonanCreateUpload: the forward", () => {
         call.mockRejectedValueOnce(new ApiClientError(422, "Lampiran wajib", { code: "ATTACHMENT_REQUIRED" }));
         const response = await handlePermohonanCreateUpload(deps, await createRequest());
         expect(response.status).toBe(422);
+        const body = (await response.json()) as { ok: boolean; status: number; message: string; body?: { code?: string } };
+        expect(body).toMatchObject({ ok: false, status: 422, message: "Lampiran wajib" });
+        expect(body.body?.code).toBe("ATTACHMENT_REQUIRED");
     });
 });
