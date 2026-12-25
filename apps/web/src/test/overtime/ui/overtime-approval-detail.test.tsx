@@ -196,6 +196,33 @@ describe("OvertimeApprovalDetail", () => {
         expect(mocks.navigate).not.toHaveBeenCalled();
     });
 
+    it("sends the step that the dialog opened with, even when a reload moves the order to the next step (tofe-r1-s12-F1)", async () => {
+        const { qc, wrapper } = setup();
+        render(<OvertimeApprovalDetail id={ID} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui" }));
+        await screen.findByText("Setujui perintah lembur?");
+        vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockResolvedValue(ok(ORDER({ current_step_order: 3 })) as never);
+        await qc.invalidateQueries();
+        fireEvent.click(screen.getAllByRole("button", { name: "Setujui" }).at(-1)!);
+        const decide = vi.mocked(fns.permohonanInboxOvertimeOrderDecideFn);
+        await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+        expect((decide.mock.calls[0][0].data as { body: Record<string, unknown> }).body).toMatchObject({ step_order: 2 });
+    });
+
+    it("keeps `Kirim Ulang` when the page read fails after a lost answer (tofe-r1-s12-F2)", async () => {
+        const { qc, wrapper } = setup();
+        vi.mocked(fns.permohonanInboxOvertimeOrderDecideFn).mockRejectedValue(new Error("network"));
+        render(<OvertimeApprovalDetail id={ID} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui" }));
+        await screen.findByText("Setujui perintah lembur?");
+        fireEvent.click(screen.getAllByRole("button", { name: "Setujui" }).at(-1)!);
+        await screen.findByRole("button", { name: "Kirim Ulang" });
+        vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockRejectedValue(new Error("network"));
+        await qc.invalidateQueries();
+        await screen.findByText("Perintah lembur tidak dapat dimuat. Coba lagi.");
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+
     it("hides the actions and names who the step waits for when the server says `can_decide` is false", async () => {
         const { wrapper } = setup();
         vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockResolvedValue(ok(ORDER({ can_decide: false })) as never);

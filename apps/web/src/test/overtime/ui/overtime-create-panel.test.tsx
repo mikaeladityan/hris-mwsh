@@ -11,7 +11,7 @@ import type { ResponseOvertimePreviewDTO } from "@/lib/contract-types";
 
 const mocks = vi.hoisted(() => ({
     create: { submit: vi.fn(), resend: vi.fn(), settle: vi.fn(() => true), periksaData: vi.fn(), uncertain: false, lockedByOther: false, isSaving: false },
-    preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false },
+    preview: { data: undefined as unknown, error: null as unknown, isError: false, isFetching: false, refetch: vi.fn() },
     previewCalls: [] as unknown[],
     lookupCalls: [] as unknown[],
 }));
@@ -194,5 +194,25 @@ describe("OvertimeOrderPreviewLine", () => {
         await fillOrder();
         expect((await screen.findByTestId("overtime-preview-problem")).textContent).toContain("Batas lembur harian terlampaui");
         expect((screen.getByRole("button", { name: "Buat Perintah" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("keeps the send and the compensation off when the first preview fails, and offers `Coba Lagi` (tofe-r1-s12-F3)", async () => {
+        mocks.preview.isError = true;
+        mocks.preview.error = new ApiClientError(503, "tidak tersedia", { code: "UNAVAILABLE" });
+        renderPanel();
+        await fillOrder();
+        expect((screen.getByRole("button", { name: "Buat Perintah" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByRole("radiogroup", { name: "Kompensasi" }).closest("fieldset")?.disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.preview.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets `Kirim Ulang` send the stored attempt when a later preview answers 422 (tofe-r1-s12-F4)", async () => {
+        mocks.create.uncertain = true;
+        mocks.preview.isError = true;
+        mocks.preview.error = new ApiClientError(422, "Batas lembur harian terlampaui", { code: "OVERTIME_DAILY_LIMIT" });
+        renderPanel();
+        await fillOrder();
+        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
     });
 });

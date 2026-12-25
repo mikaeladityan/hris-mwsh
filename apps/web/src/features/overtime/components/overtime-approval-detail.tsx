@@ -47,7 +47,9 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
     const { data, error, isLoading, refetch } = usePermohonanOvertimeOrder(id);
     const slot = usePermohonanOvertimeDecisionSlot();
     const decide = useFormPermohonanOvertimeDecision(slot, id);
-    const [asking, setAsking] = useState<"APPROVE" | "REJECT" | null>(null);
+    // The step is the one the user saw when the dialog opened. A reload during the dialog must not move the decision to the
+    // next step: the server refuses a decision for a step that is no longer current (BR2).
+    const [asking, setAsking] = useState<{ decision: "APPROVE" | "REJECT"; step: number | null } | null>(null);
 
     const run = async (send: () => Promise<CommandOutcomeResult<ResponsePermohonanInboxOvertimeOrderDTO>>) => {
         try {
@@ -66,6 +68,16 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
         }
     };
 
+    // A lost answer keeps its attempt. `Kirim Ulang` stays reachable when the page read fails after it (FS12, DS-M07).
+    const resendBar = decide.uncertain ? (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-border p-3">
+            <span className="text-sm">Hasil keputusan belum pasti. Kirim ulang permintaan yang sama.</span>
+            <Button type="button" variant="outline" disabled={decide.isSaving} onClick={() => void run(decide.resend)}>
+                {decide.isSaving ? "Mengirim..." : "Kirim Ulang"}
+            </Button>
+        </div>
+    ) : null;
+
     if (isLoading) {
         return (
             <div data-testid="overtime-approval-skeleton" className="flex flex-col gap-3">
@@ -78,6 +90,7 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
     if (error instanceof ApiClientError && error.status === 404) {
         return (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
+                {resendBar}
                 <FileQuestion className="size-6 text-muted-foreground" aria-hidden="true" />
                 <p className="text-sm font-semibold">Halaman tidak ditemukan.</p>
                 <Button asChild variant="outline" size="sm">
@@ -91,6 +104,7 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
     if (error || !data) {
         return (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
+                {resendBar}
                 <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
                 <p className="text-sm font-semibold">Perintah lembur tidak dapat dimuat. Coba lagi.</p>
                 <Button variant="outline" size="sm" onClick={() => void refetch()}>
@@ -101,7 +115,7 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
     }
 
     const confirm = async (decision: "APPROVE" | "REJECT", note: string): Promise<string | null> => {
-        const step = data.current_step_order;
+        const step = asking?.step ?? null;
         if (step === null) return STALE_MESSAGE;
         const checked = toDecisionCommand(decision, step, note);
         if (!checked.ok) return checked.message;
@@ -130,10 +144,10 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
                         ) : (
                             data.can_decide && (
                                 <>
-                                    <Button type="button" variant="success" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking("APPROVE")}>
+                                    <Button type="button" variant="success" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "APPROVE", step: data.current_step_order })}>
                                         Setujui
                                     </Button>
-                                    <Button type="button" variant="destructive" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking("REJECT")}>
+                                    <Button type="button" variant="destructive" disabled={decide.isSaving || decide.lockedByOther} onClick={() => setAsking({ decision: "REJECT", step: data.current_step_order })}>
                                         Tolak
                                     </Button>
                                 </>
@@ -152,7 +166,7 @@ export function OvertimeApprovalDetail({ id }: { id: string }) {
             </dl>
             <p className="break-words text-sm">{data.reason}</p>
             <OvertimeSteps steps={data.steps} />
-            <PermohonanDecisionDialog subject="perintah lembur" decision={asking} onClose={() => setAsking(null)} onConfirm={confirm} />
+            <PermohonanDecisionDialog subject="perintah lembur" decision={asking?.decision ?? null} onClose={() => setAsking(null)} onConfirm={confirm} />
         </div>
     );
 }

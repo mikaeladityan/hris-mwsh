@@ -147,9 +147,12 @@ function PanelBody({ slot, onClose, requestClose }: { slot: OvertimeOrderCreateS
                         </p>
                     )}
                     {previewFailed && (
-                        <p role="status" className="text-xs text-muted-foreground">
-                            Pemeriksaan jam belum dapat dimuat. Ubah jam atau coba lagi.
-                        </p>
+                        <div role="status" className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                            Pemeriksaan jam belum dapat dimuat. Perintah baru menunggu pemeriksaan ini.
+                            <Button type="button" variant="outline" size="sm" disabled={preview.isFetching} onClick={() => void preview.refetch()}>
+                                Coba Lagi
+                            </Button>
+                        </div>
                     )}
                     <TextareaForm
                         name="reason"
@@ -166,12 +169,17 @@ function PanelBody({ slot, onClose, requestClose }: { slot: OvertimeOrderCreateS
                         idPrefix="overtime-compensation"
                         value={locked ? "PAY" : values.compensation}
                         options={COMPENSATION_OPTIONS}
-                        disabled={locked}
+                        // The day type is unknown until the preview answers: a workday must not take `Cuti Pengganti` (BR1).
+                        disabled={locked || (previewFailed && !flow.uncertain)}
                         onChange={(value) => form.setValue("compensation", value, { shouldDirty: true })}
                     />
                     {locked && <p className="-mt-2 text-xs text-muted-foreground">Hari kerja selalu memakai Uang Lembur.</p>}
                 </fieldset>
-                <Button type="submit" disabled={flow.isSaving || flow.lockedByOther || previewProblem !== null || preview.isFetching}>
+                {/* A new order waits for a good preview. `Kirim Ulang` sends the stored attempt as it is: a later preview must not lock it (FS12). */}
+                <Button
+                    type="submit"
+                    disabled={flow.isSaving || flow.lockedByOther || (!flow.uncertain && (previewProblem !== null || previewFailed || preview.isFetching))}
+                >
                     {flow.isSaving ? "Menyimpan..." : flow.uncertain ? "Kirim Ulang" : "Buat Perintah"}
                 </Button>
                 <Button type="button" variant="ghost" onClick={() => requestClose.current()} disabled={flow.isSaving}>
