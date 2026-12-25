@@ -25,6 +25,17 @@ const defaultOwnLimit = 30
 
 func errOrderNotFound() error { return httpx.NotFound("Perintah lembur tidak ditemukan", "") }
 
+// readSnapshot runs fn on one read-only snapshot of the database. A list reads its page and its total (a page past the end
+// reads the total from the first page) in the same snapshot, so the two never disagree (tobo-r2-r2-s12-F2).
+func (s *Service) readSnapshot(ctx context.Context, fn func(q *store.Queries) error) error {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return fmt.Errorf("overtime: begin read snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	return fn(store.New(tx))
+}
+
 // ActorOf builds the Actor of a request user: the account, the employee of the account, and the company access list. All
 // three are read here, never from the request (S05, S10). An account with no employee has an empty EmployeeID.
 func (s *Service) ActorOf(ctx context.Context, user auth.User) (Actor, error) {
@@ -199,31 +210,40 @@ func (s *Service) ListVisibleOrders(ctx context.Context, actor Actor, access Ord
 		arg.SortOrder = q.SortOrder
 	}
 	arg.PageLimit, arg.PageOffset = pageWindow(q.Page, q.Take)
-	rows, err := store.New(s.pool).ListOrders(ctx, arg)
+	var page OrderListPage
+	// The total rides on each row. A page past the end has no row, so the first row of the list gives it (tobo-r1-s31-F2).
+	// Both reads use one snapshot, so the items and the total agree (tobo-r2-r2-s12-F2).
+	err := s.readSnapshot(ctx, func(q *store.Queries) error {
+		rows, err := q.ListOrders(ctx, arg)
+		if err != nil {
+			return fmt.Errorf("overtime: list orders: %w", err)
+		}
+		page.Items = rows
+		switch {
+		case len(rows) > 0:
+			page.Total = int(rows[0].Total)
+		case arg.PageOffset > 0:
+			count := arg
+			count.PageLimit, count.PageOffset = 1, 0
+			first, err := q.ListOrders(ctx, count)
+			if err != nil {
+				return fmt.Errorf("overtime: count orders: %w", err)
+			}
+			if len(first) > 0 {
+				page.Total = int(first[0].Total)
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return OrderListPage{}, fmt.Errorf("overtime: list orders: %w", err)
+		return OrderListPage{}, err
 	}
-	page := OrderListPage{Items: rows}
-	pairs := make([]zonePair, 0, len(rows))
-	for _, r := range rows {
+	pairs := make([]zonePair, 0, len(page.Items))
+	for _, r := range page.Items {
 		pairs = append(pairs, zonePair{r.EmployeeID, r.WorkDate.Time})
 	}
 	if page.Zones, err = s.zonesOf(ctx, pairs); err != nil {
 		return OrderListPage{}, err
-	}
-	// The total rides on each row. A page past the end has no row, so the first row of the list gives it (tobo-r1-s31-F2).
-	switch {
-	case len(rows) > 0:
-		page.Total = int(rows[0].Total)
-	case arg.PageOffset > 0:
-		arg.PageLimit, arg.PageOffset = 1, 0
-		first, err := store.New(s.pool).ListOrders(ctx, arg)
-		if err != nil {
-			return OrderListPage{}, fmt.Errorf("overtime: count orders: %w", err)
-		}
-		if len(first) > 0 {
-			page.Total = int(first[0].Total)
-		}
 	}
 	return page, nil
 }
@@ -334,7 +354,8 @@ func (s *Service) myStep(actor Actor, access OrderAccess, order store.OvertimeOr
 			continue
 		}
 		if mayDecideStep(store.OvertimeOrderStep{
-			ApproverEmployeeID: st.ApproverEmployeeID, PermissionKey: st.PermissionKey, Status: st.Status,
+			StepOrder: st.StepOrder, ApproverKind: st.ApproverKind, ApproverEmployeeID: st.ApproverEmployeeID,
+			PermissionKey: st.PermissionKey, Status: st.Status,
 		}, actor.EmployeeID, access.stepKeys()) {
 			n := int(st.StepOrder)
 			return &n
@@ -411,41 +432,51 @@ func (s *Service) ListRealizationRows(ctx context.Context, actor Actor, tab stri
 	if tab == "done" {
 		status = "VERIFIED"
 	}
-	q := store.New(s.pool)
 	limit, offset := pageWindow(page, take)
-	rows, err := q.ListRealizations(ctx, store.ListRealizationsParams{
-		Status: status, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: limit, PageOffset: offset,
-	})
-	if err != nil {
-		return RealizationListPage{}, fmt.Errorf("overtime: list realizations: %w", err)
-	}
-	out := RealizationListPage{Items: rows, Verified: map[string]store.OvertimeVerification{}}
-	if len(rows) == 0 && offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
-		first, err := q.ListRealizations(ctx, store.ListRealizationsParams{
-			Status: status, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
+	out := RealizationListPage{Verified: map[string]store.OvertimeVerification{}}
+	// One snapshot for the page, the total, and the verifications (tobo-r2-r2-s12-F2).
+	err := s.readSnapshot(ctx, func(q *store.Queries) error {
+		rows, err := q.ListRealizations(ctx, store.ListRealizationsParams{
+			Status: status, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: limit, PageOffset: offset,
 		})
 		if err != nil {
-			return RealizationListPage{}, fmt.Errorf("overtime: count realizations: %w", err)
+			return fmt.Errorf("overtime: list realizations: %w", err)
 		}
-		if len(first) > 0 {
-			out.Total = int(first[0].Total)
+		out.Items = rows
+		if len(rows) == 0 && offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
+			first, err := q.ListRealizations(ctx, store.ListRealizationsParams{
+				Status: status, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
+			})
+			if err != nil {
+				return fmt.Errorf("overtime: count realizations: %w", err)
+			}
+			if len(first) > 0 {
+				out.Total = int(first[0].Total)
+			}
 		}
-	}
-	ids := make([]string, 0, len(rows))
-	pairs := make([]zonePair, 0, len(rows))
-	for _, r := range rows {
-		ids = append(ids, r.ID)
-		pairs = append(pairs, zonePair{r.EmployeeID, r.WorkDate.Time})
-	}
-	if len(rows) > 0 {
+		if len(rows) == 0 {
+			return nil
+		}
 		out.Total = int(rows[0].Total)
+		ids := make([]string, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
 		cur, err := q.CurrentVerifications(ctx, ids)
 		if err != nil {
-			return RealizationListPage{}, fmt.Errorf("overtime: read verifications: %w", err)
+			return fmt.Errorf("overtime: read verifications: %w", err)
 		}
 		for _, v := range cur {
 			out.Verified[v.RealizationID] = v
 		}
+		return nil
+	})
+	if err != nil {
+		return RealizationListPage{}, err
+	}
+	pairs := make([]zonePair, 0, len(out.Items))
+	for _, r := range out.Items {
+		pairs = append(pairs, zonePair{r.EmployeeID, r.WorkDate.Time})
 	}
 	if out.Zones, err = s.zonesOf(ctx, pairs); err != nil {
 		return RealizationListPage{}, err
@@ -508,40 +539,47 @@ func (s *Service) ListHolidayWorkRows(ctx context.Context, actor Actor, tab stri
 	if tab != "done" {
 		tab = "pending"
 	}
-	q := store.New(s.pool)
 	limit, offset := pageWindow(page, take)
-	rows, err := q.ListHolidayWork(ctx, store.ListHolidayWorkParams{
-		Tab: tab, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: limit, PageOffset: offset,
+	out := HolidayWorkListPage{Ready: map[string]bool{}}
+	// One snapshot for the page, the total, and the readiness (tobo-r2-r2-s12-F2).
+	err := s.readSnapshot(ctx, func(q *store.Queries) error {
+		rows, err := q.ListHolidayWork(ctx, store.ListHolidayWorkParams{
+			Tab: tab, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: limit, PageOffset: offset,
+		})
+		if err != nil {
+			return fmt.Errorf("overtime: list holiday work: %w", err)
+		}
+		out.Items = rows
+		if len(rows) == 0 {
+			if offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
+				first, err := q.ListHolidayWork(ctx, store.ListHolidayWorkParams{
+					Tab: tab, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
+				})
+				if err != nil {
+					return fmt.Errorf("overtime: count holiday work: %w", err)
+				}
+				if len(first) > 0 {
+					out.Total = int(first[0].Total)
+				}
+			}
+			return nil
+		}
+		out.Total = int(rows[0].Total)
+		ids := make([]string, 0, len(rows))
+		for _, r := range rows {
+			ids = append(ids, r.ID)
+		}
+		ready, err := q.HolidayWorkReady(ctx, ids)
+		if err != nil {
+			return fmt.Errorf("overtime: read holiday work readiness: %w", err)
+		}
+		for _, r := range ready {
+			out.Ready[r.HolidayWorkID] = r.Ready
+		}
+		return nil
 	})
 	if err != nil {
-		return HolidayWorkListPage{}, fmt.Errorf("overtime: list holiday work: %w", err)
-	}
-	out := HolidayWorkListPage{Items: rows, Ready: map[string]bool{}}
-	if len(rows) == 0 {
-		if offset > 0 { // a page past the end: the first row gives the total (tobo-r1-s32-F2)
-			first, err := q.ListHolidayWork(ctx, store.ListHolidayWorkParams{
-				Tab: tab, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope), PageLimit: 1,
-			})
-			if err != nil {
-				return HolidayWorkListPage{}, fmt.Errorf("overtime: count holiday work: %w", err)
-			}
-			if len(first) > 0 {
-				out.Total = int(first[0].Total)
-			}
-		}
-		return out, nil
-	}
-	out.Total = int(rows[0].Total)
-	ids := make([]string, 0, len(rows))
-	for _, r := range rows {
-		ids = append(ids, r.ID)
-	}
-	ready, err := q.HolidayWorkReady(ctx, ids)
-	if err != nil {
-		return HolidayWorkListPage{}, fmt.Errorf("overtime: read holiday work readiness: %w", err)
-	}
-	for _, r := range ready {
-		out.Ready[r.HolidayWorkID] = r.Ready
+		return HolidayWorkListPage{}, err
 	}
 	return out, nil
 }

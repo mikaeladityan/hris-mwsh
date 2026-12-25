@@ -270,6 +270,9 @@ func TestHolidayDecisionInputErrors(t *testing.T) {
 	appError(t, err, http.StatusUnprocessableEntity, "")
 }
 
+// holidayLockPattern matches the statement of the decision that waits for the record lock (LockHolidayWorkInScope).
+const holidayLockPattern = "%FROM overtime_holiday_work h JOIN employees%FOR UPDATE OF h%"
+
 // D14, T07: the decision waits for the row lock of the record and reads the revision under it. The holder raises the
 // revision before it commits, so a decision that read the revision before the lock would credit a stale proposal.
 func TestHolidayDecisionHeldLock(t *testing.T) {
@@ -293,7 +296,7 @@ func TestHolidayDecisionHeldLock(t *testing.T) {
 		_, err := e.decide(e.hrActor(), row.ID, HolidayApprove, "", int32(row.Revision), newKey())
 		done <- err
 	}()
-	waitForLockWait(t, e.pool, "%overtime_holiday_work WHERE id%FOR UPDATE%")
+	waitForLockWait(t, e.pool, holidayLockPattern)
 	select {
 	case err := <-done:
 		t.Fatalf("decision finished while the lock was held: %v", err)
@@ -313,6 +316,36 @@ func TestHolidayDecisionHeldLock(t *testing.T) {
 	}
 	if after, _ := e.record(holidayDate); after.Status != holidayProposed {
 		t.Fatalf("status = %q, want PROPOSED", after.Status)
+	}
+}
+
+// S05, BR15 (tobo-r2-r2-s8-F1): a record outside the company access list is not locked, so the call answers 404 at once while
+// another transaction holds the record lock. A caller out of scope cannot hold a connection by waiting on a record of another company.
+func TestHolidayDecisionOutOfScopeDoesNotWaitForTheLock(t *testing.T) {
+	e := newDecideEnv(t)
+	row := e.rosterRecord()
+	ctx := context.Background()
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(ctx) })
+	if _, err := store.New(holder).LockHolidayWork(ctx, row.ID); err != nil {
+		t.Fatalf("hold lock: %v", err)
+	}
+	outside := Actor{AccountID: e.sintaAcc, Scope: rbac.Scope{IDs: []string{e.company2}}}
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := e.decide(outside, row.ID, HolidayApprove, "", int32(row.Revision), newKey())
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		appError(t, err, http.StatusNotFound, "")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the decision of an actor out of scope waited for the record lock")
 	}
 }
 
@@ -341,7 +374,7 @@ func TestHolidayDecisionCompanyMovedWhileWaiting(t *testing.T) {
 		_, err := e.decide(actorOfA, row.ID, HolidayApprove, "", int32(row.Revision), newKey())
 		done <- err
 	}()
-	waitForLockWait(t, e.pool, "%overtime_holiday_work WHERE id%FOR UPDATE%")
+	waitForLockWait(t, e.pool, holidayLockPattern)
 	if err := holder.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}

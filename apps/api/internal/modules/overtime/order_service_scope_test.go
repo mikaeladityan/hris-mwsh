@@ -77,3 +77,54 @@ func TestOrderWorkDateFirstDayOfPlacement(t *testing.T) {
 	_, err = e.create(e.request(tue, "18:00", "20:00", ""))
 	appError(t, err, http.StatusNotFound, "")
 }
+
+// BR1, S05, tobo-r2-r2-s6-F1: a start before the placement begins is a 404 for an actor out of scope too. The first day of the
+// placement is a neighbor candidate, and its zone never turns the answer into a 422 that an outsider can see.
+func TestOrderBeforePlacementIs404ForEveryActor(t *testing.T) {
+	e := newOrderEnv(t)
+	e.exec(`UPDATE employee_assignments SET period = daterange($2::date, NULL) WHERE employee_id = $1`, e.emp, wed)
+	req := e.request(tue, "18:00", "20:00", "")
+
+	_, err := e.svc.CreateOrder(e.ctx, e.outsideActor(), newKey(), req)
+
+	appError(t, err, http.StatusNotFound, "")
+}
+
+// moveToMakassar ends the Jakarta placement of Reffy on the date and starts a Makassar placement (UTC+8) on it.
+func (e *orderEnv) moveToMakassar(from string) {
+	e.t.Helper()
+	locationID := e.str(`INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at)
+		SELECT company_id, upper($2::text), $2::text, location_type_id, 'Asia/Makassar', now() FROM locations
+		WHERE id = (SELECT location_id FROM employee_assignments WHERE employee_id = $1) RETURNING id`, e.emp, e.prefix+"lm")
+	e.exec(`UPDATE employee_assignments SET period = daterange('2020-01-01', $2::date) WHERE employee_id = $1`, e.emp, from)
+	e.exec(`INSERT INTO employee_assignments (employee_id, assignment_type_id, division_id, position_id, location_id,
+			employee_type_id, work_arrangement_id, manager_id, priority, period, decided_by_account_id, decided_by_name, updated_at)
+		SELECT employee_id, assignment_type_id, division_id, position_id, $2, employee_type_id, work_arrangement_id, manager_id,
+			priority, daterange($3::date, NULL), decided_by_account_id, decided_by_name, now()
+		FROM employee_assignments WHERE employee_id = $1`, e.emp, locationID, from)
+}
+
+// BR1, S10, tobo-r2-r2-s6-F2: Tuesday 23:30 in Jakarta is Wednesday 00:30 in Makassar. With the placement moving on Wednesday
+// both dates hold, so the server does not choose. The client date picks one; without it the answer is WORK_DATE_MISMATCH.
+func TestOrderWorkDateAmbiguousAcrossZoneMove(t *testing.T) {
+	e := newOrderEnv(t)
+	e.moveToMakassar(wed)
+	req := e.request(tue, "23:30", "23:50", "")
+
+	_, err := e.create(req)
+	appError(t, err, http.StatusUnprocessableEntity, CodeWorkDateMismatch)
+
+	// An actor out of scope gets the 404, not the 422 (S05).
+	_, err = e.svc.CreateOrder(e.ctx, e.outsideActor(), newKey(), req)
+	appError(t, err, http.StatusNotFound, "")
+
+	tuesday, _ := time.Parse(time.DateOnly, tue)
+	req.ClientWorkDate = &tuesday
+	got, err := e.create(req)
+	if err != nil {
+		t.Fatalf("create with the client date: %v", err)
+	}
+	if got.Order.WorkDate.Time.Format(time.DateOnly) != tue {
+		t.Fatalf("work date = %s, want %s", got.Order.WorkDate.Time.Format(time.DateOnly), tue)
+	}
+}

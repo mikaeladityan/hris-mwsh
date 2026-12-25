@@ -55,7 +55,9 @@ func (s *Service) DecideHolidayWork(ctx context.Context, actor Actor, in Holiday
 		q := store.New(tx)
 		// The row lock comes first, then the company is read under a share lock on the employee. A move of the employee
 		// that finished while this call waited for the lock is seen here (tobo-r1-s21-F1, S05, D03).
-		rec, err := q.LockHolidayWork(ctx, in.RecordID)
+		rec, err := q.LockHolidayWorkInScope(ctx, store.LockHolidayWorkInScopeParams{
+			ID: in.RecordID, ScopeAll: actor.Scope.All, CompanyIds: companyIDs(actor.Scope),
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpx.NotFound("Hari libur kerja tidak ditemukan", "")
 		}

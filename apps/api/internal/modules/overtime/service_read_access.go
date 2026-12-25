@@ -3,6 +3,7 @@ package overtime
 import (
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
@@ -102,10 +103,14 @@ func pageWindow(page, take int) (limit int32, offset int64) {
 	return int32(take), pageOffset(page, take) //nolint:gosec // take is bounded by the spec
 }
 
-// pageOffset is the row offset of a 1-based page.
+// pageOffset is the row offset of a 1-based page. A page so far out that the product overflows int64 gets the largest
+// offset: the page is empty, and it is not the first page by wrap-around (tobo-r2-r2-s12-F1).
 func pageOffset(page, take int) int64 {
-	if page < 1 {
+	if page < 1 || take < 1 {
 		return 0
+	}
+	if int64(page-1) > math.MaxInt64/int64(take) {
+		return math.MaxInt64
 	}
 	return int64(page-1) * int64(take)
 }

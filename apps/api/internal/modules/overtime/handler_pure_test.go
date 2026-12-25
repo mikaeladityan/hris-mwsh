@@ -166,7 +166,9 @@ func TestPageOffset(t *testing.T) {
 	for _, c := range []struct {
 		page, take int
 		want       int64
-	}{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}, {67108865, 64, 4294967296}} {
+		// tobo-r2-r2-s12-F1: (page-1)*take is 2^64 here, which wraps to 0 and would show the first page. The largest offset
+		// gives an empty page.
+	}{{0, 0, 0}, {1, 25, 0}, {3, 25, 50}, {2, 100, 100}, {67108865, 64, 4294967296}, {288230376151711745, 64, 9223372036854775807}} {
 		if got := pageOffset(c.page, c.take); got != c.want {
 			t.Errorf("pageOffset(%d, %d) = %d, want %d", c.page, c.take, got, c.want)
 		}

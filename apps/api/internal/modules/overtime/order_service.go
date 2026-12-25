@@ -289,7 +289,7 @@ func (s *Service) plan(ctx context.Context, d dbstore.DBTX, actor Actor, req ord
 	if err := validateWindow(req.WindowStart, req.WindowEnd); err != nil {
 		return orderPlan{}, err
 	}
-	place, zone, zoneName, workDate, err := s.workDateOf(ctx, d, req)
+	place, zone, zoneName, workDate, err := s.workDateOf(ctx, d, actor, req)
 	if err != nil {
 		return orderPlan{}, err
 	}
@@ -362,30 +362,88 @@ func (s *Service) plan(ctx context.Context, d dbstore.DBTX, actor Actor, req ord
 // from the UTC date, so the read tries the UTC date and its two neighbors. It accepts a candidate only when the zone of the
 // placement of that candidate gives that same date. An employee with no placement on any candidate is a 404; a start whose
 // candidates disagree (a zone change around midnight) is a 422.
-func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, req orderRequest) (settings.Placement, *time.Location, string, time.Time, error) {
+//
+// Every candidate is read before one is chosen (tobo-r2-r2-s6-F2):
+//   - A start that no placement covers on its local date is a 404, also when a neighbor date has a placement of another zone
+//     (the first day of a placement, tobo-r2-r2-s6-F1).
+//   - Two candidates that both hold (a move between zones around midnight) are ambiguous. The client date picks one of them;
+//     without it the answer is WORK_DATE_MISMATCH.
+//   - Candidates with a placement that disagree with each other are WORK_DATE_MISMATCH too.
+//
+// The company access list is applied before a 422, so the answer never shows whether an out-of-scope employee exists (S05).
+func (s *Service) workDateOf(ctx context.Context, d dbstore.DBTX, actor Actor, req orderRequest) (settings.Placement, *time.Location, string, time.Time, error) {
+	type probe struct {
+		place settings.Placement
+		zone  *time.Location
+		name  string
+		local time.Time
+	}
+	fail := func(err error) (settings.Placement, *time.Location, string, time.Time, error) {
+		return settings.Placement{}, nil, "", time.Time{}, err
+	}
 	utc := localDate(req.WindowStart, time.UTC)
-	foundAny := false
+	probes := map[string]probe{}
+	var order []string // the candidate dates that have a placement, in the order that they were read
 	for _, date := range []time.Time{utc, utc.AddDate(0, 0, 1), utc.AddDate(0, 0, -1)} {
 		place, found, err := s.placements.EffectivePlacement(ctx, d, req.EmployeeID, date)
 		if err != nil {
-			return settings.Placement{}, nil, "", time.Time{}, fmt.Errorf("overtime: %w", err)
+			return fail(fmt.Errorf("overtime: %w", err))
 		}
 		if !found {
 			continue
 		}
-		foundAny = true
 		zone, name, err := s.zoneOfLocation(ctx, d, place.LocationID)
 		if err != nil {
-			return settings.Placement{}, nil, "", time.Time{}, err
+			return fail(err)
 		}
-		if local := localDate(req.WindowStart, zone); sameDate(local, date) {
-			return place, zone, name, local, nil
+		key := date.Format(time.DateOnly)
+		probes[key] = probe{place: place, zone: zone, name: name, local: localDate(req.WindowStart, zone)}
+		order = append(order, key)
+	}
+	// EffectivePlacement answers for every employee that exists, with an empty location on a date that no assignment covers.
+	// Such a candidate reads in UTC. It counts only when no candidate has a location: a candidate with a location is the
+	// placement, and a date before it is not covered (the first day of a placement).
+	located := false
+	for _, key := range order {
+		located = located || probes[key].place.LocationID != ""
+	}
+	var holds []probe // the candidates whose zone gives the candidate date itself, in scope
+	inconsistent := false
+	inScope := false
+	for _, key := range order {
+		p := probes[key]
+		if !actor.Scope.Allows(p.place.CompanyID) || (located && p.place.LocationID == "") {
+			continue
+		}
+		inScope = true
+		if p.local.Format(time.DateOnly) == key {
+			holds = append(holds, p)
+		} else if o, ok := probes[p.local.Format(time.DateOnly)]; ok && (!located || o.place.LocationID != "") {
+			inconsistent = true
 		}
 	}
-	if !foundAny {
-		return settings.Placement{}, nil, "", time.Time{}, httpx.NotFound("Karyawan tidak ditemukan", "")
+	notFound := httpx.NotFound("Karyawan tidak ditemukan", "")
+	mismatch := ruleError(CodeWorkDateMismatch, "Tanggal kerja tidak dapat ditentukan dari penempatan karyawan")
+	switch {
+	case !inScope:
+		return fail(notFound)
+	case len(holds) == 1:
+		p := holds[0]
+		return p.place, p.zone, p.name, p.local, nil
+	case len(holds) > 1:
+		if req.ClientWorkDate != nil {
+			for _, p := range holds {
+				if sameDate(*req.ClientWorkDate, p.local) {
+					return p.place, p.zone, p.name, p.local, nil
+				}
+			}
+		}
+		return fail(mismatch)
+	case inconsistent:
+		return fail(mismatch)
+	default:
+		return fail(notFound)
 	}
-	return settings.Placement{}, nil, "", time.Time{}, ruleError(CodeWorkDateMismatch, "Tanggal kerja tidak dapat ditentukan dari penempatan karyawan")
 }
 
 // checkCapsOf reads the used minutes of the live WORKDAY orders and applies BR5. The create call runs it under the lock.
