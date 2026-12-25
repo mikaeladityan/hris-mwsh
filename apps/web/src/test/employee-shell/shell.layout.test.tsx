@@ -149,13 +149,12 @@ describe("bottom navigation lists only routes that exist (N11)", () => {
         expect(targets).not.toContain("/me/privacy-notice");
     });
 
-    it("lists Beranda first, then Jadwal, Absensi, Permohonan, Pengumuman, and Akun (BR27, AC60, permohonan T114)", () => {
+    it("lists the 5 items Beranda, Jadwal, Absensi, Permohonan, and Akun; Pengumuman is not an item (user decision 2026-12-25)", () => {
         expect(EMPLOYEE_NAV_ITEMS.map(item => [item.label, String(item.to)])).toEqual([
             ["Beranda", "/me/home"],
             ["Jadwal", "/me/schedule"],
             ["Absensi", "/me/attendance"],
             ["Permohonan", "/me/permohonan"],
-            ["Pengumuman", "/me/announcements"],
             ["Akun", "/me"],
         ]);
     });

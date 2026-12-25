@@ -10,7 +10,9 @@ describe("currentNavPath: the longest matching item wins", () => {
         ["/me/home", "/me/home"],
         ["/me/schedule", "/me/schedule"],
         ["/me/attendance/history", "/me/attendance"],
-        ["/me/announcements/a-1", "/me/announcements"],
+        // User decision 2026-12-25: Pengumuman leaves the bottom nav; its pages belong to Beranda.
+        ["/me/announcements", "/me/home"],
+        ["/me/announcements/a-1", "/me/home"],
         ["/me", "/me"],
         ["/me/", "/me"],
         ["/me/address", "/me"],

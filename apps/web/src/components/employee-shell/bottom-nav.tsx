@@ -1,5 +1,5 @@
 import { Link, useRouterState, type LinkProps } from "@tanstack/react-router";
-import { CalendarDays, ClipboardList, Fingerprint, House, Megaphone, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, ClipboardList, Fingerprint, House, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { currentNavPath } from "./bottom-nav.logic";
 
@@ -12,14 +12,14 @@ export interface EmployeeNavItem {
 
 /**
  * The bottom navigation lists only routes that exist (ADR 0039 §2, N11). Each pipeline adds its own entry with its own
- * route: `Pengumuman` (`/me/announcements`) came with `announcement` (ADR 0039 §2). The privacy notice is an item under `Akun`.
+ * route. User decision 2026-12-25: five items; `Pengumuman` (`/me/announcements`) is not an item. The Beranda card opens it
+ * and its pages mark `Beranda`. The privacy notice is an item under `Akun`.
  */
 export const EMPLOYEE_NAV_ITEMS: readonly EmployeeNavItem[] = [
     { label: "Beranda", to: "/me/home", icon: House },
     { label: "Jadwal", to: "/me/schedule", icon: CalendarDays },
     { label: "Absensi", to: "/me/attendance", icon: Fingerprint },
     { label: "Permohonan", to: "/me/permohonan", icon: ClipboardList },
-    { label: "Pengumuman", to: "/me/announcements", icon: Megaphone },
     { label: "Akun", to: "/me", icon: UserRound },
 ];
 

@@ -1,18 +1,17 @@
-// T38, AC38: the bottom navigation item "Pengumuman" and the safe link of an announcement notification.
+// T38, AC38: the bottom navigation has no item "Pengumuman" (user decision 2026-12-25) and the safe link of an announcement notification.
 import { describe, expect, it } from "vitest";
 import { EMPLOYEE_NAV_ITEMS } from "@/components/employee-shell/bottom-nav";
 import { isSafePushLink } from "@/features/me/notification/push-link";
 import { ownAnnouncementPath } from "@/features/me/announcement/announcement.format";
 
 describe("bottom navigation", () => {
-    it("has the item Pengumuman with the route /me/announcements", () => {
-        const item = EMPLOYEE_NAV_ITEMS.find((entry) => entry.label === "Pengumuman");
-        expect(item).toBeDefined();
-        expect(String(item?.to)).toBe("/me/announcements");
+    it("has no item Pengumuman: the employee reaches announcements from the Beranda card (user decision 2026-12-25)", () => {
+        expect(EMPLOYEE_NAV_ITEMS.find((entry) => entry.label === "Pengumuman")).toBeUndefined();
+        expect(EMPLOYEE_NAV_ITEMS.map((entry) => String(entry.to))).not.toContain("/me/announcements");
     });
 
-    it("keeps the order Beranda, Jadwal, Absensi, Permohonan, Pengumuman, Akun", () => {
-        expect(EMPLOYEE_NAV_ITEMS.map((entry) => entry.label)).toEqual(["Beranda", "Jadwal", "Absensi", "Permohonan", "Pengumuman", "Akun"]);
+    it("keeps the order Beranda, Jadwal, Absensi, Permohonan, Akun", () => {
+        expect(EMPLOYEE_NAV_ITEMS.map((entry) => entry.label)).toEqual(["Beranda", "Jadwal", "Absensi", "Permohonan", "Akun"]);
     });
 });
 
