@@ -33,12 +33,46 @@ func TestOrderAcceptDecline_AC6(t *testing.T) {
 	}
 
 	d := e.approvedOrder(wed, "18:00", "22:00")
-	declined, err := e.svc.DeclineOrder(e.ctx, e.reffy(), CommandInput{OrderID: d.ID, ExpectedVersion: d.RowVersion, Key: newKey()})
+	declined, err := e.svc.DeclineOrder(e.ctx, e.reffy(), DeclineInput{CommandInput: CommandInput{OrderID: d.ID, ExpectedVersion: d.RowVersion, Key: newKey()}})
 	if err != nil || declined.Status != "DECLINED" {
 		t.Fatalf("decline = %+v, %v", declined, err)
 	}
 	if e.commandCount(OperationDecline, d.ID) != 1 || e.commandCount(OperationAccept, o.ID) != 1 {
 		t.Fatal("the command rows are missing")
+	}
+}
+
+// A8: a decline with a note stores the note on the order. A decline without a note stores NULL. The same key with another
+// note replays the first result and keeps the first note.
+func TestOrderDeclineStoresNote_A8(t *testing.T) {
+	e := newLifeEnv(t)
+
+	withNote := e.approvedOrder(tue, "18:00", "22:00")
+	in := DeclineInput{CommandInput: CommandInput{OrderID: withNote.ID, ExpectedVersion: withNote.RowVersion, Key: newKey()}, Note: "Ada acara keluarga"}
+	declined, err := e.svc.DeclineOrder(e.ctx, e.reffy(), in)
+	if err != nil || declined.Status != "DECLINED" {
+		t.Fatalf("decline = %+v, %v", declined, err)
+	}
+	if !declined.DeclineNote.Valid || declined.DeclineNote.String != "Ada acara keluarga" {
+		t.Fatalf("decline note = %+v", declined.DeclineNote)
+	}
+
+	in.Note = "Alasan lain"
+	again, err := e.svc.DeclineOrder(e.ctx, e.reffy(), in)
+	if err != nil || again.DeclineNote.String != "Ada acara keluarga" || again.RowVersion != declined.RowVersion {
+		t.Fatalf("replay = %+v, %v", again, err)
+	}
+	if got := e.order(withNote.ID); got.DeclineNote.String != "Ada acara keluarga" {
+		t.Fatalf("stored note after replay = %+v", got.DeclineNote)
+	}
+
+	noNote := e.approvedOrder(wed, "18:00", "22:00")
+	plain, err := e.svc.DeclineOrder(e.ctx, e.reffy(), DeclineInput{CommandInput: CommandInput{OrderID: noNote.ID, ExpectedVersion: noNote.RowVersion, Key: newKey()}})
+	if err != nil || plain.Status != "DECLINED" {
+		t.Fatalf("decline without note = %+v, %v", plain, err)
+	}
+	if plain.DeclineNote.Valid {
+		t.Fatalf("a decline without a note stored %+v", plain.DeclineNote)
 	}
 }
 
@@ -73,7 +107,7 @@ func TestOrderAcceptForeign404_AC7(t *testing.T) {
 			t.Fatalf("%s accepted the order of Reffy", name)
 		}
 		appError(t, err, http.StatusNotFound, "")
-		_, err = e.svc.DeclineOrder(e.ctx, actor, CommandInput{OrderID: o.ID, ExpectedVersion: o.RowVersion, Key: newKey()})
+		_, err = e.svc.DeclineOrder(e.ctx, actor, DeclineInput{CommandInput: CommandInput{OrderID: o.ID, ExpectedVersion: o.RowVersion, Key: newKey()}})
 		appError(t, err, http.StatusNotFound, "")
 	}
 	if got := e.order(o.ID); got.Status != "APPROVED" || got.RowVersion != o.RowVersion {

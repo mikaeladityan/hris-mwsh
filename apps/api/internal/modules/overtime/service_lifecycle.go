@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/overtime/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -23,6 +24,12 @@ type CommandInput struct {
 	OrderID         string
 	ExpectedVersion int32
 	Key             string
+}
+
+// DeclineInput adds the optional note of the employee. An empty note stores NULL (amendment A8).
+type DeclineInput struct {
+	CommandInput
+	Note string
 }
 
 // CancelInput adds what the handler knows about the caller. HoldsCreateKey is the effective overtime:order:create key of
@@ -62,14 +69,16 @@ func (s *Service) AcceptOrder(ctx context.Context, actor Actor, in CommandInput)
 }
 
 // DeclineOrder moves an APPROVED order to DECLINED. The same rules as the accept apply. overtime_orders has no declined_at:
-// the DECLINE row of overtime_commands records the time and the account (data.md → gap note 2).
-func (s *Service) DeclineOrder(ctx context.Context, actor Actor, in CommandInput) (store.OvertimeOrder, error) {
-	return s.runTransition(ctx, actor, in, transition{
+// the DECLINE row of overtime_commands records the time and the account (data.md → gap note 2). The note is written in the
+// same transaction as the status. A replay of the key keeps the first note (amendment A8).
+func (s *Service) DeclineOrder(ctx context.Context, actor Actor, in DeclineInput) (store.OvertimeOrder, error) {
+	note := pgtype.Text{String: in.Note, Valid: in.Note != ""}
+	return s.runTransition(ctx, actor, in.CommandInput, transition{
 		operation: OperationDecline,
 		authorize: ownOrder(actor),
 		needs:     needsStatus(statusApproved, errConflict(CodeOrderNotApproved, "Perintah lembur belum disetujui atau sudah tidak bisa ditolak")),
 		apply: func(ctx context.Context, q *store.Queries, o store.OvertimeOrder, now time.Time, _ string) (int64, error) {
-			return q.DeclineOrder(ctx, store.DeclineOrderParams{ID: o.ID, ExpectedVersion: in.ExpectedVersion, Now: pgTime(now)})
+			return q.DeclineOrder(ctx, store.DeclineOrderParams{ID: o.ID, ExpectedVersion: in.ExpectedVersion, DeclineNote: note, Now: pgTime(now)})
 		},
 		logText: func(o store.OvertimeOrder) string { return "Menolak perintah lembur " + o.Reference },
 	})

@@ -346,19 +346,27 @@ func (q *Queries) DecideStep(ctx context.Context, arg DecideStepParams) (int64, 
 
 const declineOrder = `-- name: DeclineOrder :execrows
 UPDATE overtime_orders
-SET status = 'DECLINED', row_version = row_version + 1, updated_at = $1::timestamptz
-WHERE id = $2::text AND status = 'APPROVED' AND row_version = $3::int
-  AND window_start > $1::timestamptz
+SET status = 'DECLINED', decline_note = $1::text,
+    row_version = row_version + 1, updated_at = $2::timestamptz
+WHERE id = $3::text AND status = 'APPROVED' AND row_version = $4::int
+  AND window_start > $2::timestamptz
 `
 
 type DeclineOrderParams struct {
+	DeclineNote     pgtype.Text
 	Now             pgtype.Timestamptz
 	ID              string
 	ExpectedVersion int32
 }
 
+// The note is NULL when the employee gives none (amendment A8). The CHECK allows a note only on a DECLINED row.
 func (q *Queries) DeclineOrder(ctx context.Context, arg DeclineOrderParams) (int64, error) {
-	result, err := q.db.Exec(ctx, declineOrder, arg.Now, arg.ID, arg.ExpectedVersion)
+	result, err := q.db.Exec(ctx, declineOrder,
+		arg.DeclineNote,
+		arg.Now,
+		arg.ID,
+		arg.ExpectedVersion,
+	)
 	if err != nil {
 		return 0, err
 	}

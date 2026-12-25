@@ -46,7 +46,7 @@ func TestActiveOrderWindowsOnlyActive(t *testing.T) {
 	e.mustCreate(e.request(tue, "18:00", "19:00", "")) // PENDING
 	e.approvedOrder(tue, "19:30", "20:30")             // APPROVED, not accepted
 	declined := e.approvedOrder(tue, "21:00", "22:00") // DECLINED
-	if _, err := e.svc.DeclineOrder(e.ctx, e.reffy(), CommandInput{OrderID: declined.ID, ExpectedVersion: declined.RowVersion, Key: newKey()}); err != nil {
+	if _, err := e.svc.DeclineOrder(e.ctx, e.reffy(), DeclineInput{CommandInput: CommandInput{OrderID: declined.ID, ExpectedVersion: declined.RowVersion, Key: newKey()}}); err != nil {
 		t.Fatalf("decline: %v", err)
 	}
 	if got := e.windows(tue); len(got) != 0 {

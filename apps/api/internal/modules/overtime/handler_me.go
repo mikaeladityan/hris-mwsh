@@ -74,9 +74,9 @@ func (h handler) declineOwnOrder(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
-	order, err := h.svc.DeclineOrder(r.Context(), actor, CommandInput{
+	order, err := h.svc.DeclineOrder(r.Context(), actor, DeclineInput{CommandInput: CommandInput{
 		OrderID: r.PathValue("id"), ExpectedVersion: int32(body.ExpectedVersion), Key: commandKey(body.IdempotencyKey), //nolint:gosec // the spec bounds it
-	})
+	}})
 	if err != nil {
 		return err
 	}

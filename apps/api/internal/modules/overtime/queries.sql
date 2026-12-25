@@ -72,8 +72,10 @@ WHERE id = sqlc.arg(id)::text AND status = 'APPROVED' AND row_version = sqlc.arg
   AND window_start > sqlc.arg(now)::timestamptz;
 
 -- name: DeclineOrder :execrows
+-- The note is NULL when the employee gives none (amendment A8). The CHECK allows a note only on a DECLINED row.
 UPDATE overtime_orders
-SET status = 'DECLINED', row_version = row_version + 1, updated_at = sqlc.arg(now)::timestamptz
+SET status = 'DECLINED', decline_note = sqlc.narg(decline_note)::text,
+    row_version = row_version + 1, updated_at = sqlc.arg(now)::timestamptz
 WHERE id = sqlc.arg(id)::text AND status = 'APPROVED' AND row_version = sqlc.arg(expected_version)::int
   AND window_start > sqlc.arg(now)::timestamptz;
 
