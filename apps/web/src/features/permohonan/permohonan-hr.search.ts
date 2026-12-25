@@ -1,6 +1,7 @@
 // URL state and wire query of the HR list `/permohonan` (permohonan ui.md → HR list, List state in the URL).
 // A value that does not fit is dropped: the route never throws on a bad URL (FD04).
 import type { PermohonanKindDTO, PermohonanStatusDTO, QueryPermohonanListDTO } from "@/lib/contract-types";
+import { readPageSearch } from "@/lib/list-search";
 
 export const HR_LIST_TAKE = 25;
 /** The API refuses a period longer than 366 days (`GET /requests`). */
@@ -13,6 +14,8 @@ const KINDS: readonly PermohonanKindDTO[] = ["TIME_OFF", "DAY_CHANGE", "ATTENDAN
 
 export interface HrListSearch {
     page: number;
+    /** The page size of the URL. No `take` means `HR_LIST_TAKE`. */
+    take?: number;
     status?: PermohonanStatusDTO;
     kind?: PermohonanKindDTO;
     employee_id?: string;
@@ -29,8 +32,7 @@ function dateTime(value: unknown): number | null {
 
 /** `/permohonan`. A period with both ends must be in order and at most 366 days; otherwise both ends drop. */
 export const validateHrListSearch = (search: Record<string, unknown>): HrListSearch => {
-    const page = Number(search.page);
-    const out: HrListSearch = { page: Number.isInteger(page) && page >= 1 ? page : 1 };
+    const out: HrListSearch = readPageSearch(search);
     const status = STATUSES.find((value) => value === search.status);
     const kind = KINDS.find((value) => value === search.kind);
     if (status) out.status = status;
@@ -48,7 +50,7 @@ export const validateHrListSearch = (search: Record<string, unknown>): HrListSea
 
 export const toHrListQuery = (search: HrListSearch): QueryPermohonanListDTO => ({
     page: search.page,
-    take: HR_LIST_TAKE,
+    take: search.take ?? HR_LIST_TAKE,
     ...(search.status ? { status: search.status } : {}),
     ...(search.kind ? { kind: search.kind } : {}),
     ...(search.employee_id ? { employee_id: search.employee_id } : {}),

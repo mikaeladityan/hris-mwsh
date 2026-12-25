@@ -9,6 +9,7 @@ import type {
     RequestPermohonanPreviewDTO,
     RequestPermohonanPreviewOnBehalfDTO,
 } from "@/lib/contract-types";
+import { opaqueKey } from "@/lib/opaque-key";
 import * as permohonanService from "./permohonan.service";
 
 export const PERMOHONAN_KEY = ["permohonan"] as const;
@@ -38,7 +39,8 @@ export const permohonanQueries = {
     // The preview is a POST that writes nothing. A 422 is a rule answer (`BACKDATE_LIMIT`), so it never retries and never stays stale.
     mePreview: (accountScope: string, body: RequestPermohonanPreviewDTO) =>
         queryOptions({
-            queryKey: [...PERMOHONAN_KEY, accountScope, "me-preview", body] as const,
+            // The body holds the kind and the dates of a request: only an opaque id of it goes into the key (FS11).
+            queryKey: [...PERMOHONAN_KEY, accountScope, "me-preview", opaqueKey("preview", body)] as const,
             queryFn: () => permohonanService.mePreview(body),
             staleTime: 0,
             retry: false,
@@ -49,6 +51,8 @@ export const permohonanQueries = {
             initialPageParam: 1,
             queryFn: ({ pageParam }) => permohonanService.meList({ ...params, page: pageParam, take: PERMOHONAN_ME_TAKE }),
             getNextPageParam: (last) => (last.page * last.take < last.total ? last.page + 1 : undefined),
+            // `maxPages` drops the first page once the fifth loads: the first loaded page tells how to load the one before it.
+            getPreviousPageParam: (first) => (first.page > 1 ? first.page - 1 : undefined),
             maxPages: PERMOHONAN_ME_MAX_PAGES,
             staleTime: PERMOHONAN_LIST_STALE_TIME,
         }),
@@ -91,14 +95,16 @@ export const permohonanQueries = {
     // Same as the own preview: a POST that writes nothing, a 422 is a rule answer.
     previewOnBehalf: (accountScope: string, body: RequestPermohonanPreviewOnBehalfDTO) =>
         queryOptions({
-            queryKey: [...PERMOHONAN_KEY, accountScope, "preview-onbehalf", body] as const,
+            // The body ties an employee to a request: only an opaque id of it goes into the key (FS11).
+            queryKey: [...PERMOHONAN_KEY, accountScope, "preview-onbehalf", opaqueKey("preview", body)] as const,
             queryFn: () => permohonanService.previewOnBehalf(body),
             staleTime: 0,
             retry: false,
         }),
     employeeLookup: (accountScope: string, params: QueryPermohonanLookupEmployeesDTO) =>
         queryOptions({
-            queryKey: [...PERMOHONAN_KEY, accountScope, "employee-lookup", params] as const,
+            // The search text can be a name: only an opaque id of the params goes into the key (FS11).
+            queryKey: [...PERMOHONAN_KEY, accountScope, "employee-lookup", opaqueKey("lookup", params)] as const,
             queryFn: () => permohonanService.lookupEmployees(params),
             staleTime: PERMOHONAN_LIST_STALE_TIME,
         }),

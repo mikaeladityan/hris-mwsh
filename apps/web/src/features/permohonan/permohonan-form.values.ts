@@ -3,7 +3,7 @@
 // turns "" into a missing key and adds the file checks. No `z.coerce` (FF04). The attendance fix holds local times (JJ:MM) of
 // the work date. The wire holds instants, so they turn into instants in the time zone of the work location, the same source
 // as the attendance correction form (`@/lib/local-time`). The zone of the phone never counts.
-import { PERMOHONAN_KIND_FIELDS } from "@hris/shared/permohonan/common.schema";
+import { PERMOHONAN_KIND_FIELDS, PermohonanKindSchema } from "@hris/shared/permohonan/common.schema";
 import {
     RequestPermohonanPreviewSchema,
     toRequestPermohonanPreview,
@@ -44,10 +44,29 @@ const ATTENDANCE_TIMES: Record<string, readonly TimeField[]> = {
 };
 const timesOf = (attendanceKind: string): readonly TimeField[] => ATTENDANCE_TIMES[attendanceKind] ?? [];
 
-const FileSchema = z.custom<File>((value) => value instanceof File, "Lampiran tidak valid");
+export const PermohonanFileSchema = z.custom<File>((value) => value instanceof File, "Lampiran tidak valid");
+const FileSchema = PermohonanFileSchema;
+
+/** The limits of the attachments: count, type, and size. Shared by the own form and the HR form (BR13). */
+export function refineAttachmentFiles(files: readonly File[], ctx: Pick<z.RefinementCtx, "addIssue">): void {
+    if (files.length > PERMOHONAN_FILE_MAX_COUNT) {
+        ctx.addIssue({ code: "custom", path: ["files"], message: `Lampiran paling banyak ${PERMOHONAN_FILE_MAX_COUNT} file` });
+    }
+    for (const file of files) {
+        if (!PERMOHONAN_FILE_TYPES.some((type) => type === file.type)) {
+            ctx.addIssue({ code: "custom", path: ["files"], message: "Lampiran harus berupa JPG, PNG, atau PDF" });
+            break;
+        }
+        if (file.size > PERMOHONAN_FILE_MAX_BYTES) {
+            ctx.addIssue({ code: "custom", path: ["files"], message: "Ukuran lampiran maksimal 5 MB" });
+            break;
+        }
+    }
+}
 
 const FormShape = z.object({
-    kind: z.enum(["TIME_OFF", "DAY_CHANGE", "ATTENDANCE"], { message: "Jenis permohonan wajib dipilih" }),
+    // The kinds come from the shared schema (FF02): a change of the kinds there reaches the form type.
+    kind: PermohonanKindSchema,
     leave_type_id: z.string(),
     start_date: z.string(),
     end_date: z.string(),
@@ -161,19 +180,7 @@ export const permohonanFormSchemaFor = (timeZone: string | null) =>
             for (const issue of checked.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
         }
         if (values.kind === "ATTENDANCE") refineAttendanceTimes(values, timeZone, ctx);
-        if (values.files.length > PERMOHONAN_FILE_MAX_COUNT) {
-            ctx.addIssue({ code: "custom", path: ["files"], message: `Lampiran paling banyak ${PERMOHONAN_FILE_MAX_COUNT} file` });
-        }
-        for (const file of values.files) {
-            if (!PERMOHONAN_FILE_TYPES.some((type) => type === file.type)) {
-                ctx.addIssue({ code: "custom", path: ["files"], message: "Lampiran harus berupa JPG, PNG, atau PDF" });
-                break;
-            }
-            if (file.size > PERMOHONAN_FILE_MAX_BYTES) {
-                ctx.addIssue({ code: "custom", path: ["files"], message: "Ukuran lampiran maksimal 5 MB" });
-                break;
-            }
-        }
+        refineAttachmentFiles(values.files, ctx);
     });
 /** The schema while the zone is not known: it serves the two kinds that need no zone. */
 export const PermohonanFormSchema = permohonanFormSchemaFor(null);

@@ -13,6 +13,18 @@ describe("validateHrListSearch", () => {
         expect(validateHrListSearch({ page: 4 })).toEqual({ page: 4 });
     });
 
+    it("never reads an array or an object as a page (tofe-r1-s28-F2)", () => {
+        expect(validateHrListSearch({ page: [2] })).toEqual({ page: 1 });
+        expect(validateHrListSearch({ page: { toString: 0 } })).toEqual({ page: 1 });
+    });
+
+    it("keeps a valid take and drops the default and a bad one (tofe-r1-s28-F1)", () => {
+        expect(validateHrListSearch({ page: 2, take: "10" })).toEqual({ page: 2, take: 10 });
+        expect(validateHrListSearch({ take: 25 })).toEqual({ page: 1 });
+        expect(validateHrListSearch({ take: 501 })).toEqual({ page: 1 });
+        expect(validateHrListSearch({ take: "x" })).toEqual({ page: 1 });
+    });
+
     it("keeps a known status and kind, and drops an unknown one", () => {
         expect(validateHrListSearch({ status: "APPROVED", kind: "ATTENDANCE" })).toEqual({ page: 1, status: "APPROVED", kind: "ATTENDANCE" });
         expect(validateHrListSearch({ status: "DONE", kind: "OVERTIME_ORDER" })).toEqual({ page: 1 });
@@ -42,6 +54,10 @@ describe("toHrListQuery", () => {
     it("sends the page and the fixed take", () => {
         expect(toHrListQuery({ page: 3 })).toEqual({ page: 3, take: HR_LIST_TAKE });
         expect(HR_LIST_TAKE).toBe(25);
+    });
+
+    it("sends the take of the URL (tofe-r1-s28-F1)", () => {
+        expect(toHrListQuery({ page: 2, take: 10 })).toEqual({ page: 2, take: 10 });
     });
 
     it("sends each filter that is set", () => {

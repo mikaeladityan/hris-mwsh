@@ -43,7 +43,7 @@ import {
     permohonanMePreviewFn,
     permohonanPreviewFn,
 } from "./permohonan.functions";
-import { postCreateWithFiles } from "./permohonan-upload.service";
+import { postCreateOnBehalfWithFiles, postCreateWithFiles } from "./permohonan-upload.service";
 
 // ── Employee, own rows ────────────────────────────────────────────────────────
 /** `work_date` sets the date of the `time_zone` in the answer (the zone of the work location on that date). */
@@ -99,5 +99,8 @@ export const previewOnBehalf = async (body: RequestPermohonanPreviewOnBehalfDTO)
     unwrapBff(await permohonanPreviewFn({ data: { body } }));
 export const createOnBehalf = async (body: RequestPermohonanCreateOnBehalfDTO): Promise<ResponsePermohonanRequestDTO> =>
     unwrapBff(await permohonanCreateFn({ data: { body } }));
+/** The HR create with files goes through the HR create route of this app (multipart, `permohonan-upload.service.ts`). */
+export const createOnBehalfWithFiles = async (body: RequestPermohonanCreateOnBehalfDTO, files: readonly File[]): Promise<ResponsePermohonanRequestDTO> =>
+    postCreateOnBehalfWithFiles(body, files);
 export const lookupEmployees = async (query: QueryPermohonanLookupEmployeesDTO = {}): Promise<ResponsePermohonanEmployeeLookupDTO> =>
     unwrapBff(await permohonanLookupEmployeesFn({ data: { query } }));

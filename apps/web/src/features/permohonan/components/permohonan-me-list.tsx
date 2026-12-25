@@ -63,9 +63,10 @@ function StatusChips({ active }: { active: PermohonanStatusDTO | undefined }) {
  */
 export function PermohonanMeList({ status }: { status: PermohonanStatusDTO | undefined }) {
     usePageTitle("Permohonan");
-    const { data, isLoading, isError, isFetchNextPageError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useMyPermohonanRequests({
-        ...(status ? { status } : {}),
-    });
+    const { data, isLoading, isError, isFetchNextPageError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage, hasPreviousPage, isFetchingPreviousPage, fetchPreviousPage } =
+        useMyPermohonanRequests({
+            ...(status ? { status } : {}),
+        });
     const sentinelRef = useRef<HTMLDivElement>(null);
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
 
@@ -126,6 +127,12 @@ export function PermohonanMeList({ status }: { status: PermohonanStatusDTO | und
     } else {
         body = (
             <>
+                {/* At most 4 pages stay loaded: after the fifth page the first one is gone, and this button loads it again. */}
+                {hasPreviousPage && (
+                    <Button variant="outline" size="sm" disabled={isFetchingPreviousPage} onClick={() => void fetchPreviousPage()} className="self-center">
+                        {isFetchingPreviousPage ? "Memuat..." : "Muat Sebelumnya"}
+                    </Button>
+                )}
                 <ul className="flex flex-col gap-2">
                     {rows.map((row) => (
                         <RequestCard key={row.id} row={row} />
@@ -144,7 +151,9 @@ export function PermohonanMeList({ status }: { status: PermohonanStatusDTO | und
         );
     }
 
-    const showAction = rows.length > 0;
+    // The action stays above the chips for every state, except where the empty state of a list with no filter holds the same link.
+    const emptyHoldsAction = !isLoading && !isError && rows.length === 0 && !status;
+    const showAction = !emptyHoldsAction;
     return (
         <div className="flex w-full flex-col gap-4">
             <PermohonanTabs />

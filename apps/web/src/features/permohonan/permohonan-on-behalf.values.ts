@@ -1,19 +1,20 @@
 // The form of HR on behalf of an employee (permohonan ui.md → HR on behalf, BR11). The kind checks and the reason of HR
 // come from `@hris/shared` (one source, FF02). This file turns "" into a missing key and adds the employee. No `z.coerce`
-// (FF04). The form has no file field: the create goes as JSON. The form options of the employee carry the work zone on the
+// (FF04). The form holds the attachments like the own form (BR13): with a file the create goes as multipart, without as JSON. The form options of the employee carry the work zone on the
 // work date (amendment A2), so the attendance fix offers every sub-kind and turns local times into instants of that zone.
-import { PERMOHONAN_KIND_FIELDS, PermohonanOnBehalfReasonSchema } from "@hris/shared/permohonan/common.schema";
+import { PERMOHONAN_KIND_FIELDS, PermohonanKindSchema, PermohonanOnBehalfReasonSchema } from "@hris/shared/permohonan/common.schema";
 import { RequestPermohonanPreviewOnBehalfSchema, toRequestPermohonanPreview } from "@hris/shared/permohonan/request.schema";
 import { z } from "zod";
 import type { RequestPermohonanPreviewOnBehalfDTO } from "@/lib/contract-types";
-import { attendanceTimesValid, attendanceTimeTexts, refineAttendanceTimes } from "./permohonan-form.values";
+import { PermohonanFileSchema, attendanceTimesValid, attendanceTimeTexts, refineAttachmentFiles, refineAttendanceTimes } from "./permohonan-form.values";
 import type { PermohonanCreateOnBehalfCommand } from "./use.permohonan";
 
 const TEXT_FIELDS = ["leave_type_id", "start_date", "end_date", "day_part", "work_date", "change_kind", "custom_start", "custom_end", "attendance_kind", "reason"] as const;
 
 const FormShape = z.object({
     employee_id: z.string(),
-    kind: z.enum(["TIME_OFF", "DAY_CHANGE", "ATTENDANCE"], { message: "Jenis permohonan wajib dipilih" }),
+    // The kinds come from the shared schema (FF02): a change of the kinds there reaches the form type.
+    kind: PermohonanKindSchema,
     leave_type_id: z.string(),
     start_date: z.string(),
     end_date: z.string(),
@@ -27,6 +28,7 @@ const FormShape = z.object({
     proposed_out: z.string(),
     reason: z.string(),
     on_behalf_reason: z.string(),
+    files: z.array(PermohonanFileSchema),
 });
 
 export type OnBehalfFormValues = z.input<typeof FormShape>;
@@ -47,6 +49,7 @@ export const onBehalfFormDefaults = (): OnBehalfFormValues => ({
     proposed_out: "",
     reason: "",
     on_behalf_reason: "",
+    files: [],
 });
 
 /**
@@ -85,6 +88,7 @@ export const onBehalfFormSchemaFor = (timeZone: string | null) =>
             for (const issue of kind.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
         }
         if (values.kind === "ATTENDANCE") refineAttendanceTimes(values, timeZone, ctx);
+        refineAttachmentFiles(values.files, ctx);
     });
 export const onBehalfFormSchema = onBehalfFormSchemaFor(null);
 
@@ -107,5 +111,6 @@ export function toOnBehalfCreateCommand(values: z.output<typeof onBehalfFormSche
         ...toRequestPermohonanPreview(checked),
         employee_id: checked.employee_id,
         on_behalf_reason: PermohonanOnBehalfReasonSchema.parse(values.on_behalf_reason),
+        ...(values.files.length > 0 ? { files: values.files } : {}),
     };
 }

@@ -3,7 +3,7 @@ import { ApiClientError } from "@/lib/api-error";
 import { SessionError, type SessionData } from "@/lib/session.server";
 import type { SessionCallContext } from "@/lib/session-call.server";
 import type { FileRouteDeps } from "@/features/me/file-route.server";
-import { PERMOHONAN_UPLOAD_RULES, handlePermohonanCreateUpload } from "@/features/permohonan/permohonan-route.server";
+import { PERMOHONAN_UPLOAD_RULES, handlePermohonanCreateUpload, handlePermohonanOnBehalfUpload } from "@/features/permohonan/permohonan-route.server";
 
 // AC13, AC30, BR13 (file-upload skill): the create route of the employee form. A request that fails a check never reaches the API.
 const ORIGIN = "https://hris.example.test";
@@ -141,6 +141,18 @@ describe("handlePermohonanCreateUpload: the forward", () => {
         expect(call).toHaveBeenCalledTimes(1);
         const body = (await response.json()) as { ok: boolean };
         expect(body.ok).toBe(true);
+    });
+
+    it("forwards the HR create to the HR operation, with the same checks (tofe-r1-s31-F1)", async () => {
+        const { deps, call } = setup();
+        const response = await handlePermohonanOnBehalfUpload(deps, await createRequest());
+        expect(response.status).toBe(200);
+        expect(call).toHaveBeenCalledTimes(1);
+        expect(call.mock.calls[0]).toContain(PERMOHONAN_UPLOAD_RULES.onBehalfApiPath);
+        const big = file(PERMOHONAN_UPLOAD_RULES.maxFileBytes + 1);
+        const refused = await handlePermohonanOnBehalfUpload(deps, await createRequest({ parts: [["payload", PAYLOAD], ["files", big]] }));
+        expect(refused.status).toBe(413);
+        expect(call).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the status and body of an API refusal", async () => {

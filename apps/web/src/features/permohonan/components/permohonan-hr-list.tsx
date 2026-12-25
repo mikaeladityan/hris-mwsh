@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useReturnToLastPage } from "@/lib/list-page";
 import { PERMISSIONS } from "@/shared/permissions";
 import { HR_LIST_TAKE, countHrFilters, toHrListQuery, type HrListSearch } from "../permohonan-hr.search";
 import { usePermohonanList } from "../use.permohonan";
@@ -29,6 +30,9 @@ export function PermohonanHrList({ search, onSearch }: Props) {
     const list = usePermohonanList(toHrListQuery(search));
     const items = list.data?.items ?? [];
     const hasFilter = countHrFilters(search) > 0;
+    const take = search.take ?? HR_LIST_TAKE;
+    // A page behind the last page keeps its pager and moves to the last page, with the same filters (DS-G06).
+    useReturnToLastPage({ page: search.page, total: list.data?.total, take, settled: !list.isFetching, onPage: (page) => onSearch({ ...search, page }) });
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -50,7 +54,7 @@ export function PermohonanHrList({ search, onSearch }: Props) {
                             <TableLoadError object="permohonan" onRetry={() => void list.refetch()} />
                         ) : list.isLoading ? (
                             <TableSkeleton />
-                        ) : !list.isFetching && items.length === 0 ? (
+                        ) : !list.isFetching && list.data?.total === 0 ? (
                             <div className="flex flex-col items-center gap-3 py-10 text-center">
                                 <p className="text-sm text-muted-foreground">{hasFilter ? "Tidak ada permohonan untuk filter ini" : "Belum ada permohonan"}</p>
                                 {hasFilter && (
@@ -66,9 +70,9 @@ export function PermohonanHrList({ search, onSearch }: Props) {
                                 data={items}
                                 getRowId={(row) => row.id}
                                 page={search.page}
-                                pageSize={HR_LIST_TAKE}
+                                pageSize={take}
                                 total={list.data?.total ?? 0}
-                                pageLength={[HR_LIST_TAKE]}
+                                pageLength={[take]}
                                 onPageChange={(page) => onSearch({ ...search, page })}
                                 onPageSizeChange={() => undefined}
                             />

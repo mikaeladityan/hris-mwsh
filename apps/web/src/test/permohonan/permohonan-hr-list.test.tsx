@@ -153,6 +153,18 @@ describe("HrRequestList", () => {
         expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
     });
 
+    it("sends the take of the URL (tofe-r1-s28-F1)", () => {
+        renderList({ page: 2, take: 10 });
+        expect(mocks.listCalls[0]).toEqual({ page: 2, take: 10 });
+    });
+
+    it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s26-F1)", () => {
+        Object.assign(mocks.list, { data: { items: [], total: 12, page: 2, take: 25 } });
+        const { onSearch } = renderList({ page: 2 });
+        expect(screen.queryByText("Belum ada permohonan")).toBeNull();
+        expect(onSearch).toHaveBeenCalledWith({ page: 1 });
+    });
+
     it("goes to the next page through the URL search", () => {
         const { onSearch } = renderList({ page: 1, status: "PENDING" });
         fireEvent.click(screen.getByRole("button", { name: /Halaman berikutnya|Berikutnya|next/i }));

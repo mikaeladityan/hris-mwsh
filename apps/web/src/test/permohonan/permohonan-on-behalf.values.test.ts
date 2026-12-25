@@ -80,6 +80,29 @@ describe("toOnBehalfPreviewBody", () => {
     });
 });
 
+describe("attachments of HR (BR13, tofe-r1-s29-F1)", () => {
+    const pdf = (bytes = 10, type = "application/pdf") => new File([new Uint8Array(bytes)], "surat.pdf", { type });
+
+    it("accepts up to 3 files of JPG, PNG, or PDF within 5 MB, and carries them in the command", () => {
+        const values = timeOff({ files: [pdf(), pdf()] });
+        const parsed = onBehalfFormSchema.parse(values);
+        expect(toOnBehalfCreateCommand(parsed).files).toHaveLength(2);
+        expect(toOnBehalfCreateCommand(onBehalfFormSchema.parse(timeOff()))).not.toHaveProperty("files");
+    });
+
+    it("refuses a fourth file, a wrong type, and a file above 5 MB at the files field", () => {
+        for (const files of [[pdf(), pdf(), pdf(), pdf()], [pdf(10, "image/gif")], [pdf(5 * 1024 * 1024 + 1)]]) {
+            const result = onBehalfFormSchema.safeParse(timeOff({ files }));
+            expect(result.success).toBe(false);
+            if (!result.success) expect(result.error.issues.some((issue) => issue.path[0] === "files")).toBe(true);
+        }
+    });
+
+    it("keeps the files out of the preview body", () => {
+        expect(toOnBehalfPreviewBody(timeOff({ files: [pdf()] }))).not.toHaveProperty("files");
+    });
+});
+
 describe("toOnBehalfCreateCommand", () => {
     it("adds the employee and the reason of HR, and no empty key of another kind", () => {
         const parsed = onBehalfFormSchema.parse(timeOff({ work_date: "2027-03-01", reason: "  Sakit  " }));

@@ -109,10 +109,36 @@ describe("permohonanQueries.meRequests (infinite scroll by page number, at most 
         expect(options.maxPages).toBe(PERMOHONAN_ME_MAX_PAGES);
     });
 
+    it("asks for the previous page while the loaded window starts after page 1 (tofe-r1-s30-F2)", () => {
+        const previous = options.getPreviousPageParam as (first: { page: number }) => number | undefined;
+        expect(previous({ page: 2 })).toBe(1);
+        expect(previous({ page: 5 })).toBe(4);
+        expect(previous({ page: 1 })).toBeUndefined();
+    });
+
     it("splits the key by status", () => {
         expect(permohonanQueries.meRequests("a1", { status: "PENDING" }).queryKey).not.toEqual(
             permohonanQueries.meRequests("a1", { status: "APPROVED" }).queryKey,
         );
+    });
+});
+
+describe("keys without personal data (FS11, tofe-r1-s30-F1)", () => {
+    const EMPLOYEE = "11111111-1111-4111-8111-111111111111";
+
+    it("keep the preview body and the lookup text out of the key, and still split them per input", () => {
+        const body = { kind: "TIME_OFF", leave_type_id: EMPLOYEE, start_date: "2027-01-11" } as const;
+        const own = permohonanQueries.mePreview("a1", body).queryKey;
+        expect(JSON.stringify(own)).not.toContain("2027-01-11");
+        expect(permohonanQueries.mePreview("a1", body).queryKey).toEqual(own);
+        expect(permohonanQueries.mePreview("a1", { ...body, start_date: "2027-01-12" }).queryKey).not.toEqual(own);
+
+        const hr = permohonanQueries.previewOnBehalf("a1", { ...body, employee_id: EMPLOYEE }).queryKey;
+        expect(JSON.stringify(hr)).not.toContain(EMPLOYEE);
+
+        const one = permohonanQueries.employeeLookup("a1", { search: "Budi Santoso" }).queryKey;
+        expect(JSON.stringify(one)).not.toContain("Budi");
+        expect(permohonanQueries.employeeLookup("a1", { search: "Sari" }).queryKey).not.toEqual(one);
     });
 });
 

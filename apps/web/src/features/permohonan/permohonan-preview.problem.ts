@@ -10,7 +10,8 @@ export interface PreviewProblem {
     message: string;
 }
 
-const DATE_CODES = ["OVERLAP", "NO_WORK_DAY", "DATE_PAST", "PATTERN_NOT_ALLOWED", "DEADLINE_PASSED"];
+// `PATTERN_NOT_ALLOWED` is about the pattern of a day change, not about one date: it shows in the banner (ui.md → Forms).
+const DATE_CODES = ["OVERLAP", "NO_WORK_DAY", "DATE_PAST", "DEADLINE_PASSED"];
 
 /**
  * The problem of a preview error, or null for an error that is not a rule answer (the form then shows a load message).

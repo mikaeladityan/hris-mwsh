@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
-import { postCreateWithFiles } from "@/features/permohonan/permohonan-upload.service";
-import type { RequestPermohonanCreateDTO } from "@/lib/contract-types";
+import { postCreateOnBehalfWithFiles, postCreateWithFiles } from "@/features/permohonan/permohonan-upload.service";
+import type { RequestPermohonanCreateDTO, RequestPermohonanCreateOnBehalfDTO } from "@/lib/contract-types";
+import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -32,6 +33,24 @@ describe("postCreateWithFiles (browser side of the create route, AC13, AC30)", (
         expect(form.getAll("payload")).toEqual([JSON.stringify(body)]);
         expect(form.getAll("files")).toHaveLength(2);
         expect([...new Set(form.keys())].sort()).toEqual(["files", "payload"]);
+    });
+
+    it("treats a success without the stored request as a lost answer, not as a confirmation (tofe-r1-s29-F2)", async () => {
+        stubFetch(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        const error = await postCreateWithFiles(body, [pdf()]).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(Error);
+        expect(error).not.toBeInstanceOf(ApiClientError);
+        expect(classifyMutationOutcome(error)).toBe("uncertain");
+    });
+
+    it("posts the HR create to the HR route (tofe-r1-s29-F1)", async () => {
+        const fetchMock = stubFetch(new Response(JSON.stringify({ ok: true, data: { id: "r2" } }), { status: 200 }));
+        const hrBody = { ...body, employee_id: "22222222-2222-4222-8222-222222222222", on_behalf_reason: "Karyawan sakit dan tidak bisa mengajukan" } as RequestPermohonanCreateOnBehalfDTO;
+        await expect(postCreateOnBehalfWithFiles(hrBody, [pdf()])).resolves.toEqual({ id: "r2" });
+        const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        expect(path).toBe("/api/permohonan/requests");
+        expect((init.body as FormData).getAll("payload")).toEqual([JSON.stringify(hrBody)]);
+        expect((init.body as FormData).getAll("files")).toHaveLength(1);
     });
 
     it("throws the ApiClientError of a refusal, with its status and code", async () => {

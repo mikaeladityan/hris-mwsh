@@ -69,9 +69,11 @@ describe("usePermohonanPreviewOnBehalf", () => {
 });
 
 describe("permohonanQueries.previewOnBehalf", () => {
-    it("keys by account and body under the feature root, and never retries or stays stale", () => {
+    it("keys by account and an opaque id of the body under the feature root, and never retries or stays stale", () => {
         const options = permohonanQueries.previewOnBehalf("u1", BODY);
-        expect(options.queryKey).toEqual(["permohonan", "u1", "preview-onbehalf", BODY]);
+        expect(options.queryKey.slice(0, 3)).toEqual(["permohonan", "u1", "preview-onbehalf"]);
+        expect(JSON.stringify(options.queryKey)).not.toContain(BODY.employee_id);
+        expect(permohonanQueries.previewOnBehalf("u1", BODY).queryKey).toEqual(options.queryKey);
         expect(options.staleTime).toBe(0);
         expect(options.retry).toBe(false);
     });

@@ -15,8 +15,11 @@ const mocks = vi.hoisted(() => ({
         isFetchNextPageError: false,
         hasNextPage: false,
         isFetchingNextPage: false,
+        hasPreviousPage: false,
+        isFetchingPreviousPage: false,
         refetch: vi.fn(),
         fetchNextPage: vi.fn(),
+        fetchPreviousPage: vi.fn(),
     },
     detail: { data: undefined as unknown, error: null as unknown, isLoading: false, refetch: vi.fn() },
     openUrl: { mutate: vi.fn(), isPending: false, isError: false },
@@ -60,7 +63,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 const pages = (items: unknown[]) => ({ pages: [{ items, page: 1, take: 25, total: items.length }] });
 
 beforeEach(() => {
-    Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, hasNextPage: false });
+    Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, hasNextPage: false, hasPreviousPage: false });
     Object.assign(mocks.detail, { data: undefined, error: null, isLoading: false });
 });
 afterEach(() => {
@@ -108,6 +111,23 @@ describe("PermohonanMeList", () => {
         render(<PermohonanMeList status={undefined} />);
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
         expect(mocks.list.refetch).toHaveBeenCalled();
+    });
+
+    it("offers `Muat Sebelumnya` above the rows when the first loaded page is not page 1 (tofe-r1-s30-F2)", () => {
+        Object.assign(mocks.list, { hasPreviousPage: true });
+        render(<PermohonanMeList status={undefined} />);
+        fireEvent.click(screen.getByRole("button", { name: "Muat Sebelumnya" }));
+        expect(mocks.list.fetchPreviousPage).toHaveBeenCalled();
+    });
+
+    it("keeps `Buat Permohonan` above the chips after a failed first load and under a status chip (tofe-r1-s26-F2)", () => {
+        Object.assign(mocks.list, { data: undefined, isError: true });
+        const { unmount } = render(<PermohonanMeList status={undefined} />);
+        expect(screen.getAllByRole("link", { name: "Buat Permohonan" })).toHaveLength(1);
+        unmount();
+        Object.assign(mocks.list, { data: pages([]), isError: false });
+        render(<PermohonanMeList status="APPROVED" />);
+        expect(screen.getAllByRole("link", { name: "Buat Permohonan" })).toHaveLength(1);
     });
 
     it("offers `Muat Lagi` while a next page exists", () => {

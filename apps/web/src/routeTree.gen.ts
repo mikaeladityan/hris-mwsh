@@ -61,6 +61,7 @@ import { Route as ApiFilesScheduleAssignmentImportRouteImport } from './app/api/
 import { Route as ApiFilesScheduleAssignmentImportTemplateRouteImport } from './app/api/files/schedule-assignment-import-template'
 import { Route as ApiFilesSettingsMasterDataImportRouteImport } from './app/api/files/settings-master-data-import'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
+import { Route as ApiPermohonanRequestsRouteImport } from './app/api/permohonan/requests'
 import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
 import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
 import { Route as applicationAttendanceAnomaliesIndexRouteImport } from './app/(application)/attendance/anomalies/index'
@@ -428,6 +429,11 @@ const ApiFilesSettingsMasterDataImportRoute =
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   id: '/api/files/signature',
   path: '/api/files/signature',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPermohonanRequestsRoute = ApiPermohonanRequestsRouteImport.update({
+  id: '/api/permohonan/requests',
+  path: '/api/permohonan/requests',
   getParentRoute: () => rootRouteImport,
 } as any)
 const applicationAnnouncementIdIndexRoute =
@@ -957,6 +963,7 @@ export interface FileRoutesByFullPath {
   '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/api/permohonan/requests': typeof ApiPermohonanRequestsRoute
   '/account/': typeof applicationAccountIndexRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/announcement/': typeof applicationAnnouncementIndexRoute
@@ -1089,6 +1096,7 @@ export interface FileRoutesByTo {
   '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/api/permohonan/requests': typeof ApiPermohonanRequestsRoute
   '/account': typeof applicationAccountIndexRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/announcement': typeof applicationAnnouncementIndexRoute
@@ -1225,6 +1233,7 @@ export interface FileRoutesById {
   '/api/files/schedule-assignment-import-template': typeof ApiFilesScheduleAssignmentImportTemplateRoute
   '/api/files/settings-master-data-import': typeof ApiFilesSettingsMasterDataImportRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
+  '/api/permohonan/requests': typeof ApiPermohonanRequestsRoute
   '/(application)/account/': typeof applicationAccountIndexRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/announcement/': typeof applicationAnnouncementIndexRoute
@@ -1360,6 +1369,7 @@ export interface FileRouteTypes {
     | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/api/permohonan/requests'
     | '/account/'
     | '/activity-log/'
     | '/announcement/'
@@ -1492,6 +1502,7 @@ export interface FileRouteTypes {
     | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/api/permohonan/requests'
     | '/account'
     | '/activity-log'
     | '/announcement'
@@ -1627,6 +1638,7 @@ export interface FileRouteTypes {
     | '/api/files/schedule-assignment-import-template'
     | '/api/files/settings-master-data-import'
     | '/api/files/signature'
+    | '/api/permohonan/requests'
     | '/(application)/account/'
     | '/(application)/activity-log/'
     | '/(application)/announcement/'
@@ -1745,6 +1757,7 @@ export interface RootRouteChildren {
   ApiFilesScheduleAssignmentImportTemplateRoute: typeof ApiFilesScheduleAssignmentImportTemplateRoute
   ApiFilesSettingsMasterDataImportRoute: typeof ApiFilesSettingsMasterDataImportRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
+  ApiPermohonanRequestsRoute: typeof ApiPermohonanRequestsRoute
   ApiPermohonanMeRequestsRoute: typeof ApiPermohonanMeRequestsRoute
 }
 
@@ -2112,6 +2125,13 @@ declare module '@tanstack/react-router' {
       path: '/api/files/signature'
       fullPath: '/api/files/signature'
       preLoaderRoute: typeof ApiFilesSignatureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/permohonan/requests': {
+      id: '/api/permohonan/requests'
+      path: '/api/permohonan/requests'
+      fullPath: '/api/permohonan/requests'
+      preLoaderRoute: typeof ApiPermohonanRequestsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(application)/announcement/$id/': {
@@ -3000,6 +3020,7 @@ const rootRouteChildren: RootRouteChildren = {
     ApiFilesScheduleAssignmentImportTemplateRoute,
   ApiFilesSettingsMasterDataImportRoute: ApiFilesSettingsMasterDataImportRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
+  ApiPermohonanRequestsRoute: ApiPermohonanRequestsRoute,
   ApiPermohonanMeRequestsRoute: ApiPermohonanMeRequestsRoute,
 }
 export const routeTree = rootRouteImport

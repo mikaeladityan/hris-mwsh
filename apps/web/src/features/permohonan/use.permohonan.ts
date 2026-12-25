@@ -273,8 +273,8 @@ export function useFormPermohonanCreate(slot: PermohonanCreateSlot) {
     });
 }
 
-/** The HR create request without its key (JSON). */
-export type PermohonanCreateOnBehalfCommand = Omit<RequestPermohonanCreateOnBehalfDTO, "idempotency_key">;
+/** The HR create request without its key. With `files` it goes through the HR file route (multipart); without, as JSON. */
+export type PermohonanCreateOnBehalfCommand = Omit<RequestPermohonanCreateOnBehalfDTO, "idempotency_key"> & { files?: readonly File[] };
 type PermohonanCreateOnBehalfTarget = { kind: "permohonan-create-onbehalf" };
 export type PermohonanCreateOnBehalfSlot = SessionCommandSlot<PermohonanCreateOnBehalfCommand, PermohonanCreateOnBehalfTarget>;
 
@@ -285,8 +285,11 @@ export function useFormPermohonanCreateOnBehalf(slot: PermohonanCreateOnBehalfSl
     return useSessionCommand<PermohonanCreateOnBehalfCommand, ResponsePermohonanRequestDTO, PermohonanCreateOnBehalfTarget>({
         slot,
         target: { kind: "permohonan-create-onbehalf" },
-        execute: (command, idempotency_key) =>
-            permohonanService.createOnBehalf({ ...command, idempotency_key } as RequestPermohonanCreateOnBehalfDTO),
+        execute: (command, idempotency_key) => {
+            const { files, ...fields } = command;
+            const body = { ...fields, idempotency_key } as RequestPermohonanCreateOnBehalfDTO;
+            return files && files.length > 0 ? permohonanService.createOnBehalfWithFiles(body, files) : permohonanService.createOnBehalf(body);
+        },
         postReplayCodes: PERMOHONAN_POST_REPLAY_CODES,
         releaseCodes: PERMOHONAN_RELEASE_CODES,
         dependents: [PERMOHONAN_KEY],

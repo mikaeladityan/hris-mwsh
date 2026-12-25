@@ -24,6 +24,7 @@ vi.mock("@/features/permohonan/permohonan.service", () => ({
   decide: vi.fn(),
   formOptions: vi.fn(),
   createOnBehalf: vi.fn(),
+  createOnBehalfWithFiles: vi.fn(),
   lookupEmployees: vi.fn(),
 }));
 
@@ -34,6 +35,8 @@ import * as permohonanService from "@/features/permohonan/permohonan.service";
 import {
   useFormPermohonanCancel,
   useFormPermohonanCreate,
+  useFormPermohonanCreateOnBehalf,
+  usePermohonanCreateOnBehalfSlot,
   usePermohonanCreateSlot,
   useFormPermohonanDecision,
   useFormPermohonanOvertimeDecision,
@@ -234,6 +237,33 @@ describe("own create write (AC13, AC30)", () => {
     });
     expect(vi.mocked(permohonanService.meCreateWithFiles).mock.calls).toEqual([[{ ...command, idempotency_key: expect.stringMatching(UUID) }, [file]]]);
     expect(vi.mocked(permohonanService.meCreate)).not.toHaveBeenCalled();
+  });
+});
+
+describe("HR create write with files (BR11, BR13, tofe-r1-s31-F1)", () => {
+  const command = { employee_id: ID, on_behalf_reason: "Karyawan sakit dan tidak bisa mengajukan", kind: "TIME_OFF", leave_type_id: ID, start_date: "2027-01-11" } as const;
+
+  it("sends JSON when the form holds no file", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.createOnBehalf).mockResolvedValue({ id: ID } as never);
+    const { result } = renderHook(() => useFormPermohonanCreateOnBehalf(usePermohonanCreateOnBehalfSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...command, files: [] });
+    });
+    expect(vi.mocked(permohonanService.createOnBehalf).mock.calls).toEqual([[{ ...command, idempotency_key: expect.stringMatching(UUID) }]]);
+    expect(vi.mocked(permohonanService.createOnBehalfWithFiles)).not.toHaveBeenCalled();
+  });
+
+  it("sends the files through the HR file route, and the body holds no `files` key", async () => {
+    const { wrapper } = setup();
+    vi.mocked(permohonanService.createOnBehalfWithFiles).mockResolvedValue({ id: ID } as never);
+    const file = new File([new Uint8Array(4)], "surat.pdf", { type: "application/pdf" });
+    const { result } = renderHook(() => useFormPermohonanCreateOnBehalf(usePermohonanCreateOnBehalfSlot()), { wrapper });
+    await act(async () => {
+      await result.current.submit({ ...command, files: [file] });
+    });
+    expect(vi.mocked(permohonanService.createOnBehalfWithFiles).mock.calls).toEqual([[{ ...command, idempotency_key: expect.stringMatching(UUID) }, [file]]]);
+    expect(vi.mocked(permohonanService.createOnBehalf)).not.toHaveBeenCalled();
   });
 });
 

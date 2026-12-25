@@ -12,6 +12,8 @@ const MIB = 1024 * 1024;
 /** Limits of the contract (`permohonanMeCreate`): 5 MiB per file, 3 files, JPEG, PNG, PDF. The payload is small JSON. */
 export const PERMOHONAN_UPLOAD_RULES = {
     apiPath: "/api/app/permohonan/me/requests",
+    /** HR on behalf of an employee (`permohonanCreate`): same parts, same limits. */
+    onBehalfApiPath: "/api/app/permohonan/requests",
     maxFileBytes: 5 * MIB,
     maxFiles: 3,
     fileTypes: ["image/jpeg", "image/png", "application/pdf"],
@@ -33,7 +35,18 @@ function isJsonObject(text: string): boolean {
 }
 
 /** Handles `POST /api/permohonan/me/requests`: the checks, then one call to the API with the payload and the files. */
-export async function handlePermohonanCreateUpload(deps: FileRouteDeps, request: Request): Promise<Response> {
+export const handlePermohonanCreateUpload = (deps: FileRouteDeps, request: Request): Promise<Response> =>
+    forwardCreate(deps, request, PERMOHONAN_UPLOAD_RULES.apiPath);
+
+/** Handles `POST /api/permohonan/requests` (HR on behalf of an employee, BR11): the same checks, forwarded to the HR operation. */
+export const handlePermohonanOnBehalfUpload = (deps: FileRouteDeps, request: Request): Promise<Response> =>
+    forwardCreate(deps, request, PERMOHONAN_UPLOAD_RULES.onBehalfApiPath);
+
+async function forwardCreate(
+    deps: FileRouteDeps,
+    request: Request,
+    apiPath: typeof PERMOHONAN_UPLOAD_RULES.apiPath | typeof PERMOHONAN_UPLOAD_RULES.onBehalfApiPath,
+): Promise<Response> {
     const rules = PERMOHONAN_UPLOAD_RULES;
 
     // The global CSRF middleware of `start.ts` runs first; this check keeps the route safe without it.
@@ -82,6 +95,6 @@ export async function handlePermohonanCreateUpload(deps: FileRouteDeps, request:
     }
 
     // The own token, never the act-as token: the API route forbids act-as (`x-guards: forbid-act-as`).
-    const result = await callAsSession(deps.callDeps, context, rules.apiPath, "post", { formData: forward, tokenKind: "own" });
+    const result = await callAsSession(deps.callDeps, context, apiPath, "post", { formData: forward, tokenKind: "own" });
     return respond(result, result.ok ? 200 : result.status);
 }
