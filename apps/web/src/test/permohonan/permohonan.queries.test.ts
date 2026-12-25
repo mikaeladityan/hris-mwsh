@@ -1,0 +1,117 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/features/permohonan/permohonan.service", () => ({
+    meFormOptions: vi.fn(),
+    meList: vi.fn(),
+    meDetail: vi.fn(),
+    inbox: vi.fn(),
+    overtimeOrderDetail: vi.fn(),
+    listRequests: vi.fn(),
+    detail: vi.fn(),
+    formOptions: vi.fn(),
+    lookupEmployees: vi.fn(),
+}));
+
+import {
+    PERMOHONAN_INBOX_STALE_TIME,
+    PERMOHONAN_INBOX_WINDOW,
+    PERMOHONAN_KEY,
+    PERMOHONAN_LIST_STALE_TIME,
+    PERMOHONAN_ME_MAX_PAGES,
+    PERMOHONAN_ME_TAKE,
+    isInsideInboxWindow,
+    permohonanQueries,
+} from "@/features/permohonan/permohonan.queries";
+import * as permohonanService from "@/features/permohonan/permohonan.service";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+
+describe("permohonanQueries keys (FD05, FS02)", () => {
+    it("nest every key under the permohonan root and carry the account scope", () => {
+        const keys = [
+            permohonanQueries.meFormOptions("a1").queryKey,
+            permohonanQueries.meRequests("a1", {}).queryKey,
+            permohonanQueries.meRequest("a1", ID).queryKey,
+            permohonanQueries.inbox("a1", {}).queryKey,
+            permohonanQueries.overtimeOrder("a1", ID).queryKey,
+            permohonanQueries.requests("a1", {}).queryKey,
+            permohonanQueries.request("a1", ID).queryKey,
+            permohonanQueries.formOptions("a1", { employee_id: ID }).queryKey,
+            permohonanQueries.employeeLookup("a1", {}).queryKey,
+        ];
+        for (const key of keys) expect(key.slice(0, 2)).toEqual([...PERMOHONAN_KEY, "a1"]);
+    });
+
+    it("split the key by account, by tab, and by page, so cached pages never mix", () => {
+        expect(permohonanQueries.inbox("a1", {}).queryKey).not.toEqual(permohonanQueries.inbox("a2", {}).queryKey);
+        expect(permohonanQueries.inbox("a1", { tab: "waiting" }).queryKey).not.toEqual(
+            permohonanQueries.inbox("a1", { tab: "team" }).queryKey,
+        );
+        expect(permohonanQueries.inbox("a1", { page: 1 }).queryKey).not.toEqual(permohonanQueries.inbox("a1", { page: 2 }).queryKey);
+        expect(permohonanQueries.inbox("a1", { cursor: "c1" }).queryKey).not.toEqual(
+            permohonanQueries.inbox("a1", { cursor: "c2" }).queryKey,
+        );
+        expect(permohonanQueries.requests("a1", { page: 1 }).queryKey).not.toEqual(permohonanQueries.requests("a1", { page: 2 }).queryKey);
+    });
+});
+
+describe("permohonanQueries staleTime (permohonan/ui.md → List mode)", () => {
+    it("uses 15 s for the queue and 30 s for the HR list and the own list", () => {
+        expect(PERMOHONAN_INBOX_STALE_TIME).toBe(15_000);
+        expect(PERMOHONAN_LIST_STALE_TIME).toBe(30_000);
+        expect(permohonanQueries.inbox("a1", {}).staleTime).toBe(PERMOHONAN_INBOX_STALE_TIME);
+        expect(permohonanQueries.requests("a1", {}).staleTime).toBe(PERMOHONAN_LIST_STALE_TIME);
+        expect(permohonanQueries.meRequests("a1", {}).staleTime).toBe(PERMOHONAN_LIST_STALE_TIME);
+    });
+
+    it("calls the service with the params of the key", async () => {
+        vi.mocked(permohonanService.inbox).mockResolvedValue({ items: [] } as never);
+        vi.mocked(permohonanService.listRequests).mockResolvedValue({ items: [] } as never);
+        await (permohonanQueries.inbox("a1", { tab: "team", page: 2, take: 25 }).queryFn as () => Promise<unknown>)();
+        await (permohonanQueries.requests("a1", { page: 3 }).queryFn as () => Promise<unknown>)();
+        expect(vi.mocked(permohonanService.inbox).mock.calls).toEqual([[{ tab: "team", page: 2, take: 25 }]]);
+        expect(vi.mocked(permohonanService.listRequests).mock.calls).toEqual([[{ page: 3 }]]);
+    });
+});
+
+describe("permohonanQueries.meRequests (infinite scroll by page number, at most 100 rows)", () => {
+    const options = permohonanQueries.meRequests("a1", {});
+    const fetchPage = options.queryFn as (c: { pageParam: number }) => Promise<unknown>;
+
+    it("loads each page with the take and the status filter", async () => {
+        vi.mocked(permohonanService.meList).mockResolvedValue({ items: [], total: 0, page: 1, take: 25 } as never);
+        expect(options.initialPageParam).toBe(1);
+        await fetchPage({ pageParam: 1 });
+        await (permohonanQueries.meRequests("a1", { status: "PENDING" }).queryFn as typeof fetchPage)({ pageParam: 2 });
+        expect(vi.mocked(permohonanService.meList).mock.calls).toEqual([
+            [{ page: 1, take: PERMOHONAN_ME_TAKE }],
+            [{ status: "PENDING", page: 2, take: PERMOHONAN_ME_TAKE }],
+        ]);
+    });
+
+    it("asks for the next page only while rows remain, and never loads more than 100 rows", () => {
+        const next = options.getNextPageParam as (last: { page: number; take: number; total: number }) => number | undefined;
+        expect(next({ page: 1, take: 25, total: 26 })).toBe(2);
+        expect(next({ page: 2, take: 25, total: 26 })).toBeUndefined();
+        expect(next({ page: 1, take: 25, total: 25 })).toBeUndefined();
+        expect(next({ page: 1, take: 25, total: 0 })).toBeUndefined();
+        expect(PERMOHONAN_ME_TAKE * PERMOHONAN_ME_MAX_PAGES).toBeLessThanOrEqual(100);
+        expect(options.maxPages).toBe(PERMOHONAN_ME_MAX_PAGES);
+    });
+
+    it("splits the key by status", () => {
+        expect(permohonanQueries.meRequests("a1", { status: "PENDING" }).queryKey).not.toEqual(
+            permohonanQueries.meRequests("a1", { status: "APPROVED" }).queryKey,
+        );
+    });
+});
+
+describe("isInsideInboxWindow (BR20: page × take ≤ 1000, else the cursor)", () => {
+    it("accepts a page number up to the window and refuses one beyond it", () => {
+        expect(PERMOHONAN_INBOX_WINDOW).toBe(1000);
+        expect(isInsideInboxWindow(10, 100)).toBe(true);
+        expect(isInsideInboxWindow(40, 25)).toBe(true);
+        expect(isInsideInboxWindow(41, 25)).toBe(false);
+        expect(isInsideInboxWindow(11, 100)).toBe(false);
+    });
+});
