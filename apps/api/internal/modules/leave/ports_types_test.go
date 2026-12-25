@@ -4,9 +4,28 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/leave/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
+
+// countingSettings counts the type-number reads so that a test can prove the batch read (D09).
+type countingSettings struct {
+	fixedSettings
+	single int
+	batch  int
+}
+
+func (c *countingSettings) TypeNumbers(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (TypeNumbers, error) {
+	c.single++
+	return c.fixedSettings.TypeNumbers(ctx, d, typeID, asOf)
+}
+
+func (c *countingSettings) TypeNumbersFor(ctx context.Context, d store.DBTX, typeIDs []string, asOf time.Time) (map[string]TypeNumbers, error) {
+	c.batch++
+	return c.fixedSettings.TypeNumbersFor(ctx, d, typeIDs, asOf)
+}
 
 // seedType inserts a list item of the kind leave_type and its attributes row.
 func (e *storeEnv) seedType(code, name string, sortOrder int, active bool, deducts, rule, basis string, gender any) string {
@@ -39,11 +58,15 @@ func TestLeaveTypeReaderFormOptions(t *testing.T) {
 	menstrual := l.seedType("MENS", "Haid", 30, true, "NONE", "ALWAYS", "CALENDAR_DAYS", "FEMALE")
 	_ = l.seedType("OLD", "Lama", 5, false, "NONE", "NEVER", "WORK_DAYS", nil)
 
-	reader := NewTypes(fixedSettings{numbers: map[string]TypeNumbers{
+	// SICK carries the opposite attribute values of ANNUAL, so a reader that drops an attribute fails (BR10, BR11, BR12).
+	mustExec(t, l.pool, `UPDATE leave_types SET paid = false, allows_half_day = false, excuses_attendance = false WHERE item_id = $1`, sick)
+
+	settings := &countingSettings{fixedSettings: fixedSettings{numbers: map[string]TypeNumbers{
 		annual:    {MaxDaysPerRequest: 12, BackdateMaxWorkDays: 0, AttachmentFromDay: 2},
 		sick:      {MaxDaysPerRequest: 30, BackdateMaxWorkDays: 3, AttachmentFromDay: 2},
 		menstrual: {MaxDaysPerRequest: 2, BackdateMaxWorkDays: 1, AttachmentFromDay: 1},
-	}})
+	}}}
+	reader := NewTypes(settings)
 	ctx := context.Background()
 	asOf := day("2026-06-01")
 
@@ -72,6 +95,16 @@ func TestLeaveTypeReaderFormOptions(t *testing.T) {
 			got[1].BackdateMaxWorkDays != 3 || !got[1].AttachmentAllowed || got[1].AttachmentRequired {
 			t.Fatalf("sick option = %+v", got[1])
 		}
+		if !got[0].Paid || !got[0].AllowsHalfDay || !got[0].ExcusesAttendance {
+			t.Fatalf("annual attributes = %+v, want paid, half day, and excuses attendance", got[0])
+		}
+		if got[1].Paid || got[1].AllowsHalfDay || got[1].ExcusesAttendance {
+			t.Fatalf("sick attributes = %+v, want none of them", got[1])
+		}
+	}
+	// D09: the numbers of all types come in one batch read, not one read per type.
+	if settings.single != 0 || settings.batch != 2 {
+		t.Fatalf("settings reads: single %d, batch %d; want 0 and 2 (one batch per FormOptions call)", settings.single, settings.batch)
 	}
 
 	got, err := reader.FormOptions(ctx, l.pool, timeoffports.FormOptionsInput{EmployeeID: woman, AsOf: asOf})
@@ -94,12 +127,21 @@ func TestLeaveTypeReaderGet(t *testing.T) {
 	l := newLedgerEnv(t)
 	annual := l.seedType("ANNUAL", "Tahunan", 10, true, "ANNUAL", "NEVER", "WORK_DAYS", nil)
 	old := l.seedType("OLD", "Lama", 5, false, "NONE", "NEVER", "WORK_DAYS", nil)
+	free := l.seedType("FREE", "Bebas", 20, true, "NONE", "NEVER", "WORK_DAYS", nil)
+	mustExec(t, l.pool, `UPDATE leave_types SET paid = false, allows_half_day = false, excuses_attendance = false WHERE item_id = $1`, free)
 	reader := NewTypes(fixedSettings{numbers: map[string]TypeNumbers{annual: {MaxDaysPerRequest: 12, AttachmentFromDay: 2}}})
 	ctx := context.Background()
 
 	got, err := reader.Get(ctx, l.pool, annual, day("2026-06-01"))
 	if err != nil || got.ID != annual || got.Name != "Tahunan" || got.MaxDaysPerRequest != 12 || got.Deducts != timeoffports.DeductsAnnual {
 		t.Fatalf("Get = %+v, %v", got, err)
+	}
+	if !got.Paid || !got.AllowsHalfDay || !got.ExcusesAttendance {
+		t.Fatalf("Get annual attributes = %+v, want paid, half day, and excuses attendance", got)
+	}
+	got, err = reader.Get(ctx, l.pool, free, day("2026-06-01"))
+	if err != nil || got.Paid || got.AllowsHalfDay || got.ExcusesAttendance {
+		t.Fatalf("Get free = %+v, %v; want none of the attributes", got, err)
 	}
 	for _, id := range []string{old, "missing"} {
 		_, err := reader.Get(ctx, l.pool, id, day("2026-06-01"))

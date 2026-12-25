@@ -35,6 +35,14 @@ func (f fixedSettings) TypeNumbers(_ context.Context, _ store.DBTX, typeID strin
 	return f.numbers[typeID], nil
 }
 
+func (f fixedSettings) TypeNumbersFor(_ context.Context, _ store.DBTX, typeIDs []string, _ time.Time) (map[string]TypeNumbers, error) {
+	out := make(map[string]TypeNumbers, len(typeIDs))
+	for _, id := range typeIDs {
+		out[id] = f.numbers[id]
+	}
+	return out, nil
+}
+
 // ledgerEnv is a store environment with a ledger whose clock the test sets.
 type ledgerEnv struct {
 	*storeEnv

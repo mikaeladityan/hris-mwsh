@@ -221,6 +221,12 @@ type LeaveType struct {
 	Gender             string
 	AttachmentRequired bool
 	AttachmentAllowed  bool
+	// Paid is the leave_types.paid flag. The form option of permohonan shows it (contract PermohonanTypeOption.paid).
+	Paid bool
+	// AllowsHalfDay is true when a request of the type may cover one morning or one afternoon (leave BR10, BR11). The zero value refuses it.
+	AllowsHalfDay bool
+	// ExcusesAttendance is the leave_types.excuses_attendance flag: an approved request of the type excuses the absence (BR12).
+	ExcusesAttendance bool
 	// Deducts names the balance bucket that the type uses. DeductsNone means no ledger call.
 	Deducts Deducts
 	// CountBasis decides whether days are counted from the work calendar or the plain calendar.

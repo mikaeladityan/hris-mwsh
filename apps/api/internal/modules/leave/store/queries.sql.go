@@ -45,6 +45,63 @@ func (q *Queries) ApplyHead(ctx context.Context, arg ApplyHeadParams) (LeaveBala
 	return i, err
 }
 
+const balanceSnapshot = `-- name: BalanceSnapshot :many
+SELECT b.bucket::text AS bucket,
+       COALESCE(h.balance_units, 0)::int AS balance_units,
+       COALESCE(h.held_units, 0)::int AS held_units,
+       (SELECT COALESCE(SUM(e.units_left - e.held_in_lot), 0)
+        FROM leave_lots l
+        JOIN LATERAL (
+            SELECT COALESCE(SUM(x.balance_units), 0) AS units_left, COALESCE(SUM(x.held_units), 0) AS held_in_lot
+            FROM leave_ledger_entries x
+            WHERE x.lot_id = l.id AND x.employee_id = l.employee_id AND x.bucket = l.bucket
+        ) e ON true
+        WHERE l.employee_id = $1 AND l.bucket = b.bucket AND l.expires_on > $2::date AND e.units_left > 0
+       )::int AS usable_units
+FROM (VALUES ('ANNUAL'), ('COMPENSATORY')) AS b(bucket)
+LEFT JOIN leave_balance_heads h ON h.employee_id = $1 AND h.bucket = b.bucket
+ORDER BY b.bucket
+`
+
+type BalanceSnapshotParams struct {
+	EmployeeID string
+	AsOf       pgtype.Date
+}
+
+type BalanceSnapshotRow struct {
+	Bucket       string
+	BalanceUnits int32
+	HeldUnits    int32
+	UsableUnits  int32
+}
+
+// The balance, the held units, and the usable units of both buckets in one statement, so that all three numbers come
+// from one snapshot (data rule 3a). A bucket with no head has zeros. usable_units is net of held units, as UsableBalance.
+func (q *Queries) BalanceSnapshot(ctx context.Context, arg BalanceSnapshotParams) ([]BalanceSnapshotRow, error) {
+	rows, err := q.db.Query(ctx, balanceSnapshot, arg.EmployeeID, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BalanceSnapshotRow{}
+	for rows.Next() {
+		var i BalanceSnapshotRow
+		if err := rows.Scan(
+			&i.Bucket,
+			&i.BalanceUnits,
+			&i.HeldUnits,
+			&i.UsableUnits,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const bumpAdjustCounter = `-- name: BumpAdjustCounter :one
 INSERT INTO leave_adjust_counters (actor_account_id, day, count)
 VALUES ($1, $2, 1)
@@ -446,7 +503,7 @@ func (q *Queries) GetLatestGrantNextDue(ctx context.Context, employeeID string) 
 }
 
 const getLeaveType = `-- name: GetLeaveType :one
-SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
        t.excuses_attendance, t.eligible_gender
 FROM reference_list_items i
 JOIN leave_types t ON t.item_id = i.id
@@ -460,6 +517,7 @@ type GetLeaveTypeRow struct {
 	Active            bool
 	SortOrder         int32
 	Deducts           string
+	Paid              bool
 	DocumentRule      string
 	CountBasis        string
 	AllowsHalfDay     bool
@@ -478,6 +536,7 @@ func (q *Queries) GetLeaveType(ctx context.Context, id string) (GetLeaveTypeRow,
 		&i.Active,
 		&i.SortOrder,
 		&i.Deducts,
+		&i.Paid,
 		&i.DocumentRule,
 		&i.CountBasis,
 		&i.AllowsHalfDay,
@@ -1137,7 +1196,7 @@ func (q *Queries) InsertOperation(ctx context.Context, arg InsertOperationParams
 }
 
 const listActiveLeaveTypes = `-- name: ListActiveLeaveTypes :many
-SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.document_rule, t.count_basis, t.allows_half_day,
+SELECT i.id, i.code, i.name, i.active, i.sort_order, t.deducts, t.paid, t.document_rule, t.count_basis, t.allows_half_day,
        t.excuses_attendance, t.eligible_gender
 FROM reference_list_items i
 JOIN leave_types t ON t.item_id = i.id
@@ -1152,6 +1211,7 @@ type ListActiveLeaveTypesRow struct {
 	Active            bool
 	SortOrder         int32
 	Deducts           string
+	Paid              bool
 	DocumentRule      string
 	CountBasis        string
 	AllowsHalfDay     bool
@@ -1176,6 +1236,7 @@ func (q *Queries) ListActiveLeaveTypes(ctx context.Context) ([]ListActiveLeaveTy
 			&i.Active,
 			&i.SortOrder,
 			&i.Deducts,
+			&i.Paid,
 			&i.DocumentRule,
 			&i.CountBasis,
 			&i.AllowsHalfDay,

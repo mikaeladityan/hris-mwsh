@@ -24,6 +24,9 @@ type Settings interface {
 	AnnualTerms(ctx context.Context, d store.DBTX, employeeID string, on time.Time) (AnnualTerms, error)
 	// TypeNumbers are the three numbers of a leave type in force on the date (BR12).
 	TypeNumbers(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (TypeNumbers, error)
+	// TypeNumbersFor reads the numbers of many types in one batch, keyed by type id (D09). A type with no value has the
+	// zero TypeNumbers, as TypeNumbers gives.
+	TypeNumbersFor(ctx context.Context, d store.DBTX, typeIDs []string, asOf time.Time) (map[string]TypeNumbers, error)
 }
 
 // TypeNumbers are the Settings values at the scope leave type that a request copies into its snapshot.
@@ -62,24 +65,16 @@ var (
 // usable(asOf) of data rule 3a: it leaves out lots that lapse on or before the date, so it can be lower than
 // balance minus held.
 func (l *Ledger) Balances(ctx context.Context, d timeoffports.DBTX, employeeID string, asOf time.Time) ([]timeoffports.Balance, error) {
-	heads, err := store.New(d).ListHeads(ctx, employeeID)
+	// One statement gives the balance, the held units, and the usable units of both buckets from one snapshot (L-AC28).
+	rows, err := store.New(d).BalanceSnapshot(ctx, store.BalanceSnapshotParams{EmployeeID: employeeID, AsOf: dateValue(asOf)})
 	if err != nil {
-		return nil, fmt.Errorf("leave: list heads: %w", err)
+		return nil, fmt.Errorf("leave: balance snapshot: %w", err)
 	}
-	out := make([]timeoffports.Balance, 0, 2)
-	for _, bucket := range []string{bucketAnnual, bucketCompensatory} {
-		b := timeoffports.Balance{Bucket: bucket}
-		for _, h := range heads {
-			if h.Bucket == bucket {
-				b.Balance, b.Held = int(h.BalanceUnits), int(h.HeldUnits)
-			}
-		}
-		usable, err := usableUnits(ctx, d, employeeID, bucket, asOf)
-		if err != nil {
-			return nil, err
-		}
-		b.Available = int(usable)
-		out = append(out, b)
+	out := make([]timeoffports.Balance, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, timeoffports.Balance{
+			Bucket: r.Bucket, Balance: int(r.BalanceUnits), Held: int(r.HeldUnits), Available: int(r.UsableUnits),
+		})
 	}
 	return out, nil
 }
@@ -175,21 +170,22 @@ type typeRow struct {
 	DocumentRule   string
 	CountBasis     string
 	EligibleGender string
+	// Paid, AllowsHalfDay, and ExcusesAttendance are the leave_types attributes that a request needs (BR10 to BR12).
+	Paid              bool
+	AllowsHalfDay     bool
+	ExcusesAttendance bool
 }
 
-func (t *Types) build(ctx context.Context, d store.DBTX, row typeRow, asOf time.Time) (timeoffports.LeaveType, error) {
-	numbers, err := t.settings.TypeNumbers(ctx, d, row.ID, asOf)
-	if err != nil {
-		return timeoffports.LeaveType{}, fmt.Errorf("leave: read the numbers of type %s: %w", row.ID, err)
-	}
-	required, allowed := attachmentFlags(row.DocumentRule)
+func (r typeRow) build(numbers TypeNumbers) timeoffports.LeaveType {
+	required, allowed := attachmentFlags(r.DocumentRule)
 	return timeoffports.LeaveType{
-		ID: row.ID, Code: row.Code, Name: row.Name, Gender: row.EligibleGender,
+		ID: r.ID, Code: r.Code, Name: r.Name, Gender: r.EligibleGender,
 		AttachmentRequired: required, AttachmentAllowed: allowed,
-		Deducts: timeoffports.Deducts(row.Deducts), CountBasis: timeoffports.CountBasis(row.CountBasis),
+		Paid: r.Paid, AllowsHalfDay: r.AllowsHalfDay, ExcusesAttendance: r.ExcusesAttendance,
+		Deducts: timeoffports.Deducts(r.Deducts), CountBasis: timeoffports.CountBasis(r.CountBasis),
 		MaxDaysPerRequest: numbers.MaxDaysPerRequest, BackdateMaxWorkDays: numbers.BackdateMaxWorkDays,
 		AttachmentFromDay: numbers.AttachmentFromDay,
-	}, nil
+	}
 }
 
 // Get returns one active type with the numbers in force on asOf. A missing or inactive type is 404.
@@ -201,10 +197,15 @@ func (t *Types) Get(ctx context.Context, d timeoffports.DBTX, typeID string, asO
 	if err != nil {
 		return timeoffports.LeaveType{}, fmt.Errorf("leave: get leave type: %w", err)
 	}
-	return t.build(ctx, d, typeRow{
+	numbers, err := t.settings.TypeNumbers(ctx, d, row.ID, asOf)
+	if err != nil {
+		return timeoffports.LeaveType{}, fmt.Errorf("leave: read the numbers of type %s: %w", row.ID, err)
+	}
+	return typeRow{
 		ID: row.ID, Code: row.Code, Name: row.Name, Deducts: row.Deducts, DocumentRule: row.DocumentRule,
 		CountBasis: row.CountBasis, EligibleGender: row.EligibleGender.String,
-	}, asOf)
+		Paid: row.Paid, AllowsHalfDay: row.AllowsHalfDay, ExcusesAttendance: row.ExcusesAttendance,
+	}.build(numbers), nil
 }
 
 // FormOptions lists the active types that the subject employee may request, in list order. A type with an eligible
@@ -223,19 +224,30 @@ func (t *Types) FormOptions(ctx context.Context, d timeoffports.DBTX, in timeoff
 	if err != nil {
 		return nil, fmt.Errorf("leave: list leave types: %w", err)
 	}
-	out := make([]timeoffports.LeaveType, 0, len(rows))
+	eligible := make([]typeRow, 0, len(rows))
+	ids := make([]string, 0, len(rows))
 	for _, r := range rows {
 		if r.EligibleGender.Valid && r.EligibleGender.String != gender {
 			continue
 		}
-		built, err := t.build(ctx, d, typeRow{
+		eligible = append(eligible, typeRow{
 			ID: r.ID, Code: r.Code, Name: r.Name, Deducts: r.Deducts, DocumentRule: r.DocumentRule,
 			CountBasis: r.CountBasis, EligibleGender: r.EligibleGender.String,
-		}, in.AsOf)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, built)
+			Paid: r.Paid, AllowsHalfDay: r.AllowsHalfDay, ExcusesAttendance: r.ExcusesAttendance,
+		})
+		ids = append(ids, r.ID)
+	}
+	if len(ids) == 0 {
+		return []timeoffports.LeaveType{}, nil
+	}
+	// One batch read of the numbers (D09); the result keeps the list order.
+	numbers, err := t.settings.TypeNumbersFor(ctx, d, ids, in.AsOf)
+	if err != nil {
+		return nil, fmt.Errorf("leave: read the numbers of the form types: %w", err)
+	}
+	out := make([]timeoffports.LeaveType, 0, len(eligible))
+	for _, row := range eligible {
+		out = append(out, row.build(numbers[row.ID]))
 	}
 	return out, nil
 }
