@@ -454,7 +454,8 @@ func TestCarryLimitTwoLots_AC32(t *testing.T) {
 }
 
 // AC30: lot A has 4 units and a hold of 4. A grant adds lot B with 4 units. A reaches expires_on: A is not expired, and B
-// stays whole. After the hold is released, A expires.
+// stays whole. After the hold is released, A expires. The approval branch of AC30 (the approval uses A and leaves B whole)
+// is TestExpiryHeldLotApprovalUsesLotA_AC30 below; the QA case BB67 cites both tests (QA r1 s0-F7).
 func TestExpiryHeldLotProtected_AC30(t *testing.T) {
 	e := newExpiryEnv(t, 0)
 	emp := e.employee()
