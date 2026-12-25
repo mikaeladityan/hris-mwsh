@@ -8,7 +8,7 @@ Scope: apps/api (internal/app/catalog.go, internal/modules/settings, internal/pl
 Skill: backend-security-review, frontend-security-review
 Findings: none (no must-fix and no should-fix finding); 2 observations (O1, O2), not defects. T10 point checks: (1) the null guards add no new read of data: pass. (2) A PERMISSION step keeps its permission check: pass. (3) No `modules/` path is in T14: not testable yet, T14 is not written; the rule is recorded as a check for the T14 re-review (see O2). Open note "an ATASAN step stores an empty string in `settings_change_steps` until T25": judged not a security or integrity risk before T25 (see below).
 Remediation: none needed. O1 and O2 are accepted residuals with an owner (T25, T14).
-Re-review: the evidence is committed with this file. Scan: see the last scan line recorded below.
+Re-review: no fix was needed, so no code was checked again. After the commit of this file, `bun run check:security -- --base fa0847e5 --head HEAD` printed `security-quality: PASS (88 changed files, 2 security scope(s))`. The full `check:security` of CI runs in probe C0.
 Status: PASS
 
 ## Entry points reviewed: 5
