@@ -6,12 +6,14 @@ package permohonan
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/permohonan/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approval"
@@ -27,9 +29,17 @@ type recordApplier struct {
 	calls  []store.PermohonanRequest
 	actors []string
 	err    error
+	// entered and release hold a call inside the decision transaction: Apply sends on entered, then waits for release.
+	// Both are nil for a test that needs no hold.
+	entered chan struct{}
+	release chan struct{}
 }
 
 func (a *recordApplier) Apply(_ context.Context, _ dbtx, header store.PermohonanRequest, actorAccountID string) error {
+	if a.entered != nil {
+		a.entered <- struct{}{}
+		<-a.release
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.calls = append(a.calls, header)
@@ -185,17 +195,36 @@ func TestDecideConcurrentIdentical_AC29(t *testing.T) {
 func TestDecideConcurrentIdenticalFinal_AC29(t *testing.T) {
 	e := newDecideEnv(t)
 	req := e.hrOnly(t, "k-create", jan18)
+	// The applier holds the first transaction open. The second decision starts only then, and the test waits until
+	// PostgreSQL reports that the second one is blocked by another backend: the two decisions overlap
+	// (tobp2-r2-r2-s11-F1).
+	e.applier.entered, e.applier.release = make(chan struct{}, 2), make(chan struct{})
 	results := make([]decidedRequest, 2)
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
-	for i := range results {
+	run := func(i int) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			results[i], errs[i] = e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-same-final")
 		}()
 	}
+	run(0)
+	select {
+	case <-e.applier.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first decision never reached the applier")
+	}
+	run(1)
+	blocked := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !blocked; time.Sleep(20 * time.Millisecond) {
+		blocked = e.count(t, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`) > 0
+	}
+	close(e.applier.release)
 	wg.Wait()
+	if !blocked {
+		t.Fatal("the second decision never waited for the first transaction: the two decisions did not overlap")
+	}
 	if errs[0] != nil || errs[1] != nil {
 		t.Fatalf("errors %v, %v, want none", errs[0], errs[1])
 	}
@@ -468,8 +497,16 @@ func TestDecideRollsBackTheAuditWhenTheCommandWriteFails_AC22(t *testing.T) {
 	req := e.hrOnly(t, "k-create", jan18)
 	before := e.activities(t)
 
+	// The trigger refuses the command with the code TD001 only when this transaction already wrote an audit line. An
+	// order that writes the command first finds no line and lets the insert pass, so the test fails then
+	// (tobp2-r2-r2-s11-F2).
 	execSQL(t, e.pool, `CREATE FUNCTION test_refuse_command() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN RAISE EXCEPTION 'test: the command write is refused'; END $$`)
+		BEGIN
+			IF EXISTS (SELECT 1 FROM logging_activities WHERE xmin::text::bigint = txid_current() % 4294967296) THEN
+				RAISE EXCEPTION 'test: the command write is refused' USING ERRCODE = 'TD001';
+			END IF;
+			RETURN NEW;
+		END $$`)
 	execSQL(t, e.pool, `CREATE TRIGGER test_refuse_command BEFORE INSERT ON permohonan_commands FOR EACH ROW EXECUTE FUNCTION test_refuse_command()`)
 	installed := true
 	drop := func() {
@@ -481,8 +518,10 @@ func TestDecideRollsBackTheAuditWhenTheCommandWriteFails_AC22(t *testing.T) {
 	}
 	t.Cleanup(drop)
 
-	if _, err := e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-1"); err == nil {
-		t.Fatal("a refused command write gave no error")
+	_, err := e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-1")
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "TD001" {
+		t.Fatalf("error %v, want the TD001 refusal of the command write after the audit line", err)
 	}
 	if e.applier.count() != 1 {
 		t.Fatalf("%d applier calls, want 1: the failure must come after the applier", e.applier.count())
