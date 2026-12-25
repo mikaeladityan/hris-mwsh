@@ -441,19 +441,18 @@ func (b *Balances) List(ctx context.Context, user auth.User, in ListBalancesInpu
 	if sortOrder == "" {
 		sortOrder = "asc"
 	}
-	scope, err := b.scopeOf(ctx, user)
-	if err != nil {
-		return contract.ResponseLeaveBalanceList{}, err
-	}
 	offset, size := pageOffset(page, take)
 	today := dateValue(b.businessDate())
 	pattern := db.SubstringSearchText(in.Search)
-	// The rows and the count of an empty page read one snapshot.
+	// The company scope, the rows, and the count of an empty page read one snapshot (S05, s8-F1).
 	var rows []store.ListBalanceRowsRow
 	var emptyTotal int64
-	err = b.readTx(ctx, func(tx pgx.Tx) error {
+	err := b.readTx(ctx, func(tx pgx.Tx) error {
+		scope, err := rbac.CompanyScope(ctx, tx, user)
+		if err != nil {
+			return err
+		}
 		q := store.New(tx)
-		var err error
 		rows, err = q.ListBalanceRows(ctx, store.ListBalanceRowsParams{
 			Today: today, ScopeAll: scope.All, CompanyIds: scopeIDs(scope), CompanyID: db.TextOrNull(in.CompanyID),
 			Status: db.TextOrNull(in.Status), Pattern: pattern, DivisionID: db.TextOrNull(in.DivisionID),
