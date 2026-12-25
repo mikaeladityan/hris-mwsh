@@ -210,6 +210,27 @@ describe("Name tidy page: field errors before the call (AC176)", () => {
         expect(createVersion()).not.toHaveBeenCalled();
     });
 
+    // ntfe-r2 s0-F1: the shared TextareaForm wrapper owns the label, the error text, and the a11y attributes.
+    it("labels the word list and shows its error through the wrapper, with no character counter and no maxlength", async () => {
+        renderPage(GROUP_MAKER);
+        const field = textbox(/Kata pengecualian/);
+
+        expect(document.querySelector('label[for="fixed_words"]')?.textContent).toContain("Kata pengecualian");
+        expect(field.id).toBe("fixed_words");
+        expect(field.hasAttribute("maxlength")).toBe(false);
+        expect(document.body.textContent).not.toMatch(/\d+\/1000/);
+
+        fill(/Kata pengecualian/, "ok\ndua kata");
+        fill(/Alasan/, "Uji label");
+        save();
+
+        const error = await screen.findByText("Baris 2: tulis satu kata tanpa spasi.");
+        expect(error.id).toBe("fixed_words-error");
+        expect(field.getAttribute("aria-invalid")).toBe("true");
+        const described = (field.getAttribute("aria-describedby") ?? "").split(" ");
+        expect(described).toEqual(expect.arrayContaining(["fixed-words-help", "fixed-words-count", "fixed_words-error"]));
+    });
+
     it("refuses a blank reason", async () => {
         renderPage(GROUP_MAKER);
 

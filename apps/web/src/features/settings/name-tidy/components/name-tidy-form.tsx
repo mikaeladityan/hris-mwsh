@@ -12,9 +12,7 @@ import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import { UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
 import { useFormParameterVersion, useParameterDetail, type VersionSlot } from "@/features/settings/parameter/use.parameter";
@@ -160,26 +158,17 @@ function NameTidyFormBody({ current, earliest, slot }: { current: NameTidyValue 
                         Aturan
                     </h3>
                     <div className="flex flex-col gap-1">
-                        {/* No raw `maxLength`: it counts UTF-16 units and would cut a valid list. The schema counts words and letters. */}
-                        <Label htmlFor="fixed_words" className="block text-[10px] font-extrabold uppercase text-muted-foreground">
-                            Kata pengecualian
-                        </Label>
-                        <Textarea
-                            id="fixed_words"
+                        {/* `unlimited`: a raw `maxLength` counts UTF-16 units and would cut a valid list. The schema counts words and letters. */}
+                        <TextareaForm
+                            name="fixed_words"
+                            control={form.control}
+                            label="Kata pengecualian"
                             rows={6}
                             spellCheck={false}
-                            aria-invalid={errors.fixed_words ? true : undefined}
-                            aria-describedby={["fixed-words-help", "fixed-words-count", errors.fixed_words ? "fixed_words-error" : undefined]
-                                .filter(Boolean)
-                                .join(" ")}
-                            className="min-h-25 border-border text-sm shadow-none focus-visible:ring-1 focus-visible:ring-primary/40"
-                            {...form.register("fixed_words")}
+                            unlimited
+                            aria-describedby="fixed-words-help fixed-words-count"
+                            error={errors.fixed_words}
                         />
-                        {errors.fixed_words?.message && (
-                            <p id="fixed_words-error" className="mt-1 text-xs text-destructive">
-                                {errors.fixed_words.message}
-                            </p>
-                        )}
                         <p id="fixed-words-count" className="text-xs text-muted-foreground">
                             {wordCount} dari {NAME_TIDY_MAX_WORDS} kata
                         </p>
