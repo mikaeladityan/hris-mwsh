@@ -52,6 +52,13 @@ describe("permohonanQueries keys (FD05, FS02)", () => {
         );
     });
 
+    it("split the HR form options key between two work dates of one employee, so a zone never serves another date (A2, tofe-r1-s59-F1)", () => {
+        const first = permohonanQueries.formOptions("a1", { employee_id: ID, work_date: "2027-01-05" }).queryKey;
+        const second = permohonanQueries.formOptions("a1", { employee_id: ID, work_date: "2027-02-05" }).queryKey;
+        expect(first).not.toEqual(second);
+        expect(permohonanQueries.formOptions("a1", { employee_id: ID, work_date: "2027-01-05" }).queryKey).toEqual(first);
+    });
+
     it("split the key by account, by tab, and by page, so cached pages never mix", () => {
         expect(permohonanQueries.inbox("a1", {}).queryKey).not.toEqual(permohonanQueries.inbox("a2", {}).queryKey);
         expect(permohonanQueries.inbox("a1", { tab: "waiting" }).queryKey).not.toEqual(
@@ -94,8 +101,9 @@ describe("permohonanQueries.meRequests (infinite scroll by page number, at most 
         await fetchPage({ pageParam: 1 });
         await (permohonanQueries.meRequests("a1", { status: "PENDING" }).queryFn as typeof fetchPage)({ pageParam: 2 });
         expect(vi.mocked(permohonanService.meList).mock.calls).toEqual([
-            [{ page: 1, take: PERMOHONAN_ME_TAKE }],
-            [{ status: "PENDING", page: 2, take: PERMOHONAN_ME_TAKE }],
+            // 25 rows per page, the number of ui.md → List mode (tofe-r1-s59-F2).
+            [{ page: 1, take: 25 }],
+            [{ status: "PENDING", page: 2, take: 25 }],
         ]);
     });
 
@@ -105,8 +113,10 @@ describe("permohonanQueries.meRequests (infinite scroll by page number, at most 
         expect(next({ page: 2, take: 25, total: 26 })).toBeUndefined();
         expect(next({ page: 1, take: 25, total: 25 })).toBeUndefined();
         expect(next({ page: 1, take: 25, total: 0 })).toBeUndefined();
-        expect(PERMOHONAN_ME_TAKE * PERMOHONAN_ME_MAX_PAGES).toBeLessThanOrEqual(100);
-        expect(options.maxPages).toBe(PERMOHONAN_ME_MAX_PAGES);
+        // ui.md → List mode: 25 rows per page and four stored pages.
+        expect(PERMOHONAN_ME_TAKE).toBe(25);
+        expect(PERMOHONAN_ME_MAX_PAGES).toBe(4);
+        expect(options.maxPages).toBe(4);
     });
 
     it("asks for the previous page while the loaded window starts after page 1 (tofe-r1-s30-F2)", () => {

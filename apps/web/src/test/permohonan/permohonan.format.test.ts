@@ -73,7 +73,16 @@ describe("formatInstantInZone", () => {
 });
 
 describe("formatInstant", () => {
-    it("formats a UTC instant as a date and time", () => {
-        expect(formatInstant("2027-01-05T02:30:00Z")).toMatch(/5 Jan 2027/);
+    it("formats a UTC instant as a date and the time of the browser zone (tofe-r1-s59-F3)", () => {
+        const zone = process.env.TZ;
+        try {
+            process.env.TZ = "Asia/Jakarta";
+            expect(formatInstant("2027-01-05T02:30:00Z")).toBe("5 Jan 2027, 09.30");
+            process.env.TZ = "Asia/Jayapura";
+            expect(formatInstant("2027-01-05T02:30:00Z")).toBe("5 Jan 2027, 11.30");
+        } finally {
+            if (zone === undefined) delete process.env.TZ;
+            else process.env.TZ = zone;
+        }
     });
 });
