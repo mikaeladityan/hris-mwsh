@@ -224,3 +224,31 @@ Review r3 of `160c86ee` (cli codex gpt-6.2-astra high, read-only, 3 slices) answ
 | CI probe | PR #126 | orchestrator (GitHub Actions) | `01103d28` | run 51646900630 | 0 | All jobs green: sop-gate, backend-integration, backend-migration, frontend-ui, SECURITY QUALITY, positions, workflow, changes, ci-ok. The head holds T4 `8d44f5b0` plus one docs-only commit, so the result stands for `8d44f5b0` |
 | self-review ARC | T6 | claude:claude-sonnet-5-5 | `01103d28` | – | – | CI gate of T6 met: green on the contract-track head. Contract SHA = Fork SHA = `8d44f5b0` |
 | hand-off | T6 | claude:claude-sonnet-5-5 | `01103d28` → this commit | – | – | ARC hands `8d44f5b0` to BE and FE (Mikael Aditya N). Next: the orchestrator creates the `be` worktree from the Fork SHA. ARC stops until the T15 and T21 hand-offs |
+| launch | T8 | claude:claude-sonnet-5-5 | – → `0062eaaf` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T9 | claude:claude-sonnet-5-5 | – → `9bfcc835` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T10 | claude:claude-sonnet-5-5 | – → `40b1dc9b` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T11 | claude:claude-sonnet-5-5 | – → `31235f5e` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T12 | claude:claude-sonnet-5-5 | – → `148b4626` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T13 | claude:claude-sonnet-5-5 | – → `b032a08c` | cheap local checks | – | be track. Verification: cheap checks local, DB tests CI only |
+| launch | T14 | claude:claude-sonnet-5-5 | – | cheap local checks | – | be track, evidence task. Verification: cheap checks local, DB tests CI only |
+| review-CODE | be r1 | cli codex gpt-6.2-astra high | – | `codex exec -s read-only` | 0 | REVISE, 23 medium, 8 low; all accepted; fixes `14b723c9`..`4ca52398` |
+| review-CODE | be r2 | cli codex gpt-6.2-astra high | `4ca52398` | `codex exec -s read-only` | 0 | REVISE, 7 medium, 1 low; fixes `eb826ccd`..`10e4e50e` |
+| review-CODE | be r3 | cli codex gpt-6.2-astra high | `10e4e50e` | `codex exec -s read-only` | 0 | REVISE, 1 high, 1 medium; fixes `3f5af4a7`, `47efe03f`, `b47dfc69` |
+| review-CODE | be r4 | cli codex gpt-6.2-astra high | `b47dfc69` | `codex exec -s read-only` | 0 | REVISE, 2 high; fixes `3f80584d`, `bf761b1d` |
+| review-CODE | be r5 | cli codex gpt-6.2-astra high | `bf761b1d` | `codex exec -s read-only` | 0 | REVISE, 2 high, 1 medium; redesign `a2643321`, `b2ceabf7`. User decision 2026-12-25: keep fixing until APPROVED |
+| review-CODE | be r6 | cli codex gpt-6.2-astra high | `b2ceabf7` | `codex exec -s read-only` | 0 | APPROVED with 2 low; fixed in `be07ef70`, `4ce1fd5a`, `9004e66d`. be track settled at `9004e66d` |
+| merge | staging into be | orchestrator | `9004e66d` → `f1c5c018` | `git merge origin/staging` (`f398ccbd`) | 0 | Merge `f1c5c018` plus fix `fc190c54` (staging tests on merged signatures, seeded parameter count 57) |
+| review-CODE | ntmerge-r1 | cli codex gpt-6.2-astra high | `fc190c54` | `codex exec -s read-only` | 0 | APPROVED, no finding |
+| merge | be into feature/name-tidy-up | orchestrator | – → `dab05c1b` | `git merge --no-ff feature/name-tidy-up-be` | 0 | PRD row conflict resolved by the orchestrator: both sides kept |
+| launch | T16 gate | claude:claude-sonnet-5-5 | – | – | – | fe track. Passed: the branch holds the quiet hours merge |
+| launch | T17 | claude:claude-sonnet-5-5 | – → `dc45ef72` | cheap local checks | – | fe track. Verification: cheap checks local, tests CI only |
+| launch | T18 | claude:claude-sonnet-5-5 | – → `091ea644` | cheap local checks | – | fe track. Verification: cheap checks local, tests CI only |
+| launch | T19 | claude:claude-sonnet-5-5 | – → `3409ff4c` | cheap local checks | – | fe track. Verification: cheap checks local, tests CI only |
+| launch | T20 | claude:claude-sonnet-5-5 | – → `7bd0bbc1` | cheap local checks | – | fe track. Verification: cheap checks local, tests CI only |
+| review-CODE | fe r1 | cli codex gpt-6.2-astra high | – | `codex exec -s read-only` | 0 | REVISE, 9 medium, 1 low; all accepted; fixes `198e66a7`, `1409f063`, `d0de876d`, `15798bec` |
+| review-CODE | fe r2 | cli codex gpt-6.2-astra high | `15798bec` | `codex exec -s read-only` | 0 | REVISE, 1 medium (FF01 TextareaForm); fix `a5c29d8f` |
+| review-CODE | fe r3 | cli codex gpt-6.2-astra high | `a5c29d8f` | `codex exec -s read-only` | 0 | APPROVED with 1 low; fixed in `407ae43b` |
+| merge | fe into feature/name-tidy-up | orchestrator | – → `20fbd8ad` | `git merge --no-ff feature/name-tidy-up-fe` | 0 | No conflict |
+| stop | T22 first launch | claude:claude-sonnet-5-5 | `20fbd8ad` | – | – | AC160 had no test and AC161 was half covered. Fix launch: `9517fb58` (tests, labels), `fd4385e9` (`tidyOptional` stores null) |
+| review-CODE | ntgap-r1 | cli codex gpt-6.2-astra high | `fd4385e9` | `codex exec -s read-only` | 0 | APPROVED, no finding |
+| records | T22 | claude:claude-sonnet-5-5 | `fd4385e9` → `e13769ff` | `git diff --stat origin/staging..HEAD -- packages/contract` | 0 | Statuses BR70–BR82 and AC153–AC182 `implemented`, PRD row `implemented`, ui.md fixes (Amendments A1–A3). The contract diff prints nothing; the lock `3a4a1af6` changed only the plan and the PRD row. Verification: CI only (user decision 2026-12-23, temporary deviation). Note: AC159 has no test with its label; `TestAC153_TheOwnProfileUpdateTidiesEachSentNameByItself` (`me/name_tidy_test.go:40`) covers the same behavior |
