@@ -435,3 +435,85 @@ FROM workflow_steps
 WHERE version_id = @version_id AND step_order <= @step_order
 ORDER BY step_order DESC
 LIMIT 1;
+
+-- The reads of the own routes and of the request detail (plan T50). None of them writes.
+
+-- name: GetEmployeeCard :one
+-- The number and the name of the subject employee, for the detail of a request.
+SELECT employee_number, full_name FROM employees WHERE id = @id;
+
+-- name: GetAccountEmployeeName :one
+-- The name of the employee of an account, for "created on behalf by". An account with no employee has no row.
+SELECT full_name FROM employees WHERE account_id = @account_id;
+
+-- name: ListOwnRequests :many
+-- Own requests of one employee, newest first (D05 tie-break: id). The current step comes with the name of the Atasan
+-- stored on the step. A CANCELLATION shows its first chosen day as the start date.
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date,
+                (SELECT c.work_date
+                 FROM permohonan_cancellation_days cd
+                 JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                 WHERE cd.request_id = r.id
+                 ORDER BY c.work_date
+                 LIMIT 1)) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date,
+       t.units AS units,
+       s.step_order AS step_order,
+       s.approver_kind AS step_kind,
+       ae.full_name AS step_approver_name
+FROM permohonan_requests r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+LEFT JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+WHERE r.employee_id = @employee_id
+  AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status)
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountOwnRequests :one
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+WHERE r.employee_id = @employee_id
+  AND (sqlc.narg('status')::permohonan_status IS NULL OR r.status = sqlc.narg('status')::permohonan_status);
+
+-- name: ListStepViews :many
+-- The decision trail of a request. The name is the stored Atasan of an ATASAN step, or the employee of the account that
+-- decided a KEY step (an account with no employee gives no name).
+SELECT s.step_order, s.approver_kind, s.status, s.decided_at, s.due_at, s.note,
+       ae.full_name AS atasan_name,
+       de.full_name AS decider_name
+FROM permohonan_steps s
+LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+LEFT JOIN employees de ON de.account_id = s.decided_by_account_id
+WHERE s.request_id = @request_id
+ORDER BY s.step_order;
+
+-- name: GetAttachmentOfRequest :one
+-- One attachment of one request. Another request gives no row, so a foreign id is a 404 like a missing one.
+SELECT * FROM permohonan_attachments WHERE id = @id AND request_id = @request_id;
+
+-- name: GetCancellationTarget :one
+-- The target request of a cancellation, with its reference (the detail of a CANCELLATION).
+SELECT cd.target_request_id, tr.reference AS target_reference
+FROM permohonan_cancellation_days cd
+JOIN permohonan_requests tr ON tr.id = cd.target_request_id
+WHERE cd.request_id = @request_id
+LIMIT 1;
+
+-- name: ListCancellationClaims :many
+-- The claims that a cancellation names, as the approver sees them.
+SELECT c.work_date, c.slot, c.released_at
+FROM permohonan_cancellation_days cd
+JOIN permohonan_day_claims c ON c.id = cd.claim_id
+WHERE cd.request_id = @request_id
+ORDER BY c.work_date, lower(c.slot);
+
+-- name: HasResubmit :one
+-- True when a request already names this one as its parent (BR9).
+SELECT EXISTS (SELECT 1 FROM permohonan_requests WHERE previous_request_id = @id) AS has_resubmit;

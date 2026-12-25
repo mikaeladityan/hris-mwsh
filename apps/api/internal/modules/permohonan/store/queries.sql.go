@@ -194,6 +194,25 @@ func (q *Queries) CountInboxWaiting(ctx context.Context, arg CountInboxWaitingPa
 	return total, err
 }
 
+const countOwnRequests = `-- name: CountOwnRequests :one
+SELECT count(*)::int AS total
+FROM permohonan_requests r
+WHERE r.employee_id = $1
+  AND ($2::permohonan_status IS NULL OR r.status = $2::permohonan_status)
+`
+
+type CountOwnRequestsParams struct {
+	EmployeeID string
+	Status     NullPermohonanStatus
+}
+
+func (q *Queries) CountOwnRequests(ctx context.Context, arg CountOwnRequestsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countOwnRequests, arg.EmployeeID, arg.Status)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const decideCurrentStep = `-- name: DecideCurrentStep :one
 UPDATE permohonan_steps s
 SET status = $1::permohonan_step_status,
@@ -334,6 +353,44 @@ func (q *Queries) FinishRequest(ctx context.Context, arg FinishRequestParams) (F
 	return i, err
 }
 
+const getAccountEmployeeName = `-- name: GetAccountEmployeeName :one
+SELECT full_name FROM employees WHERE account_id = $1
+`
+
+// The name of the employee of an account, for "created on behalf by". An account with no employee has no row.
+func (q *Queries) GetAccountEmployeeName(ctx context.Context, accountID pgtype.Text) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountEmployeeName, accountID)
+	var full_name string
+	err := row.Scan(&full_name)
+	return full_name, err
+}
+
+const getAttachmentOfRequest = `-- name: GetAttachmentOfRequest :one
+SELECT id, request_id, position, storage_key, name, mime, size_bytes, created_at FROM permohonan_attachments WHERE id = $1 AND request_id = $2
+`
+
+type GetAttachmentOfRequestParams struct {
+	ID        string
+	RequestID string
+}
+
+// One attachment of one request. Another request gives no row, so a foreign id is a 404 like a missing one.
+func (q *Queries) GetAttachmentOfRequest(ctx context.Context, arg GetAttachmentOfRequestParams) (PermohonanAttachment, error) {
+	row := q.db.QueryRow(ctx, getAttachmentOfRequest, arg.ID, arg.RequestID)
+	var i PermohonanAttachment
+	err := row.Scan(
+		&i.ID,
+		&i.RequestID,
+		&i.Position,
+		&i.StorageKey,
+		&i.Name,
+		&i.Mime,
+		&i.SizeBytes,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getAttendance = `-- name: GetAttendance :one
 SELECT request_id, employee_id, work_date, occurrence_no, attendance_kind, proposed_in, proposed_out, punch_id, correction_id, open FROM permohonan_attendance WHERE request_id = $1
 `
@@ -353,6 +410,27 @@ func (q *Queries) GetAttendance(ctx context.Context, requestID string) (Permohon
 		&i.CorrectionID,
 		&i.Open,
 	)
+	return i, err
+}
+
+const getCancellationTarget = `-- name: GetCancellationTarget :one
+SELECT cd.target_request_id, tr.reference AS target_reference
+FROM permohonan_cancellation_days cd
+JOIN permohonan_requests tr ON tr.id = cd.target_request_id
+WHERE cd.request_id = $1
+LIMIT 1
+`
+
+type GetCancellationTargetRow struct {
+	TargetRequestID string
+	TargetReference string
+}
+
+// The target request of a cancellation, with its reference (the detail of a CANCELLATION).
+func (q *Queries) GetCancellationTarget(ctx context.Context, requestID string) (GetCancellationTargetRow, error) {
+	row := q.db.QueryRow(ctx, getCancellationTarget, requestID)
+	var i GetCancellationTargetRow
+	err := row.Scan(&i.TargetRequestID, &i.TargetReference)
 	return i, err
 }
 
@@ -414,6 +492,25 @@ func (q *Queries) GetEmployeeAccount(ctx context.Context, id string) (GetEmploye
 	row := q.db.QueryRow(ctx, getEmployeeAccount, id)
 	var i GetEmployeeAccountRow
 	err := row.Scan(&i.AccountID, &i.FullName)
+	return i, err
+}
+
+const getEmployeeCard = `-- name: GetEmployeeCard :one
+
+SELECT employee_number, full_name FROM employees WHERE id = $1
+`
+
+type GetEmployeeCardRow struct {
+	EmployeeNumber string
+	FullName       string
+}
+
+// The reads of the own routes and of the request detail (plan T50). None of them writes.
+// The number and the name of the subject employee, for the detail of a request.
+func (q *Queries) GetEmployeeCard(ctx context.Context, id string) (GetEmployeeCardRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeCard, id)
+	var i GetEmployeeCardRow
+	err := row.Scan(&i.EmployeeNumber, &i.FullName)
 	return i, err
 }
 
@@ -578,6 +675,18 @@ func (q *Queries) HasOpenAttendanceRequest(ctx context.Context, arg HasOpenAtten
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const hasResubmit = `-- name: HasResubmit :one
+SELECT EXISTS (SELECT 1 FROM permohonan_requests WHERE previous_request_id = $1) AS has_resubmit
+`
+
+// True when a request already names this one as its parent (BR9).
+func (q *Queries) HasResubmit(ctx context.Context, id pgtype.Text) (bool, error) {
+	row := q.db.QueryRow(ctx, hasResubmit, id)
+	var has_resubmit bool
+	err := row.Scan(&has_resubmit)
+	return has_resubmit, err
 }
 
 const insertAttachment = `-- name: InsertAttachment :one
@@ -1048,6 +1157,41 @@ func (q *Queries) ListAttachments(ctx context.Context, requestID string) ([]Perm
 	return items, nil
 }
 
+const listCancellationClaims = `-- name: ListCancellationClaims :many
+SELECT c.work_date, c.slot, c.released_at
+FROM permohonan_cancellation_days cd
+JOIN permohonan_day_claims c ON c.id = cd.claim_id
+WHERE cd.request_id = $1
+ORDER BY c.work_date, lower(c.slot)
+`
+
+type ListCancellationClaimsRow struct {
+	WorkDate   pgtype.Date
+	Slot       pgtype.Range[pgtype.Int4]
+	ReleasedAt pgtype.Timestamptz
+}
+
+// The claims that a cancellation names, as the approver sees them.
+func (q *Queries) ListCancellationClaims(ctx context.Context, requestID string) ([]ListCancellationClaimsRow, error) {
+	rows, err := q.db.Query(ctx, listCancellationClaims, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCancellationClaimsRow{}
+	for rows.Next() {
+		var i ListCancellationClaimsRow
+		if err := rows.Scan(&i.WorkDate, &i.Slot, &i.ReleasedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCancellationDays = `-- name: ListCancellationDays :many
 SELECT request_id, claim_id, target_request_id FROM permohonan_cancellation_days WHERE request_id = $1 ORDER BY claim_id
 `
@@ -1493,6 +1637,154 @@ func (q *Queries) ListLiveClaimSlots(ctx context.Context, arg ListLiveClaimSlots
 	for rows.Next() {
 		var i ListLiveClaimSlotsRow
 		if err := rows.Scan(&i.WorkDate, &i.SlotFrom, &i.SlotTo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnRequests = `-- name: ListOwnRequests :many
+SELECT r.id, r.reference, r.employee_id, e.full_name AS employee_name, r.kind, r.status, r.submitted_at,
+       COALESCE(t.type_snapshot ->> 'name', '')::text AS type_name,
+       COALESCE(t.start_date, dc.work_date, a.work_date,
+                (SELECT c.work_date
+                 FROM permohonan_cancellation_days cd
+                 JOIN permohonan_day_claims c ON c.id = cd.claim_id
+                 WHERE cd.request_id = r.id
+                 ORDER BY c.work_date
+                 LIMIT 1)) AS start_date,
+       COALESCE(t.end_date, dc.work_date, a.work_date) AS end_date,
+       t.units AS units,
+       s.step_order AS step_order,
+       s.approver_kind AS step_kind,
+       ae.full_name AS step_approver_name
+FROM permohonan_requests r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN permohonan_time_off t ON t.request_id = r.id
+LEFT JOIN permohonan_day_change dc ON dc.request_id = r.id
+LEFT JOIN permohonan_attendance a ON a.request_id = r.id
+LEFT JOIN permohonan_steps s
+  ON s.request_id = r.id AND s.step_order = r.current_step_order AND s.status = 'WAITING'
+LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+WHERE r.employee_id = $1
+  AND ($2::permohonan_status IS NULL OR r.status = $2::permohonan_status)
+ORDER BY r.submitted_at DESC, r.id ASC
+LIMIT $4 OFFSET $3
+`
+
+type ListOwnRequestsParams struct {
+	EmployeeID string
+	Status     NullPermohonanStatus
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type ListOwnRequestsRow struct {
+	ID               string
+	Reference        string
+	EmployeeID       string
+	EmployeeName     string
+	Kind             PermohonanKind
+	Status           PermohonanStatus
+	SubmittedAt      pgtype.Timestamptz
+	TypeName         string
+	StartDate        pgtype.Date
+	EndDate          pgtype.Date
+	Units            pgtype.Int4
+	StepOrder        pgtype.Int4
+	StepKind         NullPermohonanApproverKind
+	StepApproverName pgtype.Text
+}
+
+// Own requests of one employee, newest first (D05 tie-break: id). The current step comes with the name of the Atasan
+// stored on the step. A CANCELLATION shows its first chosen day as the start date.
+func (q *Queries) ListOwnRequests(ctx context.Context, arg ListOwnRequestsParams) ([]ListOwnRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnRequests,
+		arg.EmployeeID,
+		arg.Status,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnRequestsRow{}
+	for rows.Next() {
+		var i ListOwnRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reference,
+			&i.EmployeeID,
+			&i.EmployeeName,
+			&i.Kind,
+			&i.Status,
+			&i.SubmittedAt,
+			&i.TypeName,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Units,
+			&i.StepOrder,
+			&i.StepKind,
+			&i.StepApproverName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStepViews = `-- name: ListStepViews :many
+SELECT s.step_order, s.approver_kind, s.status, s.decided_at, s.due_at, s.note,
+       ae.full_name AS atasan_name,
+       de.full_name AS decider_name
+FROM permohonan_steps s
+LEFT JOIN employees ae ON ae.id = s.resolved_approver_employee_id
+LEFT JOIN employees de ON de.account_id = s.decided_by_account_id
+WHERE s.request_id = $1
+ORDER BY s.step_order
+`
+
+type ListStepViewsRow struct {
+	StepOrder    int32
+	ApproverKind PermohonanApproverKind
+	Status       PermohonanStepStatus
+	DecidedAt    pgtype.Timestamptz
+	DueAt        pgtype.Timestamptz
+	Note         pgtype.Text
+	AtasanName   pgtype.Text
+	DeciderName  pgtype.Text
+}
+
+// The decision trail of a request. The name is the stored Atasan of an ATASAN step, or the employee of the account that
+// decided a KEY step (an account with no employee gives no name).
+func (q *Queries) ListStepViews(ctx context.Context, requestID string) ([]ListStepViewsRow, error) {
+	rows, err := q.db.Query(ctx, listStepViews, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStepViewsRow{}
+	for rows.Next() {
+		var i ListStepViewsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.Status,
+			&i.DecidedAt,
+			&i.DueAt,
+			&i.Note,
+			&i.AtasanName,
+			&i.DeciderName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
