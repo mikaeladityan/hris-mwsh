@@ -6,6 +6,7 @@ package permohonan
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -179,6 +180,42 @@ func TestDecideConcurrentIdentical_AC29(t *testing.T) {
 	}
 }
 
+// AC29, BR25: two identical FINAL approvals at once. The request is APPROVED, the applier runs once, and one command
+// row exists. One result is the replay of the other (tobp2-r1-r1-s31-F1).
+func TestDecideConcurrentIdenticalFinal_AC29(t *testing.T) {
+	e := newDecideEnv(t)
+	req := e.hrOnly(t, "k-create", jan18)
+	results := make([]decidedRequest, 2)
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range results {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results[i], errs[i] = e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-same-final")
+		}()
+	}
+	wg.Wait()
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatalf("errors %v, %v, want none", errs[0], errs[1])
+	}
+	replays := 0
+	for _, r := range results {
+		if r.Request.Status != store.PermohonanStatusAPPROVED || r.Request.ID != req.ID {
+			t.Fatalf("result %s of %s, want APPROVED for the request", r.Request.Status, r.Request.ID)
+		}
+		if r.Replayed {
+			replays++
+		}
+	}
+	if replays != 1 {
+		t.Fatalf("%d replays, want exactly 1", replays)
+	}
+	if e.applier.count() != 1 || e.commands(t) != 1 {
+		t.Fatalf("%d applier calls and %d commands, want 1 and 1", e.applier.count(), e.commands(t))
+	}
+}
+
 // AC6: two HR holders send approve and reject at once with two keys. One wins, the other gets 409, and the stored
 // decision keeps the step order.
 func TestDecideTwoActorsApproveVsReject_AC6(t *testing.T) {
@@ -227,6 +264,28 @@ func TestDecideStaleStep_AC29(t *testing.T) {
 	if steps[0].Status != store.PermohonanStepStatusWAITING || steps[1].Status != store.PermohonanStepStatusWAITING ||
 		e.commands(t) != 0 || e.activities(t) != before || e.applier.count() != 0 {
 		t.Fatalf("steps %+v: a stale decision changed something", steps)
+	}
+}
+
+// AC29: step 1 is decided and step 2 is active. A new key that names step 1 again is 409 STALE_STEP, whoever sends it.
+// A check of "order greater than the current step" would let this pass (tobp2-r1-r1-s31-F2).
+func TestDecideEarlierStepIsStale_AC29(t *testing.T) {
+	e := newDecideEnv(t)
+	req := e.submit(t, "k-create", jan18)
+	if _, err := e.decideAs(e.mgr, req.ID, 1, approval.DecisionApprove, "k-step-1"); err != nil {
+		t.Fatal(err)
+	}
+	commands, activities := e.commands(t), e.activities(t)
+
+	_, err := e.decideAs(e.mgr, req.ID, 1, approval.DecisionApprove, "k-step-1-again")
+	appError(t, err, 409, CodeStaleStep)
+	steps := e.steps(t, req.ID)
+	if steps[0].Status != store.PermohonanStepStatusAPPROVED || steps[1].Status != store.PermohonanStepStatusWAITING ||
+		e.request(t, req.ID).Status != store.PermohonanStatusPENDING {
+		t.Fatalf("steps %+v: the stale decision changed something", steps)
+	}
+	if e.commands(t) != commands || e.activities(t) != activities || e.applier.count() != 0 {
+		t.Fatal("a stale decision stores no command and no activity line, and applies nothing")
 	}
 }
 
@@ -401,6 +460,47 @@ func TestDecideActivityRow_AC22(t *testing.T) {
 	}
 }
 
+// AC22, S02: the activity line is part of the decision transaction. The last write, the command row, fails after the
+// applier and the audit succeeded. The request is PENDING again and the audit line is gone. A trigger of this test
+// refuses the insert of a command; the cleanup removes it (tobp2-r1-r1-s32-F2).
+func TestDecideRollsBackTheAuditWhenTheCommandWriteFails_AC22(t *testing.T) {
+	e := newDecideEnv(t)
+	req := e.hrOnly(t, "k-create", jan18)
+	before := e.activities(t)
+
+	execSQL(t, e.pool, `CREATE FUNCTION test_refuse_command() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'test: the command write is refused'; END $$`)
+	execSQL(t, e.pool, `CREATE TRIGGER test_refuse_command BEFORE INSERT ON permohonan_commands FOR EACH ROW EXECUTE FUNCTION test_refuse_command()`)
+	installed := true
+	drop := func() {
+		if installed {
+			execSQL(t, e.pool, `DROP TRIGGER test_refuse_command ON permohonan_commands`)
+			execSQL(t, e.pool, `DROP FUNCTION test_refuse_command()`)
+			installed = false
+		}
+	}
+	t.Cleanup(drop)
+
+	if _, err := e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-1"); err == nil {
+		t.Fatal("a refused command write gave no error")
+	}
+	if e.applier.count() != 1 {
+		t.Fatalf("%d applier calls, want 1: the failure must come after the applier", e.applier.count())
+	}
+	if e.activities(t) != before || e.commands(t) != 0 || e.notices(t, "acc-emp1") != 0 ||
+		e.request(t, req.ID).Status != store.PermohonanStatusPENDING || e.steps(t, req.ID)[1].Status != store.PermohonanStepStatusWAITING {
+		t.Fatal("a failed command write left an audit line, a notice, or a changed request behind")
+	}
+
+	drop()
+	if _, err := e.decideAs(e.hr, req.ID, 2, approval.DecisionApprove, "k-1"); err != nil {
+		t.Fatal(err)
+	}
+	if e.activities(t) != before+1 {
+		t.Fatalf("%d activity rows, want %d: one row after the retry commits", e.activities(t), before+1)
+	}
+}
+
 // The requester gets one notice at the end of the request, for an approval and for a rejection.
 func TestDecideNotifiesRequester(t *testing.T) {
 	e := newDecideEnv(t)
@@ -462,6 +562,14 @@ func TestDecideAfterFinalNewKey409(t *testing.T) {
 // waitWhileHeld runs the decision while another transaction holds a lock and checks that the decision waits for it.
 func waitWhileHeld(t *testing.T, e *decideEnv, hold func(ctx context.Context, tx pgx.Tx) error, decide func() error) {
 	t.Helper()
+	waitWhileHeldOn(t, e, "", hold, decide)
+}
+
+// waitWhileHeldOn is waitWhileHeld that also names the waiter. When waitingQuery is not empty, the decision must be
+// blocked by the holder in a statement whose text holds waitingQuery (for example "name: LockPendingRequest "). A
+// decision that skipped that lock and stopped later at another statement fails here (tobp2-r1-r1-s32-F1).
+func waitWhileHeldOn(t *testing.T, e *decideEnv, waitingQuery string, hold func(ctx context.Context, tx pgx.Tx) error, decide func() error) {
+	t.Helper()
 	ctx := context.Background()
 	tx, err := e.pool.Begin(ctx)
 	if err != nil {
@@ -471,12 +579,47 @@ func waitWhileHeld(t *testing.T, e *decideEnv, hold func(ctx context.Context, tx
 	if err := hold(ctx, tx); err != nil {
 		t.Fatal(err)
 	}
+	var holderPID int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() { done <- decide() }()
-	select {
-	case err := <-done:
-		t.Fatalf("the decision ended (%v) while the lock was held", err)
-	case <-time.After(300 * time.Millisecond):
+	if waitingQuery == "" {
+		select {
+		case err := <-done:
+			t.Fatalf("the decision ended (%v) while the lock was held", err)
+		case <-time.After(300 * time.Millisecond):
+		}
+	} else {
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			select {
+			case err := <-done:
+				t.Fatalf("the decision ended (%v) while the lock was held", err)
+			default:
+			}
+			rows, err := e.pool.Query(ctx, `SELECT query FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))`, holderPID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			queries, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(queries) > 0 {
+				for _, q := range queries {
+					if !strings.Contains(q, waitingQuery) {
+						t.Fatalf("the decision waits in %q, want a statement that holds %q", q, waitingQuery)
+					}
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("no statement waited for the holder")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -509,7 +652,7 @@ func TestDecideHeldCommandKeyLock(t *testing.T) {
 func TestDecideHeldHeaderLock(t *testing.T) {
 	e := newDecideEnv(t)
 	req := e.submit(t, "k-create", jan18)
-	waitWhileHeld(t, e,
+	waitWhileHeldOn(t, e, "name: LockPendingRequest :one",
 		func(ctx context.Context, tx pgx.Tx) error {
 			_, err := store.New(tx).LockPendingRequest(ctx, req.ID)
 			return err
