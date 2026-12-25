@@ -365,6 +365,15 @@ FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date = sqlc.arg(work_date)::date
 ORDER BY r.occurrence_no;
 
+-- name: LastZoneResultOfEmployeeOnDate :one
+-- The zone result of the last Clock In or Clock Out on one local date of an employee: the zone line of the card.
+SELECT p.zone_result::text AS zone_result
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date = sqlc.arg(work_date)::date AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+ORDER BY p.server_at DESC, p.created_at DESC, p.id DESC
+LIMIT 1;
+
 -- name: ListMyHistory :many
 -- Own records of one month, oldest date first. The original times are the punches (BR21).
 SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,

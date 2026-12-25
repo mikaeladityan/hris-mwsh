@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
@@ -559,6 +560,41 @@ func TestOutOfZoneNeedsANoteAC11AC68(t *testing.T) {
 	}
 	if len(e.opener.calls) != 1 || e.opener.calls[0].Kind != "OUT_OF_ZONE_REVIEW" || e.opener.calls[0].PunchID != res.PunchID {
 		t.Fatalf("requests = %+v, want one OUT_OF_ZONE_REVIEW for the punch", e.opener.calls)
+	}
+}
+
+// Issue #134, AC70, ui.md "Status header": /me/today answers READY before a punch and the zone result of the last punch
+// after it. The card names the result only, never a flag.
+func TestTodayZoneStateFollowsTheLastPunch(t *testing.T) {
+	zoneState := func(e *env, token string) string {
+		t.Helper()
+		rec := e.do(http.MethodGet, apiBase+"/me/today", token, nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		var today contract.ResponseAttendanceToday
+		data(t, rec, &today)
+		if today.ZoneState == nil {
+			return ""
+		}
+		return string(*today.ZoneState)
+	}
+
+	inside := newEnv(t)
+	w := inside.office()
+	if got := zoneState(inside, w.token); got != "READY" {
+		t.Fatalf("zone state before a punch = %q, want READY", got)
+	}
+	inside.mustIn(withNote(inside.newPunch(w)))
+	if got := zoneState(inside, w.token); got != "IN_ZONE" {
+		t.Fatalf("zone state after an inside punch = %q, want IN_ZONE", got)
+	}
+
+	outside := newEnv(t)
+	ow := outside.office()
+	o := withNote(outside.newPunch(ow))
+	o.lat = insideLat + 0.009 // about 1 km
+	outside.mustIn(o)
+	if got := zoneState(outside, ow.token); got != "OUT_OF_ZONE" {
+		t.Fatalf("zone state after an outside punch = %q, want OUT_OF_ZONE", got)
 	}
 }
 

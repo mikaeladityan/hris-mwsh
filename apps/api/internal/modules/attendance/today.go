@@ -190,6 +190,17 @@ func (s *service) finishToday(ctx context.Context, q *store.Queries, emp employe
 		if geofenceMissing {
 			state = contract.AttendanceZoneStateNOTCONFIGURED
 		}
+		// After a punch the line shows the zone result of the last punch of the date, never a flag (AC70).
+		last, err := q.LastZoneResultOfEmployeeOnDate(ctx, store.LastZoneResultOfEmployeeOnDateParams{EmployeeID: emp.id, WorkDate: dateArg(date)})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return out, fmt.Errorf("attendance: read the zone result of the day: %w", err)
+		case last == string(contract.AttendanceZoneResultINZONE):
+			state = contract.AttendanceZoneStateINZONE
+		case last == string(contract.AttendanceZoneResultOUTOFZONE):
+			state = contract.AttendanceZoneStateOUTOFZONE
+		}
 		out.ZoneState = &state
 	} else if out.WorkMode != nil && *out.WorkMode == contract.WFA {
 		state := contract.AttendanceZoneStateFREE

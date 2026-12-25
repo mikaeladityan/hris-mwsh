@@ -1328,6 +1328,28 @@ func (q *Queries) LastPunchPoint(ctx context.Context, employeeID string) (LastPu
 	return i, err
 }
 
+const lastZoneResultOfEmployeeOnDate = `-- name: LastZoneResultOfEmployeeOnDate :one
+SELECT p.zone_result::text AS zone_result
+FROM attendance_punches p
+JOIN attendance_records r ON r.id = p.record_id
+WHERE r.employee_id = $1 AND r.work_date = $2::date AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+ORDER BY p.server_at DESC, p.created_at DESC, p.id DESC
+LIMIT 1
+`
+
+type LastZoneResultOfEmployeeOnDateParams struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// The zone result of the last Clock In or Clock Out on one local date of an employee: the zone line of the card.
+func (q *Queries) LastZoneResultOfEmployeeOnDate(ctx context.Context, arg LastZoneResultOfEmployeeOnDateParams) (string, error) {
+	row := q.db.QueryRow(ctx, lastZoneResultOfEmployeeOnDate, arg.EmployeeID, arg.WorkDate)
+	var zone_result string
+	err := row.Scan(&zone_result)
+	return zone_result, err
+}
+
 const listAccountsWithPermission = `-- name: ListAccountsWithPermission :many
 SELECT a.id FROM accounts a JOIN roles r ON r.id = a.role_id
 WHERE a.status = 'ACTIVE' AND $1::text = ANY(r.permissions) ORDER BY a.id
