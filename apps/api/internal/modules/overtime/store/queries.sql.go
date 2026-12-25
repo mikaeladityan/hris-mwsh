@@ -2234,11 +2234,11 @@ func (q *Queries) SkipStep(ctx context.Context, arg SkipStepParams) (int64, erro
 }
 
 const tryLockHolidayPropose = `-- name: TryLockHolidayPropose :one
-SELECT pg_try_advisory_xact_lock(7312005, 0)::boolean AS locked
+SELECT pg_try_advisory_xact_lock(7312006, 0)::boolean AS locked
 `
 
 // The cluster lock of the daily holiday work proposal (flow.md section 8). A run that does not get it leaves the work to the
-// run that holds it. Namespace 7_312_005 "overtime holiday propose" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
+// run that holds it. Namespace 7_312_006 "overtime holiday job" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
 func (q *Queries) TryLockHolidayPropose(ctx context.Context) (bool, error) {
 	row := q.db.QueryRow(ctx, tryLockHolidayPropose)
 	var locked bool

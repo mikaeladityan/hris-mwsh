@@ -14,6 +14,10 @@ import (
 // The registry owns the meaning: .agents/skills/backend-database/references/queries.md → Lock namespace registry.
 const LockNamespaceEmployeeOrders int32 = 7_312_004
 
+// LockNamespaceHolidayJob is the first key of the advisory lock "overtime holiday job". The query TryLockHolidayPropose
+// takes it with 0 as the second key, and the SQL text holds the same number. The registry owns the meaning.
+const LockNamespaceHolidayJob int32 = 7_312_006
+
 // SQLSTATE of the errors that the order writes map.
 const (
 	pgUniqueViolation    = "23505"

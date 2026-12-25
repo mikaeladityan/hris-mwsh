@@ -179,6 +179,7 @@ other holders in a code comment.
 | `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 | `7_311_001` | `platform/plannedwork` | Employee lock: shared by attendance, exclusive by a schedule write that changes the plan of the employee (lock step 4, after the chain locks, before the port call) | employee id |
 | `7_312_004` | `modules/overtime` | Employee orders: the daily sum, the weekly sum, and the insert of an order (flow.md section 2, rule 5) | employee id |
+| `7_312_006` | `modules/overtime` | Holiday work job: the cluster lock of the daily propose run, taken with `pg_try_advisory_xact_lock` (flow.md section 8) | none |
 
 `7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic; `modules/schedule` reserves `7_309_001` to `7_309_009`; `modules/announcement` takes `7_310_001`; `platform/plannedwork` takes `7_311_001`. The next free namespace is `7_312_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
 

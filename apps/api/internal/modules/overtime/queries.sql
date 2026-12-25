@@ -499,8 +499,8 @@ LIMIT sqlc.arg(batch_size)::int;
 
 -- name: TryLockHolidayPropose :one
 -- The cluster lock of the daily holiday work proposal (flow.md section 8). A run that does not get it leaves the work to the
--- run that holds it. Namespace 7_312_005 "overtime holiday propose" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
-SELECT pg_try_advisory_xact_lock(7312005, 0)::boolean AS locked;
+-- run that holds it. Namespace 7_312_006 "overtime holiday job" (registry: .agents/skills/backend-database/references/queries.md → Lock namespace registry).
+SELECT pg_try_advisory_xact_lock(7312006, 0)::boolean AS locked;
 
 -- name: RosterWorkEmployees :many
 -- The employees with a roster work entry on one date and no holiday work record for it yet, after a cursor, in id order
