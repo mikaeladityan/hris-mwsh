@@ -70,6 +70,29 @@ func TestActiveOrderWindowsTwoOrders_AC24(t *testing.T) {
 	}
 }
 
+// Amendment A7: every window carries the id of its order. Two live orders of one date give their own ids. A replacement
+// order with an identical window, made after a cancel (the exclusion constraint allows no two live orders that overlap),
+// gives a different id, so attendance can tell their occurrence records apart.
+func TestActiveOrderWindowsFillOrderID_A7(t *testing.T) {
+	e := newLifeEnv(t)
+	early := e.activeOrder(tue, "18:00", "19:00")
+	late := e.activeOrder(tue, "20:30", "21:30")
+
+	got := e.windows(tue)
+	if len(got) != 2 || got[0].OrderID != early.ID || got[1].OrderID != late.ID {
+		t.Fatalf("windows = %+v, want OrderID %s then %s", got, early.ID, late.ID)
+	}
+
+	if _, err := e.svc.CancelOrder(e.ctx, e.ragel(), e.cancelInput(early)); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	replacement := e.activeOrder(tue, "18:00", "19:00")
+	got = e.windows(tue)
+	if len(got) != 2 || got[0].OrderID != replacement.ID || replacement.ID == early.ID {
+		t.Fatalf("windows = %+v, want OrderID %s (a new id, not %s) first", got, replacement.ID, early.ID)
+	}
+}
+
 // AC18, BR14: the creator cancels an ACTIVE order through the service. After the commit the reader of this module lists
 // no window. The test fails when a cancel leaves the window open.
 func TestActiveOrderWindowsRevokedAfterCancel_AC18(t *testing.T) {

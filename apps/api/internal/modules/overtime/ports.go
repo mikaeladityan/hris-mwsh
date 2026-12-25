@@ -27,7 +27,7 @@ func (windowReader) ActiveOrderWindows(ctx context.Context, d attendanceports.DB
 	}
 	windows := make([]attendanceports.OvertimeOrder, 0, len(rows))
 	for _, r := range rows {
-		windows = append(windows, attendanceports.OvertimeOrder{StartsAt: r.WindowStart.Time, EndsAt: r.WindowEnd.Time})
+		windows = append(windows, attendanceports.OvertimeOrder{OrderID: r.ID, StartsAt: r.WindowStart.Time, EndsAt: r.WindowEnd.Time})
 	}
 	return windows, nil
 }
