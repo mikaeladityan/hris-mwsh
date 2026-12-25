@@ -31,6 +31,8 @@ interface Props {
     areas: readonly { id: string; name: string }[];
     calendarDays: readonly ScheduleCalendarDayDTO[];
     findings: readonly ScheduleFindingDTO[];
+    /** The approved time off of each cell as display lines (`timeOffLinesByCell`). Never a roster entry. */
+    timeOff?: ReadonlyMap<string, readonly string[]>;
     /** Cells that the last save refused because the date has attendance (BR34, AC69). */
     attendanceKeys?: ReadonlySet<string>;
     /** The chip that paints. `null` is select mode. */
@@ -45,7 +47,7 @@ interface Props {
  * The grid of employees by days (ui.md → Jadwal Mingguan). Paint: a click, or a drag over a run or a block, sets the chip value.
  * Keyboard path: arrow keys move between cells, `Enter` opens the cell menu with the same values, `Esc` clears the chip.
  */
-export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDays, findings, attendanceKeys, palette, readOnly, onPaint, onSetCell, onClearPalette }: Props) {
+export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDays, findings, timeOff, attendanceKeys, palette, readOnly, onPaint, onSetCell, onClearPalette }: Props) {
     const [drag, setDrag] = useState<{ from: { row: number; col: number }; to: { row: number; col: number } } | null>(null);
     const [menuKey, setMenuKey] = useState<string | null>(null);
     const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -124,6 +126,7 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                     const locked = attendanceKeys?.has(key) === true;
                                     const problems = [...(marks.get(key) ?? []), ...(locked ? ["Tanggal ini sudah punya absensi."] : [])];
                                     const empty = periods.length === 0;
+                                    const leave = timeOff?.get(key) ?? [];
                                     const button = (
                                         <Button
                                             type="button"
@@ -133,7 +136,7 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                                 if (node) refs.current.set(key, node);
                                                 else refs.current.delete(key);
                                             }}
-                                            aria-label={`${employee.name}, ${shortDate(date)}: ${empty ? "Ikut Pola Kerja" : labels.join(", ")}${problems.length ? `. Ada masalah: ${problems.join(" ")}` : ""}`}
+                                            aria-label={`${employee.name}, ${shortDate(date)}: ${empty ? "Ikut Pola Kerja" : labels.join(", ")}${leave.length ? `. Cuti: ${leave.join(", ")}` : ""}${problems.length ? `. Ada masalah: ${problems.join(" ")}` : ""}`}
                                             className={cn(
                                                 "flex min-h-10 w-full min-w-16 items-center justify-center gap-1 rounded-sm border border-transparent px-1 text-xs focus-visible:ring-2 focus-visible:ring-ring",
                                                 !empty && "bg-primary/10 font-medium text-foreground",
@@ -159,6 +162,15 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                     );
                                     return (
                                         <TableCell key={date} className="p-1 text-center">
+                                            {leave.length > 0 && (
+                                                <ul data-testid={`time-off-${employee.id}-${date}`} aria-label="Cuti" className="mb-1 flex flex-col gap-0.5">
+                                                    {leave.map((line) => (
+                                                        <li key={line} className="rounded-sm border border-info/25 bg-info/10 px-1 text-[10px] font-medium text-info">
+                                                            {line}
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            )}
                                             {menuKey === key ? (
                                                 <CellMenu
                                                     open

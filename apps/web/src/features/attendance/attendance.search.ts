@@ -21,6 +21,7 @@ const ANOMALY_KINDS: readonly AttendanceAnomalyKindDTO[] = [
   "BREAK_OVER",
   "BREAK_OPEN",
   "ABSENT",
+  "PUNCH_ON_EXCUSED_DAY",
 ];
 const EXCEPTION_STATUSES: readonly AttendanceExceptionStatusDTO[] = ["UPCOMING", "ACTIVE", "ENDED", "CANCELLED"];
 

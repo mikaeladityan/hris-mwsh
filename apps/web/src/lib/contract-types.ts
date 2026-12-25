@@ -340,6 +340,7 @@ export type ScheduleCellValueDTO = Schema<"ScheduleCellValue">;
 export type ScheduleEntryInputDTO = Schema<"ScheduleEntryInput">;
 export type ScheduleEntryDTO = Schema<"ScheduleEntry">;
 export type ScheduleFindingDTO = Schema<"ScheduleFinding">;
+export type ScheduleTimeOffClaimDTO = Schema<"ScheduleTimeOffClaim">;
 export type ScheduleWarnReasonDTO = Schema<"ScheduleWarnReason">;
 export type ScheduleCalendarDayDTO = Schema<"ScheduleCalendarDay">;
 export type ScheduleRevisionItemDTO = Schema<"ScheduleRevisionItem">;

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useFieldArray, type Control, type FieldErrors } from "react-hook-form";
+import { useFieldArray, useWatch, type Control, type FieldErrors } from "react-hook-form";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
@@ -8,16 +8,27 @@ import { ALWAYS, emptyStep, type WorkflowVersionFormValues } from "../workflow-f
 
 const MAX_STEPS = 10;
 
+/** The kind of a step. `Atasan Langsung` is the Atasan of the employee of the request, so it has no permission key. */
+const KIND_OPTIONS = [
+    { value: "PERMISSION", label: "Pemegang Izin" },
+    { value: "ATASAN", label: "Atasan Langsung" },
+];
+
 interface Props {
     control: Control<WorkflowVersionFormValues>;
     errors: FieldErrors<WorkflowVersionFormValues>;
     approverPermissions: string[];
     conditions: string[];
+    /** `allows_atasan` of the process. Only then the editor offers the kind `Atasan Langsung`. */
+    allowsAtasan: boolean;
+    /** Clears the key of a row when its kind becomes `Atasan Langsung`. */
+    onKindChange: (index: number, kind: string) => void;
 }
 
 /** Line items of the steps (`ui.md` → Workflow version form). The row order is the step order, from 1. */
-export function WorkflowStepFields({ control, errors, approverPermissions, conditions }: Props) {
+export function WorkflowStepFields({ control, errors, approverPermissions, conditions, allowsAtasan, onKindChange }: Props) {
     const { fields, append, remove, move } = useFieldArray({ control, name: "steps" });
+    const steps = useWatch({ control, name: "steps" });
     const permissionOptions = useMemo(() => approverPermissions.map((value) => ({ value, label: value })), [approverPermissions]);
     const conditionOptions = useMemo(
         () => [{ value: ALWAYS, label: "Selalu" }, ...conditions.map((value) => ({ value, label: value }))],
@@ -53,14 +64,29 @@ export function WorkflowStepFields({ control, errors, approverPermissions, condi
                             </div>
                         </div>
                         <div className="grid gap-4 sm:grid-cols-2">
-                            <SelectForm
-                                name={`steps.${index}.approver_permission`}
-                                control={control}
-                                label="Penyetuju"
-                                required
-                                options={permissionOptions}
-                                error={rowErrors?.approver_permission}
-                            />
+                            {allowsAtasan && (
+                                <SelectForm
+                                    name={`steps.${index}.approver_kind`}
+                                    control={control}
+                                    label="Jenis Penyetuju"
+                                    required
+                                    options={KIND_OPTIONS}
+                                    error={rowErrors?.approver_kind}
+                                    onValueChange={(kind) => onKindChange(index, kind)}
+                                />
+                            )}
+                            {steps?.[index]?.approver_kind === "ATASAN" ? (
+                                <p className="self-end pb-2 text-sm text-muted-foreground">Penyetuju adalah atasan langsung karyawan pemohon.</p>
+                            ) : (
+                                <SelectForm
+                                    name={`steps.${index}.approver_permission`}
+                                    control={control}
+                                    label="Penyetuju"
+                                    required
+                                    options={permissionOptions}
+                                    error={rowErrors?.approver_permission}
+                                />
+                            )}
                             <SelectForm
                                 name={`steps.${index}.condition`}
                                 control={control}

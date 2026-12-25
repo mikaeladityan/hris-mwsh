@@ -3,7 +3,8 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import type { AttendanceRecordRowDTO } from "@/lib/contract-types";
-import { ANOMALY_KIND_LABELS, DAILY_STATUS_LABELS } from "@/features/attendance/attendance.labels";
+import { ANOMALY_KIND_LABELS } from "@/features/attendance/attendance.labels";
+import { DailyStatusChip } from "@/features/attendance/components/daily-status-chip";
 import { formatClock, formatDateHeading, zoneLabel } from "@/features/attendance/today.logic";
 
 interface Props {
@@ -59,7 +60,7 @@ export const RecordsColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<
       id: "status",
       meta: { label: "Status" },
       header: () => plainHeader("Status"),
-      cell: ({ row }) => <Badge variant="secondary">{DAILY_STATUS_LABELS[row.original.daily_status]}</Badge>,
+      cell: ({ row }) => <DailyStatusChip status={row.original.daily_status} />,
     },
     {
       id: "times",

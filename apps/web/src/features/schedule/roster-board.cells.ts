@@ -1,4 +1,4 @@
-import type { ScheduleBoardEmployeeDTO, ScheduleEntryDTO, RequestScheduleEntriesSaveDTO } from "@/lib/contract-types";
+import type { ScheduleBoardEmployeeDTO, ScheduleEntryDTO, ScheduleTimeOffClaimDTO, RequestScheduleEntriesSaveDTO } from "@/lib/contract-types";
 
 // The local state of the weekly grid (ui.md → Jadwal Mingguan): the cells, the paint, and the undo stack. Pure: the page
 // keeps the state in a reducer, and the server sees nothing until `Simpan Konsep` (BR54).
@@ -180,4 +180,23 @@ export function cellLabels(periods: Cell, areaName: (id: string | null) => strin
         const area = period.mode === "WFA" ? areaName(period.areaId) : null;
         return area ? `WFA · ${area}` : period.mode;
     });
+}
+
+const TIME_OFF_SLOT_ORDER: Record<ScheduleTimeOffClaimDTO["slot"], number> = { FULL: 0, FIRST_HALF: 1, SECOND_HALF: 2 };
+const TIME_OFF_SLOT_SUFFIX: Record<ScheduleTimeOffClaimDTO["slot"], string> = { FULL: "", FIRST_HALF: " (pagi)", SECOND_HALF: " (siang)" };
+
+/**
+ * The approved time off of each cell as display lines, in slot order (first half, then second half). A full day shows the type
+ * name alone; a half day adds "(pagi)" or "(siang)". Two claims are two lines: the grid never merges two types. A claim is
+ * never a roster entry, so these lines stay out of the cell state (schedule delta-time-off §3).
+ */
+export function timeOffLinesByCell(claims: readonly ScheduleTimeOffClaimDTO[]): Map<string, string[]> {
+    const lines = new Map<string, string[]>();
+    [...claims]
+        .sort((a, b) => TIME_OFF_SLOT_ORDER[a.slot] - TIME_OFF_SLOT_ORDER[b.slot])
+        .forEach((claim) => {
+            const key = cellKey(claim.employee_id, claim.work_date);
+            lines.set(key, [...(lines.get(key) ?? []), `${claim.type_name}${TIME_OFF_SLOT_SUFFIX[claim.slot]}`]);
+        });
+    return lines;
 }
