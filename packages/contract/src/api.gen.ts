@@ -5364,7 +5364,7 @@ export interface paths {
         };
         /**
          * List the leave types
-         * @description The leave types, paged (`page`, `take`) with the filter `active`. A manager of one company only reads. Consumer: `/data-master/jenis-cuti`.
+         * @description The leave types, paged (`page`, `take`) with the filter `active`. A manager of one company only reads. Consumer: `/master-data/jenis-cuti`.
          */
         get: operations["leaveTypeList"];
         put?: never;
