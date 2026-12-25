@@ -5,8 +5,36 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
+
+// towire-r1-s2-F2 (T65): the leave keys reach a role through the production RBAC route. The route refuses a key that the
+// catalog lacks, and the role row keeps the keys that it accepted. This file sorts after the tests that need a database
+// without the seed: the flow world writes the post-sync seed and does not remove it.
+func TestLeavePermissionKeysThroughTheRBACRoute(t *testing.T) {
+	w := newFlowWorld(t, false)
+	admin := w.person("Admin", "", rbac.SystemRoleManage, rbac.CompanyAccessAll, rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust)
+	// The route and its response schema need GUID ids, and the world roles have text ids: add a role with GUID ids.
+	const divisionID, positionID, roleID = "d1a00000-0000-4000-8000-000000000001", "d1a00000-0000-4000-8000-000000000002", "d1a00000-0000-4000-8000-000000000003"
+	dbtest.SeedDivision(t, w.pool, divisionID, "")
+	dbtest.SeedPosition(t, w.pool, positionID, nil, false)
+	dbtest.SeedRole(t, w.pool, roleID, divisionID, positionID, nil)
+
+	rec := w.do(admin, http.MethodPut, "/api/app/rbac/roles/"+roleID+"/permissions", map[string]any{
+		"permissions": []string{rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust},
+	})
+	flowWant(t, rec, http.StatusOK, "")
+
+	for _, key := range []string{rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust} {
+		if n := w.count(`SELECT count(*) FROM roles WHERE id = $1 AND $2 = ANY(permissions)`, roleID, key); n != 1 {
+			t.Errorf("the role does not hold %s after the update", key)
+		}
+	}
+	flowWant(t, w.do(admin, http.MethodPut, "/api/app/rbac/roles/"+roleID+"/permissions", map[string]any{
+		"permissions": []string{"leave:not-a-key"},
+	}), http.StatusUnprocessableEntity, "")
+}
 
 // towire-r1-s12-F1 (S05, BR15, AC28): an approver whose company access was revoked gets 404 on the queue read and on the
 // decision, and the step keeps waiting. The decision reads the access list inside its own transaction, so the list that
