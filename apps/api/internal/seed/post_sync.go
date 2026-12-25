@@ -245,13 +245,16 @@ func ensureLeaveTypeItem(ctx context.Context, q *store.Queries, t leaveTypeSeed,
 // seedTypeVersion writes the first value of a key for one leave type, from the fixed start date. When a version exists
 // already and starts later, it fills the range before it.
 func seedTypeVersion(ctx context.Context, q *store.Queries, key, itemID string, value int, held pgtype.Date) (int, error) {
+	seedValue := []byte(fmt.Sprintf("%d", value))
 	n, err := q.InsertSeedLeaveTypeVersion(ctx, store.InsertSeedLeaveTypeVersionParams{
-		ParameterKey: key, LeaveTypeID: itemID, Value: []byte(fmt.Sprintf("%d", value)), EffectiveFrom: held,
+		ParameterKey: key, LeaveTypeID: itemID, Value: seedValue, EffectiveFrom: held,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("post-sync seed: %s for a leave type: %w", key, err)
 	}
-	filled, err := q.BackfillSeedLeaveTypeHistory(ctx, store.BackfillSeedLeaveTypeHistoryParams{ParameterKey: key, LeaveTypeID: itemID, HeldFrom: held})
+	filled, err := q.BackfillSeedLeaveTypeHistory(ctx, store.BackfillSeedLeaveTypeHistoryParams{
+		ParameterKey: key, LeaveTypeID: itemID, Value: seedValue, HeldFrom: held,
+	})
 	if err != nil {
 		return 0, fmt.Errorf("post-sync seed: fill the history of %s for a leave type: %w", key, err)
 	}

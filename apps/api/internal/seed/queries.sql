@@ -137,9 +137,10 @@ FROM (
 WHERE first.effective_from > sqlc.arg(held_from)::date;
 
 -- name: BackfillSeedLeaveTypeHistory :execrows
--- The same fill for the versions of one leave type (towire-r2-s3-F2).
+-- The same fill for the versions of one leave type (towire-r2-s3-F2). The filled range holds the seed value, not the
+-- value of the first existing version: a first version that HR wrote later must not apply before its date (towire-r3-s1-F1).
 INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, effective_to, updated_at)
-SELECT first.parameter_key, 'leave_type', sqlc.arg(leave_type_id)::text, first.value, sqlc.arg(held_from)::date, first.effective_from, now()
+SELECT first.parameter_key, 'leave_type', sqlc.arg(leave_type_id)::text, sqlc.arg(value)::jsonb, sqlc.arg(held_from)::date, first.effective_from, now()
 FROM (
     SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
     WHERE v.parameter_key = sqlc.arg(parameter_key)::text AND v.scope_key = 'leave_type:' || sqlc.arg(leave_type_id)::text

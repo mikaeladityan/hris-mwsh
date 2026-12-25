@@ -40,25 +40,32 @@ func (q *Queries) BackfillSeedGlobalHistory(ctx context.Context, arg BackfillSee
 
 const backfillSeedLeaveTypeHistory = `-- name: BackfillSeedLeaveTypeHistory :execrows
 INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, effective_to, updated_at)
-SELECT first.parameter_key, 'leave_type', $1::text, first.value, $2::date, first.effective_from, now()
+SELECT first.parameter_key, 'leave_type', $1::text, $2::jsonb, $3::date, first.effective_from, now()
 FROM (
     SELECT v.parameter_key, v.value, v.effective_from FROM settings_parameter_versions v
-    WHERE v.parameter_key = $3::text AND v.scope_key = 'leave_type:' || $1::text
+    WHERE v.parameter_key = $4::text AND v.scope_key = 'leave_type:' || $1::text
       AND v.cancelled_at IS NULL
     ORDER BY v.effective_from LIMIT 1
 ) first
-WHERE first.effective_from > $2::date
+WHERE first.effective_from > $3::date
 `
 
 type BackfillSeedLeaveTypeHistoryParams struct {
 	LeaveTypeID  string
+	Value        []byte
 	HeldFrom     pgtype.Date
 	ParameterKey string
 }
 
-// The same fill for the versions of one leave type (towire-r2-s3-F2).
+// The same fill for the versions of one leave type (towire-r2-s3-F2). The filled range holds the seed value, not the
+// value of the first existing version: a first version that HR wrote later must not apply before its date (towire-r3-s1-F1).
 func (q *Queries) BackfillSeedLeaveTypeHistory(ctx context.Context, arg BackfillSeedLeaveTypeHistoryParams) (int64, error) {
-	result, err := q.db.Exec(ctx, backfillSeedLeaveTypeHistory, arg.LeaveTypeID, arg.HeldFrom, arg.ParameterKey)
+	result, err := q.db.Exec(ctx, backfillSeedLeaveTypeHistory,
+		arg.LeaveTypeID,
+		arg.Value,
+		arg.HeldFrom,
+		arg.ParameterKey,
+	)
 	if err != nil {
 		return 0, err
 	}

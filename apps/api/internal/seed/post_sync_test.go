@@ -389,6 +389,51 @@ func TestPostSyncSeedSickThresholdCoversTheHistoryOfAnOlderRun(t *testing.T) {
 	}
 }
 
+// towire-r3-s1-F1 (BR13): the first per-type version of a database is a change of HR (sick threshold 5 from day 3). The
+// backfill fills the range before it with the seed value 3, not with the value 5 of that version.
+func TestPostSyncSeedBackfillUsesTheSeedValueNotTheFirstVersion(t *testing.T) {
+	pool := freshTimeOffSeed(t)
+	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {
+		t.Fatal(err)
+	}
+	key := platformsettings.NewKey("permohonan.attachment.from_day")
+	sickID := ""
+	if err := pool.QueryRow(ctx(t), `SELECT id FROM reference_list_items WHERE kind = 'leave_type' AND code = 'SICK'`).Scan(&sickID); err != nil {
+		t.Fatal(err)
+	}
+	day2, day3 := seedDay.AddDate(0, 0, 1), seedDay.AddDate(0, 0, 2)
+
+	// The state of an older run: no seed version for the type; HR wrote 5 from day 3 as the first version.
+	if _, err := pool.Exec(ctx(t), `DELETE FROM settings_parameter_versions
+		WHERE parameter_key = 'permohonan.attachment.from_day' AND scope_key = 'leave_type:' || $1::text`, sickID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx(t), `INSERT INTO settings_parameter_versions (parameter_key, scope_level, leave_type_id, value, effective_from, updated_at)
+		VALUES ('permohonan.attachment.from_day', 'leave_type', $1::text, '5'::jsonb, $2::date, now())`, sickID, day3); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := seed.PostSync(ctx(t), pool, day3); err != nil {
+		t.Fatal(err)
+	}
+
+	reader := platformsettings.NewReader()
+	sick := platformsettings.Subject{LeaveTypeID: sickID}
+	for _, c := range []struct {
+		name string
+		on   time.Time
+		want string
+	}{
+		{"day 2", day2, "3"},
+		{"day 3", day3, "5"},
+	} {
+		got, err := reader.Resolve(ctx(t), pool, key, sick, c.on)
+		if err != nil || string(got.Value) != c.want {
+			t.Errorf("sick threshold on %s = %s, %v; want %s", c.name, got.Value, err, c.want)
+		}
+	}
+}
+
 func TestPostSyncSeedKeepsAnEditOfHR(t *testing.T) {
 	pool := freshTimeOffSeed(t)
 	if _, err := seed.PostSync(ctx(t), pool, seedDay); err != nil {

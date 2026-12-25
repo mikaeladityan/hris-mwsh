@@ -62,10 +62,9 @@ func (r *revokeAtBegin) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data p
 func (*revokeAtBegin) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 // towire-r1-s12-F1 (S05, BR15, AC28): an approver whose company access was revoked gets 404 on the queue read and on the
-// decision, and the step keeps waiting. The decision reads the access list inside its own transaction, so the list that
-// the decision uses is the list that holds when it writes. The first part revokes before the request. The second part
-// revokes between the start of the request and the BEGIN of the decision transaction: a scope read before the
-// transaction would still hold the old list and would let the decision through.
+// decision, and the step keeps waiting. The test proves that the decision is refused when the access is revoked before the
+// request, and (second test) before the BEGIN of the decision transaction. It does not prove the cover of an access that
+// is revoked after the BEGIN.
 func TestOvertimeQueueDecisionNeedsTheCompanyAccessNow(t *testing.T) {
 	w := newFlowWorld(t, true)
 	boss := w.person("Boss", "", rbac.OvertimeOrderApprove, rbac.PermohonanApprove) // no company:access:all: the access list decides
