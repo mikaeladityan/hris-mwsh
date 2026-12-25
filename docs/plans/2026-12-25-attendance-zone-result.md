@@ -63,8 +63,11 @@ Fix: `details.zone_result` for OUT_OF_ZONE only (0390faca); query `LastZoneResul
 Test: `TestOutOfZoneNeedsANoteAC11AC68`, `TestTodayZoneStateFollowsTheLastPunch`, `TestStaleLocationFlagAC48` (no details), the punch flow hook test. Go tests: RED and GREEN are CI only. The hook test failed before and passes after.
 Verification: CI only (user decision 2026-12-23, temporary deviation). Cheap checks run: `go vet`, `gofmt`, `sqlc diff`, `golangci-lint` on the attendance module, web logic and UI tests, `typecheck:heap`, `check:conventions`.
 Security: none — checked: no auth, permission, or route change; `/me/today` still reads the token employee; the new query is parameterized and scoped by `employee_id`; the error details hold the zone result for OUT_OF_ZONE only and name no flag (AC70). Fast security check only; `check:security` is CI only.
-Review: pending (the orchestrator runs it).
-Related risks: the card reads the last punch of the local date only; a night shift record of yesterday that is still open keeps the zone line of today's date. `zone_state` of a WFO day with no geofence shows the last zone result if a punch exists.
+Review: r1 REVISE (below); r2 pending (the orchestrator runs it).
+Review r1 (cli codex gpt-6.2-astra high, `/tmp/codecr/bug134-r1/s00.out`): REVISE, 1 medium, accepted.
+- bug134-r1-r1-s0-F1: the query filtered `r.work_date`, so a night shift Clock Out after midnight (AC20: 5 January 06:10, work date 4 January) was missed on the card of 5 January. Decision: "the last punch of the day" is the last Clock In or Clock Out whose `server_at` lies inside the local date (business time zone `s.zone`), as `civil` already defines the card date. The query takes `from_at` and `until_at`; `today.go` builds them. Test: `TestTodayZoneStateOfANightShiftAC20` (CI only). Fix commit: see `git log` (`fix(attendance): ... s0-F1`).
+- Cheap checks after r1: `go vet`, `gofmt -l`, `sqlc diff`, `golangci-lint run ./internal/modules/attendance/...`, all exit 0.
+Related risks: a WFO day with no geofence shows the last zone result if a punch exists on that date.
 
 QA report: n/a — Bug tier; the finding comes from the QA report of PR #129.
 

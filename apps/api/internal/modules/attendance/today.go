@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance/store"
@@ -190,8 +191,15 @@ func (s *service) finishToday(ctx context.Context, q *store.Queries, emp employe
 		if geofenceMissing {
 			state = contract.AttendanceZoneStateNOTCONFIGURED
 		}
-		// After a punch the line shows the zone result of the last punch of the date, never a flag (AC70).
-		last, err := q.LastZoneResultOfEmployeeOnDate(ctx, store.LastZoneResultOfEmployeeOnDateParams{EmployeeID: emp.id, WorkDate: dateArg(date)})
+		// After a punch the line shows the zone result of the last punch of the local date, never a flag (AC70). A night
+		// shift Clock Out after midnight counts for the date of its own time (AC20).
+		y, m, d := date.Date()
+		from := time.Date(y, m, d, 0, 0, 0, 0, s.zone)
+		last, err := q.LastZoneResultOfEmployeeOnDate(ctx, store.LastZoneResultOfEmployeeOnDateParams{
+			EmployeeID: emp.id,
+			FromAt:     pgtype.Timestamptz{Time: from, Valid: true},
+			UntilAt:    pgtype.Timestamptz{Time: from.AddDate(0, 0, 1), Valid: true},
+		})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 		case err != nil:

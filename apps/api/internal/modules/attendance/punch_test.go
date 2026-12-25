@@ -598,6 +598,41 @@ func TestTodayZoneStateFollowsTheLastPunch(t *testing.T) {
 	}
 }
 
+// Issue #134 finding s0-F1, AC20: the zone line of a date follows the local date of the punch time. A night shift Clock Out
+// at 06:10 on 5 January has the work date 4 January, but it is the last punch of 5 January.
+func TestTodayZoneStateOfANightShiftAC20(t *testing.T) {
+	e := newEnv(t)
+	e.plan("2027-01-04", "WFO", [2]string{"2027-01-04 22:00:00", "2027-01-05 06:00:00"})
+	e.plan("2027-01-05", "WFO", [2]string{"2027-01-05 22:00:00", "2027-01-06 06:00:00"})
+	e.geofence(insideLat, insideLng, 100)
+	w := e.worker()
+	zoneState := func() string {
+		t.Helper()
+		rec := e.do(http.MethodGet, apiBase+"/me/today", w.token, nil)
+		wantStatus(t, rec, http.StatusOK, "")
+		var today contract.ResponseAttendanceToday
+		data(t, rec, &today)
+		if today.ZoneState == nil {
+			return ""
+		}
+		return string(*today.ZoneState)
+	}
+
+	e.setNow(local(t, "2027-01-04 22:03:00"))
+	e.mustIn(withNote(e.newPunch(w))) // inside the zone
+	if got := zoneState(); got != "IN_ZONE" {
+		t.Fatalf("zone state of 4 January after the Clock In = %q, want IN_ZONE", got)
+	}
+
+	e.setNow(local(t, "2027-01-05 06:10:00"))
+	out := withNote(e.newPunch(w))
+	out.lat = insideLat + 0.009 // about 1 km
+	e.mustOut(out)
+	if got := zoneState(); got != "OUT_OF_ZONE" {
+		t.Fatalf("zone state of 5 January after the night shift Clock Out = %q, want OUT_OF_ZONE", got)
+	}
+}
+
 // AC69: the note is 10 to 500 characters, stored as text.
 func TestNoteLengthAC69(t *testing.T) {
 	e := newEnv(t)
