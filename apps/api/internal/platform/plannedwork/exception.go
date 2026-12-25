@@ -15,8 +15,9 @@ type dayException struct {
 }
 
 // exceptionAnswer answers from a day exception. A day off is a DAY_OFF answer. Custom hours are one PLANNED period
-// with a fixed window; an end that is not after the start runs into the next day. Both carry the exception id and
-// source. A row that breaks the table CHECK is a broken record and fails the read.
+// with a fixed window; an end before the start runs into the next day. Both carry the exception id and
+// source. A row that breaks the table CHECK is a broken record and fails the read, and so does a row with the same
+// start and end (schedule delta-time-off.md: the two hours differ).
 func exceptionAnswer(out Answer, e dayException) (Answer, error) {
 	out.ExceptionID, out.ExceptionSource = e.id, ExceptionSource(e.source)
 	switch e.kind {
@@ -29,7 +30,10 @@ func exceptionAnswer(out Answer, e dayException) (Answer, error) {
 		if !okStart || !okEnd {
 			return Answer{}, fmt.Errorf("plannedwork: day exception %s has no valid custom hours", e.id)
 		}
-		if end <= start {
+		if end == start {
+			return Answer{}, fmt.Errorf("plannedwork: day exception %s has the same start and end", e.id)
+		}
+		if end < start {
 			end += 1440
 		}
 		out.Status = StatusPlanned

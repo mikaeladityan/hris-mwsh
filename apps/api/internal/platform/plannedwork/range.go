@@ -91,7 +91,7 @@ func (r *Reader) CountWorkDays(ctx context.Context, d DBTX, employeeID string, f
 // It reads the employment period, the roster entries, the day exceptions, and the placement boundaries of the whole
 // range, then the assignments, the pattern versions, the weekday rows, and the calendar of each part of the range
 // where the placement does not change. The number of queries depends on the number of placement changes, never on
-// the number of dates (D09). A calendar port without RangeCalendar is read once for each date.
+// the number of dates (D09). The calendar port must be a RangeCalendar: it is read once for the range.
 //
 // Overtime asks for the day before its window start, because a shift of that day can run past midnight.
 func (r *Reader) PlannedWindows(ctx context.Context, d DBTX, employeeID string, from, to time.Time) ([]Day, error) {
@@ -193,28 +193,20 @@ func (r *Reader) planPart(ctx context.Context, d DBTX, q *store.Queries, whole r
 	})
 }
 
-// calendarRange reads the calendar entries of the dates from..to, keyed by date. It uses RangeCalendar when the port
-// has it, and one DayEntries call for each date otherwise.
+// calendarRange reads the calendar entries of the dates from..to in one RangeEntries call, keyed by date. A port
+// without RangeCalendar fails with ErrCalendarNotRange: a read for each date is not allowed (D09).
 func (r *Reader) calendarRange(ctx context.Context, d DBTX, companyID, locationID string, from, to time.Time) (map[time.Time][]CalendarDay, error) {
-	out := map[time.Time][]CalendarDay{}
-	if rc, ok := r.calendar.(RangeCalendar); ok {
-		got, err := rc.RangeEntries(ctx, d, companyID, locationID, from, to)
-		if err != nil {
-			return nil, fmt.Errorf("plannedwork: read calendar: %w", err)
-		}
-		for day, entries := range got {
-			out[dateOf(day)] = entries
-		}
-		return out, nil
+	rc, ok := r.calendar.(RangeCalendar)
+	if !ok {
+		return nil, ErrCalendarNotRange
 	}
-	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
-		entries, err := r.calendar.DayEntries(ctx, d, companyID, locationID, day)
-		if err != nil {
-			return nil, fmt.Errorf("plannedwork: read calendar: %w", err)
-		}
-		if len(entries) > 0 {
-			out[day] = entries
-		}
+	got, err := rc.RangeEntries(ctx, d, companyID, locationID, from, to)
+	if err != nil {
+		return nil, fmt.Errorf("plannedwork: read calendar: %w", err)
+	}
+	out := make(map[time.Time][]CalendarDay, len(got))
+	for day, entries := range got {
+		out[dateOf(day)] = entries
 	}
 	return out, nil
 }

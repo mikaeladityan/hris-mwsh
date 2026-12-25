@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 	"time"
+	_ "time/tzdata" // the zone data does not depend on the host
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -95,6 +96,7 @@ func TestExceptionAnswer(t *testing.T) {
 		{name: "custom hours", in: dayException{id: "x2", kind: "CUSTOM_HOURS", source: "HR", localStart: "10:00", localEnd: "14:30"}, status: StatusPlanned, start: "10:00", end: "14:30", minutes: 270, hasWindow: true},
 		{name: "overnight custom hours", in: dayException{id: "x3", kind: "CUSTOM_HOURS", source: "HR", localStart: "22:00", localEnd: "06:00"}, status: StatusPlanned, start: "22:00", end: "06:00", nextDay: true, minutes: 480, hasWindow: true},
 		{name: "unknown kind", in: dayException{id: "x4", kind: "HALF", source: "HR"}, wantErr: true},
+		{name: "identical start and end", in: dayException{id: "x6", kind: "CUSTOM_HOURS", source: "HR", localStart: "08:00", localEnd: "08:00"}, wantErr: true},
 		{name: "custom hours without times", in: dayException{id: "x5", kind: "CUSTOM_HOURS", source: "HR"}, wantErr: true},
 	}
 	for _, tc := range tests {
@@ -220,7 +222,7 @@ func planPart(t *testing.T, reads *rangeReads, from, to string, zone *time.Locat
 func TestPlannedWindowsSundayToMondayInMemory(t *testing.T) {
 	jakarta, err := time.LoadLocation("Asia/Jakarta")
 	if err != nil {
-		t.Skip("no tzdata")
+		t.Fatalf("load Asia/Jakarta: %v", err) // time/tzdata is imported, so a failure is a real fault (s8-F1)
 	}
 	days := planPart(t, rangeFixture(), "2027-03-14", "2027-03-15", jakarta, "Asia/Jakarta", nil)
 	if len(days) != 2 {

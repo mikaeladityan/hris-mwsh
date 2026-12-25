@@ -2,6 +2,7 @@ package plannedwork
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -32,13 +33,16 @@ type Calendar interface {
 	DayEntries(ctx context.Context, d DBTX, companyID, locationID string, day time.Time) ([]CalendarDay, error)
 }
 
-// RangeCalendar is an optional extension of Calendar for the range reads (PlannedWindows, CountWorkDays). It
+// RangeCalendar is the extension of Calendar that the range reads (PlannedWindows, CountWorkDays) require. It
 // answers the entries of every date from..to in one read, keyed by the date at 00:00 UTC. A calendar that does not
-// implement it is read once for each date of the range (no other change in the answer).
+// implement it fails the range reads with ErrCalendarNotRange (D09).
 type RangeCalendar interface {
 	Calendar
 	RangeEntries(ctx context.Context, d DBTX, companyID, locationID string, from, to time.Time) (map[time.Time][]CalendarDay, error)
 }
+
+// ErrCalendarNotRange means the calendar port has no RangeEntries, so a range read cannot batch the calendar.
+var ErrCalendarNotRange = errors.New("plannedwork: the calendar port must implement RangeCalendar for a range read")
 
 // NoCalendar is the default calendar port: no entry covers any date.
 type NoCalendar struct{}

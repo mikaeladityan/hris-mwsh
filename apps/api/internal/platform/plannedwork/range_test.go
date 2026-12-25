@@ -172,13 +172,41 @@ func TestCountWorkDaysBatch(t *testing.T) {
 	}
 }
 
+// countingCalendar is a range calendar that counts its calls (s5-F1, s7-F1, s9-F1).
+type countingCalendar struct {
+	fakeCalendar
+	rangeCalls, dayCalls *int
+}
+
+func (c countingCalendar) DayEntries(ctx context.Context, d plannedwork.DBTX, company, location string, day time.Time) ([]plannedwork.CalendarDay, error) {
+	*c.dayCalls++
+	return c.fakeCalendar.DayEntries(ctx, d, company, location, day)
+}
+
+func (c countingCalendar) RangeEntries(_ context.Context, _ plannedwork.DBTX, _, _ string, from, to time.Time) (map[time.Time][]plannedwork.CalendarDay, error) {
+	*c.rangeCalls++
+	out := map[time.Time][]plannedwork.CalendarDay{}
+	for day := from; !day.After(to); day = day.AddDate(0, 0, 1) {
+		if entries := c.fakeCalendar[day.Format(time.DateOnly)]; len(entries) > 0 {
+			out[day] = entries
+		}
+	}
+	return out, nil
+}
+
 // Leave AC11: Monday to Friday work, the calendar has OFF on Wednesday 2027-01-13. Monday to Friday counts 4 days,
-// Saturday to Sunday counts 0. The calendar here has no range method, so it is read once for each date.
+// Saturday to Sunday counts 0. The calendar is read once for a range of 2 or 28 dates, and never for a single date
+// (D09, s9-F1).
 func TestCountWorkDaysCalendarOff_AC11(t *testing.T) {
 	f := newFixture(t)
 	emp := f.standardEmployee()
 	fiveDayPattern(f)
-	r := plannedwork.NewReader(plannedwork.WithCalendar(fakeCalendar{"2027-01-13": {{EntryID: "cal-off", Effect: plannedwork.CalendarOff}}}))
+	var rangeCalls, dayCalls int
+	cal := countingCalendar{
+		fakeCalendar: fakeCalendar{"2027-01-13": {{EntryID: "cal-off", Effect: plannedwork.CalendarOff}}},
+		rangeCalls:   &rangeCalls, dayCalls: &dayCalls,
+	}
+	r := plannedwork.NewReader(plannedwork.WithCalendar(cal))
 
 	count, days, err := r.CountWorkDays(context.Background(), f.db, emp, date("2027-01-11"), date("2027-01-15"))
 	if err != nil {
@@ -187,8 +215,30 @@ func TestCountWorkDaysCalendarOff_AC11(t *testing.T) {
 	if count != 4 || days[2].Status != plannedwork.StatusDayOff || len(days[2].CalendarEntryIDs) != 1 {
 		t.Fatalf("count = %d, Wednesday = %+v; want 4 and a day off", count, days[2])
 	}
+	if rangeCalls != 1 || dayCalls != 0 {
+		t.Fatalf("5 dates: %d range calls and %d day calls, want 1 and 0", rangeCalls, dayCalls)
+	}
+	rangeCalls = 0
+	if count, _, err = r.CountWorkDays(context.Background(), f.db, emp, date("2027-01-11"), date("2027-02-07")); err != nil || count != 19 {
+		t.Fatalf("28 dates: count = %d, err = %v; want 19 (20 work dates, one OFF)", count, err)
+	}
+	if rangeCalls != 1 || dayCalls != 0 {
+		t.Fatalf("28 dates: %d range calls and %d day calls, want 1 and 0", rangeCalls, dayCalls)
+	}
 	if count, _, err = r.CountWorkDays(context.Background(), f.db, emp, date("2027-01-16"), date("2027-01-17")); err != nil || count != 0 {
 		t.Fatalf("Saturday to Sunday: count = %d, err = %v; want 0", count, err)
+	}
+}
+
+// s5-F1: a calendar with no range method is refused on the range path. It never falls back to one read per date.
+func TestCountWorkDaysRefusesACalendarWithoutRange(t *testing.T) {
+	f := newFixture(t)
+	emp := f.standardEmployee()
+	fiveDayPattern(f)
+	r := plannedwork.NewReader(plannedwork.WithCalendar(fakeCalendar{}))
+
+	if _, _, err := r.CountWorkDays(context.Background(), f.db, emp, date("2027-01-11"), date("2027-01-15")); !errors.Is(err, plannedwork.ErrCalendarNotRange) {
+		t.Fatalf("err = %v, want ErrCalendarNotRange", err)
 	}
 }
 
