@@ -119,7 +119,7 @@ describe("CancellationSheet", () => {
 
     it("shows the `DAY_PASSED` answer at the day list and keeps the sheet open (AC17)", async () => {
         mocks.write.submit.mockRejectedValue(
-            new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: "days", message: "Tanggal sudah lewat" }] }),
+            new ApiClientError(422, "Tanggal sudah lewat", { success: false, code: "DAY_PASSED", message: "Tanggal sudah lewat" }),
         );
         const onOpenChange = renderSheet();
         fireEvent.click(screen.getByRole("checkbox", { name: /14 Jan 2027/ }));
@@ -128,9 +128,17 @@ describe("CancellationSheet", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 
-    it("locks the days and offers `Kirim Ulang` after a lost answer (DS-M07)", () => {
+    it("locks the days and the reason after a lost answer, and `Kirim Ulang` resends without a new submit (DS-M07, tofe-r1-s50-F2)", async () => {
         mocks.write.uncertain = true;
-        renderSheet();
-        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        mocks.write.resend.mockResolvedValue({ sent: true, response: {} });
+        const onOpenChange = renderSheet();
+        const day = screen.getByRole("checkbox", { name: /14 Jan 2027/ });
+        // The fieldset disables the fields: `:disabled` follows it, the `disabled` property does not.
+        expect(day.matches(":disabled")).toBe(true);
+        expect(screen.getByLabelText(/^Alasan/).matches(":disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mocks.write.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.write.submit).not.toHaveBeenCalled();
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     });
 });
