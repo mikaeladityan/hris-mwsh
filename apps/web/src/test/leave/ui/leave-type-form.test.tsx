@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
-import { createElement, type ReactNode } from "react";
+import { cloneElement, createElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api-error";
@@ -78,7 +78,9 @@ function renderPage(page: ReactNode, permissions: string[] = MANAGER) {
         is_system: false,
         profile: { first_name: "Me", last_name: null, photo: null },
     });
-    render(<JotaiProvider store={store}>{page}</JotaiProvider>);
+    const view = render(<JotaiProvider store={store}>{page}</JotaiProvider>);
+    // A cloned element, so React renders again after a change of the mocked query.
+    return { again: () => view.rerender(<JotaiProvider store={store}>{isValidElement(page) ? cloneElement(page) : page}</JotaiProvider>) };
 }
 const field = (label: string) => screen.getByLabelText(new RegExp(`^${label}`));
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
@@ -157,6 +159,34 @@ describe("LeaveTypeForm: edit", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(mocks.update.submit).toHaveBeenCalledTimes(1));
         expect(mocks.update.submit).toHaveBeenCalledWith({ id: TYPE_ID, body: { name: "Cuti Haid Baru" } });
+    });
+
+    it("sends only the field the user edited after a reload brought another change (tofe-r1-s7-F1)", async () => {
+        const { again } = renderPage(<LeaveTypeEdit id={TYPE_ID} />);
+        type("Nama", "Cuti Haid Baru");
+        mocks.detail.data = { ...TYPE, paid: false };
+        again();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await waitFor(() => expect(mocks.update.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.update.submit).toHaveBeenCalledWith({ id: TYPE_ID, body: { name: "Cuti Haid Baru" } });
+    });
+
+    it("keeps the form and the edits when a reload fails, with `Coba Lagi` (tofe-r1-s7-F2)", () => {
+        const { again } = renderPage(<LeaveTypeEdit id={TYPE_ID} />);
+        type("Nama", "Cuti Haid Baru");
+        Object.assign(mocks.detail, { isError: true });
+        again();
+        expect((field("Nama") as HTMLInputElement).value).toBe("Cuti Haid Baru");
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.detail.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("links to Pengaturan only for a user with `settings:read` (tofe-r1-s7-F3)", () => {
+        renderPage(<LeaveTypeEdit id={TYPE_ID} />, [...MANAGER, PERMISSIONS.settings.read]);
+        expect(screen.getByRole("link", { name: "Atur di Pengaturan" }).getAttribute("href")).toBe("/system-settings/parameters");
+        cleanup();
+        renderPage(<LeaveTypeEdit id={TYPE_ID} />);
+        expect(screen.queryByRole("link", { name: "Atur di Pengaturan" })).toBeNull();
     });
 
     it("keeps `Simpan` disabled while nothing changed", () => {

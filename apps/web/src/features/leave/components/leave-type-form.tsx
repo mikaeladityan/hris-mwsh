@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { AlertTriangle, ChevronLeft } from "lucide-react";
+import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Form } from "@/components/ui/form/main";
@@ -123,15 +125,32 @@ export function LeaveTypeCreate() {
 /** `/data-master/jenis-cuti/$id`: loads the type, then mounts the edit form with its values. */
 export function LeaveTypeEdit({ id }: { id: string }) {
     const detail = useLeaveType(id);
-    if (detail.isError) return <TableLoadError object="jenis cuti" onRetry={() => void detail.refetch()} />;
-    if (!detail.data) return <Skeleton className="h-96 w-full" />;
-    return <LeaveTypeEditForm type={detail.data} />;
+    // The page error shows only while no data exists. A failed reload keeps the form and the edits in it (FU04).
+    if (!detail.data) return detail.isError ? <TableLoadError object="jenis cuti" onRetry={() => void detail.refetch()} /> : <Skeleton className="h-96 w-full" />;
+    return (
+        <div className="flex flex-col gap-4">
+            {detail.isError && (
+                <Alert variant="destructive">
+                    <AlertTriangle aria-hidden="true" />
+                    <AlertTitle>Data jenis cuti gagal dimuat ulang.</AlertTitle>
+                    <AlertDescription>
+                        <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>
+                            Coba Lagi
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+            <LeaveTypeEditForm type={detail.data} />
+        </div>
+    );
 }
 
 function LeaveTypeEditForm({ type }: { type: ResponseLeaveTypeDTO }) {
     const navigate = useNavigate();
     const write = useFormLeaveTypeUpdate(useLeaveTypeUpdateSlot(), type.id);
-    const initial = leaveTypeToFormValues(type);
+    // The values the form opened with. A reload can bring newer values from another HR user; the PATCH holds only what this
+    // user changed against the opened values, so a reload never turns an unedited field into an edit.
+    const [initial] = useState(() => leaveTypeToFormValues(type));
     const form = useForm<LeaveTypeFormValues>({ resolver: zodResolver(LeaveTypeFormSchema), defaultValues: initial });
 
     const flow = useSubmitFlow({
@@ -179,7 +198,11 @@ function CurrentLimits({ limits }: { limits: ResponseLeaveTypeDTO["current_limit
                     </div>
                 ))}
             </dl>
-            <p className="text-xs text-muted-foreground">Angka ini diatur di Pengaturan.</p>
+            <Can perm={PERMISSIONS.settings.read}>
+                <Button asChild variant="link" className="h-auto self-start p-0 text-xs">
+                    <Link to="/system-settings/parameters">Atur di Pengaturan</Link>
+                </Button>
+            </Can>
         </section>
     );
 }
