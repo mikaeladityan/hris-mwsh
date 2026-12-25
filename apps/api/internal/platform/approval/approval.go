@@ -23,7 +23,9 @@ var ErrNoWorkflow = errors.New("approval: no effective workflow version")
 
 // Step is one step of a workflow version, as the definition holds it.
 type Step struct {
-	Order                int
+	Order int
+	// ApproverKind is PERMISSION or ATASAN. ApproverPermission is empty for ATASAN.
+	ApproverKind         ApproverKind
 	ApproverPermission   string
 	EscalationPermission string
 	TimeLimitHours       int
@@ -62,7 +64,8 @@ func EffectiveWorkflow(ctx context.Context, dbtx store.DBTX, processKey string, 
 	for i, r := range rows {
 		steps[i] = Step{
 			Order:                int(r.StepOrder),
-			ApproverPermission:   r.ApproverPermission.String, // empty for an ATASAN step; T25 owns that kind
+			ApproverKind:         ApproverKind(r.ApproverKind),
+			ApproverPermission:   r.ApproverPermission.String, // empty for an ATASAN step
 			EscalationPermission: r.EscalationPermission,
 			TimeLimitHours:       int(r.TimeLimitHours),
 		}
