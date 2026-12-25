@@ -3,7 +3,7 @@ package permohonan
 // The decision of the current step (plan T45; docs/modules/permohonan/flow.md → Main flow, Lock order; api.md → Decision
 // key rules). One db.InTx holds, in this order:
 //
-//  1. the command-key lock (7_312_004), before any read of the request;
+//  1. the command-key lock (7_312_005), before any read of the request;
 //  2. the company access check of the caller (404 when the request is out of scope, AC31);
 //  3. GetCommand: a hit replays the stored result and ends here (AC29);
 //  4. the header lock of a PENDING request (BR24), the step precondition, and the approver and creator checks;

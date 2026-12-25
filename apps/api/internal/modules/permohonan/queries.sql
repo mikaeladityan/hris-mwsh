@@ -213,8 +213,8 @@ SELECT pg_advisory_xact_lock(7312003::int, hashtext(sqlc.arg(employee_id)::text)
 -- name: LockCommandKey :exec
 -- The command-key lock of a decision (plan T45): the first statement of the transaction, before any read of the
 -- request, so two identical first attempts run one after the other and the second finds the stored command (S11).
--- Advisory lock namespace 7_312_004: see the lock namespace registry (backend-database).
-SELECT pg_advisory_xact_lock(7312004::int, hashtext(sqlc.arg(command_key)::text));
+-- Advisory lock namespace 7_312_005: see the lock namespace registry (backend-database).
+SELECT pg_advisory_xact_lock(7312005::int, hashtext(sqlc.arg(command_key)::text));
 
 -- name: ListWorkflowStepLimits :many
 -- The time limit of each step of the pinned workflow version. The next step gets its due time from it (BR21).

@@ -1178,12 +1178,12 @@ func (q *Queries) LockCancellationClaims(ctx context.Context, requestID string) 
 }
 
 const lockCommandKey = `-- name: LockCommandKey :exec
-SELECT pg_advisory_xact_lock(7312004::int, hashtext($1::text))
+SELECT pg_advisory_xact_lock(7312005::int, hashtext($1::text))
 `
 
 // The command-key lock of a decision (plan T45): the first statement of the transaction, before any read of the
 // request, so two identical first attempts run one after the other and the second finds the stored command (S11).
-// Advisory lock namespace 7_312_004: see the lock namespace registry (backend-database).
+// Advisory lock namespace 7_312_005: see the lock namespace registry (backend-database).
 func (q *Queries) LockCommandKey(ctx context.Context, commandKey string) error {
 	_, err := q.db.Exec(ctx, lockCommandKey, commandKey)
 	return err
