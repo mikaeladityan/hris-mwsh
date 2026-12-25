@@ -54,6 +54,9 @@ export function OvertimeMeActions({ order, reload }: Props) {
             const conflict = orderConflictMessage(error);
             if (conflict) {
                 setErr({ message: conflict });
+                // The order is no longer open to an answer: close a dialog that the time limit left open.
+                setAsking(false);
+                setDeclining(false);
                 reload();
                 return;
             }
@@ -72,17 +75,24 @@ export function OvertimeMeActions({ order, reload }: Props) {
             </Button>
         );
     }
-    if (!canRespondToOrder(order, now)) return null;
+    // The time limit hides the buttons only. A dialog that is already open stays, so its answer ends with the 409 of the server
+    // and the page shows the new status (overtime ui.md → Own order detail, tofe-r2-r2-s4-F1).
+    const canOpen = canRespondToOrder(order, now);
+    if (!canOpen && !asking && !declining) return null;
 
     const window = formatWindowInZone(order.window_start, order.window_end, order.time_zone);
     return (
         <>
-            <Button type="button" variant="destructive" disabled={busy || locked} onClick={() => setDeclining(true)}>
-                Tolak
-            </Button>
-            <Button type="button" variant="success" disabled={busy || locked} onClick={() => setAsking(true)}>
-                Terima
-            </Button>
+            {canOpen && (
+                <>
+                    <Button type="button" variant="destructive" disabled={busy || locked} onClick={() => setDeclining(true)}>
+                        Tolak
+                    </Button>
+                    <Button type="button" variant="success" disabled={busy || locked} onClick={() => setAsking(true)}>
+                        Terima
+                    </Button>
+                </>
+            )}
             <ConfirmDialog
                 open={asking}
                 onOpenChange={setAsking}

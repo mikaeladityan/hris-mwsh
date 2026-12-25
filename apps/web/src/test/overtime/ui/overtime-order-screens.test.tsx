@@ -196,6 +196,21 @@ describe("OvertimeOrderList", () => {
         expect(onSearch).toHaveBeenCalledWith({ page: 1 });
     });
 
+    it("shows `Reset Filter` when the search is the only filter, and the reset clears the field and the next request (DS-G06, tofe-r2-r2-s17-F1)", () => {
+        vi.useFakeTimers();
+        Object.assign(mocks.list, { data: { items: [], total: 0, page: 1, take: 25 } });
+        renderList({ page: 1 });
+        expect(screen.queryByRole("button", { name: "Reset Filter" })).toBeNull();
+        fireEvent.change(screen.getByLabelText("Cari karyawan"), { target: { value: "zzz" } });
+        act(() => void vi.advanceTimersByTime(600));
+        expect(mocks.listCalls).toContainEqual({ page: 1, take: 25, search: "zzz" });
+        expect(screen.getByText("Tidak ada perintah untuk filter ini")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Reset Filter" }));
+        act(() => void vi.advanceTimersByTime(600));
+        expect((screen.getByLabelText("Cari karyawan") as HTMLInputElement).value).toBe("");
+        expect(mocks.listCalls.at(-1)).toEqual({ page: 1, take: 25 });
+    });
+
     it("shows the table error with a retry, and keeps the toolbar", () => {
         Object.assign(mocks.list, { data: undefined, isError: true });
         renderList();

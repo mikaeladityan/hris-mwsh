@@ -201,8 +201,11 @@ describe("OvertimeApprovalDetail", () => {
         render(<OvertimeApprovalDetail id={ID} />, { wrapper });
         fireEvent.click(await screen.findByRole("button", { name: "Setujui" }));
         await screen.findByText("Setujui perintah lembur?");
-        vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockResolvedValue(ok(ORDER({ current_step_order: 3 })) as never);
+        // The new answer carries its own marker. The click waits until the page shows it, so the page has rendered step 3
+        // before the confirm (tofe-r2-r2-s15-F1).
+        vi.mocked(fns.permohonanInboxOvertimeOrderGetFn).mockResolvedValue(ok(ORDER({ current_step_order: 3, reference: "LBR-0002" })) as never);
         await qc.invalidateQueries();
+        await screen.findByText("LBR-0002");
         fireEvent.click(screen.getAllByRole("button", { name: "Setujui" }).at(-1)!);
         const decide = vi.mocked(fns.permohonanInboxOvertimeOrderDecideFn);
         await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
@@ -245,8 +248,13 @@ describe("OvertimeApprovalDetail", () => {
         render(<OvertimeApprovalDetail id={ID} />, { wrapper });
         await screen.findByText("LBR-0001");
         const steps = screen.getByRole("heading", { name: "Persetujuan" }).closest("section") as HTMLElement;
-        expect(within(steps).getByText("Sari Wulandari")).toBeTruthy();
-        expect(within(steps).getByText("Atasan A")).toBeTruthy();
+        // Each name sits in its own step row: Sari in the waiting step, Atasan A in the finished step (tofe-r2-r2-s15-F2).
+        const rows = within(steps).getAllByRole("listitem");
+        expect(rows).toHaveLength(2);
+        expect(within(rows[0]!).getByText("Atasan A")).toBeTruthy();
+        expect(within(rows[0]!).getByText("Disetujui")).toBeTruthy();
+        expect(within(rows[1]!).getByText("Sari Wulandari")).toBeTruthy();
+        expect(within(rows[1]!).getByText("Menunggu Keputusan")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
     });
 

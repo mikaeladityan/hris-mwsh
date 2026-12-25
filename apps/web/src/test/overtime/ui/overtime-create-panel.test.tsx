@@ -248,8 +248,14 @@ describe("OvertimeOrderPreviewLine", () => {
         mocks.create.uncertain = true;
         mocks.preview.isError = true;
         mocks.preview.error = new ApiClientError(422, "Batas lembur harian terlampaui", { code: "OVERTIME_DAILY_LIMIT" });
+        mocks.create.resend.mockResolvedValue({ sent: true, response: { id: "33333333-3333-4333-8333-333333333333" } });
         renderPanel();
         await fillOrder();
-        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+        const resend = screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement;
+        expect(resend.disabled).toBe(false);
+        // The click sends the stored attempt again, and never a new one (tofe-r2-r2-s16-F1).
+        fireEvent.click(resend);
+        await waitFor(() => expect(mocks.create.resend).toHaveBeenCalledTimes(1));
+        expect(mocks.create.submit).not.toHaveBeenCalled();
     });
 });

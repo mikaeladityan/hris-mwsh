@@ -189,11 +189,13 @@ describe("OvertimeRealizationList", () => {
     });
 
     it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s17-F1)", () => {
-        Object.assign(mocks.realizations, { data: { items: [], total: 25, page: 2, take: 25 } });
+        // 50 rows with 25 per page: the last page is 2, so the pager has two pages and stays (tofe-r2-r2-s17-F2).
+        Object.assign(mocks.realizations, { data: { items: [], total: 50, page: 3, take: 25 } });
         const onSearch = vi.fn();
-        renderWith(<OvertimeRealizationList search={{ page: 2, tab: "done" }} onSearch={onSearch} />, [PERMISSIONS.overtime.verify]);
+        renderWith(<OvertimeRealizationList search={{ page: 3, tab: "done" }} onSearch={onSearch} />, [PERMISSIONS.overtime.verify]);
         expect(screen.queryByText("Belum ada lembur yang selesai diverifikasi")).toBeNull();
-        expect(onSearch).toHaveBeenCalledWith({ page: 1, tab: "done" });
+        expect(screen.getByRole("button", { name: "Halaman sebelumnya" })).toBeTruthy();
+        expect(onSearch).toHaveBeenCalledWith({ page: 2, tab: "done" });
     });
 
     it("shows the table error with a retry", () => {
@@ -349,11 +351,12 @@ describe("OvertimeHolidayList", () => {
     });
 
     it("keeps the pager and asks for the last page when the page lies behind the rows (tofe-r1-s13-F3)", () => {
-        Object.assign(mocks.holiday, { data: { items: [], total: 25, page: 2, take: 25 } });
+        Object.assign(mocks.holiday, { data: { items: [], total: 50, page: 3, take: 25 } });
         const onSearch = vi.fn();
-        renderWith(<OvertimeHolidayList search={{ page: 2 }} onSearch={onSearch} />, [PERMISSIONS.overtime.holidayWorkValidate]);
+        renderWith(<OvertimeHolidayList search={{ page: 3 }} onSearch={onSearch} />, [PERMISSIONS.overtime.holidayWorkValidate]);
         expect(screen.queryByText("Tidak ada kerja hari libur yang perlu divalidasi")).toBeNull();
-        expect(onSearch).toHaveBeenCalledWith({ page: 1 });
+        expect(screen.getByRole("button", { name: "Halaman sebelumnya" })).toBeTruthy();
+        expect(onSearch).toHaveBeenCalledWith({ page: 2 });
     });
 
     it("shows the empty text of the pending tab", () => {

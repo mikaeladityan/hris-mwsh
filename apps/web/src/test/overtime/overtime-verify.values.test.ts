@@ -45,6 +45,17 @@ describe("verifyFormSchema", () => {
         }
         expect(schema.safeParse({ verified_minutes: "0", reason: REASON }).success).toBe(true);
     });
+
+    it("reports a bad minutes value and a short reason together, on their own fields (tofe-r2-r2-s5-F1)", () => {
+        const schema = verifyFormSchema(90, 1);
+        for (const verified_minutes of ["", "abc"]) {
+            const result = schema.safeParse({ verified_minutes, reason: "singkat" });
+            expect(result.success, verified_minutes).toBe(false);
+            const byField = new Map((result.error?.issues ?? []).map((issue) => [issue.path[0], issue.message]));
+            expect(byField.get("verified_minutes"), verified_minutes).toBeTruthy();
+            expect(byField.get("reason"), verified_minutes).toMatch(/10/);
+        }
+    });
 });
 
 describe("toVerifyBody", () => {

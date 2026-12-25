@@ -69,6 +69,11 @@ describe("overtimeQueries keys (FD05, FS02)", () => {
         const preview = JSON.stringify(overtimeQueries.orderPreview("a1", body).queryKey);
         expect(preview).not.toContain(ID);
         expect(preview).not.toContain("2027-03-08T11");
+        // The end of the window is not in the key either; it changes the key only through the opaque id (tofe-r2-r2-s15-F3).
+        expect(preview).not.toContain("2027-03-08T13");
+        const later = JSON.stringify(overtimeQueries.orderPreview("a1", { ...body, window_end: "2027-03-08T14:00:00.000Z" }).queryKey);
+        expect(later).not.toContain("2027-03-08T14");
+        expect(later).not.toEqual(preview);
         const one = overtimeQueries.employeeLookup("a1", { work_date: "2027-03-08", search: "Budi Santoso" }).queryKey;
         const two = overtimeQueries.employeeLookup("a1", { work_date: "2027-03-08", search: "Sari" }).queryKey;
         expect(JSON.stringify(one)).not.toContain("Budi");

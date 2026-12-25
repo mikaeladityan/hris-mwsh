@@ -74,9 +74,9 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
     const { data, isLoading, isError, isFetchNextPageError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useMyOvertimeOrders(chip ? { chip } : {});
     const sentinelRef = useRef<HTMLDivElement>(null);
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
-    // `Perlu Diterima` ends at `window_start`. The clock renews the cards then, and the list reads again so that the active
-    // filter drops the orders the employee can no longer answer (DS-C08).
-    const now = useDeadlineNow(rows.map((row) => row.window_start));
+    // `Perlu Diterima` ends at `window_start`, and `Aktif` ends at `window_end` of an `ACTIVE` order. The clock renews the cards at
+    // each instant, and the list reads again so that the filter drops the orders that left it (DS-C08, tofe-r2-r2-s4-F2).
+    const now = useDeadlineNow(rows.flatMap((row) => (row.status === "ACTIVE" ? [row.window_start, row.window_end] : [row.window_start])));
     const firstClock = useRef(true);
     useEffect(() => {
         if (firstClock.current) {

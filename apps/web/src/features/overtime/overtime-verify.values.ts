@@ -1,6 +1,7 @@
 // The verification form of `/lembur/verifikasi/$id` (overtime ui.md → Forms; BR8, AC26). HR may only lower the value. The
 // reason is required when the value differs from the proposal and for every correction of an earlier verification, also
 // when the value goes back up to the proposal. The bounds come from `@hris/shared` (FF02). No `z.coerce` (FF04).
+import { OvertimeReasonSchema } from "@hris/shared/overtime/common.schema";
 import { RequestOvertimeVerificationSchema } from "@hris/shared/overtime/overtime.schema";
 import { z } from "zod";
 import type { ResponseOvertimeRealizationDTO } from "@/lib/contract-types";
@@ -36,7 +37,12 @@ export const verifyFormSchema = (proposedMinutes: number, revisionNo: number) =>
         if (reason === "") ctx.addIssue({ code: "custom", path: ["reason"], message: "Alasan wajib diisi" });
         // The bounds of the minutes and the reason, and the correction rule, come from the shared schema (FF02).
         // An issue on a field that the form already reported stays out, so a field shows one message.
-        if (minutes === null || text === "") return;
+        if (minutes === null || text === "") {
+            // A bad minutes value does not hide a bad reason: the filled reason gets the shared check on its own (tofe-r2-r2-s5-F1).
+            const own = reason === "" ? null : OvertimeReasonSchema.safeParse(reason);
+            if (own && !own.success) ctx.addIssue({ code: "custom", path: ["reason"], message: own.error.issues[0]?.message ?? "Alasan tidak valid" });
+            return;
+        }
         const shared = RequestOvertimeVerificationSchema.safeParse({
             verified_minutes: minutes,
             ...(reason === "" ? {} : { reason }),

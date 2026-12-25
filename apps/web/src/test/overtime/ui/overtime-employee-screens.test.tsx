@@ -151,32 +151,33 @@ describe("OvertimeEmployeeOrders", () => {
         expect(within(screen.getByTestId("overtime-card")).getByText("8 Mar 2027, 19.00 sampai 21.00 WITA")).toBeTruthy();
     });
 
-    it("loads the next page when the sentinel enters the view, shows its cards, and stops at the 100-row cap (Q1, tofe-r1-s47-F1)", () => {
-        Object.assign(mocks.list, { data: pages([row()]), hasNextPage: true });
-        const { unmount } = renderWith(<OvertimeMeList chip={undefined} />);
+    it("loads the next page when the sentinel enters the view, shows its cards, and releases the sentinel at the 100-row cap of the same list (Q1, tofe-r1-s47-F1, tofe-r2-r2-s16-F2)", () => {
+        const rowsOf = (count: number, from: number) =>
+            Array.from({ length: count }, (_, index) => row({ id: `${String(from + index).padStart(8, "0")}-1111-4111-8111-111111111111`, reference: `LMB-${from + index}` }));
+        const growTo = (pageCount: number, hasNextPage: boolean) =>
+            Object.assign(mocks.list, {
+                data: { pages: Array.from({ length: pageCount }, (_, page) => ({ items: rowsOf(25, page * 25), next_cursor: `c${page}` })) },
+                hasNextPage,
+            });
+        growTo(1, true);
+        const view = renderWith(<OvertimeMeList chip={undefined} />);
         expect(observedElements()).toHaveLength(1);
-        expect(document.body.contains(observedElements()[0] as Element)).toBe(true);
+        expect(screen.getAllByTestId("overtime-card").map((card) => card as Element)).not.toContain(observedElements()[0]);
         intersect();
         expect(mocks.list.fetchNextPage).toHaveBeenCalledTimes(1);
-        unmount();
 
-        // The second page arrived: both cards show and the sentinel is watched again.
-        observers = [];
-        Object.assign(mocks.list, {
-            data: { pages: [{ items: [row()], next_cursor: "c1" }, { items: [row({ id: "22222222-2222-4222-8222-222222222222", reference: "LMB-0000000B" })], next_cursor: "c2" }] },
-            hasNextPage: true,
-        });
-        renderWith(<OvertimeMeList chip={undefined} />);
-        expect(screen.getAllByTestId("overtime-card")).toHaveLength(2);
+        // The next pages arrive in the same list: the cards grow and the sentinel is watched again.
+        growTo(3, true);
+        view.rerender(<JotaiProvider store={store}><OvertimeMeList chip={undefined} /></JotaiProvider>);
+        expect(screen.getAllByTestId("overtime-card")).toHaveLength(75);
         expect(observedElements()).toHaveLength(1);
-        cleanup();
 
-        // At the cap the query offers no next page: nothing is observed and nothing loads.
-        observers = [];
-        mocks.list.fetchNextPage.mockClear();
-        Object.assign(mocks.list, { hasNextPage: false });
-        renderWith(<OvertimeMeList chip={undefined} />);
+        // At 100 rows the query offers no next page: the same list releases the sentinel and nothing loads.
+        growTo(4, false);
+        view.rerender(<JotaiProvider store={store}><OvertimeMeList chip={undefined} /></JotaiProvider>);
+        expect(screen.getAllByTestId("overtime-card")).toHaveLength(100);
         expect(observedElements()).toHaveLength(0);
+        mocks.list.fetchNextPage.mockClear();
         intersect();
         expect(mocks.list.fetchNextPage).not.toHaveBeenCalled();
     });
@@ -187,7 +188,8 @@ describe("OvertimeEmployeeOrders", () => {
     });
 
     it("keeps the cards and shows an alert with `Coba Lagi` when the next page fails (tofe-r1-s15-F1)", () => {
-        Object.assign(mocks.list, { data: pages([row()]), hasNextPage: true, isFetchNextPageError: true });
+        // TanStack Query sets both flags when a next page fails; the first page stays in `data` (tofe-r2-r2-s16-F3).
+        Object.assign(mocks.list, { data: pages([row()]), hasNextPage: true, isError: true, isFetchNextPageError: true });
         renderWith(<OvertimeMeList chip={undefined} />);
         expect(screen.getAllByTestId("overtime-card")).toHaveLength(1);
         expect(screen.getByText("Perintah berikutnya gagal dimuat.")).toBeTruthy();
@@ -204,6 +206,19 @@ describe("OvertimeEmployeeOrders", () => {
         expect(mocks.list.refetch).not.toHaveBeenCalled();
         act(() => void vi.advanceTimersByTime(61_000));
         expect(within(card).queryByText("Perlu Diterima")).toBeNull();
+        expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads the list again when the window of an active order ends, so the card leaves `Aktif` (DS-C08, tofe-r2-r2-s4-F2)", () => {
+        vi.useFakeTimers();
+        // The window started at 11.00 and ends at 13.00.
+        vi.setSystemTime(new Date("2027-03-08T12:59:00.000Z"));
+        Object.assign(mocks.list, { data: pages([row({ status: "ACTIVE" })]) });
+        renderWith(<OvertimeMeList chip="active" />);
+        expect(mocks.list.refetch).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(30_000));
+        expect(mocks.list.refetch).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(31_000));
         expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
     });
 
@@ -354,6 +369,39 @@ describe("OvertimeMeDetail", () => {
         act(() => void vi.advanceTimersByTime(61_000));
         expect(screen.queryByRole("button", { name: "Terima" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+    });
+
+    it("keeps an open dialog when the window starts, and the answer ends with the 409 message and a reload (DS-F03, tofe-r2-r2-s4-F1)", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-03-08T10:59:00.000Z"));
+        mocks.accept.submit.mockRejectedValue(new ApiClientError(409, "x", { code: "ORDER_STARTED" }));
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+
+        act(() => void vi.advanceTimersByTime(61_000));
+        // The bar buttons are gone, but the dialog stays.
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+        const dialog = screen.getByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Terima" }));
+
+        await vi.waitFor(() => expect(mocks.detail.refetch).toHaveBeenCalledTimes(1));
+        expect(mocks.accept.submit).toHaveBeenCalledWith({ id: ID, body: { expected_version: 3 } });
+        expect(store.get(errorAtom)).toMatchObject({ message: "Perintah sudah dimulai. Terima atau tolak tidak lagi tersedia." });
+    });
+
+    it("keeps an open decline dialog when the window starts, then closes it on the 409 (DS-F03, tofe-r2-r2-s4-F1)", async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-03-08T10:59:00.000Z"));
+        mocks.decline.submit.mockRejectedValue(new ApiClientError(409, "x", { code: "ORDER_STARTED" }));
+        renderWith(<OvertimeMeDetail id={ID} />);
+        fireEvent.click(screen.getByRole("button", { name: "Tolak" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        act(() => void vi.advanceTimersByTime(61_000));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Tolak Perintah" }));
+        await vi.waitFor(() => expect(mocks.detail.refetch).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
     it("shows `Perintah tidak ditemukan` for a 404 and a retry for another error", () => {
