@@ -406,7 +406,7 @@ One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCod
 | ERROR | `LOCATION_NOT_FOUND` | Lokasi tidak ditemukan | AC54 |
 | ERROR | `LOCATION_COMPANY_MISMATCH` | Lokasi bukan milik perusahaan baris ini | AC54 |
 | ERROR | `EMPLOYEE_TYPE_NOT_FOUND` | Tipe karyawan tidak ditemukan | AC54 |
-| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Pola kerja tidak ditemukan | AC54 |
+| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Mode kerja tidak ditemukan | AC54 |
 | ERROR | `JABATAN_NOT_ASSIGNABLE` | Jabatan tidak dapat Anda berikan | AC54 |
 | ERROR | `JABATAN_CREATE_FORBIDDEN` | Anda tidak berhak membuat posisi atau jabatan baru | AC54 |
 | ERROR | `NEW_POSITION_LIMIT` | Jumlah posisi baru melebihi batas | AC54 |
