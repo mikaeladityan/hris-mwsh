@@ -49,7 +49,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         ),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
-vi.mock("@/components/ui/table/use-load-more-sentinel", () => ({ useLoadMoreSentinel: vi.fn() }));
 vi.mock("@/features/overtime/use.overtime", () => ({
     useMyOvertimeOrders: () => mocks.list,
     useMyOvertimeOrder: () => mocks.detail,
@@ -89,7 +88,33 @@ const pages = (items: unknown[]) => ({ pages: [{ items, next_cursor: null }] });
 let store = createStore();
 const renderWith = (node: ReactNode) => render(<JotaiProvider store={store}>{node}</JotaiProvider>);
 
+// The real sentinel hook runs. The fake observer records what the list passes to `observe`, and `intersect` reports only those
+// elements, so a list that never observes its sentinel loads nothing (tofe-r1-s47-F1).
+type FakeObserver = { callback: (entries: { isIntersecting: boolean; target: Element }[]) => void; observed: Element[] };
+let observers: FakeObserver[] = [];
+const observedElements = () => observers.flatMap((observer) => observer.observed);
+const intersect = () => {
+    for (const observer of observers) observer.callback(observer.observed.map((target) => ({ isIntersecting: true, target })));
+};
+
 beforeEach(() => {
+    observers = [];
+    vi.stubGlobal(
+        "IntersectionObserver",
+        class {
+            private readonly record: FakeObserver;
+            constructor(callback: FakeObserver["callback"]) {
+                this.record = { callback, observed: [] };
+                observers.push(this.record);
+            }
+            observe(target: Element) {
+                this.record.observed.push(target);
+            }
+            disconnect() {
+                this.record.observed = [];
+            }
+        },
+    );
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-03-07T03:00:00.000Z"));
     store = createStore();
@@ -102,6 +127,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
 
@@ -123,6 +149,36 @@ describe("OvertimeEmployeeOrders", () => {
         Object.assign(mocks.list, { data: pages([row({ time_zone: "Asia/Makassar" })]) });
         renderWith(<OvertimeMeList chip={undefined} />);
         expect(within(screen.getByTestId("overtime-card")).getByText("8 Mar 2027, 19.00 sampai 21.00 WITA")).toBeTruthy();
+    });
+
+    it("loads the next page when the sentinel enters the view, shows its cards, and stops at the 100-row cap (Q1, tofe-r1-s47-F1)", () => {
+        Object.assign(mocks.list, { data: pages([row()]), hasNextPage: true });
+        const { unmount } = renderWith(<OvertimeMeList chip={undefined} />);
+        expect(observedElements()).toHaveLength(1);
+        expect(document.body.contains(observedElements()[0] as Element)).toBe(true);
+        intersect();
+        expect(mocks.list.fetchNextPage).toHaveBeenCalledTimes(1);
+        unmount();
+
+        // The second page arrived: both cards show and the sentinel is watched again.
+        observers = [];
+        Object.assign(mocks.list, {
+            data: { pages: [{ items: [row()], next_cursor: "c1" }, { items: [row({ id: "22222222-2222-4222-8222-222222222222", reference: "LMB-0000000B" })], next_cursor: "c2" }] },
+            hasNextPage: true,
+        });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        expect(screen.getAllByTestId("overtime-card")).toHaveLength(2);
+        expect(observedElements()).toHaveLength(1);
+        cleanup();
+
+        // At the cap the query offers no next page: nothing is observed and nothing loads.
+        observers = [];
+        mocks.list.fetchNextPage.mockClear();
+        Object.assign(mocks.list, { hasNextPage: false });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        expect(observedElements()).toHaveLength(0);
+        intersect();
+        expect(mocks.list.fetchNextPage).not.toHaveBeenCalled();
     });
 
     it("shows the day type on the card (tofe-r1-s15-F3)", () => {
@@ -231,7 +287,16 @@ describe("OvertimeMeDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Terima" }));
         const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText("Terima perintah lembur 8 Maret 2027?")).toBeTruthy();
-        fireEvent.click(within(dialog).getByRole("button", { name: "Terima" }));
+        // The click that opened the dialog sent nothing (AC6, tofe-r1-s47-F2).
+        expect(mocks.accept.submit).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Kembali" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(mocks.accept.submit).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+        const again = await screen.findByRole("dialog");
+        expect(mocks.accept.submit).not.toHaveBeenCalled();
+        fireEvent.click(within(again).getByRole("button", { name: "Terima" }));
         await waitFor(() => expect(mocks.accept.submit).toHaveBeenCalledTimes(1));
         expect(mocks.accept.submit).toHaveBeenCalledWith({ id: ID, body: { expected_version: 3 } });
     });
