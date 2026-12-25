@@ -1042,7 +1042,19 @@ func TestMigrationsOvertimeHolidayWorkRules(t *testing.T) {
 	refuse("3 units", sqlstateCheck, "overtime_holiday_work_proposed_units_check", mutate("2027-03-01", func(h *otHoliday) { h.units = 3 }))
 	refuse("revision 0", sqlstateCheck, "overtime_holiday_work_proposal_revision_check", mutate("2027-03-01", func(h *otHoliday) { h.rev = 0 }))
 	refuse("source outside the list", sqlstateCheck, "overtime_holiday_work_source_check", mutate("2027-03-01", func(h *otHoliday) { h.source = "MANUAL" }))
-	refuse("status outside the list", sqlstateCheck, "overtime_holiday_work_status_check", mutate("2027-03-01", func(h *otHoliday) { h.status = "DONE" }))
+	// A status outside the list also breaks the decision columns CHECK, which names the same three values. No row can
+	// fail only the status CHECK, and PostgreSQL reports the first failed CHECK by name order. So the probe expects the
+	// decision columns CHECK, and the definition of the status CHECK is asserted directly.
+	refuse("status outside the list", sqlstateCheck, "overtime_holiday_work_decision_columns_check", mutate("2027-03-01", func(h *otHoliday) { h.status = "DONE" }))
+	statusDef := constraintDef(ctx, t, pool, "overtime_holiday_work_status_check")
+	for _, value := range []string{"'PROPOSED'", "'APPROVED'", "'REFUSED'"} {
+		if !strings.Contains(statusDef, value) {
+			t.Errorf("overtime_holiday_work_status_check lacks %s: %s", value, statusDef)
+		}
+	}
+	if got := strings.Count(statusDef, "'"); got != 6 {
+		t.Errorf("overtime_holiday_work_status_check must list exactly 3 values, definition: %s", statusDef)
+	}
 
 	// The decision columns are set exactly when the status is not PROPOSED, and a decision has an account.
 	refuse("PROPOSED with decided_at", sqlstateCheck, "overtime_holiday_work_decision_columns_check", mutate("2027-03-01", func(h *otHoliday) { h.decidedAt = stamp1 }))
