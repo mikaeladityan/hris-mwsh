@@ -202,3 +202,43 @@ RETURNING *;
 -- name: GetCommand :one
 SELECT * FROM permohonan_commands
 WHERE account_id = @account_id AND scope = @scope AND idempotency_key = @idempotency_key;
+
+-- The reads of the validation and the preview (plan T44). None of them writes.
+
+-- name: ReadEmployeeFacts :one
+-- The subject employee of a request: the company, the status, and the gender (leave BR13).
+SELECT id, company_id, status, gender FROM employees WHERE id = @id;
+
+-- name: GetLocationTimeZone :one
+SELECT time_zone FROM locations WHERE id = @id;
+
+-- name: ListLiveClaimSlots :many
+-- BR15: the live day claims of an employee in a date range, with the half-day slot. The exclusion constraint of
+-- 00046 is the authority at write time; this read gives the preview the same answer (422 OVERLAP).
+SELECT work_date, lower(slot)::int4 AS slot_from, upper(slot)::int4 AS slot_to
+FROM permohonan_day_claims
+WHERE employee_id = @employee_id
+  AND work_date BETWEEN @from_date AND @to_date
+  AND released_at IS NULL
+ORDER BY work_date, lower(slot);
+
+-- name: HasOpenAttendanceRequest :one
+-- BR10: one open request per employee, work date, and attendance sub-kind.
+SELECT EXISTS (
+    SELECT 1 FROM permohonan_attendance
+    WHERE employee_id = @employee_id AND work_date = @work_date AND attendance_kind = @attendance_kind AND open
+) AS found;
+
+-- name: ListApprovedClaimDatesOfType :many
+-- BR13: the dates of the approved requests of one leave type, used to measure a chain of consecutive days.
+SELECT DISTINCT c.work_date
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+WHERE c.employee_id = @employee_id
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND t.leave_type_id = @leave_type_id
+  AND c.released_at IS NULL
+  AND c.work_date BETWEEN @from_date AND @to_date
+ORDER BY c.work_date;

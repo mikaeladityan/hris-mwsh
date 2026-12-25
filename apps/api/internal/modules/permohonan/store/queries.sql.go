@@ -305,6 +305,17 @@ func (q *Queries) GetDayChange(ctx context.Context, requestID string) (Permohona
 	return i, err
 }
 
+const getLocationTimeZone = `-- name: GetLocationTimeZone :one
+SELECT time_zone FROM locations WHERE id = $1
+`
+
+func (q *Queries) GetLocationTimeZone(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getLocationTimeZone, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
+}
+
 const getRequest = `-- name: GetRequest :one
 SELECT id, reference, employee_id, company_id, kind, status, current_step_order, workflow_version_id, submitted_at, submit_date, reason, previous_request_id, cancels_request_id, created_by_account_id, created_on_behalf_by, on_behalf_reason, idempotency_key, request_hash, decided_at, cancelled_at, expired_at, created_at, updated_at FROM permohonan_requests WHERE id = $1
 `
@@ -400,6 +411,27 @@ func (q *Queries) GetTimeOff(ctx context.Context, requestID string) (PermohonanT
 		&i.Units,
 	)
 	return i, err
+}
+
+const hasOpenAttendanceRequest = `-- name: HasOpenAttendanceRequest :one
+SELECT EXISTS (
+    SELECT 1 FROM permohonan_attendance
+    WHERE employee_id = $1 AND work_date = $2 AND attendance_kind = $3 AND open
+) AS found
+`
+
+type HasOpenAttendanceRequestParams struct {
+	EmployeeID     string
+	WorkDate       pgtype.Date
+	AttendanceKind AttendanceRequestKind
+}
+
+// BR10: one open request per employee, work date, and attendance sub-kind.
+func (q *Queries) HasOpenAttendanceRequest(ctx context.Context, arg HasOpenAttendanceRequestParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOpenAttendanceRequest, arg.EmployeeID, arg.WorkDate, arg.AttendanceKind)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
 }
 
 const insertAttachment = `-- name: InsertAttachment :one
@@ -790,6 +822,53 @@ func (q *Queries) InsertTimeOff(ctx context.Context, arg InsertTimeOffParams) (P
 	return i, err
 }
 
+const listApprovedClaimDatesOfType = `-- name: ListApprovedClaimDatesOfType :many
+SELECT DISTINCT c.work_date
+FROM permohonan_day_claims c
+JOIN permohonan_requests r ON r.id = c.request_id
+JOIN permohonan_time_off t ON t.request_id = r.id
+WHERE c.employee_id = $1
+  AND r.status = 'APPROVED'
+  AND r.kind = 'TIME_OFF'
+  AND t.leave_type_id = $2
+  AND c.released_at IS NULL
+  AND c.work_date BETWEEN $3 AND $4
+ORDER BY c.work_date
+`
+
+type ListApprovedClaimDatesOfTypeParams struct {
+	EmployeeID  string
+	LeaveTypeID string
+	FromDate    pgtype.Date
+	ToDate      pgtype.Date
+}
+
+// BR13: the dates of the approved requests of one leave type, used to measure a chain of consecutive days.
+func (q *Queries) ListApprovedClaimDatesOfType(ctx context.Context, arg ListApprovedClaimDatesOfTypeParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, listApprovedClaimDatesOfType,
+		arg.EmployeeID,
+		arg.LeaveTypeID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var work_date pgtype.Date
+		if err := rows.Scan(&work_date); err != nil {
+			return nil, err
+		}
+		items = append(items, work_date)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAttachments = `-- name: ListAttachments :many
 SELECT id, request_id, position, storage_key, name, mime, size_bytes, created_at FROM permohonan_attachments WHERE request_id = $1 ORDER BY position
 `
@@ -869,6 +948,49 @@ func (q *Queries) ListDayClaims(ctx context.Context, requestID string) ([]Permoh
 			&i.ReleasedAt,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveClaimSlots = `-- name: ListLiveClaimSlots :many
+SELECT work_date, lower(slot)::int4 AS slot_from, upper(slot)::int4 AS slot_to
+FROM permohonan_day_claims
+WHERE employee_id = $1
+  AND work_date BETWEEN $2 AND $3
+  AND released_at IS NULL
+ORDER BY work_date, lower(slot)
+`
+
+type ListLiveClaimSlotsParams struct {
+	EmployeeID string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+}
+
+type ListLiveClaimSlotsRow struct {
+	WorkDate pgtype.Date
+	SlotFrom int32
+	SlotTo   int32
+}
+
+// BR15: the live day claims of an employee in a date range, with the half-day slot. The exclusion constraint of
+// 00046 is the authority at write time; this read gives the preview the same answer (422 OVERLAP).
+func (q *Queries) ListLiveClaimSlots(ctx context.Context, arg ListLiveClaimSlotsParams) ([]ListLiveClaimSlotsRow, error) {
+	rows, err := q.db.Query(ctx, listLiveClaimSlots, arg.EmployeeID, arg.FromDate, arg.ToDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveClaimSlotsRow{}
+	for rows.Next() {
+		var i ListLiveClaimSlotsRow
+		if err := rows.Scan(&i.WorkDate, &i.SlotFrom, &i.SlotTo); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1030,6 +1152,32 @@ func (q *Queries) LockPendingRequest(ctx context.Context, id string) (Permohonan
 		&i.ExpiredAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const readEmployeeFacts = `-- name: ReadEmployeeFacts :one
+
+SELECT id, company_id, status, gender FROM employees WHERE id = $1
+`
+
+type ReadEmployeeFactsRow struct {
+	ID        string
+	CompanyID string
+	Status    EmployeeStatus
+	Gender    NullGender
+}
+
+// The reads of the validation and the preview (plan T44). None of them writes.
+// The subject employee of a request: the company, the status, and the gender (leave BR13).
+func (q *Queries) ReadEmployeeFacts(ctx context.Context, id string) (ReadEmployeeFactsRow, error) {
+	row := q.db.QueryRow(ctx, readEmployeeFacts, id)
+	var i ReadEmployeeFactsRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Status,
+		&i.Gender,
 	)
 	return i, err
 }

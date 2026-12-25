@@ -1,0 +1,72 @@
+package permohonan
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+)
+
+// Error codes of api.md → Error cases. A client keys on the code, so a code never changes.
+const (
+	CodeInsufficientBalance = "INSUFFICIENT_BALANCE"
+	CodeBackdateLimit       = "BACKDATE_LIMIT"
+	CodeAttachmentRequired  = "ATTACHMENT_REQUIRED"
+	CodeAttachmentInvalid   = "ATTACHMENT_INVALID"
+	CodeOverlap             = "OVERLAP"
+	CodeNoWorkDay           = "NO_WORK_DAY"
+	CodeTypeNotAllowed      = "TYPE_NOT_ALLOWED"
+	CodePatternNotAllowed   = "PATTERN_NOT_ALLOWED"
+	CodeDatePast            = "DATE_PAST"
+	CodeDuplicateRequest    = "DUPLICATE_REQUEST"
+	CodeDeadlinePassed      = "DEADLINE_PASSED"
+	CodeEmployeeInactive    = "EMPLOYEE_INACTIVE"
+	CodeFileTooLarge        = "FILE_TOO_LARGE"
+	CodeNotFound            = "NOT_FOUND"
+)
+
+// issue is one field problem of a 422 (the details of httpx.Validation).
+type issue struct {
+	Code    string `json:"code"`
+	Path    []any  `json:"path"`
+	Message string `json:"message"`
+}
+
+// errValidation is a 422 VALIDATION_ERROR with one issue, for a rule that the OpenAPI schema cannot state.
+func errValidation(code, message string, path ...any) *httpx.AppError {
+	if path == nil {
+		path = []any{}
+	}
+	return httpx.Validation("Validasi gagal", []issue{{Code: code, Path: path, Message: message}})
+}
+
+// domainStatus is the HTTP status and the error class of each domain code (api.md → Error cases).
+var domainStatus = map[string]struct {
+	status int
+	class  string
+}{
+	CodeInsufficientBalance: {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeBackdateLimit:       {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeAttachmentRequired:  {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeAttachmentInvalid:   {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeOverlap:             {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeNoWorkDay:           {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeTypeNotAllowed:      {http.StatusUnprocessableEntity, "ValidationError"},
+	CodePatternNotAllowed:   {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeDatePast:            {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeDuplicateRequest:    {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeDeadlinePassed:      {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeEmployeeInactive:    {http.StatusUnprocessableEntity, "ValidationError"},
+	CodeFileTooLarge:        {http.StatusRequestEntityTooLarge, "PayloadTooLargeError"},
+	CodeNotFound:            {http.StatusNotFound, "NotFoundError"},
+}
+
+// domainError returns the AppError of a documented code. A code that is not in the table is a programming error, so
+// it panics at the first use, in a test, instead of answering a wrong status.
+func domainError(code, message string) *httpx.AppError {
+	meta, ok := domainStatus[code]
+	if !ok {
+		panic(fmt.Sprintf("permohonan: unknown error code %q", code))
+	}
+	return &httpx.AppError{Status: meta.status, Class: meta.class, Code: code, Message: message}
+}
