@@ -158,7 +158,26 @@ func (e *routeEnv) activityLines() int {
 	return n
 }
 
-const adjustKey1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+// bodyWithoutRequestID is the response body with the requestId removed. Every request has its own id, so two answers
+// to the same case differ in this one field only. Every other field stays in the comparison (S05).
+func bodyWithoutRequestID(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v: %s", err, rec.Body.String())
+	}
+	if _, ok := body["requestId"]; !ok {
+		t.Fatalf("body has no requestId: %s", rec.Body.String())
+	}
+	delete(body, "requestId")
+	out, err := json.Marshal(body) // map keys are sorted: the text is stable
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+const adjustKey1 ="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 func adjustBody(key, bucket string, days float64, reason string) map[string]any {
 	return map[string]any{"idempotency_key": key, "bucket": bucket, "days": days, "reason": reason}
@@ -235,8 +254,8 @@ func TestLeaveBalanceRoutes(t *testing.T) {
 			outside := e.do(http.MethodGet, fmt.Sprintf(path, emp), e.scoped(), nil)
 			wantStatus(t, gone, http.StatusNotFound)
 			wantStatus(t, outside, http.StatusNotFound)
-			if gone.Body.String() != outside.Body.String() {
-				t.Fatalf("the two 404 bodies differ:\n%s\n%s", gone.Body.String(), outside.Body.String())
+			if a, b := bodyWithoutRequestID(t, gone), bodyWithoutRequestID(t, outside); a != b {
+				t.Fatalf("the two 404 bodies differ:\n%s\n%s", a, b)
 			}
 		}
 		wantStatus(t, e.do(http.MethodPost, fmt.Sprintf("/api/app/leave/balances/%s/adjustments", emp), e.scoped(),
