@@ -118,6 +118,9 @@ func newFlowWorld(t *testing.T, seedAtasan bool) *flowWorld {
 		_, _ = pool.Exec(context.Background(), `DELETE FROM workflow_versions WHERE process_key IN (`+flowProcessList+`)`)
 	})
 
+	// Clear the five processes before the sync, so that the check below sees only what the sync and the seed wrote.
+	w.exec(`DELETE FROM workflow_versions WHERE process_key IN (` + flowProcessList + `)`)
+
 	reg, err := NewCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +134,10 @@ func newFlowWorld(t *testing.T, seedAtasan bool) *flowWorld {
 	if _, err := seed.PostSync(ctx, pool, goLive); err != nil {
 		t.Fatalf("post-sync seed: %v", err)
 	}
-	w.exec(`DELETE FROM workflow_versions WHERE process_key IN (` + flowProcessList + `)`)
+	// The default sync and the post-sync seed must leave the five processes without a version (towire-r1-s7-F1, T68).
+	if n := w.count(`SELECT count(*) FROM workflow_versions WHERE process_key IN (` + flowProcessList + `)`); n != 0 {
+		t.Fatalf("the sync and the post-sync seed wrote %d workflow versions of the five processes, want none", n)
+	}
 	if seedAtasan {
 		if _, err := seed.SeedAtasan(ctx, pool, w.today); err != nil {
 			t.Fatalf("seed-atasan: %v", err)

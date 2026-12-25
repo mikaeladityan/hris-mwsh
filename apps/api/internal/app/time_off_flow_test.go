@@ -566,26 +566,34 @@ func TestTimeOffEndToEnd_Overtime(t *testing.T) {
 		t.Fatalf("compensatory balance before the decision = %+v, want 0", b)
 	}
 
-	decide := func(rev int) *httptest.ResponseRecorder {
+	decide := func(key string, rev int) *httptest.ResponseRecorder {
 		return w.do(hr, http.MethodPost, overtimePath+"/holiday-work/"+record.Id+"/decisions", map[string]any{
-			"idempotency_key": flowKey(), "decision": "APPROVE", "expected_proposal_revision": rev,
+			"idempotency_key": key, "decision": "APPROVE", "expected_proposal_revision": rev,
 		})
 	}
-	flowWant(t, decide(record.ProposalRevision), http.StatusOK, "")
+	firstKey := flowKey()
+	flowWant(t, decide(firstKey, record.ProposalRevision), http.StatusOK, "")
 	if b := w.bucketBalance(rita, contract.LeaveBucketCOMPENSATORY); b.BalanceUnits != 2 || b.HeldUnits != 0 || b.AvailableUnits != 2 {
 		t.Fatalf("compensatory balance after the decision = %+v, want 2 / 0 / 2", b)
 	}
 	if got := w.ledgerKinds(rita.EmployeeID); !slices.Equal(got, []string{"COMP_CREDIT:2:0"}) {
 		t.Fatalf("ledger of Rita = %v, want one COMP_CREDIT of 2 units", got)
 	}
-	// The credit has an actor (the HR verifier), and the lot expires after leave.comp.expiry_days.
+	// The credit has an actor (the HR verifier).
 	if n := w.count(`SELECT count(*) FROM leave_ledger_entries WHERE employee_id = $1 AND kind = 'COMP_CREDIT' AND actor_account_id = $2`, rita.EmployeeID, hr.AccountID); n != 1 {
 		t.Fatalf("%d credit entries of the HR actor, want 1", n)
 	}
-	// A second decision of the record never credits twice (S11): the record is decided, so the call is refused or replayed.
-	again := decide(record.ProposalRevision)
-	if again.Code < 400 && again.Code != http.StatusOK {
-		t.Fatalf("second decision = %d, want a refusal or a replay", again.Code)
+	// The lot expires after leave.comp.expiry_days from the business date: the post-sync seed gives 90 (BR14).
+	wantExpiry := dateText(w.today.AddDate(0, 0, 90))
+	if got := w.str(`SELECT expires_on::text FROM leave_lots WHERE employee_id = $1 AND source = 'COMP_CREDIT'`, rita.EmployeeID); got != wantExpiry {
+		t.Fatalf("expires_on of the credit lot = %s, want %s (the business date plus 90 days)", got, wantExpiry)
+	}
+	// A second decision with a new key is refused (S11): the record is decided. A replay of the first key answers the same
+	// success. Neither credits twice.
+	flowWant(t, decide(flowKey(), record.ProposalRevision), http.StatusConflict, "ALREADY_DECIDED")
+	flowWant(t, decide(firstKey, record.ProposalRevision), http.StatusOK, "")
+	if got := w.ledgerKinds(rita.EmployeeID); !slices.Equal(got, []string{"COMP_CREDIT:2:0"}) {
+		t.Fatalf("ledger of Rita after the second decision and the replay = %v, want one COMP_CREDIT of 2 units", got)
 	}
 	if b := w.bucketBalance(rita, contract.LeaveBucketCOMPENSATORY); b.BalanceUnits != 2 {
 		t.Fatalf("compensatory balance after a second decision = %+v, want 2", b)
@@ -596,6 +604,12 @@ func TestTimeOffEndToEnd_Overtime(t *testing.T) {
 func (w *flowWorld) notices(account, title string) int {
 	w.t.Helper()
 	return w.count(`SELECT count(*) FROM notifications WHERE account_id = $1 AND title = $2`, account, title)
+}
+
+// noticesOfItem counts the notifications of the account with the title whose link names the item.
+func (w *flowWorld) noticesOfItem(account, title, itemID string) int {
+	w.t.Helper()
+	return w.count(`SELECT count(*) FROM notifications WHERE account_id = $1 AND title = $2 AND link LIKE '%' || $3`, account, title, itemID)
 }
 
 // TestTimeOffEndToEnd_Expiry: the daily expiry jobs. A pending leave whose day has passed expires, releases its hold, and
@@ -644,8 +658,20 @@ func TestTimeOffEndToEnd_Expiry(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM permohonan_day_claims WHERE request_id = $1 AND released_at IS NULL`, pending.Id); n != 0 {
 		t.Fatalf("%d live claims after the expiry, want 0", n)
 	}
-	if n := w.count(`SELECT count(*) FROM notifications WHERE account_id = $1 AND title ILIKE '%kedaluwarsa%'`, reffy.AccountID); n < 2 {
-		t.Fatalf("%d expiry notices for Reffy (leave and order), want 2", n)
+	// Each item sends exactly one notice to each recipient (permohonan BR18, overtime BR4): Reffy gets one for the leave
+	// and one for the order, and the creator of the order gets only the order notice.
+	for _, c := range []struct {
+		who, title, item string
+		want             int
+	}{
+		{reffy.AccountID, "Pengajuan kedaluwarsa", pending.Id, 1},
+		{reffy.AccountID, "Perintah lembur kedaluwarsa", order.Id, 1},
+		{lead.AccountID, "Perintah lembur kedaluwarsa", order.Id, 1},
+		{lead.AccountID, "Pengajuan kedaluwarsa", pending.Id, 0},
+	} {
+		if n := w.noticesOfItem(c.who, c.title, c.item); n != c.want {
+			t.Fatalf("%d notices %q of item %s for %s, want %d", n, c.title, c.item, c.who, c.want)
+		}
 	}
 	if expired := w.order(hr, order.Id); expired.Status != contract.OvertimeOrderStatusEXPIRED {
 		t.Fatalf("order status after the job = %s, want EXPIRED", expired.Status)
@@ -670,7 +696,23 @@ func TestTimeOffEndToEnd_Escalation(t *testing.T) {
 	w.exec(`UPDATE overtime_order_steps SET activated_at = now() - interval '3 hours', due_at = now() - interval '1 hour'
 		WHERE order_id = $1 AND step_order = 1`, order.Id)
 
-	hrBefore := w.count(`SELECT count(*) FROM notifications WHERE account_id = $1`, hr.AccountID)
+	// The escalation key of the seeded steps is company:access:all, and HR holds it: one notice for each escalated item
+	// (towire-r1-s5-F2). Count by title and by item, so a duplicate of one source cannot hide a missing notice of the other.
+	assertEscalationNotices := func(when string) {
+		t.Helper()
+		for _, c := range []struct{ title, item string }{
+			{"Persetujuan melewati batas waktu", leave.Id},
+			{"Persetujuan lembur melewati batas waktu", order.Id},
+		} {
+			if n := w.noticesOfItem(hr.AccountID, c.title, c.item); n != 1 {
+				t.Fatalf("%s: HR got %d notices %q of item %s, want 1", when, n, c.title, c.item)
+			}
+		}
+		if n := w.noticesOfItem(hr.AccountID, "Persetujuan lembur melewati batas waktu", leave.Id) +
+			w.noticesOfItem(hr.AccountID, "Persetujuan melewati batas waktu", order.Id); n != 0 {
+			t.Fatalf("%s: HR got %d notices of one source for the item of the other", when, n)
+		}
+	}
 	w.insertJob(permohonan.EscalateArgs{})
 	w.insertJob(overtime.EscalateArgs{})
 	w.runJobs()
@@ -681,10 +723,7 @@ func TestTimeOffEndToEnd_Escalation(t *testing.T) {
 	if n := w.count(`SELECT count(*) FROM overtime_order_steps WHERE order_id = $1 AND step_order = 1 AND escalated_at IS NOT NULL AND status = 'PENDING'`, order.Id); n != 1 {
 		t.Fatalf("the order step is not marked as escalated and still pending")
 	}
-	// The escalation key of the seeded steps is company:access:all, and HR holds it: one notice for each escalated item.
-	if got := w.count(`SELECT count(*) FROM notifications WHERE account_id = $1`, hr.AccountID) - hrBefore; got != 2 {
-		t.Fatalf("HR got %d notices, want 2 (one for the request, one for the order)", got)
-	}
+	assertEscalationNotices("first run")
 	if after := w.request(hr, leave.Id); after.Status != contract.PermohonanStatusPENDING {
 		t.Fatalf("request status after the escalation = %s, want PENDING", after.Status)
 	}
@@ -697,9 +736,7 @@ func TestTimeOffEndToEnd_Escalation(t *testing.T) {
 	w.insertJob(permohonan.EscalateArgs{})
 	w.insertJob(overtime.EscalateArgs{})
 	w.runJobs()
-	if got := w.count(`SELECT count(*) FROM notifications WHERE account_id = $1`, hr.AccountID) - hrBefore; got != 2 {
-		t.Fatalf("HR got %d notices after a second run, want 2", got)
-	}
+	assertEscalationNotices("second run")
 }
 
 // TestTimeOffEndToEnd_Rejudge: sick leave end to end for a day that has passed (permohonan AC12, AC27; attendance delta §3).
