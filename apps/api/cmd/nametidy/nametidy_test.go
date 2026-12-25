@@ -734,6 +734,36 @@ func TestAC174_NoValueGivesOneLineAndExit1(t *testing.T) {
 	}
 }
 
+// AC174 (ntqa-r1-s0-F13): "nothing scanned" is proven by the scan hooks, not by the empty output alone. afterBatch runs
+// after every batch read and observeBucket after every collision count pass; neither runs when the rules have no value.
+// The second run, with the rules back, shows that both hooks do fire for this data, so the zero is not a dead hook.
+func TestAC174_NoValueStartsNoBatchReadAndNoCollisionPass(t *testing.T) {
+	pool := fixture(t)
+	insertEmployee(t, pool, "e1", "BUDI SANTOSO")
+	insertPosition(t, pool, "p1", "staff")
+	var batches, buckets int
+	afterBatch = func() { batches++ }
+	observeBucket = func(int, map[string]int) { buckets++ }
+	mustExec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, "name_tidy.rules")
+
+	got := runCmd(t)
+
+	if got.code != 1 {
+		t.Fatalf("exit %d, want 1", got.code)
+	}
+	if batches != 0 || buckets != 0 {
+		t.Fatalf("batch reads = %d, collision passes = %d, want 0 and 0: a scan started", batches, buckets)
+	}
+
+	syncCatalog(t, pool)
+	if again := runCmd(t); again.code != 0 {
+		t.Fatalf("control run: exit %d, stderr %q", again.code, again.errOut)
+	}
+	if batches == 0 || buckets == 0 {
+		t.Fatalf("control run: batch reads = %d, collision passes = %d, want both above 0", batches, buckets)
+	}
+}
+
 // BR80: a bucket over the cap ends the run with exit 1 and the bucket number.
 func TestBR80_BucketOverTheCapExits1WithTheBucketNumber(t *testing.T) {
 	pool := fixture(t)
