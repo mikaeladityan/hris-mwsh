@@ -47,13 +47,37 @@ func TestLeaveRoutesAreMounted(t *testing.T) {
 	}
 }
 
-// The seed holds no business role (generic base), so the leave keys reach an account through the generated catalog.
+// The seed holds no business role (generic base), so the leave keys reach an account through the generated catalog and
+// the production RBAC route (towire-r1-s2-F2). The route refuses a key that the catalog lacks, and the role row keeps the
+// keys that it accepted.
 func TestSeedPermissionsLeave(t *testing.T) {
 	for _, key := range []string{rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust} {
 		if !slices.Contains(rbac.Keys, key) {
 			t.Errorf("the permission catalog lacks %s", key)
 		}
 	}
+
+	w := newFlowWorld(t, false)
+	admin := w.person("Admin", "", rbac.SystemRoleManage, rbac.CompanyAccessAll, rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust)
+	// The route and its response schema need GUID ids, and the world roles have text ids: add a role with GUID ids.
+	const divisionID, positionID, roleID = "d1a00000-0000-4000-8000-000000000001", "d1a00000-0000-4000-8000-000000000002", "d1a00000-0000-4000-8000-000000000003"
+	dbtest.SeedDivision(t, w.pool, divisionID, "")
+	dbtest.SeedPosition(t, w.pool, positionID, nil, false)
+	dbtest.SeedRole(t, w.pool, roleID, divisionID, positionID, nil)
+
+	rec := w.do(admin, http.MethodPut, "/api/app/rbac/roles/"+roleID+"/permissions", map[string]any{
+		"permissions": []string{rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust},
+	})
+	flowWant(t, rec, http.StatusOK, "")
+
+	for _, key := range []string{rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust} {
+		if n := w.count(`SELECT count(*) FROM roles WHERE id = $1 AND $2 = ANY(permissions)`, roleID, key); n != 1 {
+			t.Errorf("the role does not hold %s after the update", key)
+		}
+	}
+	flowWant(t, w.do(admin, http.MethodPut, "/api/app/rbac/roles/"+roleID+"/permissions", map[string]any{
+		"permissions": []string{"leave:not-a-key"},
+	}), http.StatusUnprocessableEntity, "")
 }
 
 // BR12: a leave type with no Settings value has zero numbers. The annual terms fail closed with ErrNoValue (BR7).

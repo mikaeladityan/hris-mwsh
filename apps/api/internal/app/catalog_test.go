@@ -737,13 +737,18 @@ func TestProductionCatalogRegistersTheFiveTimeOffProcesses(t *testing.T) {
 		got[p.Key] = p
 	}
 
-	for _, key := range []string{"permohonan.time_off", "permohonan.day_change", "permohonan.attendance", "overtime.order", "overtime.order_rest_day"} {
+	// The HR key of each process is the HR step key, never the queue key (delta-time-off.md, "HR step keys").
+	for key, hrKey := range map[string]string{
+		"permohonan.time_off": "permohonan:hr-step:approve", "permohonan.day_change": "permohonan:hr-step:approve",
+		"permohonan.attendance": "permohonan:hr-step:approve", "overtime.order": "overtime:hr-step:approve",
+		"overtime.order_rest_day": "overtime:hr-step:approve",
+	} {
 		p, ok := got[key]
 		if !ok {
 			t.Fatalf("process %q is not registered", key)
 		}
-		if !p.AllowsAtasan || len(p.FirstSteps) != 0 || len(p.ApproverPermissions) != 1 {
-			t.Fatalf("process %q = %+v, want AllowsAtasan, no first steps, and one HR key", key, p)
+		if !p.AllowsAtasan || len(p.FirstSteps) != 0 || !slices.Equal(p.ApproverPermissions, []string{hrKey}) {
+			t.Fatalf("process %q = %+v, want AllowsAtasan, no first steps, and the HR key list [%s]", key, p, hrKey)
 		}
 	}
 	if got["settings.change_approval"].AllowsAtasan {

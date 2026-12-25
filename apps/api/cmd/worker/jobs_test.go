@@ -52,6 +52,34 @@ type strangerArgs struct{}
 
 func (strangerArgs) Kind() string { return "stranger" }
 
+// towire-r1-s0-F1 (J01, J09): each periodic job of the time off modules is registered once, by its own ID. A count alone
+// passes when one module's schedules replace another's. RemoveByID reports whether the client held the ID, so a second
+// removal of the same ID must fail.
+func TestWorkerRegistersEachTimeOffPeriodicJobOnce(t *testing.T) {
+	pool := dbtest.Pool(t)
+	workers, periodic, err := buildJobs(config.Config{RefreshTokenRetentionDays: 30}, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, noStorage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := jobs.NewWorkerClient(pool, workers, periodic)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, id := range []string{
+		"leave-annual-grant", "leave-lot-expiry",
+		"permohonan-expire-cron", "permohonan-escalate-cron",
+		"overtime-order-expire", "overtime-order-escalate", "overtime-realization", "overtime-holiday-propose",
+	} {
+		if !client.PeriodicJobs().RemoveByID(id) {
+			t.Errorf("periodic job %q is not registered", id)
+		}
+		if client.PeriodicJobs().RemoveByID(id) {
+			t.Errorf("periodic job %q is registered more than once", id)
+		}
+	}
+}
+
 // ADR 0034: cmd/worker registers the worker of every job kind and the periodic job of each cleanup.
 // River refuses an insert of a kind that has no worker, so an insert proves the registration.
 func TestWorkerRegistersEveryJobKind(t *testing.T) {

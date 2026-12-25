@@ -87,18 +87,20 @@ func TestAppWiringRejudgeNotUnwired(t *testing.T) {
 		}
 		t.Fatalf("Schedule: %v", err)
 	}
+	// The same filter (kind, employee, and date of the pair) serves both reads, so a job for another pair cannot satisfy it.
+	const countPair = `SELECT count(*) FROM river_job WHERE kind = $1 AND args->'pairs'->0->>'employee_id' = $2 AND args->'pairs'->0->>'date' = $3`
+	const date = "2026-12-01" // the day of the pair above
 	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1`, jobs.KindAttendanceRejudge).Scan(&n); err != nil {
+	if err := tx.QueryRow(ctx, countPair, jobs.KindAttendanceRejudge, pair.EmployeeID, date).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n < 1 {
-		t.Fatalf("river_job holds %d rejudge jobs inside the transaction, want at least 1", n)
+	if n != 1 {
+		t.Fatalf("river_job holds %d rejudge jobs of the pair inside the transaction, want 1", n)
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = $1 AND args->'pairs'->0->>'employee_id' = $2`,
-		jobs.KindAttendanceRejudge, pair.EmployeeID).Scan(&n); err != nil {
+	if err := p.Pool.QueryRow(ctx, countPair, jobs.KindAttendanceRejudge, pair.EmployeeID, date).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	if n != 0 {

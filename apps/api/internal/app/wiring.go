@@ -11,10 +11,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
 )
 
-// platformBindings holds the real implementation of each platform port that exists before the time off modules
-// mount (plan T64). The modules of leave, permohonan, and overtime take these values when they mount (T65 to T67).
-// A port that a later task binds (Ledger, CompCreditor, TypeReader, TimeOffReader, RequestOpener, OpenRequestReader,
-// AttendanceRequestApplier, OvertimeWindowReader) is not here: the all-port check of T67 covers it.
+// platformBindings holds the real implementation of each platform port of the time off design. The constructor
+// newPlatformBindings fills the ports that exist before the time off modules mount (Inbox, DayChange, EffectivePunches,
+// Rejudge, OvertimeWindows). The other ports (Ledger, CompCreditor, TypeReader, TimeOff, RequestOpener, OpenRequests,
+// AttendanceApplier) are filled when their module mounts in buildHandler (T65 to T67). The all-port check of T67 covers
+// every field.
 //
 // employeestatus is a set of package functions over the append-only status table, with no port and no state.
 // A consumer calls employeestatus.IsActiveOn with its own transaction, so it needs no binding.
