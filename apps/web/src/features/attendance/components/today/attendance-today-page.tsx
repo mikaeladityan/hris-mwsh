@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -27,6 +27,21 @@ function plannedEndOf(today: ResponseAttendanceTodayDTO): string | undefined {
 }
 
 /**
+ * The flow sheet has no trigger, so Radix cannot give the focus back (WCAG 2.4.3). The action button gets it. When that
+ * button is off or gone, the page heading gets it: a heading takes the focus only with tabindex -1.
+ */
+function focusAfterFlow(button: HTMLElement | null) {
+  if (button?.isConnected && !(button instanceof HTMLButtonElement && button.disabled)) {
+    button.focus();
+    return;
+  }
+  const heading = document.querySelector("h1");
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus();
+}
+
+/**
  * `/me/attendance` (ui.md → Absensi): a Fiori object page in phone form. A status header, two sections, and a sticky
  * bar. The server names the button and its reason; this page shows them and opens the punch flow.
  */
@@ -40,6 +55,7 @@ export function AttendanceTodayPage() {
   // The attempt slots stay here, in the screen that stays mounted: a lost answer survives a close of the flow (FS12).
   const punchSlot = usePunchSlot();
   const breakSlot = useBreakSlot();
+  const opener = useRef<HTMLElement | null>(null);
 
   if (isLoading) {
     return (
@@ -69,9 +85,13 @@ export function AttendanceTodayPage() {
   const openFlow = (kind: PunchKind) => setFlow((last) => ({ id: (last?.id ?? 0) + 1, kind, open: true }));
   const closeFlow = () => setFlow((last) => last && { ...last, open: false });
   // The panel has left the screen: the flow unmounts, and its photo and position go with it (BR49).
-  const dropFlow = () => setFlow((last) => (last?.open ? last : null));
+  const dropFlow = () => {
+    setFlow((last) => (last?.open ? last : null));
+    focusAfterFlow(opener.current);
+  };
 
-  const onAction = () => {
+  const onAction = (button: HTMLElement) => {
+    opener.current = button;
     if (bar.kind === "NONE") return;
     if (bar.kind === "CLOCK_OUT") {
       // A notice with the shortfall, never a deduction (BR13, AC24). The server still decides what the punch means.

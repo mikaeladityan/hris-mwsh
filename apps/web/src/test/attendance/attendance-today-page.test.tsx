@@ -364,6 +364,31 @@ describe("the punch flow (ui.md → Punch steps)", () => {
     await waitFor(() => expect(screen.queryByText(/Langkah 1 dari 3/)).toBeNull());
     expect(attendanceService.clockIn).not.toHaveBeenCalled();
   });
+
+  // pr129d-r1-s0-F1: the sheet has no trigger, so the page gives the focus back after the panel leaves.
+  it("Escape gives the focus back to the action button that opened the flow", async () => {
+    show(todayOf());
+    const button = screen.getByRole("button", { name: "Absen Masuk" });
+    button.focus();
+    fireEvent.click(button);
+    await screen.findByText(/Akurasi 12 m/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText(/Langkah 1 dari 3/)).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it("gives the focus to the page heading when the action button is off after the flow", async () => {
+    const heading = document.createElement("h1");
+    heading.textContent = "Absensi";
+    document.body.prepend(heading);
+    const view = show(todayOf());
+    fireEvent.click(screen.getByRole("button", { name: "Absen Masuk" }));
+    await screen.findByText(/Akurasi 12 m/);
+    view.update(todayOf({ next_action: { kind: "CLOCK_IN", occurrence_no: 1, reason: "DAY_OFF" } }));
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    heading.remove();
+  });
 });
 
 describe("motion (schedule AC167, DESIGN.md → Motion)", () => {
