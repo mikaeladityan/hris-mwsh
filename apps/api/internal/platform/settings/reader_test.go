@@ -536,6 +536,38 @@ func TestResolveServesASecondReadWithOneRevisionQuery(t *testing.T) {
 	}
 }
 
+// D09: ResolveMany reads the revision once for the whole list, answers like Resolve, and marks a missing value with a nil Value.
+func TestResolveManyReadsTheRevisionOnce(t *testing.T) {
+	pool := reset(t)
+	seedScopes(t, pool)
+	seedVersion(t, pool, version{id: "g5", key: keyMaxItems, level: settings.LevelGlobal, value: 5, from: jan1})
+	seedVersion(t, pool, version{id: "d7", key: keyMaxItems, level: settings.LevelDivision, scopeID: "D", value: 7, from: jan1})
+	db := &countingDB{DBTX: pool}
+	r := settings.NewReader()
+	on := day(2027, 1, 2)
+	requests := []settings.Request{
+		{Key: keyMaxItems, Subject: settings.Subject{DivisionID: "D"}},
+		{Key: keyMaxItems, Subject: settings.Subject{}},
+		{Key: keyRate, Subject: settings.Subject{}},
+		{Key: keyMaxItems, Subject: settings.Subject{DivisionID: "D"}},
+	}
+
+	got, err := r.ResolveMany(context.Background(), db, requests, on)
+	if err != nil {
+		t.Fatalf("ResolveMany: %v", err)
+	}
+
+	if rev, _ := db.take(); rev != 1 {
+		t.Fatalf("revision queries = %d; want 1 for four lookups", rev)
+	}
+	wantValue(t, got[0], 7, "d7")
+	wantValue(t, got[1], 5, "g5")
+	if got[2].Value != nil {
+		t.Fatalf("a key with no version must give a nil Value, got %s", got[2].Value)
+	}
+	wantValue(t, got[3], 7, "d7")
+}
+
 // A writer that reads its own uncommitted version and rolls back must not leave that value in the
 // cache: the next committed write reaches the same revision number.
 func TestResolveDoesNotKeepAValueOfARolledBackTransaction(t *testing.T) {

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -125,43 +124,48 @@ func (s *LeaveSettings) PeriodMonthsHistory(ctx context.Context, d store.DBTX, _
 	return out, nil
 }
 
-// numbersOf reads the three numbers of one leave type. A key with no value is zero (BR12).
-func (s *LeaveSettings) numbersOf(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (leave.TypeNumbers, error) {
-	subject := platformsettings.Subject{LeaveTypeID: typeID}
-	var out leave.TypeNumbers
-	for _, f := range []struct {
-		key platformsettings.Key
-		dst *int
-	}{
-		{settings.KeyLeaveTypeMaxDaysPerRequest, &out.MaxDaysPerRequest},
-		{settings.KeyPermohonanBackdateMaxWorkDays, &out.BackdateMaxWorkDays},
-		{settings.KeyPermohonanAttachmentFromDay, &out.AttachmentFromDay},
-	} {
-		n, err := s.intValue(ctx, d, f.key, subject, asOf)
-		if errors.Is(err, platformsettings.ErrNoValue) {
-			continue
-		}
-		if err != nil {
-			return leave.TypeNumbers{}, err
-		}
-		*f.dst = n
-	}
-	return out, nil
+// typeNumberKeys are the three keys of the numbers of a leave type, in the order of leave.TypeNumbers fields.
+var typeNumberKeys = [...]platformsettings.Key{
+	settings.KeyLeaveTypeMaxDaysPerRequest,
+	settings.KeyPermohonanBackdateMaxWorkDays,
+	settings.KeyPermohonanAttachmentFromDay,
 }
 
-// TypeNumbers implements leave.Settings.
+// TypeNumbers implements leave.Settings. A key with no value is zero (BR12).
 func (s *LeaveSettings) TypeNumbers(ctx context.Context, d store.DBTX, typeID string, asOf time.Time) (leave.TypeNumbers, error) {
-	return s.numbersOf(ctx, d, typeID, asOf)
+	all, err := s.TypeNumbersFor(ctx, d, []string{typeID}, asOf)
+	if err != nil {
+		return leave.TypeNumbers{}, err
+	}
+	return all[typeID], nil
 }
 
-// TypeNumbersFor implements leave.Settings. The reader caches the versions of a key until the revision moves, so the loop
-// reads each key once from the database (D09).
+// TypeNumbersFor implements leave.Settings. It resolves every key of every type under one read of the Settings
+// revision (D09): the list of types costs one revision read, not three per type.
 func (s *LeaveSettings) TypeNumbersFor(ctx context.Context, d store.DBTX, typeIDs []string, asOf time.Time) (map[string]leave.TypeNumbers, error) {
-	out := make(map[string]leave.TypeNumbers, len(typeIDs))
+	requests := make([]platformsettings.Request, 0, len(typeIDs)*len(typeNumberKeys))
 	for _, id := range typeIDs {
-		n, err := s.numbersOf(ctx, d, id, asOf)
-		if err != nil {
-			return nil, err
+		for _, key := range typeNumberKeys {
+			requests = append(requests, platformsettings.Request{Key: key, Subject: platformsettings.Subject{LeaveTypeID: id}})
+		}
+	}
+	got, err := s.reader.ResolveMany(ctx, d, requests, asOf)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]leave.TypeNumbers, len(typeIDs))
+	for i, id := range typeIDs {
+		var n leave.TypeNumbers
+		for j, dst := range []*int{&n.MaxDaysPerRequest, &n.BackdateMaxWorkDays, &n.AttachmentFromDay} {
+			r := got[i*len(typeNumberKeys)+j]
+			if r.Value == nil {
+				continue
+			}
+			v, err := decodeInt(typeNumberKeys[j], r.Value)
+			if err != nil {
+				return nil, err
+			}
+			*dst = v
 		}
 		out[id] = n
 	}

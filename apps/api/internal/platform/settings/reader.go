@@ -93,12 +93,54 @@ type cache struct {
 // db may be a pool or the caller's transaction.
 func (r *Reader) Resolve(ctx context.Context, db store.DBTX, key Key, subject Subject, businessDate time.Time) (Resolved, error) {
 	q := store.New(db)
+	t, err := readTag(ctx, q)
+	if err != nil {
+		return Resolved{}, err
+	}
+	return r.resolveAt(ctx, q, t, key, subject, businessDate)
+}
+
+// Request is one lookup of ResolveMany.
+type Request struct {
+	Key     Key
+	Subject Subject
+}
+
+// ResolveMany answers many lookups for one business date under one read of settings_revision (D09), so a list of
+// rows does not read the counter once per value. Result i belongs to request i. A request with no covering version
+// (ErrNoValue, BR7) gets a zero Resolved whose Value is nil; any other error ends the call.
+func (r *Reader) ResolveMany(ctx context.Context, db store.DBTX, requests []Request, businessDate time.Time) ([]Resolved, error) {
+	q := store.New(db)
+	t, err := readTag(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Resolved, len(requests))
+	for i, req := range requests {
+		got, err := r.resolveAt(ctx, q, t, req.Key, req.Subject, businessDate)
+		if errors.Is(err, ErrNoValue) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[i] = got
+	}
+	return out, nil
+}
+
+// readTag reads the one-row counter settings_revision.
+func readTag(ctx context.Context, q *store.Queries) (tag, error) {
 	rev, err := q.ReadSettingsRevision(ctx)
 	if err != nil {
-		return Resolved{}, fmt.Errorf("settings: read revision: %w", err)
+		return tag{}, fmt.Errorf("settings: read revision: %w", err)
 	}
-	t := tag{revision: rev.Revision, writer: rev.Writer}
+	return tag{revision: rev.Revision, writer: rev.Writer}, nil
+}
 
+// resolveAt resolves one lookup under a revision tag that the caller read.
+func (r *Reader) resolveAt(ctx context.Context, q *store.Queries, t tag, key Key, subject Subject, businessDate time.Time) (Resolved, error) {
+	var err error
 	index, divisions := r.snapshot(t, key.String())
 	if index == nil {
 		if index, err = loadVersions(ctx, q, key); err != nil {
