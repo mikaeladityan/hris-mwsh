@@ -1,7 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertCircle, Loader2, LogIn } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
@@ -26,6 +26,11 @@ export function LoginForm({ next }: LoginFormProps) {
   const { login } = useFormAuth();
   const navigate = useNavigate();
   const router = useRouter();
+
+  // Before hydration the browser submits a native form. `method="post"` below keeps the fields out of the URL, and
+  // the disabled submit button (also for the Enter key) stops that submit. The effect runs only in the browser.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   // The form holds the text as typed; the schema trims and lower-cases it, so the input type differs from the output.
   const form = useForm<{ identifier: string; password: string }, unknown, RequestLoginDTO>({
@@ -60,7 +65,7 @@ export function LoginForm({ next }: LoginFormProps) {
   const globalError = !login.error || login.error.status === 400 ? null : login.error.status === 401 ? LOGIN_FAILED_MESSAGE : login.error.message;
 
   return (
-    <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+    <Form methods={form} method="post" onSubmit={form.handleSubmit(onSubmit)}>
       <div className="space-y-5 text-left">
         {globalError && (
           <Alert variant="destructive" className="mb-6">
@@ -108,7 +113,7 @@ export function LoginForm({ next }: LoginFormProps) {
       <Button
         type="submit"
         className="mt-8 w-full font-bold bg-primary hover:bg-primary/90 text-primary-foreground h-11 transition-all active:scale-[0.98]"
-        disabled={login.isPending}
+        disabled={!ready || login.isPending}
       >
         {login.isPending ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
