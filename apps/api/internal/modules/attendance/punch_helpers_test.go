@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
@@ -196,7 +197,9 @@ func (e *env) send(path string, o *punchOpts) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, &buf)
 	req.Header.Set("Authorization", "Bearer "+o.token)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("User-Agent", o.agent)
+	// The BFF is the HTTP client: User-Agent is its own, and the browser agent travels in X-Client-User-Agent (OI3).
+	req.Header.Set("User-Agent", "node")
+	req.Header.Set(middleware.HeaderClientUserAgent, o.agent)
 	rec := httptest.NewRecorder()
 	e.handler.ServeHTTP(rec, req)
 	return rec
