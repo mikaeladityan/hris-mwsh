@@ -21,8 +21,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    Link: ({ to, search, children }: { to: string; search?: { batch?: string }; children: ReactNode }) =>
-        createElement("a", { href: search?.batch ? `${to}?batch=${search.batch}` : to }, children),
+    Link: ({ to, search, children }: { to: string; search?: { batch?: string; account_state?: string }; children: ReactNode }) =>
+        createElement(
+            "a",
+            { href: search?.batch ? `${to}?batch=${search.batch}` : search?.account_state ? `${to}?account_state=${search.account_state}` : to },
+            children,
+        ),
     notFound: () => ({ isNotFound: true }),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
@@ -215,6 +219,28 @@ describe("result and rows by final state (AC64, AC66, AC67, AC104 UI)", () => {
         expect(result.textContent).toContain("Dilewati (duplikat)");
     });
 
+    it("EA-AC4 UI: PUBLISHED says how many accounts were made and links to the filter Status Akun", () => {
+        mocks.batch.data = batch({ status: "PUBLISHED", created_count: 110 });
+        renderPage();
+        const result = screen.getByTestId("import-result");
+        expect(result.textContent).toContain("110 akun dibuat. Buat tautan aktivasi dari Daftar Karyawan.");
+        expect(within(result).getByRole("link", { name: "Lihat Akun Belum Diaktivasi" }).getAttribute("href")).toBe("/employee?account_state=NOT_ACTIVATED");
+    });
+
+    it("EA-AC4 UI: the line and the link hide when no account was made", () => {
+        mocks.batch.data = batch({ status: "PUBLISHED", created_count: 0 });
+        renderPage();
+        expect(screen.getByTestId("import-result").textContent).not.toContain("akun dibuat");
+        expect(screen.queryByRole("link", { name: "Lihat Akun Belum Diaktivasi" })).toBeNull();
+    });
+
+    it("EA-AC4 UI: an approver who did not upload the batch reads the line too", () => {
+        mocks.perms = asApprover;
+        mocks.batch.data = batch({ status: "PUBLISHED", created_count: 3, uploaded_by_me: false });
+        renderPage();
+        expect(screen.getByTestId("import-result").textContent).toContain("3 akun dibuat.");
+    });
+
     it("AC104 UI: after PUBLISHED the row tabs hide and the Alert says the rows are gone", () => {
         mocks.batch.data = batch({ status: "PUBLISHED" });
         renderPage();
@@ -316,11 +342,25 @@ describe("credential group (AC115, AC116, AC131, AB32 UI)", () => {
         expect(screen.queryByRole("button", { name: "Unduh Daftar (sekali)" })).toBeNull();
     });
 
-    it("AC116 UI: a flag that is off shows the info Alert and no button", () => {
+    it("EA-AC3 UI: a batch with credentials_available false (published after the release) shows no group and no button", () => {
         mocks.batch.data = published({ credentials_available: false });
         renderPage();
-        expect(screen.getByText(/sudah diunduh atau kedaluwarsa/)).toBeTruthy();
+        expect(screen.queryByTestId("import-credentials")).toBeNull();
         expect(screen.queryByRole("button", { name: "Unduh Daftar (sekali)" })).toBeNull();
+    });
+
+    it("EA-AC3 UI: the old-file Alert and the 404 Alert advise a link from HR, not the reset route", async () => {
+        mocks.batch.data = published();
+        mocks.credentials.mockImplementation((_id, options) => options.onError(new ApiClientError(404, "Not found")));
+        renderPage();
+        const group = screen.getByTestId("import-credentials");
+        expect(group.textContent).toContain("minta HR membuat tautan aktivasi untuk karyawan yang belum masuk");
+        expect(group.textContent).not.toMatch(/reset kata sandi/i);
+        fireEvent.click(screen.getByRole("button", { name: "Unduh Daftar (sekali)" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Unduh" }));
+        const gone = await screen.findByText(/sudah diunduh atau kedaluwarsa/);
+        expect(gone.textContent).toContain("Minta HR membuat tautan aktivasi untuk karyawan yang belum masuk.");
+        expect(gone.textContent).not.toMatch(/reset kata sandi/i);
     });
 
     it("AC116 UI: a reader who did not upload the batch sees no group", () => {

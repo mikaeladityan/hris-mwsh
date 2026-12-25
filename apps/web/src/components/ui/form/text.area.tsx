@@ -39,6 +39,8 @@ export function TextareaForm({
                             {...field}
                             {...props}
                             id={name}
+                            aria-invalid={error?.message ? true : props["aria-invalid"]}
+                            aria-describedby={[props["aria-describedby"], error?.message ? `${name}-error` : undefined].filter(Boolean).join(" ") || undefined}
                             maxLength={maxLength} // Pass maxLength to the Textarea component
                             value={field.value ?? ""}
                             onChange={(e) => {
@@ -59,7 +61,7 @@ export function TextareaForm({
                             {field.value?.length || 0}/{maxLength}
                         </div>
                     </div>
-                    {error?.message && <p className="text-destructive text-xs mt-1">{error.message}</p>}
+                    {error?.message && <p id={`${name}-error`} className="text-destructive text-xs mt-1">{error.message}</p>}
                 </div>
             )}
         />

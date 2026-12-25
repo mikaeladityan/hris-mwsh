@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -254,7 +255,7 @@ func (e *env) tracedService(counter *statementCounter) *employee.Service {
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(traced.Close)
-	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
+	svc := employee.NewService(traced, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	return svc
 }
@@ -1063,6 +1064,35 @@ func TestStageImportRowLimitFollowsTheSettingsValue(t *testing.T) {
 	}
 	before := e.batchCount()
 	_, err = e.stage(ctx, fileOf(e.goodRow(nil), e.goodRow(nil), e.goodRow(nil), e.goodRow(nil)))
+	wantCode(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportRowLimit)
+	if e.batchCount() != before {
+		t.Fatal("a batch exists after the 413")
+	}
+}
+
+// N3, BR60, AC140: the same rule at the Settings maximum 2,000. A file of 2,000 rows is staged, and one of 2,001 rows
+// answers 413 IMPORT_ROW_LIMIT with no new batch. The file stays under the 5 MiB byte limit, so the row limit decides.
+func TestStageImportRowLimitAtTheSettingsMaximum(t *testing.T) {
+	const maxRows = 2000
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	e.setSetting("employee.import.max_rows", strconv.Itoa(maxRows))
+
+	rows := make([]csvRow, maxRows+1)
+	for i := range rows {
+		rows[i] = e.goodRow(nil)
+	}
+
+	batch, err := e.stage(ctx, fileOf(rows[:maxRows]...))
+	if err != nil || batch.TotalRows != maxRows {
+		t.Fatalf("%d rows at the limit %d: %+v, err %v", maxRows, maxRows, batch, err)
+	}
+	if staged := len(e.stagedRows(batch.Id)); staged != maxRows {
+		t.Fatalf("staged rows = %d, want %d", staged, maxRows)
+	}
+
+	before := e.batchCount()
+	_, err = e.stage(ctx, fileOf(rows...))
 	wantCode(t, err, http.StatusRequestEntityTooLarge, employee.CodeImportRowLimit)
 	if e.batchCount() != before {
 		t.Fatal("a batch exists after the 413")

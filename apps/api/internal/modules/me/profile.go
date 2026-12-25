@@ -12,6 +12,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -215,6 +216,14 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		}
 		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
 			return err
+		}
+		// The first password of the owner voids a live ACTIVATE link in the same transaction (AA-BR7, AA-AC29): a later
+		// redeem of that link gets the uniform 404. A RESET link stays. The account lock is held, so the void and a redeem
+		// of the same link never run together.
+		if firstLogin {
+			if _, err := accountlink.New().VoidLive(ctx, tx, accountID, accountlink.VoidPasswordSet, accountlink.PurposeActivate); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		if err := devicesession.EndAll(ctx, tx, accountID, devicesession.ReasonPasswordChanged, now); err != nil {

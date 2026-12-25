@@ -92,9 +92,9 @@ func TestAC66_AnApprovedBatchOfThreeRowsCreatesThreeEmployeesWithAccountsAndOneP
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_assignments`); n != 3 {
 		t.Fatalf("%d assignments, want one primary assignment for each of the 3 employees", n)
 	}
-	// BR53 (r2b): each account has a random password of its own, so the three hashes differ, and none is the default.
-	if n := queryInt(t, e.pool, `SELECT count(DISTINCT a.password)::int FROM accounts a JOIN employees x ON x.account_id = a.id`); n != 3 {
-		t.Fatalf("%d distinct password hashes, want 3 (one password for each account)", n)
+	// AA-BR16: the accounts of one run share one unusable hash, and none is the default.
+	if n := queryInt(t, e.pool, `SELECT count(DISTINCT a.password)::int FROM accounts a JOIN employees x ON x.account_id = a.id`); n != 1 {
+		t.Fatalf("%d distinct password hashes, want 1 shared unusable hash", n)
 	}
 	if got := queryString(t, e.pool, `SELECT a.password FROM accounts a JOIN employees x ON x.account_id = a.id LIMIT 1`); got == defaultPassword || got == "" {
 		t.Fatal("the stored password is the plain default or empty, want a hash")

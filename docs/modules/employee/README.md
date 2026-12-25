@@ -1102,3 +1102,49 @@ SA hand-off: the job has a backend track and a frontend track (the Settings word
 - O5 (shared file, parallel features): two jobs add a tab to the Settings shell: this job ("Perapian Nama") and `notification-quiet-hours` ("Jam Tenang"). The shared file is `apps/web/src/features/settings/settings-access.ts` (type `SettingsTabKey` and the array `SETTINGS_TABS`), and the shell component `apps/web/src/features/settings/components/settings-shell.tsx` if it names tabs. The generated `apps/web/src/routeTree.gen.ts` changes in both. Proposed order: the job that merges first adds its tab after "Template"; the second job adds its tab after it and rebases the array. The plans order the edits; each adds one array line and one union member.
 - O6 (shared docs file): `docs/modules/settings/ui.md` gets a tab delta in both jobs, in the section before "Screen flow". Each job adds its own sub-heading, so a merge conflict is only a position conflict.
 - O7 (parameter ordering inside `hrsettings`): the quiet hours job also registers a Settings parameter (in `platform/hrsettings` or its own catalog file). Two additions to `RegisterCatalog` conflict only by position. The plan names the file `platform/hrsettings/hrsettings_name_tidy.go` (new, like `hrsettings_calendar.go`) so only one call line in `RegisterCatalog` is shared.
+
+---
+
+# Delta 2026-12-24: the form and the import stop making secrets (planned)
+
+Status: implemented (plan `docs/plans/2026-12-24-account-activation.md`; design written 2026-12-24, branch `feature/account-activation`). The discovery and the rules are in [`auth`](../auth/README.md) → "Change 2026-12-24" (AA-BR1, AA-BR16, AA-BR17). This delta lists what they change here.
+The old rows below stay in the file as the record of what was built. A row marked "superseded" stops being true when the plan of `auth` AA lands; the plan task for this delta marks the status in place.
+
+## EA Superseded and changed rows
+
+| Row | Today | Change | By |
+|---|---|---|---|
+| BR10 (second sentence), R1, AC16 | The account password is the one default password; a login with it succeeds | **Superseded.** The account has an unusable hash and the flag; no login works until the person redeems a link (AC16 now: "a login with any password answers 401") | AA-BR1, AA-BR16 |
+| BR11, AC18, BR19 (default password sentence) | `NEW_ACCOUNT_DEFAULT_PASSWORD` is required at start and must pass the policy | **Superseded.** The variable is no longer read for new accounts and no longer required; a set value is ignored | AA-BR16 |
+| BR53, AC110, AC111 | The import makes a random 14-character password per account | **Superseded.** The publish makes no password. One shared unusable hash serves the rows of the publish | AA-BR16, A2 |
+| BR55, AC115 to AC118, AB32 | One encrypted credential file per published batch; the uploader downloads it once | **Superseded for new batches.** No file is made. The download route and table stay only to drain files made before the release (assumption A9); the route is removed by a later chore | AA-BR16, A9 |
+| BR54, AC112 to AC114, AB33, BR23, AC36 to AC38 | The flag locks every route except the allowlist | **Unchanged.** Its scope shrinks to: an account made by the User menu with a typed password, an old account with the shared default password, an old account with a random import password that its owner has not changed (the credential file can still be downloaded, EA-AC3, so a login with it works and stays locked until the owner changes it), and an account that waits for activation (it cannot log in) | AA-BR17 |
+| BR37 to BR39 (the 30-day deadline) | Suspends a flagged ACTIVE account that did not change the password | **Unchanged**, and it now also suspends an account that nobody activated in 30 days (assumption A8). The notification text of BR38 stays | A8 |
+| R1b, AB34, AB26 | Residual risk: form accounts share a known password | **Closed for new accounts.** Old accounts with the shared password keep the lock and the deadline; HR can issue a link to close one early | AA-BR1, AA-AB18 |
+| BR8 (one create function) | The form and the import share `createRecords` | **Unchanged.** `createRecords` takes the hash as a parameter; both callers now pass an unusable hash | AA-BR16 |
+
+New acceptance criteria of this delta (the screens are in [`ui.md`](ui.md) → Delta 2026-12-24; the link rules are in `auth`):
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| EA-AC1 | AA-BR16 | Given HR creates an employee by the form, then `POST /api/app/employee/employees` answers 201, the account has the flag, an unusable hash, `activated_at` null, and no password value is read from the process environment. | `/employee/new` | service test |
+| EA-AC2 | AA-BR16 | Given an import batch with 3 creatable rows and 1 resign row, when it publishes, then 4 accounts exist with the same unusable hash, `employee_import_credentials` has no row for the batch, and `IMPORT_CREDENTIAL_KEY` is not read. | - | service test |
+| EA-AC3 | AA-BR16, A9 | Given a batch published before the release with a credential row, when its uploader calls the download, then the file is returned once and the row is deleted, as before. A batch published after the release has `credentials_available` false and no download button. | batch detail | route test |
+| EA-AC4 | AA-BR1 | Given a published batch, when the batch detail shows the result, then it names `created_count` ("<n> akun dibuat") and links to `/employee?account_state=NOT_ACTIVATED` ("Lihat Akun Belum Diaktivasi"); the number does not change when an account is activated later; with `created_count` 0 the line is hidden. | batch detail | UI test |
+| EA-AC5 | A8 | Given an account that waits for activation since 31 days (ACTIVE, flag, no activation, `default_password_since` set at create), when the daily job runs, then it is SUSPENDED with the deadline mark and the notification of BR38 is sent; HR enables it again by BR39 and can issue a link. Given an employee created PRE_ONBOARDING, then the account has no period until the start job makes it ACTIVE, and then the period starts. | - | service test |
+| EA-AC6 | AA-BR17 | Given an old account made by an import before the release, with the random import password and the flag, when the owner logs in with it, then the login answers 200 and every route but the allowlist answers 403 `PASSWORD_CHANGE_REQUIRED` until the password changes. | - | route test |
+
+No new business rule is added here. Each EA row follows from an AA rule.
+
+## EA Clarifications (design 2026-12-24)
+
+- The create answer and the publish answer never hold a token (AA-BR16; auth flow.md → Why an issue is not replay-safe). HR makes the link in a second step.
+- The employee screens own the links of employee accounts (`employee:manage`). The User menu answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (user UA-BR3).
+
+## EA SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| A09 style: shared code in `platform/` | The link logic is `platform/accountlink`; `employee` calls it | A02, A08: no module imports another |
+| D11 | The credential table drains, then goes in a later chore | A batch before the release may still hold a file (A9) |
+| H06 | Additive API change for employee; the credential route is kept | No consumer breaks |

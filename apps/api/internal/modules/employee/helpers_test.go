@@ -150,7 +150,7 @@ func newEnv(t *testing.T) *env {
 	dbtest.SeedBase(t, pool, nil)
 
 	logs := &logBuffer{}
-	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), clock, "Asia/Jakarta", defaultPassword,
+	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), clock, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 	svc.SetImportCredentialKey(testCredentialKey)
 	e := &env{t: t, pool: pool, svc: svc, logs: logs}

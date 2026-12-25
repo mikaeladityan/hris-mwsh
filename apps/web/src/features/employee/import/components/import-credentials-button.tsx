@@ -9,7 +9,7 @@ import { downloadBlob } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useActionImportDownload } from "../use.import-form";
 
-const GONE_TEXT = "Daftar kata sandi awal sudah diunduh atau kedaluwarsa. Gunakan reset kata sandi untuk karyawan yang belum masuk.";
+const GONE_TEXT = "Daftar kata sandi awal sudah diunduh atau kedaluwarsa. Minta HR membuat tautan aktivasi untuk karyawan yang belum masuk.";
 
 /**
  * The group "Kata Sandi Awal" (`employee/ui.md` → Credential download, BR55). Only the uploader of a PUBLISHED batch sees it.
@@ -24,6 +24,9 @@ export function ImportCredentials({ batch }: { batch: ResponseEmployeeImportBatc
     const [gone, setGone] = useState(false);
 
     if (!has(PERMISSIONS.employee.import) || !batch.uploaded_by_me || batch.status !== "PUBLISHED") return null;
+    // A batch published after the release holds no file: the group stays hidden (EA-AC3). The group of a file that was
+    // just downloaded or that failed to download stays until the page closes.
+    if (!batch.credentials_available && !downloaded && !gone) return null;
 
     const download = () =>
         credentials.mutate(batch.id, {
@@ -39,7 +42,7 @@ export function ImportCredentials({ batch }: { batch: ResponseEmployeeImportBatc
             <h2 className="text-sm font-bold text-foreground">Kata Sandi Awal</h2>
             {downloaded ? (
                 <p className="text-sm text-foreground">Daftar sudah diunduh.</p>
-            ) : !batch.credentials_available || gone ? (
+            ) : gone ? (
                 <Alert>
                     <AlertDescription>{GONE_TEXT}</AlertDescription>
                 </Alert>
@@ -50,7 +53,7 @@ export function ImportCredentials({ batch }: { batch: ResponseEmployeeImportBatc
                         <AlertDescription>
                             <p>
                                 Daftar ini hanya dapat diunduh satu kali dan kedaluwarsa setelah batch selesai. Setelah itu kata sandi tidak dapat ditampilkan
-                                lagi; gunakan reset kata sandi di menu Pengguna.
+                                lagi; minta HR membuat tautan aktivasi untuk karyawan yang belum masuk.
                             </p>
                             <p>Berkas berisi kolom Nomor Karyawan, Nama Lengkap, Username, Kata Sandi Awal, dan Aktif Mulai.</p>
                         </AlertDescription>

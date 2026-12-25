@@ -14,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -63,7 +64,25 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	// many other companies an account has.
 	companyAll, companyCount := row.CompanyAll, int(row.CompanyCount)
 	out.CompanyAll, out.CompanyCount = &companyAll, &companyCount
+	fillLinkFields(&out, row)
 	return out
+}
+
+// fillLinkFields sets the activation time and the link fields of the response (UA-BR4, auth AA-BR18). The id, the
+// purpose, and the expiry are set only for a live link: an expired, used, or voided one leaves them null.
+func fillLinkFields(out *contract.ResponseUser, row accountRow) {
+	if row.ActivatedAt.Valid {
+		at := jsontime.Time(row.ActivatedAt.Time)
+		out.ActivatedAt = &at
+	}
+	state := contract.AccountLinkState(row.LinkState)
+	out.LinkState = &state
+	if row.LinkState != string(accountlink.StateLive) {
+		return
+	}
+	purpose := contract.AccountLinkPurpose(row.LinkPurpose)
+	expires := jsontime.Time(row.LinkExpiresAt.Time)
+	out.LinkId, out.LinkPurpose, out.LinkExpiresAt = &row.LinkID, &purpose, &expires
 }
 
 func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contract.ResponseUserListItem {
@@ -72,6 +91,8 @@ func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contr
 		IsRestricted: user.IsRestricted, Profile: user.Profile, Role: user.Role, Status: user.Status, UpdatedAt: user.UpdatedAt,
 		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber, Username: user.Username,
 		CompanyAll: user.CompanyAll, CompanyCount: user.CompanyCount,
+		// The list shows the state and the activation time only; the link id and the expiry are in the detail (UA-BR4).
+		ActivatedAt: user.ActivatedAt, LinkState: user.LinkState,
 	}
 }
 
@@ -426,7 +447,10 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, in 
 		}
 		id, err := createAccount(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
-			FullName: fullNameOf(in.firstName, in.lastName),
+			// UA-BR1: the typed password is an initial one. The flag limits the account to the change-password step
+			// and starts the 30-day period of employee BR37.
+			MustChangePassword: true,
+			FullName:           fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
@@ -575,7 +599,7 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, i
 		if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
 			return err
 		}
-		if err := notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status))); err != nil {
+		if err := setStatusLocked(ctx, tx, id, status); err != nil {
 			return err
 		}
 		// BR3: a suspend writes the revocation time in this transaction, under the lock (L168).
@@ -593,42 +617,20 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, i
 	return out, err
 }
 
-func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id, newPassword string, actor auth.User) error {
-	if err := precheckManageable(ctx, pool, actor, id); err != nil {
-		return err
+// setStatusLocked writes the new status under the session lock. An ACTIVE status first tries Reactivate: an account
+// that the password deadline job locked (UA-BR1, employee BR39) comes back with the mark cleared and a new period.
+// SetStatus alone would leave such an account SUSPENDED. Any other account takes the plain status write.
+func setStatusLocked(ctx context.Context, tx pgx.Tx, id string, status contract.Status) error {
+	if status == contract.Status(store.STATUSACTIVE) {
+		err := accountadmin.Reactivate(ctx, tx, id)
+		if err == nil {
+			return nil
+		}
+		if !errors.Is(err, accountadmin.ErrNotLocked) {
+			return err
+		}
 	}
-	hash, err := auth.HashPassword(newPassword)
-	if err != nil {
-		return err
-	}
-	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		queries := store.New(tx)
-		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
-			return err
-		}
-		if _, err := assertInScope(ctx, tx, actor, id); err != nil {
-			return err
-		}
-		if err := recheckManageableLocked(ctx, queries, id, actor.ID); err != nil {
-			return err
-		}
-		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
-			return err
-		}
-		n, err := queries.UpdateAccountPassword(ctx, store.UpdateAccountPasswordParams{Password: hash, ID: id})
-		if err != nil {
-			return fmt.Errorf("user: update password: %w", err)
-		}
-		if n == 0 {
-			return errUserNotFound()
-		}
-		// SP-BR11: every session ends with ADMIN_RESET.
-		if err := notFound(accountadmin.ResetSessions(ctx, tx, id)); err != nil {
-			return err
-		}
-		// The activity log never holds the password.
-		return logAccountTx(ctx, tx, w, id, activity.Update, "User password reset: "+id)
-	})
+	return notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status)))
 }
 
 // hardDelete removes a SUSPENDED account for good. A live account answers 409 and an unknown one 404.

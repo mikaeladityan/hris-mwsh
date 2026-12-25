@@ -40,14 +40,10 @@ func (s *Service) ExecuteImport(ctx context.Context, list, importID, mode string
 		if err != nil {
 			return importrun.EnqueueError(err)
 		}
-		// The job reads the access list of the actor again, so a company that the actor loses after the review gets no
-		// location (S05). Only the all-companies flag travels in the args (J04).
-		scope, err := s.scopeOf(ctx, user)
-		if err != nil {
-			return err
-		}
+		// The job reads the company scope of the actor from the database for each chunk (S05, L142). No scope travels in
+		// the args (J04), and this transaction takes no second connection.
 		actor, target := importrun.ActorEmails(user)
-		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actor, TargetEmail: target, ScopeAll: scope.all}
+		args := ImportArgs{ImportID: run.ID, List: def.Name, ActorID: user.ID, ActorEmail: actor, TargetEmail: target}
 		if _, err := s.jobs.InsertTx(ctx, tx, args, nil); err != nil {
 			return fmt.Errorf("insert import job: %w", err)
 		}

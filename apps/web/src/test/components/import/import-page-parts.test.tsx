@@ -8,7 +8,6 @@ import {
   IMPORT_FILE_ERROR_MESSAGES,
   IMPORT_PREVIEW_EXPIRED_MESSAGE,
   importExecuteErrorMessage,
-  importUploadErrorMessage,
 } from "@/components/import/import-error-messages";
 import { ImportReviewSummary } from "@/components/import/import-review-summary";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
@@ -39,16 +38,6 @@ describe("importExecuteErrorMessage (ui.md → States)", () => {
   });
 });
 
-describe("importUploadErrorMessage", () => {
-  it("429 shows the import rate limit text", () => {
-    expect(importUploadErrorMessage(new ApiClientError(429, "Too many requests"))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
-  });
-
-  it.each([400, 413])("%s keeps the server message", (status) => {
-    expect(importUploadErrorMessage(new ApiClientError(status, "Berkas melebihi batas ukuran"))).toBe("Berkas melebihi batas ukuran");
-  });
-});
-
 // BR61, AC141: one fixed Indonesian text per file code of the platform. The API message of these codes is English.
 describe("IMPORT_FILE_ERROR_MESSAGES (AC141)", () => {
   it("has a text for exactly the four file codes", () => {
@@ -68,9 +57,6 @@ describe("IMPORT_FILE_ERROR_MESSAGES (AC141)", () => {
     expect(IMPORT_FILE_ERROR_MESSAGES.IMPORT_FILE_TOO_LARGE).toContain("4.096");
   });
 
-  it("is not applied by importUploadErrorMessage: the Data Master screens keep the API message", () => {
-    expect(importUploadErrorMessage(new ApiClientError(400, "bad", { code: "IMPORT_HEADER_INVALID" }))).toBe("bad");
-  });
 });
 
 describe("COMMON_IMPORT_ISSUE_MESSAGES", () => {

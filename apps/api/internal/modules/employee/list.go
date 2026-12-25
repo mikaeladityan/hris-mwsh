@@ -19,8 +19,56 @@ type listQuery struct {
 	Page, Take                int32
 	Search, CompanyID, Status string
 	DivisionID, LocationID    string
+	AccountState              string
 	SortBy, SortOrder         string
 	Echo                      contract.QueryEcho
+}
+
+// selectionCap is the most ids that the selection returns (AA-AC19). The bulk run takes the same number.
+const selectionCap = 200
+
+// selectionResult is the data of the selection answer. The spec holds it as an inline schema, so the generated
+// contract has no named type for it.
+type selectionResult struct {
+	Ids    []string `json:"ids"`
+	Total  int      `json:"total"`
+	Capped bool     `json:"capped"`
+}
+
+// Selection returns the ids that match the filters of the list, inside the company scope of the actor, in the sort
+// order of the list, at most selectionCap. An employee outside the scope never appears, and the total counts
+// only the rows of the scope (AA-AC19, BR14).
+func (s *Service) Selection(ctx context.Context, q listQuery) (selectionResult, error) {
+	user, err := requestUser(ctx)
+	if err != nil {
+		return selectionResult{}, err
+	}
+	scope, err := rbac.CompanyScope(ctx, s.pool, user)
+	if err != nil {
+		return selectionResult{}, err
+	}
+	ids := scope.IDs
+	if ids == nil {
+		ids = []string{}
+	}
+	namePattern, numberPattern := searchPatterns(q.Search)
+	rows, err := store.New(s.pool).SelectEmployeeIds(ctx, store.SelectEmployeeIdsParams{
+		TypeCode: placement.PrimaryTypeCode, Today: pgDate(s.businessDate()), ScopeAll: scope.All, CompanyIds: ids,
+		CompanyID: filterText(q.CompanyID), Status: filterText(q.Status),
+		DivisionID: filterText(q.DivisionID), LocationID: filterText(q.LocationID), AccountState: filterText(q.AccountState),
+		NamePattern: namePattern, NumberPattern: numberPattern,
+		SortBy: q.SortBy, SortOrder: q.SortOrder, RowLimit: selectionCap,
+	})
+	if err != nil {
+		return selectionResult{}, fmt.Errorf("employee: selection: %w", err)
+	}
+	out := selectionResult{Ids: make([]string, len(rows))}
+	for i, row := range rows {
+		out.Ids[i] = row.ID
+		out.Total = int(row.Total)
+	}
+	out.Capped = out.Total > selectionCap
+	return out, nil
 }
 
 // List lists the employees in the company scope of the actor (BR14, BR22). The division, the position, and the
@@ -45,7 +93,7 @@ func (s *Service) List(ctx context.Context, q listQuery) (contract.ResponseEmplo
 	rows, err := queries.ListEmployees(ctx, store.ListEmployeesParams{
 		TypeCode: placement.PrimaryTypeCode, Today: today, ScopeAll: scope.All, CompanyIds: ids,
 		CompanyID: filterText(q.CompanyID), Status: filterText(q.Status),
-		DivisionID: filterText(q.DivisionID), LocationID: filterText(q.LocationID),
+		DivisionID: filterText(q.DivisionID), LocationID: filterText(q.LocationID), AccountState: filterText(q.AccountState),
 		NamePattern: namePattern, NumberPattern: numberPattern,
 		SortBy: q.SortBy, SortOrder: q.SortOrder, RowLimit: q.Take, RowOffset: (q.Page - 1) * q.Take,
 	})
@@ -55,7 +103,7 @@ func (s *Service) List(ctx context.Context, q listQuery) (contract.ResponseEmplo
 	total, err := queries.CountEmployees(ctx, store.CountEmployeesParams{
 		TypeCode: placement.PrimaryTypeCode, Today: today, ScopeAll: scope.All, CompanyIds: ids,
 		CompanyID: filterText(q.CompanyID), Status: filterText(q.Status),
-		DivisionID: filterText(q.DivisionID), LocationID: filterText(q.LocationID),
+		DivisionID: filterText(q.DivisionID), LocationID: filterText(q.LocationID), AccountState: filterText(q.AccountState),
 		NamePattern: namePattern, NumberPattern: numberPattern,
 	})
 	if err != nil {
@@ -71,6 +119,11 @@ func (s *Service) List(ctx context.Context, q listQuery) (contract.ResponseEmplo
 			Company:  contract.EmployeeCompanyRef{Id: row.CompanyID, Code: row.CompanyCode, Name: row.CompanyName},
 			Division: namedRef(row.DivisionID, row.DivisionName), Position: namedRef(row.PositionID, row.PositionName),
 			Location: namedRef(row.LocationID, row.LocationName),
+		}
+		// The flat state only (AA-AC28): the empty text of the query means "no account", and the field stays absent.
+		if row.AccountState != "" {
+			state := contract.EmployeeAccountState(row.AccountState)
+			items[i].AccountState = &state
 		}
 	}
 	return contract.ResponseEmployeeList{Items: items, Page: int(q.Page), Take: int(q.Take), Total: int(total), Query: q.Echo}, nil

@@ -1,4 +1,9 @@
-import type { ResponseEmployeeDTO, ResponseEmployeeListItemDTO } from "@/lib/contract-types";
+import type {
+    AccountLinkSkipReasonDTO,
+    EmployeeAccountStateDTO,
+    ResponseEmployeeDTO,
+    ResponseEmployeeListItemDTO,
+} from "@/lib/contract-types";
 
 // A new status in the contract fails `typecheck` here (FU07). Wording follows `employee/ui.md`.
 export const EMPLOYEE_STATUS_LABELS: Record<ResponseEmployeeListItemDTO["status"], string> = {
@@ -58,6 +63,26 @@ export const EMPLOYEE_BLOOD_TYPE_LABELS: Record<NonNullable<ResponseEmployeeDTO[
     B: "B",
     AB: "AB",
     O: "O",
+};
+
+/** The reason that a bulk run skipped an employee (AA-AC20). A new reason in the contract fails `typecheck` here (FU07). */
+export const ACCOUNT_LINK_SKIP_REASON_LABELS: Record<AccountLinkSkipReasonDTO, string> = {
+    ALREADY_ACTIVE: "Akun sudah aktif",
+    ACCOUNT_SUSPENDED: "Akun ditangguhkan",
+    EMPLOYEE_INACTIVE: "Karyawan nonaktif",
+    RESIGN_DATE_SET: "Tanggal keluar terisi",
+    OWN_ACCOUNT: "Akun Anda sendiri",
+    LINK_LIVE: "Tautan masih berlaku",
+    OUT_OF_SCOPE: "Karyawan tidak ditemukan",
+    NO_ACCOUNT: "Karyawan belum punya akun",
+};
+
+/** The options of the filter "Status Akun" (the column badge uses `ACCOUNT_STATE_LABELS` of the shared components). */
+export const ACCOUNT_STATE_FILTER_LABELS: Record<EmployeeAccountStateDTO, string> = {
+    NOT_ACTIVATED: "Belum Diaktivasi",
+    LINK_LIVE: "Tautan Berlaku",
+    LINK_EXPIRED: "Tautan Kedaluwarsa",
+    ACTIVATED: "Aktif",
 };
 
 // Semantic tokens only (DS palette gate). The text always carries the meaning, never the color alone (DS-A05).

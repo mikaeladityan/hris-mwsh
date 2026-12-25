@@ -64,6 +64,7 @@ const mocks = vi.hoisted(() => ({
         setStatus: vi.fn(),
         setDivision: vi.fn(),
         setLocation: vi.fn(),
+        setAccountState: vi.fn(),
         setSort: vi.fn(),
     },
     list: { items: [] as unknown[], total: 0, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
@@ -84,12 +85,20 @@ vi.mock("@/features/employee/use.employee", () => ({
     useEmployeeTableState: () => mocks.table,
     useEmployeeQuery: () => mocks.list,
     useEmployeeFormConfig: () => ({ data: { required_fields: [] } }),
+    // The group Akun mounts the link buttons (T26); this file does not click them.
+    useAccountLinkStateLoader: () => vi.fn(),
+    useActionAccountLinkIssue: () => ({ mutateAsync: vi.fn() }),
+    useActionAccountLinkVoid: () => ({ mutateAsync: vi.fn() }),
     useEmployeeList: (params: unknown) => {
         mocks.managerQuery(params);
         return { data: { items: [{ id: ID.manager, full_name: "Sari Atasan", employee_number: "MDL1" }] }, isLoading: false };
     },
     useEmployeeDetail: () => ({ ...mocks.detail, refetch: vi.fn() }),
     useEmployeeStatusHistory: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+    // The list renders the bulk bar for a manager (T25). The bar has its own tests.
+    useActionAccountLinkBulk: () => ({ mutateAsync: vi.fn(), isPending: false }),
+    useActionAccountLinkPreview: () => ({ mutate: vi.fn(), reset: vi.fn(), data: undefined, isError: false }),
+    useActionAccountLinkSelection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: () => ({ data: { pages: [{ items: [{ id: ID.company, name: "PT Maju", code: "MJ" }] }] }, isLoading: false }),
@@ -288,13 +297,14 @@ describe("Create `/employee/new` (employee/ui.md → Elements → Create)", () =
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     }
 
-    it("Create: after Simpan the page opens the detail and the notice names the default password without showing it (E-AC11)", async () => {
+    it("Create: after Simpan the page opens the detail and the toast says only that the employee was made (E-AC11, EA-AC1)", async () => {
         renderWith(<EmployeeCreate />, MANAGE);
         await submitValid();
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: "emp-new" } }));
-        expect(store.get(notificationAtom)).toMatchObject({
-            message: "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan masuk dan menggantinya.",
-        });
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/employee/$id", params: { id: "emp-new" } })));
+        // The state updater marks only this navigation (EA-AC1); a navigation from the list carries none.
+        const { state } = mocks.navigate.mock.calls[0]![0] as { state: (previous: object) => object };
+        expect(state({})).toEqual({ accountCreated: true });
+        expect(store.get(notificationAtom)).toMatchObject({ message: "Karyawan dibuat" });
         expect(JSON.stringify(mocks.create.mock.calls[0]![0])).not.toMatch(/password|kata_sandi/i);
     });
 

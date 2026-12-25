@@ -1,6 +1,6 @@
 // The decision of `requireSessionMiddleware` without a framework import, so every branch has a test (BR4, AC5, AC19).
 import { noticeForSessionCode } from "./session-notice";
-import { SessionError } from "./session.server";
+import { keepsCookieOn401, SessionError } from "./session.server";
 
 export type SessionGuardDeps<T> = {
   /** Reads the session of the request. It throws `SessionError` for no session, a rejected refresh, or a busy lock. */
@@ -32,7 +32,9 @@ function sessionErrorResponse(error: SessionError): Response {
 
 /**
  * Sets `private, no-store` first, so every answer carries it, success included (AC19). Then it resolves the session.
- * 401 (no session, rejected refresh) clears the cookie. 503 (refresh lock stayed busy) keeps it: the session may be alive.
+ * 401 for a session that the reason proves dead (idle, absolute, reuse, ...) clears the cookie, and so does a malformed or
+ * missing one (`UNAUTHORIZED`). A 401 for a gone, replaced, or password-changed ID keeps it (`keepsCookieOn401`).
+ * 503 (refresh lock stayed busy) keeps it too: the session may be alive.
  */
 export async function guardSession<T>(deps: SessionGuardDeps<T>): Promise<T> {
   deps.setNoStore();
@@ -40,7 +42,9 @@ export async function guardSession<T>(deps: SessionGuardDeps<T>): Promise<T> {
     return await deps.resolve();
   } catch (error) {
     if (error instanceof SessionError) {
-      if (error.status === 401) deps.clearCookie();
+      // Plan decision D-R1: a 401 for an ID that is gone, replaced, ended by a password change, or ended for an unknown reason
+      // keeps the cookie. The browser may already hold the cookie of a new session, and a late 401 would delete it.
+      if (error.status === 401 && !keepsCookieOn401(error.code)) deps.clearCookie();
       throw sessionErrorResponse(error);
     }
     throw error;

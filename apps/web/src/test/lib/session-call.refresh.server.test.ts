@@ -2,8 +2,8 @@
 // SP-BR12, SP-BR16, SP-BR24; SP-AC12 (BFF side), SP-AC25.
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
-import { callAsSession, callRawAsSession, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
-import { createSessionStore, sessionKey, type SessionData, type SessionTokens } from "@/lib/session.server";
+import { callAsSession, callRawAsSession, openActAs, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
+import { createSessionStore, SessionError, sessionKey, type SessionData, type SessionTokens } from "@/lib/session.server";
 import { createFakeRedis } from "./session.fixtures";
 
 const NOW = 1_000_000;
@@ -158,6 +158,50 @@ describe("401 then refresh once then retry once (SP-BR12, SP-AC12 BFF side)", ()
     const result = await callRawAsSession(deps, ctx, "/api/app/users", "get");
     expect(result.ok).toBe(true);
     expect(callRaw.mock.calls[1]?.[2]).toMatchObject({ accessToken: "access-2" });
+  });
+});
+
+describe("act-as start refreshes a role-stale own token (retro s19-F1, SP-BR12)", () => {
+  const actAsAnswer = {
+    tokens: { accessToken: "act-token", accessTokenExpiresIn: 900 },
+    target: { id: "target-1", email: "t@example.test", name: "Target" },
+    started_at: "2026-12-24T00:00:00Z",
+    expires_at: "2026-12-24T01:00:00Z",
+  };
+
+  it("refreshes once, retries with the new token, rotates the ID, and keeps the session", async () => {
+    const { deps, ctx, call, refresh, cookies, store } = await setup();
+    call.mockRejectedValueOnce(unauthorized()).mockResolvedValueOnce(actAsAnswer);
+    refresh.mockResolvedValueOnce(fresh);
+
+    const result = await openActAs(deps, ctx, { kind: "start", targetAccountId: "target-1" });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[1]?.[2]).toMatchObject({ accessToken: "access-2" });
+    expect(cookies.clear).not.toHaveBeenCalled();
+    const [newId] = cookies.write.mock.calls[0] as [string];
+    // The new ID holds the refreshed tokens and the act-as state.
+    expect(await store.read(newId)).toMatchObject({ refreshToken: "refresh-2", actAs: { targetAccountId: "target-1" } });
+  });
+});
+
+describe("a failed reason read keeps the cookie (retro s19-F6, SP-BR23)", () => {
+  it("answers 503 SESSION_UNAVAILABLE when the reason of an ended session cannot be read", async () => {
+    const { deps, ctx, call, cookies, store } = await setup();
+    call.mockRejectedValueOnce(unauthorized());
+    deps.store = {
+      ...store,
+      withFreshTokens: async () => null,
+      endedReason: async () => {
+        throw new SessionError(503, "Layanan sesi tidak tersedia", "SESSION_UNAVAILABLE");
+      },
+    };
+
+    const result = await callAsSession(deps, ctx, "/api/app/me", "get", {});
+
+    expect(result).toMatchObject({ ok: false, status: 503, body: { code: "SESSION_UNAVAILABLE" } });
+    expect(cookies.clear).not.toHaveBeenCalled();
   });
 });
 

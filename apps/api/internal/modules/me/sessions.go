@@ -119,6 +119,25 @@ func (s *service) listSessions(ctx context.Context, accountID, currentFamily str
 	return out, nil
 }
 
+// recheckCaller reads the caller session and its step-up time again under the account lock. The guard checked both before
+// the lock: a password change or an end that committed while this request waited leaves a caller family that is dead.
+// Without this check the request would end the replacement session (SP-BR9, SP-BR10, SP-BR13, D14).
+func recheckCaller(ctx context.Context, q *store.Queries, accountID, currentFamily string, now time.Time) error {
+	at, err := q.GetCallerSessionReauth(ctx, store.GetCallerSessionReauthParams{
+		FamilyID: currentFamily, AccountID: accountID, Now: pgtype.Timestamptz{Time: now, Valid: true},
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return httpx.Unauthorized("Session ended", "SESSION_ENDED")
+	}
+	if err != nil {
+		return fmt.Errorf("me: read caller session: %w", err)
+	}
+	if !at.Valid || now.After(at.Time.Add(middleware.StepUpWindow)) {
+		return httpx.Forbidden("Masukkan kata sandi Anda untuk melanjutkan", "REAUTH_REQUIRED")
+	}
+	return nil
+}
+
 // endSession ends one other live session of the account with REMOTE. It returns the device label for the log. An unknown
 // id, an ended session, a session of another account, and the current session all answer the same 404.
 func (s *service) endSession(ctx context.Context, accountID, currentFamily, id string) (label string, err error) {
@@ -129,6 +148,9 @@ func (s *service) endSession(ctx context.Context, accountID, currentFamily, id s
 			return err
 		}
 		now := s.now()
+		if err := recheckCaller(ctx, q, accountID, currentFamily, now); err != nil {
+			return err
+		}
 		found, err := q.GetOtherLiveSession(ctx, store.GetOtherLiveSessionParams{
 			ID: id, AccountID: accountID, CurrentFamily: currentFamily, Now: pgtype.Timestamptz{Time: now, Valid: true},
 		})
@@ -160,6 +182,9 @@ func (s *service) endOtherSessions(ctx context.Context, accountID, currentFamily
 			return err
 		}
 		now := s.now()
+		if err := recheckCaller(ctx, q, accountID, currentFamily, now); err != nil {
+			return err
+		}
 		families, err := q.EndOtherLiveSessions(ctx, store.EndOtherLiveSessionsParams{
 			EndedAt: pgtype.Timestamptz{Time: now, Valid: true}, AccountID: accountID, CurrentFamily: currentFamily,
 		})
@@ -203,7 +228,8 @@ func (s *service) reauth(ctx context.Context, accountID, family, password string
 		return contract.ResponseMeReauth{}, fmt.Errorf("me: set reauth time: %w", err)
 	}
 	if n == 0 {
-		// The session ended while the password was checked.
+		// The session ended while the password was checked. The entry is logged without the password (SP-BR20).
+		s.logActivity(ctx, activity.Update, "Step-up password check refused: session ended")
 		return contract.ResponseMeReauth{}, httpx.Unauthorized("Session ended", "SESSION_ENDED")
 	}
 	s.logActivity(ctx, activity.Update, "Step-up password check passed")

@@ -76,6 +76,11 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 	data = bytes.TrimPrefix(data, []byte("\xEF\xBB\xBF"))
 
 	sep := detectSeparator(data)
+	// The csv reader allocates one field per separator before it returns a record. Count the separators first, so a
+	// line of separators stops here and not after the allocation (AB4).
+	if line, over := exceedsColumns(data, byte(sep)); over { //nolint:gosec // sep is a comma or a semicolon
+		return nil, tooLarge("too many columns", line)
+	}
 	rd := csv.NewReader(bytes.NewReader(data))
 	rd.Comma = sep
 	rd.Comment = '#'
@@ -84,6 +89,10 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 
 	tbl := &Table{Separator: sep, signed: signedSet(spec)}
 	headerSeen := false
+	// A header error waits for the end of the file: a format error later in the file comes first (BR2). The reader
+	// goes on only to find that error and keeps no row, so the memory stays bounded.
+	var headerErr *FileError
+	headerWidth := 0
 
 	for {
 		rec, err := rd.Read()
@@ -115,6 +124,13 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 		if skippable(rec) {
 			continue
 		}
+		if headerErr != nil {
+			// The header is wrong, but a row of another width is a format error and comes first (BR2, BR5).
+			if len(rec) != headerWidth {
+				return nil, fileInvalid("wrong number of cells", line)
+			}
+			continue
+		}
 
 		if !headerSeen {
 			if spec.Choose != nil {
@@ -127,7 +143,8 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 			headers, herr := matchHeader(rec, spec)
 			if herr != nil {
 				herr.Line = line
-				return nil, herr
+				headerErr, headerWidth = herr, len(rec)
+				continue
 			}
 			tbl.Headers = headers
 			headerSeen = true
@@ -143,6 +160,9 @@ func Read(src io.Reader, spec Spec, lim Limits) (*Table, error) {
 		tbl.Rows = append(tbl.Rows, Row{Number: line, Cells: rec})
 	}
 
+	if headerErr != nil {
+		return nil, headerErr
+	}
 	if !headerSeen || len(tbl.Rows) == 0 {
 		return nil, fileInvalid("no data row", 0)
 	}
@@ -170,9 +190,7 @@ func skippable(rec []string) bool {
 func detectSeparator(data []byte) rune {
 	i := 0
 	for i < len(data) {
-		for i < len(data) && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r') {
-			i++
-		}
+		i = skipSpace(data, i, false)
 		if i >= len(data) {
 			break
 		}
@@ -187,6 +205,8 @@ func detectSeparator(data []byte) rune {
 			continue
 		}
 		commas, semis := 0, 0
+		// A record whose first cell is quoted and starts with `#` is a comment row, like Read treats it (BR5).
+		comment := quotedComment(data[i:])
 		inQuote := false
 		for ; i < len(data); i++ {
 			c := data[i]
@@ -207,12 +227,102 @@ func detectSeparator(data []byte) rune {
 				semis++
 			}
 		}
+		if comment {
+			continue
+		}
 		if semis > commas {
 			return ';'
 		}
 		return ','
 	}
 	return ','
+}
+
+// quotedComment is true when the record at the start of b opens with a quoted cell whose text, after white space,
+// starts with `#`.
+func quotedComment(b []byte) bool {
+	if len(b) == 0 || b[0] != '"' {
+		return false
+	}
+	// Read trims the stored value with strings.TrimSpace, so every Unicode space counts, a newline included.
+	j := skipSpace(b, 1, true)
+	return j < len(b) && b[j] == '#'
+}
+
+// skipSpace returns the index of the first byte at or after i that is not Unicode white space (unicode.IsSpace, the
+// rule of encoding/csv for TrimLeadingSpace and of strings.TrimSpace). A newline stops the skip unless withNewline is
+// true: a newline ends a record, but inside a quoted cell it is a part of the value. b must be valid UTF-8.
+func skipSpace(b []byte, i int, withNewline bool) int {
+	for i < len(b) {
+		if b[i] == '\n' && !withNewline {
+			return i
+		}
+		r, size := utf8.DecodeRune(b[i:])
+		if !unicode.IsSpace(r) {
+			return i
+		}
+		i += size
+	}
+	return i
+}
+
+// exceedsColumns reports the line of the first record with more than MaxColumns fields. It follows the field rules of
+// encoding/csv with TrimLeadingSpace: a quote opens a quoted field only at the start of a field (after spaces), a
+// doubled quote is a literal quote, and a line that starts with `#` at a record start is a comment. It allocates nothing.
+func exceedsColumns(data []byte, sep byte) (line int, over bool) {
+	i, ln := 0, 1
+	for i < len(data) {
+		if data[i] == '#' {
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+			if i < len(data) {
+				i++
+				ln++
+			}
+			continue
+		}
+		startLine, cols := ln, 1
+	record:
+		for i < len(data) {
+			i = skipSpace(data, i, false) // encoding/csv skips every Unicode space before a field (TrimLeadingSpace)
+			if i < len(data) && data[i] == '"' {
+				i++
+				for i < len(data) {
+					if data[i] == '"' {
+						if i+1 < len(data) && data[i+1] == '"' {
+							i += 2
+							continue
+						}
+						i++
+						break
+					}
+					if data[i] == '\n' {
+						ln++
+					}
+					i++
+				}
+			}
+			for i < len(data) && data[i] != sep && data[i] != '\n' {
+				i++
+			}
+			switch {
+			case i >= len(data):
+				break record
+			case data[i] == sep:
+				cols++
+				if cols > MaxColumns {
+					return startLine, true
+				}
+				i++
+			default: // a newline ends the record
+				i++
+				ln++
+				break record
+			}
+		}
+	}
+	return 0, false
 }
 
 func signedSet(spec Spec) map[string]bool {

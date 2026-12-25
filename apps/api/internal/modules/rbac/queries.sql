@@ -187,6 +187,15 @@ INSERT INTO positions (id, name, slug, rank, is_cross_division, created_at, upda
 VALUES (gen_random_uuid()::text, @name, @slug, @rank, @is_cross_division, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id;
 
+-- name: ImportInsertPositions :many
+-- The positions of one import chunk in one statement (D09). The caller holds the position order lock and has chosen
+-- the slugs and the ranks, so there is no conflict clause: a name that the lock did not cover fails the chunk.
+INSERT INTO positions (id, name, slug, rank, is_cross_division, created_at, updated_at)
+SELECT gen_random_uuid()::text, t.name, t.slug, t.rank, t.is_cross_division, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+FROM (SELECT unnest(@names::text[]) AS name, unnest(@slugs::text[]) AS slug, unnest(@ranks::int[]) AS rank,
+             unnest(@flags::boolean[]) AS is_cross_division) AS t
+RETURNING id;
+
 -- name: GetPositionBasics :one
 SELECT id, slug, is_system FROM positions WHERE id = $1;
 

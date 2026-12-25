@@ -60,3 +60,9 @@ No change. An account stays a hard delete (`DELETE /users/{id}/hard`); its `acco
 - A hard delete of a company is refused while any `account_companies` row points to it (`ON DELETE RESTRICT`). The log
   keeps no foreign key to a company (`activity-log` data), so a company deletion never needs a log update.
 - Accounts that exist before the release keep an empty list. No migration fills it (BR7, ASSUMPTION A1).
+
+## Delta 2026-12-24: links (implemented)
+
+`user` owns no new table. The table `account_links` and the column `accounts.activated_at` are described in [`auth/data.md`](../auth/data.md) → "Account links". The `user` list and detail queries read the latest link state of each
+account through the shared `platform/accountlink` read (one lateral join, one row per account, no N+1). The phone of the WhatsApp button is `users.phone`.
+The `user` query `UpdateAccountPassword` belongs to the `user` store, so the redeem (in `platform/accountlink`) and `me/password` cannot share it: `me` already has its own `SetAccountPassword` (`me/profile.go:192`), and the redeem gets a platform function (`auth/api.md` → Removed endpoints). The function `resetPassword`, its caller, and the `user` query go when this was the last caller (A04, A08; aa-s3-F7).

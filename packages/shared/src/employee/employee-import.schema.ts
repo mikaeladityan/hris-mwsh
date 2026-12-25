@@ -30,7 +30,7 @@ export const FormEmployeeImportUploadSchema = z.object({
   // A Talenta file needs both values (BR45). The screen shows them after it reads the headers; the API refuses a
   // Talenta file without them (400 `IMPORT_PARAMETERS_REQUIRED`).
   company_code: z.string({ message: "Kode perusahaan harus berupa teks" }).max(20, "Kode perusahaan maksimal 20 karakter").optional(),
-  work_arrangement: z.string({ message: "Pola kerja harus berupa teks" }).max(100, "Pola kerja maksimal 100 karakter").optional(),
+  work_arrangement: z.string({ message: "Mode kerja harus berupa teks" }).max(100, "Mode kerja maksimal 100 karakter").optional(),
 });
 export type FormEmployeeImportUploadValues = z.input<typeof FormEmployeeImportUploadSchema>;
 

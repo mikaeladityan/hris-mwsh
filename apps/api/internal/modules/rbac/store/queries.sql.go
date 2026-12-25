@@ -628,6 +628,48 @@ func (q *Queries) ImportAllPositions(ctx context.Context) ([]ImportAllPositionsR
 	return items, nil
 }
 
+const importInsertPositions = `-- name: ImportInsertPositions :many
+INSERT INTO positions (id, name, slug, rank, is_cross_division, created_at, updated_at)
+SELECT gen_random_uuid()::text, t.name, t.slug, t.rank, t.is_cross_division, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+FROM (SELECT unnest($1::text[]) AS name, unnest($2::text[]) AS slug, unnest($3::int[]) AS rank,
+             unnest($4::boolean[]) AS is_cross_division) AS t
+RETURNING id
+`
+
+type ImportInsertPositionsParams struct {
+	Names []string
+	Slugs []string
+	Ranks []int32
+	Flags []bool
+}
+
+// The positions of one import chunk in one statement (D09). The caller holds the position order lock and has chosen
+// the slugs and the ranks, so there is no conflict clause: a name that the lock did not cover fails the chunk.
+func (q *Queries) ImportInsertPositions(ctx context.Context, arg ImportInsertPositionsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, importInsertPositions,
+		arg.Names,
+		arg.Slugs,
+		arg.Ranks,
+		arg.Flags,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAccountCompanies = `-- name: InsertAccountCompanies :exec
 INSERT INTO account_companies (account_id, company_id)
 SELECT $1::text, unnest($2::text[])

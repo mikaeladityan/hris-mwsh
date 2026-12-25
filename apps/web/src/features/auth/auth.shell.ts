@@ -94,7 +94,8 @@ export async function resolveShell(store: Store, queryClient: QueryClient, pathn
   } catch (err) {
     if (!(err instanceof ApiClientError) || err.status !== 401) throw err;
     // Only the request that is still current ends the session: a late 401 must not clear a newer sign-in (N6).
-    store.set(applyMeUnauthorizedAtom, { ticket });
+    // A late 401 of an older session must not redirect a newer sign-in to the login page with its notice (retro s16-F2).
+    if (!store.set(applyMeUnauthorizedAtom, { ticket })) return "ready";
     if (isInactiveSessionError(err)) return "inactive";
     const notice = sessionNoticeOf(err);
     return notice ? `${SESSION_ENDED_PREFIX}${notice}` : "login";

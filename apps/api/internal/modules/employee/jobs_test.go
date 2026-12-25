@@ -29,7 +29,7 @@ func atUTC(y int, m time.Month, d, hh, mm int) func() time.Time {
 // startService is the module service of the job: the clock is fixed and the log goes to buf.
 func (e *env) startService(now func() time.Time, buf *bytes.Buffer) *employee.Service {
 	e.t.Helper()
-	return employee.NewService(e.pool, slog.New(slog.NewTextHandler(buf, nil)), now, "Asia/Jakarta", defaultPassword,
+	return employee.NewService(e.pool, slog.New(slog.NewTextHandler(buf, nil)), now, "Asia/Jakarta",
 		hrsettings.NewPolicy(settings.NewReader()))
 }
 
@@ -270,7 +270,7 @@ func TestJ07_TheStartJobIsRegisteredWithAFixedPeriodicJobAndTheKindIsStable(t *t
 	}
 	workers := river.NewWorkers()
 	periodic, err := employee.RegisterJobs(workers, deps.Deps{
-		Pool: e.pool, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"},
+		Pool: e.pool, Config: config.Config{BusinessTimeZone: "Asia/Jakarta"},
 		Logger: slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), Now: clock,
 	})
 	if err != nil {

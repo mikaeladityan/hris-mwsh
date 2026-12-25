@@ -365,6 +365,17 @@ FROM attendance_records r
 WHERE r.employee_id = sqlc.arg(employee_id) AND r.work_date = sqlc.arg(work_date)::date
 ORDER BY r.occurrence_no;
 
+-- name: LastZoneResultOfEmployeeOnDate :one
+-- The zone result of the last Clock In or Clock Out of an employee inside one local date: the zone line of the card.
+-- The date is the local date of the punch time, not the work date of its record: a night shift Clock Out after midnight
+-- belongs to the next local date (AC20). The caller gives the start of the date and the start of the next date.
+SELECT p.zone_result::text AS zone_result
+FROM attendance_punches p
+WHERE p.employee_id = sqlc.arg(employee_id) AND p.kind IN ('CLOCK_IN', 'CLOCK_OUT')
+  AND p.server_at >= sqlc.arg(from_at)::timestamptz AND p.server_at < sqlc.arg(until_at)::timestamptz
+ORDER BY p.server_at DESC, p.created_at DESC, p.id DESC
+LIMIT 1;
+
 -- name: ListMyHistory :many
 -- Own records of one month, oldest date first. The original times are the punches (BR21).
 SELECT r.id, r.work_date, r.occurrence_no, r.planned_start_at, r.planned_end_at, r.planned_break_minutes, r.daily_status::text AS daily_status,
