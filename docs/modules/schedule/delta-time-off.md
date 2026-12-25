@@ -19,7 +19,7 @@ Every item is `planned ([plan](../../plans/2026-12-24-time-off.md))`. Owner of t
 | Read step | In the `plannedwork` reader: a live exception beats the pattern and loses to a roster entry (UXBR8). The answer carries the exception id and the source, as the UX discovery says |
 | Status of UX-Q7 | If the schedule UX slice ships first, this delta reuses its table and adds only `source` and `request_id`. If this branch ships first, this delta creates the table and the UX slice adds its HR endpoints later. The plan decides by branch order. The `schedule` README keeps one definition (L224) |
 
-An employee with a roster entry on the date (SHIFT work) cannot use a day change. `form-options` of `permohonan` says `day_change_allowed` false for them, and the applier refuses with 422 `ROSTER_ENTRY_EXISTS` as a second guard.
+An employee with a roster entry on the date (SHIFT work) cannot use a day change. `form-options` of `permohonan` says `day_change_allowed` false for them, and the applier refuses with 422 `ROSTER_ENTRY_EXISTS` as a second guard. An employee whose effective pattern is `SHIFT` and who has no roster entry on the date (AC47, for example a change from `FIXED` to `SHIFT` after the request) gets 422 `PATTERN_NOT_ALLOWED` from the applier, and nothing is written (to-be-deltas-r1-s4-F1).
 
 ## 2. New port: day change applier
 

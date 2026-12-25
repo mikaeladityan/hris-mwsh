@@ -25,6 +25,7 @@ const (
 	codeDayPassed          = "DAY_PASSED"
 	codeRosterEntryExists  = "ROSTER_ENTRY_EXISTS"
 	codeDayExceptionExists = "DAY_EXCEPTION_EXISTS"
+	codePatternNotAllowed  = "PATTERN_NOT_ALLOWED"
 
 	dayExceptionDayOff      = "DAY_OFF"
 	dayExceptionCustomHours = "CUSTOM_HOURS"
@@ -83,6 +84,11 @@ func (a dayChangeApplier) Apply(ctx context.Context, tx timeoffports.DBTX, in ti
 	}
 	if planned.RosterEntryID != "" {
 		return "", unprocessable("Karyawan punya entri roster pada tanggal ini", codeRosterEntryExists, nil)
+	}
+	// A SHIFT pattern with no approved roster entry is NO_SCHEDULE_MATCH (AC47). The employee changed to SHIFT after the
+	// request was made, and a day change is only for FIXED and FLEXIBLE patterns (BR19).
+	if planned.Kind == plannedwork.KindShift {
+		return "", unprocessable("Pola jadwal karyawan tidak mengizinkan perubahan hari kerja", codePatternNotAllowed, nil)
 	}
 	if planned.ExceptionID != "" {
 		return "", dayExceptionExists()

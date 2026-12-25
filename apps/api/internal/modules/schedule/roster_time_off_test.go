@@ -3,6 +3,7 @@ package schedule_test
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,9 @@ func offDay(employee, day string) timeoffports.EmployeeDate {
 }
 
 func claim(name string, slot timeoffports.Slot) timeoffports.TimeOffClaim {
-	return timeoffports.TimeOffClaim{TypeCode: name, TypeName: name, Slot: slot, ExcusesAttendance: true}
+	// The code differs from the name, so a board that maps the code to type_name fails (to-be-deltas-r1-s6-F1).
+	code := "CODE_" + strings.ToUpper(strings.ReplaceAll(name, " ", "_"))
+	return timeoffports.TimeOffClaim{TypeCode: code, TypeName: name, Slot: slot, ExcusesAttendance: true}
 }
 
 // The board shows approved time off in a cell (display only): the type name and the slot. A blank board and a board

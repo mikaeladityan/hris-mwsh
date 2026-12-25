@@ -2,6 +2,7 @@ package schedule_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,6 +165,27 @@ func TestDayChangeRosterEntryExists(t *testing.T) {
 	wantErr(t, err, 422, "ROSTER_ENTRY_EXISTS")
 }
 
+// to-be-deltas-r1-s4-F1 (BR19, AC47): the employee has a SHIFT pattern and no roster entry on the date, for example after a
+// change from FIXED to SHIFT that came after the request. Apply gives 422 PATTERN_NOT_ALLOWED and writes no exception, no
+// notice, and no activity line.
+func TestDayChangeShiftPatternWithoutRoster(t *testing.T) {
+	e := newEnv(t)
+	e.rosterSettings("")
+	e.shiftPatternFor(e.location, "Toko", shift("I", "07:00", "15:00"))
+	emp := e.employee(e.company, e.location, "ACTIVE")
+	_, err := e.dcApply(dcDayOff(emp, dcFutureDay, "req-1"))
+	wantErr(t, err, 422, "PATTERN_NOT_ALLOWED")
+	if n := e.dcRows(emp); n != 0 {
+		t.Fatalf("rows = %d, want 0", n)
+	}
+	if n := e.dcNotices(emp); n != 0 {
+		t.Fatalf("notices = %d, want 0", n)
+	}
+	if n := e.count(`SELECT count(*) FROM logging_activities WHERE description LIKE '%req-1%'`); n != 0 {
+		t.Fatalf("activity lines = %d, want 0", n)
+	}
+}
+
 // §2 Attendance check: a punch on the date gives 422 ATTENDANCE_EXISTS.
 func TestDayChangeAttendanceExists(t *testing.T) {
 	e, emp := dcEnv(t)
@@ -190,11 +212,56 @@ func TestDayChangeLiveExceptionExists(t *testing.T) {
 	}
 }
 
+// keyedAttendance answers attendance for the named pairs only, as the real port does. A reader that asks for the wrong
+// employee or the wrong date finds nothing (to-be-deltas-r1-s5-F2).
+type keyedAttendance struct {
+	mu   sync.Mutex
+	have map[plannedwork.EmployeeDate]bool
+}
+
+func (k *keyedAttendance) add(emp, day string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.have == nil {
+		k.have = map[plannedwork.EmployeeDate]bool{}
+	}
+	k.have[plannedwork.EmployeeDate{EmployeeID: emp, Date: dcDay(day)}] = true
+}
+
+func (k *keyedAttendance) WithAttendance(_ context.Context, _ plannedwork.DBTX, pairs []plannedwork.EmployeeDate) (map[plannedwork.EmployeeDate]bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	out := map[plannedwork.EmployeeDate]bool{}
+	for _, p := range pairs {
+		if k.have[p] {
+			out[p] = true
+		}
+	}
+	return out, nil
+}
+
+// to-be-deltas-r1-s5-F2: attendance of another employee, or of another date, does not stop Apply. The port is keyed, so
+// ATTENDANCE_EXISTS in the tests above proves that Apply asked for its own employee and its own date.
+func TestDayChangeOtherAttendanceDoesNotBlock(t *testing.T) {
+	e, emp := dcEnv(t)
+	other := e.employee(e.company, e.location, "ACTIVE")
+	port := &keyedAttendance{}
+	port.add(other, dcFutureDay)
+	port.add(emp, "2027-03-13")
+	e.svc.WithAttendance(port)
+	if _, err := e.dcApply(dcDayOff(emp, dcFutureDay, "req-1")); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	port.add(emp, "2027-03-15")
+	_, err := e.dcApply(dcDayOff(emp, "2027-03-15", "req-2"))
+	wantErr(t, err, 422, "ATTENDANCE_EXISTS")
+}
+
 // Clock-in first (top1-s0-F4): the clock-in holds the shared employee lock. Apply waits. The clock-in commits a punch.
 // Apply then answers ATTENDANCE_EXISTS, the approval transaction rolls back, and no exception row exists.
 func TestDayChangePunchFirstThenApply(t *testing.T) {
 	e, emp := dcEnv(t)
-	port := &switchAttendance{}
+	port := &keyedAttendance{}
 	e.svc.WithAttendance(port)
 
 	clockIn, err := e.pool.Begin(context.Background())
@@ -215,7 +282,7 @@ func TestDayChangePunchFirstThenApply(t *testing.T) {
 		t.Fatalf("Apply finished while the clock-in held the lock: %v", err)
 	case <-time.After(300 * time.Millisecond):
 	}
-	port.on.Store(true) // the clock-in wrote the punch
+	port.add(emp, dcFutureDay) // the clock-in wrote the punch of this employee and this date
 	if err := clockIn.Commit(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -312,9 +379,18 @@ func TestDayChangeApplyReplay(t *testing.T) {
 	if err := e.dcRemove("req-1", dcActor, dcFutureDay); err != nil {
 		t.Fatal(err)
 	}
+	// to-be-deltas-r1-s5-F3 (S02): the replay sends no second notice and writes no second activity line.
+	noticesBefore := e.dcNotices(emp)
+	activityBefore := e.count(`SELECT count(*) FROM logging_activities WHERE description LIKE '%req-1%'`)
 	again, err := e.dcApply(dcDayOff(emp, dcFutureDay, "req-1"))
 	if err != nil || again != first {
 		t.Fatalf("apply after remove = %q, %v; want the first id %q", again, err, first)
+	}
+	if n := e.dcNotices(emp); n != noticesBefore {
+		t.Fatalf("notices after the replay = %d, want %d", n, noticesBefore)
+	}
+	if n := e.count(`SELECT count(*) FROM logging_activities WHERE description LIKE '%req-1%'`); n != activityBefore {
+		t.Fatalf("activity lines after the replay = %d, want %d", n, activityBefore)
 	}
 	if n := e.count(`SELECT count(*) FROM schedule_day_exceptions WHERE id = $1 AND cancelled_at IS NOT NULL`, first); n != 1 {
 		t.Fatalf("the cancelled row came back to life")
