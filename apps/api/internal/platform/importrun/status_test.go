@@ -47,7 +47,7 @@ func TestToStatusStates(t *testing.T) {
 		t.Fatalf("active: %+v", got)
 	}
 
-	done := activeRun(t, s, 2, 1)
+	done := doneRun(t, s, 2, 1)
 	result := contract.ImportRunResult{Created: 2, Skipped: 1, IssuesTotal: 1, Issues: []contract.ImportRowIssue{{RowNumber: 3, Code: "X", Severity: contract.ImportIssueSeverity("ERROR")}}}
 	raw, _ := json.Marshal(result)
 	if err := s.Complete(ctx, done.ID, raw); err != nil {
@@ -67,10 +67,25 @@ func TestToStatusStates(t *testing.T) {
 	}
 }
 
+// s8-F4 (BR12): the partial result of an active run is internal. The status shows `result` only for a completed run.
+func TestToStatusHidesPartialResult(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	run := activeRun(t, s, 2, 2)
+	if err := s.SavePartialTx(ctx, dbtest.Pool(t), run.ID, json.RawMessage(`{"last_id":42}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, err := importrun.ToStatus(stateOf(t, s, run.ID))
+	if err != nil || got.State != contract.ImportRunStateActive || got.Result != nil {
+		t.Fatalf("status = %+v (result %+v), err = %v; want no result for an active run", got, got.Result, err)
+	}
+}
+
 func TestToStatusResultKeepsAnEmptyIssueList(t *testing.T) {
 	seedOwners(t)
 	s, _ := newStore(t)
-	run := activeRun(t, s, 2, 1)
+	run := doneRun(t, s, 2, 1)
 	if err := s.Complete(context.Background(), run.ID, json.RawMessage(`{"created":2,"updated":0,"skipped":0,"failed":0,"issues_total":0}`)); err != nil {
 		t.Fatal(err)
 	}

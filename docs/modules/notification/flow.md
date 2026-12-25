@@ -115,6 +115,33 @@ No job is inserted when the list `notification.push_types` is empty or lacks the
 Deadline: `notification.created_at + notification.push_ttl_seconds`. A job that wakes after the deadline ends with `river.JobCancel` and one `slog` line (J05).
 The `TTL` header is the seconds left to the deadline, at least 1. `Urgency` is `normal` (A5). No `Topic`: each notification shows on its own.
 
+### Quiet hours decision (implemented, BR51 to BR56)
+
+The send worker decides in `PushSendWorker.Work` (`apps/api/internal/modules/me/jobs.go`), after the owner check, the TTL check, and the VAPID key check, and before the content mode and the send. The fan-out and the enqueue step stay unchanged. The value is read with `Reader.Resolve` and the business date of `BUSINESS_TIME_ZONE`, like the TTL.
+
+```mermaid
+flowchart TD
+  start["Job runs"] --> checks["Owner, TTL, VAPID key checks (BR55)"]
+  checks --> read["Read notification.quiet_hours"]
+  read -->|"no version, enabled false, or a bad shape (BR54)"| send["Send (BR41 table)"]
+  read --> inside{"now inside the window? (BR50)"}
+  inside -->|no| send
+  inside -->|yes| end_["end = next window end after now"]
+  end_ --> late{"end at or after the deadline? (BR52)"}
+  late -->|yes| cancel["JobCancel, one log line, row stays"]
+  late -->|no| snooze["JobSnooze(end - now)"]
+```
+
+- Window: local time of `time_zone`. `m` is the minute of the local day of `now`. When `start < end`: inside when `start <= m < end`; the end is today at `end`. When `start > end` (across midnight): inside when `m >= start` or `m < end`; the end is tomorrow at `end` when `m >= start`, otherwise today at `end`. The end follows BR59: it is the earliest instant `t` after `now` at which the local clock of the zone reads `end`. `time.Date` alone is not enough: its documentation does not guarantee the result when the local time is skipped or repeated. The function therefore checks the instants of the day (for each candidate, `t.In(zone)` must read `end`, and `t` must be after `now`). A skipped `end` gives the instant of the transition (the first instant whose local clock is after `end`). A repeated `end` gives the first occurrence after `now`. The result is always after `now`, so the snooze is positive. Examples with UTC wake times: AC97 (`America/New_York`, 2026-03-08 and 2026-11-01).
+- Deadline: one absolute instant, `created_at + ttl`. The row query returns the age (whole microseconds) and the instant of that age (a timestamp), both on the clock of the database and both exact (no float epoch). The deadline is that instant plus `ttl - age`, which is `created_at + ttl`: absolute and fixed. "Now" for the window (`InWindow`, `WindowEnd`) is that instant plus the time that passed since the read, measured by the monotonic clock of the worker. The decision reads "now" after the settings read, so a window that starts during the read applies. The wait is cut again just before `JobSnooze`, so the job wakes at the window end. Just before the push service call the worker checks the deadline once more and cancels when it has passed (a snooze that resumed late, a slow read); the TTL header is the time that is left at that moment. This check uses the later of "now" on the timeline of the row and the wall clock of the worker, because `db_now` is the start of the transaction and can run behind real time. This is the one case that the tolerance below does not cover.
+
+  Tolerance (user decision 2026-12-25): the decision at the window edge may be off by the job latency, which is seconds: the database round trip, a log write, the scheduler delay. This is an accepted low risk. The code adds no further clock correction for it. Examples: a row read that crosses the start of the window by a second or two, or a log write that delays the snooze by a second near the window end. The deadline itself stays exact, and no push leaves after it. The worker and the database clocks are assumed NTP-synced; a clock skew between them is out of scope, and the TTL header bounds the delivery. Later reads do not move it. Suppress when `end >= deadline`.
+- Wake: a deferred job is `scheduled`, keeps its unique key (J03), and runs the whole `Work` again at the wake time, so every check repeats (BR55, AC83). A wake a few milliseconds early inside the window defers again by the short rest; this loop stops once `now >= end`.
+- `river.JobSnooze` does not use up an attempt in River [Kemungkinan Besar]; the 429 path already relies on it. The plan has a task step that reads the River source to confirm it. If a snooze did use an attempt, `sendMaxAttempts` (25) still covers the longest window (24 h = at most one defer per wake).
+- Read errors: a database error returns the error, and River retries with back-off up to its attempt limit (`sendMaxAttempts`, 25). Repeated read failures can use up the attempts before the deadline. This differs from `JobSnooze`, which does not use up an attempt (ledger T10). A late push is possible; an early push is not. A value that fails to parse counts as no quiet hours (BR54).
+- Logging: one `slog` line per defer and per suppress, with the job id, the seconds to the end, and no endpoint (BR56, S03). No activity row (S02).
+- Code place: the value type, its parser, its `Check`, and the pure functions `InWindow` and `WindowEnd` live in `apps/api/internal/platform/notify/quiethours.go` (`platform/` has no module import, A08). The catalog entry stays in `apps/api/internal/modules/me/catalog.go`, with the push keys. The worker in `modules/me` calls the pure functions. The key literal `notification.quiet_hours` lives with the other keys in `platform/notify/push.go` (the BR35 archtest needs each literal to reach a catalog `Parameter`).
+
 ### Send result table (BR41)
 
 | Answer | Worker action |

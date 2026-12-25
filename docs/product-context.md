@@ -44,6 +44,7 @@ deployment tetap belum dirancang.
 | Notifikasi | Pesan in-app per Account: judul, pesan, dan link opsional. |
 | Web Push | Pesan yang dikirim ke perangkat Account lewat layanan push browser. Pelengkap Notifikasi in-app: baris Notifikasi tetap ada, apa pun hasil push. |
 | Subscription (Web Push) | Pendaftaran satu browser untuk satu Account agar menerima Web Push. Satu endpoint punya satu pemilik. Satu Account memegang paling banyak 3 Subscription. |
+| Jam tenang (Quiet hours) | Jendela harian yang diatur satu Parameter global (`notification.quiet_hours`: aktif, mulai, selesai, zona waktu). Web Push yang jatuh di jendela ditunda sampai jendela selesai, atau tidak dikirim bila selesainya melewati batas waktu pengiriman. Baris Notifikasi in-app tidak berubah. |
 | Perusahaan (Company) | Badan hukum di dalam satu deployment. Satu tingkat struktur organisasi, bukan tenant (ADR 0035). |
 | Daftar akses perusahaan (Company access list) | Perusahaan yang datanya boleh dibaca dan diubah oleh satu Account. Key `company:access:all` memberi semua perusahaan. |
 | Lokasi (Location) | Tempat kerja satu perusahaan, dengan jenis lokasi dan zona waktu IANA. |

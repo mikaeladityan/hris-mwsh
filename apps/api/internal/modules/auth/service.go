@@ -339,12 +339,28 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 
 	switch {
 	case !cur.RevokedAt.Valid && !cur.ReplacedByID.Valid:
-		if !cur.ExpiresAt.Time.UTC().After(now) {
+		// The idle end is the earlier of the row expiry and last use + the idle limit now: a lowered limit applies at
+		// the next refresh (SP-BR3). A raised limit never extends a row that expires earlier.
+		// An old API rotates without a write to auth_sessions, so last_seen_at can be older than the live row. The row
+		// was written by the last rotation: the later of the two is the last trusted use (retro sp-r1-r1-s0-F1).
+		lastUse := sess.LastSeenAt.Time
+		if rowAt := cur.CreatedAt.Time.UTC(); rowAt.After(lastUse) {
+			lastUse = rowAt
+		}
+		idleEnd := devicesession.EarlierOf(cur.ExpiresAt.Time.UTC(), lastUse.Add(limits.Idle()))
+		if !idleEnd.After(now) {
 			return s.endSession(ctx, q, cur, sess, devicesession.ReasonIdle, now)
 		}
 		return s.rotate(ctx, tx, q, cur, sess, rotation{attemptID: attemptID, dev: dev, now: now, limits: limits, absoluteEnd: absoluteEnd})
-	case cur.RevokedAt.Valid && cur.ReplacedByID.Valid && s.graceApplies(ctx, q, cur, attemptID, now):
-		return s.grace(ctx, tx, q, cur, rotation{now: now, absoluteEnd: absoluteEnd})
+	case cur.RevokedAt.Valid && cur.ReplacedByID.Valid:
+		ok, err := s.graceApplies(ctx, q, cur, attemptID, now)
+		if err != nil {
+			// A read failure is no proof of reuse: roll back and let the BFF retry with the same attemptId (SP-BR6).
+			return refreshState{}, fmt.Errorf("auth: read replacement token: %w", err)
+		}
+		if ok {
+			return s.grace(ctx, tx, q, cur, rotation{now: now, absoluteEnd: absoluteEnd})
+		}
 	}
 	return s.endSession(ctx, q, cur, sess, devicesession.ReasonReuse, now)
 }
@@ -352,20 +368,27 @@ func (s *service) decideRefresh(ctx context.Context, tx pgx.Tx, claims platforma
 // graceApplies is the whole rule of SP-BR6 for a rotated token T1. All four must hold: the retry carries an attemptId;
 // T1 rotated at most 60 s ago (inclusive; one clock for both times); the replacement T2 is live and was not rotated; and
 // the hash of the attemptId equals the hash that the rotation stored on T2. Every other presentation of T1 is reuse. This is
-// not "accept the previous token": a holder of T1 alone has no attemptId.
-func (s *service) graceApplies(ctx context.Context, q *store.Queries, t1 store.GetRefreshTokenByJTIRow, attemptID string, now time.Time) bool {
+// not "accept the previous token": a holder of T1 alone has no attemptId. A missing T2 row is "no grace". Any other read
+// error is returned: it is no proof of reuse, so the caller rolls back and the session stays live.
+func (s *service) graceApplies(ctx context.Context, q *store.Queries, t1 store.GetRefreshTokenByJTIRow, attemptID string, now time.Time) (bool, error) {
 	hash := attemptHash(attemptID)
 	if hash == "" {
-		return false
+		return false, nil
 	}
 	if now.Sub(t1.RevokedAt.Time.UTC()) > graceWindow {
-		return false
+		return false, nil
 	}
 	t2, err := q.GetRefreshTokenByID(ctx, t1.ReplacedByID.String)
-	if err != nil || t2.FamilyID != t1.FamilyID || t2.RevokedAt.Valid || t2.ReplacedByID.Valid || !t2.ExpiresAt.Time.UTC().After(now) {
-		return false
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
 	}
-	return t2.RotationAttemptHash.Valid && subtle.ConstantTimeCompare([]byte(hash), []byte(t2.RotationAttemptHash.String)) == 1
+	if err != nil {
+		return false, err
+	}
+	if t2.FamilyID != t1.FamilyID || t2.RevokedAt.Valid || t2.ReplacedByID.Valid || !t2.ExpiresAt.Time.UTC().After(now) {
+		return false, nil
+	}
+	return t2.RotationAttemptHash.Valid && subtle.ConstantTimeCompare([]byte(hash), []byte(t2.RotationAttemptHash.String)) == 1, nil
 }
 
 // endSession revokes the family and ends the session row with the reason, in the caller's transaction (SP-BR5).

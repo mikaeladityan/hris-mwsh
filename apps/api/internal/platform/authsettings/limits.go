@@ -60,11 +60,19 @@ func readDays(ctx context.Context, reader *settings.Reader, db store.DBTX, key s
 	if err != nil {
 		return 0, fmt.Errorf("authsettings: read %s: %w", key, err)
 	}
-	var days int
-	if err := json.Unmarshal(resolved.Value, &days); err != nil {
-		// The value schema forbids another shape. The default is no safe guess: for the absolute limit it is the longest
-		// allowed value, so it could lengthen a session beyond the stored one. Fail closed (R1 s12-F1).
+	return decodeDays(key, resolved.Value)
+}
+
+// decodeDays reads a stored limit. The value schema forbids another shape than an integer. The default is no safe guess:
+// for the absolute limit it is the longest allowed value, so it could lengthen a session beyond the stored one. Fail
+// closed (R1 s12-F1). JSON null is no integer either: it must not decode to 0 and clamp to a limit (retro s12-F2).
+func decodeDays(key settings.Key, raw []byte) (int, error) {
+	var days *int
+	if err := json.Unmarshal(raw, &days); err != nil {
 		return 0, fmt.Errorf("authsettings: %s holds a value that is no integer: %w", key, err)
 	}
-	return days, nil
+	if days == nil {
+		return 0, fmt.Errorf("authsettings: %s holds null, which is no integer", key)
+	}
+	return *days, nil
 }

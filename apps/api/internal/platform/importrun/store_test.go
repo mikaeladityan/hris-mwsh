@@ -311,6 +311,52 @@ func activeRun(t *testing.T, s *importrun.Store, rows, chunks int) importrun.Run
 	return run
 }
 
+// doneRun is an active run whose chunks are all written: the state in which a job calls Complete (BR12, BR13).
+func doneRun(t *testing.T, s *importrun.Store, rows, chunks int) importrun.Run {
+	t.Helper()
+	run := activeRun(t, s, rows, chunks)
+	for done := 1; done <= chunks; done++ {
+		if err := s.AdvanceTx(context.Background(), dbtest.Pool(t), run.ID, done, chunks); err != nil {
+			t.Fatalf("AdvanceTx %d: %v", done, err)
+		}
+	}
+	return run
+}
+
+// s8-F2, s10-F1 (BR12, BR13): Complete before the last chunk is a conflict. The run stays active, the progress stays,
+// and the payload stays for the job.
+func TestCompleteBeforeAllChunksConflicts(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+
+	noChunk := activeRun(t, s, 2, 1)
+	oneOfThree := activeRun(t, s, 2, 3)
+	if err := s.AdvanceTx(ctx, pool, oneOfThree.ID, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	// wantProgress is what the run stores before Complete: 0 and 33. A rejected Complete must leave it unchanged.
+	for name, tc := range map[string]struct {
+		run          importrun.Run
+		wantProgress int
+	}{"no chunk": {noChunk, 0}, "one of three": {oneOfThree, 33}} {
+		before, gerr := s.Get(ctx, pool, scopeA, tc.run.ID)
+		if gerr != nil || before.Progress != tc.wantProgress {
+			t.Fatalf("%s: before = %+v, err = %v, want progress %d", name, before, gerr, tc.wantProgress)
+		}
+		err := s.Complete(ctx, tc.run.ID, json.RawMessage(`{"created":2}`))
+		if !errors.Is(err, importrun.ErrNotActive) {
+			t.Fatalf("%s: err = %v, want ErrNotActive", name, err)
+		}
+		after, gerr := s.Get(ctx, pool, scopeA, tc.run.ID)
+		if gerr != nil || after.State != importrun.StateActive || after.Payload == nil ||
+			after.Progress != before.Progress || after.ChunksDone != before.ChunksDone || after.Progress == 100 {
+			t.Fatalf("%s: after = %+v (before %+v), err = %v; a rejected Complete must change nothing", name, after, before, gerr)
+		}
+	}
+}
+
 func TestAdvanceTx(t *testing.T) {
 	seedOwners(t)
 	s, _ := newStore(t)
@@ -367,7 +413,7 @@ func TestComplete(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	pool := dbtest.Pool(t)
-	run := activeRun(t, s, 2, 1)
+	run := doneRun(t, s, 2, 1)
 
 	if err := s.Complete(ctx, run.ID, json.RawMessage(`{"created":2}`)); err != nil {
 		t.Fatalf("Complete: %v", err)
@@ -452,7 +498,7 @@ func TestFail(t *testing.T) {
 	}
 
 	// A completed run never becomes failed.
-	done := activeRun(t, s, 2, 1)
+	done := doneRun(t, s, 2, 1)
 	if err := s.Complete(ctx, done.ID, nil); err != nil {
 		t.Fatal(err)
 	}

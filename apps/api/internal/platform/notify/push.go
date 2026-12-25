@@ -26,6 +26,9 @@ var (
 	KeyPushContentMode = settings.NewKey("notification.push_content_mode")
 	// KeyPushTTLSeconds is how long a push service may hold a message, in seconds.
 	KeyPushTTLSeconds = settings.NewKey("notification.push_ttl_seconds")
+	// KeyQuietHours is the daily window in which the send worker defers a push (BR49). The window rules
+	// are in quiethours.go; the catalog entry of module me sets CheckQuietHours as its Check hook.
+	KeyQuietHours = settings.NewKey("notification.quiet_hours")
 )
 
 // TypeGeneral is the type of every notification that Insert writes: the column default. It is the value

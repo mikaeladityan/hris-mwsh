@@ -19,6 +19,23 @@ describe("guardSession: reason codes", () => {
     expect(deps.clearCookie).toHaveBeenCalledTimes(1);
   });
 
+  // Plan decision D-R1 (retro s2-F1, s4-F1, s6-F1): an ID that is gone, replaced, ended by a password change, or ended for an
+  // unknown reason may belong to a browser that already holds a new cookie. The 401 keeps the cookie.
+  it.each(["SESSION_REPLACED", "SESSION_PASSWORD_CHANGED", "SESSION_ENDED"])("answers 401 %s and keeps the cookie", async (code) => {
+    const { deps, response, body } = await run(new SessionError(401, "Sesi berakhir", code));
+    expect(response.status).toBe(401);
+    expect(body).toMatchObject({ code });
+    expect(deps.clearCookie).not.toHaveBeenCalled();
+  });
+
+  it.each(["SESSION_IDLE_EXPIRED", "SESSION_ABSOLUTE_EXPIRED", "SESSION_REMOTE_ENDED", "SESSION_REUSE"])(
+    "still clears the cookie for %s, a reason that proves the session dead",
+    async (code) => {
+      const { deps } = await run(new SessionError(401, "Sesi berakhir", code));
+      expect(deps.clearCookie).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("answers 401 UNAUTHORIZED with no notice when there is no reason", async () => {
     const { body } = await run(new SessionError(401));
     expect(body).toMatchObject({ code: "UNAUTHORIZED" });

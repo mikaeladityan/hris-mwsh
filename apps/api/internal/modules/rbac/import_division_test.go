@@ -173,7 +173,7 @@ func TestDivisionImportLogsTheEndOfAnActAsRunWithTheTargetPrefix(t *testing.T) {
 	}
 
 	got := queryString(t, f.pool, `SELECT email || '|' || description FROM logging_activities WHERE description LIKE '%selesai%'`)
-	if want := "boss@test.local|[act-as superadmin@test.local] Impor divisions selesai: dibuat 1, dilewati 0, gagal 0, ditolak 0"; got != want {
+	if want := "boss@test.local|[act-as superadmin@test.local] Impor divisions selesai: dibuat 1, diperbarui 0, dilewati 0, gagal 0, ditolak 0"; got != want {
 		t.Fatalf("end line = %q, want %q", got, want)
 	}
 }
@@ -274,7 +274,7 @@ func TestDivisionImportRefusesADuplicateAndAFormulaCell(t *testing.T) {
 
 	pv := f.mustPreview("divisions", divHeader+"Alfa,\r\n alfa ,\r\n=cmd(),\r\n---,\r\n")
 
-	if it := issueOf(pv, 3, "name"); it == nil || it.Code != "DUPLICATE_KEY" || (*it.Params)["first_row"] != "2" {
+	if it := issueOf(pv, 3, "name"); it == nil || it.Code != "DUPLICATE_KEY" || it.Params == nil || (*it.Params)["first_row"] != "2" {
 		t.Fatalf("row 3 issue = %+v, want DUPLICATE_KEY naming row 2", it)
 	}
 	if it := issueOf(pv, 4, "name"); it == nil || it.Code != "FORMULA_CHARACTER" {

@@ -28,7 +28,8 @@ func ToStatus(run Run) (contract.ImportRunStatus, error) {
 		code := run.FailedCode
 		status.FailedCode = &code
 	}
-	if len(run.Result) > 0 {
+	// Only a completed run shows its result. An active run keeps a partial result of a module for its retry (SavePartialTx).
+	if run.State == StateCompleted && len(run.Result) > 0 {
 		var result contract.ImportRunResult
 		if err := json.Unmarshal(run.Result, &result); err != nil {
 			return contract.ImportRunStatus{}, fmt.Errorf("importrun: decode result: %w", err)

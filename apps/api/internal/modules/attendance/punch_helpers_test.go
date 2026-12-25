@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
@@ -196,7 +197,9 @@ func (e *env) send(path string, o *punchOpts) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, &buf)
 	req.Header.Set("Authorization", "Bearer "+o.token)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("User-Agent", o.agent)
+	// The BFF is the HTTP client: User-Agent is its own, and the browser agent travels in X-Client-User-Agent (OI3).
+	req.Header.Set("User-Agent", "node")
+	req.Header.Set(middleware.HeaderClientUserAgent, o.agent)
 	rec := httptest.NewRecorder()
 	e.handler.ServeHTTP(rec, req)
 	return rec
@@ -272,4 +275,15 @@ func errBody(rec *httptest.ResponseRecorder) (code, message string, raw string) 
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &b)
 	return b.Code, b.Message, rec.Body.String()
+}
+
+// noteRequiredZone reads details.zone_result of an error answer. present is false when the key is missing.
+func noteRequiredZone(rec *httptest.ResponseRecorder) (zone string, present bool) {
+	var b struct {
+		Details map[string]any `json:"details"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &b)
+	v, ok := b.Details["zone_result"]
+	s, _ := v.(string)
+	return s, ok
 }

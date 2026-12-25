@@ -42,15 +42,13 @@ function StatusErrorAlert({ onRetry }: { onRetry: () => void }) {
 
 function RunningBody({ status }: { status: ImportRunStatusDTO }) {
   const queued = status.state === "queued";
-  const processed = Math.floor((status.progress * status.total_rows) / 100);
+  // The percent counts finished chunks, and chunks differ in size, so no count of rows done can come from it (BR12).
   return (
     <div className="flex flex-col gap-2">
       <div aria-live="polite" className="flex flex-col gap-1">
         <p className="text-sm font-medium text-foreground">{queued ? "Impor menunggu giliran." : "Impor sedang berjalan."}</p>
         {queued ? null : (
-          <p className="text-sm text-muted-foreground">
-            Diproses {formatNumber(processed)} dari {formatNumber(status.total_rows)} baris.
-          </p>
+          <p className="text-sm text-muted-foreground">{`Memproses ${formatNumber(status.total_rows)} baris.`}</p>
         )}
       </div>
       <div className="flex items-center gap-3">
