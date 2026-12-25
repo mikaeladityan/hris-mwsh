@@ -80,6 +80,15 @@ export function PermohonanHrFilters({ search, onSearch }: Props) {
                                 />
                             </>
                         )}
+                        {/* A shared URL can carry `employee_id` for a reader without the picker. The filter then shows and can go (FD04, tofe-r3-r3-s0-F1). */}
+                        {!canPickEmployee && search.employee_id && (
+                            <div className="flex items-center justify-between gap-1 rounded-md border border-border px-2 py-1 text-xs">
+                                <span>Filter karyawan aktif</span>
+                                <Button type="button" variant="ghost" size="sm" className="h-6 px-2" onClick={() => apply({ employee_id: undefined })}>
+                                    Hapus filter karyawan
+                                </Button>
+                            </div>
+                        )}
                         <DateRangePickerFilter from={search.from} to={search.to} onChange={(range) => apply({ from: range.from, to: range.to })} placeholder="Periode" />
                     </div>
                     <DialogFooter>

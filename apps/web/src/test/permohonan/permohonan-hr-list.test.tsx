@@ -188,6 +188,20 @@ describe("HrRequestList", () => {
         expect(screen.queryByRole("button", { name: "Coba Lagi" })).toBeNull();
     });
 
+    it("shows a shared `employee_id` to a reader without the picker and removes it alone (FD04, tofe-r3-r3-s0-F1)", () => {
+        const { onSearch } = renderList({ page: 2, status: "PENDING", employee_id: ID }, [PERMISSIONS.permohonan.read]);
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        expect(screen.getByText("Filter karyawan aktif")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Hapus filter karyawan" }));
+        expect(onSearch).toHaveBeenCalledWith({ page: 1, status: "PENDING", employee_id: undefined });
+    });
+
+    it("shows no employee marker when the URL holds no `employee_id`", () => {
+        renderList({ page: 1 }, [PERMISSIONS.permohonan.read]);
+        fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
+        expect(screen.queryByText("Filter karyawan aktif")).toBeNull();
+    });
+
     it("offers the employee filter to a holder of `permohonan:create:onbehalf` (FS01, tofe-r2-r2-s7-F1)", () => {
         renderList({ page: 1 });
         fireEvent.click(screen.getByRole("button", { name: /Filter/ }));
