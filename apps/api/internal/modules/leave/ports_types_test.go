@@ -27,8 +27,13 @@ func (c *countingSettings) TypeNumbersFor(ctx context.Context, d store.DBTX, typ
 	return c.fixedSettings.TypeNumbersFor(ctx, d, typeIDs, asOf)
 }
 
-// dbtxSettings records the DBTX of each batch read of the type numbers, so that a test can prove which connection the
-// read used (s3-F1).
+// numbersMarkerSQL is the statement that dbtxSettings runs on the DBTX of the batch read. A traced pool shows in which
+// transaction the statement ran (tobl-r4 s1-F1).
+const numbersMarkerSQL = `SELECT 'leave type numbers marker'`
+
+// dbtxSettings records the DBTX of each batch read of the type numbers, and runs a marker statement on it, so that a test
+// can prove which transaction the read used (s3-F1). The PID of a finished transaction proves nothing: the pool gives the
+// same connection to the next transaction.
 type dbtxSettings struct {
 	fixedSettings
 	batchDB []store.DBTX
@@ -36,6 +41,9 @@ type dbtxSettings struct {
 
 func (d *dbtxSettings) TypeNumbersFor(ctx context.Context, db store.DBTX, typeIDs []string, asOf time.Time) (map[string]TypeNumbers, error) {
 	d.batchDB = append(d.batchDB, db)
+	if _, err := db.Exec(ctx, numbersMarkerSQL); err != nil {
+		return nil, err
+	}
 	return d.fixedSettings.TypeNumbersFor(ctx, db, typeIDs, asOf)
 }
 

@@ -115,16 +115,17 @@ func daysInMonth(t time.Time) int {
 	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, t.Location()).Day()
 }
 
-// pickLegacyStart takes the candidate that is a period start of the employee. With no match, it takes the first candidate.
-func pickLegacyStart(candidates, known []time.Time) time.Time {
+// pickLegacyStart takes the candidate that is a period start of the employee. With no match, the start is unknown and it
+// returns false. The caller defers the lot: a guess would count the carry limit for the wrong period (s0-F1).
+func pickLegacyStart(candidates, known []time.Time) (time.Time, bool) {
 	for _, c := range candidates {
 		for _, k := range known {
 			if c.Equal(k) {
-				return c
+				return c, true
 			}
 		}
 	}
-	return candidates[0]
+	return time.Time{}, false
 }
 
 // carryLotExpiresOn is the expires_on that the grant lot of the target period has or would have: the next anniversary plus

@@ -49,7 +49,14 @@ type ExpiryResult struct {
 	Raced int
 	// Failed is the number of lots that stopped with an error. The next run tries them again.
 	Failed int
+	// Deferred is the number of old adjustment lots that wait for the grant marks of the employee. Several start dates fit
+	// and none is a known period start. The lot stays whole, and the next run tries again (s0-F1).
+	Deferred int
 }
+
+// errLegacyStartUnknown means an old adjustment lot has several possible period starts and the grant marks name none. The
+// job leaves the lot whole until the grant job writes the mark (s0-F1).
+var errLegacyStartUnknown = errors.New("leave: the period start of an old adjustment lot is not known yet")
 
 // ExpiryJob expires the lapsed lots and carries the allowed days (BR4, BR5, flow.md §3). It is idempotent per lot and
 // run date (J03): the operation (SYSTEM, <lot id>:<run date>, EXPIRE) is unique, and a lot with no free units is skipped.
@@ -99,6 +106,9 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 		switch {
 		case isGrantRace(err):
 			res.Raced++
+		case errors.Is(err, errLegacyStartUnknown):
+			res.Deferred++
+			j.log.InfoContext(ctx, "leave expiry job: a lot waits for the grant marks", "lot_id", lotID, "employee_id", employeeID)
 		case err != nil:
 			res.Failed++
 			j.log.WarnContext(ctx, "leave expiry job: a lot failed", "lot_id", lotID, "employee_id", employeeID, "error", err.Error())
@@ -150,7 +160,7 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 		afterOn, afterID = last.ExpiresOn.Time, last.ID
 	}
 	j.log.InfoContext(ctx, "leave expiry job run", "date", today.Format(time.DateOnly), "lots", res.Lots, "expired", res.Expired,
-		"carried", res.Carried, "held", res.Held, "raced", res.Raced, "failed", res.Failed)
+		"carried", res.Carried, "held", res.Held, "raced", res.Raced, "deferred", res.Deferred, "failed", res.Failed)
 	if res.Failed > 0 {
 		return res, fmt.Errorf("leave: the expiry run failed for %d lots", res.Failed)
 	}
@@ -344,7 +354,11 @@ func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (e
 			for i, k := range known {
 				dates[i] = k.Time
 			}
-			start = pickLegacyStart(candidates, dates)
+			picked, ok := pickLegacyStart(candidates, dates)
+			if !ok {
+				return expiryPlan{}, carryTarget{}, errLegacyStartUnknown
+			}
+			start = picked
 		}
 	}
 	stored, err := store.New(tx).SumCarryStored(ctx, store.SumCarryStoredParams{EmployeeID: s.EmployeeID, TargetStart: dateValue(start)})

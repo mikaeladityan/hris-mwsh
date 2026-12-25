@@ -115,11 +115,15 @@ func TestLegacyStartCandidates_MonthEnd(t *testing.T) {
 // not become 28 August.
 func TestPickLegacyStart(t *testing.T) {
 	c := []time.Time{day("2027-08-28"), day("2027-08-29"), day("2027-08-30"), day("2027-08-31")}
-	if got := pickLegacyStart(c, []time.Time{day("2027-08-31")}); !got.Equal(day("2027-08-31")) {
-		t.Fatalf("known start = %s, want 2027-08-31", got.Format(time.DateOnly))
+	if got, ok := pickLegacyStart(c, []time.Time{day("2027-08-31")}); !ok || !got.Equal(day("2027-08-31")) {
+		t.Fatalf("known start = %s (ok %v), want 2027-08-31", got.Format(time.DateOnly), ok)
 	}
-	if got := pickLegacyStart(c, nil); !got.Equal(day("2027-08-28")) {
-		t.Fatalf("no known start = %s, want the first candidate 2027-08-28", got.Format(time.DateOnly))
+	// s0-F1: with no match, the date stays unknown. The caller defers the lot and never guesses the first candidate.
+	if _, ok := pickLegacyStart(c, nil); ok {
+		t.Fatal("no known start picked a candidate, want none")
+	}
+	if _, ok := pickLegacyStart(c, []time.Time{day("2027-08-10")}); ok {
+		t.Fatal("a date outside the candidates picked a candidate, want none")
 	}
 }
 

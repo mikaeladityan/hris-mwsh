@@ -240,21 +240,6 @@ func (tr *txTracer) txOf(t *testing.T, fragment string) int {
 	return tx
 }
 
-// pidOf is the backend PID of the one transaction in which every statement with fragment ran.
-func (tr *txTracer) pidOf(t *testing.T, fragment string) uint32 {
-	t.Helper()
-	tx := tr.txOf(t, fragment)
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	for _, r := range tr.runs {
-		if r.tx == tx {
-			return r.pid
-		}
-	}
-	t.Fatalf("no statement in transaction %d", tx)
-	return 0
-}
-
 // requireSameTx fails unless the statements with first and the statements with second all ran in one transaction.
 func (tr *txTracer) requireSameTx(t *testing.T, first, second string) {
 	t.Helper()

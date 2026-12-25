@@ -368,13 +368,13 @@ func TestLeaveTypeListReadsTheNumbersInsideItsSnapshot(t *testing.T) {
 	if _, isPool := got.(*pgxpool.Pool); isPool {
 		t.Fatal("TypeNumbersFor got the pool, want the transaction of the page")
 	}
-	tx, ok := got.(pgx.Tx)
-	if !ok {
+	if _, ok := got.(pgx.Tx); !ok {
 		t.Fatalf("TypeNumbersFor got %T, want a pgx.Tx", got)
 	}
-	if pid, want := tx.Conn().PgConn().PID(), tr.pidOf(t, "FROM reference_list_items i"); pid != want {
-		t.Fatalf("TypeNumbersFor ran on backend %d, the page ran on backend %d", pid, want)
-	}
+	// The marker statement ran on that DBTX inside TypeNumbersFor. The tracer numbers each transaction from BEGIN to COMMIT,
+	// so one number for the marker and the page statement means one transaction, and a pool read has number 0 (tobl-r4 s1-F1).
+	tr.requireSameTx(t, numbersMarkerSQL, "FROM reference_list_items i")
+	tr.requireBegin(t, numbersMarkerSQL, "repeatable read")
 }
 
 // BR12, AC15: a request keeps the copy of its type from the submit date. The reader returns a value, so a later

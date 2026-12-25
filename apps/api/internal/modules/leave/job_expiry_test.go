@@ -583,6 +583,36 @@ func TestCarryOldAdjustLotAtAMonthEndFindsItsAnniversary(t *testing.T) {
 	e.replayMatchesHead(emp)
 }
 
+// s0-F1 (BR5): the same old lot, but the grant job has not written the marks of the employee yet. Three start dates fit
+// (29, 30, and 31 August). The job does not guess the first one. It leaves the lot whole, counts it as deferred, and does not
+// fail the run. After the mark exists, the next run settles the lot against the real period start.
+func TestCarryOldAdjustLotAtAMonthEndWaitsForItsMark(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	emp := e.employee()
+	first := e.adjustLotFor(emp, 4, "2027-08-31", "2027-09-01")
+	old := e.adjustLotAt(emp, 4, "", "2028-02-29", legacyLotDay)
+	e.run("2027-09-01")
+	if e.sum(first, kindCarry) != -4 {
+		t.Fatalf("the first lot carried %d, want -4", e.sum(first, kindCarry))
+	}
+
+	res := e.run("2028-02-29")
+	if res.Deferred != 1 || res.Failed != 0 {
+		t.Fatalf("deferred %d, failed %d; want 1 and 0", res.Deferred, res.Failed)
+	}
+	if e.left(old) != 4 || e.sum(old, kindCarry) != 0 || e.sum(old, kindExpire) != 0 {
+		t.Fatalf("the deferred lot changed: left %d, carry %d, expire %d", e.left(old), e.sum(old, kindCarry), e.sum(old, kindExpire))
+	}
+
+	mustExec(t, e.pool, `INSERT INTO leave_grant_marks (employee_id, period_start, period_no, period_months, next_due_on, granted_units)
+		VALUES ($1, '2027-08-31', 0, 12, '2028-08-31', 0)`, emp)
+	res = e.run("2028-02-29")
+	if res.Deferred != 0 || e.sum(old, kindCarry) != 0 || e.sum(old, kindExpire) != -4 {
+		t.Fatalf("after the mark: deferred %d, carry %d, expire %d; want 0, 0, -4", res.Deferred, e.sum(old, kindCarry), e.sum(old, kindExpire))
+	}
+	e.replayMatchesHead(emp)
+}
+
 // s2-F1 (BR5, AC32): an old ADJUST lot has no period start. Its target follows the expiry months of the day the lot was
 // made (6), not the months in force on its lapse date (3). The January transfer already reached the limit of 4 units, so
 // the old lot carries nothing.
