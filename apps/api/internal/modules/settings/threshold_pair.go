@@ -31,20 +31,43 @@ type percentVersion struct {
 	Value int
 }
 
-// percentOn returns the value of the key on the day: the live version that covers it, or the first value.
-func percentOn(versions []percentVersion, day time.Time, first int) int {
-	for _, v := range versions {
-		if !day.Before(v.From) && (v.To == nil || day.Before(*v.To)) {
+// percentCursor reads the value of one key on days that only go forward. The live versions of a key do not overlap, so
+// the cursor sorts them once and moves one step on each version at most. The whole check is then linear after the sort.
+type percentCursor struct {
+	versions []percentVersion
+	first    int
+	at       int
+}
+
+func newPercentCursor(versions []percentVersion, first int) *percentCursor {
+	sorted := slices.Clone(versions)
+	slices.SortFunc(sorted, func(a, b percentVersion) int { return a.From.Compare(b.From) })
+	return &percentCursor{versions: sorted, first: first, at: -1}
+}
+
+// on returns the value on the day: the live version that covers it, or the first value. Call it with days in time order.
+func (c *percentCursor) on(day time.Time) int {
+	for c.at+1 < len(c.versions) && !c.versions[c.at+1].From.After(day) {
+		c.at++
+	}
+	if c.at >= 0 {
+		if v := c.versions[c.at]; v.To == nil || day.Before(*v.To) {
 			return v.Value
 		}
 	}
-	return first
+	return c.first
 }
+
+// pairFallback holds the value of each key on a day that no live version covers. A sensitive key cannot carry a catalog
+// first value (platform/settings Parameter.FirstValue), so the two values are the constants above. One caller gives them
+// for the whole check, so every boundary date uses the same source.
+type pairFallback struct{ full, half int }
 
 // firstPairViolation checks half <= full on `since` and on every start date and exclusive end date of both
 // keys that is not before `since`. A value only changes on such a date, so the check covers every day from
-// `since` on. It returns the first day on which half is above full.
-func firstPairViolation(full, half []percentVersion, since time.Time) (time.Time, bool) {
+// `since` on. It returns the first day on which half is above full. Each key reads its fallback value from
+// `fallback` where no live version covers the day. The days are sorted once, and each history is read forward once.
+func firstPairViolation(full, half []percentVersion, since time.Time, fallback pairFallback) (time.Time, bool) {
 	days := []time.Time{since}
 	for _, v := range slices.Concat(full, half) {
 		for _, d := range []*time.Time{&v.From, v.To} {
@@ -54,8 +77,9 @@ func firstPairViolation(full, half []percentVersion, since time.Time) (time.Time
 		}
 	}
 	slices.SortFunc(days, func(a, b time.Time) int { return a.Compare(b) })
-	for _, day := range days {
-		if percentOn(half, day, firstHalfDayMinPercent) > percentOn(full, day, firstFullDayMinPercent) {
+	fullAt, halfAt := newPercentCursor(full, fallback.full), newPercentCursor(half, fallback.half)
+	for _, day := range days { // equal days read the same value, so a repeated day is harmless
+		if halfAt.on(day) > fullAt.on(day) {
 			return day, true
 		}
 	}
@@ -99,7 +123,7 @@ func checkPair(ctx context.Context, q *store.Queries, key string, since time.Tim
 	if err != nil {
 		return err
 	}
-	day, found := firstPairViolation(full, half, dayOf(since))
+	day, found := firstPairViolation(full, half, dayOf(since), pairFallback{full: firstFullDayMinPercent, half: firstHalfDayMinPercent})
 	if !found {
 		return nil
 	}

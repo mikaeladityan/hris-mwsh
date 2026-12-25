@@ -3,6 +3,7 @@ package settings
 import (
 	"bytes"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -99,8 +100,17 @@ func TestCatalogTimeOffKeys(t *testing.T) {
 			if !schemaAccepts(t, p, c.min) || !schemaAccepts(t, p, c.max) {
 				t.Errorf("%s: the schema refuses a bound %s or %s", c.key, c.min, c.max)
 			}
-			if schemaAccepts(t, p, "-1") && c.min == "0" || schemaAccepts(t, p, c.max+"1") {
-				t.Errorf("%s: the schema accepts a value outside the bounds", c.key)
+			lo, err := strconv.Atoi(c.min)
+			if err != nil {
+				t.Fatalf("%s: bound %q: %v", c.key, c.min, err)
+			}
+			hi, err := strconv.Atoi(c.max)
+			if err != nil {
+				t.Fatalf("%s: bound %q: %v", c.key, c.max, err)
+			}
+			// Just outside each bound: min-1 and max+1 (to-be-deltas-r1-s7-F1).
+			if schemaAccepts(t, p, strconv.Itoa(lo-1)) || schemaAccepts(t, p, strconv.Itoa(hi+1)) {
+				t.Errorf("%s: the schema accepts %d or %d, outside the bounds %d to %d", c.key, lo-1, hi+1, lo, hi)
 			}
 			if string(p.Limits) != `{"min":`+c.min+`,"max":`+c.max+`}` {
 				t.Errorf("%s: limits %s", c.key, p.Limits)
@@ -140,6 +150,42 @@ func date(s string) time.Time {
 }
 
 func endOn(s string) *time.Time { d := date(s); return &d }
+
+// to-be-deltas-r1-s11-F1: the value after an exclusive end comes from the fallback that the caller gives, not from a constant
+// of the check. With a fallback half of 60, an ended half = 20 and a new full = 55 fail on the end date.
+func TestThresholdPairUsesTheGivenFallback(t *testing.T) {
+	full := []percentVersion{{From: date("2027-02-01"), Value: 55}}
+	half := []percentVersion{{From: date("2026-12-01"), To: endOn("2027-03-01"), Value: 20}}
+
+	day, found := firstPairViolation(full, half, date("2027-02-01"), pairFallback{full: 100, half: 60})
+	if !found || !day.Equal(date("2027-03-01")) {
+		t.Fatalf("fallback half 60: violation %v at %v, want one on 2027-03-01", found, day)
+	}
+	if _, found := firstPairViolation(full, half, date("2027-02-01"), pairFallback{full: 100, half: 50}); found {
+		t.Fatal("fallback half 50: the pair holds (50 against 55), no violation expected")
+	}
+}
+
+// to-be-deltas-r1-s11-F2: many versions give the same answer as the rule. A long history of alternating versions finds the
+// first violation, and the check runs in one pass.
+func TestThresholdPairManyVersions(t *testing.T) {
+	var full, half []percentVersion
+	start := date("2026-01-01")
+	for i := range 400 { // 400 monthly-like boundaries, half stays at or below full
+		from := start.AddDate(0, 0, i*2)
+		to := from.AddDate(0, 0, 2)
+		full = append(full, percentVersion{From: from, To: &to, Value: 80})
+		half = append(half, percentVersion{From: from, To: &to, Value: 40})
+	}
+	if _, found := firstPairViolation(full, half, start, pairFallback{full: 100, half: 50}); found {
+		t.Fatal("a long valid history reported a violation")
+	}
+	half[150] = percentVersion{From: half[150].From, To: half[150].To, Value: 90} // above full from day 300
+	day, found := firstPairViolation(full, half, start, pairFallback{full: 100, half: 50})
+	if !found || !day.Equal(start.AddDate(0, 0, 300)) {
+		t.Fatalf("violation %v at %v, want the day %v (the version at index 150)", found, day, start.AddDate(0, 0, 300))
+	}
+}
 
 // settings/delta-time-off.md §4: the pair half <= full holds at every boundary date, the exclusive end included.
 func TestThresholdPairBoundary_AC_settings(t *testing.T) {
@@ -197,7 +243,7 @@ func TestThresholdPairBoundary_AC_settings(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			day, found := firstPairViolation(c.full, c.half, date(c.since))
+			day, found := firstPairViolation(c.full, c.half, date(c.since), pairFallback{full: 100, half: 50})
 
 			if found != (c.violation != "") {
 				t.Fatalf("violation found = %v at %v, want %q", found, day, c.violation)

@@ -51,7 +51,8 @@ func TestScopeLevelLeaveType(t *testing.T) {
 	if row.ScopeLevel != "leave_type" || row.ScopeKey != "leave_type:"+sick {
 		t.Fatalf("stored scope = %s %s, want leave_type leave_type:%s", row.ScopeLevel, row.ScopeKey, sick)
 	}
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_parameter_versions WHERE id = $1 AND leave_type_id = $2 AND employee_id IS NULL AND employee_type_id IS NULL`, v.Id, sick); n != 1 {
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_parameter_versions WHERE id = $1 AND leave_type_id = $2 AND employee_id IS NULL AND employee_type_id IS NULL
+		AND company_id IS NULL AND location_id IS NULL AND division_id IS NULL AND position_id IS NULL`, v.Id, sick); n != 1 {
 		t.Fatalf("%d rows with only the leave type column set, want 1", n)
 	}
 	if n := e.historyOf(v.Id); n != 1 {

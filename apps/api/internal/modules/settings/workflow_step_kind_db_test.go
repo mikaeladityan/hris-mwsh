@@ -1,6 +1,7 @@
 package settings_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -109,7 +110,19 @@ func TestWorkflowResponseBothStepKinds(t *testing.T) {
 
 	versionID := queryString(t, e.pool, `SELECT id FROM workflow_versions WHERE process_key = $1 AND effective_from = '2027-04-01'`, processKey)
 	var one contract.ResponseSettingsWorkflowVersionDetail
-	strictData(t, e.do(http.MethodGet, workflowVersionsPath+"/"+versionID, reader.Token, nil), &one)
+	detail := e.do(http.MethodGet, workflowVersionsPath+"/"+versionID, reader.Token, nil)
+	strictData(t, detail, &one)
+	// The JSON itself: the field is present with null for ATASAN, and present with the key for PERMISSION (H06). A Go pointer
+	// is nil for a missing field too, so the decoded struct cannot show this.
+	var raw struct {
+		Data struct {
+			Steps []map[string]json.RawMessage `json:"steps"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	wantRawStepKinds(t, "version detail", raw.Data.Steps)
 	if len(one.Steps) != 2 {
 		t.Fatalf("steps = %+v, want two", one.Steps)
 	}
@@ -121,6 +134,67 @@ func TestWorkflowResponseBothStepKinds(t *testing.T) {
 		second.ApproverPermission == nil || *second.ApproverPermission != rbac.SettingsApprove {
 		t.Fatalf("step 2 = %+v, want PERMISSION and the key", second)
 	}
+}
+
+// wantRawStepKinds checks two steps in raw JSON: step 1 is an ATASAN step with approver_permission present as null, and step 2
+// is a PERMISSION step with the key of settings:approve.
+func wantRawStepKinds(t *testing.T, where string, steps []map[string]json.RawMessage) {
+	t.Helper()
+	if len(steps) != 2 {
+		t.Fatalf("%s: %d steps, want 2", where, len(steps))
+	}
+	if got := string(steps[0]["approver_kind"]); got != `"ATASAN"` {
+		t.Fatalf("%s step 1: approver_kind = %s, want \"ATASAN\"", where, got)
+	}
+	if got, present := steps[0]["approver_permission"]; !present || string(got) != "null" {
+		t.Fatalf("%s step 1: approver_permission = %s (present %v), want present as null", where, got, present)
+	}
+	if got := string(steps[1]["approver_kind"]); got != `"PERMISSION"` {
+		t.Fatalf("%s step 2: approver_kind = %s, want \"PERMISSION\"", where, got)
+	}
+	if got := string(steps[1]["approver_permission"]); got != `"`+rbac.SettingsApprove+`"` {
+		t.Fatalf("%s step 2: approver_permission = %s, want the key %q", where, got, rbac.SettingsApprove)
+	}
+}
+
+// to-be-deltas-r1-s12-F1 (A3, T25): the active version has an ATASAN step. A new change copies the old steps into its
+// snapshot (old_value) with their kind. A copier that always writes PERMISSION fails here. The new steps (new_value) keep
+// their kind too, and both lists show approver_permission as null in the JSON.
+func TestWorkflowChangeSnapshotKeepsStepKinds(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	e.seedApproval()
+	e.allowAtasan(true)
+	// The active version: step 1 PERMISSION (the approver of the change), step 2 ATASAN.
+	version := queryString(t, e.pool, `INSERT INTO workflow_versions (process_key, company_id, effective_from, updated_at)
+		VALUES ($1, NULL, '2020-01-01', now()) RETURNING id`, processKey)
+	mustExec(t, e.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+		VALUES ($1, 1, 'PERMISSION', $2, $3, 72), ($1, 2, 'ATASAN', NULL, $3, 72)`, version, rbac.SettingsApprove, rbac.CompanyAccessAll)
+
+	rec := e.do(http.MethodPost, workflowVersionsPath, e.maker().Token, e.stepBody("2027-04-01", atasanStep(), permissionStep()))
+	wantStatus(t, rec, http.StatusAccepted)
+	var c contract.ResponseSettingsChange
+	strictData(t, rec, &c)
+
+	detail := e.do(http.MethodGet, changePath(c.Id), e.staff(rbac.SettingsRead).Token, nil)
+	wantStatus(t, detail, http.StatusOK)
+	var raw struct {
+		Data struct {
+			OldValue []map[string]json.RawMessage `json:"old_value"`
+			NewValue []map[string]json.RawMessage `json:"new_value"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(detail.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	// Old steps are the active version: PERMISSION then ATASAN. New steps are the ones that the maker sent: ATASAN then PERMISSION.
+	old := raw.Data.OldValue
+	if len(old) != 2 || string(old[0]["approver_kind"]) != `"PERMISSION"` || string(old[1]["approver_kind"]) != `"ATASAN"` {
+		t.Fatalf("old_value = %v, want a PERMISSION step then an ATASAN step", old)
+	}
+	if got, present := old[1]["approver_permission"]; !present || string(got) != "null" {
+		t.Fatalf("old_value step 2: approver_permission = %s (present %v), want present as null", got, present)
+	}
+	wantRawStepKinds(t, "new_value", raw.Data.NewValue)
 }
 
 // TestWorkflowWriteKindKeyMismatch422: ATASAN with a key, PERMISSION or no kind with a null or empty key.
