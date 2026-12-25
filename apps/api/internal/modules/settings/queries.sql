@@ -757,7 +757,7 @@ WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = s
 -- Workflows (BR21, BR22) ---------------------------------------------------------------------------------
 
 -- name: GetWorkflowProcess :one
-SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = @key;
+SELECT key, name, approver_permissions, conditions, allows_atasan FROM workflow_processes WHERE key = @key;
 
 -- name: GetEffectiveWorkflowVersion :one
 -- BR22: the version of the change's company that is effective on the date, else the all-companies version.
@@ -770,7 +770,7 @@ ORDER BY (company_id IS NULL) ASC
 LIMIT 1;
 
 -- name: ListWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours
 FROM workflow_steps
 WHERE version_id = @version_id
 ORDER BY step_order ASC;
@@ -854,8 +854,8 @@ VALUES (@process_key, sqlc.narg(company_id)::text, @effective_from, now())
 RETURNING id;
 
 -- name: InsertWorkflowStep :exec
-INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
-VALUES (@version_id, @step_order, @approver_permission, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours);
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES (@version_id, @step_order, @approver_kind, sqlc.narg(approver_permission)::text, @escalation_permission, sqlc.narg(condition)::text, @time_limit_hours);
 
 -- name: CloseOpenWorkflowVersion :exec
 -- The open-ended live version of the same company key ends on the new start date (as BR10 does for a value).
@@ -866,7 +866,7 @@ WHERE process_key = @process_key AND company_key = @company_key
 
 -- name: GetEffectiveWorkflowSteps :many
 -- The steps of the live version of one company key that is effective on `on_date` (the "before" of a workflow change).
-SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+SELECT s.step_order, s.approver_kind, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
 FROM workflow_versions v
 JOIN workflow_steps s ON s.version_id = v.id
 WHERE v.process_key = @process_key AND v.company_key = @company_key AND v.cancelled_at IS NULL

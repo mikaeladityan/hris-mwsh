@@ -1024,7 +1024,7 @@ func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffect
 }
 
 const getEffectiveWorkflowSteps = `-- name: GetEffectiveWorkflowSteps :many
-SELECT s.step_order, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
+SELECT s.step_order, s.approver_kind, s.approver_permission, s.escalation_permission, s.condition, s.time_limit_hours
 FROM workflow_versions v
 JOIN workflow_steps s ON s.version_id = v.id
 WHERE v.process_key = $1 AND v.company_key = $2 AND v.cancelled_at IS NULL
@@ -1040,6 +1040,7 @@ type GetEffectiveWorkflowStepsParams struct {
 
 type GetEffectiveWorkflowStepsRow struct {
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -1058,6 +1059,7 @@ func (q *Queries) GetEffectiveWorkflowSteps(ctx context.Context, arg GetEffectiv
 		var i GetEffectiveWorkflowStepsRow
 		if err := rows.Scan(
 			&i.StepOrder,
+			&i.ApproverKind,
 			&i.ApproverPermission,
 			&i.EscalationPermission,
 			&i.Condition,
@@ -1372,7 +1374,7 @@ func (q *Queries) GetVersionHead(ctx context.Context, arg GetVersionHeadParams) 
 
 const getWorkflowProcess = `-- name: GetWorkflowProcess :one
 
-SELECT key, name, approver_permissions, conditions FROM workflow_processes WHERE key = $1
+SELECT key, name, approver_permissions, conditions, allows_atasan FROM workflow_processes WHERE key = $1
 `
 
 type GetWorkflowProcessRow struct {
@@ -1380,6 +1382,7 @@ type GetWorkflowProcessRow struct {
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	AllowsAtasan        bool
 }
 
 // Workflows (BR21, BR22) ---------------------------------------------------------------------------------
@@ -1391,6 +1394,7 @@ func (q *Queries) GetWorkflowProcess(ctx context.Context, key string) (GetWorkfl
 		&i.Name,
 		&i.ApproverPermissions,
 		&i.Conditions,
+		&i.AllowsAtasan,
 	)
 	return i, err
 }
@@ -2162,13 +2166,14 @@ func (q *Queries) InsertTemplateVersion(ctx context.Context, arg InsertTemplateV
 }
 
 const insertWorkflowStep = `-- name: InsertWorkflowStep :exec
-INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, condition, time_limit_hours)
-VALUES ($1, $2, $3, $4, $5::text, $6)
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours)
+VALUES ($1, $2, $3, $4::text, $5, $6::text, $7)
 `
 
 type InsertWorkflowStepParams struct {
 	VersionID            string
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -2179,6 +2184,7 @@ func (q *Queries) InsertWorkflowStep(ctx context.Context, arg InsertWorkflowStep
 	_, err := q.db.Exec(ctx, insertWorkflowStep,
 		arg.VersionID,
 		arg.StepOrder,
+		arg.ApproverKind,
 		arg.ApproverPermission,
 		arg.EscalationPermission,
 		arg.Condition,
@@ -3411,7 +3417,7 @@ func (q *Queries) ListWorkflowProcesses(ctx context.Context, arg ListWorkflowPro
 }
 
 const listWorkflowSteps = `-- name: ListWorkflowSteps :many
-SELECT step_order, approver_permission, escalation_permission, condition, time_limit_hours
+SELECT step_order, approver_kind, approver_permission, escalation_permission, condition, time_limit_hours
 FROM workflow_steps
 WHERE version_id = $1
 ORDER BY step_order ASC
@@ -3419,6 +3425,7 @@ ORDER BY step_order ASC
 
 type ListWorkflowStepsRow struct {
 	StepOrder            int32
+	ApproverKind         string
 	ApproverPermission   pgtype.Text
 	EscalationPermission string
 	Condition            pgtype.Text
@@ -3436,6 +3443,7 @@ func (q *Queries) ListWorkflowSteps(ctx context.Context, versionID string) ([]Li
 		var i ListWorkflowStepsRow
 		if err := rows.Scan(
 			&i.StepOrder,
+			&i.ApproverKind,
 			&i.ApproverPermission,
 			&i.EscalationPermission,
 			&i.Condition,
