@@ -99,6 +99,8 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
 			Overtime: attendanceports.NoOvertimeOrders{}, OpenRequests: attendanceports.NoOpenRequests{}, Opener: attendanceports.NoRequestOpener{},
+			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
+			OvertimeWindows: attendanceports.NoOvertimeWindows{},
 		},
 	})
 	if err != nil {

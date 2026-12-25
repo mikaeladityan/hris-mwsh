@@ -100,26 +100,33 @@ type ProcessDeps struct {
 // (BR7). Only GET /health stands outside the credential: a local probe has no secret. Request ID and
 // recover wrap the whole.
 func NewHandler(p ProcessDeps) (http.Handler, error) {
+	h, _, err := buildHandler(p)
+	return h, err
+}
+
+// buildHandler is NewHandler that also returns the platform bindings, so a wiring test can inspect them (plan T64).
+func buildHandler(p ProcessDeps) (http.Handler, platformBindings, error) {
 	cfg := p.Config
+	bindings := newPlatformBindings(p)
 	tokens, err := platformauth.NewTokens(cfg.PasetoLocalKey,
 		time.Duration(cfg.AccessTokenTTLSec)*time.Second, time.Duration(cfg.RefreshTokenTTLSec)*time.Second)
 	if err != nil {
-		return nil, err
+		return nil, bindings, err
 	}
 	doc, err := contract.GetSpec()
 	if err != nil {
-		return nil, fmt.Errorf("load the contract: %w", err)
+		return nil, bindings, fmt.Errorf("load the contract: %w", err)
 	}
 	validate, err := middleware.NewRequestValidator(doc)
 	if err != nil {
-		return nil, err
+		return nil, bindings, err
 	}
 	// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
 	settingsReader := platformsettings.NewReader()
 	// The in-code catalog gives the Settings module the Check hook of each key.
 	catalog, err := NewCatalog()
 	if err != nil {
-		return nil, err
+		return nil, bindings, err
 	}
 	d := deps.Deps{
 		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
@@ -154,7 +161,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	// until the calendar reader is wired for the schedule module too.
 	businessZone, err := time.LoadLocation(cfg.BusinessTimeZone)
 	if err != nil {
-		return nil, fmt.Errorf("load the business time zone: %w", err)
+		return nil, bindings, fmt.Errorf("load the business time zone: %w", err)
 	}
 	attendance.Register(router, d, attendance.Services{
 		Settings: settingsReader,
@@ -163,9 +170,11 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 		// The same placement source that the Settings reads use: the location and the Settings subject of an employee.
 		Placement: placement.Source{},
 		Ports: attendance.Ports{
-			Overtime:     attendanceports.NoOvertimeOrders{},
-			OpenRequests: attendanceports.NoOpenRequests{},
-			Opener:       attendanceports.NoRequestOpener{},
+			Overtime: attendanceports.NoOvertimeOrders{},
+			// The default until T67 binds the reader of overtime; T93 removes the old Overtime field.
+			OvertimeWindows: attendanceports.NoOvertimeWindows{},
+			OpenRequests:    attendanceports.NoOpenRequests{},
+			Opener:          attendanceports.NoRequestOpener{},
 		},
 	})
 
@@ -188,5 +197,5 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 		middleware.RateLimit(globalLimit),
 		middleware.DefaultBodyLimit(defaultBodyLimit, "Request body exceeds 1 MiB", uploadPaths...),
 	))
-	return httpx.Base(root), nil
+	return httpx.Base(root), bindings, nil
 }

@@ -1,0 +1,42 @@
+package app
+
+import (
+	"time"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/attendance"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/approvalinbox"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/attendanceports"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/timeoffports"
+)
+
+// platformBindings holds the real implementation of each platform port that exists before the time off modules
+// mount (plan T64). The modules of leave, permohonan, and overtime take these values when they mount (T65 to T67).
+// A port that a later task binds (Ledger, CompCreditor, TypeReader, TimeOffReader, RequestOpener, OpenRequestReader,
+// AttendanceRequestApplier, OvertimeWindowReader) is not here: the all-port check of T67 covers it.
+//
+// employeestatus is a set of package functions over the append-only status table, with no port and no state.
+// A consumer calls employeestatus.IsActiveOn with its own transaction, so it needs no binding.
+type platformBindings struct {
+	// Inbox is the registry of the shared approval queue. It starts empty: T66 and T67 register their sources.
+	Inbox *approvalinbox.Registry
+	// DayChange applies a day change of permohonan to the schedule (schedule.Service.DayChangeApplier).
+	DayChange timeoffports.DayChangeApplier
+	// EffectivePunches reads the worked intervals of a day (attendance).
+	EffectivePunches attendanceports.EffectivePunchReader
+	// Rejudge inserts the rejudge job inside the caller's transaction (attendance, J02).
+	Rejudge attendanceports.RejudgeScheduler
+}
+
+// newPlatformBindings builds the bindings from the process dependencies. The schedule service is a second instance
+// on the same pool: the applier holds no state besides the pool, the Settings reader, and the clock.
+func newPlatformBindings(p ProcessDeps) platformBindings {
+	scheduleSvc := schedule.NewService(p.Pool, p.Logger, time.Now, p.Config.BusinessTimeZone).
+		WithAttendance(attendance.NewPort()).WithJobs(p.Jobs)
+	return platformBindings{
+		Inbox:            approvalinbox.NewRegistry(),
+		DayChange:        scheduleSvc.DayChangeApplier(),
+		EffectivePunches: attendance.NewEffectivePunchReader(),
+		Rejudge:          attendance.NewRejudgeScheduler(p.Jobs),
+	}
+}
