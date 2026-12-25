@@ -172,6 +172,10 @@ SELECT EXISTS (
       AND (sqlc.narg(exclude_id)::text IS NULL OR id <> sqlc.narg(exclude_id)::text)
 ) AS taken;
 
+-- name: ListPositionNames :many
+-- Every position, a system one too: the key check of employee BR74 compares each stored name in Go.
+SELECT id, name FROM positions;
+
 -- name: ListPositionSlugsWithPrefix :many
 SELECT slug FROM positions WHERE starts_with(slug, sqlc.arg(prefix)::text);
 

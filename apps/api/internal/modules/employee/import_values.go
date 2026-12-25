@@ -89,17 +89,18 @@ type ImportTidy struct {
 	EmployeeNumber                                string
 }
 
-// TidyImportRow tidies the four text columns and maps the four lists of a raw row. It changes no cell.
-func TidyImportRow(row ImportRow) ImportTidy {
+// TidyImportRow tidies the four text columns with the rules that the upload read from Settings (BR47, BR77), and
+// maps the four lists of a raw row. It changes no cell.
+func TidyImportRow(row ImportRow, rules nametidy.Rules) ImportTidy {
 	gender, _ := MapImportValue(ValueGender, row.Value(contract.EmployeeImportColumnGender))
 	religion, _ := MapImportValue(ValueReligion, row.Value(contract.EmployeeImportColumnReligion))
 	marital, _ := MapImportValue(ValueMarital, row.Value(contract.EmployeeImportColumnMaritalStatus))
 	blood, _ := MapImportValue(ValueBlood, row.Value(contract.EmployeeImportColumnBloodType))
 	return ImportTidy{
-		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName)),
-		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName)),
-		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace)),
-		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition)),
+		FullName:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnFullName), rules),
+		PreferredName:  nametidy.Tidy(row.Value(contract.EmployeeImportColumnPreferredName), rules),
+		BirthPlace:     nametidy.Tidy(row.Value(contract.EmployeeImportColumnBirthPlace), rules),
+		Position:       nametidy.Tidy(row.Value(contract.EmployeeImportColumnPosition), rules),
 		Gender:         gender,
 		Religion:       religion,
 		MaritalStatus:  marital,

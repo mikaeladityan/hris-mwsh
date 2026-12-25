@@ -404,6 +404,10 @@ func logAccountLinesTx(ctx context.Context, tx store.DBTX, w *activity.Writer, a
 	return nil
 }
 
+// createAccount is the shared account create. It is a variable only so that a test can wrap it and read the
+// CreateInput that the service really passes, including the full name that the username comes from (BR58, AC179).
+var createAccount = accountadmin.Create
+
 type createInput struct {
 	email, password, roleID, firstName string
 	lastName                           *string
@@ -441,7 +445,7 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, in 
 		if err := accountadmin.AssertRoleAssignable(ctx, tx, actor.ID, "", in.roleID); err != nil {
 			return err
 		}
-		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
+		id, err := createAccount(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
 			// UA-BR1: the typed password is an initial one. The flag limits the account to the change-password step
 			// and starts the 30-day period of employee BR37.

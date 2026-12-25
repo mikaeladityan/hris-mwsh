@@ -53,12 +53,20 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe("Pengaturan shell: tab bar by permission (ui.md Shell)", () => {
-    it("shows the title and the five tabs, without Data Master, to a holder of both keys (AC58)", () => {
+    it("shows the title and the six tabs, without Data Master, to a holder of both keys (AC58, AC169)", () => {
         renderShell([PERMISSIONS.settings.read, PERMISSIONS.masterData.manage]);
 
         expect(screen.getByRole("heading", { name: "Pengaturan" })).toBeTruthy();
-        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template", "Jam Tenang"]);
+        expect(tabNames()).toEqual(["Parameter", "Persetujuan", "Workflow", "Template", "Jam Tenang", "Perapian Nama"]);
         expect(screen.getByTestId("outlet")).toBeTruthy();
+    });
+
+    it("shows the tab Perapian Nama to an account with settings:read only, and marks it on its own path (AC169)", () => {
+        hooks.pathname = "/system-settings/name-tidy";
+        renderShell([PERMISSIONS.settings.read]);
+
+        expect(tabNames()).toContain("Perapian Nama");
+        expect(screen.getByRole("tab", { name: "Perapian Nama" }).getAttribute("aria-selected")).toBe("true");
     });
 
     it("marks the tab Jam Tenang as selected on its own path", () => {
@@ -68,7 +76,7 @@ describe("Pengaturan shell: tab bar by permission (ui.md Shell)", () => {
         expect(screen.getByRole("tab", { name: "Jam Tenang" }).getAttribute("aria-selected")).toBe("true");
     });
 
-    it("hides Parameter, Persetujuan, Workflow, Template, and Jam Tenang without settings:read", () => {
+    it("hides Parameter, Persetujuan, Workflow, Template, Jam Tenang, and Perapian Nama without settings:read", () => {
         renderShell([PERMISSIONS.masterData.manage]);
 
         expect(screen.queryAllByRole("tab")).toEqual([]);
