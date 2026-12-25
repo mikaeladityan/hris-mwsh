@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
+	"reflect"
 	"testing"
 	"time"
 
@@ -65,6 +67,29 @@ func (e *runnerEnv) summary(importID string) (state string, applied, skipped int
 	return state, applied, skipped, code
 }
 
+// balancesByEmployee is the balance of the heads of every employee, by employee id.
+func (e *runnerEnv) balancesByEmployee() map[string]int {
+	e.t.Helper()
+	rows, err := e.pool.Query(context.Background(), `SELECT employee_id, SUM(balance_units)::int FROM leave_balance_heads GROUP BY employee_id`)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var units int
+		if err := rows.Scan(&id, &units); err != nil {
+			e.t.Fatal(err)
+		}
+		out[id] = units
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
 func (e *runnerEnv) alertLines() int {
 	return e.countAll(`SELECT count(*) FROM logging_activities WHERE description LIKE 'Peringatan:%'`)
 }
@@ -95,6 +120,70 @@ func (e *runnerEnv) storedPayloadOrEmpty(importID, owner string) (importrun.Run,
 		return importrun.Run{}, p
 	}
 	return e.storedPayload(importID, owner)
+}
+
+// s14-F3 (D03): the run record and the summary row become active in one transaction.
+func TestAdjustImportStartRunMovesBothRecords(t *testing.T) {
+	e := newRunnerEnv(t)
+	id := e.preview(e.numberOf(e.employee()) + ",1").ImportId
+	if err := e.queue(id, e.actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.runner.startRun(context.Background(), id); err != nil {
+		t.Fatalf("startRun: %v", err)
+	}
+	if state, _, _, _ := e.summary(id); state != "ACTIVE" {
+		t.Fatalf("summary state = %s, want ACTIVE", state)
+	}
+	if n := e.countAll(`SELECT count(*) FROM import_runs WHERE id = '` + id + `' AND state = '` + importrun.StateActive + `'`); n != 1 {
+		t.Fatalf("the run record is not active")
+	}
+}
+
+// s14-F2 (J05): a run that cannot start for good cancels the job. A database error that may pass keeps the retries.
+func TestAdjustImportStartRunErrors(t *testing.T) {
+	e := newRunnerEnv(t)
+	var cancelErr *rivertype.JobCancelError
+	// A preview that nobody queued is not startable: terminal.
+	id := e.preview(e.numberOf(e.employee()) + ",1").ImportId
+	if err := e.runner.startRun(context.Background(), id); !errors.As(err, &cancelErr) {
+		t.Fatalf("startRun of a run that is not queued = %v, want a job cancel", err)
+	}
+	// A cancelled context stands for a lost connection: the job must retry.
+	if err := e.queue(id, e.actor); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.runner.startRun(ctx, id); err == nil || errors.As(err, &cancelErr) {
+		t.Fatalf("startRun with a database error = %v, want a plain error so that River retries", err)
+	}
+}
+
+// s14-F1 (BR18, AC23): the run record failed for good but the summary row still says ACTIVE, as after a lost write on the
+// last attempt. A later attempt finds the run record final and copies the failure to the summary row.
+func TestAdjustImportRetrySyncsAFailedRun(t *testing.T) {
+	e := newRunnerEnv(t)
+	id := e.preview(e.numberOf(e.employee()) + ",1").ImportId
+	if err := e.queue(id, e.actor); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.runner.startRun(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if err := importrun.NewStore(e.pool).Fail(context.Background(), id, importrun.FailedInternal); err != nil {
+		t.Fatal(err)
+	}
+	if state, _, _, _ := e.summary(id); state != "ACTIVE" {
+		t.Fatalf("setup: summary state = %s, want ACTIVE", state)
+	}
+	if err := e.runner.Run(context.Background(), id, e.actor); err != nil {
+		t.Fatalf("run of a failed run record: %v", err)
+	}
+	state, _, _, code := e.summary(id)
+	if state != "FAILED" || code == nil || *code != importrun.FailedInternal {
+		t.Fatalf("summary = %s %v, want FAILED and %s", state, code, importrun.FailedInternal)
+	}
 }
 
 // AC27: 21 valid rows give 21 operations, all linked to the run, 21 entries, one alert line, and the counter 21. A
@@ -131,9 +220,19 @@ func TestAdjustImportChunkRetry_AC27(t *testing.T) {
 		t.Fatalf("%d alert lines, want 1", n)
 	}
 
+	// s16-F1: keep every balance and the count of ADJUST entries before the replay, and compare after it.
+	balances := e.balancesByEmployee()
+	adjustEntries := e.countAll(`SELECT count(*) FROM leave_ledger_entries WHERE kind = 'ADJUST'`)
+
 	e.replayChunk(id, e.actor)
 	if n := e.operationsOf(id); n != 21 {
 		t.Fatalf("%d operations after the replay, want 21", n)
+	}
+	if got := e.balancesByEmployee(); !maps.Equal(got, balances) {
+		t.Fatalf("balances changed by the replay: before %v, after %v", balances, got)
+	}
+	if n := e.countAll(`SELECT count(*) FROM leave_ledger_entries WHERE kind = 'ADJUST'`); n != adjustEntries {
+		t.Fatalf("%d ADJUST entries after the replay, want %d", n, adjustEntries)
 	}
 	if count, _ := e.counter(e.actor, "2026-06-01"); count != 21 {
 		t.Fatalf("counter after the replay = %d, want 21", count)
@@ -319,6 +418,27 @@ func TestAdjustImportScopeReadAtWrite(t *testing.T) {
 	}
 	if state, applied, skipped, _ := e.summary(id); state != "COMPLETED" || applied != 0 || skipped != 2 {
 		t.Fatalf("summary = %s, %d, %d; want COMPLETED, 0, 2", state, applied, skipped)
+	}
+
+	// s16-F2 (BR17, S05): the uploader reads the same code, column, severity, and params for a row out of scope as for a
+	// number that does not exist. Nothing tells the two apart.
+	unknown := e.preview("EMP202601019999,2")
+	if len(unknown.Issues) != 1 || unknown.Issues[0].Code != issueEmployeeNotFound {
+		t.Fatalf("preview of an unknown number = %+v, want one EMPLOYEE_NOT_FOUND issue", unknown.Issues)
+	}
+	run, err := importrun.NewStore(e.pool).GetStatus(context.Background(), e.pool, adjustRunScope(e.actor), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := importrun.ToStatus(run)
+	if err != nil || status.Result == nil || len(status.Result.Issues) != 2 {
+		t.Fatalf("status = %+v, %v; want a result with two issues", status, err)
+	}
+	for _, got := range status.Result.Issues {
+		want := unknown.Issues[0]
+		if got.Code != want.Code || got.Severity != want.Severity || !reflect.DeepEqual(got.Column, want.Column) || !reflect.DeepEqual(got.Params, want.Params) {
+			t.Fatalf("an out-of-scope row gives %+v, an unknown number gives %+v; they must match except the row number", got, want)
+		}
 	}
 }
 

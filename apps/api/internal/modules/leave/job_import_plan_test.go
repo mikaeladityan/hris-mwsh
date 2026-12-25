@@ -3,6 +3,7 @@ package leave
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/riverqueue/river/rivertype"
@@ -114,6 +115,15 @@ func TestAdjustImportArgs(t *testing.T) {
 	opts := a.InsertOpts()
 	if opts.MaxAttempts != 3 || !opts.UniqueOpts.ByArgs {
 		t.Fatalf("opts = %+v", opts)
+	}
+	// s15-F1: every active state blocks a second job of the same import id.
+	for _, want := range []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRetryable, rivertype.JobStateRunning,
+		rivertype.JobStateScheduled,
+	} {
+		if !slices.Contains(opts.UniqueOpts.ByState, want) {
+			t.Fatalf("ByState %v lacks %q: a second job could start while the first one lives (J03)", opts.UniqueOpts.ByState, want)
+		}
 	}
 	for _, s := range opts.UniqueOpts.ByState {
 		if s == rivertype.JobStateCompleted {

@@ -79,7 +79,15 @@ func (w *AdjustImportWorker) Work(ctx context.Context, job *river.Job[AdjustImpo
 	err := w.runner.Run(ctx, args.ImportID, args.OwnerAccountID)
 	handled := importrun.HandleWorkError(ctx, w.runner.runs(), args.ImportID, job.Attempt, job.MaxAttempts, err)
 	if handled != nil {
-		w.runner.syncFailure(ctx, args.ImportID, args.OwnerAccountID)
+		if syncErr := w.runner.syncFailure(ctx, args.ImportID, args.OwnerAccountID); syncErr != nil {
+			if job.Attempt < job.MaxAttempts {
+				// A plain error keeps the job alive: the next attempt copies the failure in Run (BR18, AC23).
+				return fmt.Errorf("leave: sync the failed adjustment run: %w", syncErr)
+			}
+			// The last attempt: no retry is left, so the history can keep the old state. Make the loss visible.
+			slog.ErrorContext(ctx, "leave adjustment import: the failure was not copied to the history", "import_id", args.ImportID, "error", syncErr.Error())
+			return errors.Join(handled, syncErr)
+		}
 	}
 	return handled
 }
@@ -179,11 +187,15 @@ func (r *AdjustImportRunner) Run(ctx context.Context, importID, ownerID string) 
 	if err != nil {
 		return err
 	}
-	if run.State == importrun.StateCompleted || run.State == importrun.StateFailed {
+	if run.State == importrun.StateCompleted {
 		return nil
 	}
-	if err := runs.Start(ctx, importID); err != nil {
-		return river.JobCancel(err)
+	if run.State == importrun.StateFailed {
+		// A later attempt copies a failure that an earlier attempt could not write to the summary row (BR18, AC23).
+		return r.syncFailure(ctx, importID, ownerID)
+	}
+	if err := r.startRun(ctx, importID); err != nil {
+		return err
 	}
 
 	var payload adjustImportPayload
@@ -204,9 +216,6 @@ func (r *AdjustImportRunner) Run(ctx context.Context, importID, ownerID string) 
 	}
 	if err != nil {
 		return fmt.Errorf("leave: read the summary row: %w", err)
-	}
-	if _, err := q.StartAdjustmentRun(ctx, store.StartAdjustmentRunParams{ImportID: importID, Now: r.nowValue()}); err != nil {
-		return fmt.Errorf("leave: start the summary row: %w", err)
 	}
 	refused, err := importrun.PreviewErrorRows(run)
 	if err != nil {
@@ -241,6 +250,25 @@ func (r *AdjustImportRunner) Run(ctx context.Context, importID, ownerID string) 
 	return r.finish(ctx, run.ID, job, tally)
 }
 
+// startRun moves the run record and the summary row to active in one transaction, so a stop between the two writes never
+// leaves them apart (D03). Only a state that no retry can change cancels the job. Any other error, such as a lost database
+// connection, returns as it is, so River uses the attempts that are left (J05).
+func (r *AdjustImportRunner) startRun(ctx context.Context, importID string) error {
+	err := db.InTx(ctx, r.pool, func(tx pgx.Tx) error {
+		if err := r.runs().StartTx(ctx, tx, importID); err != nil {
+			return err
+		}
+		if _, err := store.New(tx).StartAdjustmentRun(ctx, store.StartAdjustmentRunParams{ImportID: importID, Now: r.nowValue()}); err != nil {
+			return fmt.Errorf("leave: start the summary row: %w", err)
+		}
+		return nil
+	})
+	if errors.Is(err, importrun.ErrNotQueued) || errors.Is(err, importrun.ErrNotFound) {
+		return river.JobCancel(err)
+	}
+	return err
+}
+
 // finish completes the run record, the summary row, and the activity summary in one transaction (BR18). A run that
 // another attempt completed already is not an error.
 func (r *AdjustImportRunner) finish(ctx context.Context, runID string, job adjustChunkJob, tally *adjustImportTally) error {
@@ -272,18 +300,28 @@ func (r *AdjustImportRunner) finish(ctx context.Context, runID string, job adjus
 }
 
 // syncFailure copies the final failure of the run record to the summary row, so the history keeps `FAILED` and its
-// fixed code after the run record is cleaned (BR18, AC23). It uses a context that outlives a cancelled job. A failure
-// to write it is logged by the next attempt, which finds the run record final and writes it again.
-func (r *AdjustImportRunner) syncFailure(ctx context.Context, importID, ownerID string) {
+// fixed code after the run record is cleaned (BR18, AC23). It uses a context that outlives a cancelled job. It returns the
+// error of a failed write: Work then returns a plain error while attempts are left, and the next attempt finds the run
+// record final in Run and writes it again. A run that is gone, or not failed, needs no copy.
+func (r *AdjustImportRunner) syncFailure(ctx context.Context, importID, ownerID string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	run, err := r.runs().GetStatus(ctx, r.pool, adjustRunScope(ownerID), importID)
-	if err != nil || run.State != importrun.StateFailed || run.FailedCode == "" {
-		return
+	if errors.Is(err, importrun.ErrNotFound) {
+		return nil
 	}
-	_, _ = store.New(r.pool).FailAdjustmentRun(ctx, store.FailAdjustmentRunParams{
+	if err != nil {
+		return fmt.Errorf("leave: read the failed run %s: %w", importID, err)
+	}
+	if run.State != importrun.StateFailed || run.FailedCode == "" {
+		return nil
+	}
+	if _, err := store.New(r.pool).FailAdjustmentRun(ctx, store.FailAdjustmentRunParams{
 		ImportID: importID, ErrorCode: pgtype.Text{String: run.FailedCode, Valid: true}, Now: r.nowValue(),
-	})
+	}); err != nil {
+		return fmt.Errorf("leave: copy the failure of run %s to the summary row: %w", importID, err)
+	}
+	return nil
 }
 
 func (r *AdjustImportRunner) nowValue() pgtype.Timestamptz {

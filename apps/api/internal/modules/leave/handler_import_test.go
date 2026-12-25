@@ -10,6 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -182,18 +185,20 @@ func TestAdjustImportRoutes(t *testing.T) {
 
 	t.Run("an act-as session gets 403 ACT_AS_BLOCKED before the preview and the execute", func(t *testing.T) {
 		user := auth.User{ID: e.actor, Perms: []string{rbac.LeaveBalanceAdjust, rbac.CompanyAccessAll}, Act: &auth.Actor{ID: "real-actor"}}
-		if status, called := adjustImportProbe(user); status != http.StatusForbidden || called {
-			t.Fatalf("act-as: status %d, handler called %v", status, called)
+		// s03-F1: the error code decides, not only the status. Both routes use adjustImportGuard (routes.go); a probe that
+		// reaches the registered routes needs a Redis act-as session, which this package cannot own yet.
+		if status, code, called := adjustImportProbe(user); status != http.StatusForbidden || code != "ACT_AS_BLOCKED" || called {
+			t.Fatalf("act-as: status %d, code %q, handler called %v", status, code, called)
 		}
 		user.Act = nil
-		if status, called := adjustImportProbe(user); status != http.StatusNoContent || !called {
-			t.Fatalf("no act-as: status %d, handler called %v", status, called)
+		if status, code, called := adjustImportProbe(user); status != http.StatusNoContent || !called {
+			t.Fatalf("no act-as: status %d, code %q, handler called %v", status, code, called)
 		}
 	})
 }
 
 // adjustImportProbe runs the guard of the preview and the execute around a handler that records a call.
-func adjustImportProbe(user auth.User) (status int, called bool) {
+func adjustImportProbe(user auth.User) (status int, code string, called bool) {
 	return runGuardProbe(adjustImportGuard, user)
 }
 
@@ -220,6 +225,10 @@ func TestAdjustImportIsolation_AC23(t *testing.T) {
 	// The same holds for an all-company token with every leave key: the history is the own account only, for every role.
 	admin := e.token(accountB, rbac.LeaveBalanceRead, rbac.LeaveBalanceAdjust, rbac.CompanyAccessAll, rbac.MasterDataManage)
 	wantStatus(t, e.do(http.MethodGet, importsPath+"/"+importID+"/status", admin, nil), http.StatusNotFound)
+	// s03-F3: the list of the same admin token shows no run of A either.
+	if got := e.history(admin); got.Total != 0 || len(got.Items) != 0 {
+		t.Fatalf("history of the admin = %+v, want no run", got)
+	}
 }
 
 func TestAdjustImportHistoryAfterSevenDays_AC23(t *testing.T) {
@@ -233,12 +242,20 @@ func TestAdjustImportHistoryAfterSevenDays_AC23(t *testing.T) {
 	importID := e.previewRun(tokenA, number)
 	e.executeRun(tokenA, importID)
 
-	// The run of A fails for good: the run record is final and the summary row copies the failure (BR18).
+	// s03-F2: the run of A fails for good through the worker path of production. The payload cannot be read, so the worker
+	// fails the run record with a fixed code and copies the failure to the summary row (BR18).
 	ctx := context.Background()
-	if err := importrun.NewStore(e.pool).Fail(ctx, importID, importrun.FailedInternal); err != nil {
+	if _, err := e.pool.Exec(ctx, `UPDATE import_runs SET payload = '{}'::jsonb WHERE id = $1`, importID); err != nil {
 		t.Fatal(err)
 	}
-	e.runner.syncFailure(ctx, importID, e.actor)
+	worker := NewAdjustImportWorker(e.runner)
+	failing := &river.Job[AdjustImportArgs]{
+		JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: adjustImportMaxAttempts},
+		Args:   AdjustImportArgs{ImportID: importID, OwnerAccountID: e.actor},
+	}
+	if err := worker.Work(ctx, failing); err == nil {
+		t.Fatal("the worker returned no error for a run with an unreadable payload")
+	}
 	wantStatus(t, e.do(http.MethodGet, importsPath+"/"+importID+"/status", tokenA, nil), http.StatusOK)
 
 	// Seven days pass and the cleanup job body runs.
@@ -251,7 +268,7 @@ func TestAdjustImportHistoryAfterSevenDays_AC23(t *testing.T) {
 	wantStatus(t, e.do(http.MethodGet, importsPath+"/"+importID+"/status", tokenB, nil), http.StatusNotFound)
 	list := e.history(tokenA)
 	if list.Total != 1 || list.Items[0].ImportId != importID || list.Items[0].State != contract.LeaveAdjustmentRunStateFAILED ||
-		list.Items[0].ErrorCode == nil || *list.Items[0].ErrorCode != importrun.FailedInternal {
+		list.Items[0].ErrorCode == nil || *list.Items[0].ErrorCode != importrun.FailedInvalidPayload {
 		t.Fatalf("history of A after the cleanup = %+v", list)
 	}
 	if got := e.history(tokenB); got.Total != 0 {

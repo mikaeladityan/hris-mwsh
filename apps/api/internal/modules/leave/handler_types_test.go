@@ -2,6 +2,7 @@ package leave
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -195,12 +196,12 @@ func TestLeaveTypeRoutesUseMasterDataManage(t *testing.T) {
 	}
 }
 
-func writeGuardProbe(user auth.User) (status int, called bool) {
+func writeGuardProbe(user auth.User) (status int, code string, called bool) {
 	return runGuardProbe(typeWriteGuard, user)
 }
 
-// runGuardProbe runs a guard of the routes around a handler that records a call.
-func runGuardProbe(guard httpx.Middleware, user auth.User) (status int, called bool) {
+// runGuardProbe runs a guard of the routes around a handler that records a call. code is the error code of the body.
+func runGuardProbe(guard httpx.Middleware, user auth.User) (status int, code string, called bool) {
 	inner := httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
 		called = true
 		w.WriteHeader(http.StatusNoContent)
@@ -210,7 +211,11 @@ func runGuardProbe(guard httpx.Middleware, user auth.User) (status int, called b
 	req = req.WithContext(auth.WithUser(req.Context(), user))
 	rec := httptest.NewRecorder()
 	httpx.Base(guard(inner)).ServeHTTP(rec, req)
-	return rec.Code, called
+	var body struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &body)
+	return rec.Code, body.Code, called
 }
 
 func TestLeaveTypeWriteRoutesScopeAndActAs(t *testing.T) {
@@ -256,18 +261,20 @@ func TestLeaveTypeWriteRoutesScopeAndActAs(t *testing.T) {
 	// The probe runs the exact guard of the four routes with an act-as user: the handler must not run.
 	t.Run("an act-as session gets 403 ACT_AS_BLOCKED before the handler", func(t *testing.T) {
 		user := auth.User{ID: e.actor, Perms: []string{rbac.MasterDataManage, rbac.CompanyAccessAll}, Act: &auth.Actor{ID: "real-actor"}}
-		status, called := writeGuardProbe(user)
-		if status != http.StatusForbidden || called {
-			t.Fatalf("act-as: status %d, handler called %v", status, called)
+		// s05-F1: the error code decides, not only the status. The probe does not reach the four registered routes: that
+		// needs a Redis act-as session, and this package owns no Redis slot (see above).
+		status, code, called := writeGuardProbe(user)
+		if status != http.StatusForbidden || code != "ACT_AS_BLOCKED" || called {
+			t.Fatalf("act-as: status %d, code %q, handler called %v", status, code, called)
 		}
 		user.Act = nil
-		if status, called = writeGuardProbe(user); status != http.StatusNoContent || !called {
-			t.Fatalf("no act-as: status %d, handler called %v", status, called)
+		if status, code, called = writeGuardProbe(user); status != http.StatusNoContent || !called {
+			t.Fatalf("no act-as: status %d, code %q, handler called %v", status, code, called)
 		}
 		// Without the key an act-as user still gets FORBIDDEN first.
 		user.Act, user.Perms = &auth.Actor{ID: "real-actor"}, nil
-		if status, called = writeGuardProbe(user); status != http.StatusForbidden || called {
-			t.Fatalf("act-as without the key: status %d, handler called %v", status, called)
+		if status, code, called = writeGuardProbe(user); status != http.StatusForbidden || code != "FORBIDDEN" || called {
+			t.Fatalf("act-as without the key: status %d, code %q, handler called %v", status, code, called)
 		}
 	})
 
