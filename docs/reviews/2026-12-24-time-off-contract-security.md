@@ -139,3 +139,41 @@ No change.
 
 - O1: the generated `store/models.go` files grow in every module (about 600 lines each). They carry types of the new tables and no logic. A reader of the diff cannot review them by hand. Disposition: accepted. `sqlc diff` in CI (sop-gate) proves they match the migrations.
 - O2: until T25, an ATASAN step would copy an empty string into `settings_change_steps.approver_permission`, and the response would show `""` and no `approver_kind`. No code path creates such a step now. Disposition: accepted, owner T25 (write NULL or the kind, add the test). T14 re-review also checks that its diff holds no `apps/api/internal/modules/` path (plan track table, T14 rule); T10 itself is the named exception for the null-guard fixes.
+
+## T14 Re-review: the contract lock diff (be and fe)
+
+Reviewed diff: the lock commit that is the parent of the commit that adds this section (`git show HEAD~1` at that commit). Check base: `fa0847e5`. T11, T12, and T13 added the paths and components (their own commits, same base); T14 adds the permission keys and the lock.
+Reviewer: claude:claude-sonnet-5-5 (the worker that built the change; self-review). The CODE gate is a separate review by another model family.
+Scope: apps/api (generated files only: `internal/contract/api.gen.go`, `internal/platform/rbac/permissions_gen.go`), apps/web (`src/lib/api-paths.ts`, `src/lib/contract-types.ts`, `src/features/rbac/permission/permission-scopes.ts`, `src/test/rbac/permission-scopes.test.ts`), packages/contract (`permissions.yaml`, `openapi/components/{leave,overtime,permohonan,rbac}.yaml`, the generated bundle and types, `src/time-off-permissions.test.ts`, `src/spec.test.ts`), packages/shared (`src/{permohonan,leave,overtime}/`)
+Skill: backend-security-review, frontend-security-review
+Findings: none (no must-fix and no should-fix finding); 3 observations (O3 to O5), not defects.
+Remediation: none needed. O3 to O5 are accepted residuals with an owner (T25 to T61, T109 to T119).
+Re-review: the point checks below ran against the lock diff. No code was changed after them. `bun run --cwd packages/contract gate` was green (68 tests, 7 files) and `bun scripts/check-parity.ts` printed `0 error, 3 warn` (the three `no Go module folder` warnings for `permohonan`, `leave`, and `overtime`, expected until the handlers exist).
+Status: PASS
+
+### Backend point checks (backend-security-review)
+
+1. **No route without a permission (BSEC001, S01).** `src/time-off-permissions.test.ts` reads the bundled spec. The operations with `x-permission: "-"` in the three modules are exactly the 14 pairs of N12 (8 `permohonan`, 2 `leave`, 4 `overtime`). Every other operation names a key of `permissions.yaml`. The six `/leave/types` operations carry `master-data:manage`, by method and path. Negative cases (a seventh `/types` operation, another key on `POST /types`, a `-` on `GET /permohonan/requests`, no `-` on `POST /me/orders/{id}/decline`, an unknown key) are in the test. Result: pass.
+2. **Twelve new keys, no key outside the plan.** `permohonan:{read,approve,hr-step:approve,create:onbehalf}`, `leave:balance:{read,adjust}`, `overtime:{read,order:create,order:approve,hr-step:approve,verify,holiday-work:validate}`. The leave type routes add no key (`top1-s0-F15`). The catalog grows from 44 to 56 and `RequestRolePermission.maxItems` follows (56). Result: pass.
+3. **Prerequisites do not widen an approver.** The four approve keys have `depends_on: []` on purpose. A `depends_on: permohonan:read` would force every Atasan role to hold the company wide HR list read, and the subset rule (S2-F2) would then give the Atasan more than the queue. `leave:balance:adjust` depends on `leave:balance:read` (the adjust screens list balances first, like `attendance:correct` on `attendance:read`). The test pins both facts. Result: pass.
+4. **Levels.** `view` for the three read keys, `manage` for create, adjust, verify, and holiday validation, `full` for the four approve keys (a decision that changes another person's record, S14). The levels feed the RBAC screen presets only; the server checks keys. Result: pass.
+5. **Enum fold keeps one meaning.** `LeaveDeducts` and `LeaveDocumentRule` replace the duplicates `PermohonanTypeDeducts` and `PermohonanDocumentRule` (same values, one owner: `leave`, `leave/data.md:130`). No value changed and no authority field was touched. Result: pass.
+6. **The overtime step kind equals the database.** `OvertimeStep.approver_kind` used `PermohonanApproverKind` (`ATASAN`, `KEY`), but `overtime_order_steps.approver_kind` has the CHECK `('ATASAN', 'PERMISSION')` (migration 00048, as in 00042). It now uses `WorkflowApproverKind` (`PERMISSION`, `ATASAN`). `permohonan_steps` keeps its own database enum with `KEY` (migration 00046), so `PermohonanApproverKind` stays. Result: pass; a wrong wire value would have made the future mapper fail closed or leak the stored name, so the fix is a security-relevant alignment.
+7. **No `modules/` path in the lock.** `git diff --name-only fa0847e5..HEAD` for T14 lists no `apps/api/internal/modules/` path. The only Go files are the two generated ones. Result: pass (this closes the T10 check of O2).
+8. **Generated files only by the generators.** `bun run --cwd packages/contract generate` wrote the bundle, `api.gen.ts`, `api.gen.go`, `permissions.gen.ts`, and `permissions_gen.go`. The gate step `git diff --exit-code` found no hand edit. `go build ./...` in `apps/api` exited 0. Result: pass.
+9. **Request bodies keep the integrity fields.** The new form schemas carry `idempotency_key` on every mutation and an optimistic guard (`step_order`, `expected_version`, `expected_revision`, `expected_proposal_revision`) where the contract has one. No schema sends `status`, `units`, `approver`, `kind` attributes of a step, `day_type`, `minutes`, or `credit_units` (AB7, AB8); the tests send each one and expect a refusal. Result: pass.
+
+### Frontend point checks (frontend-security-review)
+
+1. **Authorization (FS01).** Each new key has a scope in `permission-scopes.ts`: `permohonan:` → `permohonan`, `leave:` → `leave`, `overtime:` → `overtime`. Each scope is the key family of its own module and no wider. `master-data:manage` stays in `master-data`, so the Cuti scope does not take the leave type routes. The test `permission-scopes.test.ts` (`covers the static registry without falling back to unknown`, and the new T14 case) checks the 12 keys. `bun run --cwd apps/web test:logic src/test/rbac/permission-scopes.test.ts` passed (12 tests). Result: pass.
+2. **BFF allowlist (ADR 0033, X3).** `api-paths.ts` adds the 47 paths of the three modules with the methods of the spec, and no more. The type `Record<ApiPath, …>` fails on a missing or extra key. `src/test/lib/api.server.test.ts` passed (28 tests). The allowlist is a path filter, not an authorization step: the Go `RequirePerm` stays the authority. Result: pass.
+3. **Types only (FF02, FT02).** `contract-types.ts` adds `Schema<…>` and `OperationQuery<…>` aliases of the generated types and no local mirror. The three form schema folders use `satisfies ContractSchema<…>`, keep `.strict()`, no `z.coerce`, and an unrefined `...FieldsSchema` base where a refinement exists. `bun run --cwd packages/shared check` (conventions R009, R015, and `tsc`) exited 0. Result: pass.
+4. **No new sink.** No `dangerouslySetInnerHTML`, no `VITE_*` value, no cookie or storage code, no redirect. The schemas only validate strings. Result: pass.
+5. **Typecheck.** `bun run --cwd apps/web typecheck:heap` exited 0 on the new aliases and paths. Result: pass.
+
+### Observations
+
+- O3: the form kind rules (`refineByKind`) are a UX help only. The API repeats every rule (limits, backdate, overlap, balance) and stays the authority. Disposition: accepted, owners T25 to T61.
+- O4: `permohonan:create:onbehalf` and `leave:balance:adjust` change data of another employee. The own-record bans and the company access list are service rules (BR11, BR18); the contract cannot express them. Disposition: accepted, owner of the service tests (T39, T50, T61).
+- O5: the web `SCOPE_DEFINITIONS` descriptions are written once now. The FE screen tasks (T109 to T119) may refine the wording but must not move a key to a wider scope. Disposition: accepted.
+Status: PASS
