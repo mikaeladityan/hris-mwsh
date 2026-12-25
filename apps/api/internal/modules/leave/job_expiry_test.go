@@ -3,6 +3,7 @@ package leave
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -585,4 +586,60 @@ func TestExpiryRunSettlesLotsThatTheRunMakes(t *testing.T) {
 		t.Fatalf("a repeat run wrote rows: %d→%d", before, e.entries(emp))
 	}
 	e.replayMatchesHead(emp)
+}
+
+// s1-F1 (BR5, J03): the first page holds a lot that lapsed in 2022 and a lot that lapsed in 2025. The first lot makes a
+// carry lot that lapsed between them, so the keyset after the page never lists it. The run settles it from the queue.
+func TestExpiryRunSettlesACarryLotThatSortsBeforeThePageEnd(t *testing.T) {
+	e := newExpiryEnv(t, 4)
+	emp := e.employee()
+	other := e.employee()
+	e.terms = func(employeeID string, _ time.Time) ExpiryTerms {
+		if employeeID == other {
+			return ExpiryTerms{PeriodMonths: 12, ExpiryMonths: 6}
+		}
+		return ExpiryTerms{CarryOverUnits: 4, PeriodMonths: 12, ExpiryMonths: 6}
+	}
+	first := e.adjustLotFor(emp, 4, "2021-01-01", "2022-07-01")
+	later := e.adjustLot(other, 4, "2025-01-01")
+
+	res := e.run("2028-12-01")
+	// The carry lots lapse one after the other, so the chain carries more than the 4 units of the first lot.
+	if res.Carried < 8 {
+		t.Fatalf("result = %+v, want the carry of the first lot and of the carry lot that it made", res)
+	}
+	if e.left(first) != 0 || e.left(later) != 0 {
+		t.Fatalf("lots left %d and %d, want 0 and 0", e.left(first), e.left(later))
+	}
+	if n := e.count(`SELECT count(*) FROM leave_lots l WHERE l.employee_id = $1 AND l.expires_on <= $2::date
+		AND (SELECT COALESCE(SUM(balance_units), 0) FROM leave_ledger_entries x WHERE x.lot_id = l.id) > 0`, emp, "2028-12-01"); n != 0 {
+		t.Fatalf("%d lapsed lots still hold units after one run", n)
+	}
+	e.replayMatchesHead(emp)
+}
+
+// s1-F2 (BR14): the lapse total sums every bucket, so the notification text names no bucket. One day of compensatory
+// leave that lapses must not read as annual leave.
+func TestExpiryNotificationOfACompensatoryLotNamesNoAnnualLeave(t *testing.T) {
+	e := newExpiryEnv(t, 0)
+	emp := e.employee()
+	ledger := NewLedger(fixedSettings{compDays: 9, terms: AnnualTerms{PeriodMonths: 12, ExpiryMonths: 6}}, func() time.Time { return day("2027-09-01") }, time.UTC)
+	ctx := context.Background()
+	if err := db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+		_, err := ledger.Credit(ctx, tx, timeoffports.CreditInput{
+			EmployeeID: emp, RecordID: "s1f2-overtime", Source: refOvertime, Units: 2, ActorAccountID: e.actor,
+		})
+		return err
+	}); err != nil {
+		t.Fatalf("credit: %v", err)
+	}
+
+	e.run("2027-09-10")
+	var message string
+	if err := e.pool.QueryRow(ctx, `SELECT n.message FROM notifications n JOIN employees m ON m.account_id = n.account_id WHERE m.id = $1`, emp).Scan(&message); err != nil {
+		t.Fatalf("read the notification: %v", err)
+	}
+	if strings.Contains(message, "tahunan") || !strings.Contains(message, "1 hari") {
+		t.Fatalf("message = %q, want a bucket-free text with 1 hari", message)
+	}
 }

@@ -88,6 +88,32 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 	var res ExpiryResult
 	today := j.businessDate()
 	afterOn, afterID := time.Time{}, ""
+	// settled holds the lots that the run settled from the carry queue. The keyset can still list them later.
+	settled := map[string]bool{}
+	var queue []string
+	settle := func(lotID, employeeID string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		out, err := j.expireLot(ctx, lotID, today)
+		switch {
+		case isGrantRace(err):
+			res.Raced++
+		case err != nil:
+			res.Failed++
+			j.log.WarnContext(ctx, "leave expiry job: a lot failed", "lot_id", lotID, "employee_id", employeeID, "error", err.Error())
+		case out.Held:
+			res.Held++
+		case out.Expired > 0 || out.Carried > 0:
+			res.Lots++
+			res.Expired += out.Expired
+			res.Carried += out.Carried
+		}
+		if err == nil && out.DueCarryLotID != "" {
+			queue = append(queue, out.DueCarryLotID)
+		}
+		return nil
+	}
 	for {
 		lots, err := store.New(j.pool).DueExpiryLots(ctx, store.DueExpiryLotsParams{
 			Today: dateValue(today), AfterExpiresOn: dateValue(afterOn), AfterID: afterID, Take: expiryBatchSize,
@@ -99,26 +125,27 @@ func (j *ExpiryJob) Run(ctx context.Context) (ExpiryResult, error) {
 			break
 		}
 		for _, lot := range lots {
-			if err := ctx.Err(); err != nil {
+			if settled[lot.ID] {
+				continue
+			}
+			if err := settle(lot.ID, lot.EmployeeID); err != nil {
 				return res, err
 			}
-			out, err := j.expireLot(ctx, lot.ID, today)
-			switch {
-			case isGrantRace(err):
-				res.Raced++
-			case err != nil:
-				res.Failed++
-				j.log.WarnContext(ctx, "leave expiry job: a lot failed", "lot_id", lot.ID, "employee_id", lot.EmployeeID, "error", err.Error())
-			case out.Held:
-				res.Held++
-			case out.Expired > 0 || out.Carried > 0:
-				res.Lots++
-				res.Expired += out.Expired
-				res.Carried += out.Carried
+		}
+		// A carry in this run can make a lot that has lapsed already. It can sort before the key that this page ends on, so
+		// the keyset never lists it. The run settles it from the queue, and the queue grows when a carry makes another
+		// lapsed carry lot (s06-F3, s1-F1).
+		for len(queue) > 0 {
+			next := queue[0]
+			queue = queue[1:]
+			if settled[next] {
+				continue
+			}
+			settled[next] = true
+			if err := settle(next, ""); err != nil {
+				return res, err
 			}
 		}
-		// Read on until a page is empty: a carry in this run can make a lot that has lapsed already, and it sorts after
-		// the key of the page that made it (s06-F3).
 		last := lots[len(lots)-1]
 		afterOn, afterID = last.ExpiresOn.Time, last.ID
 	}
@@ -136,6 +163,8 @@ type lotOutcome struct {
 	Carried int32
 	// Held is true when units are left in the lot and a hold protects all of them.
 	Held bool
+	// DueCarryLotID is the carry lot that this settlement made when that lot has lapsed already on the run date.
+	DueCarryLotID string
 }
 
 // expireLot settles one lot in one transaction. It takes the employee lock first and reads the lot under it, so a second
@@ -178,10 +207,14 @@ func (j *ExpiryJob) expireLot(ctx context.Context, lotID string, today time.Time
 			return err
 		}
 		if plan.Carry > 0 {
-			if err := j.carry(ctx, tx, state, plan.Carry, target, refID, today); err != nil {
+			carryLotID, err := j.carry(ctx, tx, state, plan.Carry, target, refID, today)
+			if err != nil {
 				return err
 			}
 			out.Carried = plan.Carry
+			if !target.ExpiresOn.After(today) {
+				out.DueCarryLotID = carryLotID
+			}
 		}
 		if plan.Expire > 0 {
 			if err := j.expire(ctx, tx, state, plan.Expire, refID, today); err != nil {
@@ -228,7 +261,8 @@ func (j *ExpiryJob) notifyLapse(ctx context.Context, tx pgx.Tx, employeeID strin
 	if !account.Valid {
 		return nil
 	}
-	message := fmt.Sprintf("%s hari saldo cuti tahunan Anda hangus pada %s.", lapseDaysText(total), today.Format(time.DateOnly))
+	// The total sums every bucket, so the text names no bucket (s1-F2).
+	message := fmt.Sprintf("Saldo cuti Anda yang hangus pada %s telah mencapai %s hari.", today.Format(time.DateOnly), lapseDaysText(total))
 	if err := notify.Insert(ctx, tx, []string{account.String}, "Saldo cuti hangus", message, ""); err != nil {
 		return fmt.Errorf("leave: write the lapse notification: %w", err)
 	}
@@ -301,13 +335,13 @@ func (j *ExpiryJob) planLot(ctx context.Context, tx pgx.Tx, s lotExpiryState) (e
 }
 
 // carry moves units from the source lot into a new carry lot: one CARRY entry out and one in with the same transfer id.
-// The pair changes the balance by zero (BR5, data rule 1).
-func (j *ExpiryJob) carry(ctx context.Context, tx pgx.Tx, s lotExpiryState, units int32, target carryTarget, refID string, today time.Time) error {
+// The pair changes the balance by zero (BR5, data rule 1). It returns the id of the new carry lot.
+func (j *ExpiryJob) carry(ctx context.Context, tx pgx.Tx, s lotExpiryState, units int32, target carryTarget, refID string, today time.Time) (string, error) {
 	op, err := newOperation(ctx, tx, store.InsertOperationParams{
 		OperationKind: opCarry, EmployeeID: s.EmployeeID, ReferenceType: refSystem, ReferenceID: refID, AsOf: dateValue(today),
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	lot, err := store.New(tx).InsertLot(ctx, store.InsertLotParams{
 		EmployeeID: s.EmployeeID, Bucket: bucketAnnual, Source: lotSourceCarry, GrantedUnits: units,
@@ -315,7 +349,7 @@ func (j *ExpiryJob) carry(ctx context.Context, tx pgx.Tx, s lotExpiryState, unit
 		PeriodNo: pgtype.Int4{},
 	})
 	if err != nil {
-		return fmt.Errorf("leave: insert the carry lot: %w", err)
+		return "", fmt.Errorf("leave: insert the carry lot: %w", err)
 	}
 	for _, leg := range []struct {
 		lotID string
@@ -325,10 +359,10 @@ func (j *ExpiryJob) carry(ctx context.Context, tx pgx.Tx, s lotExpiryState, unit
 			EmployeeID: s.EmployeeID, LotID: leg.lotID, OperationID: op.ID, Bucket: bucketAnnual, Kind: kindCarry,
 			BalanceUnits: leg.units, ReferenceType: refSystem, ReferenceID: refID, OccurredOn: today, TransferID: refID,
 		}); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return lot.ID, nil
 }
 
 // expire writes the EXPIRE entry of the free units that lapse.
