@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ChevronLeft, FileQuestion } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api-error";
@@ -49,7 +50,9 @@ export function OvertimeMeDetail({ id }: { id: string }) {
             </div>
         );
     }
-    if (error || !data) {
+    // The page error shows only while no data exists. A failed reload keeps the page and `OvertimeMeActions`, which holds the
+    // attempt slot and its `Kirim Ulang` (FS12, DS-M07).
+    if (!data) {
         return (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
                 <AlertTriangle className="size-6 text-destructive" aria-hidden="true" />
@@ -63,6 +66,17 @@ export function OvertimeMeDetail({ id }: { id: string }) {
 
     return (
         <div className="flex w-full flex-col gap-5">
+            {error && (
+                <Alert variant="destructive">
+                    <AlertTriangle aria-hidden="true" />
+                    <AlertTitle>Data terbaru gagal dimuat.</AlertTitle>
+                    <AlertDescription>
+                        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                            Coba Lagi
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
             <div className="flex flex-col gap-2">
                 <Link to="/me/permohonan/lembur" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <ChevronLeft aria-hidden className="size-4" /> Lembur

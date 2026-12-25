@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // AC6, AC7 (overtime ui.md → Own orders, Own order detail): the real list, detail, and answer actions; fakes only for the data and
 // write hooks, the router link, the page title, and the browser zone. The clock is pinned, because the buttons follow the window start.
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
@@ -93,7 +93,7 @@ beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-03-07T03:00:00.000Z"));
     store = createStore();
-    Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, hasNextPage: false });
+    Object.assign(mocks.list, { data: pages([row()]), isLoading: false, isError: false, isFetchNextPageError: false, hasNextPage: false });
     Object.assign(mocks.detail, { data: order(), error: null, isLoading: false });
     mocks.accept.submit.mockResolvedValue({ sent: true, response: order({ status: "ACTIVE" }) });
     mocks.decline.submit.mockResolvedValue({ sent: true, response: order({ status: "DECLINED" }) });
@@ -123,6 +123,32 @@ describe("OvertimeEmployeeOrders", () => {
         Object.assign(mocks.list, { data: pages([row({ time_zone: "Asia/Makassar" })]) });
         renderWith(<OvertimeMeList chip={undefined} />);
         expect(within(screen.getByTestId("overtime-card")).getByText("8 Mar 2027, 19.00 sampai 21.00 WITA")).toBeTruthy();
+    });
+
+    it("shows the day type on the card (tofe-r1-s15-F3)", () => {
+        renderWith(<OvertimeMeList chip={undefined} />);
+        expect(within(screen.getByTestId("overtime-card")).getByText("LMB-0000000A · Hari Kerja")).toBeTruthy();
+    });
+
+    it("keeps the cards and shows an alert with `Coba Lagi` when the next page fails (tofe-r1-s15-F1)", () => {
+        Object.assign(mocks.list, { data: pages([row()]), hasNextPage: true, isFetchNextPageError: true });
+        renderWith(<OvertimeMeList chip={undefined} />);
+        expect(screen.getAllByTestId("overtime-card")).toHaveLength(1);
+        expect(screen.getByText("Perintah berikutnya gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.list.fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops `Perlu Diterima` and reads the list again when the window starts (tofe-r1-s15-F2)", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-03-08T10:59:00.000Z"));
+        renderWith(<OvertimeMeList chip={undefined} />);
+        const card = screen.getByTestId("overtime-card");
+        expect(within(card).getByText("Perlu Diterima")).toBeTruthy();
+        expect(mocks.list.refetch).not.toHaveBeenCalled();
+        act(() => void vi.advanceTimersByTime(61_000));
+        expect(within(card).queryByText("Perlu Diterima")).toBeNull();
+        expect(mocks.list.refetch).toHaveBeenCalledTimes(1);
     });
 
     it("shows a plain status for an approved order whose window has started", () => {
@@ -243,6 +269,26 @@ describe("OvertimeMeDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(mocks.accept.resend).toHaveBeenCalledTimes(1));
         expect(mocks.accept.submit).not.toHaveBeenCalled();
+    });
+
+    it("keeps the page and `Kirim Ulang` when a reload fails after a lost answer (tofe-r1-s14-F1)", async () => {
+        mocks.accept.uncertain = true;
+        Object.assign(mocks.detail, { error: new ApiClientError(500, "x") });
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByText("Data terbaru gagal dimuat.")).toBeTruthy();
+        mocks.accept.resend.mockResolvedValue({ sent: true, response: order({ status: "ACTIVE" }) });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mocks.accept.resend).toHaveBeenCalledTimes(1));
+    });
+
+    it("removes `Terima` and `Tolak` when the window starts, with no click or reload (tofe-r1-s14-F2)", () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date("2027-03-08T10:59:00.000Z"));
+        renderWith(<OvertimeMeDetail id={ID} />);
+        expect(screen.getByRole("button", { name: "Terima" })).toBeTruthy();
+        act(() => void vi.advanceTimersByTime(61_000));
+        expect(screen.queryByRole("button", { name: "Terima" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
     });
 
     it("shows `Perintah tidak ditemukan` for a 404 and a retry for another error", () => {

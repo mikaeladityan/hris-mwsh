@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Clock } from "lucide-react";
 import { PermohonanTabs } from "@/components/employee-shell/permohonan-tabs";
@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
+import { useDeadlineNow } from "@/hooks/use-deadline-now";
 import type { OvertimeMyOrderRowDTO, OvertimeOwnChipDTO } from "@/lib/contract-types";
 import { cn } from "@/lib/utils";
-import { OWN_CHIP_FILTERS } from "../overtime.labels";
+import { DAY_TYPE_LABELS, OWN_CHIP_FILTERS } from "../overtime.labels";
 import { canRespondToOrder, formatWindowInZone } from "../overtime.format";
 import { useMyOvertimeOrders } from "../use.overtime";
 import { OvertimeStatusBadge } from "./overtime-status-badge";
@@ -28,7 +29,9 @@ function OrderCard({ row, now }: { row: OvertimeMyOrderRowDTO; now: Date }) {
             >
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="text-sm font-medium">{formatWindowInZone(row.window_start, row.window_end, row.time_zone)}</span>
-                    <span className="text-[10px] text-muted-foreground">{row.reference}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                        {row.reference} · {DAY_TYPE_LABELS[row.day_type]}
+                    </span>
                 </div>
                 {waiting ? (
                     <StatusPill className="border-warning/40 bg-warning/10 text-warning">Perlu Diterima</StatusPill>
@@ -71,6 +74,19 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
     const { data, isLoading, isError, isFetchNextPageError, refetch, hasNextPage, isFetchingNextPage, fetchNextPage } = useMyOvertimeOrders(chip ? { chip } : {});
     const sentinelRef = useRef<HTMLDivElement>(null);
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
+    // `Perlu Diterima` ends at `window_start`. The clock renews the cards then, and the list reads again so that the active
+    // filter drops the orders the employee can no longer answer (DS-C08).
+    const now = useDeadlineNow(rows.map((row) => row.window_start));
+    const firstClock = useRef(true);
+    useEffect(() => {
+        if (firstClock.current) {
+            firstClock.current = false;
+            return;
+        }
+        void refetch();
+        // Only a tick of the clock reads the list again.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [now]);
 
     useLoadMoreSentinel({
         sentinelRef,
@@ -120,7 +136,6 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
             </div>
         );
     } else {
-        const now = new Date();
         body = (
             <>
                 <ul className="flex flex-col gap-2">
@@ -132,10 +147,23 @@ export function OvertimeMeList({ chip }: { chip: OvertimeOwnChipDTO | undefined 
                 <p aria-live="polite" className="text-center text-xs text-muted-foreground">
                     {rows.length} perintah dimuat
                 </p>
-                {hasNextPage && (
-                    <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="self-center">
-                        {isFetchingNextPage ? "Memuat..." : "Muat Lagi"}
-                    </Button>
+                {isFetchNextPageError ? (
+                    // The loaded cards stay; only the next page failed (overtime ui.md → States).
+                    <Alert variant="destructive">
+                        <AlertTriangle aria-hidden="true" />
+                        <AlertTitle>Perintah berikutnya gagal dimuat.</AlertTitle>
+                        <AlertDescription>
+                            <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+                                Coba Lagi
+                            </Button>
+                        </AlertDescription>
+                    </Alert>
+                ) : (
+                    hasNextPage && (
+                        <Button variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()} className="self-center">
+                            {isFetchingNextPage ? "Memuat..." : "Muat Lagi"}
+                        </Button>
+                    )
                 )}
             </>
         );

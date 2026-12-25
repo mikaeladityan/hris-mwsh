@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
+import { useDeadlineNow } from "@/hooks/use-deadline-now";
 import { SESSION_CHANGED_MESSAGE } from "@/hooks/use-submit-flow";
 import { ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseOvertimeMyOrderDTO } from "@/lib/contract-types";
@@ -37,6 +38,9 @@ export function OvertimeMeActions({ order, reload }: Props) {
     const setErr = useSetAtom(errorAtom);
     const [asking, setAsking] = useState(false);
     const [declining, setDeclining] = useState(false);
+    // The bar goes empty when `window_start` passes, even when nobody clicks or reloads (overtime ui.md → Own order detail).
+    // A dialog that is open then still ends with the 409 of the server, which `run` handles.
+    const now = useDeadlineNow([order.window_start]);
 
     const run = async (send: () => Promise<CommandOutcomeResult<ResponseOvertimeMyOrderDTO>>, settle: () => boolean, onSent?: () => void) => {
         try {
@@ -68,7 +72,7 @@ export function OvertimeMeActions({ order, reload }: Props) {
             </Button>
         );
     }
-    if (!canRespondToOrder(order, new Date())) return null;
+    if (!canRespondToOrder(order, now)) return null;
 
     const window = formatWindowInZone(order.window_start, order.window_end, order.time_zone);
     return (
