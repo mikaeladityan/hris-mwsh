@@ -18,22 +18,17 @@ type CreateExtras = createExtras
 // HasGeneratedShape is the one shape rule of platform/accountadmin, kept for the unit test of BR42 item 3.
 var HasGeneratedShape = accountadmin.HasGeneratedNumberShape
 
-// The import password and credential functions, for the tests of T38.
+// The credential file functions, for the tests that store and open an old file.
 var (
-	GenerateImportPassword = generateImportPassword
-	HashImportPasswords    = hashImportPasswords
-	EncryptCredentials     = encryptCredentials
-	DecryptCredentials     = decryptCredentials
+	EncryptCredentials = encryptCredentials
+	DecryptCredentials = decryptCredentials
 )
 
-// SetPasswordHasherForTest replaces the hash function of the publish, so a test can look at the state of the pool
-// at the moment of the hash (AC110: the hash phase runs before the transaction begins).
-func (s *Service) SetPasswordHasherForTest(f func(context.Context, []string) ([]string, error)) {
-	s.hashPasswords = f
+// ObserveNameTidyRulesForTest sets a function that runs after each read of the tidy rules, with the business date of
+// the read (BR77).
+func (s *Service) ObserveNameTidyRulesForTest(f func(on time.Time)) {
+	s.onNameTidyRules = f
 }
-
-// HashImportPasswordsReal is the real hash function, for a fake that wraps it.
-var HashImportPasswordsReal = hashImportPasswords
 
 // ImportPublishTimeout is the River timeout of the publish job.
 func ImportPublishTimeout() time.Duration { return importPublishTimeout }
@@ -48,7 +43,7 @@ func (s *Service) CreateAsImport(ctx context.Context, in contract.RequestEmploye
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}
-	hash, err := auth.HashPassword(s.defaultPassword)
+	hash, err := auth.UnusableHash()
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}

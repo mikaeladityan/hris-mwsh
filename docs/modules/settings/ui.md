@@ -31,6 +31,26 @@ Recommendation: keep the route `/system-settings`, rename its sidebar entry to "
 give each tab its own child route. The reason: `/settings` is already Struktur Organisasi, and a child
 route per tab gives each tab its own permission guard, loader, and URL state (FD04).
 
+### Delta: tab "Perapian Nama" (implemented, job `name-tidy-up`)
+
+The shell gets a tab "Perapian Nama". Its route is `/system-settings/name-tidy` with the guard `settings:read` (user, 2026-12-24). The screen belongs to the job `name-tidy-up`: its floorplan, elements, states, and permission matrix are in `docs/modules/employee/ui.md` → Name tidy-up page. The page saves through the existing version route of Settings, so `api.md` and the contract do not change. Another job adds the tab "Jam Tenang" in parallel; the shared file is `apps/web/src/features/settings/settings-access.ts` (employee README, open item O5). Elements row of the shell:
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab "Perapian Nama" | – | navigate to `/system-settings/name-tidy` | `settings:read` | AC169 |
+
+### Delta: tab "Jam Tenang" (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
+
+The shell gets a fifth tab, "Jam Tenang", after "Template". Its route is `/system-settings/quiet-hours`
+with the guard `settings:read` (user, 2026-12-24). The screen belongs to module `notification`:
+its floorplan, elements, states, and permission matrix are in `docs/modules/notification/ui.md` →
+Quiet hours page. The tab count and the other tabs do not change. The page saves through the existing
+version route of Settings, so `api.md` and the contract do not change. Elements row of the shell:
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab "Jam Tenang" | – | navigate to `/system-settings/quiet-hours` | `settings:read` | AC101 |
+
 ## Screen flow
 
 ### Maker and viewer: parameters
@@ -576,7 +596,7 @@ The page body `ImportWizard`, its parts (`TemplateDownloadButton`, `CsvUploadPan
 | Floorplan | A wizard of four steps on one page, with `ImportSteps`: 1. Unggah → 2. Pratinjau → 3. Jalankan → 4. Hasil | One import has one flow; the step names show where the user is |
 | Review before execute | The Pratinjau step is the review. Nothing is written before the user presses "Jalankan Impor" and confirms | Decision 2026-12-23; BR59 |
 | Primary action per step | Unggah: "Unggah Berkas". Pratinjau: "Jalankan Impor". Jalankan: none. Hasil: "Impor Berkas Baru". At most one primary button per step (DS-B) | Platform `ui.md` |
-| Confirm | `ConfirmDialog` after "Jalankan Impor": "Jalankan impor {valid} baris valid? {invalid} baris bermasalah tidak diimpor." Buttons "Jalankan Impor" and "Batal". With 0 valid rows the primary button is disabled and the review says "Tidak ada baris valid. Perbaiki berkas, lalu unggah ulang." | BR59 |
+| Confirm | `ConfirmDialog` after "Jalankan Impor" (the shared wizard text, one wording for every import): "Impor {valid} baris valid? {invalid} baris tidak valid tidak akan diimpor." Buttons "Impor" and "Batal". With 0 valid rows the primary button is disabled and the review says "Tidak ada baris valid. Perbaiki berkas, lalu unggah ulang." | BR59 |
 | Template | `TemplateDownloadButton` "Unduh Templat CSV" next to the file chooser | User requirement |
 | Mode choice | A radio group in the Pratinjau step: "Lewati data yang sudah ada" (default), "Perbarui data yang sudah ada". Divisi and Posisi show no radio | BR45 |
 | Loader | `ImportProgress`: a progress bar with `aria-live`, the label "Impor sedang berjalan.", the line "Diproses 480 dari 1.000 baris.", and the percent ("40%"), as the platform shows them; the page can reload | User requirement; BR42 |
@@ -661,7 +681,7 @@ Kembali @secondary
 | Notice for `assignment-types` | text of BR58 | – | – | AC79 |
 | Buttons "Unggah Ulang", "Impor Berkas Baru", "Kembali" | – | navigate or reset the wizard | – | – |
 
-States: Unggah "Belum ada berkas."; uploading shows "Memproses…" on the button; an upload error (400, 413) shows an inline alert with the message and keeps the Unggah step; a 409 on execute shows "Impor ini sudah dijalankan."; a `failed` run shows the fixed reason (from `failed_code`) and says "Sebagian data mungkin sudah tersimpan. Unggah berkas lagi dengan mode Lewati." (the result is empty, so no counts show); an execute error 500 keeps the Pratinjau step and the button works again (AC86); an expired review (400) shows "Pratinjau kedaluwarsa. Unggah berkas lagi." A status error shows `RetryAlert` ("Status impor tidak dapat dimuat…") and polling stops on 401, 403, and 429.
+States: Unggah "Belum ada berkas."; uploading shows "Memproses…" on the button; an upload error (400, 413) shows an inline alert with the message and keeps the Unggah step; a 409 on execute shows "Impor ini sudah dijalankan."; a `failed` run shows the fixed reason (from `failed_code`) and says "Sebagian baris mungkin sudah tersimpan." (the shared wizard text; the result is empty, so no counts show); an execute error 500 keeps the Pratinjau step and the button works again (AC86); an expired review (400) shows "Pratinjau kedaluwarsa. Unggah berkas lagi." A status error shows `RetryAlert` ("Status impor tidak dapat dimuat…") and polling stops on 401, 403, and 429.
 
 Texts are Indonesian (DS-W); the exact wording follows `docs/DESIGN.md` → Screen Patterns (DS-W) at build time.
 

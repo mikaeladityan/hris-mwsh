@@ -17,7 +17,13 @@ import {
   isAuthenticatedAtom,
   setSessionAtom,
 } from "./auth.store";
-import type { ResponseLoginDTO, RequestLoginDTO, ResponseLogoutDTO } from "./auth.schema";
+import type {
+  RequestAuthLinkRedeemDTO,
+  RequestLoginDTO,
+  ResponseAuthLinkRedeemDTO,
+  ResponseLoginDTO,
+  ResponseLogoutDTO,
+} from "./auth.schema";
 
 /** READ — current user (/me) from the session cookie. During act-as it reads the target. */
 export const useAuth = () => {
@@ -50,6 +56,19 @@ export const useFormAuth = () => {
 
   return { login };
 };
+
+/**
+ * WRITE — set a password with an account link (AA-BR7). Public: no session, no cache change. The variables hold the
+ * token and the password, so `gcTime: 0` drops the mutation the moment the page stops observing it. No retry: a second
+ * send is the user's choice after an unknown outcome (AA-AC32).
+ */
+export const useFormAuthLinkRedeem = () =>
+  useMutation<ResponseAuthLinkRedeemDTO, ApiClientError, RequestAuthLinkRedeemDTO>({
+    mutationKey: ["auth.link-redeem"],
+    mutationFn: (input) => authService.redeemLink(input),
+    gcTime: 0,
+    retry: false,
+  });
 
 /** ACTION — logout. */
 export const useActionAuth = () => {

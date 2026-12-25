@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function that makes two
@@ -35,6 +36,8 @@ type Service struct {
 	jobs *river.Client[pgx.Tx]
 	// pusher adds a push fan-out job to each notification write (nil: rows only).
 	pusher *notify.Pusher
+	// catalog is the in-code registry. validateValue reads the Check hook of a key from it (nil: no hooks).
+	catalog *platformsettings.Registry
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.

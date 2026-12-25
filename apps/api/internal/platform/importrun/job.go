@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
 
 // JobSpec describes the job of one import: the run, and what the module does with its rows. The module keeps its
@@ -29,6 +31,10 @@ type JobSpec[Row, Res any] struct {
 	Write func(ctx context.Context, tx pgx.Tx, run Run, rows []Row, res *Res) error
 	// Finish runs after the run is completed, for the activity line (optional). It cannot fail the job.
 	Finish func(ctx context.Context, res Res)
+	// FinishTx runs in the transaction that completes the run (optional): its writes commit with the state
+	// `completed`. An error rolls the completion back and the job retries; the run stays active with every chunk done.
+	// It runs before Finish. A spec without FinishTx completes the run as before.
+	FinishTx func(ctx context.Context, tx pgx.Tx, res Res) error
 }
 
 // RunJob is the whole body of an import worker. It reads the run with the owner scope, cancels the job when the run is
@@ -79,7 +85,17 @@ func RunJob[Row, Res any](ctx context.Context, pool *pgxpool.Pool, s *Store, spe
 	if err != nil {
 		return fmt.Errorf("marshal import result: %w", err)
 	}
-	if err := s.Complete(ctx, run.ID, body); err != nil {
+	if spec.FinishTx != nil {
+		err = db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			if err := s.CompleteTx(ctx, tx, run.ID, body); err != nil {
+				return err
+			}
+			return spec.FinishTx(ctx, tx, res)
+		})
+		if err != nil {
+			return err
+		}
+	} else if err := s.Complete(ctx, run.ID, body); err != nil {
 		return err
 	}
 	if spec.Finish != nil {

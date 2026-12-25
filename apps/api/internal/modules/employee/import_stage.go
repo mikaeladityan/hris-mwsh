@@ -23,6 +23,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/csvimport"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -61,6 +62,8 @@ type importEnv struct {
 	uploader        auth.User
 	talenta         bool
 	maxNewPositions int
+	// nameRules are the rules of `name_tidy.rules`, read once per file (BR77). The row rules tidy with them.
+	nameRules nametidy.Rules
 }
 
 // importSeen is the state that the rows of one file share: the numbers and emails of earlier rows (AC72), and the
@@ -123,7 +126,7 @@ func evaluateImportRow(row ImportRow, env *importEnv, seen *importSeen) *stagedR
 		warn = contract.EmployeeImportIssueSeverityWARNING
 	)
 	lk := env.lk
-	r := &stagedRow{number: row.Number, tidy: TidyImportRow(row), cells: storedCells(row)}
+	r := &stagedRow{number: row.Number, tidy: TidyImportRow(row, env.nameRules), cells: storedCells(row)}
 	r.issues = ValidateImportRow(row, env.rules)
 	filled := func(key contract.EmployeeImportColumn) bool { return strings.TrimSpace(row.Value(key)) != "" }
 	free := func(key contract.EmployeeImportColumn) bool { return filled(key) && !r.has(key) }
@@ -317,9 +320,17 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		return contract.ResponseEmployeeImportBatch{}, httpx.BadRequest("Berkas Talenta memerlukan perusahaan dan pola kerja", CodeImportParametersRequired)
 	}
 
+	// BR77, BR79: one read of the rules per file, before the transaction (decision D2). A missing value fails the
+	// upload with 500 and stages nothing.
+	// The business date is taken once: the rules, the Settings reads, and the row checks all use this one day.
+	today := s.businessDate()
+	nameRules, err := s.nameTidyRules(ctx, today)
+	if err != nil {
+		return contract.ResponseEmployeeImportBatch{}, err
+	}
+
 	var out contract.ResponseEmployeeImportBatch
 	err = s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
-		today := s.businessDate()
 		required, err := s.hr.RequiredFields(ctx, tx, today)
 		if err != nil {
 			return fmt.Errorf("employee import: read the required fields: %w", err)
@@ -343,7 +354,7 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		if err != nil {
 			return err
 		}
-		lk, err := s.readImportLookups(ctx, tx, rows, talenta)
+		lk, err := s.readImportLookups(ctx, tx, rows, talenta, nameRules)
 		if err != nil {
 			return err
 		}
@@ -365,6 +376,7 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		env := &importEnv{
 			rules: ImportRules{SettingsFields: required, Today: today, CompanyCodes: lk.companyCodes},
 			lk:    lk, scope: scope, uploader: user, talenta: talenta, maxNewPositions: maxNew,
+			nameRules: nameRules,
 		}
 		seen := &importSeen{numbers: map[string]bool{}, emails: map[string]bool{}, newPositions: map[string]bool{}}
 		staged := make([]*stagedRow, len(rows))

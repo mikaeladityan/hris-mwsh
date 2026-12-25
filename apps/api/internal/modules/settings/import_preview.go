@@ -30,6 +30,7 @@ const (
 	importCodeNoReference  = "REFERENCE_NOT_FOUND"
 	importCodeDuplicateKey = "DUPLICATE_KEY"
 	importCodeKeyExists    = "KEY_EXISTS"
+	importCodeForbidden    = "NOT_PERMITTED" // a company row of a job whose actor lost `company:access:all` (BR53)
 	importSampleRowCount   = 10
 	importPayloadModule    = "settings"
 )
@@ -46,7 +47,14 @@ var (
 type importRow struct {
 	Row   int               `json:"row"`
 	Cells map[string]string `json:"cells"`
+	// New is true when the preview saw the key as new. The job then only inserts the row, in both modes, so a key that
+	// another writer made after the preview counts as `skipped` (BR51). A run made before this field has no mark: the
+	// job then decides from the stored rows, as it did.
+	New *bool `json:"new,omitempty"`
 }
+
+// plannedNew reports that the preview saw the key of the row as new.
+func (r importRow) plannedNew() bool { return r.New != nil && *r.New }
 
 // importLookups are the results of the batched reads of one preview (D09): one query per kind of reference or key.
 type importLookups struct {
@@ -221,14 +229,15 @@ func checkImportRows(def importList, t *csvimport.Table, lk importLookups) impor
 		if rv.issues.ErrorRows() != before {
 			continue
 		}
-		if key != "" && lk.existing[key] {
+		isNew := key == "" || !lk.existing[key]
+		if isNew {
+			rv.actions.create++
+		} else {
 			add("code", importCodeKeyExists, csvimport.SeverityWarning, nil)
 			rv.actions.update++
 			rv.actions.skip++
-		} else {
-			rv.actions.create++
 		}
-		rv.valid = append(rv.valid, importRow{Row: row.Number, Cells: cells})
+		rv.valid = append(rv.valid, importRow{Row: row.Number, Cells: cells, New: &isNew})
 	}
 	return rv
 }

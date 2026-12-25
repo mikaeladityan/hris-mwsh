@@ -146,7 +146,7 @@ describe("send: only the fields of the contract (BR2, BR5, BR35, AC3)", () => {
 describe("NOTE_REQUIRED opens the step Catatan (BR48, AC11, AC68)", () => {
   it("AC68: Given WFO and a point outside the zone, when the punch has no note, then NOTE_REQUIRED and the challenge stays unused; when the person sends again with a note of 10 characters, then the same key and the same challenge go, and the punch is stored with the note", async () => {
     vi.mocked(attendanceService.clockIn)
-      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED", zone_result: "OUT_OF_ZONE" }))
+      .mockRejectedValueOnce(new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED", details: { zone_result: "OUT_OF_ZONE" } }))
       .mockResolvedValueOnce(stored);
     const { result, onDone } = await reachConfirm();
     await sendOnce(result);

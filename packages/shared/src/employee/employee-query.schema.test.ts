@@ -25,6 +25,14 @@ describe("QueryEmployeeSchema (URL filter of /employees, FD04)", () => {
     expect(parsed).toMatchObject({ search: "budi", status: "ACTIVE", page: 2, take: 50, sortBy: "full_name", sortOrder: "desc" });
   });
 
+  test("account_state takes the four states of the filter 'Status Akun' (AA-AC28)", () => {
+    for (const account_state of ["NOT_ACTIVATED", "LINK_LIVE", "LINK_EXPIRED", "ACTIVATED"] as const) {
+      expect(QueryEmployeeSchema.parse({ account_state }).account_state).toBe(account_state);
+    }
+    expect(QueryEmployeeSchema.parse({}).account_state).toBeUndefined();
+    expect(QueryEmployeeSchema.safeParse({ account_state: "ACTIVE" }).success).toBe(false);
+  });
+
   test("take above 100 fails (the employee list stays at 100)", () => {
     expect(QueryEmployeeSchema.safeParse({ take: "101" }).success).toBe(false);
     expect(QueryEmployeeSchema.safeParse({ take: "100" }).success).toBe(true);
@@ -50,6 +58,10 @@ describe("QueryEmployeeSchema (URL filter of /employees, FD04)", () => {
 });
 
 describe("toEmployeeQuery", () => {
+  test("passes account_state to the contract query", () => {
+    expect(toEmployeeQuery(QueryEmployeeSchema.parse({ account_state: "LINK_LIVE" })).account_state).toBe("LINK_LIVE");
+  });
+
   test("copies only the contract query fields", () => {
     const filters = QueryEmployeeSchema.parse({ search: "budi", status: "ACTIVE", page: "3", sortOrder: "desc" });
     expect(toEmployeeQuery(filters)).toEqual({
@@ -58,6 +70,7 @@ describe("toEmployeeQuery", () => {
       status: "ACTIVE",
       division_id: undefined,
       location_id: undefined,
+      account_state: undefined,
       page: 3,
       take: 25,
       sortBy: undefined,

@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import { changePasswordAsSession, callAsSession, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
-import { createSessionStore, sessionKey, type SessionData } from "@/lib/session.server";
+import { guardSession } from "@/lib/session-guard.server";
+import { createSessionStore, sessionEndedError, sessionKey, type SessionData } from "@/lib/session.server";
 import { createFakeRedis } from "./session.fixtures";
 
 const NOW = 1_800_000_000_000;
@@ -52,8 +53,45 @@ describe("changePasswordAsSession (SP-BR10)", () => {
     expect(newId).not.toBe(sessionId);
     expect(maxAge).toBe(90 * DAY);
     expect(await store.read(newId)).toMatchObject({ accountId: "acc-1", accessToken: "NEW-ACCESS-SECRET", refreshToken: "NEW-REFRESH-SECRET" });
-    // The old family is dead on the API: no grace for the old key.
+    // The old family is dead on the API: the old key is gone at once, so a thief with the old cookie gets nothing.
     expect(redis.data.has(sessionKey(sessionId))).toBe(false);
+    expect(await store.read(sessionId)).toBeNull();
+  });
+
+  // Retro s19-F3: a request that left with the old cookie before the new cookie arrived answers 401 SESSION_REPLACED. The
+  // guard keeps the cookie for that code, so the response that arrives last cannot remove the new cookie.
+  it("the old ID answers 401 SESSION_REPLACED, and the guard does not clear the cookie for it", async () => {
+    const { deps, ctx, call, store, sessionId } = await setup();
+    call.mockResolvedValueOnce(newSessionAnswer);
+    await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "New-Pass-1!", confirm_password: "New-Pass-1!" } as never);
+
+    const ended = await sessionEndedError(store, sessionId);
+    const clearCookie = vi.fn();
+    const outcome = await guardSession({
+      resolve: async () => {
+        throw ended;
+      },
+      clearCookie,
+      setNoStore: () => undefined,
+    }).catch((response: Response) => response);
+
+    expect(ended).toMatchObject({ status: 401, code: "SESSION_REPLACED" });
+    expect((outcome as Response).status).toBe(401);
+    expect(clearCookie).not.toHaveBeenCalled();
+  });
+
+  it("a server function with the old ID fails without ending anything or clearing the cookie", async () => {
+    const { deps, ctx, call, store, cookies, sessionId } = await setup();
+    call.mockResolvedValueOnce(newSessionAnswer);
+    await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "New-Pass-1!", confirm_password: "New-Pass-1!" } as never);
+    cookies.write.mockClear();
+    call.mockRejectedValueOnce(new ApiClientError(401, "Unauthorized"));
+
+    const result = await callAsSession(deps, { ...ctx, sessionId }, "/api/app/me", "get", {});
+
+    expect(result).toMatchObject({ ok: false, status: 401, body: { code: "SESSION_REPLACED" } });
+    expect(cookies.clear).not.toHaveBeenCalled();
+    expect(await store.read(sessionId)).toBeNull();
   });
 
   it("returns no token and no user to the browser", async () => {
@@ -86,7 +124,7 @@ describe("changePasswordAsSession (SP-BR10)", () => {
     const { deps, ctx, call, cookies } = await setup();
     call.mockResolvedValueOnce(newSessionAnswer).mockResolvedValueOnce({});
     const boom = () => Promise.reject(new Error("ECONNREFUSED"));
-    deps.store = createSessionStore({ get: boom, set: boom as never, expire: boom, del: boom }, { now: () => NOW });
+    deps.store = createSessionStore({ get: boom, set: boom as never, expire: boom, del: boom, eval: boom }, { now: () => NOW });
     const result = await changePasswordAsSession(deps, ctx, { current_password: "old", new_password: "x" } as never);
     expect(result).toMatchObject({ ok: false, status: 503, body: { code: "SESSION_UNAVAILABLE" } });
     expect(call.mock.calls[1]?.[0]).toBe("/api/auth/logout");

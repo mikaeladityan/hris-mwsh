@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { Can } from "@/components/auth/can";
+import { AccountStateLine } from "@/components/account-link";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { UserUsernameDialog } from "@/features/user/components/dialogs/user-username-dialog";
@@ -16,6 +18,7 @@ import {
 } from "../employee.labels";
 import { useActionEmployeeSensitive } from "../use.employee-sensitive";
 import { AccountEmailDialog } from "./account-email-dialog";
+import { AccountLinkActions } from "./account-link-actions";
 import { AccountReactivateButton } from "./account-reactivate-button";
 import { Fact, FactGroup } from "./employee-fact";
 import { RevealSensitiveButton, SensitiveFacts } from "./employee-sensitive-panel";
@@ -54,7 +57,7 @@ export function PersonalDataGroup({ employee }: { employee: ResponseEmployeeDTO 
  * Group "Akun" of the detail page: the email (a dash for a placeholder), the username (BR58), the state, and the due
  * date. "Isi Email" shows for a placeholder account, never for the own employee (employee/ui.md; BR56, AC119).
  */
-export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
+export function AccountGroup({ employee, justCreated = false }: { employee: ResponseEmployeeDTO; justCreated?: boolean }) {
     const me = useAtomValue(currentUserAtom);
     const [emailOpen, setEmailOpen] = useState(false);
     const [usernameOpen, setUsernameOpen] = useState(false);
@@ -64,10 +67,17 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
 
     return (
         <>
+            {/* Only on the page that follows a create (EA-AC1). Later visits read the state line "Belum diaktivasi". */}
+            {justCreated && account?.activated_at === null && (
+                <Alert>
+                    <AlertDescription>Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan.</AlertDescription>
+                </Alert>
+            )}
             <FactGroup
                 title="Akun"
                 actions={
                     <div className="flex flex-wrap gap-2">
+                        <AccountLinkActions employee={employee} />
                         <AccountReactivateButton employee={employee} />
                         {placeholder && !isOwnEmployee && (
                             <Can perm={PERMISSIONS.employee.manage}>
@@ -89,7 +99,9 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
             >
                 <Fact label="Email" value={account?.email ?? EMPTY} helper={placeholder ? "Masuk dengan nomor karyawan." : undefined} />
                 <Fact label="Username" value={account?.username ?? EMPTY} helper="Dibuat otomatis dari nama." />
-                <Fact label="Status Akun" value={account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[account.status] : EMPTY} />
+                {/* "Status Akun" is the link state (AA-BR18); the old account status is "Akses Akun" (one name, one meaning, DS-W07). */}
+                <Fact label="Status Akun" value={account ? <AccountStateLine activated_at={account.activated_at} link_state={account.link_state} link_expires_at={account.link_expires_at} /> : EMPTY} />
+                <Fact label="Akses Akun" value={account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[account.status] : EMPTY} />
                 {/* Empty when no period runs or the account is not ACTIVE (BR37). */}
                 <Fact label="Batas Ganti Kata Sandi" value={account?.status === "ACTIVE" ? calendarDate(account.password_change_due_at) : EMPTY} />
             </FactGroup>

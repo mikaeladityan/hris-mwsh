@@ -10,7 +10,15 @@ export type CspOptions = {
   nonce: string;
   /** False for the Vite dev server: HMR needs a relaxed `script-src` and a WebSocket. */
   production: boolean;
+  /** Path of the request. A path of an account link page gets `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. */
+  pathname?: string;
 };
+
+/** The public page of an account link (AA-BR9, AA-AC26). The link is in its URL fragment: no Referer and no cache. */
+const LINK_PAGE_PATHS = new Set(["/aktivasi"]);
+
+const isLinkPage = (pathname: string | undefined): boolean =>
+  pathname !== undefined && LINK_PAGE_PATHS.has(pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
 
 /**
  * - `default-src 'self'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`.
@@ -42,13 +50,18 @@ export function buildCsp({ nonce, production }: CspOptions): string {
   ].join("; ");
 }
 
-/** The headers for every answer. */
+/** The headers for every answer. The route header of a page does not reach the final answer: this is the one place. */
 export function securityHeaders(options: CspOptions): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     "Content-Security-Policy": buildCsp(options),
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "strict-origin-when-cross-origin",
   };
+  if (isLinkPage(options.pathname)) {
+    headers["Referrer-Policy"] = "no-referrer";
+    headers["Cache-Control"] = "no-store";
+  }
+  return headers;
 }
 
 /**
@@ -61,6 +74,33 @@ export function stampSecurityHeaders(response: Response, options: CspOptions): v
   } catch {
     // Immutable headers (`Response.error()`, a redirect from `fetch`): the `setResponseHeader` copy applies.
   }
+}
+
+/**
+ * The body of the request middleware of `start.ts`. The Start runtime gives `request`, `setHeader`, and `remember`; the
+ * logic suite gives fakes, so a test reads the headers of the final answer. The headers go on twice: before `next` (for
+ * the answer that the router builds) and on the finished answer (for a later middleware that builds its own, and for
+ * the route header that would replace them).
+ */
+export async function withSecurityHeaders<T extends { response: Response }>({
+  request,
+  setHeader,
+  remember,
+  production,
+  next,
+}: {
+  request: Request;
+  setHeader: (name: string, value: string) => void;
+  remember: (request: Request, nonce: string) => void;
+  production: boolean;
+  next: () => T | Promise<T>;
+}): Promise<T> {
+  const options = { nonce: newCspNonce(), production, pathname: new URL(request.url).pathname };
+  remember(request, options.nonce);
+  applySecurityHeaders(setHeader, options);
+  const result = await next();
+  stampSecurityHeaders(result.response, options);
+  return result;
 }
 
 /** Sets every security header through `setHeader` (`setResponseHeader` of the Start server, or `Headers.set`). */

@@ -8,6 +8,7 @@ interface FormProps {
     methods: UseFormReturn<any>;
     className?: string;
     noValidate?: boolean;
+    method?: "get" | "post";
     onSubmit?: (e: React.FormEvent) => void;
 }
 

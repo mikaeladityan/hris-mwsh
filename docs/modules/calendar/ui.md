@@ -234,7 +234,7 @@ The same wizard as `/calendar/changes/import` (below), for the import type `sour
 |---|---|---|---|
 | 1 Unggah | No field Alasan. The rules show the columns `DATE`, `KIND`, `NAME`, the cap 64 KiB, and the cap 100 days a year (from the config). Button "Unduh Templat CSV" | `GET /api/app/calendar/import/source/config`, `GET /api/app/calendar/import/source/template`, `POST /api/app/calendar/import/source/preview` | AC84 |
 | 2 Pratinjau | Counts `total_rows`, `valid_rows`, `error_rows`; a table of the years with `day_count`; the issue table with the messages of this file → Import messages (source codes), paged 20 rows. "Jalankan Impor" is disabled while `error_rows` is above 0 (BR54). The confirm dialog names both counts: "<valid> hari dari <n> tahun akan disimpan sebagai data sumber. <error> baris galat." | the preview answer | AC49, AC87 |
-| 3 Jalankan | The bar and the line "Diproses <x> dari <total> baris." The job is one chunk, so the bar goes from the indeterminate state to 100. 409 `SYNC_RUNNING` shows an `Alert` | `POST /api/app/calendar/import/source/execute`, `GET /api/app/calendar/import/source/status/{import_id}` | AC88, AC90 |
+| 3 Jalankan | The bar and the line "Memproses <total> baris." The job is one chunk, so the bar goes from the indeterminate state to 100. 409 `SYNC_RUNNING` shows an `Alert` | `POST /api/app/calendar/import/source/execute`, `GET /api/app/calendar/import/source/status/{import_id}` | AC88, AC90 |
 | 4 Hasil | The counters (days stored), `run_id`, and `requests_created`; a failed run says that no snapshot was stored. The link "Lihat Perubahan" goes to `/calendar/changes?scope=waiting_me`; "Impor Berkas Baru" and "Kembali" (to `/calendar/source`) | – | AC64, AC67 |
 
 Source import messages (the platform codes use the platform texts):
@@ -308,7 +308,7 @@ Step 3, Jalankan (`ImportProgress`):
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Progress bar with percent (`aria-live="polite"`) and the line "Diproses <x> dari <total> baris." | `state`, `progress`, `total_rows` | polls `GET /api/app/calendar/import/entries/status/{import_id}` every 1,000 ms; stops at `completed` and `failed` and on 401, 403, and 429; the bar is indeterminate before the first answer | `calendar:manage` | AC82, AC86 |
+| Progress bar with percent (`aria-live="polite"`) and the line "Memproses <total> baris." | `state`, `progress`, `total_rows` | polls `GET /api/app/calendar/import/entries/status/{import_id}` every 1,000 ms; stops at `completed` and `failed` and on 401, 403, and 429; the bar is indeterminate before the first answer | `calendar:manage` | AC82, AC86 |
 | Status error | "Status impor tidak dapat dimuat." and "Periksa Status" | retry the status query | – | AC86 |
 
 Step 4, Hasil:

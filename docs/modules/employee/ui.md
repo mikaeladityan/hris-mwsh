@@ -406,7 +406,7 @@ One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCod
 | ERROR | `LOCATION_NOT_FOUND` | Lokasi tidak ditemukan | AC54 |
 | ERROR | `LOCATION_COMPANY_MISMATCH` | Lokasi bukan milik perusahaan baris ini | AC54 |
 | ERROR | `EMPLOYEE_TYPE_NOT_FOUND` | Tipe karyawan tidak ditemukan | AC54 |
-| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Pola kerja tidak ditemukan | AC54 |
+| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Mode kerja tidak ditemukan | AC54 |
 | ERROR | `JABATAN_NOT_ASSIGNABLE` | Jabatan tidak dapat Anda berikan | AC54 |
 | ERROR | `JABATAN_CREATE_FORBIDDEN` | Anda tidak berhak membuat posisi atau jabatan baru | AC54 |
 | ERROR | `NEW_POSITION_LIMIT` | Jumlah posisi baru melebihi batas | AC54 |
@@ -491,6 +491,86 @@ Decision dialogs (DS-W04, DS-M03). Each has one primary action.
 
 A 409 on a decision (the state changed, or `IMPORT_CONTENT_CHANGED`) closes the dialog, reloads the batch, and shows the message in an Alert. An uncertain outcome of a decision shows the DS-M07 state in the dialog; the retry is safe because the second call answers 409 and the page reloads the real state (AC74).
 
+## Name tidy-up page (implemented)
+
+Rules: [`README.md`](README.md) → Name tidy-up delta, BR71 to BR75 and AC169 to AC176. Feature code: `apps/web/src/features/settings/name-tidy/` (the page saves a Settings parameter version, so it lives beside the parameter feature, like the quiet hours page of `notification`). Route: `apps/web/src/app/(application)/system-settings/name-tidy/`. The tab belongs to the Settings shell (`docs/modules/settings/ui.md` → Delta "Tab Perapian Nama"). The generic version form is not changed by this job (user decision, 2026-12-24).
+
+### Screen flow (name tidy-up)
+
+Entry point: the tab "Perapian Nama" of the shell "Pengaturan", for every account with `settings:read`.
+
+```mermaid
+flowchart LR
+  shell["/system-settings (tabs)"] -->|"tab Perapian Nama"| page["/system-settings/name-tidy"]
+  page -->|"Simpan"| page
+  page -->|"link Lihat Riwayat Versi"| detail["/system-settings/parameters/name_tidy.rules"]
+```
+
+### Screen design decisions (name tidy-up)
+
+| Decision | Choice | Source |
+|---|---|---|
+| Task | A maker fixes the spelling of words that the name tidy-up must not change, for example `bin`, `SE`, or `McDonald`; a few times a year | BR71, BR72 |
+| Placement | A tab "Perapian Nama" in the Settings shell, route `/system-settings/name-tidy`, guard `settings:read` (user answer Q1, 2026-12-24) | DS-F01 |
+| Floorplan | One page of the Settings shell: a summary region for the current rules and one form region. It is not a list, so no list mode applies | DS-F01, DS-F03 |
+| Create or edit | A page form with one rules group (two fields) and one period group (two fields). It is a page because it is the only content of the tab | DS-F04 |
+| Primary action | "Simpan" in the form footer, one only. "Setel Ulang" is a ghost button that returns the form to the current value | DS-B01, DS-B02 |
+| Save path | The existing version route of Settings (`POST /api/app/settings/parameters/name_tidy.rules/versions`, scope `global`). No new endpoint and no preview (user answer Q1). The value is not sensitive, so the answer is 201 and no approval exists | Settings BR13; BR71 |
+| Word list control | The shadcn `Textarea` (`TextAreaForm`), one word per line, with a counter "n dari 200 kata" (user answer Q2). The form trims each line, drops blank lines, and shows an error under the field per line number | DS-N01, DS-O01 |
+| Short capitals control | The shadcn `Input` with `inputMode="numeric"`, whole number 0 to 10 | DS-N01 |
+| UI term | "Kata pengecualian" for `fixed_words`; the help text is "Kata yang selalu ditulis persis seperti di daftar ini, misalnya bin, SE, atau McDonald." (user answer Q3) | DS-W06 to DS-W11 |
+| Messages | Success toast "Versi dijadwalkan"; field errors under the field; a lost answer follows DS-M07 with "Kirim Ulang" and the same `idempotency_key` | DS-M01, DS-M07; Settings AB7 |
+
+### Page `/system-settings/name-tidy`
+
+```wireframe
+Pengaturan @sidebar | Parameter | Persetujuan | Workflow | Template | Perapian Nama @primary
+Aturan Perapian Nama @primary | Lihat Riwayat Versi @muted
+Aturan Saat Ini: 5 kata pengecualian (bin, binti, van, de, al) | Huruf kapital pendek: 3 | Versi berikutnya mulai 2026-12-30 @muted
+Kata pengecualian @textarea (satu kata per baris, 5 dari 200 kata)
+Batas huruf kapital pendek @input
+Berlaku Mulai @input | Alasan @input
+Setel Ulang @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Summary "Aturan Saat Ini" | `value` of the version with status Berlaku at the global scope (the query reads `status=effective`, the contract enum `SettingsVersionStatus`; the UI word stays "Berlaku"): `fixed_words` (the first 10 words and "dan n lainnya") and `short_capitals_max_letters`; when no version exists the empty text of States (name tidy-up) | `GET /api/app/settings/parameters/name_tidy.rules/versions?scope_level=global&status=effective&take=1` | `settings:read` | AC169, AC175 |
+| Summary "Versi berikutnya" | `effective_from` of the earliest version with status Terjadwal, when one exists. The endpoint orders versions by `effective_from DESC, id` (`settings/api.md` → List query), so `take=1` alone returns the latest. The page reads `total` with `take=1`, then the last page of 100: `page=ceil(total/100)&take=100` (this stays inside the limits `take` 1–100 and `page × take` ≤ 10,000 when `total` ≤ 10,000), and shows the smallest `effective_from` of that page. When `total` is 0, the page shows "Tidak ada versi terjadwal" and makes no second read (the API needs `page` ≥ 1). When `total` is above 10,000, the page shows "Tanggal tidak dapat ditentukan". The second response carries its own `total`. The page accepts the result only when `ceil(total of the second response / 100)` equals the page it asked for (it is still the last page) and the response holds exactly `total − (page − 1) × take` items (the endpoint reads rows and total in two queries, `settings/service_parameter.go:155`, `:162`, so `items` can be empty while `total` is 101). Otherwise (a version was added or cancelled between the two reads, for example 100 → 101) it reads again with the new total, once. A second mismatch shows "Tanggal tidak dapat ditentukan". A second response with `total` 0 shows "Tidak ada versi terjadwal" | `GET /api/app/settings/parameters/name_tidy.rules/versions?scope_level=global&status=scheduled&take=1`, then `…&page=<ceil(total/100)>&take=100` | `settings:read` | AC169 |
+| Info `Alert` | Fixed text: "Nama dirapikan saat disimpan: spasi berlebih dihapus dan huruf awal tiap kata menjadi kapital. Aturan ini berlaku untuk nama karyawan, nama panggilan, tempat lahir, nama akun, dan nama posisi. Nama yang sudah tersimpan berubah hanya saat nama itu disimpan lagi." | – | `settings:read` | AC153, AC157 |
+| Kata pengecualian (textarea) | `fixed_words`, one per line; help text under the field (Q3, kept as the user chose it); under it a second muted line: "Kata bertitik dan kata kapital pendek (jika ada kata lain di luar daftar yang memakai huruf kecil) tetap ditulis seperti diketik, dan menang atas daftar ini. Contoh: Ahmad AL Faruq tetap AL meski daftar memuat al. bin AL menjadi bin al, dan a PT menjadi A Pt, karena kata di luar daftar harus punya huruf kecil yang tetap kecil setelah dirapikan."; counter "n dari 200 kata" | form field | `settings:manage` + `company:access:all` | AC169, AC175, AC176 |
+| Batas huruf kapital pendek (input) | `short_capitals_max_letters`; help text: "Kata kapital sepanjang ini atau lebih pendek tetap kapital jika ada kata di luar daftar yang punya huruf kecil yang tetap kecil setelah dirapikan, misalnya Budi PT tetap Budi PT, tetapi a PT menjadi A Pt. Isi 0 untuk mematikan." | form field | same | AC156, AC169 |
+| Berlaku Mulai (date picker) | `earliest_effective_from` is the lower bound and the default | `GET /api/app/settings/parameters/name_tidy.rules` | `settings:read` | AC169 |
+| Alasan (textarea, required) | – | form field | `settings:manage` + `company:access:all` | AC169 |
+| Simpan | `scope_level` `global`, `value`, `effective_from`, `reason`, `idempotency_key` | `POST /api/app/settings/parameters/name_tidy.rules/versions` | `settings:manage` + `company:access:all` (service check, Settings BR27) | AC169, AC176 |
+| Setel Ulang | – | resets the form to the current value; asks "Buang perubahan?" when the form changed (DS-O05) | – | – |
+| Link "Lihat Riwayat Versi" | – | → `/system-settings/parameters/name_tidy.rules`, where a maker corrects or cancels a scheduled version | `settings:read` | – |
+
+A viewer without both change keys sees the summary and the `Alert`. The fields show the current value as read-only text, and the footer has no "Simpan" (AC169). The form starts with the current value: one word per line in the stored order.
+
+Browser checks, for a fast answer only (the server decides, AC176): a line with a space inside, also a no-break space or another Unicode separator or control character (`data.md` → Name tidy-up: one word definition for the schema, the page, and `Tidy`) → "Baris n: tulis satu kata tanpa spasi."; a line over 30 characters → "Baris n: kata terlalu panjang (maksimal 30 huruf)."; two lines with the same match key (BR72; the page uses the same rune mapping as the loader) → "Baris n: kata ini sudah ada di baris m."; over 200 words → "Daftar terlalu panjang (maksimal 200 kata)."; a number outside 0 to 10 → "Isi angka 0 sampai 10.". Server errors map to fields: `422` on `value` shows under the field that the message names, and an index in a word-list error shows as "Baris index+1"; `422` on `effective_from` and `reason` as in the Settings version form; `403` shows the toast "Anda tidak punya akses untuk mengubah aturan perapian nama."; `409` shows a toast and reloads.
+
+### States (name tidy-up)
+
+| Region | Loading | Empty | Error | No permission |
+|---|---|---|---|---|
+| Summary | line skeleton | "Aturan belum diatur. Menyimpan nama gagal sampai aturan diisi." (BR79: with no value a name save answers 500, so this state means a deployment problem; the catalog sync writes the first value) | `Alert` "Aturan perapian nama gagal dimuat." + "Coba Lagi" | route guard (`settings:read`) |
+| Summary, stored value breaks the parameter schema | – | – | `Alert` "Nilai tersimpan tidak valid. Menyimpan nama gagal sampai aturan diperbaiki." (BR79: an effective version whose value breaks the schema makes a name save answer 500) | – |
+| Form | field skeleton | – (the form always shows; an empty word list is a valid value) | First load: `Alert` "Form gagal dimuat." + "Coba Lagi". After a failed re-read the form stays mounted with its draft and shows "Data terbaru gagal dimuat. Form tetap menampilkan data terakhir." with "Coba Lagi"; the summary shows its own error beside the last data | read-only text, no "Simpan" |
+
+### Permission matrix (name tidy-up)
+
+| Action | Viewer (`settings:read`) | Maker (+ `settings:manage`) | Group maker (+ `company:access:all`) | Other account |
+|---|---|---|---|---|
+| Open the tab and read the rules | allow | allow | allow | deny (route guard) |
+| Save a new version | deny | deny | allow | deny |
+
+The parameter is global, so a save needs both keys (Settings BR27, AC33). The page shows the form and "Simpan" only when the account holds both keys (`settings-access.ts`). The API stays the authority and answers 403.
+
+### Other screens
+
+No other screen changes. The employee create and edit forms, the own profile, the User menu, and the RBAC position screens show the value that the API returns, so after a save they show the tidy text (BR75). They hold no new field, button, or message.
+
 ## Permission matrix
 
 Role × action. A system position passes every check; it is not listed.
@@ -560,3 +640,58 @@ Import screens (planned):
 | Import wizard (planned) | Busy text "Memproses file…" in the upload region only (DS-M04); the table of valid values has its own `Skeleton` | step 2 with 0 rows: "File tidak berisi baris data." (the server answers 400 first, so this shows only after a purge) | 400 and 413 messages in step 1 with "Unggah ulang"; a failed batch load shows a retry banner | route guard (`employee:import`) to the not-allowed page |
 | Batch list (planned) | `TableSkeleton` | "Belum ada impor." with a link "Impor Karyawan" for `employee:import`; "Tidak ada batch yang cocok dengan filter." | retry banner | not-allowed page |
 | Batch detail (planned) | `Skeleton` per section; row table `TableSkeleton` | tab with 0 rows: "Tidak ada baris di tab ini." | 404 not-found page (also for a batch outside the company scope, BR25); a failed poll keeps the last state and shows a retry banner | not-allowed page |
+
+---
+
+# Delta 2026-12-24: account links and no secrets at create (planned)
+
+Rules: [README.md](README.md) → Delta 2026-12-24 (EA rows) and [`auth/README.md`](../auth/README.md) → AA rows. The dialog, the bulk run, the result page, the state line, the filter, and the wording are designed in
+[`auth/ui.md`](../auth/ui.md) → "Change 2026-12-24"; this file does not copy them. It lists what changes on the `employee` screens.
+
+## EA Screen design decisions
+
+| Screen | Task | Floorplan | Change | Rule |
+|---|---|---|---|---|
+| `/employee` list | HR finds accounts that wait for activation and picks up to 200 for a link run | List report, paged (unchanged) | + checkbox column, selection menu "Aksi", filter and column "Status Akun" | DS-F02, DS-G02, DS-G05 |
+| `/employee/new` | HR creates an employee | Object page, create mode (unchanged) | The success message changes; no field changes | DS-F03, DS-M01 |
+| `/employee/$id` group "Akun" | HR reads the account state and makes or voids a link | Object page, display (unchanged) | + state line, "Buat Tautan", "Batalkan Tautan" | DS-F03, DS-B01 |
+| Batch detail (PUBLISHED) | The uploader reads the result | Object page (unchanged) | The credential download goes away for new batches; a link to the list filter appears | DS-B01 |
+| `/me/change-password` | An account with the flag sets a password | Single form page (unchanged) | none | – |
+
+List mode: unchanged, paged 25 (Q13). The selection and the result page: [`auth/ui.md`](../auth/ui.md) → List modes.
+
+## EA Elements
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| List: checkbox column, "Pilih semua hasil filter", menu "Aksi" with "Buat Tautan Akun" | see `auth/ui.md` → `/employee` list | `GET /api/app/employee/employees/selection`, `POST /api/app/employee/account-links/bulk` | `employee:manage` (the column and the menu hide without it) | AA-AC19, AA-AC20 |
+| List: filter and column "Status Akun" | `account_state` | `GET /api/app/employee/employees?account_state=...` | `employee:read` | AA-AC28 |
+| Create: success message | Toast "Karyawan dibuat". The detail opens with an information `Alert` in the group "Akun": "Akun belum bisa dipakai masuk. Buat tautan aktivasi dan kirim ke karyawan." The old text about the default password goes away | – | `employee:manage` | EA-AC1 |
+| Detail: group "Akun" | state line, "Buat Tautan", "Batalkan Tautan" | see `auth/ui.md` → group "Akun" | `employee:read`, `employee:manage` | AA-AC28 |
+| Batch detail, PUBLISHED summary | The existing counts, plus the line "<n> akun dibuat. Buat tautan aktivasi dari Daftar Karyawan." and a link "Lihat Akun Belum Diaktivasi" to `/employee?account_state=NOT_ACTIVATED`. `<n>` is the existing `created_count` of the batch (a fixed fact of the publish). The design keeps no permanent batch-to-employee relation (the staged rows with `employee_id` are deleted at the final state, `employee/data.md:182`), so a live count of "still waiting" is not possible and the screen does not claim one. The text does not show the current state of any employee, so it reveals nothing outside the reader's scope (aa2-s1-F3, aa2-s1-F4). The line shows when `<n>` is above 0 | – | `employee:import` or `employee:import:approve` | EA-AC4 |
+| Batch detail, "Unduh Daftar (sekali)" button (existing, r2b) | Shown **only** when `credentials_available` is true, that is for a batch published before the release. A new batch never shows it. The confirm text stays | `GET /api/app/employee/import/batches/{id}/credentials` (kept to drain, then removed) | `employee:import`, uploader only | EA-AC3 |
+| Approve dialog text (line 231 of the r3 section, **superseded**) | The old line "Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai." goes. New line: "Akun dibuat tanpa kata sandi. Setelah batch selesai, buat tautan aktivasi dari Daftar Karyawan dan kirim ke tiap karyawan." The file download sentence stays only on the detail of a batch that still holds a file (aa-s3-F11) | `POST .../approve` (unchanged) | `employee:import:approve` | EA-AC3 |
+| Old file group texts (the Alerts of AC115 and AC116, for a batch that still holds a file) | The advice "gunakan reset kata sandi di menu Pengguna" changes to "minta HR membuat tautan aktivasi untuk karyawan yang belum masuk" (the reset route is removed) | – | `employee:import` (uploader) | EA-AC3 |
+| Alert "Akun dinonaktifkan" and button "Aktifkan Kembali Akun" (existing) | unchanged. The Alert text now says "…karena kata sandi tidak diatur dalam batas waktu." (it also covers an unactivated account) | `POST /employees/:id/account/reactivate` | `employee:manage` | EA-AC5 |
+
+The text of the Alert "Akun dinonaktifkan" changes from "kata sandi default tidak diganti" to "kata sandi tidak diatur" because the account may never have had a default password (DS-W07: one name for one meaning).
+The column "Status Akun" and the field "Status Akun" in the group "Akun" use the same term; the old header field "Status Akun" of the detail (the account status ACTIVE, PENDING, SUSPENDED) is renamed "Akses Akun" to avoid two meanings under one name.
+
+## EA Permission matrix additions
+
+| Action | `employee:manage` | `employee:read` only | `employee:import` only |
+|---|---|---|---|
+| Checkbox column, "Aksi", bulk run | allow | deny | deny |
+| Make or void a link (single) | allow | deny | deny |
+| Filter and column "Status Akun" | allow | allow | allow (`employee:import` depends on `employee:read`, permissions.yaml:68-73) |
+| Download a credential file made before the release | deny | deny | allow (uploader only, as today) |
+
+`employee:import` and `employee:import:approve` both depend on `employee:read`, so a holder of either key reads the list and sees the filter and the column. The link actions still need `employee:manage` (aa-s3-F12, aa-s2-F9).
+
+## EA States additions
+
+| Region | State | Text |
+|---|---|---|
+| List, filter "Status Akun" with no result | no match | "Tidak ada karyawan dengan status akun ini." (DS-G06) |
+| List, selection | 0 selected | the menu "Aksi" shows **disabled** for a holder of `employee:manage` (DS-G05); the count line is not shown. A holder without `employee:manage` sees no column and no menu |
+| Batch detail | PUBLISHED with `created_count` 0 | the line about links is not shown |

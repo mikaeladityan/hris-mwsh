@@ -1,8 +1,14 @@
 package auth_test
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth/store"
 )
 
 // SP-AC22, SP-BR21, D11: the daily job deletes an ended session row 30 days after it ended. The boundary is exact:
@@ -77,5 +83,64 @@ func TestSPBR21_CleanupMarksSessionsNobodyRefreshedAgain(t *testing.T) {
 	// The refresh row of the idle session is past the retention: the job deleted it after it read it.
 	if n := countTokens(t, e.pool, `family_id = $1`, idleFam); n != 0 {
 		t.Fatalf("the idle family still has %d refresh rows", n)
+	}
+}
+
+// Retro s0-F1, s3-F3, SP-BR21: the session retention is 30 days and does not follow the token retention. With a token
+// retention of 7 days, a session that ended 8 days ago stays and one that ended 31 days ago goes.
+func TestSessionRetentionIgnoresTheTokenRetention(t *testing.T) {
+	e := newEnv(t)
+	run := runTime()
+	fams := map[string]time.Duration{}
+	for name, age := range map[string]time.Duration{"eight": 8 * day, "thirtyone": 31 * day} {
+		fam := e.familyOf(str(t, e.liveSession("acc-"+name, run), "refreshToken"))
+		fams[fam] = age
+		mustExec(t, e.pool, `UPDATE auth_sessions SET ended_at = $2, end_reason = 'LOGOUT' WHERE family_id = $1`, fam, run.Add(-age))
+		mustExec(t, e.pool, `UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE family_id = $1`, fam)
+	}
+
+	if _, err := auth.Cleanup(context.Background(), e.pool, run, 7); err != nil {
+		t.Fatal(err)
+	}
+
+	for fam, age := range fams {
+		present := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE family_id = $1`, fam) == 1
+		if want := age <= 30*day; present != want {
+			t.Fatalf("session ended %v ago: present = %v, want %v", age, present, want)
+		}
+	}
+}
+
+// Retro s3-F6, BR6: 2,500 eligible session rows go in batches of at most 1,000, and the count is the total.
+func TestCleanupDeletesEndedSessionsInBatches(t *testing.T) {
+	e := cleanupEnv(t)
+	run := runTime()
+	mustExec(t, e.pool, `INSERT INTO auth_sessions (id, account_id, family_id, started_at, last_seen_at, absolute_expires_at, device_label, ended_at, end_reason)
+		SELECT 'bs' || i, 'acc', 'bf' || i, $1::timestamptz - interval '60 days', $1::timestamptz - interval '40 days',
+		       $1::timestamptz + interval '30 days', 'Perangkat uji', $1::timestamptz - interval '31 days' - i * interval '1 second', 'LOGOUT'
+		FROM generate_series(0, 2499) AS i`, run)
+
+	// Retro sp-r1-r1-s0-F2: one call of the batch query stops at the batch size. A single DELETE without LIMIT
+	// would remove all 2,500 rows here.
+	cutoff := pgtype.Timestamptz{Time: run.Add(-auth.SessionRetentionDays * day), Valid: true}
+	n, err := store.New(e.pool).DeleteEndedAuthSessions(context.Background(), store.DeleteEndedAuthSessionsParams{Cutoff: cutoff, BatchSize: auth.CleanupBatch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != auth.CleanupBatch {
+		t.Fatalf("one batch deleted %d rows, want %d", n, auth.CleanupBatch)
+	}
+	if left := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE id LIKE 'bs%'`); left != 1500 {
+		t.Fatalf("%d eligible sessions stay after one batch, want 1500", left)
+	}
+
+	// The job loops until no full batch remains, and its count is the total of the rest.
+	res := cleanup(t, e, run)
+
+	if res.SessionsDeleted != 1500 {
+		t.Fatalf("sessions deleted by the job = %d, want the 1500 that remained", res.SessionsDeleted)
+	}
+	if left := scanOne[int](t, e.pool, `SELECT count(*)::int FROM auth_sessions WHERE id LIKE 'bs%'`); left != 0 {
+		t.Fatalf("%d eligible sessions stay", left)
 	}
 }

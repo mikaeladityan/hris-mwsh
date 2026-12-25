@@ -7,10 +7,12 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountlink"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/authsettings"
@@ -18,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/devicesession"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 )
 
 // roleNameSeparator joins the Division and the Position into the display name of a Role (a Role has no stored name).
@@ -85,6 +88,29 @@ func (s *service) updateProfile(ctx context.Context, accountID string, patch fie
 	p.AccountID = accountID
 	p.SetFirstName, p.FirstName = patch.str("first_name")
 	p.SetLastName, p.LastName = patch.text("last_name")
+	// Tidy each sent name by itself (BR76). A request with no name field reads no rules (BR75, AC178). The read
+	// is outside any write and a missing value answers 500 (BR79, AC168).
+	if p.SetFirstName || p.SetLastName {
+		rules, err := s.policy.NameTidyRules(ctx, s.pool, businessDay(s.now(), s.zone))
+		if err != nil {
+			return contract.ResponseMeProfile{}, fmt.Errorf("me: read name tidy rules: %w", err)
+		}
+		if p.SetFirstName {
+			p.FirstName = nametidy.Tidy(p.FirstName, rules)
+			if p.FirstName == "" {
+				return contract.ResponseMeProfile{}, httpx.Validation("Validasi gagal", []httpx.Issue{
+					{Code: "invalid_value", Path: []any{"first_name"}, Message: "Nama depan wajib diisi"}})
+			}
+		}
+		if p.SetLastName && p.LastName.Valid {
+			// A last name that tidies to nothing is cleared, as the empty text of an optional field.
+			last := nametidy.Tidy(p.LastName.String, rules)
+			p.LastName = pgtype.Text{}
+			if last != "" {
+				p.LastName = textOf(last)
+			}
+		}
+	}
 	p.SetPhone, p.Phone = patch.text("phone")
 	p.SetWhatsapp, p.Whatsapp = patch.text("whatsapp")
 	n, err := s.q().UpdateProfile(ctx, p)
@@ -190,6 +216,14 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		}
 		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
 			return err
+		}
+		// The first password of the owner voids a live ACTIVATE link in the same transaction (AA-BR7, AA-AC29): a later
+		// redeem of that link gets the uniform 404. A RESET link stays. The account lock is held, so the void and a redeem
+		// of the same link never run together.
+		if firstLogin {
+			if _, err := accountlink.New().VoidLive(ctx, tx, accountID, accountlink.VoidPasswordSet, accountlink.PurposeActivate); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		if err := devicesession.EndAll(ctx, tx, accountID, devicesession.ReasonPasswordChanged, now); err != nil {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
+import { onlineManager, useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from '@/lib/api-error'
 import { classifyMutationOutcome } from '@/lib/mutation-outcome'
 import { refetchQueryTargetsFresh } from '@/lib/query-refresh'
@@ -45,7 +45,12 @@ function identityError(): ApiOutcomeUnknownError {
   return new ApiOutcomeUnknownError('identity', new Error('The command identity changed before the send.'))
 }
 
-const resolveKeys = (keys: KeyGetter | undefined): readonly QueryKey[] =>
+/** An offline device sends nothing. The attempt keeps its key and payload and waits for a tap on Kirim Ulang (BR31, AC42). */
+function assertOnline(): void {
+  if (!onlineManager.isOnline()) throw new ApiOutcomeUnknownError('network', new Error('The device is offline.'))
+}
+
+const resolveKeys =(keys: KeyGetter | undefined): readonly QueryKey[] =>
   typeof keys === 'function' ? keys() : keys ?? []
 
 const isAccessError = (error: unknown): boolean =>
@@ -102,6 +107,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 
       if (replay) {
         onSend()
+        assertOnline()
         return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity), replay.target)
       }
 
@@ -109,11 +115,14 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
         // The key layer must give back the claimed key: no new key is ever computed here.
         if (sendKey !== key) throw identityError()
         onSend()
+        assertOnline()
         return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity), held.target)
       })
     },
     retry: 0,
-    networkMode: 'online',
+    // 'always': the mutation never pauses. A paused send would leave by itself when the network returns, with the time
+    // of the return (BR31). Offline, `assertOnline` ends the attempt as uncertain; only Kirim Ulang sends it again.
+    networkMode: 'always',
   })
 
   const refreshKeys = useCallback(async (keys: KeyGetter | undefined): Promise<boolean> => {

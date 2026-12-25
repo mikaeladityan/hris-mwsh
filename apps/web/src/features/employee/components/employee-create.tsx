@@ -9,6 +9,7 @@ import { Form } from "@/components/ui/form/main";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
 import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { RequestEmployeeCreateSchema, toRequestEmployeeCreate } from "@hris/shared/employee/employee.schema";
+import { ACCOUNT_CREATED_STATE } from "../employee.nav-state";
 import { useEmployeeFormConfig } from "../use.employee";
 import { useEmployeeCreateSlot, useFormEmployeeCreate, type EmployeeCreateCommand } from "../use.employee-form";
 import { AccountGroup, PersonalGroup, PlacementGroup, type EmployeeCreateFormValues } from "./employee-create-fields";
@@ -66,7 +67,8 @@ export function EmployeeCreate() {
         write,
         toCommand: (values) => toCommand(EmployeeCreateFormSchema.parse(values)),
         // A replay answer (201 with the first result) is a success like any other (E-AC43).
-        onSent: (response) => navigate({ to: "/employee/$id", params: { id: response.id } }),
+        // The state makes the detail show the notice "Akun belum bisa dipakai masuk" once (EA-AC1).
+        onSent: (response) => navigate({ to: "/employee/$id", params: { id: response.id }, state: (previous) => ({ ...previous, ...ACCOUNT_CREATED_STATE }) }),
         failedMessage: SAVE_FAILED_MESSAGE,
         // An email that another account holds (E-AC17).
         conflictField: "email",

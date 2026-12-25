@@ -45,6 +45,15 @@ describe("CsvUploadPanel (AC17)", () => {
         expect(screen.getByRole("link", { name: "Unduh Templat CSV" }).getAttribute("href")).toBe("/api/files/x-import-template");
     });
 
+    // The row limit is a Settings value that a module page may not know yet: without maxRows no number shows.
+    it("without maxRows: the size shows and the row limit follows the import settings, with no row number", () => {
+        const { maxRows: _omitted, ...withoutRows } = rules;
+        setup({ rules: withoutRows });
+        expect(screen.getByText("Maksimal 5 MB. Batas jumlah baris mengikuti pengaturan impor.")).toBeTruthy();
+        expect(screen.queryByText(/1\.000/)).toBeNull();
+        expect(screen.queryByText(/\d+ baris/)).toBeNull();
+    });
+
     it("disables the upload button until a file is chosen, then calls onFile with it", () => {
         const { input, onFile } = setup();
         const upload = screen.getByRole("button", { name: "Unggah Berkas" }) as HTMLButtonElement;

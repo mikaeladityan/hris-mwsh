@@ -106,6 +106,15 @@ describe("create panel (DS-F04, D-5)", () => {
         expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
         await screen.findByText(LABEL_A);
     });
+
+    it("UA-AC1: shows the help text under the password field that sends a new employee to the link", async () => {
+        vi.mocked(lookupService.companies).mockResolvedValue(lookupPage([A]));
+        renderPanel(COMPANY_ADMIN);
+        expect(
+            screen.getByText("Karyawan baru memakai tautan dari halaman karyawan. Kata sandi ini harus diganti saat masuk pertama."),
+        ).toBeTruthy();
+        await screen.findByText(LABEL_A);
+    });
 });
 
 describe("create panel field Perusahaan (AC23, AC7)", () => {

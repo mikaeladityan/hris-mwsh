@@ -2,6 +2,7 @@ package settings_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -200,5 +201,47 @@ func TestRegistryAcceptsAParameterWithoutAFirstValue(t *testing.T) {
 	sensitive.Sensitive = true
 	if err := settings.NewRegistry().AddParameter(sensitive); err != nil {
 		t.Fatalf("a sensitive key without a first value must stay valid: %v", err)
+	}
+}
+
+func refuseOdd(value json.RawMessage) error {
+	if string(value)[len(value)-1]%2 == 1 {
+		return errors.New("odd")
+	}
+	return nil
+}
+
+func TestRegistryRefusesAFirstValueThatFailsTheCheck(t *testing.T) {
+	p := validParameter("test.one")
+	p.Check = refuseOdd
+	p.FirstValue = json.RawMessage(`3`)
+	if err := settings.NewRegistry().AddParameter(p); err == nil {
+		t.Fatal("AddParameter must refuse a first value that the Check refuses")
+	}
+	p.FirstValue = json.RawMessage(`4`)
+	if err := settings.NewRegistry().AddParameter(p); err != nil {
+		t.Fatalf("a first value that passes the Check must stay valid: %v", err)
+	}
+}
+
+func TestRegistryCheckForReturnsTheHookOfTheKey(t *testing.T) {
+	reg := settings.NewRegistry()
+	withCheck := validParameter("test.one")
+	withCheck.Check = refuseOdd
+	if err := reg.AddParameter(withCheck); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.AddParameter(validParameter("test.two")); err != nil {
+		t.Fatal(err)
+	}
+	if check := reg.CheckFor("test.one"); check == nil || check(json.RawMessage(`3`)) == nil {
+		t.Fatal("CheckFor(test.one) must return the hook that refuses 3")
+	}
+	if reg.CheckFor("test.two") != nil || reg.CheckFor("test.missing") != nil {
+		t.Fatal("a key without a hook, or an unknown key, must give nil")
+	}
+	var nilReg *settings.Registry
+	if nilReg.CheckFor("test.one") != nil {
+		t.Fatal("a nil registry must give nil")
 	}
 }

@@ -112,17 +112,16 @@ describe("useSessionCommand", () => {
         expect(execute).toHaveBeenCalledTimes(2);
     });
 
-    it("sends nothing when the account changes while a resend waits offline", async () => {
+    it("sends nothing when the account changes after a resend tapped offline, and nothing leaves when the network returns", async () => {
         execute.mockReset().mockRejectedValueOnce(LOST());
         const { result, store } = setup();
         await act(async () => { await result.current.mine.submit({ name: "a" }).catch(() => undefined); });
 
         onlineManager.setOnline(false);
-        let resend: Promise<unknown> | undefined;
-        await act(async () => { resend = result.current.mine.resend(); await Promise.resolve(); });
+        await act(async () => { await result.current.mine.resend().catch(() => undefined); });
         act(() => store.set(currentUserAtom, user("acc-b")));
         onlineManager.setOnline(true);
-        await act(async () => { await resend?.catch(() => undefined); });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
         expect(execute).toHaveBeenCalledTimes(1);
     });

@@ -113,6 +113,26 @@ func TestCreatePositionRefusesATakenNameWith409(t *testing.T) {
 	}
 }
 
+// AC182 (BR74): a stored name keeps its spacing, so SQL lower misses the pair; the match key finds it.
+func TestCreatePositionRefusesATidyNameThatAStoredNameWithTwoSpacesTakes(t *testing.T) {
+	pool := dbtest.Pool(t)
+	if _, err := pool.Exec(context.Background(), `INSERT INTO positions (id, name, slug, rank, is_system, updated_at)
+		VALUES (gen_random_uuid()::text, 'Rbacadmin  Spasi', 'rbacadmin-spasi', 900, false, now() AT TIME ZONE 'UTC')`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM positions WHERE slug = 'rbacadmin-spasi'`) })
+
+	_, err := createPosition(t, pool, "Rbacadmin Spasi", false)
+
+	if got := statusOf(t, err); got != http.StatusConflict {
+		t.Fatalf("status = %d, want 409", got)
+	}
+	var n int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*)::int FROM positions WHERE name = 'Rbacadmin Spasi'`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("rows = %d, err = %v, want 0", n, err)
+	}
+}
+
 // AC122: a new Jabatan has no permission key.
 func TestCreateRoleHasNoPermissionKey(t *testing.T) {
 	pool := dbtest.Pool(t)

@@ -35,7 +35,6 @@ func TestEveryRouteAnswers401And403(t *testing.T) {
 		{"PATCH", base + "/" + target + "/profile", map[string]any{"first_name": "X"}, "user:update"},
 		{"PATCH", base + "/" + target + "/role", map[string]any{"role_id": roleOther}, "user:update"},
 		{"PATCH", base + "/" + target + "/status", map[string]any{"status": "SUSPENDED"}, "user:update"},
-		{"POST", base + "/" + target + "/reset-password", map[string]any{"password": strongPassword}, "user:update"},
 		{"POST", base + "/" + target + "/username", map[string]any{"username": "abc01"}, "user:update"},
 		{"DELETE", base + "/" + target + "/hard", nil, "user:delete"},
 		{"GET", base + "/" + target + "/act-as-grant", nil, "user:read"},
@@ -354,52 +353,6 @@ func TestSPAC11_SuspendEndsEveryDeviceSession(t *testing.T) {
 	}
 }
 
-// ── POST /users/:id/reset-password ───────────────────────────────────────────
-
-func TestResetPassword(t *testing.T) {
-	e := newEnv(t)
-	e.seedWorld()
-	path := func(id string) string { return base + "/" + id + "/reset-password" }
-	acc := e.account(1, "ACTIVE", roleRegular, "A")
-	e.deviceSession(acc, "fam-r")
-
-	d := data(t, e.do(http.MethodPost, path(acc), e.superToken(), map[string]any{"password": "Adm1n$etPass!"}), 200)
-	if d["success"] != true || len(d) != 1 {
-		t.Fatalf("data = %v, want only success:true (no password echoed back)", d)
-	}
-	if e.liveTokens(acc) != 0 {
-		t.Fatal("refresh tokens stay live after a password reset")
-	}
-	// SP-BR11: the session row ends with ADMIN_RESET in the same transaction.
-	if got := queryOne[string](e, `SELECT end_reason FROM auth_sessions WHERE family_id = 'fam-r'`); got != "ADMIN_RESET" {
-		t.Fatalf("end_reason = %q, want ADMIN_RESET", got)
-	}
-	hash := queryOne[string](e, `SELECT password FROM accounts WHERE id = $1`, acc)
-	if hash == "x" {
-		t.Fatal("the password did not change")
-	}
-	if ok, err := auth.VerifyPassword(hash, "Adm1n$etPass!"); err != nil || !ok {
-		t.Fatalf("the stored password is not the admin-supplied one: %v", err)
-	}
-	rows := e.activityRows()
-	if len(rows) != 1 || rows[0] != email(accSuper)+"|UPDATE|User password reset: "+acc {
-		t.Fatalf("activity = %q", rows)
-	}
-	if strings.Contains(strings.Join(rows, " "), "Adm1n") {
-		t.Fatal("the activity log holds the password")
-	}
-	prot := e.account(2, "ACTIVE", roleProtected, "P")
-	wantStatus(t, e.do(http.MethodPost, path(prot), e.superToken(), map[string]any{"password": "Adm1n$etPass!"}), 403)
-	wantStatus(t, e.do(http.MethodPost, path(missing), e.superToken(), map[string]any{"password": "Adm1n$etPass!"}), 404)
-	wantStatus(t, e.do(http.MethodPost, path(acc), e.superToken(), map[string]any{"password": "weak"}), 422)
-	// The four character rules: each missing class is one issue (the OpenAPI schema checks the length only).
-	rec := e.do(http.MethodPost, path(acc), e.superToken(), map[string]any{"password": "alllowercase"})
-	wantStatus(t, rec, 422)
-	if got := len(decodeMap(t, rec)["details"].([]any)); got != 3 {
-		t.Fatalf("issues = %d, want 3 (upper-case, digit, special): %s", got, rec.Body.String())
-	}
-}
-
 // ── DELETE /users/:id/hard ───────────────────────────────────────────────────
 
 func TestHardDelete(t *testing.T) {
@@ -462,7 +415,6 @@ func TestProtectedRoleIsRecheckedUnderTheGrantLock(t *testing.T) {
 		unchanged            string
 	}{
 		{"changeStatus", http.MethodPatch, "/status", "ACTIVE", map[string]any{"status": "SUSPENDED"}, `SELECT status::text FROM accounts WHERE id = $1`},
-		{"resetPassword", http.MethodPost, "/reset-password", "ACTIVE", map[string]any{"password": "Adm1n$etPass!"}, `SELECT password FROM accounts WHERE id = $1`},
 		{"hardDelete", http.MethodDelete, "/hard", "SUSPENDED", nil, `SELECT status::text FROM accounts WHERE id = $1`},
 	}
 	for i, c := range cases {

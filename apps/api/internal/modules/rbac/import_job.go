@@ -23,6 +23,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -180,11 +181,16 @@ func (s *Service) PreviewImport(ctx context.Context, list string, t *csvimport.T
 		}
 		rv = reviewDivisions(t, all)
 	} else {
+		// One read of the rules per file; a missing value fails the preview before it stores a run (BR79).
+		rules, err := s.nameTidyRules(ctx)
+		if err != nil {
+			return contract.ResponseRbacImportPreview{}, err
+		}
 		all, err := store.New(s.pool).ImportAllPositions(ctx)
 		if err != nil {
 			return contract.ResponseRbacImportPreview{}, fmt.Errorf("read positions: %w", err)
 		}
-		rv = reviewPositions(t, all)
+		rv = reviewPositions(t, all, rules)
 	}
 
 	id := importrun.NewID()
@@ -229,7 +235,8 @@ func sampleOf(valid []importRow) []contract.ImportSampleRow {
 // ImportArgs is the payload of the import job. It holds ids and the actor only (J04): the valid rows stay in
 // import_runs.payload.
 type ImportArgs struct {
-	ImportID   string `json:"import_id"`
+	// ImportID alone makes the unique key (J03, BR52): the actor fields differ between two inserts of one run.
+	ImportID   string `json:"import_id" river:"unique"`
 	List       string `json:"list"`
 	ActorID    string `json:"actor_id"`
 	ActorEmail string `json:"actor_email"`
@@ -323,7 +330,16 @@ type ImportWorker struct {
 
 // NewImportWorker builds the worker from the process dependencies.
 func NewImportWorker(d deps.Deps) *ImportWorker {
-	return &ImportWorker{svc: NewService(d.Pool, d.Logger)}
+	return &ImportWorker{svc: NewService(d.Pool, d.Logger, hrsettings.NewPolicy(platformsettings.NewReader()), d.Now, businessZone(d))}
+}
+
+// businessZone loads Config.BusinessTimeZone. The config check already proved the name, so a failure falls back to UTC.
+func businessZone(d deps.Deps) *time.Location {
+	zone, err := time.LoadLocation(d.Config.BusinessTimeZone)
+	if err != nil {
+		return time.UTC
+	}
+	return zone
 }
 
 // RegisterJobs adds the worker of the module to workers (J01). The module has no periodic job.
@@ -348,6 +364,15 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 	if !ok {
 		return fmt.Errorf("%w: unknown import list", importrun.ErrInvalidPayload)
 	}
+	// The position job reads the rules at its start and tidies the cached typed name with them (BR77, AC181). A
+	// missing value fails the run before any write (BR79). The division job reads none (BR70).
+	var rules nametidy.Rules
+	if def.Name == importPositions {
+		var err error
+		if rules, err = s.nameTidyRules(ctx); err != nil {
+			return err
+		}
+	}
 	return importrun.RunJob(ctx, s.pool, importrun.NewStore(s.pool), importrun.JobSpec[importRow, importResult]{
 		Scope:     importrun.Scope{Module: importModule, ImportType: def.Name, OwnerAccountID: args.ActorID},
 		ImportID:  args.ImportID,
@@ -366,12 +391,12 @@ func (s *Service) runImport(ctx context.Context, args ImportArgs) error {
 			if def.Name == importDivisions {
 				return writeDivisionChunk(ctx, q, rows, res)
 			}
-			return writePositionChunk(ctx, q, rows, res)
+			return writePositionChunk(ctx, q, rows, rules, res)
 		},
 		Finish: func(ctx context.Context, res importResult) {
 			actor := auth.WithUser(ctx, importrun.ActorUser(args.ActorID, args.ActorEmail, args.TargetEmail))
-			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, dilewati %d, gagal %d, ditolak %d",
-				def.Name, res.Created, res.Skipped, res.Failed, res.Rejected))
+			s.activity.Log(actor, activity.Create, fmt.Sprintf("Impor %s selesai: dibuat %d, diperbarui %d, dilewati %d, gagal %d, ditolak %d",
+				def.Name, res.Created, res.Updated, res.Skipped, res.Failed, res.Rejected))
 		},
 	})
 }

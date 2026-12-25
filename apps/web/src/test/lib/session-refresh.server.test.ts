@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createSessionStore,
+  REFRESH_WRITE_SCRIPT,
   requireSession,
   SessionError,
   sessionEndedError,
@@ -137,13 +138,14 @@ describe("a transient refresh failure keeps the session (SP-BR16, SP-AC9, SP-AC2
     const redis: RedisLike = {
       ...base,
       get: base.get,
-      set: (async (...args: Parameters<RedisLike["set"]>) => {
-        // The attemptId write must pass; the write of the answer must fail.
-        if (failWrites && typeof args[1] === "string" && args[1].includes("refresh-2")) throw new Error("redis write failed");
-        return (base.set as (...a: unknown[]) => Promise<unknown>)(...args);
-      }) as RedisLike["set"],
+      set: base.set,
       expire: base.expire,
       del: base.del,
+      eval: async (script, numKeys, ...args) => {
+        // The attemptId write must pass; the compare-and-set that writes the answer must fail (retro sp-r2-r2-s2-F1).
+        if (failWrites && script === REFRESH_WRITE_SCRIPT && String(args[numKeys + 2]).includes("refresh-2")) throw new Error("redis write failed");
+        return base.eval(script, numKeys, ...args);
+      },
     };
     const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
     const id = await store.create(sessionData());
@@ -276,7 +278,7 @@ describe("one refresh at a time per session, two tabs (SP-BR24, SP-AC25, SP-AB12
 describe("Redis unavailable: fail closed (SP-BR23, SP-AC23, SP-AB17)", () => {
   const brokenRedis = (): RedisLike => {
     const boom = () => Promise.reject(new Error("ECONNREFUSED"));
-    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom };
+    return { get: boom, set: boom as RedisLike["set"], expire: boom, del: boom, eval: boom };
   };
 
   it("requireSession answers 503 SESSION_UNAVAILABLE and makes no refresh call", async () => {
@@ -308,6 +310,7 @@ describe("Redis unavailable: fail closed (SP-BR23, SP-AC23, SP-AB17)", () => {
       set: ((...args: Parameters<RedisLike["set"]>) => (down ? Promise.reject(new Error("down")) : (base.set as (...a: unknown[]) => Promise<unknown>)(...args))) as RedisLike["set"],
       expire: base.expire,
       del: base.del,
+      eval: base.eval,
     };
     const store = createSessionStore(redis, { now: () => NOW, lockWaitMs: 1 });
     const id = await store.create(sessionData({ accessExpiresAt: NOW + 900_000 }));

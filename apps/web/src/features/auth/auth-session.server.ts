@@ -51,6 +51,13 @@ const identityOf = (deps: AuthSessionDeps) => ({
  */
 export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Promise<SignInResult> {
   const now = deps.now?.() ?? Date.now();
+  // SP-AC23: with Redis down the answer is 503 and the API gets no call, for a right and for a wrong password alike.
+  try {
+    await deps.store.assertAvailable();
+  } catch (error) {
+    if (error instanceof SessionError) return { ok: false, status: error.status, message: error.message, code: error.code };
+    throw error;
+  }
   let session;
   try {
     session = await deps.api.call("/api/auth/login", "post", { ...identityOf(deps), body: input });

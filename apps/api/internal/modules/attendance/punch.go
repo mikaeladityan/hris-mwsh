@@ -234,8 +234,13 @@ func (s *service) punchTx(ctx context.Context, tx pgx.Tx, emp employeeRow, in pu
 	}
 	note := strings.TrimSpace(in.note)
 	if n := utf8.RuneCountInString(note); len(j.flags) > 0 && (n < noteMinLength || n > noteMaxLength) {
-		// The answer names no flag (BR48, AC70): the screen shows the zone result only.
-		return contract.ResponseAttendancePunch{}, domainError(CodeNoteRequired, "Tambahkan catatan 10 sampai 500 karakter untuk melanjutkan absen")
+		// The answer names no flag (BR48, AC70). It holds the zone result for OUT_OF_ZONE only, so the note step can say
+		// that the point is outside the punch area. Every other case holds no details.
+		var details []any
+		if j.zoneResult == string(contract.AttendanceZoneResultOUTOFZONE) {
+			details = []any{map[string]string{"zone_result": j.zoneResult}}
+		}
+		return contract.ResponseAttendancePunch{}, domainError(CodeNoteRequired, "Tambahkan catatan 10 sampai 500 karakter untuk melanjutkan absen", details...)
 	} else if note != "" && (n < noteMinLength || n > noteMaxLength) {
 		return contract.ResponseAttendancePunch{}, errValidation("note_length", "Catatan 10 sampai 500 karakter", "note")
 	}

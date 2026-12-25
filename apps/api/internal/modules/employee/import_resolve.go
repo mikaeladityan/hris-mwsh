@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -93,7 +94,7 @@ func addKey(set map[string]struct{}, list *[]string, value string) {
 }
 
 // collectImportKeys reads the lookup keys of the rows. It reads cells only; it decides nothing about a row.
-func collectImportKeys(rows []ImportRow, talenta bool) importKeys {
+func collectImportKeys(rows []ImportRow, talenta bool, rules nametidy.Rules) importKeys {
 	var k importKeys
 	sets := map[*[]string]map[string]struct{}{}
 	put := func(list *[]string, value string) {
@@ -105,7 +106,7 @@ func collectImportKeys(rows []ImportRow, talenta bool) importKeys {
 		addKey(set, list, value)
 	}
 	for _, row := range rows {
-		tidy := TidyImportRow(row)
+		tidy := TidyImportRow(row, rules)
 		put(&k.companyCodes, strings.ToUpper(strings.TrimSpace(row.Value(contract.EmployeeImportColumnCompanyCode))))
 		put(&k.divisionNames, normalizeImportText(row.Value(contract.EmployeeImportColumnDivision)))
 		put(&k.locationKeys, normalizeImportText(row.Value(contract.EmployeeImportColumnLocationCode)))
@@ -127,9 +128,9 @@ func collectImportKeys(rows []ImportRow, talenta bool) importKeys {
 // readImportLookups runs the batched reads of one upload: about ten statements however many rows the file has. The
 // caller holds the transaction. A key that the database cannot match is only absent from the maps; the row rules
 // turn that into a row issue.
-func (s *Service) readImportLookups(ctx context.Context, d store.DBTX, rows []ImportRow, talenta bool) (*importLookups, error) {
+func (s *Service) readImportLookups(ctx context.Context, d store.DBTX, rows []ImportRow, talenta bool, rules nametidy.Rules) (*importLookups, error) {
 	q := store.New(d)
-	keys := collectImportKeys(rows, talenta)
+	keys := collectImportKeys(rows, talenta, rules)
 	lk := &importLookups{
 		companies: map[string]store.ResolveImportMasterDataRow{}, divisions: newMatchIndex(), divisionNames: map[string]string{},
 		locations: map[string]*matchIndex{}, employeeTypes: newMatchIndex(), workArrangements: newMatchIndex(),

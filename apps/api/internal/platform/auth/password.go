@@ -1,7 +1,10 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"unicode/utf8"
 
 	"github.com/alexedwards/argon2id"
@@ -20,6 +23,23 @@ func HashPassword(plain string) (string, error) {
 	return hash, nil
 }
 
+// UnusableHash returns the argon2id hash of 32 random bytes that nobody keeps. An account that waits for activation
+// holds it, so no password logs in until the owner redeems a link (AA-BR1, data.md → Unusable password hash). One
+// hash may serve many accounts of one run: nobody holds its preimage. It costs one argon2id hash, so callers make it
+// outside every transaction and lock.
+func UnusableHash() (string, error) {
+	return unusableHashFrom(rand.Reader)
+}
+
+// unusableHashFrom takes the 32 bytes from source. Production passes crypto/rand; a test passes fixed bytes.
+func unusableHashFrom(source io.Reader) (string, error) {
+	raw := make([]byte, 32)
+	if _, err := io.ReadFull(source, raw); err != nil {
+		return "", fmt.Errorf("auth: random bytes: %w", err)
+	}
+	return HashPassword(hex.EncodeToString(raw))
+}
+
 // The length rules of a new password. They equal `new_password` in the OpenAPI spec (8 to 128 characters).
 const (
 	MinPasswordLength = 8
@@ -28,8 +48,7 @@ const (
 
 // PasswordPolicyViolations is the one policy of a new password (BR11, S03): the length and the character
 // classes. It returns the message of each broken rule, length rules first, and nil when the password passes.
-// The change-password route and the start check of NEW_ACCOUNT_DEFAULT_PASSWORD both call it, so the
-// first-login change is always possible with the default value.
+// The change-password route and the check of a NEW_ACCOUNT_DEFAULT_PASSWORD value that is set both call it.
 func PasswordPolicyViolations(password string) []string {
 	var out []string
 	switch n := utf8.RuneCountInString(password); {

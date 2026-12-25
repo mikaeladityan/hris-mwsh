@@ -34,6 +34,8 @@ type Props = {
     /** The `Per tanggal` filter of the Penempatan tab (URL `as_of`). */
     asOf?: string;
     onAsOfChange?: (asOf: string | undefined) => void;
+    /** True on the navigation that follows a successful create: the group "Akun" shows its notice (EA-AC1). */
+    accountCreated?: boolean;
 };
 
 const EMPTY = "—";
@@ -45,7 +47,7 @@ const calendarDate = (value: string | null) => (value ? formatCalendarDate(new D
  * `/employee/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, Kontrak, and Riwayat Status.
  * The tab Kontrak mounts here when its component exists (organization T43); until then its URL value falls back.
  */
-export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Props) {
+export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange, accountCreated = false }: Props) {
     const detail = useEmployeeDetail(id);
     const [editOpen, setEditOpen] = useState(false);
     const [statusOpen, setStatusOpen] = useState(false);
@@ -109,7 +111,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <dl className="grid gap-4 sm:grid-cols-3">
                     <Fact label="Perusahaan" value={employee.company.name} />
                     <Fact label="Bergabung" value={calendarDate(employee.join_date)} />
-                    <Fact label="Status Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
+                    <Fact label="Akses Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
                 </dl>
             </div>
 
@@ -117,7 +119,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <Alert variant="warning">
                     <AlertTitle>Akun dinonaktifkan</AlertTitle>
                     <AlertDescription>
-                        Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
+                        Akun login dinonaktifkan karena kata sandi tidak diatur dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
                     </AlertDescription>
                 </Alert>
             )}
@@ -133,7 +135,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                     <CardContent className="p-4 md:p-6">
                         <TabsContent value="ringkasan" className="space-y-8">
                             <PersonalDataGroup employee={employee} />
-                            <AccountGroup employee={employee} />
+                            <AccountGroup employee={employee} justCreated={accountCreated} />
                         </TabsContent>
                         <TabsContent value="penempatan">
                             <AssignmentTab employeeId={employee.id} asOf={asOf} onAsOfChange={(next) => onAsOfChange?.(next)} />

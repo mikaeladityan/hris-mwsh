@@ -508,7 +508,7 @@ describe("the note step (AC11, AC68, AC69, AC70)", () => {
 
   it("names the zone only when the server says OUT_OF_ZONE", async () => {
     vi.mocked(attendanceService.clockIn).mockRejectedValueOnce(
-      new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED", zone_result: "OUT_OF_ZONE" }),
+      new ApiClientError(422, "Catatan wajib", { code: "NOTE_REQUIRED", details: { zone_result: "OUT_OF_ZONE" } }),
     );
     show(todayOf());
     await walkToConfirm();

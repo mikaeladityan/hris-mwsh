@@ -1,10 +1,13 @@
 package user
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -12,8 +15,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/nametidy"
 )
 
 const (
@@ -23,6 +28,11 @@ const (
 type handler struct {
 	pool     *pgxpool.Pool
 	activity *activity.Writer
+	links    *linkService
+	// policy reads the Settings parameter name_tidy.rules (BR71). now and zone give its business date.
+	policy *hrsettings.Policy
+	now    func() time.Time
+	zone   *time.Location
 }
 
 // listQuery is the validated query of the list. The request validator checked the types and the bounds.
@@ -107,21 +117,37 @@ func checkPassword(password string) error {
 	return nil
 }
 
-// trimmedFirstName applies the trim and the minimum length of the first name (the schema checks them before the trim).
-func trimmedFirstName(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
+// nameTidyRules reads the tidy rules once for a request that sends a name field, before any write (BR74, BR75).
+// A missing value is an error: the handler answers 500 with a fixed message and stores nothing (BR79, AC168).
+func (h *handler) nameTidyRules(ctx context.Context) (nametidy.Rules, error) {
+	rules, err := h.policy.NameTidyRules(ctx, h.pool, businessDate(h.now(), h.zone))
+	if err != nil {
+		return nametidy.Rules{}, fmt.Errorf("user: read name tidy rules: %w", err)
+	}
+	return rules, nil
+}
+
+// businessDate is today as a calendar date in the business time zone.
+func businessDate(now time.Time, zone *time.Location) time.Time {
+	local := now.In(zone)
+	return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+// tidiedFirstName tidies the first name and applies the minimum length (the schema checks the raw text first).
+func tidiedFirstName(raw string, rules nametidy.Rules) (string, error) {
+	name := nametidy.Tidy(raw, rules)
 	if name == "" {
 		return "", errValidation("too_small", "Nama depan tidak boleh kosong", "first_name")
 	}
 	return name, nil
 }
 
-// trimmedLastName trims the last name and stores an empty string as null.
-func trimmedLastName(raw *string) *string {
+// tidiedLastName tidies the last name and stores an empty result as null.
+func tidiedLastName(raw *string, rules nametidy.Rules) *string {
 	if raw == nil {
 		return nil
 	}
-	name := strings.TrimSpace(*raw)
+	name := nametidy.Tidy(*raw, rules)
 	if name == "" {
 		return nil
 	}
@@ -180,7 +206,11 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	firstName, err := trimmedFirstName(body.FirstName)
+	rules, err := h.nameTidyRules(r.Context())
+	if err != nil {
+		return err
+	}
+	firstName, err := tidiedFirstName(body.FirstName, rules)
 	if err != nil {
 		return err
 	}
@@ -197,7 +227,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	}
 	created, err := createUser(r.Context(), h.pool, h.activity, createInput{
 		email: strings.ToLower(string(body.Email)), password: body.Password, roleID: body.RoleId,
-		firstName: firstName, lastName: trimmedLastName(body.LastName), companyIDs: companyIDs,
+		firstName: firstName, lastName: tidiedLastName(body.LastName, rules), companyIDs: companyIDs,
 	}, actor)
 	if err != nil {
 		return err
@@ -225,8 +255,13 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 	if body.FirstName == nil && !in.setLastName {
 		return errValidation("custom", "Minimal satu field harus diisi")
 	}
+	// Both name fields are optional here, and the check above ensures that at least one is sent: read the rules.
+	rules, err := h.nameTidyRules(r.Context())
+	if err != nil {
+		return err
+	}
 	if body.FirstName != nil {
-		name, err := trimmedFirstName(*body.FirstName)
+		name, err := tidiedFirstName(*body.FirstName, rules)
 		if err != nil {
 			return err
 		}
@@ -237,7 +272,7 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 		if err := json.Unmarshal(body.LastName, &last); err != nil {
 			return errValidation("invalid_type", "Nama belakang harus berupa teks", "last_name")
 		}
-		in.lastName = trimmedLastName(last)
+		in.lastName = tidiedLastName(last, rules)
 	}
 	id := r.PathValue("id")
 	if err := refuseRealActor(actor, id); err != nil {
@@ -290,29 +325,6 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	httpx.WriteSuccess(w, http.StatusOK, updated)
-	return nil
-}
-
-func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
-	actor, err := middleware.UserFromRequest(r)
-	if err != nil {
-		return err
-	}
-	body, err := decodeBody[contract.RequestUserPassword](r)
-	if err != nil {
-		return err
-	}
-	if err := checkPassword(body.Password); err != nil {
-		return err
-	}
-	id := r.PathValue("id")
-	if err := refuseRealActor(actor, id); err != nil {
-		return err
-	}
-	if err := resetPassword(r.Context(), h.pool, h.activity, id, body.Password, actor); err != nil {
-		return err
-	}
-	httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})
 	return nil
 }
 

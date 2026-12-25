@@ -143,6 +143,95 @@ The service worker only posts a `resync` message to open windows on `pushsubscri
 
 The worker has no `fetch` handler, no `caches` call, and no import. Scope `/`.
 
+## Quiet hours page (implemented, plan `docs/plans/2026-12-24-notification-quiet-hours.md`)
+
+Rules: [`quiet-hours.md`](quiet-hours.md) BR49 to BR58. Feature code: `apps/web/src/features/settings/quiet-hours/`
+(the page saves a Settings parameter version, so it lives beside the parameter feature). Route:
+`apps/web/src/app/(application)/system-settings/quiet-hours/`. The tab belongs to the Settings shell
+(`docs/modules/settings/ui.md` → delta "Tab Jam Tenang").
+
+### Screen flow (quiet hours)
+
+Entry point: the tab "Jam Tenang" of the shell "Pengaturan", for every account with `settings:read`.
+
+```mermaid
+flowchart LR
+  shell["/system-settings (tabs)"] -->|"tab Jam Tenang"| page["/system-settings/quiet-hours"]
+  page -->|"Simpan"| page
+  page -->|"link Lihat Riwayat Versi"| detail["/system-settings/parameters/notification.quiet_hours"]
+```
+
+### Screen design decisions (quiet hours)
+
+| Decision | Choice | Source |
+|---|---|---|
+| Task | A maker sets the daily window in which a device push waits; rarely (a few times a year) | BR49, BR57 |
+| Placement | A tab "Jam Tenang" in the Settings shell, route `/system-settings/quiet-hours`, guard `settings:read` (user, 2026-12-24, option 1) | BR57; DS-F01 |
+| Floorplan | One page of the Settings shell. It has a summary region for the current value and one form region. The page is not a list, so no list mode applies | DS-F01, DS-F03 |
+| Create or edit | A page form with one field group (four fields) and a period group (two fields). It is a page, not a side panel, because the page is the only content of the tab | DS-F04 |
+| Primary action | "Simpan" in the form footer, one only. "Setel Ulang" is a ghost button that returns the form to the current value | DS-B01, DS-B02 |
+| Save path | The existing version route of Settings (`POST /api/app/settings/parameters/notification.quiet_hours/versions`, scope `global`). No new endpoint. The value is not sensitive, so the answer is 201 and no approval exists | BR13, BR49 |
+| Messages | Success toast "Versi dijadwalkan"; field errors under the field; a lost answer follows DS-M07 with "Kirim Ulang" and the same `idempotency_key` | DS-M01, DS-M07; Settings AB7 |
+| Time zone control | The IANA combobox of the location form (`apps/web/src/features/settings/master-data/time-zones.ts`, Indonesian zones first) | DRY (guideline 3) |
+| Time control | The shadcn `Input` with `type="time"` and `step` of 60 seconds; the value is `HH:MM` in 24 hours | DS-N01 |
+
+### Page `/system-settings/quiet-hours`
+
+```wireframe
+Pengaturan @sidebar | Parameter | Persetujuan | Workflow | Template | Jam Tenang @primary
+Jam Tenang Notifikasi @primary | Lihat Riwayat Versi @muted
+Nilai Saat Ini: Aktif, 22.00 sampai 06.00 (Asia/Jakarta) | Versi berikutnya mulai 2026-12-30 @muted
+Aktif @switch | Mulai @input | Selesai @input | Zona Waktu @select
+Berlaku Mulai @input | Alasan @input
+Dampak: versi yang diakhiri atau diganti @table
+Setel Ulang @muted | Simpan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Summary "Nilai Saat Ini" | `value` of the version with status Berlaku at the global scope (`enabled`, `start`, `end`, `time_zone`), formatted as "Aktif, 22.00 sampai 06.00 (<zona>)" or "Tidak aktif"; "Belum diatur" when no version exists | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=effective&take=1` | `settings:read` | AC84, AC93 |
+| Summary "Versi berikutnya" | `effective_from` and `value` of the earliest version with status Terjadwal, when one exists. The list is ordered by `effective_from` descending, so the page reads every page of `status=scheduled` (`take=100`, `nextListPage`) and keeps the smallest `effective_from` | `GET /api/app/settings/parameters/notification.quiet_hours/versions?scope_level=global&status=scheduled&take=100&page=n` | `settings:read` | AC94 |
+| Info `Alert` | Fixed text: "Push yang jatuh pada jam tenang ditunda sampai jam tenang selesai. Jika jam tenang berakhir tepat pada atau setelah batas waktu pengiriman, push tidak dikirim. Notifikasi di lonceng tetap masuk." | – | `settings:read` | AC78, AC79, AC91 |
+| Aktif (switch) | `enabled` | form field | `settings:manage` + `company:access:all` | AC86 |
+| Mulai, Selesai (time inputs) | `start`, `end` | form fields; the helper text under Selesai says "Boleh lewat tengah malam." | same | AC81, AC88 |
+| Zona Waktu (combobox) | `time_zone`; options: `timeZoneOptions()` of `time-zones.ts` (Indonesian zones first, then the zones of `Intl.supportedValuesOf("timeZone")` that have an area) plus the area-less names `UTC`, `EST5EDT`, `CST6CDT`, `MST7MDT`, and `PST8PDT` at the end as suggestions. The field also takes free entry: a typed name that is not in the list is accepted when it matches the schema pattern and is not `Local` (for example `GMT`); the server `Check` then loads the name and decides (BR50, AC95). A name that the server cannot load gives the form-level 422 of BR60. The quiet-hours form builds its own list; the location form keeps its list, because a location zone must have an area (data.md of Settings, CHECK) | form field | same | AC82, AC88, AC95 |
+| Berlaku Mulai (date picker) | `earliest_effective_from` is the lower bound and the default (`GET /api/app/settings/parameters/notification.quiet_hours`) | form field | same | AC86, AC94 |
+| Alasan (textarea, required) | – | form field | same | AC86 |
+| Dampak (read-only section) | `affected_versions[]` (`effective_from`, `effective_to`, `value`, `change`: Diakhiri or Diganti); no account count (global scope has none) | `GET /api/app/settings/parameters/notification.quiet_hours/impact?scope_level=global&effective_from` after each change of Berlaku Mulai; not a gate, "Simpan" stays enabled (DS-O04) | `settings:manage` | AC96 |
+| Simpan | `scope_level` `global`, `value`, `effective_from`, `reason`, `idempotency_key` | `POST /api/app/settings/parameters/notification.quiet_hours/versions` | `settings:manage` + `company:access:all` (service check, Settings BR27) | AC86, AC87, AC88 |
+| Setel Ulang | – | resets the form to the current value; asks "Buang perubahan?" when the form changed (DS-O05) | – | – |
+| Link "Lihat Riwayat Versi" | – | → `/system-settings/parameters/notification.quiet_hours`, where a maker corrects or cancels a scheduled version | `settings:read` | – |
+
+A viewer without the change permission sees the summary and the `Alert`. The fields show the current
+value as read-only text, and the footer has no "Simpan" (AC93). The form fields start with the
+current value; when `enabled` is false, the time and zone fields stay editable so a maker can prepare a window.
+Errors (BR60, decision 2026-12-24: form level, the smaller change): the form schema of `packages/shared`
+checks the time format of `start` and `end`, that they differ, and the form of `time_zone` (the schema pattern, and
+not `Local`) in the browser, and shows each error under its field. It cannot load a zone, so a pattern-valid name that
+the server refuses, such as `Mars/Base`, is sent. The API 422 for a bad value carries the location `value` and a generic message (`service_version.go:205`); it names no inner field,
+so the page shows that message in an `Alert` at the top of the form and maps it to no field. The `Check` hook
+of Settings gets no field location. `422` on `effective_from` and `reason` maps to those fields, as in the Settings
+version form. `403` shows the toast "Anda tidak punya akses untuk mengubah jam tenang."; `409` shows a toast and reloads.
+
+### States (quiet hours)
+
+| Region | Loading | Empty | Error | No permission |
+|---|---|---|---|---|
+| Summary | line skeleton | "Belum diatur. Push dikirim tanpa jam tenang." | `Alert` "Nilai jam tenang gagal dimuat." + "Coba Lagi" | route guard (`settings:read`) |
+| Form | field skeleton | – (the form always shows) | `Alert` "Form gagal dimuat." + "Coba Lagi"; a server 422 on `value`: `Alert` at the top of the form with the server message | read-only text, no "Simpan" |
+| Dampak | section skeleton | "Isi Berlaku Mulai untuk melihat dampak." | "Dampak gagal dimuat. Perubahan tetap bisa disimpan." | section hidden |
+
+## Permission matrix (quiet hours)
+
+| Action | Viewer (`settings:read`) | Maker (+ `settings:manage`) | Group maker (+ `company:access:all`) | Other account |
+|---|---|---|---|---|
+| Open the tab and read the value | allow | allow | allow | deny (route guard) |
+| Save a new version | deny | deny | allow | deny |
+
+The parameter is global, so a save needs both keys (Settings BR27, AC33). The page shows the form and "Simpan"
+only when the account holds both keys (`settings-access.ts`). Any other account with `settings:read` sees the
+read-only view. The API stays the authority and answers 403 (AC87 pattern).
+
 ## Permission matrix
 
 | Action | Signed-in account | Act-as session |

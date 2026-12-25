@@ -3,15 +3,18 @@ package importrun_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 )
 
@@ -44,7 +47,7 @@ func TestCleanup(t *testing.T) {
 	c.now = c.now.Add(10 * time.Minute)
 	freshPreview := createRun(t, s, scopeA, 2, 1)
 
-	doneOld := activeRun(t, s, 2, 1)
+	doneOld := doneRun(t, s, 2, 1)
 	if err := s.Complete(ctx, doneOld.ID, json.RawMessage(`{}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -119,6 +122,103 @@ func TestCleanupJustBeforeTheLimits(t *testing.T) {
 	c.now = c.now.Add(importrun.PreviewTTL - time.Second)
 	if previews, _, err := s.Cleanup(context.Background(), 500); err != nil || previews != 0 || !exists(t, run.ID) {
 		t.Fatalf("a preview inside 30 minutes must stay: %d %v", previews, err)
+	}
+}
+
+// s7-F1 (D03, BR16): an Enqueue transaction moves a run to queued before the expiry and commits after it. The
+// cleanup selected the run as previewed; it waits on the row lock and must not delete the queued run.
+func TestCleanupSkipsRunQueuedByOpenEnqueue(t *testing.T) {
+	seedOwners(t)
+	s, c := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	run := createRun(t, s, scopeA, 2, 1)
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := s.Enqueue(ctx, tx, scopeA, run.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	late := importrun.NewStore(pool).WithClock(func() time.Time { return c.now.Add(importrun.PreviewTTL + time.Minute) })
+	type result struct {
+		n   int64
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		n, err := late.DeleteExpiredPreviews(ctx, 10)
+		done <- result{n, err}
+	}()
+	// The delete reads the committed previewed row and waits on the row lock of the open transaction. Commit only when
+	// an observer connection sees that block: a fixed sleep would pass when the delete starts after the commit.
+	var enqueuePID int
+	if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&enqueuePID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var blocked bool
+		if err := pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1::int = ANY(pg_blocking_pids(pid)))`,
+			enqueuePID).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+		if blocked {
+			break
+		}
+		select {
+		case early := <-done:
+			t.Fatalf("the delete ended before the enqueue transaction committed: deleted = %d, err = %v", early.n, early.err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the delete never waited on the enqueue transaction")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil || got.n != 0 {
+		t.Fatalf("deleted = %d, err = %v; a queued run must stay", got.n, got.err)
+	}
+	if after, err := s.Get(ctx, pool, scopeA, run.ID); err != nil || after.State != importrun.StateQueued {
+		t.Fatalf("run = %+v, err = %v, want queued", after, err)
+	}
+}
+
+// dropBeforeExec deletes the run right before the first write of a transaction, as a cleanup that ran between the
+// read and the UPDATE of Enqueue.
+type dropBeforeExec struct {
+	store.DBTX
+	drop func()
+}
+
+func (d dropBeforeExec) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	d.drop()
+	return d.DBTX.Exec(ctx, sql, args...)
+}
+
+// s9-F2 (BR10): a preview that cleanup deleted between the read and the UPDATE is unknown (404), not "not previewed" (409).
+func TestEnqueueAfterPreviewDeletedIsNotFound(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	run := createRun(t, s, scopeA, 2, 1)
+
+	wrapped := dropBeforeExec{DBTX: pool, drop: func() {
+		if _, err := pool.Exec(ctx, `DELETE FROM import_runs WHERE id = $1::uuid`, run.ID); err != nil {
+			t.Error(err)
+		}
+	}}
+	if _, err := s.Enqueue(ctx, wrapped, scopeA, run.ID, ""); !errors.Is(err, importrun.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
 

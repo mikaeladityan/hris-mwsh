@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IMPORT_FILE_ERROR_MESSAGES } from "@/components/import/import-error-messages";
 import { ApiClientError } from "@/lib/api-error";
 import type { ResponseOrganizationImportPreviewDTO, ResponseOrganizationImportStatusDTO } from "@/lib/contract-types";
 
@@ -78,9 +79,9 @@ describe("Unggah step", () => {
   });
 
   it("sends the chosen file to the preview and shows an upload error inline", () => {
-    hooks.preview = { data: undefined, error: new ApiClientError(413, "Berkas melebihi batas ukuran"), isPending: false };
+    hooks.preview = { data: undefined, error: new ApiClientError(413, "The file is over the size limit.", { code: "IMPORT_ROW_LIMIT" }), isPending: false };
     setup();
-    expect(screen.getByText("Berkas melebihi batas ukuran")).toBeTruthy();
+    expect(screen.getByText(IMPORT_FILE_ERROR_MESSAGES.IMPORT_ROW_LIMIT)).toBeTruthy();
     const file = new File(["a"], "jenis.csv", { type: "text/csv" });
     fireEvent.change(screen.getByLabelText("Pilih berkas CSV"), { target: { files: [file] } });
     fireEvent.click(screen.getByRole("button", { name: "Unggah Berkas" }));

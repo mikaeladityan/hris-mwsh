@@ -1,8 +1,10 @@
 // app/src/features/auth/auth.service.ts
 import { ApiClientError } from "@/lib/api-error";
 import { unwrapBff } from "@/lib/bff-result";
-import { actAsMeFn, loginFn, logoutFn, shellSessionFn } from "./auth.functions";
+import { actAsMeFn, linkRedeemFn, loginFn, logoutFn, shellSessionFn } from "./auth.functions";
 import type {
+  RequestAuthLinkRedeemDTO,
+  ResponseAuthLinkRedeemDTO,
   ResponseAuthMeDTO,
   ResponseLoginDTO,
   RequestLoginDTO,
@@ -18,6 +20,17 @@ export async function login(input: RequestLoginDTO): Promise<ResponseLoginDTO> {
   // `code` is set for a failure of the BFF itself (503 `SESSION_UNAVAILABLE`, SP-BR23): the form can tell it from a wrong password.
   if (!result.ok) throw new ApiClientError(result.status, result.message, result.code ? { code: result.code } : undefined);
   return { user: result.user };
+}
+
+/**
+ * Set a password with an account link (AA-BR7). The route is public, so no session handler runs: `unwrapBff` would end a
+ * session on a 401. A refused call throws `ApiClientError` with its status and body. A lost send rejects with the raw error;
+ * the page treats it as an unknown outcome (AA-AC32). The answer holds no token and sets no cookie (AA-BR8).
+ */
+export async function redeemLink(input: RequestAuthLinkRedeemDTO): Promise<ResponseAuthLinkRedeemDTO> {
+  const result = await linkRedeemFn({ data: input });
+  if (!result.ok) throw new ApiClientError(result.status, result.message, result.body);
+  return result.data;
 }
 
 /** The BFF revokes the refresh family, deletes the session, and clears the cookie (ADR 0033 §7). */
