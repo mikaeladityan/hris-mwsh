@@ -80,6 +80,9 @@ func unitsFromDays(days string) (int32, error) {
 		s = strings.TrimPrefix(s, "+")
 	}
 	whole, fraction, _ := strings.Cut(s, ".")
+	if whole == "" && fraction == "" {
+		return 0, errDaysFormat // no digit at all: an empty cell, "+", "-", or "." is not zero days
+	}
 	if whole == "" {
 		whole = "0"
 	}
