@@ -67,7 +67,7 @@ The `team` tab reads the tree with one query, not one per employee (see flow.md,
 | 422 | `VALIDATION_ERROR` | a malformed field, an unknown field, a missing key | planned |
 | 422 | `INSUFFICIENT_BALANCE` | the hold exceeds the available balance (BR16) | planned |
 | 422 | `BACKDATE_LIMIT` | the start is past the limit (BR12) | planned |
-| 422 | `ATTACHMENT_REQUIRED`, `ATTACHMENT_INVALID` | BR13 | planned |
+| 422 | `ATTACHMENT_REQUIRED`, `ATTACHMENT_INVALID` | BR13. Named on `POST /me/requests` (also a resubmit) and `POST /requests` in the spec (amendment A6) | planned |
 | 422 | `OVERLAP` | BR15 | planned |
 | 422 | `RESUBMIT_INVALID` | the parent of a resubmit is not an own rejected request of the same kind, type, and sub-kind (BR9). A parent that already has a parent gives `RESUBMIT_LIMIT` only when the parent is an own request; a foreign or unknown parent gives `RESUBMIT_INVALID` first (to4-s1-F4) | planned |
 | 422 | `NO_WORK_DAY` | the range has no work day (leave BR9) | planned |
