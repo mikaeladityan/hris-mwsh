@@ -254,10 +254,12 @@ func (a *TypeAdmin) execute(ctx context.Context, user auth.User, op, key string,
 			return TypeResult{Type: view}, err
 		}
 		lastErr = err
-		// A lost race on the key, or a code that the first of two equal creates just took: read the stored result once.
+		// A lost race on the key, a code that the first of two equal creates just took, or a state that the first of two
+		// equal toggles just set: read the stored result once. With no stored result, the second attempt gives the same
+		// error again, and the caller gets it (s37-F1).
 		var app *httpx.AppError
-		codeTaken := errors.As(err, &app) && app.Code == "TYPE_CODE_TAKEN"
-		if !codeTaken && !errors.Is(err, errCommandRaced) {
+		raced := errors.As(err, &app) && (app.Code == "TYPE_CODE_TAKEN" || app.Code == "TYPE_STATE_CONFLICT")
+		if !raced && !errors.Is(err, errCommandRaced) {
 			return TypeResult{}, err
 		}
 	}

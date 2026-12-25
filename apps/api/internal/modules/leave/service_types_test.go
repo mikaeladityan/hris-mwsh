@@ -234,6 +234,93 @@ func TestLeaveTypeWritesNeedCompanyAll(t *testing.T) {
 
 // BR12, AC15: a request keeps the copy of its type from the submit date. The reader returns a value, so a later
 // change of the type does not reach a copy taken before it, and a new read sees the new attributes.
+// waitForRowLockWaits polls until n backends wait for a row lock of a leave type. It fails after a bounded wait.
+func (e *typeEnv) waitForRowLockWaits(n int) {
+	e.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if e.count(`SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%FOR UPDATE OF i, t%'`) >= n {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.t.Fatalf("fewer than %d requests waited for the type row", n)
+}
+
+// s37-F1 (S11, D03): two requests with one key pass the replay check before the first one commits. The second one finds
+// the new state, retries, and reads the stored result: both answer success, one is a replay, and one activity line is
+// written. The same holds for the deactivation.
+func TestLeaveTypeToggleSameKeyRace(t *testing.T) {
+	for _, active := range []bool{true, false} {
+		name := "deactivate"
+		if active {
+			name = "activate"
+		}
+		t.Run(name, func(t *testing.T) {
+			e := newTypeEnv(t)
+			ctx := e.allCompanies()
+			created, err := e.admin.Create(ctx, newType(keyA, "RACE"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := created.Type.ID
+			if active { // start from the other state
+				if _, err := e.admin.Deactivate(ctx, id, keyB); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lines := e.count(`SELECT count(*) FROM logging_activities`)
+
+			hold, err := e.pool.Begin(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback(context.Background()) }()
+			if _, err := hold.Exec(context.Background(), `SELECT 1 FROM reference_list_items WHERE id = $1 FOR UPDATE`, id); err != nil {
+				t.Fatal(err)
+			}
+			type answer struct {
+				res TypeResult
+				err error
+			}
+			answers := make(chan answer, 2)
+			for range 2 {
+				go func() {
+					var res TypeResult
+					var err error
+					if active {
+						res, err = e.admin.Activate(ctx, id, keyC)
+					} else {
+						res, err = e.admin.Deactivate(ctx, id, keyC)
+					}
+					answers <- answer{res, err}
+				}()
+			}
+			e.waitForRowLockWaits(2)
+			if err := hold.Commit(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			replays := 0
+			for range 2 {
+				a := <-answers
+				if a.err != nil {
+					t.Fatalf("one of two equal requests failed: %v", a.err)
+				}
+				if a.res.Replayed {
+					replays++
+				}
+			}
+			if replays != 1 {
+				t.Fatalf("replays = %d, want 1", replays)
+			}
+			if got := e.count(`SELECT count(*) FROM logging_activities`) - lines; got != 1 {
+				t.Fatalf("activity lines = %d, want 1", got)
+			}
+		})
+	}
+}
+
 func TestLeaveTypeSnapshot_BR12(t *testing.T) {
 	e := newTypeEnv(t)
 	ctx := e.allCompanies()
