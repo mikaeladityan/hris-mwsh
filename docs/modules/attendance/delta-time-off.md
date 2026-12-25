@@ -61,8 +61,8 @@ Rules for this change:
 
 | Item | Change |
 |---|---|
-| Daily status enum | Add `EXCUSED`. The OpenAPI enum and the CHECK constraint on the daily status column change together (L261, L546). The migration adds the value to the CHECK. Old rows stay valid |
-| Anomaly enum | Add `PUNCH_ON_EXCUSED_DAY` (soft). Same two places |
+| Daily status enum | Add `EXCUSED`. The OpenAPI enum `AttendanceDailyStatus` and the Postgres enum `attendance_daily_status` (column `attendance_records.daily_status`, `00038`) change together (L261, L546). There is no CHECK on the column. The migration rebuilds the type with all old members and the new one, as `00024` did, because the parity check reads one `CREATE TYPE` statement. Old rows stay valid. The Down step refuses while an `EXCUSED` row exists |
+| Anomaly enum | Add `PUNCH_ON_EXCUSED_DAY` (soft). Same two places: `AttendanceAnomalyKind` and the Postgres enum `attendance_anomaly_kind` (column `attendance_anomalies.kind`, `00039`), same rebuild and same Down rule |
 | Tables | No new table. `attendance` stores no copy of a request (A03). The correction keeps `RequestID` text with no FK (exists) |
 | Screens | The attendance day list and the employee monthly view show the status "Cuti" with the type name for `EXCUSED`. Text and chip color follow the state map (DS-C08). A screen delta goes to the plan |
 | Settings | No new key. The re-judge window uses the existing key |

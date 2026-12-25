@@ -33,6 +33,7 @@ User decision Q3 (design batch 1): a new scope level "Jenis Cuti/Izin".
 | Change | Decision |
 |---|---|
 | Enum `settings_scope_level` and `SettingsScopeLevel` | Add `leave_type` (after `employee_type`, before `employee`) |
+| `settings_changes` | The same two columns, the same composite FK `settings_changes_leave_type_fkey`, the same scope CHECK branch, the generated `scope_key` branch, and an index on `leave_type_id`. Without them a pending change at the level `leave_type` cannot be stored. The `settings_changes_target_scope_check` stays: a workflow or template change never uses this level |
 | `settings_parameter_versions` | New columns `leave_type_kind` (constant `leave_type`) and `leave_type_id`. Composite FK `(leave_type_kind, leave_type_id)` → `reference_list_items (kind, id)`, RESTRICT, as `employee_type`. Index `(leave_type_id)` for the FK check (D02). The `CHECK` that exactly the column of `scope_level` is set gets one more branch. The generated `scope_key` gets the `leave_type` branch. The `EXCLUDE` constraint stays |
 | Reader precedence | The reader gets a second subject: `(employee, leaveType)`. Order: employee → **leave type** → employee type → position → division → location → company → global. A parameter declares in the catalog which levels it allows (`allowed_scope_levels`). `leave_type` is allowed only on the keys of the table in §4 that list it |
 | Pending change and maker-checker | Unchanged. A change at the level `leave_type` follows the same lifecycle as any other level |
