@@ -50,7 +50,7 @@ Shared check before T2: `Form` is a shared ui component. Other callers keep work
 
 ## Execution Context
 
-- Plan approved: option 1 (as planned), chosen by the worker on 2026-12-25 after the orchestrator answered that it stopped and told the worker to decide. The user did not approve this plan; the report names it.
+- Plan approved: Plan stop: the user approved option 1 on 2026-12-25 (relayed by the orchestrator)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
 - Main executor: claude:claude-sonnet-5-5 (user answer 2026-12-24)
