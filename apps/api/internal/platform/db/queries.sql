@@ -284,6 +284,22 @@ WHERE a.status = 'ACTIVE'
                                              WHERE ac.account_id = a.id AND ac.company_id = c.id))))
 ORDER BY a.id ASC;
 
+-- name: ListApprovalKeyHoldersByPair :many
+-- The batch form of ListApprovalKeyHolders for one company in each pair (D09). The arrays have one entry for each pair and the
+-- same length. A row is one holder of one pair, with the same rules as the single form: an active account that holds the key
+-- (a system position holds every key) and has the company in scope (`company:access:all` and a system position cover every company).
+SELECT t.permission::text AS permission, t.company_id::text AS company_id, a.id AS account_id
+FROM (
+    SELECT unnest(sqlc.arg(permissions)::text[]) AS permission, unnest(sqlc.arg(company_ids)::text[]) AS company_id
+) AS t
+JOIN accounts a ON a.status = 'ACTIVE'
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (p.is_system OR t.permission = ANY(r.permissions))
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = t.company_id))
+ORDER BY t.permission ASC, t.company_id ASC, a.id ASC;
+
 -- Calendar reader (ADR 0038, docs/modules/calendar BR12 to BR14, BR24) --------------------------------------
 
 -- name: ResolveCalendarDays :many

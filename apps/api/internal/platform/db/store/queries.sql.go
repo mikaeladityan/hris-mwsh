@@ -618,6 +618,55 @@ func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKe
 	return items, nil
 }
 
+const listApprovalKeyHoldersByPair = `-- name: ListApprovalKeyHoldersByPair :many
+SELECT t.permission::text AS permission, t.company_id::text AS company_id, a.id AS account_id
+FROM (
+    SELECT unnest($1::text[]) AS permission, unnest($2::text[]) AS company_id
+) AS t
+JOIN accounts a ON a.status = 'ACTIVE'
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (p.is_system OR t.permission = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = t.company_id))
+ORDER BY t.permission ASC, t.company_id ASC, a.id ASC
+`
+
+type ListApprovalKeyHoldersByPairParams struct {
+	Permissions []string
+	CompanyIds  []string
+	AllKey      string
+}
+
+type ListApprovalKeyHoldersByPairRow struct {
+	Permission string
+	CompanyID  string
+	AccountID  string
+}
+
+// The batch form of ListApprovalKeyHolders for one company in each pair (D09). The arrays have one entry for each pair and the
+// same length. A row is one holder of one pair, with the same rules as the single form: an active account that holds the key
+// (a system position holds every key) and has the company in scope (`company:access:all` and a system position cover every company).
+func (q *Queries) ListApprovalKeyHoldersByPair(ctx context.Context, arg ListApprovalKeyHoldersByPairParams) ([]ListApprovalKeyHoldersByPairRow, error) {
+	rows, err := q.db.Query(ctx, listApprovalKeyHoldersByPair, arg.Permissions, arg.CompanyIds, arg.AllKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApprovalKeyHoldersByPairRow{}
+	for rows.Next() {
+		var i ListApprovalKeyHoldersByPairRow
+		if err := rows.Scan(&i.Permission, &i.CompanyID, &i.AccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
 SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
 FROM workflow_steps
