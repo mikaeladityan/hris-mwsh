@@ -1,6 +1,7 @@
 // Command migrate brings the database up to date: the embedded goose files first, then River's own
 // tables, so one run sets up every table (ADR 0031 §2, ADR 0034 §2).
-// Usage: migrate [up|down|status]. The default is up. down reverts one goose migration only.
+// Usage: migrate [up|down|status|seed-atasan]. The default is up. down reverts one goose migration only.
+// seed-atasan writes the first workflow version of the five time off processes; up never does.
 package main
 
 import (
@@ -86,8 +87,19 @@ func run(args []string) error {
 		fmt.Printf("goose: reverted %s\n", result.Source.Path)
 	case "status":
 		return printStatus(ctx, provider)
+	case "seed-atasan":
+		// Not part of "up": it runs once, after the API, the BFF, and the step editor are deployed (plan N5, T89).
+		zone, err := time.LoadLocation(cfg.BusinessTimeZone)
+		if err != nil {
+			return fmt.Errorf("business time zone: %w", err)
+		}
+		result, err := seed.SeedAtasan(ctx, pool, time.Now().In(zone))
+		if err != nil {
+			return err
+		}
+		fmt.Println(result)
 	default:
-		return fmt.Errorf("unknown command %q (use up, down, or status)", command)
+		return fmt.Errorf("unknown command %q (use up, down, status, or seed-atasan)", command)
 	}
 	return nil
 }

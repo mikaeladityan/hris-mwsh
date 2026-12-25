@@ -129,6 +129,67 @@ func (q *Queries) GetSeedRoleIDBySlug(ctx context.Context, slug string) (string,
 	return id, err
 }
 
+const getSeedWorkflowProcess = `-- name: GetSeedWorkflowProcess :one
+
+SELECT allows_atasan FROM workflow_processes WHERE key = $1::text
+`
+
+// Seed of the first ATASAN workflow versions (plan T89, command `migrate seed-atasan`).
+// No row comes back when the catalog sync has not written the process.
+func (q *Queries) GetSeedWorkflowProcess(ctx context.Context, key string) (bool, error) {
+	row := q.db.QueryRow(ctx, getSeedWorkflowProcess, key)
+	var allows_atasan bool
+	err := row.Scan(&allows_atasan)
+	return allows_atasan, err
+}
+
+const insertSeedAtasanStep = `-- name: InsertSeedAtasanStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+VALUES ($1::text, $2::int, $3::text, $4::text,
+        $5::text, $6::int)
+`
+
+type InsertSeedAtasanStepParams struct {
+	VersionID            string
+	StepOrder            int32
+	ApproverKind         string
+	ApproverPermission   pgtype.Text
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+// `approver_permission` is null for an ATASAN step (the check of migration 00042 ties it to the kind).
+func (q *Queries) InsertSeedAtasanStep(ctx context.Context, arg InsertSeedAtasanStepParams) error {
+	_, err := q.db.Exec(ctx, insertSeedAtasanStep,
+		arg.VersionID,
+		arg.StepOrder,
+		arg.ApproverKind,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.TimeLimitHours,
+	)
+	return err
+}
+
+const insertSeedAtasanVersion = `-- name: InsertSeedAtasanVersion :one
+INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+VALUES ($1::text, $2::date, now())
+RETURNING id
+`
+
+type InsertSeedAtasanVersionParams struct {
+	ProcessKey    string
+	EffectiveFrom pgtype.Date
+}
+
+// The first version for all companies (`company_id` null), from the business date.
+func (q *Queries) InsertSeedAtasanVersion(ctx context.Context, arg InsertSeedAtasanVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSeedAtasanVersion, arg.ProcessKey, arg.EffectiveFrom)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertSeedDivision = `-- name: InsertSeedDivision :one
 INSERT INTO divisions (id, name, slug, updated_at)
 VALUES (gen_random_uuid()::text, $1::text, $2::text, now() AT TIME ZONE 'UTC')
@@ -365,6 +426,81 @@ func (q *Queries) InsertSeedSystemPosition(ctx context.Context, arg InsertSeedSy
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listSeedWorkflowSteps = `-- name: ListSeedWorkflowSteps :many
+SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1::text
+ORDER BY step_order
+`
+
+type ListSeedWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverKind         string
+	ApproverPermission   pgtype.Text
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListSeedWorkflowSteps(ctx context.Context, versionID string) ([]ListSeedWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listSeedWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeedWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListSeedWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverKind,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeedWorkflowVersions = `-- name: ListSeedWorkflowVersions :many
+SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies
+FROM workflow_versions
+WHERE process_key = $1::text
+ORDER BY created_at, id
+`
+
+type ListSeedWorkflowVersionsRow struct {
+	ID           string
+	Cancelled    bool
+	AllCompanies bool
+}
+
+// Every version of the process, cancelled or not: one of them stops the seed.
+func (q *Queries) ListSeedWorkflowVersions(ctx context.Context, processKey string) ([]ListSeedWorkflowVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSeedWorkflowVersions, processKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeedWorkflowVersionsRow{}
+	for rows.Next() {
+		var i ListSeedWorkflowVersionsRow
+		if err := rows.Scan(&i.ID, &i.Cancelled, &i.AllCompanies); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertSeedAccount = `-- name: UpsertSeedAccount :one

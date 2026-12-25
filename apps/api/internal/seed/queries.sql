@@ -128,3 +128,34 @@ WHERE NOT EXISTS (
 INSERT INTO leave_cursors (name, grant_from)
 VALUES ('annual_grant', sqlc.arg(grant_from)::date)
 ON CONFLICT (name) DO NOTHING;
+
+-- Seed of the first ATASAN workflow versions (plan T89, command `migrate seed-atasan`).
+
+-- name: GetSeedWorkflowProcess :one
+-- No row comes back when the catalog sync has not written the process.
+SELECT allows_atasan FROM workflow_processes WHERE key = sqlc.arg(key)::text;
+
+-- name: ListSeedWorkflowVersions :many
+-- Every version of the process, cancelled or not: one of them stops the seed.
+SELECT id, (cancelled_at IS NOT NULL)::boolean AS cancelled, (company_id IS NULL)::boolean AS all_companies
+FROM workflow_versions
+WHERE process_key = sqlc.arg(process_key)::text
+ORDER BY created_at, id;
+
+-- name: ListSeedWorkflowSteps :many
+SELECT step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = sqlc.arg(version_id)::text
+ORDER BY step_order;
+
+-- name: InsertSeedAtasanVersion :one
+-- The first version for all companies (`company_id` null), from the business date.
+INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+VALUES (sqlc.arg(process_key)::text, sqlc.arg(effective_from)::date, now())
+RETURNING id;
+
+-- name: InsertSeedAtasanStep :exec
+-- `approver_permission` is null for an ATASAN step (the check of migration 00042 ties it to the kind).
+INSERT INTO workflow_steps (version_id, step_order, approver_kind, approver_permission, escalation_permission, time_limit_hours)
+VALUES (sqlc.arg(version_id)::text, sqlc.arg(step_order)::int, sqlc.arg(approver_kind)::text, sqlc.narg(approver_permission)::text,
+        sqlc.arg(escalation_permission)::text, sqlc.arg(time_limit_hours)::int);
