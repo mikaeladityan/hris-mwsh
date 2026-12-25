@@ -79,8 +79,29 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 				t.Errorf("route %q is registered in %s and the contract lacks it", pattern, inSource[pattern])
 			}
 		}
+
+		// A pending operation is in the contract and has no route yet. The list is exact: a typo (not in the
+		// contract), a duplicate, an unsorted entry, and a stale entry (already registered) each fail.
+		pending := map[string]bool{}
+		if !sort.StringsAreSorted(timeOffPendingOperations) {
+			t.Error("timeOffPendingOperations is not sorted")
+		}
+		for _, entry := range timeOffPendingOperations {
+			if pending[entry] {
+				t.Errorf("pending operation %q is listed twice", entry)
+			}
+			pending[entry] = true
+			op, ok := inContract[shape(entry)]
+			if !ok || op != entry {
+				t.Errorf("pending operation %q is not an operation of the contract (typo, or the contract changed)", entry)
+				continue
+			}
+			if _, registered := inSource[shape(entry)]; registered {
+				t.Errorf("pending operation %q is registered in the source: remove it from timeOffPendingOperations", entry)
+			}
+		}
 		for pattern, op := range inContract {
-			if _, ok := inSource[pattern]; !ok {
+			if _, ok := inSource[pattern]; !ok && !pending[op] {
 				t.Errorf("operation %q of the contract is not registered in the source", op)
 			}
 		}
@@ -88,6 +109,82 @@ func TestTheMuxHasNoRouteThatTheContractLacks(t *testing.T) {
 			t.Error("GET /health is not registered: the source scan is broken")
 		}
 	})
+}
+
+// timeOffPendingOperations are the exact "METHOD /path" operations of the time off contract (the paths of
+// permohonan, leave, and overtime) that have no route yet. The contract is locked before the handlers exist
+// (plan docs/plans/2026-12-24-time-off.md, task T14 and its amendment 9), so the source half of the test above
+// would fail for each of them. The list is sorted.
+//
+// Rule: each build task removes its operations from this list in the commit that registers the route. The test
+// fails for a listed operation that is registered (a stale entry) and for a listed operation that the contract
+// lacks (a typo). The list must be empty when the be-wire track ends: the checkpoint of T67 (W2) asserts that
+// len(timeOffPendingOperations) == 0 (plan amendment 9), so no operation stays unregistered.
+var timeOffPendingOperations = []string{
+	"GET /api/app/leave/adjustment-imports",
+	"GET /api/app/leave/adjustment-imports/template",
+	"GET /api/app/leave/adjustment-imports/{import_id}/status",
+	"GET /api/app/leave/balances",
+	"GET /api/app/leave/balances/{employee_id}",
+	"GET /api/app/leave/balances/{employee_id}/ledger",
+	"GET /api/app/leave/lookups/employees",
+	"GET /api/app/leave/me/balances",
+	"GET /api/app/leave/me/ledger",
+	"GET /api/app/leave/types",
+	"GET /api/app/leave/types/{id}",
+	"GET /api/app/overtime/holiday-work",
+	"GET /api/app/overtime/lookups/employees",
+	"GET /api/app/overtime/me/orders",
+	"GET /api/app/overtime/me/orders/{id}",
+	"GET /api/app/overtime/orders",
+	"GET /api/app/overtime/orders/{id}",
+	"GET /api/app/overtime/realizations",
+	"GET /api/app/overtime/realizations/{id}",
+	"GET /api/app/permohonan/form-options",
+	"GET /api/app/permohonan/inbox",
+	"GET /api/app/permohonan/inbox/overtime-orders/{id}",
+	"GET /api/app/permohonan/lookups/employees",
+	"GET /api/app/permohonan/me/form-options",
+	"GET /api/app/permohonan/me/requests",
+	"GET /api/app/permohonan/me/requests/{id}",
+	"GET /api/app/permohonan/me/requests/{id}/attachments/{aid}",
+	"GET /api/app/permohonan/requests",
+	"GET /api/app/permohonan/requests/{id}",
+	"GET /api/app/permohonan/requests/{id}/attachments/{aid}",
+	"PATCH /api/app/leave/types/{id}",
+	"POST /api/app/leave/adjustment-imports/execute",
+	"POST /api/app/leave/adjustment-imports/preview",
+	"POST /api/app/leave/balances/{employee_id}/adjustments",
+	"POST /api/app/leave/types",
+	"POST /api/app/leave/types/{id}/activate",
+	"POST /api/app/leave/types/{id}/deactivate",
+	"POST /api/app/overtime/holiday-work/{id}/decisions",
+	"POST /api/app/overtime/me/orders/{id}/accept",
+	"POST /api/app/overtime/me/orders/{id}/decline",
+	"POST /api/app/overtime/orders",
+	"POST /api/app/overtime/orders/preview",
+	"POST /api/app/overtime/orders/{id}/cancel",
+	"POST /api/app/overtime/realizations/{id}/verifications",
+	"POST /api/app/permohonan/inbox/overtime-orders/{id}/decisions",
+	"POST /api/app/permohonan/me/requests",
+	"POST /api/app/permohonan/me/requests/preview",
+	"POST /api/app/permohonan/me/requests/{id}/cancel",
+	"POST /api/app/permohonan/me/requests/{id}/cancellations",
+	"POST /api/app/permohonan/requests",
+	"POST /api/app/permohonan/requests/preview",
+	"POST /api/app/permohonan/requests/{id}/decisions",
+}
+
+// isTimeOffPending reports whether the operation is in timeOffPendingOperations. The tests that send a request to
+// every operation of the contract (401, permission key, guards) skip such an operation, because no route answers it
+// yet. The source test above checks the list itself.
+func isTimeOffPending(op operation) bool {
+	for _, entry := range timeOffPendingOperations {
+		if entry == op.String() {
+			return true
+		}
+	}
+	return false
 }
 
 // covered reports whether an operation of the contract answers the method on the concrete path.

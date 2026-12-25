@@ -208,3 +208,12 @@ Re-review: CI probe C1 on `683c6e5e` failed in `sop-gate` (`go vet`) and in the 
 2. **A test file followed a generated name.** `ScheduleExceptionSource` (`HR`, `REQUEST`) made the generator prefix the constants of `AttendanceCorrectionSource`. `corrections_test.go` uses `contract.AttendanceCorrectionSourceHR`. `rg 'contract\.(HR|REQUEST)\b' apps/api` finds no other reader. The meaning of the test is unchanged. Result: pass.
 3. **Gates.** `go vet ./...` and `go build ./...` (exit 0), `bun scripts/check-parity.ts` (`0 error, 0 warn`), `bun test scripts` (276 tests), and `bun run --cwd packages/contract gate` (69 tests) ran before this entry.
 Status: PASS
+
+## T14 Re-review r6: the fixes of the integration job of CI probe C1 (be)
+
+Re-review: the `backend-integration` job of C1 failed in two tests. The fix changes test files only; no route, handler, permission key, or migration changed.
+
+1. **No route goes unchecked by accident.** `apps/api/internal/parity/registered_test.go` holds `timeOffPendingOperations`, the 52 contract operations of `permohonan`, `leave`, and `overtime` that have no route yet. The list is exact: a typo, a duplicate, an unsorted entry, and an entry that is already registered each fail the source test (a mutant list with a typo and a registered operation failed with three messages, then was reverted). An operation that is not listed and has no route still fails. The three tests that send a request to every operation skip only a listed operation. Each build task removes its operations when it registers the route, and the T67 checkpoint asserts that the list is empty (plan amendment 9). A 401 or 403 check of a pending operation therefore moves to the task that registers it (T39 and the other endpoint tasks, S01). Result: pass, with the open item that T67 closes.
+2. **The removed-key test stays an invalid-key test.** `TestRolePermissionsRejectsInvalidKeys` uses `legacy:module:removed`, a key that never existed. `leave:balance:read` is a valid key since T14. The 422 and the unchanged role keep the meaning of AC17. Result: pass.
+3. **Gates.** `go test -race ./internal/parity/` and `./internal/modules/rbac/` (exit 0), `go vet ./...` and `go build ./...` (exit 0), and `golangci-lint` on the two packages (0 issues) ran before this entry.
+Status: PASS
