@@ -2,6 +2,7 @@ package csvimport
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"strings"
@@ -276,6 +277,31 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 	if _, err := Read(strings.NewReader(okCell), testSpec, Limits{MaxBytes: 64 << 10, MaxRows: 10}); err != nil {
 		t.Fatalf("a cell of MaxCellBytes must pass: %v", err)
 	}
+}
+
+// AB4, BR2: a file of 100 columns is read, and one of 101 columns answers 413. The counts are literals on purpose:
+// the test fails when the constant MaxColumns moves.
+func TestReadColumnCeilingAtTheEdge(t *testing.T) {
+	fileOf := func(columns int) string {
+		headers := make([]string, columns)
+		cells := make([]string, columns)
+		for i := range headers {
+			headers[i] = fmt.Sprintf("H%d", i)
+			cells[i] = "v"
+		}
+		return strings.Join(headers, ",") + "\n" + strings.Join(cells, ",") + "\n"
+	}
+
+	tbl, err := Read(strings.NewReader(fileOf(100)), Spec{AllowUnknown: true}, testLimits)
+	if err != nil {
+		t.Fatalf("a file of 100 columns must pass: %v", err)
+	}
+	if len(tbl.Headers) != 100 || len(tbl.Rows) != 1 {
+		t.Fatalf("headers = %d, rows = %d, want 100 headers and 1 row", len(tbl.Headers), len(tbl.Rows))
+	}
+
+	_, err = Read(strings.NewReader(fileOf(101)), Spec{AllowUnknown: true}, testLimits)
+	mustFileError(t, err, 413, CodeFileTooLarge)
 }
 
 // S22, S26: a header name comes from the file. The detail cuts it, drops control characters, and lists few names.
