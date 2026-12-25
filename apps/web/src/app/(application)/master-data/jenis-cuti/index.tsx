@@ -8,7 +8,7 @@ import { toTypeListQuery, validateTypeListSearch } from "@/features/leave/leave-
 import { startQuery } from "@/lib/loader-prefetch";
 import { PERMISSIONS } from "@/shared/permissions";
 
-export const Route = createFileRoute("/(application)/data-master/jenis-cuti/")({
+export const Route = createFileRoute("/(application)/master-data/jenis-cuti/")({
     validateSearch: validateTypeListSearch,
     loaderDeps: ({ search }) => ({ search }),
     // The list never waits: the table shows its own loading and error state (FD05). Skipped while `/me` has not loaded.
@@ -23,6 +23,6 @@ export const Route = createFileRoute("/(application)/data-master/jenis-cuti/")({
 
 function LeaveTypesPage() {
     const search = Route.useSearch();
-    const navigate = useNavigate({ from: "/data-master/jenis-cuti/" });
+    const navigate = useNavigate({ from: "/master-data/jenis-cuti/" });
     return <LeaveTypeList search={search} onSearch={(next) => void navigate({ search: next, replace: true })} />;
 }

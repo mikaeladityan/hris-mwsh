@@ -22,7 +22,7 @@ const dataMasterItems = (perms: string[]) =>
 
 describe("sidebar item Jenis Cuti/Izin (leave ui.md → Screen flow: a Data Master manager opens Data Master)", () => {
     it("shows the item in the Data Master submenu for master-data:manage", () => {
-        expect(dataMasterItems([PERMISSIONS.masterData.manage])).toContainEqual(["Jenis Cuti/Izin", "/data-master/jenis-cuti"]);
+        expect(dataMasterItems([PERMISSIONS.masterData.manage])).toContainEqual(["Jenis Cuti/Izin", "/master-data/jenis-cuti"]);
     });
 
     it("hides Data Master and the item without master-data:manage", () => {

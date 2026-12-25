@@ -185,7 +185,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             keywords: [first, ...rest].map((tab) => tab.label),
           })),
           // The leave types have their own pages: the list, the create page, and the edit page (leave ui.md).
-          { title: "Jenis Cuti/Izin", url: "/data-master/jenis-cuti", keywords: ["cuti", "izin", "jenis cuti"] },
+          { title: "Jenis Cuti/Izin", url: "/master-data/jenis-cuti", keywords: ["cuti", "izin", "jenis cuti"] },
         ],
       },
       {

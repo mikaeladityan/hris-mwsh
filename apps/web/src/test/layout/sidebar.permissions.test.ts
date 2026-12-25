@@ -83,7 +83,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             ["Kontrak & Status", "/master-data/contract-types"],
             ["Kalender & Jadwal", "/master-data/day-types"],
             ["Privasi", "/master-data/privacy-change-categories"],
-            ["Jenis Cuti/Izin", "/data-master/jenis-cuti"],
+            ["Jenis Cuti/Izin", "/master-data/jenis-cuti"],
         ]);
     });
 

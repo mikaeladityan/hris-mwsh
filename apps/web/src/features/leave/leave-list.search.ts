@@ -67,7 +67,7 @@ export interface TypeListSearch extends PagedSearch {
     active?: boolean;
 }
 
-/** `/data-master/jenis-cuti`: the page and the `active` filter. */
+/** `/master-data/jenis-cuti`: the page and the `active` filter. */
 export const validateTypeListSearch = (search: Record<string, unknown>): TypeListSearch => {
     const active = search.active === true || search.active === "true" ? true : search.active === false || search.active === "false" ? false : undefined;
     return { page: readPage(search.page), ...(active === undefined ? {} : { active }) };

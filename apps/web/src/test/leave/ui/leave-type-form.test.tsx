@@ -122,7 +122,7 @@ describe("LeaveTypeForm: create", () => {
             allows_half_day: false,
             excuses_attendance: true,
         });
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/data-master/jenis-cuti", search: { page: 1 } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/master-data/jenis-cuti", search: { page: 1 } }));
     });
 
     it("shows a 409 duplicate code at the `code` field", async () => {

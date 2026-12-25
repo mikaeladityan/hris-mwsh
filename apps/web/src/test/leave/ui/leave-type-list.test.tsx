@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// AC14: the leave type list `/data-master/jenis-cuti` (leave ui.md → Leave types). The real list, columns, and `DataTable`; fakes
+// AC14: the leave type list `/master-data/jenis-cuti` (leave ui.md → Leave types). The real list, columns, and `DataTable`; fakes
 // only for the data hook, the row toggle, the router link, and the page title.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
@@ -90,12 +90,12 @@ describe("LeaveTypeList", () => {
 
     it("links the code to the type page", () => {
         renderList();
-        expect(screen.getByRole("link", { name: "cuti_tahunan" }).getAttribute("href")).toBe(`/data-master/jenis-cuti/${TYPE_ID}`);
+        expect(screen.getByRole("link", { name: "cuti_tahunan" }).getAttribute("href")).toBe(`/master-data/jenis-cuti/${TYPE_ID}`);
     });
 
     it("shows `Tambah Jenis` and the row actions only with all-company access (AC14)", () => {
         renderList();
-        expect(screen.getByRole("link", { name: /Tambah Jenis/ }).getAttribute("href")).toBe("/data-master/jenis-cuti/baru");
+        expect(screen.getByRole("link", { name: /Tambah Jenis/ }).getAttribute("href")).toBe("/master-data/jenis-cuti/baru");
         expect(screen.getByRole("button", { name: "Nonaktifkan" })).toBeTruthy();
         cleanup();
         renderList([PERMISSIONS.masterData.manage]);

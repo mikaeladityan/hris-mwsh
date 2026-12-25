@@ -86,9 +86,6 @@ import { Route as applicationCutiPenyesuaianImportIdRouteImport } from './app/(a
 import { Route as applicationCutiPenyesuaianUnggahRouteImport } from './app/(application)/cuti/penyesuaian/unggah'
 import { Route as applicationCutiSaldoIndexRouteImport } from './app/(application)/cuti/saldo/index'
 import { Route as applicationCutiSaldoEmployeeIdRouteImport } from './app/(application)/cuti/saldo/$employeeId'
-import { Route as applicationDataMasterJenisCutiIndexRouteImport } from './app/(application)/data-master/jenis-cuti/index'
-import { Route as applicationDataMasterJenisCutiIdRouteImport } from './app/(application)/data-master/jenis-cuti/$id'
-import { Route as applicationDataMasterJenisCutiBaruRouteImport } from './app/(application)/data-master/jenis-cuti/baru'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationEmployeeAccountLinksResultRouteImport } from './app/(application)/employee/account-links/result'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
@@ -99,6 +96,9 @@ import { Route as applicationLemburVerifikasiIndexRouteImport } from './app/(app
 import { Route as applicationLemburVerifikasiIdRouteImport } from './app/(application)/lembur/verifikasi/$id'
 import { Route as applicationMasterDataImportListRouteImport } from './app/(application)/master-data/import/$list'
 import { Route as applicationMasterDataImportContractTypesRouteImport } from './app/(application)/master-data/import/contract-types'
+import { Route as applicationMasterDataJenisCutiIndexRouteImport } from './app/(application)/master-data/jenis-cuti/index'
+import { Route as applicationMasterDataJenisCutiIdRouteImport } from './app/(application)/master-data/jenis-cuti/$id'
+import { Route as applicationMasterDataJenisCutiBaruRouteImport } from './app/(application)/master-data/jenis-cuti/baru'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
 import { Route as applicationPermohonanPersetujuanIndexRouteImport } from './app/(application)/permohonan/persetujuan/index'
 import { Route as applicationPermohonanPersetujuanIdRouteImport } from './app/(application)/permohonan/persetujuan/$id'
@@ -580,24 +580,6 @@ const applicationCutiSaldoEmployeeIdRoute =
     path: '/cuti/saldo/$employeeId',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationDataMasterJenisCutiIndexRoute =
-  applicationDataMasterJenisCutiIndexRouteImport.update({
-    id: '/data-master/jenis-cuti/',
-    path: '/data-master/jenis-cuti/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationDataMasterJenisCutiIdRoute =
-  applicationDataMasterJenisCutiIdRouteImport.update({
-    id: '/data-master/jenis-cuti/$id',
-    path: '/data-master/jenis-cuti/$id',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationDataMasterJenisCutiBaruRoute =
-  applicationDataMasterJenisCutiBaruRouteImport.update({
-    id: '/data-master/jenis-cuti/baru',
-    path: '/data-master/jenis-cuti/baru',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationEmployeeIdIndexRoute =
   applicationEmployeeIdIndexRouteImport.update({
     id: '/employee/$id/',
@@ -656,6 +638,24 @@ const applicationMasterDataImportContractTypesRoute =
   applicationMasterDataImportContractTypesRouteImport.update({
     id: '/master-data/import/contract-types',
     path: '/master-data/import/contract-types',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataJenisCutiIndexRoute =
+  applicationMasterDataJenisCutiIndexRouteImport.update({
+    id: '/master-data/jenis-cuti/',
+    path: '/master-data/jenis-cuti/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataJenisCutiIdRoute =
+  applicationMasterDataJenisCutiIdRouteImport.update({
+    id: '/master-data/jenis-cuti/$id',
+    path: '/master-data/jenis-cuti/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataJenisCutiBaruRoute =
+  applicationMasterDataJenisCutiBaruRouteImport.update({
+    id: '/master-data/jenis-cuti/baru',
+    path: '/master-data/jenis-cuti/baru',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationOrganizationContractsExpiringRoute =
@@ -1013,13 +1013,13 @@ export interface FileRoutesByFullPath {
   '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
-  '/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
-  '/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/lembur/perintah/$id': typeof applicationLemburPerintahIdRoute
   '/lembur/verifikasi/$id': typeof applicationLemburVerifikasiIdRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
+  '/master-data/jenis-cuti/$id': typeof applicationMasterDataJenisCutiIdRoute
+  '/master-data/jenis-cuti/baru': typeof applicationMasterDataJenisCutiBaruRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
@@ -1047,12 +1047,12 @@ export interface FileRoutesByFullPath {
   '/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
   '/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
-  '/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/lembur/hari-libur/': typeof applicationLemburHariLiburIndexRoute
   '/lembur/perintah/': typeof applicationLemburPerintahIndexRoute
   '/lembur/verifikasi/': typeof applicationLemburVerifikasiIndexRoute
+  '/master-data/jenis-cuti/': typeof applicationMasterDataJenisCutiIndexRoute
   '/permohonan/persetujuan/': typeof applicationPermohonanPersetujuanIndexRoute
   '/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
@@ -1150,13 +1150,13 @@ export interface FileRoutesByTo {
   '/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
-  '/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
-  '/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/lembur/perintah/$id': typeof applicationLemburPerintahIdRoute
   '/lembur/verifikasi/$id': typeof applicationLemburVerifikasiIdRoute
   '/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
+  '/master-data/jenis-cuti/$id': typeof applicationMasterDataJenisCutiIdRoute
+  '/master-data/jenis-cuti/baru': typeof applicationMasterDataJenisCutiBaruRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
@@ -1184,12 +1184,12 @@ export interface FileRoutesByTo {
   '/calendar/source': typeof applicationCalendarSourceIndexRoute
   '/cuti/penyesuaian': typeof applicationCutiPenyesuaianIndexRoute
   '/cuti/saldo': typeof applicationCutiSaldoIndexRoute
-  '/data-master/jenis-cuti': typeof applicationDataMasterJenisCutiIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/lembur/hari-libur': typeof applicationLemburHariLiburIndexRoute
   '/lembur/perintah': typeof applicationLemburPerintahIndexRoute
   '/lembur/verifikasi': typeof applicationLemburVerifikasiIndexRoute
+  '/master-data/jenis-cuti': typeof applicationMasterDataJenisCutiIndexRoute
   '/permohonan/persetujuan': typeof applicationPermohonanPersetujuanIndexRoute
   '/schedule/assignments': typeof applicationScheduleAssignmentsIndexRoute
   '/schedule/cycles': typeof applicationScheduleCyclesIndexRoute
@@ -1291,13 +1291,13 @@ export interface FileRoutesById {
   '/(application)/cuti/penyesuaian/$importId': typeof applicationCutiPenyesuaianImportIdRoute
   '/(application)/cuti/penyesuaian/unggah': typeof applicationCutiPenyesuaianUnggahRoute
   '/(application)/cuti/saldo/$employeeId': typeof applicationCutiSaldoEmployeeIdRoute
-  '/(application)/data-master/jenis-cuti/$id': typeof applicationDataMasterJenisCutiIdRoute
-  '/(application)/data-master/jenis-cuti/baru': typeof applicationDataMasterJenisCutiBaruRoute
   '/(application)/employee/account-links/result': typeof applicationEmployeeAccountLinksResultRoute
   '/(application)/lembur/perintah/$id': typeof applicationLemburPerintahIdRoute
   '/(application)/lembur/verifikasi/$id': typeof applicationLemburVerifikasiIdRoute
   '/(application)/master-data/import/$list': typeof applicationMasterDataImportListRoute
   '/(application)/master-data/import/contract-types': typeof applicationMasterDataImportContractTypesRoute
+  '/(application)/master-data/jenis-cuti/$id': typeof applicationMasterDataJenisCutiIdRoute
+  '/(application)/master-data/jenis-cuti/baru': typeof applicationMasterDataJenisCutiBaruRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/permohonan/persetujuan/$id': typeof applicationPermohonanPersetujuanIdRoute
   '/(application)/schedule/assignments/import': typeof applicationScheduleAssignmentsImportRoute
@@ -1325,12 +1325,12 @@ export interface FileRoutesById {
   '/(application)/calendar/source/': typeof applicationCalendarSourceIndexRoute
   '/(application)/cuti/penyesuaian/': typeof applicationCutiPenyesuaianIndexRoute
   '/(application)/cuti/saldo/': typeof applicationCutiSaldoIndexRoute
-  '/(application)/data-master/jenis-cuti/': typeof applicationDataMasterJenisCutiIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/lembur/hari-libur/': typeof applicationLemburHariLiburIndexRoute
   '/(application)/lembur/perintah/': typeof applicationLemburPerintahIndexRoute
   '/(application)/lembur/verifikasi/': typeof applicationLemburVerifikasiIndexRoute
+  '/(application)/master-data/jenis-cuti/': typeof applicationMasterDataJenisCutiIndexRoute
   '/(application)/permohonan/persetujuan/': typeof applicationPermohonanPersetujuanIndexRoute
   '/(application)/schedule/assignments/': typeof applicationScheduleAssignmentsIndexRoute
   '/(application)/schedule/cycles/': typeof applicationScheduleCyclesIndexRoute
@@ -1431,13 +1431,13 @@ export interface FileRouteTypes {
     | '/cuti/penyesuaian/$importId'
     | '/cuti/penyesuaian/unggah'
     | '/cuti/saldo/$employeeId'
-    | '/data-master/jenis-cuti/$id'
-    | '/data-master/jenis-cuti/baru'
     | '/employee/account-links/result'
     | '/lembur/perintah/$id'
     | '/lembur/verifikasi/$id'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
+    | '/master-data/jenis-cuti/$id'
+    | '/master-data/jenis-cuti/baru'
     | '/organization/contracts/expiring'
     | '/permohonan/persetujuan/$id'
     | '/schedule/assignments/import'
@@ -1465,12 +1465,12 @@ export interface FileRouteTypes {
     | '/calendar/source/'
     | '/cuti/penyesuaian/'
     | '/cuti/saldo/'
-    | '/data-master/jenis-cuti/'
     | '/employee/$id/'
     | '/employee/import/'
     | '/lembur/hari-libur/'
     | '/lembur/perintah/'
     | '/lembur/verifikasi/'
+    | '/master-data/jenis-cuti/'
     | '/permohonan/persetujuan/'
     | '/schedule/assignments/'
     | '/schedule/cycles/'
@@ -1568,13 +1568,13 @@ export interface FileRouteTypes {
     | '/cuti/penyesuaian/$importId'
     | '/cuti/penyesuaian/unggah'
     | '/cuti/saldo/$employeeId'
-    | '/data-master/jenis-cuti/$id'
-    | '/data-master/jenis-cuti/baru'
     | '/employee/account-links/result'
     | '/lembur/perintah/$id'
     | '/lembur/verifikasi/$id'
     | '/master-data/import/$list'
     | '/master-data/import/contract-types'
+    | '/master-data/jenis-cuti/$id'
+    | '/master-data/jenis-cuti/baru'
     | '/organization/contracts/expiring'
     | '/permohonan/persetujuan/$id'
     | '/schedule/assignments/import'
@@ -1602,12 +1602,12 @@ export interface FileRouteTypes {
     | '/calendar/source'
     | '/cuti/penyesuaian'
     | '/cuti/saldo'
-    | '/data-master/jenis-cuti'
     | '/employee/$id'
     | '/employee/import'
     | '/lembur/hari-libur'
     | '/lembur/perintah'
     | '/lembur/verifikasi'
+    | '/master-data/jenis-cuti'
     | '/permohonan/persetujuan'
     | '/schedule/assignments'
     | '/schedule/cycles'
@@ -1708,13 +1708,13 @@ export interface FileRouteTypes {
     | '/(application)/cuti/penyesuaian/$importId'
     | '/(application)/cuti/penyesuaian/unggah'
     | '/(application)/cuti/saldo/$employeeId'
-    | '/(application)/data-master/jenis-cuti/$id'
-    | '/(application)/data-master/jenis-cuti/baru'
     | '/(application)/employee/account-links/result'
     | '/(application)/lembur/perintah/$id'
     | '/(application)/lembur/verifikasi/$id'
     | '/(application)/master-data/import/$list'
     | '/(application)/master-data/import/contract-types'
+    | '/(application)/master-data/jenis-cuti/$id'
+    | '/(application)/master-data/jenis-cuti/baru'
     | '/(application)/organization/contracts/expiring'
     | '/(application)/permohonan/persetujuan/$id'
     | '/(application)/schedule/assignments/import'
@@ -1742,12 +1742,12 @@ export interface FileRouteTypes {
     | '/(application)/calendar/source/'
     | '/(application)/cuti/penyesuaian/'
     | '/(application)/cuti/saldo/'
-    | '/(application)/data-master/jenis-cuti/'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
     | '/(application)/lembur/hari-libur/'
     | '/(application)/lembur/perintah/'
     | '/(application)/lembur/verifikasi/'
+    | '/(application)/master-data/jenis-cuti/'
     | '/(application)/permohonan/persetujuan/'
     | '/(application)/schedule/assignments/'
     | '/(application)/schedule/cycles/'
@@ -2350,27 +2350,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationCutiSaldoEmployeeIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/data-master/jenis-cuti/': {
-      id: '/(application)/data-master/jenis-cuti/'
-      path: '/data-master/jenis-cuti'
-      fullPath: '/data-master/jenis-cuti/'
-      preLoaderRoute: typeof applicationDataMasterJenisCutiIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/data-master/jenis-cuti/$id': {
-      id: '/(application)/data-master/jenis-cuti/$id'
-      path: '/data-master/jenis-cuti/$id'
-      fullPath: '/data-master/jenis-cuti/$id'
-      preLoaderRoute: typeof applicationDataMasterJenisCutiIdRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/data-master/jenis-cuti/baru': {
-      id: '/(application)/data-master/jenis-cuti/baru'
-      path: '/data-master/jenis-cuti/baru'
-      fullPath: '/data-master/jenis-cuti/baru'
-      preLoaderRoute: typeof applicationDataMasterJenisCutiBaruRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/employee/$id/': {
       id: '/(application)/employee/$id/'
       path: '/employee/$id'
@@ -2439,6 +2418,27 @@ declare module '@tanstack/react-router' {
       path: '/master-data/import/contract-types'
       fullPath: '/master-data/import/contract-types'
       preLoaderRoute: typeof applicationMasterDataImportContractTypesRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/jenis-cuti/': {
+      id: '/(application)/master-data/jenis-cuti/'
+      path: '/master-data/jenis-cuti'
+      fullPath: '/master-data/jenis-cuti/'
+      preLoaderRoute: typeof applicationMasterDataJenisCutiIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/jenis-cuti/$id': {
+      id: '/(application)/master-data/jenis-cuti/$id'
+      path: '/master-data/jenis-cuti/$id'
+      fullPath: '/master-data/jenis-cuti/$id'
+      preLoaderRoute: typeof applicationMasterDataJenisCutiIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/jenis-cuti/baru': {
+      id: '/(application)/master-data/jenis-cuti/baru'
+      path: '/master-data/jenis-cuti/baru'
+      fullPath: '/master-data/jenis-cuti/baru'
+      preLoaderRoute: typeof applicationMasterDataJenisCutiBaruRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/organization/contracts/expiring': {
@@ -2866,13 +2866,13 @@ interface applicationRouteRouteChildren {
   applicationCutiPenyesuaianImportIdRoute: typeof applicationCutiPenyesuaianImportIdRoute
   applicationCutiPenyesuaianUnggahRoute: typeof applicationCutiPenyesuaianUnggahRoute
   applicationCutiSaldoEmployeeIdRoute: typeof applicationCutiSaldoEmployeeIdRoute
-  applicationDataMasterJenisCutiIdRoute: typeof applicationDataMasterJenisCutiIdRoute
-  applicationDataMasterJenisCutiBaruRoute: typeof applicationDataMasterJenisCutiBaruRoute
   applicationEmployeeAccountLinksResultRoute: typeof applicationEmployeeAccountLinksResultRoute
   applicationLemburPerintahIdRoute: typeof applicationLemburPerintahIdRoute
   applicationLemburVerifikasiIdRoute: typeof applicationLemburVerifikasiIdRoute
   applicationMasterDataImportListRoute: typeof applicationMasterDataImportListRoute
   applicationMasterDataImportContractTypesRoute: typeof applicationMasterDataImportContractTypesRoute
+  applicationMasterDataJenisCutiIdRoute: typeof applicationMasterDataJenisCutiIdRoute
+  applicationMasterDataJenisCutiBaruRoute: typeof applicationMasterDataJenisCutiBaruRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
   applicationPermohonanPersetujuanIdRoute: typeof applicationPermohonanPersetujuanIdRoute
   applicationScheduleAssignmentsImportRoute: typeof applicationScheduleAssignmentsImportRoute
@@ -2893,12 +2893,12 @@ interface applicationRouteRouteChildren {
   applicationCalendarSourceIndexRoute: typeof applicationCalendarSourceIndexRoute
   applicationCutiPenyesuaianIndexRoute: typeof applicationCutiPenyesuaianIndexRoute
   applicationCutiSaldoIndexRoute: typeof applicationCutiSaldoIndexRoute
-  applicationDataMasterJenisCutiIndexRoute: typeof applicationDataMasterJenisCutiIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationEmployeeImportIndexRoute: typeof applicationEmployeeImportIndexRoute
   applicationLemburHariLiburIndexRoute: typeof applicationLemburHariLiburIndexRoute
   applicationLemburPerintahIndexRoute: typeof applicationLemburPerintahIndexRoute
   applicationLemburVerifikasiIndexRoute: typeof applicationLemburVerifikasiIndexRoute
+  applicationMasterDataJenisCutiIndexRoute: typeof applicationMasterDataJenisCutiIndexRoute
   applicationPermohonanPersetujuanIndexRoute: typeof applicationPermohonanPersetujuanIndexRoute
   applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
   applicationScheduleCyclesIndexRoute: typeof applicationScheduleCyclesIndexRoute
@@ -2952,9 +2952,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationCutiPenyesuaianImportIdRoute,
   applicationCutiPenyesuaianUnggahRoute: applicationCutiPenyesuaianUnggahRoute,
   applicationCutiSaldoEmployeeIdRoute: applicationCutiSaldoEmployeeIdRoute,
-  applicationDataMasterJenisCutiIdRoute: applicationDataMasterJenisCutiIdRoute,
-  applicationDataMasterJenisCutiBaruRoute:
-    applicationDataMasterJenisCutiBaruRoute,
   applicationEmployeeAccountLinksResultRoute:
     applicationEmployeeAccountLinksResultRoute,
   applicationLemburPerintahIdRoute: applicationLemburPerintahIdRoute,
@@ -2962,6 +2959,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMasterDataImportListRoute: applicationMasterDataImportListRoute,
   applicationMasterDataImportContractTypesRoute:
     applicationMasterDataImportContractTypesRoute,
+  applicationMasterDataJenisCutiIdRoute: applicationMasterDataJenisCutiIdRoute,
+  applicationMasterDataJenisCutiBaruRoute:
+    applicationMasterDataJenisCutiBaruRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
   applicationPermohonanPersetujuanIdRoute:
@@ -2989,13 +2989,13 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationCalendarSourceIndexRoute: applicationCalendarSourceIndexRoute,
   applicationCutiPenyesuaianIndexRoute: applicationCutiPenyesuaianIndexRoute,
   applicationCutiSaldoIndexRoute: applicationCutiSaldoIndexRoute,
-  applicationDataMasterJenisCutiIndexRoute:
-    applicationDataMasterJenisCutiIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationEmployeeImportIndexRoute: applicationEmployeeImportIndexRoute,
   applicationLemburHariLiburIndexRoute: applicationLemburHariLiburIndexRoute,
   applicationLemburPerintahIndexRoute: applicationLemburPerintahIndexRoute,
   applicationLemburVerifikasiIndexRoute: applicationLemburVerifikasiIndexRoute,
+  applicationMasterDataJenisCutiIndexRoute:
+    applicationMasterDataJenisCutiIndexRoute,
   applicationPermohonanPersetujuanIndexRoute:
     applicationPermohonanPersetujuanIndexRoute,
   applicationScheduleAssignmentsIndexRoute:

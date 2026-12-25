@@ -1,4 +1,4 @@
-// URL state of `/data-master/jenis-cuti` (leave ui.md → URL state): `page`, `take` (25), `active`. A bad value is dropped (FD04).
+// URL state of `/master-data/jenis-cuti` (leave ui.md → URL state): `page`, `take` (25), `active`. A bad value is dropped (FD04).
 import { describe, expect, it } from "vitest";
 import { toTypeListQuery, validateTypeListSearch } from "@/features/leave/leave-list.search";
 

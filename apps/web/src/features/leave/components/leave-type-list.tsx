@@ -36,7 +36,7 @@ const columns: ColumnDef<LeaveTypeDTO>[] = [
         meta: { label: "Kode" },
         header: () => plainHeader("Kode"),
         cell: ({ row }) => (
-            <Link to="/data-master/jenis-cuti/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
+            <Link to="/master-data/jenis-cuti/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
                 {row.original.code}
             </Link>
         ),
@@ -84,7 +84,7 @@ interface Props {
 }
 
 /**
- * `/data-master/jenis-cuti`: list report of the leave types (leave ui.md → Leave types; DS-F02). Paged with take 25. The list
+ * `/master-data/jenis-cuti`: list report of the leave types (leave ui.md → Leave types; DS-F02). Paged with take 25. The list
  * is readable with `master-data:manage`; `Tambah Jenis` and the row actions also need all-company access (a type is global).
  */
 export function LeaveTypeList({ search, onSearch }: Props) {
@@ -109,7 +109,7 @@ export function LeaveTypeList({ search, onSearch }: Props) {
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Jenis Cuti/Izin</h1>
                 <Can allOf={WRITE_PERMS}>
                     <Button asChild>
-                        <Link to="/data-master/jenis-cuti/baru">
+                        <Link to="/master-data/jenis-cuti/baru">
                             <Plus aria-hidden className="size-4" /> Tambah Jenis
                         </Link>
                     </Button>

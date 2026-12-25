@@ -64,6 +64,6 @@ describe("shared navigation visibility", () => {
             "/attendance/records", "/attendance/anomalies", "/attendance/geofences", "/attendance/geofence-exceptions",
             "/attendance/export", "/attendance/reports/corrections", "/permohonan/persetujuan", "/permohonan", "/lembur/perintah", "/lembur/verifikasi", "/lembur/hari-libur", "/cuti/saldo", "/cuti/penyesuaian", "/user", "/settings",
             "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types",
-            "/master-data/day-types", "/master-data/privacy-change-categories", "/data-master/jenis-cuti", "/system-settings", "/activity-log"]);
+            "/master-data/day-types", "/master-data/privacy-change-categories", "/master-data/jenis-cuti", "/system-settings", "/activity-log"]);
     });
 });

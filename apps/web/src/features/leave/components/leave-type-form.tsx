@@ -52,7 +52,7 @@ interface FrameProps {
     children?: ReactNode;
 }
 
-/** Object page `/data-master/jenis-cuti/baru` and `/$id` (DS-F03): the breadcrumb, the three groups, and the footer actions. */
+/** Object page `/master-data/jenis-cuti/baru` and `/$id` (DS-F03): the breadcrumb, the three groups, and the footer actions. */
 function LeaveTypeFrame({ title, form, flow, guard, saveDisabled = false, codeLocked, children }: FrameProps) {
     usePageTitle(title);
     const navigate = useNavigate();
@@ -61,13 +61,13 @@ function LeaveTypeFrame({ title, form, flow, guard, saveDisabled = false, codeLo
 
     const cancel = () => {
         if (flow.isSaving) return;
-        void navigate({ to: "/data-master/jenis-cuti", search: LIST_SEARCH });
+        void navigate({ to: "/master-data/jenis-cuti", search: LIST_SEARCH });
     };
 
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <Link to="/data-master/jenis-cuti" search={LIST_SEARCH} className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                <Link to="/master-data/jenis-cuti" search={LIST_SEARCH} className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <ChevronLeft aria-hidden className="size-4" /> Jenis Cuti/Izin
                 </Link>
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">{title}</h1>
@@ -98,7 +98,7 @@ function LeaveTypeFrame({ title, form, flow, guard, saveDisabled = false, codeLo
     );
 }
 
-/** `/data-master/jenis-cuti/baru`. One attempt slot lives here; a lost answer locks the form until `Kirim Ulang` (DS-M07). */
+/** `/master-data/jenis-cuti/baru`. One attempt slot lives here; a lost answer locks the form until `Kirim Ulang` (DS-M07). */
 export function LeaveTypeCreate() {
     const navigate = useNavigate();
     const write = useFormLeaveTypeCreate(useLeaveTypeCreateSlot());
@@ -110,7 +110,7 @@ export function LeaveTypeCreate() {
         toCommand: (values) => toLeaveTypeCreateCommand(LeaveTypeFormSchema.parse(values)),
         onSent: () => {
             guard.leaving.current = true;
-            return navigate({ to: "/data-master/jenis-cuti", search: LIST_SEARCH });
+            return navigate({ to: "/master-data/jenis-cuti", search: LIST_SEARCH });
         },
         failedMessage: SAVE_FAILED_MESSAGE,
         forbiddenMessage: FORBIDDEN_MESSAGE,
@@ -122,7 +122,7 @@ export function LeaveTypeCreate() {
     return <LeaveTypeFrame title="Tambah Jenis Cuti" form={form} flow={flow} guard={guard} codeLocked={false} />;
 }
 
-/** `/data-master/jenis-cuti/$id`: loads the type, then mounts the edit form with its values. */
+/** `/master-data/jenis-cuti/$id`: loads the type, then mounts the edit form with its values. */
 export function LeaveTypeEdit({ id }: { id: string }) {
     const detail = useLeaveType(id);
     // The page error shows only while no data exists. A failed reload keeps the form and the edits in it (FU04).
@@ -159,7 +159,7 @@ function LeaveTypeEditForm({ type }: { type: ResponseLeaveTypeDTO }) {
         toCommand: (values) => ({ id: type.id, body: toLeaveTypeUpdateCommand(LeaveTypeFormSchema.parse(values), initial) }),
         onSent: () => {
             guard.leaving.current = true;
-            return navigate({ to: "/data-master/jenis-cuti", search: LIST_SEARCH });
+            return navigate({ to: "/master-data/jenis-cuti", search: LIST_SEARCH });
         },
         failedMessage: SAVE_FAILED_MESSAGE,
         forbiddenMessage: FORBIDDEN_MESSAGE,
