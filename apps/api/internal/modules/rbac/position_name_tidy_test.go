@@ -294,6 +294,41 @@ func TestAC181_TheKeyChecksAreEqualAtTheLowerAndTheUpperLimit(t *testing.T) {
 	}
 }
 
+// AC181 (ntqg-r1-r1-s0-F1): the job builds the key again with the rules that it reads at its start. A position with the
+// name `Budi  Bpjs` (two spaces) appears after the preview; the job must find the collision with the limit that stays 3
+// and with the limit raised to 4, skip the row, and create nothing.
+func TestAC181_TheJobFindsACollisionThatAppearsAfterThePreviewAtBothLimits(t *testing.T) {
+	for _, tc := range []struct{ name, jobRules string }{
+		{"limit stays 3", nameTidyFirstValue},
+		{"limit raised to 4", nameTidyLimit4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newImportFixture(t)
+			pv := f.mustPreview("positions", posHeader+"Budi BPJS,\r\n")
+			if _, err := f.svc.ExecuteImport(f.ctx, "positions", pv.ImportId); err != nil {
+				t.Fatal(err)
+			}
+			rank := 1
+			f.position("Budi  Bpjs", "budi-bpjs-late", &rank, false) // stored after the preview, with two spaces
+			setNameTidyRules(t, f.pool, tc.jobRules)
+			before := positionCount(t, f.pool)
+
+			if err := f.runJob(pv.ImportId, "positions", 1, 3); err != nil {
+				t.Fatal(err)
+			}
+
+			st, err := f.svc.ImportStatus(f.ctx, "positions", pv.ImportId)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantCounts(t, st, 0, 1, 0, 0)
+			if n := positionCount(t, f.pool); n != before {
+				t.Fatalf("positions = %d, want %d: the job creates no row for a name with the same key", n, before)
+			}
+		})
+	}
+}
+
 func TestAC181_TheJobTidiesWithTheRulesThatItReadsAtItsStart(t *testing.T) {
 	for _, tc := range []struct{ name, rules, want string }{
 		{"limit raised to 4", nameTidyLimit4, "Budi BPJS"},
