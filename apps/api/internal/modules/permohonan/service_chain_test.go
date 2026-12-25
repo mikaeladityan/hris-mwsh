@@ -59,7 +59,9 @@ func TestSickChainNumber3AcrossTheWeekend_AC13(t *testing.T) {
 		{"Thursday and Friday plus Monday are 3 days", []time.Time{day(2027, time.January, 14), fri}, []time.Time{mon}, true},
 		{"Friday plus Monday and Tuesday are 3 days", []time.Time{fri}, []time.Time{mon, day(2027, time.January, 19)}, true},
 		{"the third consecutive work day needs a file", []time.Time{mon, day(2027, time.January, 19)}, []time.Time{day(2027, time.January, 20)}, true},
-		{"a gap of one work day breaks the chain", []time.Time{day(2027, time.January, 14)}, []time.Time{mon}, false},
+		// Wednesday and Thursday are approved, Friday is a free work day, Monday is requested. The three days reach 3
+		// only if the walk skips Friday, so the case fails for an implementation that ignores the gap (tobp2-r2-r2-s8-F1).
+		{"a gap of one work day breaks the chain", []time.Time{day(2027, time.January, 13), day(2027, time.January, 14)}, []time.Time{mon}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -102,7 +104,9 @@ func TestSickChainReadsMoreRangesUntilTheNumber_BR13(t *testing.T) {
 		{"10 Mondays: 9 approved before reach 10 (the 9th is 63 days back)", mondays(requested, -1, 9), 10, true},
 		{"8 approved Mondays reach only 9", mondays(requested, -1, 8), 10, false},
 		{"9 approved Mondays after the request reach 10", mondays(requested, 1, 9), 10, true},
-		{"a missing Monday breaks the chain before the number", skip(mondays(requested, -1, 9), 5), 10, false},
+		// 10 earlier Mondays minus the 5th leave 9 approved days: with the requested Monday they make 10 if the gap is
+		// ignored. The gap breaks the chain at 5 (tobp2-r2-r2-s8-F1).
+		{"a missing Monday breaks the chain before the number", skip(mondays(requested, -1, 10), 5), 10, false},
 		{"5 Mondays before and 4 after make 10", append(mondays(requested, -1, 5), mondays(requested, 1, 4)...), 10, true},
 		{"one more is needed", mondays(requested, -1, 9), 11, false},
 	}

@@ -304,19 +304,20 @@ func (s *service) localToday(ctx context.Context, d dbtx, employeeID string) (ti
 	now := s.Now().UTC()
 	utcDay := dateOnly(now)
 	reads := s.reads(d)
+	var utcZoneDate time.Time // the local date by the zone of the UTC date: the fallback, read once (tobp2-r2-r2-s7-F1)
 	for _, shift := range []int{1, 0, -1} {
 		candidate := utcDay.AddDate(0, 0, shift)
 		zone, err := reads.WorkZone(ctx, employeeID, candidate)
 		if err != nil {
 			return time.Time{}, fmt.Errorf("permohonan: read work zone: %w", err)
 		}
-		if local := localDate(now, zone); local.Equal(candidate) {
+		local := localDate(now, zone)
+		if local.Equal(candidate) {
 			return local, nil
 		}
+		if shift == 0 {
+			utcZoneDate = local
+		}
 	}
-	zone, err := reads.WorkZone(ctx, employeeID, utcDay)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("permohonan: read work zone: %w", err)
-	}
-	return localDate(now, zone), nil
+	return utcZoneDate, nil
 }
